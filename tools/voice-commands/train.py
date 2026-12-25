@@ -34,6 +34,7 @@ import sys
 import time
 import zipfile
 from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 # Threads that wait for each other by turning round are twenty times slower on a busy PC.
@@ -59,7 +60,15 @@ STRIDE = 3
 TAIL = 30
 
 
-def mel_bands():
+# A phrase as tokens.
+Phrase = tuple[int, ...]
+# For each phrase, the positions where it is a legal move: every phrase possible there, and its move.
+Where = dict[Phrase, list[dict[Phrase, tuple[int | None, int]]]]
+# The bands of each sound, by name.
+Heard = list[tuple[str, np.ndarray]]
+
+
+def mel_bands() -> np.ndarray:
     top = 2595 * np.log10(1 + 7600 / 700)
     low = 2595 * np.log10(1 + 80 / 700)
     hz = 700 * (10 ** (np.linspace(low, top, BANDS + 2) / 2595) - 1)
@@ -72,7 +81,7 @@ def mel_bands():
 MEL, WINDOW = mel_bands(), np.hanning(400).astype(np.float32)
 
 
-def hear(sound, rate):
+def hear(sound: np.ndarray, rate: int) -> np.ndarray:
     """The bands of a phrase, from 0 (not heard) to 1 (the loudest)."""
     if rate != RATE:
         size = round(len(sound) * RATE / rate)
@@ -90,7 +99,7 @@ def hear(sound, rate):
 class Words:
     """A language's words as tokens; 0 is CTC's blank."""
 
-    def __init__(self, language):
+    def __init__(self, language: str) -> None:
         self.lines = json.loads(LINES.read_text())[language]
         self.numbers = {word: str(i + 1) for i, word in enumerate(self.lines["digits"])}
         phrases = self.lines["words"] + self.lines["commands"] + self.lines["femto"]
@@ -105,21 +114,21 @@ class Words:
         )
         self.radio, self.takes = self.lines["words"][14:22], self.lines["words"][30]
 
-    def split(self, text):
+    def split(self, text: str) -> list[str]:
         text = re.sub(r"\b([a-h])([1-8])\b", r"\1 \2", text.lower())
         return [self.numbers.get(w, w) for w in re.findall(r"[^\W_]+(?:['’-][^\W_]+)*", text)]
 
-    def tokens(self, text):
+    def tokens(self, text: str) -> list[int]:
         return [self.index[w] for w in self.split(text)]
 
-    def square(self, square, radio):
+    def square(self, square: chess.Square, radio: bool) -> str:
         file, rank = chess.square_file(square), chess.square_rank(square)
         return f"{self.radio[file] if radio else 'abcdefgh'[file]} {rank + 1}"
 
-    def ways(self, board, move):
+    def ways(self, board: chess.Board, move: chess.Move) -> list[str]:
         """The ways to say a move, that all mean it."""
         piece = board.piece_type_at(move.from_square)
-        to = [self.square(move.to_square, radio) for radio in (0, 1)]
+        to = [self.square(move.to_square, radio) for radio in (False, True)]
         if piece == chess.PAWN and not board.is_capture(move):
             return to + [f"{self.pieces[piece]} {t}" for t in to]
         said = [f"{self.pieces[piece]} {t}" for t in to]
@@ -131,7 +140,7 @@ class Words:
 
 
 class Block(nn.Module):
-    def __init__(self, width, kernel, dilation, drop):
+    def __init__(self, width: int, kernel: int, dilation: int, drop: float) -> None:
         super().__init__()
         self.past = (kernel - 1) * dilation
         self.along = nn.Conv2d(
@@ -141,30 +150,30 @@ class Block(nn.Module):
         self.norms = nn.ModuleList([nn.BatchNorm1d(width), nn.BatchNorm1d(width)])
         self.drop = nn.Dropout(drop)
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         y = F.relu(self.norms[0](self.along(F.pad(x, (self.past, 0))[:, :, None])[:, :, 0]))
         return x + self.drop(F.relu(self.norms[1](self.across(y))))
 
 
 class Net(nn.Module):
-    def __init__(self, tokens, width=192, drop=0.15):
+    def __init__(self, tokens: int, width: int = 192, drop: float = 0.15) -> None:
         super().__init__()
         self.first = nn.Conv1d(BANDS, width, 5, stride=STRIDE, bias=False)
         self.norm = nn.BatchNorm1d(width)
         self.blocks = nn.Sequential(*(Block(width, 9, d, drop) for d in (1, 1, 2, 2, 2, 2, 1, 1)))
         self.last = nn.Conv1d(width, tokens, 1)
 
-    def forward(self, x):  # batch, time, bands
+    def forward(self, x: torch.Tensor) -> torch.Tensor:  # batch, time, bands
         x = F.pad(x.transpose(1, 2), (4, 0))
         x = self.blocks(F.relu(self.norm(self.first(x))))
         return self.last(x).transpose(1, 2).log_softmax(-1)
 
 
-def length(bands):
+def length(bands: np.ndarray) -> int:
     return (len(bands) + TAIL - 1) // STRIDE + 1
 
 
-def batch(sounds):
+def batch(sounds: Sequence[np.ndarray]) -> tuple[torch.Tensor, torch.Tensor]:
     longest = max(len(s) for s in sounds) + TAIL
     x = np.zeros((len(sounds), longest, BANDS), np.float32)
     for i, s in enumerate(sounds):
@@ -172,13 +181,13 @@ def batch(sounds):
     return torch.from_numpy(x), torch.tensor([length(s) for s in sounds])
 
 
-def voiced(bands):
+def voiced(bands: np.ndarray) -> float:
     """The seconds between the first and the last sound of a phrase."""
     heard = np.flatnonzero(bands.max(axis=1) > 0.3)
     return (heard[-1] - heard[0] + 1) / 100 if heard.size else 0
 
 
-def remembered(path, make):
+def remembered(path: Path, make: Callable[[], Heard]) -> Heard:
     """What make() gives, kept in a file for the next time."""
     if path.exists():
         with np.load(path, allow_pickle=False) as f:
@@ -195,11 +204,11 @@ def remembered(path, make):
     ]
 
 
-def hear_all(root, files):
+def hear_all(root: Path, files: Iterable[Path]) -> Heard:
     return [(str(p.relative_to(root)), hear(*soundfile.read(p, dtype="float32"))) for p in files]
 
 
-def load_google(root, language, cache):
+def load_google(root: Path, language: str, cache: Path) -> list[tuple[str, str, np.ndarray]]:
     """(voice, text, bands), without the words that came out cut."""
     google = root / "google"
     sources = [json.loads(line) for line in (google / "sources.jsonl").read_text().splitlines()]
@@ -220,7 +229,9 @@ def load_google(root, language, cache):
     return kept
 
 
-def load_open(root, language, words, cache):
+def load_open(
+    root: Path, language: str, words: Words, cache: Path
+) -> tuple[dict[int, list[np.ndarray]], list[np.ndarray]]:
     """Real people's words: {token: [bands]}, and other words, that are not for the board: [bands]."""
     folder = root / f"open/words/{language}"
     real, other = defaultdict(list), []
@@ -236,7 +247,7 @@ def load_open(root, language, words, cache):
     return real, other
 
 
-def load_talk(root, language, part, cache):
+def load_talk(root: Path, language: str, part: str, cache: Path) -> list[np.ndarray]:
     folder = root / f"open/talk/{language}-{part}"
     return [
         bands
@@ -247,11 +258,11 @@ def load_talk(root, language, part, cache):
     ]
 
 
-def pieces(talk, size=300):
+def pieces(talk: list[np.ndarray], size: int = 300) -> list[np.ndarray]:
     return [t[i : i + size] for t in talk for i in range(0, max(1, len(t) - size // 2), size)]
 
 
-def positions(words, count=400, seed=1):
+def positions(words: Words, count: int = 400, seed: int = 1) -> Where:
     """Positions of games played at random: for each phrase, some where it is a legal move."""
     chance, where = random.Random(seed), defaultdict(list)
     for _ in range(count):
@@ -274,7 +285,7 @@ def positions(words, count=400, seed=1):
     return where
 
 
-def score(told, phrases):
+def score(told: torch.Tensor, phrases: Sequence[Phrase]) -> torch.Tensor:
     """How likely each phrase (tokens) is, from what the network told of one sound."""
     lengths = torch.tensor([len(p) for p in phrases])
     joined = torch.tensor([t for p in phrases for t in p])
@@ -289,13 +300,13 @@ def score(told, phrases):
     )
 
 
-def greedy(told):
+def greedy(told: torch.Tensor) -> list[int]:
     best = told.argmax(-1).tolist()
     return [t for i, t in enumerate(best) if t and (i == 0 or best[i - 1] != t)]
 
 
 @torch.no_grad()
-def tell(net, sounds):
+def tell(net: Net, sounds: Sequence[np.ndarray]) -> list[torch.Tensor]:
     net.eval()
     out = []
     for i in range(0, len(sounds), 64):
@@ -304,7 +315,14 @@ def tell(net, sounds):
     return out
 
 
-def judge(words, where, told, texts, tries=3, show=False):
+def judge(
+    words: Words,
+    where: Where,
+    told: list[torch.Tensor],
+    texts: list[str],
+    tries: int = 3,
+    show: bool = False,
+) -> str:
     """The phrases understood: word for word, and among what is possible in a position."""
     said_in_full = words.lines["commands"]
     orders = {tuple(words.tokens(c)): c for c in said_in_full[5:] + said_in_full[:2]}
@@ -312,7 +330,7 @@ def judge(words, where, told, texts, tries=3, show=False):
     for long, short in ((18, 7), (19, 8)):
         orders[tuple(words.tokens(said_in_full[long]))] = said_in_full[short]
     chance = random.Random(2)
-    count, right, wrong = Counter(), Counter(), []
+    count, right, wrong = Counter(), defaultdict(float), []
     for t, text in zip(told, texts):
         said = tuple(words.tokens(text))
         exact = greedy(t) == list(said)
@@ -368,7 +386,7 @@ def judge(words, where, told, texts, tries=3, show=False):
     return "; ".join(line)
 
 
-def alarms(net, words, talk):
+def alarms(net: Net, words: Words, talk: list[np.ndarray]) -> None:
     """What is taken for the board in talk that is not for it, word for word."""
     told = [tuple(greedy(t)) for t in tell(net, talk)]
     hours = sum(len(t) for t in talk) / 360_000
@@ -384,7 +402,7 @@ def alarms(net, words, talk):
     )
 
 
-def rounded(net, sounds):
+def rounded(net: Net, sounds: Sequence[np.ndarray]) -> tuple[Net, int]:
     """The network as the board would hold it: weights of 8 bits, a scale a channel, and what
     passes between the layers in 8 bits, a scale a layer, set on some sounds."""
     small = copy.deepcopy(net).eval()
@@ -415,7 +433,7 @@ def rounded(net, sounds):
     for w in watch:
         w.remove()
 
-    def in_8_bits(layer, x):
+    def in_8_bits(layer: nn.Module, x: tuple[torch.Tensor, ...]) -> tuple[torch.Tensor]:
         scale = most[layer] / 127
         return ((x[0] / scale).round().clamp(-128, 127) * scale,)
 
@@ -424,13 +442,13 @@ def rounded(net, sounds):
     return small, size
 
 
-def as_2d(norm):
+def as_2d(norm: nn.BatchNorm1d) -> nn.BatchNorm2d:
     flat = nn.BatchNorm2d(norm.num_features)
     flat.load_state_dict(norm.state_dict())
     return flat.eval()
 
 
-def person(path, words):
+def person(path: Path, words: Words) -> list[tuple[str, np.ndarray]]:
     """The phrases of a recording of the page: (text, bands), without its long text and silence."""
     sounds, _ = check.files(path)
     with zipfile.ZipFile(path) as z:
@@ -445,7 +463,7 @@ def person(path, words):
     return kept
 
 
-def train(options, words):
+def train(options: argparse.Namespace, words: Words) -> None:
     torch.manual_seed(1)
     np.random.seed(1)
     chance = random.Random(1)
@@ -530,7 +548,7 @@ def train(options, words):
             )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("voices", type=Path)
     parser.add_argument("language")

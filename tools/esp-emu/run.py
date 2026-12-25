@@ -106,6 +106,8 @@ import sys
 import threading
 import time
 import wave
+from collections.abc import Callable
+from typing import Any
 
 sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
 from femtotools import ROOT, checkout
@@ -147,21 +149,21 @@ GAIA_MOVES = ["e2e3", "e1e2", "e2e1"]
 JUDGE_WAIT, STEP_WAIT = 300, 900
 
 
-def say(text):
+def say(text: str) -> None:
     print(f"[run] {text}", flush=True)
 
 
-def free_port():
+def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
 
-def nice_cargo(args, cwd, env=None):
+def nice_cargo(args: list[str], cwd: pathlib.Path, env: dict[str, str] | None = None) -> None:
     subprocess.run(["nice", "-n", "19", "cargo", *args, "-j", "2"], cwd=cwd, check=True, env=env)
 
 
-def configure_board(out):
+def configure_board(out: pathlib.Path) -> None:
     """Wire the CoreP4X virtual parts and disable emulator self-updates."""
     (out / "board.json").write_text(
         '{ "parts": {\n'
@@ -172,7 +174,7 @@ def configure_board(out):
     (out / "settings.json").write_text('{"autoupdate": false}\n')
 
 
-def build(args, out):
+def build(args: argparse.Namespace, out: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
     """The firmware (emu, and pie-check if asked), its merged image, the parts, the e-board, the
     C6's firmware."""
     features = ",".join(
@@ -221,7 +223,7 @@ def build(args, out):
     return image, elf
 
 
-def emu_tools(args):
+def emu_tools(args: argparse.Namespace) -> pathlib.Path:
     """Espressif's tools/ folder (cosim_tcp), cloned at the release into the cache."""
     if args.emu_tools:
         return pathlib.Path(args.emu_tools)
@@ -230,7 +232,7 @@ def emu_tools(args):
     return repo / "tools"
 
 
-def improv_join(ssid, password):
+def improv_join(ssid: str, password: str) -> bytes:
     """Improv Serial's request to join a network, as the installer's page sends it."""
     args = bytes([len(ssid)]) + ssid.encode() + bytes([len(password)]) + password.encode()
     data = bytes([0x01, len(args)]) + args
@@ -243,7 +245,16 @@ def improv_join(ssid, password):
 class Process:
     """A process whose output goes to a log, line by line, and to `lines` if given."""
 
-    def __init__(self, name, cmd, out, cwd=None, stdin=False, lines=None, env=None):
+    def __init__(
+        self,
+        name: str,
+        cmd: list[str],
+        out: pathlib.Path,
+        cwd: pathlib.Path | None = None,
+        stdin: bool = False,
+        lines: queue.Queue | None = None,
+        env: dict[str, str] | None = None,
+    ) -> None:
         self.name = name
         self.log = open(out / f"{name}.log", "wb")
         self.proc = subprocess.Popen(
@@ -258,8 +269,8 @@ class Process:
         self.lines = lines
         threading.Thread(target=self.pump, daemon=True).start()
 
-    def pump(self):
-        for raw in self.proc.stdout:
+    def pump(self) -> None:
+        for raw in self.proc.stdout or ():
             self.log.write(raw)
             self.log.flush()
             if self.lines is not None:
@@ -267,14 +278,15 @@ class Process:
         if self.lines is not None:
             self.lines.put((self.name, None))
 
-    def send(self, data):
+    def send(self, data: str | bytes) -> None:
+        assert self.proc.stdin is not None, "only a process started with `stdin` is sent anything"
         try:
             self.proc.stdin.write(data if isinstance(data, bytes) else data.encode())
             self.proc.stdin.flush()
         except (BrokenPipeError, OSError):
             pass
 
-    def stop(self, wait=15, interrupt=True):
+    def stop(self, wait: float = 15, interrupt: bool = True) -> None:
         """Interrupts the process (or waits for it to end by itself), killing it after `wait`."""
         if self.proc.poll() is None:
             try:
@@ -286,7 +298,7 @@ class Process:
                 self.proc.wait()
 
 
-def control(port, command):
+def control(port: int, command: str) -> str:
     """One command on the emulator's control channel, its answer."""
     with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
         s.sendall(command.encode() + b"\n")
@@ -298,7 +310,9 @@ class Game:
     """The user: Wi-Fi from Improv, a tap on Play, the game on the e-board; driven by the
     firmware's log lines."""
 
-    def __init__(self, p4, eboard, ctrl, radio, na3=False):
+    def __init__(
+        self, p4: Process, eboard: Process, ctrl: int, radio: bool, na3: bool = False
+    ) -> None:
         self.p4, self.eboard, self.ctrl, self.radio = p4, eboard, ctrl, radio
         self.first = "b1a3" if na3 else FIRST
         self.engine_moves = 0
@@ -310,19 +324,19 @@ class Game:
         self.done = False
         self.events = []
 
-    def note(self, what):
+    def note(self, what: str) -> None:
         self.events.append(what)
         say(what)
 
-    def board(self, command):
+    def board(self, command: str) -> None:
         self.eboard.send(command + "\n")
 
-    def tap(self, x, y, after_ms=0):
+    def tap(self, x: int, y: int, after_ms: int = 0) -> None:
         when = f" after {after_ms}" if after_ms else ""
         answer = control(self.ctrl, f"part touch input tap:{x},{y}{when}")
         self.note(f"tapped the touch panel at {x},{y}{when}: {answer}")
 
-    def line(self, text):
+    def line(self, text: str) -> None:
         if "emu: the e-board on UART1" in text:
             self.board("start")
         elif "femtochess: the application started" in text:
@@ -352,7 +366,7 @@ class Game:
         elif "game: over" in text:
             self.done = True
 
-    def tick(self):
+    def tick(self) -> None:
         """The first move, once the game started from the screen is shown."""
         if self.play_from is None or self.moved or time.monotonic() - self.polled < 1:
             return
@@ -367,7 +381,7 @@ class TutorGame:
     (the `game:` lines, and the tutor's: its judge's lines, its verdicts and shares, the hint),
     the taps and the board's moves scheduled in emulated time."""
 
-    def __init__(self, p4, eboard, ctrl, radio):
+    def __init__(self, p4: Process, eboard: Process, ctrl: int, radio: bool) -> None:
         self.p4, self.eboard, self.ctrl, self.radio = p4, eboard, ctrl, radio
         self.step = "boot"
         self.since = time.monotonic()
@@ -383,28 +397,28 @@ class TutorGame:
         self.done = False
         self.events = []
 
-    def note(self, what):
+    def note(self, what: str) -> None:
         self.events.append(what)
         say(what)
 
-    def to(self, step):
+    def to(self, step: str) -> None:
         self.step = step
         self.since = time.monotonic()
         say(f"step: {step}")
 
-    def board(self, command):
+    def board(self, command: str) -> None:
         self.eboard.send(command + "\n")
         say(f"e-board: {command}")
 
-    def tap(self, xy, what):
+    def tap(self, xy: tuple[int, int], what: str) -> None:
         answer = control(self.ctrl, f"part touch input tap:{xy[0]},{xy[1]}")
         self.note(f"tapped {what} at {xy[0]},{xy[1]}: {answer}")
 
-    def later(self, ms, what, action):
+    def later(self, ms: int, what: str, action: Callable[[], object]) -> None:
         """`action` once `ms` more of emulated time have passed."""
         self.pending.append((emulated_ms(self.ctrl) + ms, what, action))
 
-    def line(self, text):
+    def line(self, text: str) -> None:
         if "emu: the e-board on UART1" in text:
             # The Ruy Lopez on the board from the start (the pieces at their start would start a
             # game at once): Home offers to set it up.
@@ -456,11 +470,11 @@ class TutorGame:
         elif "game: over" in text:
             self.done = True
 
-    def join(self):
+    def join(self) -> None:
         self.p4.send(improv_join(SSID, PASSWORD))
         self.note(f"Improv: asked the board to join {SSID!r}")
 
-    def set_up(self):
+    def set_up(self) -> None:
         """Home's "or set up the pieces", "Set up a position", Start: a game from the Ruy Lopez
         already on the board."""
         self.later(3000, "Home's set-up", lambda: self.tap(HOME_SET_UP, "Home's set-up"))
@@ -470,13 +484,13 @@ class TutorGame:
         self.later(8000, "Start", lambda: self.tap(SETUP_START, "the set-up's Start"))
         self.to("ruy")
 
-    def engine_plays(self, san, uci):
+    def engine_plays(self, san: str, uci: str) -> None:
         if self.step == "blunder":
             self.note(f"Maia answers {san}: left off the board, for the tutor's Take back")
         elif self.step in ("castled", "after-hint", "gaia"):
             self.board(f"move {uci}")
 
-    def engine_on_board(self):
+    def engine_on_board(self) -> None:
         if self.step == "castled":
             self.later(3000, "Hint", lambda: self.tap(BAR_HINT, "Hint"))
             self.to("hinting")
@@ -497,7 +511,7 @@ class TutorGame:
                 self.board(f"setup {DRAW_BY_KINGS}")
                 self.to("kings")
 
-    def tick(self):
+    def tick(self) -> None:
         if time.monotonic() - self.polled < 1:
             return
         self.polled = time.monotonic()
@@ -533,13 +547,13 @@ class TutorGame:
             self.done = True
 
 
-def emulated_ms(port):
+def emulated_ms(port: int) -> int:
     """The emulated time, from the control channel."""
     answer = control(port, "part clock")
     return int(answer.split()[1]) if answer.startswith("ok ") else 0
 
 
-def heard(sound, out):
+def heard(sound: pathlib.Path, out: pathlib.Path) -> float:
     """The recorded I2S's non-silent stretches (20 ms blocks), as 16-bit mono: their seconds."""
     if not sound.exists() or sound.stat().st_size < 100:
         return 0.0
@@ -562,7 +576,7 @@ def heard(sound, out):
     return len(kept) / rate
 
 
-def pitch(path):
+def pitch(path: pathlib.Path) -> str | None:
     """The pitch of the first 0.5 s heard, from its rising zero crossings."""
     if not path.exists():
         return None
@@ -581,7 +595,7 @@ def pitch(path):
 STEP = re.compile(r"bring-up (\d+)/19 ([^:]+): (.*)")
 
 
-def logged_at(log, index):
+def logged_at(log: str, index: int) -> int | None:
     """The emulated time (ms since the boot) of the firmware's log line holding `index`."""
     start = log.rfind("\n", 0, index) + 1
     m = re.match(r"[IWE] \((\d+)\)", log[start:])
@@ -594,7 +608,7 @@ HEAP = re.compile(
 )
 
 
-def heap_marks(log):
+def heap_marks(log: str) -> list[tuple[str, str | None]]:
     """The heap's reports: for the internal RAM and the PSRAM, the lowest free since the boot,
     the smallest largest block, and the last report."""
     marks = []
@@ -622,7 +636,7 @@ def heap_marks(log):
     return marks
 
 
-def frame_after(out, ms, name):
+def frame_after(out: pathlib.Path, ms: int | None, name: str) -> str | None:
     """The first frame drawn after the log line at `ms` of emulated time (the screen is drawn in
     the same tick), copied as `tutor-frames/NAME.png`."""
     if ms is None:
@@ -636,7 +650,18 @@ def frame_after(out, ms, name):
     return None
 
 
-def summary(out, game, radio, ble, test_sound, scenario, int8, genius, vintage68k, zstd=False):
+def summary(
+    out: pathlib.Path,
+    game: Game | TutorGame,
+    radio: bool,
+    ble: str | None,
+    test_sound: bool,
+    scenario: str,
+    int8: bool,
+    genius: pathlib.Path | None,
+    vintage68k: pathlib.Path | None,
+    zstd: bool = False,
+) -> None:
     name = vintage68k.stem if vintage68k else None
     log = (out / "p4.log").read_text(errors="replace")
     lines = []
@@ -655,11 +680,11 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, vintage68
         what, status, rest = steps.get(n, ("?", "not reached", ""))
         lines.append(f"{n:2}. {what}: {status} — {rest}")
 
-    def found(pattern, after=0):
+    def found(pattern: str, after: int = 0) -> str | None:
         m = re.compile(pattern).search(log, after)
         return m.group(0)[:200] if m else None
 
-    def at(pattern, after=0):
+    def at(pattern: str, after: int = 0) -> tuple[int | None, int | None]:
         m = re.compile(pattern).search(log, after)
         return (m.start(), logged_at(log, m.start())) if m else (None, None)
 
@@ -744,7 +769,7 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, vintage68
     expected = None
     if genius:
         expected = ["e7e5", "e5d4", "b8c6"]
-    elif name and game.first == "b1a3":
+    elif name and isinstance(game, Game) and game.first == "b1a3":
         expected = (
             m68k_replies.get(name)
             or h8_replies.get(name)
@@ -870,7 +895,7 @@ def summary(out, game, radio, ble, test_sound, scenario, int8, genius, vintage68
     print(text)
 
 
-def read_games(out):
+def read_games(out: pathlib.Path) -> str | None:
     """The PGN files the firmware wrote to the card."""
     env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
     listing = subprocess.run(
@@ -878,6 +903,7 @@ def read_games(out):
         capture_output=True,
         text=True,
         env=env,
+        check=False,
     )
     files = [f for f in listing.stdout.split() if f.lower().endswith(".pgn")]
     if not files:
@@ -885,9 +911,13 @@ def read_games(out):
     (out / "games").mkdir(exist_ok=True)
     saved = []
     for f in files:
-        subprocess.run(["mcopy", "-o", "-i", str(out / "card.img"), f, str(out / "games")], env=env)
+        subprocess.run(
+            ["mcopy", "-o", "-i", str(out / "card.img"), f, str(out / "games")],
+            env=env,
+            check=False,
+        )
         text = (out / "games" / pathlib.PurePosixPath(f).name).read_text(errors="replace")
-        moves = " ".join(l for l in text.splitlines() if l and not l.startswith("["))
+        moves = " ".join(line for line in text.splitlines() if line and not line.startswith("["))
         saved.append(f"{pathlib.PurePosixPath(f).name}: {moves[:160]}")
     return " | ".join(saved)
 
@@ -933,7 +963,7 @@ FIRST_OF_TWO = (121, 437)
 UPDATE_STEP_WAIT = 1200
 
 
-def build_update(args, out):
+def build_update(args: argparse.Namespace, out: pathlib.Path) -> pathlib.Path:
     """The three firmwares (`emu` and `pie-check`: the station's DHCP needs the check's hold at the
     boot, "What esp-emu lacks for us"), each one's ELF and application image (`espflash save-image`,
     as a release has it), v1's merged image; the parts, the C6's firmware."""
@@ -1012,7 +1042,7 @@ def build_update(args, out):
     return image
 
 
-def card_item(version, folder):
+def card_item(version: str, folder: pathlib.Path) -> dict[str, Any]:
     """The card's file of release `version` (its text says which), and the item that holds it."""
     path = folder / f"emu-card-{version}.txt"
     path.write_text(f"FemtoChess's card file, release {version} (esp-emu's update scenario)\n")
@@ -1034,7 +1064,7 @@ def card_item(version, folder):
     }
 
 
-def publish(out, version, image):
+def publish(out: pathlib.Path, version: str, image: pathlib.Path) -> str:
     """Release `version` in the releases' folder: its firmware (`image`), its card file, its
     manifest `latest.json` made by `release-tool release` and signed with the test key."""
     folder = out / "releases"
@@ -1091,10 +1121,12 @@ class UpdateRun:
 
     # How long (real seconds) a step may wait for the next.
     step_wait = UPDATE_STEP_WAIT
+    # Those of the session, from `begin` on.
+    p4: Process
+    ctrl: int
 
-    def __init__(self, out):
+    def __init__(self, out: pathlib.Path) -> None:
         self.out = out
-        self.p4 = self.ctrl = None
         self.session = 0
         self.session_over = False
         self.step = "boot"
@@ -1112,46 +1144,46 @@ class UpdateRun:
         self.cut = False
         self.unbootable = 0
 
-    def begin(self, session, p4, ctrl):
+    def begin(self, session: int, p4: Process, ctrl: int) -> None:
         self.session, self.p4, self.ctrl = session, p4, ctrl
         self.session_over = False
         self.started = 0
         self.pending = []
         self.to(f"session {session}")
 
-    def note(self, what):
+    def note(self, what: str) -> None:
         self.events.append(what)
         say(what)
 
-    def to(self, step):
+    def to(self, step: str) -> None:
         self.step = step
         self.since = time.monotonic()
         say(f"step: {step}")
 
-    def later(self, ms, what, action):
+    def later(self, ms: int, what: str, action: Callable[[], object]) -> None:
         self.pending.append((emulated_ms(self.ctrl) + ms, what, action))
 
-    def over(self, ms, why):
+    def over(self, ms: int, why: str) -> None:
         """The session ends `ms` of emulated time from now."""
         self.note(f"session {self.session}: {why}")
         self.later(ms, "the session's end", lambda: setattr(self, "session_over", True))
 
-    def tap(self, xy, what):
+    def tap(self, xy: tuple[int, int], what: str) -> None:
         answer = control(self.ctrl, f"part touch input tap:{xy[0]},{xy[1]}")
         self.note(f"tapped {what} at {xy[0]},{xy[1]}: {answer}")
 
-    def swipe_up(self):
+    def swipe_up(self) -> None:
         """A finger from the bottom to the top of the screen, in 240 ms."""
         control(self.ctrl, "part touch input down:241,460")
         for i, y in enumerate((380, 300, 220, 140, 60), start=1):
             control(self.ctrl, f"part touch input move:241,{y} after {40 * i}")
         control(self.ctrl, "part touch input up after 240")
 
-    def to_updates_page(self, then_ms, what, xy):
+    def to_updates_page(self, then_ms: int, what: str, xy: tuple[int, int]) -> None:
         """Home's Settings tile, the list swiped to its end, its last row (Settings › Updates);
         then `what` tapped at `xy`, `then_ms` after."""
 
-        def shown():
+        def shown() -> None:
             self.tap(LAST_SETTINGS_ROW, "Settings › Updates")
             self.on_page = True
 
@@ -1161,20 +1193,20 @@ class UpdateRun:
         self.later(8000, "Updates", shown)
         self.later(8000 + then_ms, what, lambda: self.tap(xy, what))
 
-    def read_flash(self, what):
+    def read_flash(self, what: str) -> None:
         """The flash below the factory partition, now (`read-region` on the control channel)."""
         path = self.out / f"flash-below-factory-{len(self.reads):02d}.bin"
         answer = control(self.ctrl, f"read-region 0x0 0x{FACTORY:x} {path}")
         self.reads.append((what, path))
         self.note(f"read the flash below the factory partition ({what}): {answer}")
 
-    def read_factory(self, what, length):
+    def read_factory(self, what: str, length: int) -> pathlib.Path:
         path = self.out / f"factory-{what}.bin"
         answer = control(self.ctrl, f"read-region 0x{FACTORY:x} 0x{length:x} {path}")
         self.note(f"read the factory partition ({what}, {length} bytes): {answer}")
         return path
 
-    def line(self, text):
+    def line(self, text: str) -> None:
         if m := re.search(r"FemtoChess (\S+) on the CoreP4X", text):
             self.on_page = False
             self.note(f"started: FemtoChess {m.group(1)}")
@@ -1251,7 +1283,7 @@ class UpdateRun:
         if "this start confirmed" in text and self.session == 3 and self.rescued:
             self.over(3000, "v2 back, and confirmed")
 
-    def tick(self):
+    def tick(self) -> None:
         if time.monotonic() - self.polled < 1:
             return
         self.polled = time.monotonic()
@@ -1265,7 +1297,7 @@ class UpdateRun:
             self.done = True
 
 
-def card_files(out):
+def card_files(out: pathlib.Path) -> dict[str, tuple[int, str, bytes]]:
     """The card's files of the update (its file, its record, `update/`): their sizes and SHA-256."""
     env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
     found = {}
@@ -1283,6 +1315,7 @@ def card_files(out):
             ["mcopy", "-o", "-i", str(out / "card.img"), f"::/{path}", str(target)],
             capture_output=True,
             env=env,
+            check=False,
         )
         if copied.returncode == 0:
             data = target.read_bytes()
@@ -1290,7 +1323,7 @@ def card_files(out):
     return found
 
 
-def update_stack(log):
+def update_stack(log: str) -> str | None:
     """The update thread's stack at its fullest, from the firmware's reports (bytes never used)."""
     marks = [int(n) for n in re.findall(r"stack of update: (\d+) bytes never used", log)]
     if not marks:
@@ -1298,12 +1331,12 @@ def update_stack(log):
     return f"at most {32 * 1024 - min(marks)} bytes used ({min(marks)} never used), over HTTP"
 
 
-def sha_checks(log):
+def sha_checks(log: str) -> list[tuple[str, str | None]]:
     """The SHA accelerator's known answers and times (`src/sha.rs`, #203: built with `emu` or
     `pie-check`), each download's hashing and the signatures' checks. esp-emu 1.6.0 runs the
     accelerator's SHA-512 too, though its documentation lists SHA-1, SHA-224 and SHA-256 only."""
 
-    def found(pattern):
+    def found(pattern: str) -> str | None:
         m = re.search(pattern, log)
         return m.group(0)[:300] if m else None
 
@@ -1360,15 +1393,15 @@ def sha_checks(log):
     return checks
 
 
-def update_summary(out, run, original):
+def update_summary(out: pathlib.Path, run: UpdateRun, original: pathlib.Path) -> None:
     log = (out / "p4.log").read_text(errors="replace")
     lines = []
 
-    def found(pattern, after=0):
+    def found(pattern: str, after: int = 0) -> str | None:
         m = re.compile(pattern).search(log, after)
         return m.group(0)[:220] if m else None
 
-    def all_of(pattern):
+    def all_of(pattern: str) -> list[str]:
         return [m.group(0)[:220] for m in re.finditer(pattern, log)]
 
     starts = all_of(r"FemtoChess \S+ on the CoreP4X")
@@ -1394,7 +1427,7 @@ def update_summary(out, run, original):
     for n, at in enumerate(modes, start=1):
         part = log[at : modes[n] if n < len(modes) else len(log)]
 
-        def step(pattern):
+        def step(pattern: str) -> str | None:
             m = re.search(pattern, part)
             return m.group(0)[:220] if m else None
 
@@ -1538,9 +1571,9 @@ def update_summary(out, run, original):
     if boot.exists():
         text = boot.read_text(errors="replace")
         errors = [
-            l.strip()
-            for l in text.splitlines()
-            if re.search(r"^E \(|invalid|[Ff]ailed|not bootable|No bootable|abort", l.strip())
+            line.strip()
+            for line in text.splitlines()
+            if re.search(r"^E \(|invalid|[Ff]ailed|not bootable|No bootable|abort", line.strip())
         ]
         started = re.search(r"FemtoChess \S+ on the CoreP4X", text)
         # Expected: the bootloader's errors, no firmware started.
@@ -1561,7 +1594,18 @@ def update_summary(out, run, original):
     print(text)
 
 
-def update_session(args, out, emu, env, tools, images, run, session, deadline, radio):
+def update_session(
+    args: argparse.Namespace,
+    out: pathlib.Path,
+    emu: list[str],
+    env: dict[str, str] | None,
+    tools: pathlib.Path,
+    images: dict[str, tuple[pathlib.Path, pathlib.Path]],
+    run: UpdateRun,
+    session: int,
+    deadline: float,
+    radio: bool,
+) -> None:
     """One power-on of the board: the C6 module's emulator, the P4's on the flash the last session
     left (`--save-state`), the frames; until `run` says the session is over. Under esp-emu the C6
     module's slave keeps running when the P4 restarts (the reset pulse on GPIO 42 does not reach
@@ -1697,7 +1741,7 @@ def update_session(args, out, emu, env, tools, images, run, session, deadline, r
             proc.stop(wait=60 if proc.name.startswith("frames") else 30, interrupt=True)
 
 
-def update_main(args, out):
+def update_main(args: argparse.Namespace, out: pathlib.Path) -> None:
     # A run stopped (SIGTERM) stops its emulators and its server too (the `finally` below).
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
     with socket.socket() as probe:
@@ -1805,6 +1849,7 @@ def update_main(args, out):
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
+                check=False,
             )
     # The sessions' consoles, one after the other, for the summary.
     with open(out / "p4.log", "wb") as whole:
@@ -1832,7 +1877,7 @@ RELEASE_ITEMS = {
 GAIA_SHA256 = "5c13640f769767f837f4dd9f7fb8f968a0b62693a6021d6abbc5f5dfbc1996a7"
 
 
-def build_release_board(args, out):
+def build_release_board(args: argparse.Namespace, out: pathlib.Path) -> pathlib.Path:
     """v1 (`emu` and `pie-check`, 0.1.0), its merged image; the parts, the release tool, the C6's
     firmware."""
     RELEASE_BUILDS.mkdir(parents=True, exist_ok=True)
@@ -1877,7 +1922,7 @@ def build_release_board(args, out):
     return image
 
 
-def release_card(out, manifest):
+def release_card(out: pathlib.Path, manifest: dict[str, Any]) -> None:
     """The card: RELEASE_ITEMS' files as an older release had them (other bytes, so other SHA-256),
     in a record of release 0.1.0 (`make-card.py --update`)."""
     folder = out / "card-files-before"
@@ -1922,11 +1967,11 @@ class ReleaseRun(UpdateRun):
     # The release's files from Hugging Face over HTTPS, in emulated time, besides the firmware.
     step_wait = 2 * UPDATE_STEP_WAIT
 
-    def __init__(self, out, version, image):
+    def __init__(self, out: pathlib.Path, version: str, image: pathlib.Path) -> None:
         super().__init__(out)
         self.version, self.image = version, image
 
-    def line(self, text):
+    def line(self, text: str) -> None:
         if m := re.search(r"FemtoChess (\S+) on the CoreP4X", text):
             self.note(f"started: FemtoChess {m.group(1)}")
             if self.reads and self.reads[-1][0].startswith("point of no return"):
@@ -1968,16 +2013,22 @@ class ReleaseRun(UpdateRun):
                 self.over(3000, "a failure")
 
 
-def release_summary(out, run, folder, manifest, verified):
+def release_summary(
+    out: pathlib.Path,
+    run: ReleaseRun,
+    folder: pathlib.Path,
+    manifest: dict[str, Any],
+    verified: str,
+) -> None:
     log = (out / "p4.log").read_text(errors="replace")
     image = run.image
     lines = []
 
-    def found(pattern, after=0):
+    def found(pattern: str, after: int = 0) -> str | None:
         m = re.compile(pattern).search(log, after)
         return m.group(0)[:220] if m else None
 
-    def all_of(pattern):
+    def all_of(pattern: str) -> list[str]:
         return [m.group(0)[:220] for m in re.finditer(pattern, log)]
 
     new_start = log.find(f"FemtoChess {run.version} on the CoreP4X")
@@ -2074,6 +2125,7 @@ def release_summary(out, run, folder, manifest, verified):
             ["mcopy", "-o", "-i", str(out / "card.img"), f"::/{path}", str(target)],
             capture_output=True,
             env=env,
+            check=False,
         )
         if copied.returncode != 0:
             checks.append((f"the card's {path}", None))
@@ -2112,7 +2164,7 @@ def release_summary(out, run, folder, manifest, verified):
     print(text)
 
 
-def release_main(args, out):
+def release_main(args: argparse.Namespace, out: pathlib.Path) -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
     if not args.release:
         sys.exit("--scenario release needs --release DIR (tools/release.sh's folder)")
@@ -2187,7 +2239,9 @@ def release_main(args, out):
     release_summary(out, run, folder, manifest, verified)
 
 
-def ethernet(args, out, image, elf):
+def ethernet(
+    args: argparse.Namespace, out: pathlib.Path, image: pathlib.Path, elf: pathlib.Path
+) -> None:
     """Boot without a card. Distinct subnets catch station joins completed by wired DHCP."""
     configure_board(out)
     emu = [
@@ -2298,7 +2352,7 @@ def ethernet(args, out, image, elf):
         sys.exit("Missing in p4.log: " + ", ".join(sorted(pending)))
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "target/esp-emu/run")
     ap.add_argument(

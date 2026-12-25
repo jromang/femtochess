@@ -7,13 +7,23 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from run import DEFAULT_OPENINGS, MOVES, measure_phases
+from run import DEFAULT_OPENINGS, MOVES, Timings, measure_phases
 
 PHASES = ("boot", "input", "reply")
+Environment = dict[str, str]
 
 
-def paired(before, after, rom, move, env, candidate=None, *, check_v5=False):
-    def measure(build, settings):
+def paired(
+    before: Path,
+    after: Path,
+    rom: Path,
+    move: str,
+    env: Environment,
+    candidate: Environment | None = None,
+    *,
+    check_v5: bool = False,
+) -> tuple[str | None, Timings, Timings]:
+    def measure(build: Path, settings: Environment) -> tuple[Timings, str | None]:
         run = measure_phases(build, rom, PHASES, settings)
         if run is None:
             raise ValueError(f"{build} does not support {rom.stem}")
@@ -21,7 +31,7 @@ def paired(before, after, rom, move, env, candidate=None, *, check_v5=False):
 
     a, reference = measure(before, env)
 
-    def checked(settings, mode):
+    def checked(settings: Environment, mode: str) -> Timings:
         phases, reply = measure(after, settings)
         if reference != reply or any(x[1] != y[1] for x, y in zip(a, phases, strict=True)):
             raise ValueError(f"{rom.stem} after {move}: {mode} guest time or reply changed")
@@ -36,7 +46,7 @@ def paired(before, after, rom, move, env, candidate=None, *, check_v5=False):
     return reference, a, b
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
@@ -58,7 +68,7 @@ def main():
     if "V5_PARALLEL" in os.environ or "INTERPRET" in os.environ:
         parser.error("unset V5_PARALLEL and INTERPRET for deterministic JIT counts")
 
-    def compare(pair):
+    def compare(pair: tuple[str, str]) -> list:
         name, move = pair
         rom = args.roms / f"{name}.zip"
         env = dict(os.environ, FIRST_MOVE=move)

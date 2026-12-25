@@ -15,7 +15,7 @@ SETS = {
 }
 
 
-def program(path, crc):
+def program(path: Path, crc: int) -> bytearray:
     with ZipFile(path) as archive:
         chips = [f for f in archive.infolist() if f.file_size == 0x80000 and f.CRC == crc]
         if len(chips) != 1:
@@ -27,7 +27,7 @@ def program(path, crc):
     return rom
 
 
-def inspect(rom, transfer):
+def inspect(rom: bytearray, transfer: str) -> None:
     vectors = struct.unpack_from(">96I", rom)
     reset = vectors[0]
     op, sp, exr, ccr, branch = struct.unpack_from(">HIIHI", rom, reset)
@@ -67,7 +67,7 @@ def inspect(rom, transfer):
     print("  vectors", " ".join(handlers))
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roms", type=Path, help="directory containing the selected archives")
     parser.add_argument("--set", choices=SETS, help="inspect only one program (default both)")

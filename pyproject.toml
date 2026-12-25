@@ -40,9 +40,44 @@ select = [
     "UP",
     "W",
 ]
-# The formatter wraps code; the rest is text.
-# Several zips stop at the shorter on purpose (B905).
-ignore = ["B905", "E501"]
+# The formatter wraps code; the rest is text (E501).
+# Any is for what a package without types gives (ANN401). Several zips stop at the shorter (B905).
+ignore = ["ANN401", "B905", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Functions defined in a loop, and called in the same turn.
+"tools/esp-emu/run.py" = ["B023"]
+"tools/web/smoke.py" = ["B023"]
+
+[tool.ty.src]
+exclude = [
+    "boards",
+    "tools/vintage/add_roms.py",
+    "tools/vintage/catalogue.py",
+    "tools/vintage/integrate.py",
+    "tools/vintage/romsets.py",
+]
+
+[tool.ty.environment]
+# Where scripts find the shared module, and train.py its neighbour check.py.
+extra-paths = ["tools", "tools/voice-commands"]
+
+[tool.ty.analysis]
+# The packages of the scripts that have their own environment: torch alone is 200 MB.
+allowed-unresolved-imports = [
+    "bumble.**",
+    "chess.**",
+    "cosim_tcp.**",
+    "fontTools.**",
+    "maia3.**",
+    "numpy.**",
+    "playwright.**",
+    "pyarrow.**",
+    "pyturochamp",
+    "safetensors.**",
+    "soundfile.**",
+    "torch.**",
+]
 
 [tool.pytest.ini_options]
 testpaths = [

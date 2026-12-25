@@ -23,7 +23,11 @@ NZ, RAM, LEFT, X, CV = 10, 11, 12, 13, 14
 D, A, PAGE = 16, 24, 29
 
 
-def edges(directory):
+# An IR name or a constant.
+Value = str | int
+
+
+def edges(directory: Path) -> Counter[tuple[int, int]]:
     base = int((directory / "layout").read_text().split()[0])
     table = words(directory / "compact")[1 : SLOTS + 1]
     guest = {base + 4 + offset: i * 2 for i, offset in enumerate(table)}
@@ -39,7 +43,7 @@ def edges(directory):
 
 
 class Function:
-    def __init__(self, directory, profile, checked):
+    def __init__(self, directory: Path, profile: Counter[tuple[int, int]], checked: bool) -> None:
         self.text = (directory / "guest").read_bytes()
         self.base, self.anchor = map(int, (directory / "bases").read_text().split())
         if len(self.text) != 0x4000:
@@ -57,40 +61,40 @@ class Function:
         self.serial = 0
         self.pc = ENTRY
 
-    def emit(self, line):
+    def emit(self, line: str) -> None:
         self.lines.append(line)
 
-    def value(self, expr):
+    def value(self, expr: str) -> str:
         self.serial += 1
         name = f"%v{self.serial}"
         self.emit(f"  {name} = {expr}")
         return name
 
-    def get(self, reg):
+    def get(self, reg: int) -> str:
         return self.value(f"load i32, ptr %r{reg}")
 
-    def put(self, reg, value):
+    def put(self, reg: int, value: Value) -> None:
         self.emit(f"  store i32 {value}, ptr %r{reg}")
 
-    def binary(self, op, a, b):
+    def binary(self, op: str, a: Value, b: Value) -> str:
         return self.value(f"{op} i32 {a}, {b}")
 
-    def cast(self, value, bits, signed_value=False):
+    def cast(self, value: Value, bits: int, signed_value: bool = False) -> str:
         low = self.value(f"trunc i32 {value} to i{bits}")
         op = "sext" if signed_value else "zext"
         return self.value(f"{op} i{bits} {low} to i32")
 
-    def guard(self, test):
+    def guard(self, test: str) -> None:
         label = f"ok{self.serial}"
         self.emit(f"  br i1 {test}, label %{label}, label %cold")
         self.emit(label + ":")
 
-    def fetch(self):
+    def fetch(self) -> int:
         (word,) = struct.unpack_from(">H", self.text, self.pc)
         self.pc += 2
         return word
 
-    def operand(self, ea, bits):
+    def operand(self, ea: int, bits: int) -> str | int:
         if ea < 8:
             return self.get(D + ea)
         if ea == 60:
@@ -121,14 +125,14 @@ class Function:
         byte = self.value(f"load i8, ptr {ptr}")
         return self.value(f"zext i8 {byte} to i32")
 
-    def result(self, reg, value, bits, cv=0):
+    def result(self, reg: int | None, value: Value, bits: int, cv: Value = 0) -> None:
         self.put(NZ, self.cast(value, bits, True))
         self.put(CV, cv)
         if reg is not None:
             high = self.binary("and", self.get(reg), -(1 << bits))
             self.put(reg, self.binary("or", high, self.cast(value, bits)))
 
-    def lower(self, pc, op):
+    def lower(self, pc: int, op: int) -> tuple[str, int] | None:
         ea, dst = op & 63, D + ((op >> 9) & 7)
         if op & 0xFFF8 == 0x0800:  # BTST #n,Dn preserves N, V and C.
             bit = self.fetch() & 31
@@ -190,8 +194,8 @@ class Function:
             raise ValueError(f"unsupported 68k word {op:04x} at {pc:04x}")
         return None
 
-    def output(self, success):
-        values = [self.get(i) if success else f"%in{i}" for i in LIVE]
+    def output(self, success: bool) -> None:
+        values: list[Value] = [self.get(i) if success else f"%in{i}" for i in LIVE]
         count = self.get(6) if self.checked else 1
         values.append(count if success else 0)
         binds = ",".join(f"{{x{i}}}" for i in [*LIVE, 6])
@@ -199,7 +203,7 @@ class Function:
         self.emit(f'  call void asm sideeffect "", "{binds}"({args})')
         self.emit("  ret void")
 
-    def generate(self):
+    def generate(self) -> str:
         self.emit('target triple = "riscv32"')
         self.emit("define ghccc void @direct() {")
         ty = "{" + ",".join(["i32"] * len(LIVE)) + "}"
@@ -257,7 +261,7 @@ class Function:
         return "\n".join(self.lines + self.metadata) + "\n"
 
 
-def call_site(code, slots):
+def call_site(code: bytes, slots: list[int]) -> int:
     """Find the direct link at the end of BSR.W from the caller."""
     start = slots[0x292 // 2]
     stop = slots[0x29A // 2]
@@ -275,7 +279,7 @@ def call_site(code, slots):
     raise ValueError("no direct BSR link to the selected routine")
 
 
-def spill_frame(asm):
+def spill_frame(asm: str) -> int:
     """Validate the boundary of the live-register fragment before linking."""
     # An empty inline asm declares fixed live-ins. LLVM can schedule
     # constants before that declaration and overwrite the incoming RAM
@@ -307,7 +311,7 @@ def spill_frame(asm):
     return size
 
 
-def link(directory, checked):
+def link(directory: Path, checked: bool) -> None:
     code = (directory / "compact").read_bytes()
     slots = [4 + off for off in struct.unpack_from(f"<{SLOTS}I", code, 4)]
     site = call_site(code, slots)
@@ -383,7 +387,7 @@ j original
     print(f"Added {len(image) - len(code)} bytes, stack {size} bytes, call site {site:#x}")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--training", type=Path)

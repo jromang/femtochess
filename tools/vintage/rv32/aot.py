@@ -14,12 +14,12 @@ from pathlib import Path
 SLOTS = 8192
 
 
-def words(path):
+def words(path: Path) -> tuple[int, ...]:
     data = path.read_bytes()
     return struct.unpack(f"<{len(data) // 4}I", data)
 
 
-def profile(directory, limit):
+def profile(directory: Path, limit: int) -> list[int]:
     address, _, _ = map(int, (directory / "layout").read_text().split())
     hits = Counter()
     for line in (directory / "profile").read_text().splitlines():
@@ -36,11 +36,11 @@ def profile(directory, limit):
     return [pc for pc, _ in top]
 
 
-def signed(x, width):
+def signed(x: int, width: int) -> int:
     return x - (1 << width) if x >> (width - 1) else x
 
 
-def arithmetic(w, a, b):
+def arithmetic(w: int, a: str, b: str) -> str:
     # All register arithmetic wraps at 32 bits. Cast only where the RV32
     # instruction interprets its input as signed.
     if w & 127 == 0x37:
@@ -91,7 +91,7 @@ def arithmetic(w, a, b):
     }[kind, imm >> 5]
 
 
-def instruction(i, w):
+def instruction(i: int, w: int) -> tuple[str, list[int]]:
     """Return one C statement and the reachable successors (word indices)."""
     op, rd, kind = w & 127, (w >> 7) & 31, (w >> 12) & 7
     a, b = f"r{w >> 15 & 31}", f"r{w >> 20 & 31}"
@@ -133,7 +133,7 @@ def instruction(i, w):
     return stmt, [i + 1]
 
 
-def generate(directory, pcs):
+def generate(directory: Path, pcs: list[int]) -> None:
     raw = words(directory / "raw")
     _, dispatch, end = map(int, (directory / "layout").read_text().split())
     # Replace the table base and the native stack allocation with C locals.
@@ -198,7 +198,7 @@ void v11(U *f, unsigned char *ram, const unsigned char *rom, unsigned char *hash
         )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--training", type=Path)

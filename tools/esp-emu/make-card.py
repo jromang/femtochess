@@ -83,7 +83,7 @@ clock_at_rest = "never"
 """
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("out", type=pathlib.Path, help="the card image to write")
     ap.add_argument("--cache", type=pathlib.Path, default=CACHE / "esp-emu")
@@ -120,7 +120,7 @@ def main():
         make_card(args, pathlib.Path(work))
 
 
-def make_card(args, work):
+def make_card(args: argparse.Namespace, work: pathlib.Path) -> None:
     by_path = {f["path"]: f for files in pack_files().values() for f in files}
     files = {}
     args.cache.mkdir(parents=True, exist_ok=True)

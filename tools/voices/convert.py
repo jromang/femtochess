@@ -128,11 +128,19 @@ RANKS = "12345678"
 PIECES = {"K": "king", "Q": "queen", "R": "rook", "B": "bishop", "N": "knight"}
 
 
-def recipes():
+# A language and PicoChess's folder.
+Voice = tuple[str, str]
+# Clip names, and the milliseconds of silence between two.
+Recipe = list[str | int]
+# For each voice and clip name, the other voices with the same recording.
+Shared = dict[Voice, dict[str, list[Voice]]]
+
+
+def recipes() -> dict[str, list[Recipe]]:
     """Each clip id of FemtoChess, and how to make it: alternatives, the first a voice has all the
     clips of wins. An alternative is PicoChess's clip names, with the silence between two of them
     in milliseconds; an empty one says nothing."""
-    r = {}
+    r: dict[str, list[Recipe]] = {}
     for f in FILES:
         for k in RANKS:
             for form in ("mid", "end"):
@@ -172,7 +180,7 @@ def recipes():
     return r
 
 
-def all_clip_ids():
+def all_clip_ids() -> list[str]:
     """Every clip id that crates/audio/src/voice.rs (`all_clip_ids`) can ask for."""
     ids = [f"sq.{f}{k}.{form}" for f in FILES for k in RANKS for form in ("mid", "end")]
     ids += [f"file.{f}" for f in FILES] + [f"rank.{k}" for k in RANKS]
@@ -205,7 +213,7 @@ def download(work: str) -> str:
     return str(root / VOICES_PATH)
 
 
-def decode(path):
+def decode(path: str) -> np.ndarray:
     """A clip as float samples at RATE, mono, high-passed; empty if ffmpeg cannot read it."""
     out = subprocess.run(
         [
@@ -226,11 +234,12 @@ def decode(path):
             "-",
         ],
         capture_output=True,
+        check=False,
     ).stdout
     return np.frombuffer(out, dtype=np.float32)
 
 
-def clip_names(folder):
+def clip_names(folder: str) -> dict[str, str]:
     """A voice's clips: its PicoChess name (lower case, spelt right) -> its file."""
     names = {}
     stems = {f[:-4].strip().lower() for f in os.listdir(folder) if f.endswith(".ogg")}
@@ -246,7 +255,7 @@ def clip_names(folder):
     return names
 
 
-def frames_db(x, frame=RATE // 100):
+def frames_db(x: np.ndarray, frame: int = RATE // 100) -> np.ndarray:
     """The level of each 10 ms of `x`, in dBFS."""
     n = len(x) // frame
     if n == 0:
@@ -258,7 +267,7 @@ def frames_db(x, frame=RATE // 100):
 class Clip:
     """A recording, brought to TARGET_DB, and where its sound is (above the gate)."""
 
-    def __init__(self, x):
+    def __init__(self, x: np.ndarray) -> None:
         db = frames_db(x)
         loudest = float(db.max())
         if len(x) == 0 or loudest < -90:
@@ -276,7 +285,7 @@ class Clip:
         frame = RATE // 100
         self.start, self.end = int(loud[0]) * frame, min(len(x), (int(loud[-1]) + 1) * frame)
 
-    def cut(self, lead, tail):
+    def cut(self, lead: int, tail: int) -> np.ndarray:
         """Its sound with `lead` and `tail` samples around it, faded in and out."""
         s = self.x[max(0, self.start - lead) : self.end + tail].copy()
         fade = min(len(s) // 2, RATE * FADE_MS // 1000)
@@ -287,11 +296,11 @@ class Clip:
         return s
 
 
-def ms(n):
+def ms(n: int) -> int:
     return RATE * n // 1000
 
 
-def assemble(parts, clips):
+def assemble(parts: Recipe, clips: dict[str, Clip]) -> np.ndarray:
     """The sound of a recipe's alternative: its clips, the silence between two as it says."""
     out = [np.zeros(ms(LEAD_PAD_MS))]
     names = [p for p in parts if isinstance(p, str)]
@@ -308,7 +317,7 @@ def assemble(parts, clips):
     return np.concatenate(out) if names else np.zeros(0)
 
 
-def pitch(sounds):
+def pitch(sounds: list[np.ndarray]) -> tuple[float, float]:
     """The median pitch of the voiced speech in `sounds` (at RATE), in Hz, and the share of its loud
     frames that are voiced: autocorrelation of 40 ms frames at 8 kHz, 60-400 Hz, the shortest lag
     near the best (no octave below)."""
@@ -343,7 +352,7 @@ def pitch(sounds):
     return (float(np.median(f0)) if f0 else 0.0), len(f0) / max(frames, 1)
 
 
-def formant_spacing(sounds):
+def formant_spacing(sounds: list[np.ndarray]) -> float:
     """The median spacing of the first four formants in `sounds` (at RATE), in Hz: a vocal tract's
     length (about 1000 Hz for a man's 17 cm, 1300 Hz for a woman's 13 cm). LPC of 30 ms frames at
     12 kHz, formants of bandwidth under 400 Hz, spacing fitted to F_i = (2i - 1) / 2 x spacing."""
@@ -383,7 +392,7 @@ def formant_spacing(sounds):
     return float(np.median(found)) if found else 0.0
 
 
-def gender(sounds):
+def gender(sounds: list[np.ndarray]) -> tuple[str, dict[str, float]]:
     """`m` or `f` for the voice of `sounds`, and why: its pitch when clear (under 160 Hz, over
     190 Hz, most of its speech voiced), else its formants' spacing (over 1200 Hz: a woman's)."""
     f0, voiced = pitch(sounds)
@@ -401,7 +410,7 @@ def gender(sounds):
     }
 
 
-def same_recording(x, y):
+def same_recording(x: np.ndarray, y: np.ndarray) -> bool:
     """`x` and `y` (at RATE) are one recording, perhaps encoded twice: their cross-correlation."""
     x, y = x[::3], y[::3]
     if len(x) == 0 or len(y) == 0:
@@ -411,7 +420,7 @@ def same_recording(x, y):
     return float(np.max(np.abs(c)) / (np.linalg.norm(x) * np.linalg.norm(y) + 1e-20)) > 0.95
 
 
-def shared_recordings(root, voices, jobs):
+def shared_recordings(root: str, voices: list[Voice], jobs: int) -> Shared:
     """For each voice and clip name (not the comments f_*), the voices that have the same recording
     under that name, or under its misspelt or right spelling: {(lang, voice): {name: [(lang, voice)...]}}.
     Kept in WORK once found."""
@@ -468,7 +477,7 @@ def shared_recordings(root, voices, jobs):
     return shared
 
 
-def wav(path, x):
+def wav(path: str, x: np.ndarray) -> None:
     pcm = np.clip(np.round(x * 32767), -32768, 32767).astype("<i2")
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
@@ -477,7 +486,9 @@ def wav(path, x):
         w.writeframes(pcm.tobytes())
 
 
-def make_pack(root, voice, shared, out, jobs, keep_pico=True):
+def make_pack(
+    root: str, voice: Voice, shared: Shared, out: str, jobs: int, keep_pico: bool = True
+) -> dict:
     """Writes <out>/<lang>-<voice>.opus and .json; what it made, for the summary."""
     lang, folder = voice
     name = f"{lang}-{folder}"
@@ -501,7 +512,7 @@ def make_pack(root, voice, shared, out, jobs, keep_pico=True):
     sounds, index, made, shared_ids, used = [], {}, {}, [], set()
     placed = {}  # a sound's key -> its range
 
-    def place(key, sound):
+    def place(key: tuple, sound: np.ndarray) -> tuple[int, int]:
         if key not in placed:
             at = sum(len(s) for s in sounds)
             sounds.append(sound)
@@ -624,7 +635,7 @@ def make_pack(root, voice, shared, out, jobs, keep_pico=True):
     }
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument(
         "--work", required=True, help="a folder outside the repository for PicoChess's files"

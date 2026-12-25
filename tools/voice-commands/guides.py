@@ -15,6 +15,7 @@ import json
 import random
 import sys
 from pathlib import Path
+from typing import Any
 
 # Where the volunteers come forward; the recordings go in the private message they get there.
 FORUM = "https://femtochess.discourse.group/"
@@ -45,7 +46,7 @@ PLAIN = [
 SPELT = [("N", 0), ("N", 1), ("B", 0), ("R", 1), ("Q", 0), ("K", 0), (None, 0), (None, 0)]
 
 
-def squares(rng):
+def squares(rng: random.Random) -> list[tuple[tuple[str | None, int], tuple[str, str]]]:
     """24 squares, the last eight for the radio words; the pawns' are where a push can end."""
     kinds = PLAIN + SPELT
     while True:
@@ -61,7 +62,7 @@ def squares(rng):
             return list(zip(kinds, found))
 
 
-def moves(lang, letter):
+def moves(lang: dict[str, Any], letter: str) -> list[str]:
     rng = random.Random(f"femtochess-104-{letter}")
     lines = []
     for i, ((piece, takes), (file, digit)) in enumerate(squares(rng)):
@@ -73,7 +74,7 @@ def moves(lang, letter):
     return lines
 
 
-def words(lang):
+def words(lang: dict[str, Any]) -> list[list[str]]:
     return [
         [lang["pieces"][k] for k in "KQRBNP"],
         list(FILES),
@@ -83,7 +84,7 @@ def words(lang):
     ]
 
 
-def page_lines():
+def page_lines() -> str:
     """What the web page shows: the lines, the parts' names and the agreement."""
     return (
         json.dumps(
@@ -109,10 +110,10 @@ def page_lines():
     )
 
 
-def guide(code):
+def guide(code: str) -> str:
     lang = LANGS[code]
 
-    def numbered(lines, first):
+    def numbered(lines: list[str], first: int) -> str:
         return "\n".join(f"{first + i}. {line}" for i, line in enumerate(lines))
 
     out = [f"# {lang['title']}", "", lang["intro"], ""]
@@ -139,7 +140,7 @@ def guide(code):
     return "\n".join(out)
 
 
-LANGS = {
+LANGS: dict[str, dict[str, Any]] = {
     "en": {
         "title": "Lend your voice to FemtoChess",
         "intro": "FemtoChess will understand moves and commands spoken aloud. To learn, and above all to be tested, it needs real voices: yours, with your accent and your usual way of speaking. It takes about ten minutes, with a phone. You do not need to be a good chess player.",
@@ -722,7 +723,7 @@ LANGS = {
 }
 
 
-def main():
+def main() -> None:
     folder = Path(__file__).parent / "guides"
     folder.mkdir(exist_ok=True)
     stale = []

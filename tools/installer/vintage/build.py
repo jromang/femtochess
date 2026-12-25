@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -16,7 +17,7 @@ MOVES = ("b1a3", "g2g4")
 SURVEY = RESULTS / "survey-2026-12-23.csv"
 
 
-def benchmarks():
+def benchmarks() -> dict[str, list[float]]:
     """Use a single CoreP4X run for both openings. Keep full precision for sorting."""
     trials = defaultdict(dict)
     with SURVEY.open(newline="") as stream:
@@ -35,7 +36,7 @@ def benchmarks():
     return {key: [moves[m] for m in MOVES] for key, moves in trials.items()}
 
 
-def modules(source):
+def modules(source: str) -> dict[str, list[str]]:
     # Read the host -> cartridge match arms, including multi-line arrays.
     arms = source.split("match host {")[1].split("_ =>")[0]
     arms = re.sub("//.*", "", arms)
@@ -48,7 +49,7 @@ def modules(source):
     return options
 
 
-def translations():
+def translations() -> tuple[dict[str, str], dict[str, dict[str, dict[str, str]]]]:
     # Keep language names and picker order in sync with the firmware.
     source = (ROOT / "crates/i18n/src/lib.rs").read_text()
     languages = dict(re.findall(r'code: "([a-z]+)",\s+name: "([^"]+)"', source))
@@ -65,8 +66,8 @@ def translations():
     return languages, locales
 
 
-def catalogue(tag=None):
-    def read(path):
+def catalogue(tag: str | None = None) -> dict[str, Any]:
+    def read(path: str) -> str:
         if tag:
             return subprocess.check_output(["git", "show", f"{tag}:{path}"], cwd=ROOT, text=True)
         return (ROOT / path).read_text()

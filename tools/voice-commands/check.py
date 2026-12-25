@@ -16,16 +16,20 @@ import json
 import sys
 import wave
 import zipfile
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import numpy as np
 
+# What reads one sound: its rate, and its samples by time and microphone.
+Reader = Callable[[bytes], tuple[int, np.ndarray]]
 
-def db(power):
+
+def db(power: np.ndarray) -> np.ndarray:
     return 10 * np.log10(np.asarray(power) + 1e-12)
 
 
-def read_wav(data):
+def read_wav(data: bytes) -> tuple[int, np.ndarray]:
     with wave.open(io.BytesIO(data)) as f:
         raw = np.frombuffer(f.readframes(f.getnframes()), np.uint8)
         width, channels, rate = f.getsampwidth(), f.getnchannels(), f.getframerate()
@@ -35,19 +39,19 @@ def read_wav(data):
     return rate, wide.view("<i4").reshape(-1, channels) / 2**31
 
 
-def read_flac(data):
+def read_flac(data: bytes) -> tuple[int, np.ndarray]:
     """The page's FLAC files (audio.js): mono, 16 bits, fixed predictors, Rice partitions."""
     bits = np.unpackbits(np.frombuffer(data, np.uint8))
     ones = np.append(np.flatnonzero(bits), bits.size)
     powers = 1 << np.arange(40, dtype=np.int64)[::-1]
     at = 0
 
-    def get(n):
+    def get(n: int) -> int:
         nonlocal at
         at += n
         return int(bits[at - n : at] @ powers[40 - n :]) if n else 0
 
-    def signed(n):
+    def signed(n: int) -> int:
         value = get(n)
         return value - (1 << n) if value >> (n - 1) else value
 
@@ -91,11 +95,12 @@ def read_flac(data):
     return rate, np.array(out)[:, None] / 2**15
 
 
-def files(path):
+def files(path: Path) -> tuple[Sequence[tuple[str, bytes, Reader]], dict]:
     """Each sound's name and bytes, and what is told of the recording."""
     if path.is_dir():
         about = json.loads((path / "about.json").read_text())
-        return [(f.stem, f.read_bytes(), read_wav) for f in sorted(path.glob("*.wav"))], about
+        sounds = [(f.stem, f.read_bytes(), read_wav) for f in sorted(path.glob("*.wav"))]
+        return sounds, about
     with zipfile.ZipFile(path) as z:
         names = sorted(z.namelist())
         about = json.loads(z.read(next(n for n in names if n.endswith("session.json"))))
@@ -104,14 +109,14 @@ def files(path):
         return sounds, about
 
 
-def levels(samples, rate):
+def levels(samples: np.ndarray, rate: int) -> np.ndarray:
     """The level of each 20 ms, in dBFS."""
     size = rate // 50
     blocks = samples[: samples.size // size * size].reshape(-1, size)
     return db((blocks**2).mean(axis=1))
 
 
-def hum(samples, rate):
+def hum(samples: np.ndarray, rate: int) -> list[tuple[int, float]]:
     """The loudest pure tones of a silence: (Hz, dBFS), those 15 dB over what surrounds them."""
     size = rate
     if samples.size < 2 * size:
@@ -128,7 +133,7 @@ def hum(samples, rate):
     return [(int(i), float(db(power[i]))) for i in kept[:6]]
 
 
-def judge(path):
+def judge(path: Path) -> None:
     sounds, about = files(path)
     print(f"\n{path}\n  {json.dumps(about, ensure_ascii=False)}")
     found, floors, seconds, second = [], [], 0, []

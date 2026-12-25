@@ -13,7 +13,7 @@ from run import write_references
 SETS = "risc2500 risc2500a montreux tascr30 tascr30a tascr30b tascr30g mrisc mrisca mrisc2".split()
 
 
-def measure(build, rom, game):
+def measure(build: Path, rom: Path, game: bool) -> list[list]:
     moves = ["b1a3", "d2d4", "g1f3"] if game else ["g2g4"]
     env = os.environ.copy()
     for key in ("ARM_GAME", "FIRST_MOVE", "JIT_EXITS"):
@@ -30,6 +30,7 @@ def measure(build, rom, game):
             text=True,
             timeout=300,
             env=env,
+            check=False,
         )
     if run.returncode:
         raise RuntimeError(f"{rom}: {run.stdout} {run.stderr}")
@@ -38,7 +39,7 @@ def measure(build, rom, game):
     if len(lines) != 2 + 5 * len(moves) or len(lines) != len(counts):
         raise ValueError(f"{rom}: unexpected timestamps")
 
-    def phase(i, name):
+    def phase(i: int, name: str) -> tuple[float, int]:
         if lines[i] != f"start {name}" or not lines[i + 1].startswith("end "):
             raise ValueError(f"{rom}: missing {name}")
         elapsed = float(lines[i + 1].split()[1])
@@ -64,7 +65,7 @@ def measure(build, rom, game):
     return rows
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
     parser.add_argument("roms", type=Path)

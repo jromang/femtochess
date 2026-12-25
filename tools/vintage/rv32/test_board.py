@@ -5,6 +5,7 @@ import io
 import tempfile
 import unittest
 from collections import Counter
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from unittest.mock import patch
 
@@ -17,7 +18,7 @@ from run import MOVES
 
 
 class BoardTest(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -31,14 +32,14 @@ class BoardTest(unittest.TestCase):
                 self.trace += f"BOARDTEST PHASE {phase} 20 10\n"
             self.trace += f"BOARDTEST END risc2500 {move} {reply} 30\n"
 
-    def decode(self, trace, *options):
+    def decode(self, trace: str, *options: str) -> None:
         log = self.root / "trial.log"
         log.write_text(trace)
         args = ["board.py", "--out", str(self.root), "--sets", "risc2500", *options, str(log)]
         with patch("sys.argv", args), contextlib.redirect_stdout(io.StringIO()):
             board.main()
 
-    def test_cache_traffic_is_paired_with_the_right_phase(self):
+    def test_cache_traffic_is_paired_with_the_right_phase(self) -> None:
         log = self.root / "cache.log"
         refs = {
             ("risc2500", move): {
@@ -75,7 +76,7 @@ class BoardTest(unittest.TestCase):
         log.write_text(text.replace("P4L2 131072", "P4L2 262144\nP4V5PSRAM true"))
         self.assertEqual(list(cache_trials.decode(log, Counter(), refs))[0][0], 256)
 
-    def test_locality_counters_are_separate_for_each_mode(self):
+    def test_locality_counters_are_separate_for_each_mode(self) -> None:
         log = self.root / "locality.log"
         refs = {
             ("risc2500", move): {
@@ -148,16 +149,22 @@ class BoardTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
-    def test_inventory(self):
+    def test_inventory(self) -> None:
         self.assertEqual(len(self.refs), 984)
         self.assertEqual(len({name for name, _ in self.refs}), 492)
 
-    def check_osa_references(self, module, count, suffixes):
+    def check_osa_references(self, module: str, count: int, suffixes: Iterable[str]) -> None:
         names = {name for name, _ in self.refs if name.startswith("osa_" + module)}
         self.assertEqual(len(names), count)
         self.check_captures(module, names, suffixes)
 
-    def check_captures(self, module, names, suffixes, moves=board.DEFAULT_OPENINGS):
+    def check_captures(
+        self,
+        module: str,
+        names: Iterable[str],
+        suffixes: Iterable[str],
+        moves: Sequence[str] = board.DEFAULT_OPENINGS,
+    ) -> None:
         with (board.HERE / f"{module}.csv").open() as source:
             games = {(r["set"], r["played"]): r for r in csv.DictReader(source)}
         self.assertEqual(set(games), {(s, m) for s in names for m in moves})
@@ -176,16 +183,16 @@ class BoardTest(unittest.TestCase):
                         self.assertLess(abs(actual - expected), 1, (key, phase))
             self.assertFalse(remaining)
 
-    def test_maestro_references(self):
+    def test_maestro_references(self) -> None:
         self.check_osa_references("maestro", 12, ("-before", ""))
 
-    def test_analyst_references(self):
+    def test_analyst_references(self) -> None:
         self.check_osa_references("analyst", 8, ("",))
 
-    def test_sparc_references(self):
+    def test_sparc_references(self) -> None:
         self.check_osa_references("sparc", 2, ("-before", "", "-2", "-3"))
 
-    def test_elite_2265_references(self):
+    def test_elite_2265_references(self) -> None:
         moves = board.parse_openings("b1a3 g2g4 e2e4 d2d4 g2g3")
         self.check_captures("elite2265", {"feagv2", "feagv3", "feagv4a", "feagv4b"}, ("",), moves)
         for name, control, different in (
@@ -196,7 +203,7 @@ class BoardTest(unittest.TestCase):
             large = self.check_openings(control, moves)
             self.assertEqual({m for m in small if small[m] != large[m]}, different)
 
-    def test_elite_2325_references(self):
+    def test_elite_2325_references(self) -> None:
         moves = board.parse_openings("b1a3 g2g4 e2e4 d2d4 g2g3")
         profiles = {
             "feagv6",
@@ -215,14 +222,14 @@ class BoardTest(unittest.TestCase):
             base, fast = replies[name], replies[name + "_oc"]
             self.assertEqual({m for m in base if base[m] != fast[m]}, {"d2d4", "g2g3"})
 
-    def test_final_chesscard_references(self):
+    def test_final_chesscard_references(self) -> None:
         profiles = {"fcc20", "fcc36", "fcc10", "fcc15"}
         self.check_captures("chesscard", profiles, ("",), MOVES)
         for name in profiles:
             replies = self.check_openings(name, MOVES)
             self.assertEqual(replies["e2e4"], "d7d5" if name == "fcc15" else "e7e5")
 
-    def test_elite_v9_references(self):
+    def test_elite_v9_references(self) -> None:
         moves = board.parse_openings("b1a3 g2g4 e2e4 d2d4 g2g3 a2a4 g1h3 c2c3")
         profiles = {
             "feagv9" + revision + clock for revision in ("", "a", "b", "c") for clock in ("", "_oc")
@@ -243,8 +250,8 @@ class BoardTest(unittest.TestCase):
                 },
             )
 
-    def test_elite_v9_jit_preserves_guest_time(self):
-        def phases(suffix):
+    def test_elite_v9_jit_preserves_guest_time(self) -> None:
+        def phases(suffix: str) -> dict[tuple[str, str], tuple[str, ...]]:
             with (board.HERE / f"elitev9{suffix}.csv").open() as source:
                 return {
                     (r["set"], r["played"]): (r["reply"], r["boot_s"], r["input_s"], r["search_s"])
@@ -255,14 +262,14 @@ class BoardTest(unittest.TestCase):
         for key, expected in phases("-before").items():
             self.assertEqual(optimized[key], expected, key)
 
-    def test_star_sapphire_references(self):
+    def test_star_sapphire_references(self) -> None:
         self.check_captures("ssapphire-openings", {"ssapphire"}, ("", "-2", "-3"), MOVES)
         replies = self.check_openings("ssapphire", MOVES)
         self.assertEqual(replies["b1a3"], "d7d5")
         self.assertEqual(replies["e2e4"], "e7e5")
         self.assertEqual(replies["c2c4"], "c7c5")
 
-    def test_star_sapphire_game_across_reboots(self):
+    def test_star_sapphire_game_across_reboots(self) -> None:
         # Wall times vary. The same game must consume the same guest time.
         reference = None
         for suffix in ("", "-2", "-3"):
@@ -281,66 +288,68 @@ class BoardTest(unittest.TestCase):
                 reference = game
             self.assertEqual(game, reference)
 
-    def test_selected_openings(self):
+    def test_selected_openings(self) -> None:
         first = self.trace.split("BOARDTEST BEGIN risc2500 g2g4")[0]
         self.decode(first, "--openings", "b1a3")
         with self.assertRaises(SystemExit):
             self.decode(first, "--openings", "b1a3 g2g4")
 
-    def test_invalid_openings(self):
+    def test_invalid_openings(self) -> None:
         for value in ("", "b1a3 b1a3", "e2e4 e7e5"):
             with self.assertRaises(argparse.ArgumentTypeError):
                 board.parse_openings(value)
 
-    def test_genius66_references(self):
+    def test_genius66_references(self) -> None:
         originals = {"gen32", "gen32a", "gen32l"}
         variants = {name + "_oc" for name in originals}
         self.check_captures("genius66", originals | variants, ("-before", "", "-2", "-3"))
         for name in variants:
             self.check_openings(name)
 
-    def test_modular24_references(self):
+    def test_modular24_references(self) -> None:
         originals = {"port32", "port32a", "port32b", "lyon32", "van32", "lond32"}
         variants = {name + "_oc" for name in originals}
         self.check_captures("modular24", originals | variants, ("-before", "", "-2", "-3"))
         for name in variants:
             self.check_openings(name)
 
-    def test_berlin24_references(self):
+    def test_berlin24_references(self) -> None:
         originals = {"berl16", "berl16a", "berl16l"}
         variants = {name + "_oc" for name in originals}
         self.check_captures("berlin24", originals | variants, ("-before", "-42k", ""))
         for name in variants:
             self.check_openings(name)
 
-    def test_cc1_references(self):
+    def test_cc1_references(self) -> None:
         names = {"cc1", "cc1x"}
         self.check_captures("cc1", names, ("",))
         for name in names:
             self.check_openings(name)
 
-    def test_conic_references(self):
+    def test_conic_references(self) -> None:
         names = {"cncchess2", "cncchess2x"}
         self.check_captures("conic", names, ("",))
         for name in names:
             self.check_openings(name)
 
-    def test_saitek_dpp_references(self):
+    def test_saitek_dpp_references(self) -> None:
         names = {"corona", "coronax", "tking", "tkingx"}
         self.check_captures("saitek-dpp", names, ("",))
         for name in ("coronax", "tkingx"):
             self.check_openings(name)
 
-    def test_milano_references(self):
+    def test_milano_references(self) -> None:
         names = {"milano10", "milanoa10", "nshort10", "nshort20"}
         self.check_captures("milano", names, ("-before", ""))
         self.check_openings("nshort20")
 
-    def test_conchess_references(self):
+    def test_conchess_references(self) -> None:
         self.check_captures("conchess", {"concams", "concams5", "concams8"}, ("",))
         self.check_openings("concams8")
 
-    def check_openings(self, name, moves=board.DEFAULT_OPENINGS):
+    def check_openings(
+        self, name: str, moves: Sequence[str] = board.DEFAULT_OPENINGS
+    ) -> dict[str, str]:
         with (board.HERE / f"{name}-openings.csv").open() as source:
             replies = {r["played"]: r["reply"] for r in csv.DictReader(source)}
         pawns = {f"{file}2{file}{rank}" for file in "abcdefgh" for rank in "34"}
@@ -350,7 +359,7 @@ class BoardTest(unittest.TestCase):
             self.assertEqual(replies[move], refs[name, move])
         return replies
 
-    def test_v11_r40_cache_comparison(self):
+    def test_v11_r40_cache_comparison(self) -> None:
         baseline = cache_trials.fidelity_r40_references(128)
         current = cache_trials.fidelity_r40_references(256)
         self.assertEqual(len(baseline), 6)
@@ -364,7 +373,7 @@ class BoardTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             cache_trials.fidelity_r40_references(512)
 
-    def test_v11_r40_requires_default_layout_and_both_stack_markers(self):
+    def test_v11_r40_requires_default_layout_and_both_stack_markers(self) -> None:
         log = self.root / "stacks.log"
         for kib, psram in ((128, "false"), (256, "true")):
             config = f"P4L2 {kib * 1024}\nP4V5PSRAM {psram}\n"
@@ -376,7 +385,7 @@ class BoardTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "default 68040 layout"):
                 list(cache_trials.decode(log, Counter(), None))
 
-    def test_v11_r40_board_phases_match_qemu(self):
+    def test_v11_r40_board_phases_match_qemu(self) -> None:
         refs = {kib: cache_trials.fidelity_r40_references(kib) for kib in (128, 256)}
         expected = {
             (kib, trial, key, phase)
@@ -396,7 +405,7 @@ class BoardTest(unittest.TestCase):
                 self.assertGreater(int(row["wall_us"]), 0)
         self.assertFalse(expected)
 
-    def test_four_opening_references(self):
+    def test_four_opening_references(self) -> None:
         games = cache_trials.references(z8=True) | cache_trials.references(u880=True)
         games.update(cache_trials.references(korchnoi=True))
         games.update(cache_trials.references(r40=True))
@@ -419,18 +428,18 @@ class BoardTest(unittest.TestCase):
                     self.assertEqual(self.refs[name, move], row["reply"])
                 self.assertTrue(all(float(row[p + "_s"]) > 0 for p in board.PHASES))
 
-    def test_hot_chains_preserve_direction_and_reject_cycles(self):
+    def test_hot_chains_preserve_direction_and_reject_cycles(self) -> None:
         heat = {2: 3000, 4: 6000, 6: 7000, 8: 20000, 10: 999}
         size = {pc: 1 for pc in heat}
         edges = Counter({(2, 4): 3000, (6, 2): 4000, (4, 6): 2000, (4, 8): 999, (8, 10): 5000})
         self.assertEqual(block_order.chains(heat, size, edges), [[8], [6, 2, 4]])
 
-    def test_confidence_accounts_for_other_arrivals_and_departures(self):
+    def test_confidence_accounts_for_other_arrivals_and_departures(self) -> None:
         edges = Counter({(2, 4): 3000, (2, 8): 1000, (4, 6): 5000, (8, 6): 3000})
         shares = block_order.confidence([[2, 4, 6], [8]], edges)
         self.assertEqual(list(shares), [75, 62, 0, 0])
 
-    def test_trace_modes_keep_repeated_openings_separate(self):
+    def test_trace_modes_keep_repeated_openings_separate(self) -> None:
         log = self.root / "modes.log"
         refs = {
             ("risc2500", move): {
@@ -454,17 +463,17 @@ class BoardTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(trace_trials.decode(log, 2, refs, modes))
 
-    def test_filtered(self):
+    def test_filtered(self) -> None:
         self.decode(self.trace)
         self.assertIn("5000000000", (self.root / "counters.csv").read_text())
 
-    def test_linked(self):
+    def test_linked(self) -> None:
         self.decode(
             self.trace.replace("P4COUNTERS search", "P4LINKED search 27 21 5\nP4COUNTERS search")
         )
         self.assertIn("cold,search,27,21,5", (self.root / "linked.csv").read_text())
 
-    def test_waits(self):
+    def test_waits(self) -> None:
         self.decode(
             self.trace.replace(
                 "P4COUNTERS search", "P4WAIT search primary 17 2 3 4\nP4COUNTERS search"
@@ -472,7 +481,7 @@ class BoardTest(unittest.TestCase):
         )
         self.assertIn("cold,search,primary,17,2,3,4", (self.root / "waits.csv").read_text())
 
-    def test_trials(self):
+    def test_trials(self) -> None:
         logs = []
         for wall in (20, 10, 5):
             log = self.root / f"{wall}.log"
@@ -484,12 +493,12 @@ class BoardTest(unittest.TestCase):
             trials.main()
         self.assertIn("search,3,1.0,2.0,4.0", (self.root / "summary.csv").read_text())
 
-    def test_wrong_reply(self):
+    def test_wrong_reply(self) -> None:
         with self.assertRaises(SystemExit) as error:
             self.decode(self.trace.replace("e7e5", "a7a5", 1))
         self.assertEqual(error.exception.code, 1)
 
-    def test_missing_reference(self):
+    def test_missing_reference(self) -> None:
         del self.refs["risc2500", "b1a3"]
         with (
             patch.object(board, "references", return_value=self.refs),
@@ -497,10 +506,10 @@ class BoardTest(unittest.TestCase):
         ):
             self.decode(self.trace)
 
-    def test_incomplete(self):
+    def test_incomplete(self) -> None:
         with self.assertRaisesRegex(ValueError, "incomplete timing"):
             self.decode(self.trace.replace("PHASE boot", "PHASE skipped", 1))
 
-    def test_duplicate(self):
+    def test_duplicate(self) -> None:
         with self.assertRaisesRegex(ValueError, "duplicate trial"):
             self.decode(self.trace * 2)

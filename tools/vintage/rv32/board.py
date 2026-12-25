@@ -4,15 +4,25 @@ import argparse
 import csv
 import re
 import sys
+from collections.abc import Collection, Iterable, Iterator
 from pathlib import Path
+from typing import Any
 
 from run import DEFAULT_OPENINGS, parse_openings
 
 HERE = Path(__file__).resolve().parent
 PHASES = ("boot", "input", "search")
+# A set and its first move.
+Opening = tuple[str, str]
+# The guest's and the board's microseconds of each phase.
+Phases = dict[str, tuple[int, int]]
+# The reply, its phases, and the whole search as the board saw it.
+Games = dict[Opening, tuple[str, Phases, int]]
+# By opening and mode: the reply, the search, its counters and the compilations.
+Replays = dict[Any, tuple[str, tuple[int, int], tuple[int, ...], list[int]]]
 
 
-def references(openings=DEFAULT_OPENINGS):
+def references(openings: Collection[str] = DEFAULT_OPENINGS) -> dict[Opening, str]:
     """The last RV32 run for each set, for checking replies independently of speed."""
     replies = {}
     for stem, build in (
@@ -52,18 +62,18 @@ def references(openings=DEFAULT_OPENINGS):
 
 
 def read_trace(
-    path,
-    games,
-    gaia,
-    lines,
-    counters,
-    replays=None,
-    waits=None,
-    linked=None,
+    path: Path,
+    games: Games,
+    gaia: dict[tuple[int, int], tuple[str, int, int]],
+    lines: dict[tuple[str, int], tuple[str, str, Phases]],
+    counters: dict[Any, dict[str, tuple[int, ...]]],
+    replays: Replays | None = None,
+    waits: list[list] | None = None,
+    linked: list[list] | None = None,
     *,
-    text=None,
-    cache=None,
-):
+    text: str | None = None,
+    cache: dict[tuple[Any, str], tuple[int, ...]] | None = None,
+) -> None:
     active = None
     mode = None
     compile_us = []
@@ -175,14 +185,14 @@ def read_trace(
                 active = None
 
 
-def write_csv(path, header, rows):
+def write_csv(path: Path, header: Iterable[str], rows: Iterable[Iterable]) -> None:
     with path.open("w", newline="") as out:
         writer = csv.writer(out, lineterminator="\n")
         writer.writerow(header)
         writer.writerows(rows)
 
 
-def replay_rows(games, replays):
+def replay_rows(games: Games, replays: Replays) -> Iterator[list]:
     modes = ("cold", "warm", "first")
     if replays.keys() != {(key, mode) for key in games for mode in modes}:
         raise ValueError("expected a fresh search and both replays per opening")
@@ -203,7 +213,7 @@ def replay_rows(games, replays):
         ]
 
 
-def write_positions(source, path):
+def write_positions(source: Path, path: Path) -> None:
     """Use the benchmark positions of the GaiaChess revision pinned by this board."""
     text = source.read_text().split("const POSITIONS:")[1].split("];")[0]
     fens = re.findall(r'^    "([^"]+)",', text, re.M)
@@ -212,7 +222,7 @@ def write_positions(source, path):
     path.write_text("\n".join(fens) + "\n")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("logs", nargs="*", type=Path)
     parser.add_argument(

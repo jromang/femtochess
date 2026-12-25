@@ -15,7 +15,7 @@ import sys
 import zlib
 
 
-def png_pixels(path):
+def png_pixels(path: str) -> tuple[int, int, bytes]:
     """A PNG of 8-bit RGB rows with filter 0 (as esp-emulator's cosim_tcp writes them)."""
     data = open(path, "rb").read()
     at, idat, width, height = 8, b"", 0, 0
@@ -40,7 +40,7 @@ def png_pixels(path):
     return width, height, b"".join(rows)
 
 
-def ppm_pixels(path):
+def ppm_pixels(path: str) -> tuple[int, int, bytes]:
     data = open(path, "rb").read()
     fields, at = [], 0
     while len(fields) < 4:
@@ -58,13 +58,13 @@ def ppm_pixels(path):
     return width, height, data[at : at + width * height * 3]
 
 
-def rgb565(pixels):
+def rgb565(pixels: bytes) -> list[tuple[int, int, int]]:
     return [
         (pixels[i] >> 3, pixels[i + 1] >> 2, pixels[i + 2] >> 3) for i in range(0, len(pixels), 3)
     ]
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("frame")
     ap.add_argument("pc")

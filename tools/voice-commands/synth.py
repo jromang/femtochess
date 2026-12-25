@@ -26,6 +26,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Lock
+from typing import Any
 
 API = "https://texttospeech.googleapis.com/v1/"
 LINES = Path(__file__).parent.parent / "installer/voice/lines.json"
@@ -52,13 +53,17 @@ COUNTRIES = {
 RADIO = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel"]
 
 
-def key(path):
+# A name, a country and a gender.
+Voice = tuple[str, str, str]
+
+
+def key(path: str) -> str:
     data = Path(path).read_bytes()
     encoding = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
     return data.decode(encoding).strip()
 
 
-def ask(secret, method, body=None):
+def ask(secret: str, method: str, body: dict | None = None) -> dict[str, Any]:
     request = urllib.request.Request(
         API + method,
         data=json.dumps(body).encode() if body else None,
@@ -73,18 +78,29 @@ def ask(secret, method, body=None):
             if error.code in (429, 500, 503) and wait:
                 time.sleep(wait)
                 continue
-            raise RuntimeError(f"Google: {error.code} {told.get('status')}: {told.get('message')}")
+            raise RuntimeError(
+                f"Google: {error.code} {told.get('status')}: {told.get('message')}"
+            ) from error
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             if not wait:
                 raise
             time.sleep(wait)
+    raise AssertionError("the last try returns or raises")
 
 
-def kind(name):
+def kind(name: str) -> str | None:
     return next((k for k in FREE if k in name), None)
 
 
-def spoken(text, digits):
+def priced(name: str) -> str:
+    """The kind of a voice that was chosen: one of FREE's."""
+    sort = kind(name)
+    if sort is None:
+        raise ValueError(f"{name}: a kind of voice without a price")
+    return sort
+
+
+def spoken(text: str, digits: list[str]) -> str:
     """ "cavalier f3" as it is said: "cavalier F trois"."""
     # A file's letter: before its digit, before a square ("knight g f3") or alone; not a word.
     text = re.sub(r"\b[a-h](?=[1-8]\b| [a-h][1-8]\b|$)", lambda m: m[0].upper(), text)
@@ -95,7 +111,7 @@ def spoken(text, digits):
     )
 
 
-def choose(found, language):
+def choose(found: list[dict], language: str) -> list[Voice]:
     """The language's voices: (name, country, gender)."""
     chosen, heard = [], set()
     for country, count in COUNTRIES[language].items():
@@ -117,7 +133,7 @@ def choose(found, language):
     return chosen
 
 
-def texts(lines, voice):
+def texts(lines: dict[str, list[str]], voice: str) -> list[str]:
     """What a voice says: every word, command and "Femto", and its own moves."""
     pieces = lines["words"][:6]
     takes = lines["words"][30]
@@ -133,18 +149,18 @@ def texts(lines, voice):
     return list(dict.fromkeys(lines["words"] + lines["commands"] + lines["femto"] + chosen))
 
 
-def used(out):
+def used(out: Path) -> dict[str, int]:
     """The characters asked for this month, by kind of voice."""
     month, total = time.strftime("%Y-%m"), dict.fromkeys(FREE, 0)
     path = out / "sources.jsonl"
     for line in path.read_text().splitlines() if path.exists() else []:
         source = json.loads(line)
         if source.get("date", "").startswith(month):
-            total[kind(source["voice"])] += len(source["said"])
+            total[priced(source["voice"])] += len(source["said"])
     return total
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("key")
     parser.add_argument("out", type=Path)
@@ -177,7 +193,7 @@ def main():
                 if not path.exists():
                     said = spoken(text, lines["digits"])
                     todo.append((text, said, voice, path))
-                    asked[kind(voice[0])] += len(said)
+                    asked[priced(voice[0])] += len(said)
                     files += 1
         people = len({v[0].split("-")[-1] if kind(v[0]) == "Chirp3-HD" else v[0] for v in voices})
         women = sum(v[2] == "FEMALE" for v in voices)
@@ -198,7 +214,7 @@ def main():
         return
     lock, done, start = Lock(), 0, time.time()
 
-    def make(job):
+    def make(job: tuple[str, str, Voice, Path]) -> None:
         nonlocal done
         text, said, (name, country, gender), path = job
         answer = ask(

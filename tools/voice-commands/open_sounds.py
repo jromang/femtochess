@@ -23,7 +23,7 @@ import sys
 import tarfile
 import zlib
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -60,7 +60,7 @@ def archives(start: str) -> list[tuple[str, str]]:
 
 
 @contextmanager
-def opened(out: Path, path: str, sha256: str) -> Iterator[tarfile.TarFile]:
+def opened(out: Path, path: str, sha256: str) -> Generator[tarfile.TarFile]:
     """An archive, there only while it is read: hundreds of megabytes, of which little is kept."""
     source, _, name = path.partition("/")
     archive = download(f"{SOURCES[source]}/{name}", out / "archive.tar.gz", sha256)
@@ -78,7 +78,7 @@ def read(tar: tarfile.TarFile, member: tarfile.TarInfo) -> tuple[np.ndarray, int
     return soundfile.read(io.BytesIO(file.read()))
 
 
-def to_16k(sound, rate):
+def to_16k(sound: np.ndarray, rate: int) -> np.ndarray:
     if sound.ndim > 1:
         sound = sound[:, 0]
     if rate == RATE:
@@ -91,7 +91,7 @@ def to_16k(sound, rate):
     return np.fft.irfft(spectrum, size) * size / len(sound)
 
 
-def keep(out, path, sound, source):
+def keep(out: Path, path: Path, sound: np.ndarray, source: dict[str, str]) -> None:
     path = out / path
     path.parent.mkdir(parents=True, exist_ok=True)
     soundfile.write(path, np.clip(sound, -1, 1), RATE, "PCM_16")
@@ -101,7 +101,7 @@ def keep(out, path, sound, source):
         )
 
 
-def talk(out, language):
+def talk(out: Path, language: str) -> None:
     for part in ("dev", "test"):
         folder = Path(f"talk/{language}-{part}")
         if (out / folder / "done").exists():
@@ -123,14 +123,14 @@ def talk(out, language):
         print(folder, f"{seconds / 3600:.1f} h", flush=True)
 
 
-def wanted(language):
+def wanted(language: str) -> set[str]:
     """The words of the commands, as MSWC writes them: small letters, digits in full."""
     lines = json.loads(LINES.read_text())[language]
     said = " ".join(lines["words"] + lines["commands"] + lines["digits"]).lower()
     return {w for w in re.findall(r"[^\W\d_]+", said.replace("'", " ")) if len(w) > 2}
 
 
-def words(out, language, parts):
+def words(out: Path, language: str, parts: list[str]) -> None:
     want = wanted(language)
     folder = Path(f"words/{language}")
     kept = Counter(p.name for p in (out / folder).glob("*/*.flac") for p in [p.parent])
@@ -172,11 +172,11 @@ def words(out, language, parts):
     print(language, dict(kept.most_common()), "never:", sorted(want - set(kept)), flush=True)
 
 
-def hash_of(name):
+def hash_of(name: str) -> int:
     return zlib.crc32(name.encode())
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("out", type=Path)
     parser.add_argument("languages", nargs="+", choices=COUNTRY)

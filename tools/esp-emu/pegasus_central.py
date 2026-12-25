@@ -27,6 +27,8 @@ import argparse
 import asyncio
 import logging
 import sys
+from types import ModuleType
+from typing import Any
 
 NAME = "PCS-REVII-081500"
 SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
@@ -37,15 +39,15 @@ DEVELOPER_KEY = bytes([99, 7, 190, 245, 174, 221, 169, 95, 0])
 BOARD_DUMP, TRADEMARK = 134, 146
 
 
-def say(text):
+def say(text: str) -> None:
     print(f"pegasus-central: {text}", flush=True)
 
 
-def patch_controller(controller_class, hci):
+def patch_controller(controller_class: type, hci: ModuleType) -> None:
     """Acknowledges the commands NimBLE sends at its start that Bumble's controller lacks, as
     Espressif's bumble_test.py does."""
 
-    def ack_ok(self, command):
+    def ack_ok(self: Any, command: Any) -> Any:
         params = hci.HCI_GenericReturnParameters(data=bytes([0]))
         if isinstance(command, hci.HCI_SyncCommand):
             return params
@@ -66,7 +68,7 @@ def patch_controller(controller_class, hci):
             setattr(controller_class, name, ack_ok)
 
 
-def messages(data):
+def messages(data: bytes | bytearray) -> list[tuple[int, bytes]]:
     """The board's messages in notified bytes: type, then the total length in two 7-bit bytes
     (the USB e-board's framing), then the data."""
     out = []
@@ -79,7 +81,7 @@ def messages(data):
     return out
 
 
-async def run(port, wait, go):
+async def run(port: int, wait: float, go: bool) -> int:
     from bumble import hci
     from bumble.controller import Controller
     from bumble.core import UUID
@@ -114,7 +116,7 @@ async def run(port, wait, go):
     seen = set()
     service = UUID(SERVICE)
 
-    def on_advertisement(advertisement):
+    def on_advertisement(advertisement: Any) -> None:
         # The name is in the scan response, the service's UUID in the advertisement.
         name = advertisement.data.get(0x09) or advertisement.data.get(0x08) or b""
         if isinstance(name, bytes):
@@ -158,7 +160,7 @@ async def run(port, wait, go):
     received = bytearray()
     got = asyncio.Event()
 
-    def on_notification(value):
+    def on_notification(value: bytes) -> None:
         received.extend(value)
         got.set()
 
@@ -198,7 +200,7 @@ async def run(port, wait, go):
     return 0
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("port", type=int)
     ap.add_argument("--wait", type=float, default=600, help="seconds to wait for each step")

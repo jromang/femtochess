@@ -3,12 +3,15 @@
 import argparse
 import csv
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 import board
 
 
-def decode(log, trial, refs, modes):
+def decode(
+    log: Path, trial: int, refs: dict[board.Opening, dict[str, str]], modes: list[str]
+) -> Iterator[list]:
     text = log.read_text(errors="replace")
     if text.count("BOARDTEST FINISHED") != 1 or "BOARDTEST ERROR" in text:
         raise ValueError(f"{log}: expected one completed boot")
@@ -33,7 +36,7 @@ def decode(log, trial, refs, modes):
             yield row
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--in-place", action="store_true", help="FEMTOCHESS_BENCH_TRACES=2")
     parser.add_argument("--out", type=Path, required=True)

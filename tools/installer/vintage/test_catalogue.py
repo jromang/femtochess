@@ -10,11 +10,11 @@ from build import HERE, MOVES, ROOT, SURVEY, catalogue
 
 class CatalogueTest(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.data = catalogue()
         cls.profiles = {p["id"]: p for p in cls.data["profiles"]}
 
-    def test_languages(self):
+    def test_languages(self) -> None:
         languages = {p.stem for p in (ROOT / "crates/i18n/locales").glob("*.ftl")}
         self.assertEqual(set(self.data["languages"]), languages)
         keys = set(re.findall(r'data-text="(\w+)"', (HERE / "index.html").read_text()))
@@ -25,7 +25,7 @@ class CatalogueTest(unittest.TestCase):
             self.assertIn(messages["knight"], messages["speed"], lang)
             self.assertIn("ROM", messages["rights"], lang)
 
-    def test_histories_and_credits(self):
+    def test_histories_and_credits(self) -> None:
         for key, p in self.profiles.items():
             self.assertIn(p["family"], self.profiles)
             for lang in self.data["languages"]:
@@ -37,7 +37,7 @@ class CatalogueTest(unittest.TestCase):
             self.assertTrue(photo["author"])
             self.assertRegex(photo["license"], r"^by(-sa)?/[234]\.0$")
 
-    def test_archive_mapping(self):
+    def test_archive_mapping(self) -> None:
         self.assertIsNone(self.profiles["turochamp"]["archive"])
         self.assertIsNone(self.profiles["microchess"]["archive"])
         self.assertEqual(self.profiles["tascr40b"]["archive"], "tascr30b")
@@ -50,7 +50,7 @@ class CatalogueTest(unittest.TestCase):
                 self.assertEqual(set(chip), {"file", "size", "crc32", "sha256"})
                 self.assertRegex(chip["sha256"], r"^[0-9a-f]{64}$")
 
-    def test_measurements(self):
+    def test_measurements(self) -> None:
         turing = self.profiles["turochamp"]
         self.assertEqual(turing["speed"], [])
         self.assertEqual(turing["callMs"], [13.556, 11.982])
@@ -61,7 +61,7 @@ class CatalogueTest(unittest.TestCase):
         self.assertAlmostEqual(self.profiles["feagv11"]["speed"][0], 1.1178, places=4)
         self.assertAlmostEqual(self.profiles["tascr40b"]["speed"][0], 1.6815, places=4)
 
-    def test_survey_summary(self):
+    def test_survey_summary(self) -> None:
         roms = {key: p for key, p in self.profiles.items() if p["archive"] and p["speed"]}
         slower = [min(p["speed"]) for p in roms.values()]
         self.assertEqual(len(slower), 492)

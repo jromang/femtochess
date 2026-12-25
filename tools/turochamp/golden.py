@@ -15,6 +15,7 @@ import contextlib
 import io
 import random
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import chess
@@ -27,7 +28,7 @@ COMMIT = "8a605e3fdaf7c1f605115306c30e3433b39ff8c8"
 COUNT = 150
 
 
-def positions(rng: random.Random):
+def positions(rng: random.Random) -> Iterator[chess.Board]:
     """Positions reached by random play, half of the moves captures when there are some."""
     while True:
         board = chess.Board()
@@ -41,7 +42,7 @@ def positions(rng: random.Random):
             yield chess.Board(board.fen())
 
 
-def main():
+def main() -> None:
     sys.path.insert(0, str(checkout(PYTUROCHAMP, COMMIT, CACHE / f"pyturochamp-{COMMIT[:12]}")))
     import pyturochamp as ptc
 

@@ -10,14 +10,14 @@ from pathlib import Path
 from openings import MOVES, paired
 
 
-def compare(build, rom, move):
+def compare(build: Path, rom: Path, move: str) -> tuple[str, str | None, float, int, int]:
     env = dict(os.environ, FIRST_MOVE=move, AOT_REQUIRE="1")
     env.pop("AOT_DISABLE", None)
     reply, jit, direct = paired(build, build, rom, move, dict(env, AOT_DISABLE="1"), env)
     return move, reply, jit[-1][1], jit[-1][0], direct[-1][0]
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
     parser.add_argument("rom", type=Path)

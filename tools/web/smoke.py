@@ -12,16 +12,18 @@ import json
 import os
 import re
 import subprocess
+from collections.abc import Generator
 from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
 
 
 @cache
-def binary():
+def binary() -> str:
     if path := os.environ.get("WEB_FIXTURE_BINARY"):
         return path
     built = subprocess.check_output(
@@ -45,8 +47,13 @@ def binary():
 
 @contextmanager
 def fixture(
-    personal=False, updates=False, occupancy=False, variation=False, practice=False, progress=False
-):
+    personal: bool = False,
+    updates: bool = False,
+    occupancy: bool = False,
+    variation: bool = False,
+    practice: bool = False,
+    progress: bool = False,
+) -> Generator[Any]:
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
             [binary(), "web_browser_fixture", "--ignored", "--nocapture"],
@@ -65,7 +72,7 @@ def fixture(
             },
         )
         try:
-            for line in proc.stdout:
+            for line in proc.stdout or ():
                 if "WEB_FIXTURE " in line:
                     url = line.split("WEB_FIXTURE ")[1].strip()
                     yield (url, proc.stdin) if practice else url
@@ -77,7 +84,7 @@ def fixture(
             proc.wait()
 
 
-def smoke(page, url):
+def smoke(page: Page, url: str) -> None:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: print(m.type, m.text) if m.type in ["warning", "error"] else None)
@@ -134,7 +141,7 @@ def smoke(page, url):
         if folder := os.environ.get("WEB_SCREENSHOTS"):
             page.screenshot(path=Path(folder) / f"web-{w}.png", full_page=True)
 
-    def click(text):
+    def click(text: str) -> None:
         page.get_by_role("button", name=text, exact=True).first.click()
 
     click("Pause")
@@ -238,7 +245,7 @@ def smoke(page, url):
     assert not errors, errors
 
 
-def manual_pin_vintage(page, address):
+def manual_pin_vintage(page: Page, address: str) -> None:
     url, pin = address.split("#pair=")
     page.goto(url)
     page.locator("#code").fill(pin)
@@ -258,12 +265,12 @@ def manual_pin_vintage(page, address):
             page.screenshot(path=Path(folder) / f"fr-{width}.png", full_page=True)
 
 
-def transfer(browser):
+def transfer(browser: Browser) -> None:
     """Move two collections to a new board with an independent browser."""
     from hashlib import sha256
     from zipfile import ZipFile
 
-    def button(page, name):
+    def button(page: Page, name: str) -> Locator:
         return page.get_by_role("button", name=name, exact=True).first
 
     with TemporaryDirectory() as folder:
@@ -359,7 +366,7 @@ def transfer(browser):
                 context.close()
 
 
-def lichess_import(browser):
+def lichess_import(browser: Browser) -> None:
     with fixture() as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
@@ -381,7 +388,7 @@ def lichess_import(browser):
             ]
         )
 
-        def export(route):
+        def export(route: Route) -> None:
             request = route.request
             requests.append(request.url)
             assert request.method == "GET"
@@ -400,10 +407,10 @@ def lichess_import(browser):
                 body=body,
             )
 
-        def click(text):
+        def click(text: str) -> None:
             page.get_by_role("button", name=text, exact=True).first.click()
 
-        def preview(path):
+        def preview(path: str) -> None:
             dialog.locator("input[type=url]").fill("https://lichess.org/" + path)
             click("Preview")
 
@@ -467,7 +474,7 @@ def lichess_import(browser):
             page.close()
 
 
-def repertoire(browser):
+def repertoire(browser: Browser) -> None:
     with fixture() as address:
         page = browser.new_page(locale="fr-FR", viewport={"width": 390, "height": 850})
         page.set_default_timeout(12000)
@@ -479,7 +486,7 @@ def repertoire(browser):
         page.on("pageerror", lambda e: errors.append(str(e)))
         panel = page.locator("#panel")
 
-        def click(text):
+        def click(text: str) -> None:
             page.get_by_role("button", name=text, exact=True).first.click()
 
         try:
@@ -538,14 +545,14 @@ def repertoire(browser):
             page.close()
 
 
-def statistics(browser):
+def statistics(browser: Browser) -> None:
     with fixture(progress=True) as address:
         page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 810})
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.set_default_timeout(12000)
 
-        def click(name):
+        def click(name: str) -> None:
             page.get_by_role("button", name=name, exact=True).first.click()
 
         try:
@@ -599,7 +606,7 @@ def statistics(browser):
             page.close()
 
 
-def puzzle_sessions(browser):
+def puzzle_sessions(browser: Browser) -> None:
     with fixture(practice=True) as (address, moves):
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
@@ -610,13 +617,13 @@ def puzzle_sessions(browser):
         library = page.locator("#page")
         dialog = page.locator("dialog")
 
-        def click(label):
+        def click(label: str) -> None:
             page.get_by_role("button", name=label, exact=True).first.click()
 
-        def square(sq):
+        def square(sq: str) -> None:
             page.locator(f'#board [aria-label^="{sq} "]').click()
 
-        def pieces(fen):
+        def pieces(fen: str) -> None:
             moves.write("fen " + fen + "\n")
             moves.flush()
 
@@ -694,7 +701,7 @@ def puzzle_sessions(browser):
             page.close()
 
 
-def practice(browser):
+def practice(browser: Browser) -> None:
     with fixture(practice=True) as (address, moves):
         page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 800})
         errors = []
@@ -706,7 +713,7 @@ def practice(browser):
         page.set_default_timeout(12000)
         panel = page.locator("#panel")
 
-        def click(name):
+        def click(name: str) -> None:
             page.get_by_role("button", name=name, exact=True).first.click()
 
         try:
@@ -760,7 +767,7 @@ def practice(browser):
             page.close()
 
 
-def game_analysis(browser):
+def game_analysis(browser: Browser) -> None:
     raw = (
         '[White "Alice"]\n[Black "Bob"]\n[Result "0-1"]\n\n'
         "1. f3 {First note} e5 (1... d5) 2. g4 $2 Qh4# 0-1"
@@ -775,7 +782,7 @@ def game_analysis(browser):
             page.set_default_timeout(12000)
             panel = page.locator("#panel")
 
-            def click(name):
+            def click(name: str) -> None:
                 page.get_by_role("button", name=name, exact=True).first.click()
 
             try:
@@ -833,7 +840,7 @@ def game_analysis(browser):
                 page.close()
 
 
-def personal_openings(browser):
+def personal_openings(browser: Browser) -> None:
     with fixture(variation=True) as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
@@ -844,10 +851,10 @@ def personal_openings(browser):
         panel = page.locator("#panel")
         box = panel.locator(".personal")
 
-        def click(name):
+        def click(name: str) -> None:
             page.get_by_role("button", name=name, exact=True).click()
 
-        def upload(folder, pgn):
+        def upload(folder: str, pgn: str) -> None:
             assert page.evaluate(
                 """async ([folder,pgn]) => (await fetch('/api/v1/'+folder, {
                 method:'POST', body:pgn, headers:{'X-Name':'study',
@@ -910,7 +917,7 @@ def personal_openings(browser):
             page.close()
 
 
-def variations(browser):
+def variations(browser: Browser) -> None:
     with fixture(variation=True) as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
@@ -920,13 +927,13 @@ def variations(browser):
         page.goto(address)
         panel = page.locator("#panel")
 
-        def button(name):
+        def button(name: str) -> Locator:
             return panel.get_by_role("button", name=name, exact=True)
 
-        def square(name):
+        def square(name: str) -> None:
             page.locator(f'#board [aria-label^="{name} "]').click()
 
-        def pgn():
+        def pgn() -> str:
             return page.evaluate("""async () => (await (await fetch('/api/v1/pgn', {
                 headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access')}
             })).json())""")
@@ -1004,7 +1011,7 @@ def variations(browser):
             page.close()
 
 
-def diagrams(browser):
+def diagrams(browser: Browser) -> None:
     """Edit a draft, check the board both ways and explicitly accept a new game."""
     for occupancy in (False, True):
         with fixture(occupancy=occupancy) as address:
@@ -1015,10 +1022,10 @@ def diagrams(browser):
             panel = page.locator("#panel")
             fen = page.get_by_placeholder("FEN")
 
-            def button(name):
+            def button(name: str) -> Locator:
                 return panel.get_by_role("button", name=name, exact=True)
 
-            def square(name):
+            def square(name: str) -> Locator:
                 return page.locator(f'#board [aria-label^="{name} "]')
 
             try:
@@ -1096,14 +1103,14 @@ def diagrams(browser):
                 page.close()
 
 
-def updates(browser):
+def updates(browser: Browser) -> None:
     """Use a signed local release, shared choices and an explicit device handoff."""
     with fixture(updates=True) as address:
         page = browser.new_page(locale="fr-FR", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
         dialog = page.locator("dialog")
 
-        def button(name):
+        def button(name: str) -> Locator:
             return page.get_by_role("button", name=name, exact=True).first
 
         try:
@@ -1142,22 +1149,22 @@ def updates(browser):
             page.close()
 
 
-def playing_profiles(browser):
+def playing_profiles(browser: Browser) -> None:
     """Card profiles stay separate from local profiles and never auto-start."""
     with fixture() as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
         dialog = page.locator("dialog")
 
-        def button(name):
+        def button(name: str) -> Locator:
             return page.get_by_role("button", name=name, exact=True).first
 
-        def save(action, name):
+        def save(action: str, name: str) -> None:
             page.once("dialog", lambda prompt: prompt.accept(name))
             button(action).click()
             expect(button(name)).to_be_visible()
 
-        def select(value):
+        def select(value: str) -> Locator:
             return dialog.locator(f"select:has(option[value='{value}'])")
 
         try:
@@ -1208,11 +1215,11 @@ def playing_profiles(browser):
             page.close()
 
 
-def personal_transfer(browser):
+def personal_transfer(browser: Browser) -> None:
     """Check optional data on two unrelated cards and verify live settings."""
     from zipfile import ZipFile
 
-    def button(name):
+    def button(name: str) -> Locator:
         return page.get_by_role("button", name=name, exact=True).first
 
     with TemporaryDirectory() as folder:

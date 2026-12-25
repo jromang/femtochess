@@ -19,7 +19,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 from femtotools import sha256
 
 
-def check(args, kind):
+def check(args: argparse.Namespace, kind: str) -> None:
     with tempfile.TemporaryDirectory(prefix="femtochess-sd-") as tmp:
         out = Path(tmp)
         configure_board(out)
@@ -66,6 +66,7 @@ def check(args, kind):
             capture_output=True,
             text=True,
             errors="replace",
+            check=False,
         )
         log = result.stdout
         if (

@@ -4,6 +4,7 @@ import argparse
 import csv
 import re
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 
 import board
@@ -51,7 +52,13 @@ HEADER = [
 ]
 
 
-def references(*, z8=False, u880=False, korchnoi=False, r40=False):
+# The reference row of each opening.
+References = dict[board.Opening, dict[str, str]]
+
+
+def references(
+    *, z8: bool = False, u880: bool = False, korchnoi: bool = False, r40: bool = False
+) -> References:
     refs = {}
     if r40:
         machines, sources = ("tascr40", "tascr40a", "tascr40b", "tascr40g"), ("r40",)
@@ -75,7 +82,7 @@ def references(*, z8=False, u880=False, korchnoi=False, r40=False):
     return refs
 
 
-def fidelity_r40_references(kib):
+def fidelity_r40_references(kib: int) -> References:
     """Match the short baseline or the full four-opening validation run."""
     games = references() | references(r40=True)
     if kib == 128:
@@ -89,7 +96,9 @@ def fidelity_r40_references(kib):
     raise ValueError(f"unsupported L2 size {kib}")
 
 
-def decode(log, trials, refs, *, modes=None):
+def decode(
+    log: Path, trials: Counter[int], refs: References | None, *, modes: list[str] | None = None
+) -> Iterator[list]:
     text = log.read_text(errors="replace")
     sizes = re.findall(r"P4L2 (\d+)", text)
     if (
@@ -135,7 +144,7 @@ def decode(log, trials, refs, *, modes=None):
         yield from samples(log, text, refs, kib, trials[kib])
 
 
-def samples(log, text, refs, kib, trial):
+def samples(log: Path, text: str, refs: References, kib: int, trial: int) -> Iterator[list]:
     games, counters, cache = {}, {}, {}
     board.read_trace(log, games, {}, {}, counters, text=text, cache=cache)
     if games.keys() != refs.keys():
@@ -156,7 +165,7 @@ def samples(log, text, refs, kib, trial):
             yield [kib, trial, *key, reply, total, phase, guest, wall, cycles, *values]
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
@@ -263,7 +272,7 @@ def main():
         if args.v11_r40
         else references(z8=args.z8, u880=args.u880, korchnoi=args.korchnoi, r40=args.r40)
     )
-    if args.modes:
+    if args.modes and refs:
         refs = {key: row for key, row in refs.items() if key[0] == "feagv11"}
     rows = [row for log in args.logs for row in decode(log, trials, refs, modes=args.modes)]
     if args.v11_r40 and set(trials) != {128, 256}:

@@ -1,6 +1,7 @@
 // A portable archive contains original PGNs, selected card records and
 // browser data. No arbitrary card paths, credentials or session storage.
 import { sha256 } from "./hash.min.js";
+import { tags } from "./pgn.js";
 
 const utf8 = new TextEncoder();
 const manifest = "femtochess.json";
@@ -16,7 +17,6 @@ const valid = (value) => {
 const safeKey = (k) => k && !Object.hasOwn(Object.prototype, k) && k !== "prototype";
 export const noteId = (folder, name, part) =>
   (folder === "games" ? "" : "repertoires/") + name + "-" + part;
-export const tags = ["White", "Black", "Event", "Date", "Site", "Round", "Opening"];
 const profileKeys = [
   "engine",
   "color",

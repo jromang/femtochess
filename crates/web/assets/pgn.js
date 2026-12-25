@@ -8,6 +8,26 @@ export function parserText(raw) {
   );
 }
 
+// The headers that this browser may correct.
+export const tags = ["White", "Black", "Event", "Date", "Site", "Round", "Opening"];
+
+// Keep original PGN (including variations, NAGs and comments) until a plain
+// main line is explicitly requested. Local header edits never replace the SD file.
+export function gameText(item, plain = false) {
+  let raw = item.raw;
+  for (const [key, value] of Object.entries(item.edits)) {
+    if (!tags.includes(key)) continue;
+    const tag = "[" + key + ' "' + value.replace(/["\\\r\n]/g, " ") + '"]';
+    const match = new RegExp("^\\[" + key + "\\s+.*\\]", "m");
+    raw = match.test(raw) ? raw.replace(match, () => tag) : tag + "\n" + raw;
+  }
+  if (!plain || item.unknown) return raw;
+  const game = new Chess();
+  game.loadPgn(parserText(raw));
+  game.removeComments();
+  return game.pgn();
+}
+
 const invalid = "Invalid Lichess link";
 const unavailable = "Private or unavailable on Lichess";
 const limit = "Lichess import limit exceeded";

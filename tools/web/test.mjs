@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { Chess } from "../../crates/web/assets/chess.js";
 import { sha256 } from "../../crates/web/assets/hash.min.js";
@@ -968,4 +969,22 @@ test("Lichess rate limits block retries, including other links, until Retry-Afte
   now += 60000;
   mock.mock.mockImplementation(async () => new Response(lichessStudy, { headers: pgnHeaders }));
   assert.equal((await fetchLichess(publicStudy, signal)).length, 1);
+});
+
+test("the page asks at once for every module it needs", async () => {
+  const assets = new URL("../../crates/web/assets/", import.meta.url);
+  const needed = new Set(["/app.js"]);
+  for (const path of needed) {
+    const script = await readFile(new URL("." + path, assets), "utf8");
+    for (const [, name] of script.matchAll(/^(?:import|export)\b[^;]*?\bfrom "(\.[^"]+)";/gm))
+      needed.add(new URL(name, "http://page" + path).pathname);
+  }
+  needed.delete("/app.js");
+  const page = await readFile(new URL("index.html", assets), "utf8");
+  const asked = Array.from(
+    page.matchAll(/<link rel="modulepreload" href="([^"]+)" \/>/g),
+    ([, path]) => path,
+  );
+  assert.deepEqual(asked, [...new Set(asked)]);
+  assert.deepEqual(asked.toSorted(), [...needed].sort());
 });

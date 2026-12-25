@@ -1779,6 +1779,7 @@ version = "0.2.8"
 dependencies = [
  "crc32fast",
  "femtochess-audio",
+ "femtochess-bounded",
  "femtochess-i18n",
  "femtochess-ui-model",
  "serde_json",

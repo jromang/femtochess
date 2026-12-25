@@ -30,7 +30,7 @@ You can play an entire game with the Wi-Fi off and your phone in another room.
 or [macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/latest/download/FemtoChess-macOS-universal.zip).
 Extract the ZIP, open FemtoChess and choose **Play on the virtual board**. You can try
 the same touchscreen interface with a mouse, play offline or plug in a compatible USB
-chessboard. [Getting started](#try-it-on-a-pc)
+chessboard. [Getting started](docs/book/user/simulator.md)
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="31%" alt="Home screen with Play, Analyse, Games, Online and Settings">
@@ -40,9 +40,9 @@ chessboard. [Getting started](#try-it-on-a-pc)
 
 *Screenshots from the PC simulator, rendered at the CoreP4X's native 480 × 480 resolution.*
 
-[Try the simulator](#try-it-on-a-pc) · [Chessboards](#electronic-chessboards) ·
+[Try the simulator](docs/book/user/simulator.md) · [Chessboards](docs/book/user/boards.md) ·
 [Shopping list](#what-to-buy) · [Installation](#install-on-the-corep4x) ·
-[Roadmap](#roadmap) · [Development](#development)
+[Changelog](CHANGELOG.md) · [Roadmap](docs/book/roadmap.md) · [The book](#the-book)
 
 > **It works on real hardware!** I've already played chess on the CoreP4X.
 > There's still plenty to test, especially across different electronic boards and
@@ -52,7 +52,7 @@ chessboard. [Getting started](#try-it-on-a-pc)
 on the device or simulator, enable the service and scan its QR code. Follow play,
 share a spectator clock, replay PGNs, back up games and repertoires, or import
 your vintage ROMs.
-Use only a trusted LAN. [Pairing, features and limits](crates/web/README.md).
+Use only a trusted LAN. [Pairing, features and limits](docs/book/user/web.md).
 
 ## A little brother for PicoChess
 
@@ -73,6 +73,50 @@ and speak its moves. It starts straight from flash, with no operating system for
 to install or maintain.
 
 So here is PicoChess's little brother. After *pico* comes *femto*.
+
+## What it does
+
+- **[Opponents](docs/book/user/opponents.md)**: Maia-3, human-like, from 600 to 2600 Elo; Gaia at
+  full strength; and **494 [vintage chess computers](docs/book/user/vintage.md)**, counting different
+  program versions. Two are built in; the other 492 need your own ROMs, which FemtoChess does not
+  distribute.
+- **[At the board](docs/book/user/at-the-board.md)**: clocks, takebacks, spoken moves and an interface
+  in six languages, games that resume after a power cut.
+- **[Study](docs/book/user/study.md)**: a tutor, analysis, 400,000 puzzles, your opening repertoire,
+  endgame tables, your saved games replayed on the board.
+- **[Connections](docs/book/user/connect.md)**: Lichess, phone apps over Bluetooth LE, a UCI engine on
+  your PC.
+- **[Chessboards](docs/book/user/boards.md)**: DGT, Certabo, Tabutronic Sentio, Millennium ChessLink and
+  Chessnut; Saitek Renaissance is experimental.
+
+## What to buy
+
+The CoreP4X and C6 cost **US$66** together, before shipping and taxes. The chessboard, cables and
+microSD card are separate.
+
+- [M5Stack CoreP4X Dev Kit · C157](https://shop.m5stack.com/products/m5stack-corep4x-dev-kit-with-2-64-inch-display-esp32-p4), $59
+- [Stamp-AddOn C6 for P4 · A172](https://shop.m5stack.com/products/stamp-addon-c6-for-p4-module), $7: Wi-Fi and Bluetooth LE
+
+You'll also need a **FAT32 or exFAT microSD card** and a reader, a **USB-C data cable**
+for installation and power, and the USB cable for your chessboard.
+[The details, and why this board](docs/book/user/shopping.md).
+
+## Install on the CoreP4X
+
+Open the **[web installer](https://jromang.github.io/femtochess/)** in Chrome or Edge on a computer,
+connect the CoreP4X's **USB-C debug** port with a data cable, and select **Install FemtoChess**. The same
+page prepares the microSD card. [Step by step](docs/book/user/install.md).
+
+## The book
+
+| | |
+|---|---|
+| **User's guide** | [Opponents](docs/book/user/opponents.md) · [At the board](docs/book/user/at-the-board.md) · [Study](docs/book/user/study.md) · [Lichess, phone, PC](docs/book/user/connect.md) · [FemtoChess Web](docs/book/user/web.md) · [Chessboards](docs/book/user/boards.md) · [On a PC](docs/book/user/simulator.md) · [Troubleshooting](docs/book/user/troubleshooting.md) |
+| **Developer's guide** | [The simulator](docs/book/developer/simulator.md) and the shared chess code; [ARCHITECTURE.md](ARCHITECTURE.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) |
+| **The CoreP4X** | [The crate](boards/corep4x/README.md), [the firmware's architecture](docs/book/board/architecture.md) and the notes that follow it |
+
+[Every page](docs/SUMMARY.md). With [mdBook](https://rust-lang.github.io/mdBook/), `mdbook serve docs`
+opens the book in a browser.
 
 ## License
 

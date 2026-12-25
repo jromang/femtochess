@@ -1,5 +1,9 @@
 # FemtoChess Web
 
+The HTTP and WebSocket service, and the pages it serves. The user's guide is in the book:
+[FemtoChess Web](../../docs/book/user/web.md) and
+[Study in the browser](../../docs/book/user/web-study.md).
+
 ## Implementation and tests
 
 The app owns the session and services one bounded request per tick. The HTTP worker uses httparse, Tungstenite and a fixed limit of four live sockets. The socket streams snapshots, including after reconnect. HTTP actions carry the game ID, ply and FEN so a delayed command cannot change another position. File transfers are serial. A large import can delay browser updates. The board and its clock continue on the application thread.

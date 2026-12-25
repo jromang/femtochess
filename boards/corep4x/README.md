@@ -8,6 +8,9 @@ Zbs.
 This crate is its own Cargo workspace: it is built for the board, while the repository's main
 workspace is built for the PC. The logic crates of `crates/` are shared by path.
 
+**FemtoChess never writes an eFuse**, and `build.rs` enforces it
+([eFuses](../../docs/book/board/updates.md#efuses-never-written)).
+
 ## Building
 
 Needs the pinned nightly (`rust-toolchain.toml`, installed by rustup when first used, with
@@ -49,8 +52,12 @@ with the bit-manipulation extensions, Zba, Zbb and Zbs (`-march=rv32imafcb_…`,
 `rv32imafc_…`: ESP-IDF's commit 9b554b76ae, "enable zb* extensions for esp32p4 greater v3"); our
 components with it. The Rust is built with them too (#195): `-C target-feature=+zba,+zbb,+zbs` in
 the rustflags of `.cargo/config.toml`, which `build-std` applies to std, core and compiler_builtins
-as to every other crate (below, "Zba, Zbb and Zbs in the Rust": what it makes of them, and the
+as to every other crate ([Zba, Zbb and Zbs in the
+Rust](../../docs/book/board/sizes.md#zba-zbb-and-zbs-in-the-rust-195): what it makes of them, and the
 gain). A change of the rustflags rebuilds every crate.
+
+After editing a file of `components/`, `touch sdkconfig.defaults` before `cargo build`
+([why](../../docs/book/board/drivers.md#sources)).
 
 ## Flashing
 
@@ -62,3 +69,29 @@ espflash flash --monitor --partition-table partitions.csv --partition-table-offs
 ```
 
 or `cargo run --release`. For everyone else, `tools/installer/` flashes it from a web page.
+
+## Checking
+
+| Check | Command, from this folder |
+|---|---|
+| The firmware's lints | `cargo xtask firmware`, from the repository root |
+| The compressed resources' codec | `python3 -B -m unittest test_pack` |
+| The touch panel's faults | `cc -std=c11 tests/touch.c -o /tmp/test-touch && /tmp/test-touch` |
+| The cache monitor's handler, in QEMU | `python3 tests/cache/run.py target` |
+| The whole firmware, without a board | `../../tools/esp-emu/run.py` ([In Espressif's emulator](../../docs/book/board/emulator.md)) |
+| 100 resets of a real board | `python check_boot.py --port "$PORT" --count 100 --out target/boot-check` ([the boot window](../../docs/book/board/architecture.md#esp32-p4-cache-arbitration-during-startup)) |
+| A real board, step by step | the [bring-up checklist](../../docs/book/board/bring-up.md), then the [engines](../../docs/book/board/bring-up-engines.md) |
+
+## In the book
+
+- [Architecture](../../docs/book/board/architecture.md): what the firmware does, the pins, the startup
+- [Updates and security](../../docs/book/board/updates.md): the eFuses, the secrets, the flasher, how a
+  release is made
+- [Memory and threads](../../docs/book/board/memory.md), the
+  [kernels for the PIE](../../docs/book/board/kernels.md),
+  [sizes and measurements](../../docs/book/board/sizes.md)
+- Drivers: [sources, bring-up, clock and card](../../docs/book/board/drivers.md),
+  [screen, USB host and sound](../../docs/book/board/drivers-io.md),
+  [Ethernet, Wi-Fi and Bluetooth](../../docs/book/board/drivers-network.md)
+- [Credits](../../docs/book/board/credits.md): M5Stack's, Espressif's and the others' code, and its
+  licences

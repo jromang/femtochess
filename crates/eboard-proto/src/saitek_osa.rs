@@ -14,6 +14,9 @@ pub const POSITION: &[u8] = b"POSITION\r";
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 const IDLE_POLL: Duration = Duration::from_secs(15);
+// Like PicoChess, allow the board to finish a physical NEW GAME reset.
+// The Renaissance can repeat the line and silently drop commands in between.
+const NEW_GAME_SETTLE: Duration = Duration::from_millis(1500);
 
 /// UCI coordinates or explicit castling (O-O or O-O-O).
 fn move_command(mv: &str) -> Option<String> {
@@ -287,6 +290,19 @@ impl ReportedMove {
     }
 }
 
+#[derive(Debug, Default)]
+enum Transfer {
+    #[default]
+    Idle,
+    Awaiting {
+        command: Command,
+        deadline: Duration,
+    },
+    Resetting {
+        until: Duration,
+    },
+}
+
 /// One command in flight. A diagram is authoritative on connection, on
 /// takeback and when a move is uncertain. Never retry a MOVE.
 #[derive(Debug, Default)]
@@ -294,7 +310,7 @@ pub struct Osa {
     decoder: Decoder,
     identified: bool,
     queue: VecDeque<Command>,
-    pending: Option<(Command, Duration)>,
+    transfer: Transfer,
     diagram: Vec<PieceCode>,
     retrying_position: bool,
     check_orientation: bool,
@@ -315,8 +331,7 @@ impl Osa {
         }
     }
 
-    /// Restore the board even if the previous link broke after BOARD OFF.
-    fn synchronise(&mut self, check_orientation: bool) {
+    fn clear_position(&mut self, check_orientation: bool) {
         self.check_orientation = check_orientation;
         self.position = None;
         self.last_move = None;
@@ -324,16 +339,37 @@ impl Osa {
         self.poll_move = None;
         self.draw_pending = false;
         self.queue.clear();
+    }
+
+    /// Restore the board even if the previous link broke after BOARD OFF.
+    fn synchronise(&mut self, check_orientation: bool) {
+        self.clear_position(check_orientation);
         self.queue
             .extend([Command::BoardOn, Command::Analysis, Command::Position]);
     }
 
+    fn physical_reset(&mut self, now: Duration) {
+        // A button press can interrupt a command without returning its prompt.
+        // Discard the partial reply and silence the engine before enabling input.
+        self.transfer = Transfer::Resetting {
+            until: now + NEW_GAME_SETTLE,
+        };
+        self.diagram.clear();
+        self.retrying_position = false;
+        self.clear_position(false);
+        self.queue
+            .extend([Command::Analysis, Command::BoardOn, Command::Position]);
+    }
+
     fn awaiting(&self) -> Option<&Command> {
-        self.pending.as_ref().map(|(command, _)| command)
+        match &self.transfer {
+            Transfer::Awaiting { command, .. } => Some(command),
+            Transfer::Idle | Transfer::Resetting { .. } => None,
+        }
     }
 
     fn ready(&mut self, now: Duration, out: &mut Vec<Reading>) {
-        let Some((cmd, _)) = self.pending.take() else {
+        let Transfer::Awaiting { command: cmd, .. } = std::mem::take(&mut self.transfer) else {
             return;
         };
         if cmd == Command::Open && self.queue.front() == Some(&Command::RetryOpen) {
@@ -447,7 +483,9 @@ impl Osa {
             self.echo = (*expected == mv.notation).then_some(mv);
         } else if self.awaiting() == Some(&Command::Position) && self.queue.is_empty() {
             self.poll_move = Some(mv);
-        } else if self.pending.is_some() || !self.queue.is_empty() || !self.apply_move(mv, now, out)
+        } else if self.awaiting().is_some()
+            || !self.queue.is_empty()
+            || !self.apply_move(mv, now, out)
         {
             self.echo = None;
             self.refresh();
@@ -531,10 +569,7 @@ impl Protocol for Osa {
 
     fn failure(&self, now: Duration) -> Option<&'static str> {
         if self.paused_until.is_some_and(|deadline| now >= deadline)
-            || self
-                .pending
-                .as_ref()
-                .is_some_and(|(_, deadline)| now >= *deadline)
+            || matches!(self.transfer, Transfer::Awaiting { deadline, .. } if now >= deadline)
         {
             return Some("OSA response timed out");
         }
@@ -542,8 +577,13 @@ impl Protocol for Osa {
     }
 
     fn outgoing(&mut self, now: Duration) -> Vec<Vec<u8>> {
-        if self.pending.is_some() || self.fault.is_some() || self.paused_until.is_some() {
+        if self.fault.is_some() || self.paused_until.is_some() {
             return vec![];
+        }
+        match self.transfer {
+            Transfer::Awaiting { .. } => return vec![],
+            Transfer::Resetting { until } if now < until => return vec![],
+            Transfer::Resetting { .. } | Transfer::Idle => (),
         }
         // Unplugging the DIN cable leaves the FTDI USB device connected.
         if self.queue.is_empty() && self.poll_at.is_some_and(|deadline| now >= deadline) {
@@ -553,7 +593,10 @@ impl Protocol for Osa {
             return vec![];
         };
         let bytes = command.bytes().to_vec();
-        self.pending = Some((command, now + TIMEOUT));
+        self.transfer = Transfer::Awaiting {
+            command,
+            deadline: now + TIMEOUT,
+        };
         vec![bytes]
     }
 
@@ -573,11 +616,17 @@ impl Protocol for Osa {
                     self.identified = true;
                     out.push(Reading::Identified(name));
                 }
+                // A late reply to an interrupted command cannot end the reset.
+                Event::Ready | Event::Refused
+                    if matches!(self.transfer, Transfer::Resetting { .. }) => {}
                 Event::Ready => self.ready(now, &mut out),
                 // History lines look like live moves. Any non-empty reply,
                 // including a refusal, rules out a safe reset.
                 Event::Move(_) | Event::Line(_) | Event::Draw | Event::Refused
-                    if let Some((Command::Game { empty }, _)) = &mut self.pending =>
+                    if let Transfer::Awaiting {
+                        command: Command::Game { empty },
+                        ..
+                    } = &mut self.transfer =>
                 {
                     *empty = false;
                 }
@@ -587,9 +636,8 @@ impl Protocol for Osa {
                 // Buffered notifications must not displace a queued OPEN.
                 Event::Takeback | Event::NewGame if !self.identified => (),
                 Event::NewGame if self.awaiting() == Some(&Command::New) => (),
-                Event::Takeback | Event::NewGame => {
-                    self.synchronise(matches!(event, Event::Takeback));
-                }
+                Event::NewGame => self.physical_reset(now),
+                Event::Takeback => self.synchronise(true),
                 Event::Refused => {
                     if self.awaiting() == Some(&Command::Open) {
                         if self.queue.front() != Some(&Command::RetryOpen) {
@@ -597,7 +645,11 @@ impl Protocol for Osa {
                         }
                     } else if self.awaiting() == Some(&Command::Position) {
                         self.diagram.clear();
-                    } else if let Some((Command::Move { line, expected }, _)) = &mut self.pending {
+                    } else if let Transfer::Awaiting {
+                        command: Command::Move { line, expected },
+                        ..
+                    } = &mut self.transfer
+                    {
                         // A late echo cannot confirm a refused command.
                         out.push(Reading::Note(format!("OSA refused {}", line.trim())));
                         expected.clear();
@@ -611,7 +663,7 @@ impl Protocol for Osa {
             }
             // Analyst D sends ".5-.5" between the MOVE echo and its prompt.
             // Commit the last ply first, including any fallback diagram.
-            if self.draw_pending && self.pending.is_none() && self.queue.is_empty() {
+            if self.draw_pending && self.awaiting().is_none() && self.queue.is_empty() {
                 self.draw_pending = false;
                 out.push(Reading::Draw);
             }

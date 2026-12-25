@@ -124,6 +124,78 @@ const START: &[u8] = b"r n b q k b n r\r\np p p p p p p p\r\n\
     - - - - - - - -\r\n- - - - - - - -\r\n- - - - - - - -\r\n- - - - - - - -\r\n\
     P P P P P P P P\r\nR N B Q K B N R\r\n>\x17";
 
+fn board_in_play() -> Osa {
+    let mut osa = Osa::default();
+    let now = Duration::ZERO;
+    osa.start(now);
+    assert_eq!(osa.outgoing(now), [OPEN]);
+    osa.receive(b"- Saitek OSA (9600 baud), Version 1.5 -\r\n>\x17", now);
+    for cmd in ["BOARD ON\r", "ANALYSIS\r"] {
+        assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
+        osa.receive(b">\x17", now);
+    }
+    assert_eq!(osa.outgoing(now), [POSITION]);
+    osa.receive(diagram('r').as_bytes(), now);
+    osa
+}
+
+#[test]
+fn repeated_new_game_lines_restart_the_wait_without_reopening_the_link() {
+    let mut osa = board_in_play();
+    // Both FT232R bursts on the Renaissance ended in a blank line, without a prompt.
+    for time in [717_280, 1_479_822] {
+        let first = Duration::from_millis(time);
+        for (offset, bytes) in [
+            (0, b"               New Game\r\n".as_slice()),
+            (16, b"             "),
+            (32, b"            New G"),
+            (48, b"ame\r\n"),
+            (240, b"\r\n"),
+        ] {
+            let now = first + Duration::from_millis(offset);
+            assert!(osa.receive(bytes, now).is_empty());
+            assert!(osa.outgoing(now).is_empty());
+        }
+        let now = first + NEW_GAME_SETTLE;
+        assert!(osa.outgoing(now).is_empty());
+        let now = now + Duration::from_millis(48);
+        for cmd in ["ANALYSIS\r", "BOARD ON\r"] {
+            assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
+            assert!(osa.outgoing(now).is_empty());
+            assert!(osa.receive(b">\x17", now).is_empty());
+        }
+        assert_eq!(osa.outgoing(now), [POSITION]);
+        let mut start = crate::certabo::start_position();
+        assert_eq!(osa.receive(START, now), [Reading::Pieces(start)]);
+        start.swap(52, 36);
+        assert_eq!(
+            osa.receive(b"  1. e2-e4   00:01  \x17", now),
+            [Reading::Pieces(start)]
+        );
+        assert!(osa.outgoing(now).is_empty());
+        assert_eq!(osa.failure(now + TIMEOUT), None);
+    }
+}
+
+#[test]
+fn a_physical_reset_can_interrupt_a_diagram_without_a_prompt() {
+    let mut osa = board_in_play();
+    assert_eq!(osa.outgoing(IDLE_POLL), [POSITION]);
+    let reset = IDLE_POLL + TIMEOUT.saturating_sub(Duration::from_millis(100));
+    osa.receive(b"r n b q k b n r\r\nNew Game\r\n", reset);
+    assert_eq!(osa.failure(IDLE_POLL + TIMEOUT), None);
+    let now = reset + NEW_GAME_SETTLE;
+    for cmd in ["ANALYSIS\r", "BOARD ON\r"] {
+        assert_eq!(osa.outgoing(now), [cmd.as_bytes()]);
+        osa.receive(b">\x17", now);
+    }
+    assert_eq!(osa.outgoing(now), [POSITION]);
+    assert_eq!(
+        osa.receive(START, now),
+        [Reading::Pieces(crate::certabo::start_position())]
+    );
+}
+
 #[test]
 fn takeback_during_open_restores_white_once_before_reporting_the_start() {
     let now = Duration::ZERO;
@@ -409,7 +481,9 @@ fn a_draw_follows_a_player_move_but_does_not_survive_a_reset() {
     assert_eq!(osa.outgoing(now), [POSITION]);
     assert!(osa.receive(b" .5-.5\r\nNew Game\r\n", now).is_empty());
     assert!(osa.receive(diagram('-').as_bytes(), now).is_empty());
-    for command in ["BOARD ON\r", "ANALYSIS\r", "POSITION\r"] {
+    assert!(osa.outgoing(now).is_empty());
+    let now = now + NEW_GAME_SETTLE;
+    for command in ["ANALYSIS\r", "BOARD ON\r", "POSITION\r"] {
         assert_eq!(osa.outgoing(now), [command.as_bytes()]);
         if command != "POSITION\r" {
             assert!(osa.receive(b">\x17", now).is_empty());
@@ -454,9 +528,11 @@ fn a_reset_during_board_off_restores_the_board_and_cancels_the_move() {
     osa.engine_move("e2e4", &[PieceCode::Empty; 64], false);
     assert_eq!(osa.outgoing(now), [b"BOARD OFF\r"]);
     osa.receive(b"New Game\r\n>\x17", now);
-    assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
-    osa.receive(b">\x17", now);
+    assert!(osa.outgoing(now).is_empty());
+    let now = now + NEW_GAME_SETTLE;
     assert_eq!(osa.outgoing(now), [b"ANALYSIS\r"]);
+    osa.receive(b">\x17", now);
+    assert_eq!(osa.outgoing(now), [b"BOARD ON\r"]);
     osa.receive(b">\x17", now);
     assert_eq!(osa.outgoing(now), [POSITION]);
 }

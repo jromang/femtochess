@@ -940,7 +940,7 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   The four [HMCS400 Sphinx machines](tools/vintage/README.md#hmcs400) promote to queens.
   Their tests cover castling, en passant and promotion on the keypad and pressure board.
 - **Turochamp 1948** is a port of PyTuroChamp's reconstruction (public domain) that plays the same
-  moves (`crates/retro/tests/turochamp.tsv`, made by `tools/turochamp/golden.py`); **MicroChess
+  moves (`crates/retro/tests/it/turochamp.tsv`, made by `tools/turochamp/golden.py`); **MicroChess
   1976** is Peter Jennings's original KIM-1 binary (MIT licence, Copyright 1976 Peter Jennings,
   benlo.com) on an emulated KIM-1.
 
@@ -981,23 +981,7 @@ AGPL's terms as a whole, which section 13 of both licences allows.
 
 ### Third-party credits and licences
 
-| What | From | Terms |
-|---|---|---|
-| Maia-3 weights | CSSLab, University of Toronto | as published by the authors |
-| Slint (the screens) | SixtyFPS GmbH | GPL-3.0 |
-| The translations' engine (`crates/i18n`): `fluent-bundle`, `fluent-syntax`, `fluent-langneg`, `intl-memoizer`, `intl_pluralrules` (CLDR's plural rules), `unic-langid` | Project Fluent (Mozilla), Zibi Braniecki and contributors | Apache-2.0 OR MIT |
-| Screen fonts (`crates/ui/ui/fonts/`) | Noto (Google Fonts), DejaVu | SIL OFL 1.1; Bitstream Vera licence |
-| Voices (`tools/voices` makes them into packs) | PicoChess, recorded by its contributors (Alan Cooper, Christina ten Thij-Mucciaccio, Jan-Niclas Hartl, Luigi Vogliobene, Santiago Torres, DirkJan Dekker and others) | as distributed by PicoChess |
-| Opening names | lichess-org/chess-openings | CC0 |
-| Opening books | PicoChess | as distributed by PicoChess |
-| The CoreP4X's power management and I/O expander drivers (`boards/corep4x/components/m5stack_chips/`), I2C bus tools and clock driver (`boards/corep4x/components/m5stack_tools/`), its bring-up sequence (`boards/corep4x/src/board.rs`), its LCD's and touch panel's set-up (`boards/corep4x/components/m5stack_display/femtochess_display/shim.c`), its sound's set-up (`boards/corep4x/components/femtochess_audio/shim.c`, from the factory firmware's audio tools), and its C6 module's reset (`boards/corep4x/components/femtochess_net/shim.c`) | M5Stack: M5PM1, M5IOE1, the board's factory firmware (M5CoreP4X-UserDemo) | MIT |
-| The I2C bus component the CoreP4X's tools use (fetched at build time) | Espressif: esp-iot-solution's `i2c_bus` | Apache-2.0 |
-| The CoreP4X's LCD and touch panel drivers (`boards/corep4x/components/m5stack_display/`: `esp_lcd_st7102` with the panel's initialisation sequence, `esp_lcd_touch_cst3xx`) | M5Stack, the board's factory firmware (M5CoreP4X-UserDemo), from Espressif's ST7102 driver and Waveshare's CST3xx driver | Apache-2.0 |
-| The touch panel component those drivers use (fetched at build time) | Espressif: esp-bsp's `esp_lcd_touch` | Apache-2.0 |
-| The CoreP4X's USB host library and its class and chip drivers (fetched at build time) | Espressif: esp-usb's `usb`, `usb_host_cdc_acm`, `usb_host_cp210x_vcp`, `usb_host_ch34x_vcp`, `usb_host_ftdi_vcp`, `usb_host_hid` | Apache-2.0 |
-| The CoreP4X's audio codec driver (the ES8311's, and its I2C and I2S interfaces; fetched at build time) | Espressif: esp-adf's `esp_codec_dev` | Apache-2.0 |
-| The CoreP4X Ethernet PHY driver, the link to the C6 module, its Wi-Fi API and mDNS (fetched at build time) | Espressif: `ip101`, `esp_hosted` (esp-hosted-mcu), `esp_wifi_remote` with `wifi_remote_over_eppp`, `eppp_link` and `esp_serial_slave_link`, `mdns` | Apache-2.0 |
-| The CoreP4X's Bluetooth LE host (built with ESP-IDF: its `bt` component, host only, over `esp_hosted`'s HCI transport) | Apache Mynewt NimBLE, as Espressif maintains it in ESP-IDF | Apache-2.0 (with parts under the 3-clause BSD licence, its `NOTICE`) |
-| The Chessnut boards' Bluetooth name and characteristics (`crates/eboard-proto`'s `chessnut`), and how a board is found, connected and subscribed to (`boards/corep4x/components/femtochess_ble/shim.c`) | PicoChess (`eboard/chessnut/protocol.py`, `eboard/ble_transport.py`); Chessnut's description of its boards' Bluetooth interface (Chessnut_eBoards) | GPL-3.0; the maker's documentation |
-| The e-boards' USB IDs and serial settings (`crates/platform/src/usb.rs`) | PicoChess; Chessnut's EasyLinkSDK; cer2nut | GPL-3.0; MIT; GPL-3.0 |
-| The Certabo, ChessLink and Chessnut protocols (`crates/eboard-proto`), the move debouncer and the occupancy-only boards' game (`crates/core`: `debounce`, `sentio`), and their tests' recordings | PicoChess (`eboard/`), itself partly from Dominik Schlösser's python-mchess; checked against Chessnut's EasyLinkSDK and the ChessLink protocol's description by Dave Woodfield (python-mchess's `magic-board.md`) | GPL-3.0; MIT; MIT |
+[THIRD_PARTY.md](THIRD_PARTY.md) lists the code and data that come from elsewhere, with their
+revisions and licences. FemtoChess owes most to PicoChess (the e-boards' protocols, the voices, the
+opening books), MAME and Sandro Ronco (the vintage machines), CSSLab at the University of Toronto
+(Maia-3), Slint (the screens), and M5Stack and Espressif (the CoreP4X's drivers).

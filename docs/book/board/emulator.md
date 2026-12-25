@@ -9,7 +9,7 @@ included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 
 tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0, checked against its hash, once
 rustup target add wasm32-unknown-unknown
 tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio] \
-    [--scenario tutor|game|short|update|release] [--release DIR] [--no-int8]
+    [--scenario tutor|game|short|crash|update|release] [--release DIR] [--no-int8]
 ```
 
 It builds the firmware with its `emu` feature (below; with `pie-check` too for `--pie-check`),
@@ -163,6 +163,20 @@ and 5,708 KB, its smallest largest block 3,968 and 3,776 KB (the check's Gaia re
 which stays, before the application's engines; 5,818 and 4,032 before), the internal RAM's lowest
 139 KB.
 
+**The crashes' run** (`--scenario crash`, #278; run of 2026-12-25, some 8 minutes on a busy PC,
+without the builds): three boards switched on without the radio, each with a card whose
+`emu-fault.txt` makes the `emu` build fail (`src/emu.rs`, `Fault`), left alone until a start has run
+for 30 s. `p4-FAULT.log`, `frames-FAULT/`, `card-files-FAULT/logs/crash.txt`:
+- **`panic`**: the interface's thread panics 8 s after its first screen. The next start logs the
+  message, its line and its thread 2.3 s in, writes them to the card, and Home shows them.
+- **`content`**: the application panics while it reads the ROMs, at the first two starts. The third
+  leaves the card's content out, in the language of the starts before it, and holds; no firmware is
+  put back.
+- **`freeze`**: the interface's thread sleeps for ever. The task watchdog restarts the board 45 s
+  later, and the next start says that the device had stopped answering.
+
+It cannot show that the real low-power memory keeps its bytes across each kind of reset.
+
 **The updates' run** (`--scenario update`, #58; run of 2026-12-18, some 35 minutes with the
 builds): v1 (0.1.0), v2 (0.1.1) and v3 (0.1.2, which panics at every start), each built with `emu`
 and `pie-check`, served from the PC as releases signed by the test key, each with a new version of
@@ -183,8 +197,8 @@ line (`flash-below-factory-NN.bin`), the factory partition after each install (`
   equal, 245 frames sent to the panel while it wrote (the bar moves in `frames-s2/`). v2 says
   "Updated from 0.1.0 to 0.1.1" and confirms; the card's file is the release's.
 - **Session 3**: 0.1.2 installed the same way (126 blocks), the running 0.1.1 kept first. It
-  panics at each start: `last reset Crash, 1`, then `2`, then `3 failed start(s) in a row`; at the
-  third, the rescue: `update/previous.bin` read, checked against its record, written. v2 starts,
+  panics at each start: `last reset Crash(Error), 1`, then `2` (the card's content left out from
+  then on, #278), then `3 failed start(s) in a row`; at the third, the rescue: `update/previous.bin` read, checked against its record, written. v2 starts,
   says "0.1.2 failed to start 3 times in a row: back to 0.1.1", and confirms after 30 s.
 - **Session 4**: 0.1.2 once more, and the power cut (`reset` on the control channel) after 16 of
   its 126 blocks: the factory partition holds v3's first 1,048,576 bytes (16 blocks), then v2's. The

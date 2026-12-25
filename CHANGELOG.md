@@ -6,14 +6,23 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+### Added
+
+- After a crash, the CoreP4X says so on Home and keeps a report on the card, `logs/crash.txt`, to send
+  with an issue (#278).
+
 ### Changed
 
+- When the CoreP4X crashes twice in a row, it starts without the card's content, so that a damaged
+  file no longer keeps it from starting; Restart reads the card again. The previous firmware comes
+  back only if that start fails too (#278).
 - A board and the computer that lends it an engine now recognise each other, and their secret no longer
   crosses the network. **Update `femtochess-bridge` with the board, and pair them once more**
   (Settings › Computer engine) (#310).
 
 ### Fixed
 
+- A CoreP4X whose screen no longer answers restarts by itself after 45 seconds (#278).
 - FemtoChess Web says what went wrong, in place of "Invalid file or request", and no longer translates
   the names you gave: a collection called "Games" stays "Games" (#294).
 - After a takeback, the clock waits while you put the pieces back, as the screen said (#273).

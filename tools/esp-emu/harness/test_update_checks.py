@@ -50,7 +50,7 @@ flasher: pass 1: written in 1700 ms, read back and checked in 2200 ms: SHA-256 e
 flasher: installed in 3900 ms (245 frames sent to the panel); restarting
 """
 ASKED = start("0.1.0", "Restart", 0, "Some(Update)")
-RESCUE = start("0.1.2", "Crash", 3, "None")
+RESCUE = start("0.1.2", "Crash(Error)", 3, "None")
 
 
 def test_an_install_and_each_of_its_steps() -> None:

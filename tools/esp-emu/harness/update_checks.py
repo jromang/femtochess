@@ -124,7 +124,7 @@ def log_checks(log: Log, cut: bool) -> list[Check]:
         log.says("v2 confirms", r"updates: firmware 0\.1\.1 confirmed"),
         log.says("v2 finds 0.1.2", r"updates: 0\.1\.2 available[^\n]*"),
         Check("v3 fails at its starts", failed >= 3, f"{failed} start(s) failed"),
-        log.says("the rescue", r"install: last reset Crash, 3 failed start\(s\)[^\n]*"),
+        log.says("the rescue", r"install: last reset Crash\(\w+\), 3 failed start\(s\)[^\n]*"),
         log.says(
             "v2 again, it says so",
             r"updates: the new firmware was not installed: \S+ failed to start[^\n]*",

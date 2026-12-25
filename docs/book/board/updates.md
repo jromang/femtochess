@@ -131,15 +131,16 @@ reasons in full, with ESP-IDF's sources):
 failed one (`fw-bad-starts` in the NVS); any other start (a power-on, the board's own restart)
 begins the count again, and so does a start that runs for 30 s (`App` calls
 `platform::Update::confirm` once a start after `CONFIRM_AFTER`; a new firmware's version is kept
-then too). At the third failed start in a row, if `update/previous.bin` is there, of another
+then too). After two failed starts in a row the third leaves the card's content out
+([After a crash](crashes.md)): a crash that the card causes stops there, the firmware kept. If that
+start fails too, and `update/previous.bin` is there, of another
 version than the one that runs, and matches its record, the install mode puts it back the same
 way, and the application then says the new firmware could not be installed. A previous image that
 does not check is removed, so that it is not tried again.
 - **It covers** a firmware that crashes after the early start: once the card is mounted (bring-up
   step 11) and within its first 30 s, as a firmware that fails at every start does.
 - **It does not cover** a crash before the install mode (the bring-up's steps 1 to 11, the PIE's
-  kernels), a firmware that crashes only after running 30 s, a firmware that hangs without a
-  watchdog's reset, a bootloader that cannot load the image, nor a power cut while the flasher
+  kernels), a firmware that crashes or hangs only after running 30 s, a bootloader that cannot load the image, nor a power cut while the flasher
   writes: then only a reflash over USB (the web installer) brings the board back.
 
 ## Releases: how a board finds them, how one is made (#58)

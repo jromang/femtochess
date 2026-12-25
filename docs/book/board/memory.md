@@ -40,8 +40,8 @@ works, every 5 s, with both cores' backtraces on the console that carries Improv
 the engines yield a tick (10 ms at `CONFIG_FREERTOS_HZ` 100) now and then would need a hook in
 every engine's loop, gaiachess's search among them, and would cost them that time. An engine still
 stops within 50 ms: it watches its stop flag (Gaia's helper, at the same priority, runs within a
-tick; the search checks Gaia's flag every 512 nodes). The first core's idle task is still watched:
-the application, the screen and the drivers. The idle task also frees the memory of the tasks
+tick; the search checks Gaia's flag every 512 nodes). The first core's is not watched either: the
+application's thread is, and restarts the board when it hangs ([After a crash](crashes.md)). The idle task also frees the memory of the tasks
 that ended by themselves: the engines' threads are joined instead (`EngineWorker::close`), which
 frees theirs at once.
 

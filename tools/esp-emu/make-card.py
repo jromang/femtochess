@@ -85,6 +85,7 @@ time = "10s"
 [device]
 clock_at_rest = "never"
 """
+FRENCH = '\n[ui]\nlanguage = "fr"\n'
 # Where a tap on the clock at rest would only wake the screen.
 NO_CLOCK = '\n[device]\nclock_at_rest = "never"\n'
 
@@ -119,6 +120,11 @@ def main() -> None:
         help="the update's small card: PACK.json's files and its record",
     )
     ap.add_argument("--bare", action="store_true", help="the preferences only")
+    ap.add_argument(
+        "--fault",
+        choices=("panic", "content", "freeze"),
+        help="with --bare: what goes wrong with this card (src/emu.rs)",
+    )
     args = ap.parse_args()
 
     # Share downloaded assets, but keep generated files private until mcopy
@@ -150,8 +156,13 @@ def make_card(args: argparse.Namespace, work: pathlib.Path) -> None:
         settings.write_text(SETTINGS + NO_CLOCK)
         files["config/settings.toml"] = settings
     elif args.bare:
-        settings.write_text(SETTINGS + NO_CLOCK)
+        # In French, to see that a start without the card's content keeps the language.
+        settings.write_text(SETTINGS + NO_CLOCK + (FRENCH if args.fault else ""))
         files["config/settings.toml"] = settings
+        if args.fault:
+            fault = work / "emu-fault.txt"
+            fault.write_text(args.fault + "\n")
+            files[fault.name] = fault
     else:
         for path in ([] if args.no_int8 else [MAIA_INT8]) + FROM_PACK:
             files[path] = fetch(by_path[path], args.cache, [SIM_CARD])

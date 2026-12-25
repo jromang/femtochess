@@ -166,9 +166,9 @@ impl<T: Timing> Cpu<T> {
     #[inline(always)]
     pub(crate) fn set_a7(&mut self, v: u32) {
         if self.supervisor() {
-            self.ssp = v
+            self.ssp = v;
         } else {
-            self.usp = v
+            self.usp = v;
         }
     }
 
@@ -181,9 +181,9 @@ impl<T: Timing> Cpu<T> {
     #[inline(always)]
     pub(crate) fn set_an(&mut self, n: usize, v: u32) {
         if n == 7 {
-            self.set_a7(v)
+            self.set_a7(v);
         } else {
-            self.a[n] = v
+            self.a[n] = v;
         }
     }
 
@@ -575,8 +575,8 @@ mod tests {
             self.cycles.push((false, addr, size, fc));
             let a = addr as usize;
             Ok(match size {
-                Size::Byte => self.mem[a] as u32,
-                Size::Word => u16::from_be_bytes([self.mem[a], self.mem[a + 1]]) as u32,
+                Size::Byte => u32::from(self.mem[a]),
+                Size::Word => u32::from(u16::from_be_bytes([self.mem[a], self.mem[a + 1]])),
                 Size::Long => unreachable!("the 68000 has a 16-bit bus"),
             })
         }

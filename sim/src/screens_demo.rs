@@ -42,7 +42,7 @@ use crate::stand_ins::{
 };
 
 /// The delay before the clock at rest, in this run: longer than any step out of a game.
-pub const REST_AFTER: Duration = Duration::from_secs(10);
+pub(crate) const REST_AFTER: Duration = Duration::from_secs(10);
 /// How long a step waits before the run gives up.
 const STALL: Duration = Duration::from_secs(60);
 
@@ -91,7 +91,7 @@ enum OnLichess {
 
 /// What the run puts in place of the network's far ends, of a phone and of the secrets.
 #[derive(Debug)]
-pub struct StandIns {
+pub(crate) struct StandIns {
     pub lichess: PretendLichess,
     pub network: PretendNetwork,
     pub secrets: MemorySecrets,
@@ -99,7 +99,7 @@ pub struct StandIns {
 }
 
 #[derive(Debug)]
-pub struct ScreensDemo {
+pub(crate) struct ScreensDemo {
     dir: PathBuf,
     /// The board's reader, as the script plays it; the application's requests to it.
     board: Sender<BoardEvent>,
@@ -117,7 +117,7 @@ pub struct ScreensDemo {
 }
 
 impl ScreensDemo {
-    pub fn new(
+    pub(crate) fn new(
         dir: PathBuf,
         board: Sender<BoardEvent>,
         requests: Receiver<BoardRequest>,
@@ -145,7 +145,8 @@ impl ScreensDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
+    #[expect(clippy::too_many_lines, reason = "to be split by #292")]
+    pub(crate) fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
         let now = app.now();
         let session = app.session();
         let lang = app.ui().language();
@@ -838,7 +839,7 @@ fn phone(address: String, answer: OnLichess) {
             OnLichess::Refuses => "error=access_denied&error_description=user+cancelled",
             OnLichess::Accepts => "code=femtochess-screens-demo",
         };
-        let back = format!("{}callback?{query}&state={state}", address);
+        let back = format!("{address}callback?{query}&state={state}");
         get(&back);
     });
 }

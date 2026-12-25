@@ -285,11 +285,7 @@ impl Machine {
     /// The machine switched on for the first time (its memories blank), from its set's ROMs in
     /// order (`rom::load_set`).
     pub fn new(model: Model, set: &[u8]) -> Machine {
-        let image: Box<[u8; 0x8000]> = model
-            .image(set)
-            .into_boxed_slice()
-            .try_into()
-            .unwrap_or_else(|_| Box::new([0xff; 0x8000]));
+        let image: Box<[u8; 0x8000]> = crate::image::exact(model.image(set), 0xff);
         let mut mem = Memory::new(Arc::<[u8; 0x8000]>::from(image), 0x4000);
         mem.map.ram(0x0000, 0x3fff, usize::from);
         mem.map.rom(0x8000, 0xffff, |a| usize::from(a & 0x7fff));

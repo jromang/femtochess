@@ -737,7 +737,14 @@ impl Ui {
         let band = header.band(rating);
         let games: Vec<(Move, u64)> = moves
             .iter()
-            .map(|t| (t.mv, t.bands.get(band).map_or(0, |r| r.games())))
+            .map(|t| {
+                (
+                    t.mv,
+                    t.bands
+                        .get(band)
+                        .map_or(0, femtochess_otree::Results::games),
+                )
+            })
             .collect();
         let total = games.iter().map(|g| g.1).sum();
         (total >= TREE_GAMES).then_some((games, total, band))

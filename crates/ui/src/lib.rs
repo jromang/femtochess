@@ -31,11 +31,17 @@
 //! opening and players' names need it), a smaller distance field (its area: 48 px instead of 72
 //! px saves 55 %).
 
-#![deny(unsafe_code)]
-
 mod generated {
     //! The code generated from `ui/*.slint`.
-    #![allow(unsafe_code, missing_debug_implementations, clippy::unwrap_used)]
+    #![allow(
+        clippy::all,
+        clippy::pedantic,
+        clippy::restriction,
+        missing_debug_implementations,
+        unreachable_pub,
+        unsafe_code,
+        reason = "Slint writes this code"
+    )]
     slint::include_modules!();
 }
 

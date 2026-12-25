@@ -1,6 +1,6 @@
 //! Optional personal data. Only named records and catalogue-verified chips
 //! cross the network. The HTTP worker does the expensive parsing and staging.
-use super::*;
+use super::{PathBuf, Read, Value, Write, invalid, io, json, key, library};
 use femtochess_core::{estimate::Estimate, preferences::Preferences, puzzle, repertoire};
 use femtochess_retro::rom;
 use std::{fs, path::Path};

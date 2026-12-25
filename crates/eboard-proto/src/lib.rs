@@ -41,13 +41,13 @@ pub(crate) mod testing {
     use crate::field::{Field, PieceCode};
 
     /// The field of a square's name, for a board in its normal orientation.
-    pub fn field(name: &str) -> Field {
+    pub(crate) fn field(name: &str) -> Field {
         let b = name.as_bytes();
         Field::from_file_rank(b[0] - b'a', b[1] - b'1').expect("a square")
     }
 
     /// The fields as a FEN placement, the board's eighth rank first.
-    pub fn placement(fields: &[PieceCode; Field::COUNT]) -> String {
+    pub(crate) fn placement(fields: &[PieceCode; Field::COUNT]) -> String {
         fields
             .chunks(8)
             .map(|rank| {

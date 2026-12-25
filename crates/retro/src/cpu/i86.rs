@@ -107,145 +107,145 @@ static PARITY_TABLE: [bool; 256] = {
 
 /// MAME's 8086 cycle counts (`m_i8086_timing`), by the names of its table.
 mod t {
-    pub const IRET: u32 = 32;
-    pub const INT3: u32 = 2;
-    pub const INT_IMM: u32 = 0;
-    pub const INTO_NT: u32 = 4;
-    pub const INTO_T: u32 = 2;
-    pub const OVERRIDE: u32 = 2;
-    pub const FLAG_OPS: u32 = 2;
-    pub const LAHF: u32 = 4;
-    pub const SAHF: u32 = 4;
-    pub const AAA: u32 = 4;
-    pub const AAS: u32 = 4;
-    pub const AAM: u32 = 83;
-    pub const AAD: u32 = 60;
-    pub const DAA: u32 = 4;
-    pub const DAS: u32 = 4;
-    pub const CBW: u32 = 2;
-    pub const CWD: u32 = 5;
-    pub const LOAD_PTR: u32 = 24;
-    pub const LEA: u32 = 2;
-    pub const NOP: u32 = 2;
-    pub const WAIT: u32 = 3;
-    pub const XLAT: u32 = 11;
-    pub const JMP_SHORT: u32 = 15;
-    pub const JMP_NEAR: u32 = 15;
-    pub const JMP_FAR: u32 = 15;
-    pub const JMP_R16: u32 = 11;
-    pub const JMP_M16: u32 = 18;
-    pub const JMP_M32: u32 = 24;
-    pub const CALL_NEAR: u32 = 19;
-    pub const CALL_FAR: u32 = 28;
-    pub const CALL_R16: u32 = 16;
-    pub const CALL_M16: u32 = 21;
-    pub const CALL_M32: u32 = 37;
-    pub const RET_NEAR: u32 = 20;
-    pub const RET_FAR: u32 = 32;
-    pub const RET_NEAR_IMM: u32 = 24;
-    pub const RET_FAR_IMM: u32 = 31;
-    pub const JCC_NT: u32 = 4;
-    pub const JCC_T: u32 = 16;
-    pub const JCXZ_NT: u32 = 6;
-    pub const JCXZ_T: u32 = 18;
-    pub const LOOP_NT: u32 = 5;
-    pub const LOOP_T: u32 = 17;
-    pub const LOOPE_NT: u32 = 6;
-    pub const LOOPE_T: u32 = 18;
-    pub const IN_IMM8: u32 = 10;
-    pub const IN_IMM16: u32 = 14;
-    pub const IN_DX8: u32 = 8;
-    pub const IN_DX16: u32 = 12;
-    pub const OUT_IMM8: u32 = 10;
-    pub const OUT_IMM16: u32 = 14;
-    pub const OUT_DX8: u32 = 8;
-    pub const OUT_DX16: u32 = 12;
-    pub const MOV_RR8: u32 = 2;
-    pub const MOV_RM8: u32 = 8;
-    pub const MOV_MR8: u32 = 9;
-    pub const MOV_RI8: u32 = 4;
-    pub const MOV_MI8: u32 = 10;
-    pub const MOV_RR16: u32 = 2;
-    pub const MOV_RM16: u32 = 8;
-    pub const MOV_MR16: u32 = 9;
-    pub const MOV_RI16: u32 = 4;
-    pub const MOV_MI16: u32 = 10;
-    pub const MOV_AM8: u32 = 10;
-    pub const MOV_AM16: u32 = 10;
-    pub const MOV_MA8: u32 = 10;
-    pub const MOV_MA16: u32 = 10;
-    pub const MOV_SR: u32 = 2;
-    pub const MOV_SM: u32 = 8;
-    pub const MOV_RS: u32 = 2;
-    pub const MOV_MS: u32 = 9;
-    pub const XCHG_RR8: u32 = 4;
-    pub const XCHG_RM8: u32 = 17;
-    pub const XCHG_RR16: u32 = 4;
-    pub const XCHG_RM16: u32 = 17;
-    pub const XCHG_AR16: u32 = 3;
-    pub const PUSH_R16: u32 = 15;
-    pub const PUSH_M16: u32 = 24;
-    pub const PUSH_SEG: u32 = 14;
-    pub const PUSHF: u32 = 14;
-    pub const POP_R16: u32 = 12;
-    pub const POP_M16: u32 = 25;
-    pub const POP_SEG: u32 = 12;
-    pub const POPF: u32 = 12;
-    pub const ALU_RR8: u32 = 3;
-    pub const ALU_RM8: u32 = 9;
-    pub const ALU_MR8: u32 = 16;
-    pub const ALU_RI8: u32 = 4;
-    pub const ALU_MI8: u32 = 17;
-    pub const ALU_MI8_RO: u32 = 10;
-    pub const ALU_RR16: u32 = 3;
-    pub const ALU_RM16: u32 = 9;
-    pub const ALU_MR16: u32 = 16;
-    pub const ALU_RI16: u32 = 4;
-    pub const ALU_MI16: u32 = 17;
-    pub const ALU_MI16_RO: u32 = 10;
-    pub const ALU_R16I8: u32 = 4;
-    pub const ALU_M16I8: u32 = 17;
-    pub const ALU_M16I8_RO: u32 = 10;
-    pub const MUL_R8: u32 = 70;
-    pub const MUL_R16: u32 = 118;
-    pub const MUL_M8: u32 = 76;
-    pub const MUL_M16: u32 = 128;
-    pub const IMUL_R8: u32 = 80;
-    pub const IMUL_R16: u32 = 128;
-    pub const IMUL_M8: u32 = 86;
-    pub const IMUL_M16: u32 = 138;
-    pub const DIV_R8: u32 = 80;
-    pub const DIV_R16: u32 = 144;
-    pub const DIV_M8: u32 = 86;
-    pub const DIV_M16: u32 = 154;
-    pub const IDIV_R8: u32 = 101;
-    pub const IDIV_R16: u32 = 165;
-    pub const IDIV_M8: u32 = 107;
-    pub const IDIV_M16: u32 = 175;
-    pub const INCDEC_R8: u32 = 3;
-    pub const INCDEC_R16: u32 = 2;
-    pub const INCDEC_M8: u32 = 15;
-    pub const INCDEC_M16: u32 = 15;
-    pub const NEGNOT_R8: u32 = 3;
-    pub const NEGNOT_R16: u32 = 3;
-    pub const NEGNOT_M8: u32 = 16;
-    pub const NEGNOT_M16: u32 = 16;
-    pub const ROT_REG_1: u32 = 2;
-    pub const ROT_REG_BASE: u32 = 8;
-    pub const ROT_REG_BIT: u32 = 4;
-    pub const ROT_M8_1: u32 = 15;
-    pub const ROT_M8_BASE: u32 = 20;
-    pub const ROT_M16_BASE: u32 = 20;
-    pub const CMPS8: u32 = 22;
-    pub const CMPS16: u32 = 22;
-    pub const SCAS8: u32 = 15;
-    pub const SCAS16: u32 = 15;
-    pub const LODS8: u32 = 12;
-    pub const LODS16: u32 = 12;
-    pub const STOS8: u32 = 11;
-    pub const STOS16: u32 = 11;
-    pub const MOVS8: u32 = 18;
-    pub const MOVS16: u32 = 18;
+    pub(super) const IRET: u32 = 32;
+    pub(super) const INT3: u32 = 2;
+    pub(super) const INT_IMM: u32 = 0;
+    pub(super) const INTO_NT: u32 = 4;
+    pub(super) const INTO_T: u32 = 2;
+    pub(super) const OVERRIDE: u32 = 2;
+    pub(super) const FLAG_OPS: u32 = 2;
+    pub(super) const LAHF: u32 = 4;
+    pub(super) const SAHF: u32 = 4;
+    pub(super) const AAA: u32 = 4;
+    pub(super) const AAS: u32 = 4;
+    pub(super) const AAM: u32 = 83;
+    pub(super) const AAD: u32 = 60;
+    pub(super) const DAA: u32 = 4;
+    pub(super) const DAS: u32 = 4;
+    pub(super) const CBW: u32 = 2;
+    pub(super) const CWD: u32 = 5;
+    pub(super) const LOAD_PTR: u32 = 24;
+    pub(super) const LEA: u32 = 2;
+    pub(super) const NOP: u32 = 2;
+    pub(super) const WAIT: u32 = 3;
+    pub(super) const XLAT: u32 = 11;
+    pub(super) const JMP_SHORT: u32 = 15;
+    pub(super) const JMP_NEAR: u32 = 15;
+    pub(super) const JMP_FAR: u32 = 15;
+    pub(super) const JMP_R16: u32 = 11;
+    pub(super) const JMP_M16: u32 = 18;
+    pub(super) const JMP_M32: u32 = 24;
+    pub(super) const CALL_NEAR: u32 = 19;
+    pub(super) const CALL_FAR: u32 = 28;
+    pub(super) const CALL_R16: u32 = 16;
+    pub(super) const CALL_M16: u32 = 21;
+    pub(super) const CALL_M32: u32 = 37;
+    pub(super) const RET_NEAR: u32 = 20;
+    pub(super) const RET_FAR: u32 = 32;
+    pub(super) const RET_NEAR_IMM: u32 = 24;
+    pub(super) const RET_FAR_IMM: u32 = 31;
+    pub(super) const JCC_NT: u32 = 4;
+    pub(super) const JCC_T: u32 = 16;
+    pub(super) const JCXZ_NT: u32 = 6;
+    pub(super) const JCXZ_T: u32 = 18;
+    pub(super) const LOOP_NT: u32 = 5;
+    pub(super) const LOOP_T: u32 = 17;
+    pub(super) const LOOPE_NT: u32 = 6;
+    pub(super) const LOOPE_T: u32 = 18;
+    pub(super) const IN_IMM8: u32 = 10;
+    pub(super) const IN_IMM16: u32 = 14;
+    pub(super) const IN_DX8: u32 = 8;
+    pub(super) const IN_DX16: u32 = 12;
+    pub(super) const OUT_IMM8: u32 = 10;
+    pub(super) const OUT_IMM16: u32 = 14;
+    pub(super) const OUT_DX8: u32 = 8;
+    pub(super) const OUT_DX16: u32 = 12;
+    pub(super) const MOV_RR8: u32 = 2;
+    pub(super) const MOV_RM8: u32 = 8;
+    pub(super) const MOV_MR8: u32 = 9;
+    pub(super) const MOV_RI8: u32 = 4;
+    pub(super) const MOV_MI8: u32 = 10;
+    pub(super) const MOV_RR16: u32 = 2;
+    pub(super) const MOV_RM16: u32 = 8;
+    pub(super) const MOV_MR16: u32 = 9;
+    pub(super) const MOV_RI16: u32 = 4;
+    pub(super) const MOV_MI16: u32 = 10;
+    pub(super) const MOV_AM8: u32 = 10;
+    pub(super) const MOV_AM16: u32 = 10;
+    pub(super) const MOV_MA8: u32 = 10;
+    pub(super) const MOV_MA16: u32 = 10;
+    pub(super) const MOV_SR: u32 = 2;
+    pub(super) const MOV_SM: u32 = 8;
+    pub(super) const MOV_RS: u32 = 2;
+    pub(super) const MOV_MS: u32 = 9;
+    pub(super) const XCHG_RR8: u32 = 4;
+    pub(super) const XCHG_RM8: u32 = 17;
+    pub(super) const XCHG_RR16: u32 = 4;
+    pub(super) const XCHG_RM16: u32 = 17;
+    pub(super) const XCHG_AR16: u32 = 3;
+    pub(super) const PUSH_R16: u32 = 15;
+    pub(super) const PUSH_M16: u32 = 24;
+    pub(super) const PUSH_SEG: u32 = 14;
+    pub(super) const PUSHF: u32 = 14;
+    pub(super) const POP_R16: u32 = 12;
+    pub(super) const POP_M16: u32 = 25;
+    pub(super) const POP_SEG: u32 = 12;
+    pub(super) const POPF: u32 = 12;
+    pub(super) const ALU_RR8: u32 = 3;
+    pub(super) const ALU_RM8: u32 = 9;
+    pub(super) const ALU_MR8: u32 = 16;
+    pub(super) const ALU_RI8: u32 = 4;
+    pub(super) const ALU_MI8: u32 = 17;
+    pub(super) const ALU_MI8_RO: u32 = 10;
+    pub(super) const ALU_RR16: u32 = 3;
+    pub(super) const ALU_RM16: u32 = 9;
+    pub(super) const ALU_MR16: u32 = 16;
+    pub(super) const ALU_RI16: u32 = 4;
+    pub(super) const ALU_MI16: u32 = 17;
+    pub(super) const ALU_MI16_RO: u32 = 10;
+    pub(super) const ALU_R16I8: u32 = 4;
+    pub(super) const ALU_M16I8: u32 = 17;
+    pub(super) const ALU_M16I8_RO: u32 = 10;
+    pub(super) const MUL_R8: u32 = 70;
+    pub(super) const MUL_R16: u32 = 118;
+    pub(super) const MUL_M8: u32 = 76;
+    pub(super) const MUL_M16: u32 = 128;
+    pub(super) const IMUL_R8: u32 = 80;
+    pub(super) const IMUL_R16: u32 = 128;
+    pub(super) const IMUL_M8: u32 = 86;
+    pub(super) const IMUL_M16: u32 = 138;
+    pub(super) const DIV_R8: u32 = 80;
+    pub(super) const DIV_R16: u32 = 144;
+    pub(super) const DIV_M8: u32 = 86;
+    pub(super) const DIV_M16: u32 = 154;
+    pub(super) const IDIV_R8: u32 = 101;
+    pub(super) const IDIV_R16: u32 = 165;
+    pub(super) const IDIV_M8: u32 = 107;
+    pub(super) const IDIV_M16: u32 = 175;
+    pub(super) const INCDEC_R8: u32 = 3;
+    pub(super) const INCDEC_R16: u32 = 2;
+    pub(super) const INCDEC_M8: u32 = 15;
+    pub(super) const INCDEC_M16: u32 = 15;
+    pub(super) const NEGNOT_R8: u32 = 3;
+    pub(super) const NEGNOT_R16: u32 = 3;
+    pub(super) const NEGNOT_M8: u32 = 16;
+    pub(super) const NEGNOT_M16: u32 = 16;
+    pub(super) const ROT_REG_1: u32 = 2;
+    pub(super) const ROT_REG_BASE: u32 = 8;
+    pub(super) const ROT_REG_BIT: u32 = 4;
+    pub(super) const ROT_M8_1: u32 = 15;
+    pub(super) const ROT_M8_BASE: u32 = 20;
+    pub(super) const ROT_M16_BASE: u32 = 20;
+    pub(super) const CMPS8: u32 = 22;
+    pub(super) const CMPS16: u32 = 22;
+    pub(super) const SCAS8: u32 = 15;
+    pub(super) const SCAS16: u32 = 15;
+    pub(super) const LODS8: u32 = 12;
+    pub(super) const LODS16: u32 = 12;
+    pub(super) const STOS8: u32 = 11;
+    pub(super) const STOS16: u32 = 11;
+    pub(super) const MOVS8: u32 = 18;
+    pub(super) const MOVS16: u32 = 18;
 }
 
 /// MAME's 8086 effective address cycles (`m_i8086_ea_timing`), by mod (0 to 2) and r/m.
@@ -1267,6 +1267,7 @@ impl<const NEC: bool> Cpu<NEC> {
         c != (code & 1 != 0)
     }
 
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn execute<B: Bus>(&mut self, bus: &mut B, op: u8) {
         match op {
             // ALU r/m8, r8
@@ -2180,6 +2181,7 @@ impl<const NEC: bool> Cpu<NEC> {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn group_f6<B: Bus>(&mut self, bus: &mut B) {
         self.fetch_modrm(bus);
         let value = self.get_rm8(bus);
@@ -2292,6 +2294,7 @@ impl<const NEC: bool> Cpu<NEC> {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn group_f7<B: Bus>(&mut self, bus: &mut B) {
         self.fetch_modrm(bus);
         let value = self.get_rm16(bus);
@@ -2474,6 +2477,7 @@ impl<const NEC: bool> Cpu<NEC> {
 
     /// One string instruction (MOVS, CMPS, STOS, LODS, SCAS; the V20's INS and OUTS).
     #[inline]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn string_op<B: Bus>(&mut self, bus: &mut B, op: u8) {
         let step1: u16 = if self.direction { 0xffff } else { 1 };
         let step2: u16 = if self.direction { 0xfffe } else { 2 };
@@ -4269,8 +4273,8 @@ mod tests {
 
     /// Instructions per second on this machine (`--ignored --nocapture`, in release).
     #[test]
-    #[ignore]
-    fn speed() {
+    #[ignore = "a measure, read by hand"]
+    fn measure_speed() {
         let code = [
             0xbe, 0x00, 0x00, 0xb9, 0x0a, 0x00, 0x31, 0xc0, 0x02, 0x04, 0x80, 0xd4, 0x00, 0x46,
             0xe2, 0xf8, 0xeb, 0xee,

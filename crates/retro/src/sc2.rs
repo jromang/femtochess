@@ -561,10 +561,10 @@ impl Keypad for Machine {
     /// SC 2 like a 9).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display();
-        let files = if !matches!(self.model, Model::Sc2 | Model::Sc2a) {
-            &keypad::FILES
-        } else {
+        let files = if matches!(self.model, Model::Sc2 | Model::Sc2a) {
             &FILES_LOW_G
+        } else {
+            &keypad::FILES
         };
         keypad::move_shown(
             position,

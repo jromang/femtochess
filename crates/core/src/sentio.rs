@@ -218,7 +218,7 @@ impl Sentio {
             if let Some(piece) = board.remove_piece_at(king) {
                 let to = Square::from_coords(
                     m.castling_side()
-                        .map_or(king.file(), |side| side.king_to_file()),
+                        .map_or(king.file(), shakmaty::CastlingSide::king_to_file),
                     king.rank(),
                 );
                 board.set_piece_at(to, piece);

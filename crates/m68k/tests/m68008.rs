@@ -18,7 +18,7 @@ impl Bus for Ram {
         Ok({
             self.log.push((addr, size, false));
             (0..size.bytes() as usize)
-                .fold(0u32, |v, i| v << 8 | self.mem[addr as usize + i] as u32)
+                .fold(0u32, |v, i| v << 8 | u32::from(self.mem[addr as usize + i]))
         })
     }
     fn write(

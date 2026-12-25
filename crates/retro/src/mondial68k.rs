@@ -467,7 +467,7 @@ impl PressureBoard for Machine {
     /// is made.
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let (files, ranks) = self.take_lit();
-        let one = |bits: u8| (bits != 0 && bits & (bits - 1) == 0).then(|| bits.trailing_zeros());
+        let one = |bits: u8| (bits != 0 && bits.is_power_of_two()).then(|| bits.trailing_zeros());
         let square = match (one(files), one(ranks)) {
             (Some(file), Some(rank)) => Some(Square::from_coords(File::new(file), Rank::new(rank))),
             _ => None,

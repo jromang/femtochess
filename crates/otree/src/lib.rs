@@ -745,7 +745,7 @@ mod tests {
                 losses: 1
             }
         );
-        assert_eq!(e5.mean_rating, (1450 + 950) / 2);
+        assert_eq!(e5.mean_rating, u16::midpoint(1450, 950));
         // Bb5 is the fifth move: not counted. 1.c4 was never played.
         assert!(
             tree.moves(&after("e4 e5 Nf3 Nc6"))

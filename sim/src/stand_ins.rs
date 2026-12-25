@@ -24,10 +24,10 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// The account the pretend Lichess signs in, and its rapid rating (Maia's opponent's).
-pub const PLAYER: &str = "FemtoPlayer";
-pub const PLAYER_RATING: u32 = 1720;
+pub(crate) const PLAYER: &str = "FemtoPlayer";
+pub(crate) const PLAYER_RATING: u32 = 1720;
 /// The player who challenges the account, and the game they start.
-pub const CHALLENGER: &str = "PawnStorm";
+pub(crate) const CHALLENGER: &str = "PawnStorm";
 const CHALLENGER_RATING: u32 = 1650;
 const CHALLENGE_ID: &str = "chFemto1";
 const GAME_ID: &str = "gmFemto1";
@@ -39,7 +39,7 @@ const INCREMENT_MS: u64 = 5_000;
 
 /// How the pretend Lichess answers the token's request at the end of a sign-in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TokenAnswer {
+pub(crate) enum TokenAnswer {
     /// The code is refused, in Lichess's own words.
     Refused,
     /// The request is refused as unauthorised.
@@ -49,7 +49,7 @@ pub enum TokenAnswer {
 
 /// How it answers a game against the Lichess AI.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AiAnswer {
+pub(crate) enum AiAnswer {
     /// The network fails.
     Unreachable,
     /// Lichess refuses, in its own words.
@@ -77,14 +77,14 @@ struct LichessState {
 /// A pretend Lichess: the account, the sign-in's token, the event stream with a challenge,
 /// and one game against the challenger, whose moves follow [`REPLIES`].
 #[derive(Clone, Debug)]
-pub struct PretendLichess {
+pub(crate) struct PretendLichess {
     state: Arc<Mutex<LichessState>>,
 }
 
 /// An endless answer: the lines the pretend Lichess sends, and a keep-alive (an empty line)
 /// every few seconds, as Lichess does; it ends when its sender is dropped.
 struct Lines {
-    lines: Receiver<String>,
+    sent: Receiver<String>,
     pending: Vec<u8>,
     at: usize,
 }
@@ -92,7 +92,7 @@ struct Lines {
 impl Read for Lines {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         if self.at == self.pending.len() {
-            let line = match self.lines.recv_timeout(Duration::from_secs(5)) {
+            let line = match self.sent.recv_timeout(Duration::from_secs(5)) {
                 Ok(line) => line,
                 Err(RecvTimeoutError::Timeout) => String::new(),
                 Err(RecvTimeoutError::Disconnected) => return Ok(0),
@@ -118,7 +118,7 @@ fn stream(lines: Receiver<String>) -> HttpResponse {
     HttpResponse {
         status: 200,
         body: Box::new(Lines {
-            lines,
+            sent: lines,
             pending: Vec::new(),
             at: 0,
         }),
@@ -128,7 +128,7 @@ fn stream(lines: Receiver<String>) -> HttpResponse {
 const OK: &str = r#"{"ok":true}"#;
 
 impl PretendLichess {
-    pub fn new() -> PretendLichess {
+    pub(crate) fn new() -> PretendLichess {
         PretendLichess {
             state: Arc::new(Mutex::new(LichessState {
                 token: TokenAnswer::Granted,
@@ -146,16 +146,16 @@ impl PretendLichess {
         }
     }
 
-    pub fn answer_token(&self, answer: TokenAnswer) {
+    pub(crate) fn answer_token(&self, answer: TokenAnswer) {
         locked(&self.state).token = answer;
     }
 
-    pub fn answer_ai(&self, answer: AiAnswer) {
+    pub(crate) fn answer_ai(&self, answer: AiAnswer) {
         locked(&self.state).ai = answer;
     }
 
     /// The challenger challenges the account (on its event stream, open while the lobby is).
-    pub fn challenge(&self) -> bool {
+    pub(crate) fn challenge(&self) -> bool {
         let line = format!(
             r#"{{"type":"challenge","challenge":{{"id":"{CHALLENGE_ID}","challenger":{{"id":"{}","name":"{CHALLENGER}","rating":{CHALLENGER_RATING}}},"destUser":{{"id":"{}","name":"{PLAYER}","rating":{PLAYER_RATING}}},"variant":{{"key":"standard"}},"rated":false,"speed":"rapid","timeControl":{{"type":"clock","limit":{},"increment":{}}},"color":"black"}}}}"#,
             CHALLENGER.to_lowercase(),
@@ -163,26 +163,26 @@ impl PretendLichess {
             CLOCK_MS / 1000,
             INCREMENT_MS / 1000,
         );
-        send(&locked(&self.state).events, line)
+        send(locked(&self.state).events.as_ref(), line)
     }
 
     /// The challenger offers a draw.
-    pub fn offer_draw(&self) -> bool {
+    pub(crate) fn offer_draw(&self) -> bool {
         let mut state = locked(&self.state);
         state.draw_offered = true;
         let line = game_state(&state);
-        send(&state.game, line)
+        send(state.game.as_ref(), line)
     }
 
     /// The challenger leaves the game: its win can be claimed at once.
-    pub fn opponent_gone(&self) -> bool {
+    pub(crate) fn opponent_gone(&self) -> bool {
         let state = locked(&self.state);
         let line = r#"{"type":"opponentGone","gone":true,"claimWinInSeconds":0}"#.to_string();
-        send(&state.game, line)
+        send(state.game.as_ref(), line)
     }
 
     /// The game's connection is lost (`true`) and cannot be opened again, or can again.
-    pub fn lose_game(&self, lost: bool) {
+    pub(crate) fn lose_game(&self, lost: bool) {
         let mut state = locked(&self.state);
         state.game_down = lost;
         if lost {
@@ -191,12 +191,12 @@ impl PretendLichess {
     }
 
     /// The challenger resigns.
-    pub fn resign(&self) -> bool {
+    pub(crate) fn resign(&self) -> bool {
         let mut state = locked(&self.state);
         state.status = "resign";
         state.winner = Some("white");
         let line = game_state(&state);
-        send(&state.game, line)
+        send(state.game.as_ref(), line)
     }
 
     fn send_request(&self, method: Method, url: &str) -> io::Result<HttpResponse> {
@@ -251,7 +251,7 @@ impl PretendLichess {
                 let line = format!(
                     r#"{{"type":"gameStart","game":{{"gameId":"{GAME_ID}","color":"white","speed":"rapid","rated":false,"compat":{{"bot":false,"board":true}}}}}}"#
                 );
-                send(&state.events, line);
+                send(state.events.as_ref(), line);
                 answer(200, OK)
             }
             (Method::Get, ["api", "board", "game", "stream", id]) if *id == GAME_ID => {
@@ -266,11 +266,11 @@ impl PretendLichess {
             (Method::Post, ["api", "board", "game", id, "move", uci]) if *id == GAME_ID => {
                 state.moves.push((*uci).to_string());
                 let line = game_state(&state);
-                send(&state.game, line);
+                send(state.game.as_ref(), line);
                 if let Some(reply) = state.replies.pop_front() {
                     state.moves.push(reply.to_string());
                     let line = game_state(&state);
-                    send(&state.game, line);
+                    send(state.game.as_ref(), line);
                 }
                 answer(200, OK)
             }
@@ -282,8 +282,8 @@ impl PretendLichess {
 }
 
 /// Sends a line on a stream, if it is open.
-fn send(to: &Option<Sender<String>>, line: String) -> bool {
-    to.as_ref().is_some_and(|tx| tx.send(line).is_ok())
+fn send(to: Option<&Sender<String>>, line: String) -> bool {
+    to.is_some_and(|tx| tx.send(line).is_ok())
 }
 
 fn game_state(state: &LichessState) -> String {
@@ -315,7 +315,7 @@ impl Http for PretendLichess {
 
 /// How the pretend computer's bridge answers a pairing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BridgeAnswer {
+pub(crate) enum BridgeAnswer {
     /// Its owner has not answered yet: the board waits, and may cancel.
     Waits,
     /// Its owner refused.
@@ -331,7 +331,7 @@ pub enum BridgeAnswer {
 /// The local network, with one computer: "Study PC", whose bridge (on this PC) answers a
 /// pairing as the script says.
 #[derive(Clone, Debug)]
-pub struct PretendNetwork {
+pub(crate) struct PretendNetwork {
     bridge: SocketAddr,
     /// A port nothing listens on, for a computer that is off.
     closed: SocketAddr,
@@ -339,13 +339,13 @@ pub struct PretendNetwork {
 }
 
 /// The pretend computer's names and its bridge's id.
-pub const COMPUTER: &str = "Study PC";
+pub(crate) const COMPUTER: &str = "Study PC";
 const COMPUTER_ID: &str = "c0ffee12";
 const COMPUTER_ENGINE: &str = "Gaia 4.5";
 
 impl PretendNetwork {
     /// Starts the bridge on a port of this PC.
-    pub fn start() -> io::Result<PretendNetwork> {
+    pub(crate) fn start() -> io::Result<PretendNetwork> {
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         let bridge = listener.local_addr()?;
         let closed = TcpListener::bind(("127.0.0.1", 0))?.local_addr()?;
@@ -368,7 +368,7 @@ impl PretendNetwork {
         })
     }
 
-    pub fn answer(&self, answer: BridgeAnswer) {
+    pub(crate) fn answer(&self, answer: BridgeAnswer) {
         *locked(&self.answer) = answer;
     }
 }
@@ -424,7 +424,7 @@ impl LocalNetwork for PretendNetwork {
 /// A phone app on the Pegasus emulation: it connects, unlocks the board and lights squares as
 /// the script says.
 #[derive(Clone, Debug, Default)]
-pub struct PretendPhone {
+pub(crate) struct PretendPhone {
     events: Arc<Mutex<VecDeque<BleEvent>>>,
 }
 
@@ -433,19 +433,19 @@ const DEVELOPER_KEY: [u8; 9] = [99, 7, 190, 245, 174, 221, 169, 95, 0];
 
 impl PretendPhone {
     /// The app connects and unlocks the board.
-    pub fn connect(&self) {
+    pub(crate) fn connect(&self) {
         let mut events = locked(&self.events);
         events.push_back(BleEvent::Connected);
         events.push_back(BleEvent::Received(DEVELOPER_KEY.to_vec()));
     }
 
     /// The app lights two squares, in the board's numbering (0 = a8 … 63 = h1).
-    pub fn light(&self, from: u8, to: u8) {
+    pub(crate) fn light(&self, from: u8, to: u8) {
         let command = vec![96, 7, 5, 7, 0, 1, from, to, 0];
         locked(&self.events).push_back(BleEvent::Received(command));
     }
 
-    pub fn disconnect(&self) {
+    pub(crate) fn disconnect(&self) {
         locked(&self.events).push_back(BleEvent::Disconnected);
     }
 }
@@ -461,14 +461,14 @@ impl BleUart for PretendPhone {
 /// Secrets in memory, shared by the services; the Lichess token can be refused, as a full
 /// store would.
 #[derive(Clone, Debug, Default)]
-pub struct MemorySecrets {
+pub(crate) struct MemorySecrets {
     values: Arc<Mutex<HashMap<String, String>>>,
     full: Arc<AtomicBool>,
 }
 
 impl MemorySecrets {
     /// The Lichess token is not kept (`true`), or is again.
-    pub fn refuse_token(&self, refuse: bool) {
+    pub(crate) fn refuse_token(&self, refuse: bool) {
         self.full.store(refuse, Ordering::Relaxed);
     }
 }

@@ -187,6 +187,7 @@ mod hmcs;
 mod hmcs_keypad;
 mod i8255;
 pub mod im01;
+mod image;
 pub mod intchess;
 pub mod intel02;
 pub mod ivan;

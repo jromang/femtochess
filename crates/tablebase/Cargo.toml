@@ -13,5 +13,8 @@ shakmaty.workspace = true
 # Niklas Fiekas's Syzygy prober (GPL-3.0-or-later), reading the tables with positioned reads.
 shakmaty-syzygy.workspace = true
 
+[dev-dependencies]
+femtochess-test-support.workspace = true
+
 [lints]
 workspace = true

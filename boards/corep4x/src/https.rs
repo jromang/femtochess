@@ -67,7 +67,7 @@ static FIRST: AtomicBool = AtomicBool::new(true);
 
 /// ESP-IDF's HTTPS client.
 #[derive(Debug, Default)]
-pub struct Https;
+pub(crate) struct Https;
 
 impl Http for Https {
     fn send(&self, request: &HttpRequest<'_>) -> io::Result<HttpResponse> {
@@ -198,9 +198,7 @@ impl Body {
             n if n >= 0 => Ok(Some(n as usize)),
             n if n == -sys::ESP_ERR_HTTP_EAGAIN => Ok(None),
             n => Err(io::Error::other(
-                EspError::from(n)
-                    .map(|e| e.to_string())
-                    .unwrap_or_else(|| format!("error {n}")),
+                EspError::from(n).map_or_else(|| format!("error {n}"), |e| e.to_string()),
             )),
         }
     }

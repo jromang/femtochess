@@ -33,7 +33,7 @@ impl BookMoves for CardBook {
 }
 
 /// Reads what the openings' screens ask for.
-pub fn answer(files: &dyn Files, request: RepertoireRequest) -> RepertoireNews {
+pub(crate) fn answer(files: &dyn Files, request: RepertoireRequest) -> RepertoireNews {
     match request {
         RepertoireRequest::Files => {
             let mut names = files.list(DIR).unwrap_or_else(|e| {
@@ -128,7 +128,7 @@ mod tests {
         assert_eq!(names, ["White.PGN", "odd.pgn"]);
         let open = |source| match answer(&card, RepertoireRequest::Open(source)) {
             RepertoireNews::Opened(_, opened) => opened,
-            other => panic!("{other:?}"),
+            other @ RepertoireNews::Files(_) => panic!("{other:?}"),
         };
         let file = |name: &str| open(Source::File(name.into()));
         let book = |name: &str| open(Source::Book(name.into()));

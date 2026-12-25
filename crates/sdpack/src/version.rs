@@ -98,7 +98,7 @@ impl Ord for Version {
                     loop {
                         match (a.next(), b.next()) {
                             (Some(x), Some(y)) => match compare_identifiers(x, y) {
-                                Ordering::Equal => continue,
+                                Ordering::Equal => {}
                                 unequal => return unequal,
                             },
                             (None, None) => return Ordering::Equal,

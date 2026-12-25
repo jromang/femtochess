@@ -51,7 +51,7 @@ impl<T: Timing> Cpu<T> {
         self.refetch_after_sr(bus)
     }
 
-    /// MOVE <ea>,CCR (word source, low byte used) and MOVE <ea>,SR (privileged).
+    /// MOVE `<ea>`,CCR (word source, low byte used) and MOVE `<ea>`,SR (privileged).
     pub(crate) fn op_move_to_sr<B: Bus>(
         &mut self,
         bus: &mut B,
@@ -73,7 +73,7 @@ impl<T: Timing> Cpu<T> {
         self.refetch_after_sr(bus)
     }
 
-    /// MOVE SR,<ea>: not privileged on the 68000; a memory destination is read first.
+    /// MOVE SR,`<ea>`: not privileged on the 68000; a memory destination is read first.
     pub(crate) fn op_move_from_sr<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(), Fault> {
         let (m, r) = src_field(op);
         let dst = self.ea(bus, m, r, Sz::W, false)?;
@@ -82,7 +82,7 @@ impl<T: Timing> Cpu<T> {
             self.read_loc(bus, dst, Sz::W)?;
             extra = 0;
         }
-        let sr = self.sr() as u32;
+        let sr = u32::from(self.sr());
         self.prefetch_then_idle(bus, extra)?;
         self.write_loc(bus, dst, Sz::W, sr)
     }
@@ -209,7 +209,7 @@ impl<T: Timing> Cpu<T> {
     /// MOVEP: bytes at d16(An), +2, +4, +6 (high byte first). Opmode 100/101 memory to Dn (word/long), 110/111
     /// Dn to memory.
     pub(crate) fn op_movep<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(), Fault> {
-        let d = sext16(self.extension(bus)? as u32);
+        let d = sext16(u32::from(self.extension(bus)?));
         let mut addr = self.an((op & 7) as usize).wrapping_add(d);
         let dn = ((op >> 9) & 7) as usize;
         let n = if op & 0x40 != 0 { 4 } else { 2 };

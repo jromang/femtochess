@@ -159,6 +159,7 @@ impl VintageSpeed {
     }
 
     /// The next one, as the settings' row turns them.
+    #[must_use]
     pub fn next(self) -> VintageSpeed {
         match self {
             VintageSpeed::Live => VintageSpeed::Real,
@@ -219,6 +220,7 @@ impl TimeFormat {
     }
 
     /// The next one, as the settings' row turns them.
+    #[must_use]
     pub fn next(self) -> TimeFormat {
         match self {
             TimeFormat::Auto => TimeFormat::H24,
@@ -871,6 +873,7 @@ const fn level(option: &'static str, pace: Pace) -> VintageLevel {
 /// A vintage program's levels, as its menu offers them, quickest first; none for Turochamp.
 /// The machines' are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0),
 /// MicroChess's its manual's.
+#[expect(clippy::too_many_lines, reason = "to be split by #281 and #282")]
 pub fn vintage_levels(program: &str) -> &'static [VintageLevel] {
     use Pace::{Game, Move, Moves};
     const CHESSCARD: [VintageLevel; 4] = [
@@ -2940,6 +2943,7 @@ impl Preferences {
     }
 
     /// Reads the file's text. Returns the preferences and the problems found, if any.
+    #[expect(clippy::too_many_lines, reason = "to be split by #281 and #282")]
     pub fn from_toml(text: &str) -> (Preferences, Vec<String>) {
         let mut prefs = Preferences::default();
         let mut problems = Vec::new();
@@ -2983,7 +2987,7 @@ impl Preferences {
                             .bytes()
                             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_') =>
                 {
-                    prefs.vintage_module = name.to_string()
+                    prefs.vintage_module = name.to_string();
                 }
                 _ => wrong("game", "vintage_module", &v),
             }
@@ -3037,7 +3041,7 @@ impl Preferences {
             match (v.as_str(), over) {
                 (Some("no"), _) => prefs.maia_follows = None,
                 (_, Some(over)) if (-FARTHEST..=FARTHEST).contains(&over) => {
-                    prefs.maia_follows = Some(over)
+                    prefs.maia_follows = Some(over);
                 }
                 _ => wrong("game", "maia_follows", &v),
             }
@@ -3073,7 +3077,7 @@ impl Preferences {
             ) {
                 (Some("auto"), _) => prefs.player_elo = None,
                 (_, Some(elo)) if (ELO_MIN..=ELO_MAX).contains(&elo) => {
-                    prefs.player_elo = Some(elo)
+                    prefs.player_elo = Some(elo);
                 }
                 _ => wrong("game", "player_elo", &v),
             }
@@ -3090,7 +3094,7 @@ impl Preferences {
         if let (Some(id), Some(name)) = (value("computer", "id"), value("computer", "name")) {
             match (id.as_str(), name.as_str()) {
                 (Some(id), Some(name)) if !id.is_empty() => {
-                    prefs.computer = Some((id.to_string(), name.to_string()))
+                    prefs.computer = Some((id.to_string(), name.to_string()));
                 }
                 (Some(""), _) => prefs.computer = None,
                 _ => wrong("computer", "id", &id),
@@ -3104,9 +3108,9 @@ impl Preferences {
         }
         if let Some(v) = value("game", "book") {
             match v.as_str() {
-                Some("none") | Some("") => prefs.book = None,
+                Some("none" | "") => prefs.book = None,
                 Some(name) if !name.contains('/') && !name.contains("..") => {
-                    prefs.book = Some(name.to_string())
+                    prefs.book = Some(name.to_string());
                 }
                 _ => wrong("game", "book", &v),
             }
@@ -3133,9 +3137,9 @@ impl Preferences {
         }
         if let Some(v) = value("sound", "voice") {
             match v.as_str() {
-                Some("off") | Some("") => prefs.voice = None,
+                Some("off" | "") => prefs.voice = None,
                 Some(name) if !name.contains('/') && !name.contains("..") => {
-                    prefs.voice = Some(name.to_string())
+                    prefs.voice = Some(name.to_string());
                 }
                 _ => wrong("sound", "voice", &v),
             }

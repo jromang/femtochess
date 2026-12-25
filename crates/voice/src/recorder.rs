@@ -655,9 +655,10 @@ impl Recorder {
         let several = groups.len() > 1;
         let mut files = Vec::new();
         for (i, group) in groups.iter().enumerate() {
-            let file = match several {
-                true => format!("{name}-{}.zip", i + 1),
-                false => format!("{name}.zip"),
+            let file = if several {
+                format!("{name}-{}.zip", i + 1)
+            } else {
+                format!("{name}.zip")
             };
             let out = File::create(self.config.folder.join(&file))?;
             let mut zip = Zip::new(BufWriter::with_capacity(32 * 1024, out));
@@ -674,6 +675,7 @@ impl Recorder {
     }
 
     /// What the screen shows.
+    #[expect(clippy::too_many_lines, reason = "to be split by #303")]
     pub fn view(&self) -> VoiceView {
         let t = |id: &str| self.config.language.text(id);
         let problem = if self.problem {
@@ -783,9 +785,10 @@ impl Recorder {
                     let n = Arg::Number(bad.len() as i64);
                     bar.push(self.config.language.format("voice-redo-red", &[("n", n)]));
                 }
-                let sight = match playing {
-                    true => review.now,
-                    false => bad.first().copied(),
+                let sight = if playing {
+                    review.now
+                } else {
+                    bad.first().copied()
                 };
                 VoiceView {
                     title: t(if playing {
@@ -825,9 +828,10 @@ impl Recorder {
             Stage::Paused => VoiceView {
                 progress: self.progress(),
                 headline: t("voice-paused"),
-                note: match self.problem {
-                    true => problem,
-                    false => t("voice-paused-text"),
+                note: if self.problem {
+                    problem
+                } else {
+                    t("voice-paused-text")
                 },
                 problem: self.problem,
                 recordings: self.recent.iter().map(|(text, _)| text.clone()).collect(),

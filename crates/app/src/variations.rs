@@ -1,6 +1,9 @@
 //! A browser explores one diagram at a time. Only the browser keeps trial moves.
 //! Neither engine news nor card lookups enter the game's reply or tutor queues.
-use super::*;
+use super::{
+    App, Arc, CastlingMode, Color, Command, Duration, Info, LOAD_THREAD, Limits, Move, Phase,
+    Position, Receiver, mpsc, ui_model, web,
+};
 use femtochess_core::preferences::{ELO_MAX, ELO_MIN};
 use femtochess_core::shakmaty::Chess;
 use femtochess_engines::worker::Policy;
@@ -344,6 +347,7 @@ impl App {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "to be split by #285")]
     pub(super) fn variation_tick(&mut self) {
         if self
             .variations

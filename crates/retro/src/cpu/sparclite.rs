@@ -125,7 +125,7 @@ impl History {
             .as_chunks::<PAGE>()
             .0
             .iter()
-            .map(|p| p.as_slice())
+            .map(<[u32; 128]>::as_slice)
             .enumerate()
         {
             if i >= self.pages.len() {
@@ -185,7 +185,7 @@ impl<P: Port> Core<P> {
             irq: false,
             rom,
             ram: vec![0; SIZE / 4].into_boxed_slice(),
-            history: Default::default(),
+            history: History::default(),
             control,
             #[cfg(feature = "sparc-jit")]
             jit: Default::default(),
@@ -337,6 +337,7 @@ impl<P: Port> Core<P> {
         self.cpu.npc = self.cpu.npc.wrapping_add(4);
         Ok(clocks)
     }
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn step(&mut self) -> Result<u32, Halt> {
         let c = &mut self.cpu;
         let pc = c.pc;
@@ -357,13 +358,13 @@ impl<P: Port> Core<P> {
             0 => match w >> 22 & 7 {
                 4 => {
                     if d != 0 {
-                        c.regs[d] = w << 10
+                        c.regs[d] = w << 10;
                     }
                 }
                 2 => {
                     let take = c.condition(w >> 25);
                     if take {
-                        next = pc.wrapping_add(((w << 10) as i32 >> 8) as u32)
+                        next = pc.wrapping_add(((w << 10) as i32 >> 8) as u32);
                     }
                     if d & 16 != 0 && (!take || d & 15 == 8) {
                         c.pc = next;
@@ -507,7 +508,7 @@ impl<P: Port> Core<P> {
                     _ => return Err(Halt::Crashed),
                 };
                 if (16..32).contains(&op) && op != 29 {
-                    c.flags(result, carry, overflow)
+                    c.flags(result, carry, overflow);
                 }
                 if d != 0 && !(48..=51).contains(&op) {
                     c.regs[d] = result;

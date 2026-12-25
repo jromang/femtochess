@@ -18,17 +18,20 @@ mod ffi {
 
     // `components/femtochess_net/shim.c`.
     unsafe extern "C" {
-        pub fn fc_hosted_reset(pin: *mut c_int) -> esp_err_t;
-        pub fn fc_hosted_connect() -> esp_err_t;
-        pub fn fc_hosted_host_version(major: *mut u32, minor: *mut u32, patch: *mut u32);
-        pub fn fc_hosted_module_version(
+        pub(super) fn fc_hosted_reset(pin: *mut c_int) -> esp_err_t;
+        pub(super) fn fc_hosted_connect() -> esp_err_t;
+        pub(super) fn fc_hosted_host_version(major: *mut u32, minor: *mut u32, patch: *mut u32);
+        pub(super) fn fc_hosted_module_version(
             major: *mut u32,
             minor: *mut u32,
             patch: *mut u32,
         ) -> esp_err_t;
-        pub fn fc_hosted_module_chip(chip_id: *mut u32, name: *mut c_char, len: usize)
-        -> esp_err_t;
-        pub fn fc_hosted_module_app(
+        pub(super) fn fc_hosted_module_chip(
+            chip_id: *mut u32,
+            name: *mut c_char,
+            len: usize,
+        ) -> esp_err_t;
+        pub(super) fn fc_hosted_module_app(
             project: *mut c_char,
             version: *mut c_char,
             idf: *mut c_char,
@@ -42,17 +45,17 @@ const TEXT: usize = 40;
 
 /// Resets the module as the factory firmware does (`esp_hosted_manual_reset()`): its reset line
 /// low 100 ms, then 1.3 s for it to start. The line's GPIO.
-pub fn reset() -> Result<i32, EspError> {
+pub(crate) fn reset() -> Result<i32, EspError> {
     let mut pin = -1;
     // SAFETY: the shim writes the pin; ESP-Hosted's configuration is set (by its constructor,
     // before `main`), and nothing else drives the reset line meanwhile.
-    EspError::convert(unsafe { ffi::fc_hosted_reset(&mut pin) })?;
+    EspError::convert(unsafe { ffi::fc_hosted_reset(&raw mut pin) })?;
     Ok(pin)
 }
 
 /// An ESP-Hosted version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Version(pub u32, pub u32, pub u32);
+pub(crate) struct Version(pub u32, pub u32, pub u32);
 
 impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -62,7 +65,7 @@ impl fmt::Display for Version {
 
 /// Both sides' versions, and what the module says of itself.
 #[derive(Clone, Debug)]
-pub struct Versions {
+pub(crate) struct Versions {
     pub host: Version,
     pub module: Version,
     /// The module's chip, as ESP-IDF names targets (`esp32c6`), when its firmware tells.
@@ -74,12 +77,12 @@ pub struct Versions {
 impl Versions {
     /// Whether both sides speak the same ESP-Hosted, as ESP-Hosted itself judges it: the same
     /// major and minor versions.
-    pub fn compatible(&self) -> bool {
+    pub(crate) fn compatible(&self) -> bool {
         (self.host.0, self.host.1) == (self.module.0, self.module.1)
     }
 
     /// ESP-Hosted's verdict, for the log.
-    pub fn verdict(&self) -> &'static str {
+    pub(crate) fn verdict(&self) -> &'static str {
         if self.compatible() {
             "compatible (the same major and minor versions)"
         } else if self.host > self.module {
@@ -111,17 +114,17 @@ impl fmt::Display for Versions {
 }
 
 /// The host's ESP-Hosted, the one built in.
-pub fn host_version() -> Version {
+pub(crate) fn host_version() -> Version {
     let (mut major, mut minor, mut patch) = (0, 0, 0);
     // SAFETY: the shim writes the three numbers.
-    unsafe { ffi::fc_hosted_host_version(&mut major, &mut minor, &mut patch) };
+    unsafe { ffi::fc_hosted_host_version(&raw mut major, &raw mut minor, &raw mut patch) };
     Version(major, minor, patch)
 }
 
 /// Brings the link up (ESP-Hosted waits for the module: its SDIO card initialised, reset if it
 /// does not answer, then its first event; 20 s at most) and asks the module for its version:
 /// the link is up when it answers.
-pub fn connect() -> Result<Versions, EspError> {
+pub(crate) fn connect() -> Result<Versions, EspError> {
     // SAFETY: a call into ESP-Hosted, initialised by its constructor; it blocks this thread only.
     let code = unsafe { ffi::fc_hosted_connect() };
     if let Err(e) = EspError::convert(code) {
@@ -130,7 +133,7 @@ pub fn connect() -> Result<Versions, EspError> {
     let (mut major, mut minor, mut patch) = (0, 0, 0);
     // SAFETY: the shim writes the three numbers when the module answers.
     EspError::convert(unsafe {
-        ffi::fc_hosted_module_version(&mut major, &mut minor, &mut patch)
+        ffi::fc_hosted_module_version(&raw mut major, &raw mut minor, &raw mut patch)
     })?;
     Ok(Versions {
         host: host_version(),
@@ -145,7 +148,8 @@ fn chip() -> Option<String> {
     let mut id = 0;
     let mut name = [0u8; TEXT];
     // SAFETY: the shim writes the id and at most `name.len() - 1` bytes of the name, zero-ended.
-    let code = unsafe { ffi::fc_hosted_module_chip(&mut id, name.as_mut_ptr().cast(), name.len()) };
+    let code =
+        unsafe { ffi::fc_hosted_module_chip(&raw mut id, name.as_mut_ptr().cast(), name.len()) };
     EspError::convert(code).ok()?;
     Some(format!("{} (chip id {id})", text(&name)))
 }

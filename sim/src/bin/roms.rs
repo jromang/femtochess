@@ -70,9 +70,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     for known in sets {
         let path = retro.join(format!("{}.zip", known.set));
-        let already = std::fs::read(&path)
-            .ok()
-            .is_some_and(|zip| rom::load_set(&zip, known.set).is_some());
+        let already =
+            std::fs::read(&path).is_ok_and(|zip| rom::load_set(&zip, known.set).is_some());
         let files = rom::set_files(known.set).count();
         let seen = found.iter().filter(|(k, _)| k.set == known.set).count();
         match complete.iter().find(|(set, _)| *set == known.set) {

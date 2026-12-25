@@ -3,7 +3,7 @@
 #   tools/release.sh [--out DIR] [--key PATH] [--jobs N] [--no-build]
 #   tools/release.sh --check-published DIR
 # The board reads metadata on GitHub Pages and the versioned image on GitHub Releases.
-# The private key is read only by femtochess-pack sign.
+# The private key is read only by release-tool sign.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

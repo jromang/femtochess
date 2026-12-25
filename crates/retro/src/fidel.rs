@@ -440,7 +440,7 @@ pub(crate) fn blank() -> Vec<u8> {
 
 /// A 64 KB image as the CPU reads it.
 pub(crate) fn rom64(image: &[u8]) -> Arc<[u8; 0x1_0000]> {
-    let mut rom = Box::new([0xff; 0x1_0000]);
+    let mut rom = crate::image::exact::<0x1_0000>(Vec::new(), 0xff);
     put(&mut rom[..], 0, image);
     Arc::from(rom)
 }

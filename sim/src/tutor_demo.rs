@@ -38,7 +38,7 @@ use crate::demo::snapshot;
 /// How long a step waits before the run gives up.
 const STALL: Duration = Duration::from_secs(60);
 /// The seed of this run: Maia's moves the same each time.
-pub const SEED: u64 = 90;
+pub(crate) const SEED: u64 = 90;
 
 /// The screens' numbers in `device.slint`.
 const SET_UP: i32 = 0;
@@ -60,7 +60,7 @@ const RUY: &str = "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq
 const BOARD_NAME: &str = "Chessnut Air";
 
 #[derive(Debug)]
-pub struct TutorDemo {
+pub(crate) struct TutorDemo {
     dir: PathBuf,
     board: Sender<BoardEvent>,
     _requests: Receiver<BoardRequest>,
@@ -69,7 +69,7 @@ pub struct TutorDemo {
 }
 
 impl TutorDemo {
-    pub fn new(
+    pub(crate) fn new(
         dir: PathBuf,
         board: Sender<BoardEvent>,
         requests: Receiver<BoardRequest>,
@@ -84,7 +84,8 @@ impl TutorDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
+    #[expect(clippy::too_many_lines, reason = "to be split by #292")]
+    pub(crate) fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
         let now = app.now();
         let session = app.session();
         let waited = now.saturating_sub(self.since);

@@ -17,14 +17,14 @@ const NEW_GAME: i32 = 4;
 const SETTINGS: i32 = 12;
 
 #[derive(Debug)]
-pub struct CapabilitiesDemo {
+pub(crate) struct CapabilitiesDemo {
     dir: PathBuf,
     step: usize,
     since: Duration,
 }
 
 impl CapabilitiesDemo {
-    pub fn new(dir: PathBuf) -> CapabilitiesDemo {
+    pub(crate) fn new(dir: PathBuf) -> CapabilitiesDemo {
         CapabilitiesDemo {
             dir,
             step: 0,
@@ -33,7 +33,7 @@ impl CapabilitiesDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, now: Duration, device: &DeviceWindow) -> bool {
+    pub(crate) fn advance(&mut self, now: Duration, device: &DeviceWindow) -> bool {
         let waited = now.saturating_sub(self.since);
         let screen = device.get_screen();
         let settled = waited > Duration::from_millis(400);
@@ -57,7 +57,7 @@ impl CapabilitiesDemo {
                         position: LogicalPosition::new(240.0, 280.0),
                         delta_x: 0.0,
                         delta_y: -800.0,
-                    })
+                    });
                 });
                 true
             }

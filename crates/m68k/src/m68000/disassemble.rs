@@ -32,7 +32,7 @@ impl Reader<'_> {
     fn word(&mut self) -> Option<u32> {
         let w = self.bytes.get(self.pos..self.pos + 2)?;
         self.pos += 2;
-        Some(u16::from_be_bytes([w[0], w[1]]) as u32)
+        Some(u32::from(u16::from_be_bytes([w[0], w[1]])))
     }
 
     fn long(&mut self) -> Option<u32> {
@@ -163,7 +163,7 @@ fn shift_name(kind: Shift, left: bool) -> String {
 }
 
 /// Disassembles the instruction at the start of `bytes`, located at address `pc`: its text and length in bytes.
-pub fn disassemble(bytes: &[u8], pc: u32) -> (String, usize) {
+pub(crate) fn disassemble(bytes: &[u8], pc: u32) -> (String, usize) {
     let mut r = Reader { bytes, pos: 0, pc };
     match r.word() {
         None => match bytes.first() {
@@ -177,6 +177,7 @@ pub fn disassemble(bytes: &[u8], pc: u32) -> (String, usize) {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
 fn instruction(r: &mut Reader, op: u16) -> Option<String> {
     if op == 0x4AFC {
         return Some("illegal".into());
@@ -194,7 +195,7 @@ fn instruction(r: &mut Reader, op: u16) -> Option<String> {
             format!("move{} {src},{dst}", suffix(sz))
         }
         Op::Movea(sz) => format!("movea{} {},a{rx}", suffix(sz), ea(r, m, n, sz)?),
-        Op::Moveq => format!("moveq #{},d{rx}", signed_hex(sext8(op as u32) as i32)),
+        Op::Moveq => format!("moveq #{},d{rx}", signed_hex(sext8(u32::from(op)) as i32)),
         Op::Lea => format!("lea {},a{rx}", ea(r, m, n, Sz::L)?),
         Op::Pea => format!("pea {}", ea(r, m, n, Sz::L)?),
         Op::Clr(sz) | Op::Tst(sz) | Op::Neg(sz) | Op::Negx(sz) | Op::Not(sz) => {
@@ -300,7 +301,7 @@ fn instruction(r: &mut Reader, op: u16) -> Option<String> {
             let (disp, size) = if op & 0xFF == 0 {
                 (sext16(r.word()?), ".w")
             } else {
-                (sext8(op as u32), ".s")
+                (sext8(u32::from(op)), ".s")
             };
             format!("{name}{size} ${:x}", base.wrapping_add(disp) & 0xFF_FFFF)
         }

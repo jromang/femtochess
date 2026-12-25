@@ -18,7 +18,7 @@ use crate::qr;
 pub const PORT: u16 = 80;
 
 /// The board's own network closes by itself after this long.
-const SETUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const SETUP_TIMEOUT: Duration = Duration::from_mins(10);
 
 /// After joining, the board's own network stays this long, for the phone to see it worked.
 const LINGER: Duration = Duration::from_secs(20);
@@ -302,6 +302,7 @@ impl Worker {
 
     /// The board's own network, until a network is joined from the phone, the screen cancels
     /// or time runs out.
+    #[expect(clippy::too_many_lines, reason = "to be split by #283")]
     fn setup(&mut self, language: Language) {
         let mut id = [0u8; 4];
         if let Err(e) = crate::random(&mut id) {

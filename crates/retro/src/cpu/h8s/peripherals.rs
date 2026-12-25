@@ -30,7 +30,7 @@ impl Devices {
         for a in SCI {
             io[a + 1] = 255;
             io[a + 3] = 255;
-            io[a + 4] = 0x84
+            io[a + 4] = 0x84;
         }
         Self {
             io,
@@ -79,12 +79,12 @@ impl Devices {
             let p = self.priority(v);
             if p > level {
                 level = p;
-                result = Some(v)
+                result = Some(v);
             }
             bits &= bits - 1;
         }
         if let Some(v) = result {
-            self.pending &= !(1 << (v - 56))
+            self.pending &= !(1 << (v - 56));
         }
         result
     }
@@ -140,11 +140,11 @@ impl Devices {
             if ticks >= distance(old) {
                 self.io[a + 5] |= flag;
                 if enabled {
-                    self.pending |= 1 << (4 * index + vector)
+                    self.pending |= 1 << (4 * index + vector);
                 }
             }
             if enabled {
-                next = next.min((distance(count) << shift) - (now as u32 & ((1 << shift) - 1)))
+                next = next.min((distance(count) << shift) - (now as u32 & ((1 << shift) - 1)));
             }
         }
         next
@@ -196,7 +196,7 @@ impl Devices {
                 if now >= end {
                     self.tx_complete(k, a);
                 } else {
-                    delay = delay.min((end - now) as u32)
+                    delay = delay.min((end - now) as u32);
                 }
             }
         }

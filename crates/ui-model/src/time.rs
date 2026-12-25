@@ -164,7 +164,7 @@ impl TimeDraft {
             TimeField::Month => t.month = turn(t.month, 1, 12),
             TimeField::Year => {
                 t.year =
-                    if up { t.year + 1 } else { t.year - 1 }.clamp(*YEARS.start(), *YEARS.end())
+                    if up { t.year + 1 } else { t.year - 1 }.clamp(*YEARS.start(), *YEARS.end());
             }
         }
         t.day = t.day.min(month_days(t.year, t.month));
@@ -943,7 +943,7 @@ mod tests {
         assert_eq!(rows[paris].name, "Paris");
         assert_eq!(rows[paris].detail, "UTC+1 · 14:32");
         assert_eq!(rows[paris].side, RowSide::Chosen);
-        assert!(rows.iter().filter(|r| r.side == RowSide::Chosen).count() == 1);
+        assert_eq!(rows.iter().filter(|r| r.side == RowSide::Chosen).count(), 1);
 
         ui.apply(&mut s, Command::TimeZoneRegion(Region::Asia), t);
         let View::TimeZones(asia) = view(&s, &ui, "Maia 1500", t) else {

@@ -3,8 +3,6 @@
 //! RTM are illegal; CAAR does not exist; the MOVEC registers TC, ITT0/1, DTT0/1, URP, SRP and MMUSR do, PCR and BUSCR (the
 //! 68060's) do not; MOVE16, CINV, CPUSH, PFLUSH and PTEST are line F instructions of the core itself.
 
-#![allow(clippy::unwrap_used)]
-
 use m68k::{Bus, Cpu, Model, Size};
 
 struct Ram(Vec<u8>);
@@ -18,8 +16,9 @@ impl Bus for Ram {
     ) -> Result<u32, m68k::BusFault> {
         Ok({
             let a = addr as usize % self.0.len();
-            (0..size.bytes() as usize)
-                .fold(0u32, |v, i| v << 8 | self.0[(a + i) % self.0.len()] as u32)
+            (0..size.bytes() as usize).fold(0u32, |v, i| {
+                v << 8 | u32::from(self.0[(a + i) % self.0.len()])
+            })
         })
     }
     fn write(

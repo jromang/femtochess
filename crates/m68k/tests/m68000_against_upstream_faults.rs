@@ -143,6 +143,10 @@ fn cases() -> usize {
         .unwrap_or(30_000)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario, told from start to end"
+)]
 fn case(rng: &mut Rng) -> Result<(), String> {
     let mut mem = Mem::default();
     let mut words = Vec::new();
@@ -177,7 +181,7 @@ fn case(rng: &mut Rng) -> Result<(), String> {
         _ => 4,
     };
     let mut d = [0u32; 8];
-    for r in d.iter_mut() {
+    for r in &mut d {
         *r = match rng.next() % 4 {
             0 => 0,
             1 => rng.next() & 0xFF,
@@ -186,7 +190,7 @@ fn case(rng: &mut Rng) -> Result<(), String> {
         };
     }
     let mut a = [0u32; 7];
-    for r in a.iter_mut() {
+    for r in &mut a {
         *r = (0x1F00 + (rng.next() % 0x3000)) & !1;
     }
     let supervisor = !rng.next().is_multiple_of(3);

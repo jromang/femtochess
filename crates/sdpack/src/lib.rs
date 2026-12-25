@@ -25,11 +25,11 @@
 //! **The signature** (`latest.json.sig`) is detached: the 64 raw bytes of the Ed25519 signature
 //! of the manifest's exact bytes. [`Manifest::verified`] checks it with the keys a build trusts
 //! ([`Trusted`]): the release key always, the test key only when the caller asks for it.
-//! Signing is `femtochess-pack`'s (`sim/src/bin/pack.rs`), never the boards'. Its SHA-512, and the
+//! Signing is the release tool's (`crates/release-tool`), never the boards'. Its SHA-512, and the
 //! files' SHA-256, are a board's own when it has them ([`hash`]).
 //!
 //! **The card's record** ([`CARD_RECORD`], `femtochess/pack.json`) is plain and unsigned: the
-//! manifest the card was filled from, with `"installed": [item ids]`. [`changes`] compares it
+//! manifest the card was filled from, with `"installed": [item ids]`. [`mod@changes`] compares it
 //! with a new manifest: the files to download and to remove, the items to offer, the firmware.
 
 mod card;

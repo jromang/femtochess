@@ -17,6 +17,56 @@ license = "GPL-3.0-or-later"
 # Espressif's part SDK (Apache-2.0), from the emulator's repository at the release the runs use.
 esp-part = { git = "https://github.com/espressif/esp-emulator", tag = "v1.6.0" }
 
+# The root manifest's policy (`cargo xtask policy` compares them), without its rule on `unsafe`:
+# the parts speak to the emulator through raw pointers.
+[workspace.lints.rust]
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Beyond pedantic.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+dbg_macro = "warn"
+exit = "warn"
+mem_forget = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+# Pedantic's that say little here. The casts: an emulated processor truncates and extends on
+# purpose (#308 turns them on where data is untrusted).
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+# Masks read as their datasheets write them, tables and opcodes as their sources do.
+decimal_bitwise_operands = "allow"
+match_same_arms = "allow"
+unreadable_literal = "allow"
+verbose_bit_mask = "allow"
+# Measured on the board: the interpreters' steps.
+inline_always = "allow"
+# The documentation is prose; the crates are not published.
+doc_markdown = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# Matters of taste.
+assert_is_empty = "allow"
+format_collect = "allow"
+items_after_statements = "allow"
+many_single_char_names = "allow"
+similar_names = "allow"
+single_match_else = "allow"
+# A chip's registers grow; a thread owns what it is given; a method stays one when it needs nothing.
+needless_pass_by_value = "allow"
+trivially_copy_pass_by_ref = "allow"
+unused_self = "allow"
+# Until the states they count are modelled (#284, #285, #287).
+struct_excessive_bools = "allow"
+
 [profile.release]
 # A smaller module loads faster; the parts do little work.
 opt-level = "s"

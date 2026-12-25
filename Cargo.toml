@@ -7,7 +7,7 @@ exclude = ["boards"]
 [workspace.package]
 version = "0.2.8"
 edition = "2024"
-rust-version = "1.97"
+rust-version = "1.98"
 repository = "https://github.com/jromang/femtochess"
 publish = false
 # FemtoChess is GPL-3.0-or-later, like PicoChess. The Maia-3 port is AGPL-3.0 (see README).
@@ -34,6 +34,7 @@ femtochess-retro = { path = "crates/retro" }
 # Without its software SHA-512: the PC's crates that check signatures ask for it
 # (`software-sha512`), a board installs its own (crates/sdpack/src/hash.rs).
 femtochess-sdpack = { path = "crates/sdpack", default-features = false }
+femtochess-test-support = { path = "crates/test-support" }
 femtochess-tablebase = { path = "crates/tablebase" }
 femtochess-ui = { path = "crates/ui" }
 femtochess-ui-model = { path = "crates/ui-model" }
@@ -41,6 +42,7 @@ femtochess-update = { path = "crates/update" }
 femtochess-voice = { path = "crates/voice" }
 femtochess-web = { path = "crates/web" }
 femtochess-wifi = { path = "crates/wifi" }
+anyhow = "1"
 shakmaty = "0.30"
 pgn-reader = "0.29"
 shakmaty-syzygy = "0.28"
@@ -68,12 +70,63 @@ qrcodegen = "1.8"
 opus-pure = "0.2.6"
 ureq = "3.6"
 
+# One policy for every crate (`cargo xtask policy` checks that each manifest inherits it, and that
+# the board's and the emulator parts' workspaces repeat it). A violation that must stay is marked
+# `#[expect(lint, reason = "…")]`.
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# Not `forbid`: Slint generates `unsafe` code in crates/ui, which allows it for that module alone.
+# `cargo xtask policy` refuses the exception anywhere else.
+unsafe_code = "deny"
 missing_debug_implementations = "warn"
+unreachable_pub = "warn"
 
 [workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Beyond pedantic.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+dbg_macro = "warn"
+exit = "warn"
+mem_forget = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unimplemented = "warn"
 unwrap_used = "warn"
+# Pedantic's that say little here. The casts: an emulated processor truncates and extends on
+# purpose (#308 turns them on where data is untrusted).
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+# Masks read as their datasheets write them, tables and opcodes as their sources do.
+decimal_bitwise_operands = "allow"
+match_same_arms = "allow"
+unreadable_literal = "allow"
+verbose_bit_mask = "allow"
+# Measured on the board: the interpreters' steps.
+inline_always = "allow"
+# The documentation is prose; the crates are not published.
+doc_markdown = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# Matters of taste.
+assert_is_empty = "allow"
+format_collect = "allow"
+items_after_statements = "allow"
+many_single_char_names = "allow"
+similar_names = "allow"
+single_match_else = "allow"
+# A chip's registers grow; a thread owns what it is given; a method stays one when it needs nothing.
+needless_pass_by_value = "allow"
+trivially_copy_pass_by_ref = "allow"
+unused_self = "allow"
+# Until the states they count are modelled (#284, #285, #287).
+struct_excessive_bools = "allow"
+
+# Enough for a backtrace, at a third of the build folder's size and less linking.
+[profile.dev]
+debug = "line-tables-only"
 
 # The network kernels stay fast in debug builds, so that golden tests run in seconds.
 [profile.dev.package.femtochess-nn]
@@ -98,7 +151,6 @@ opt-level = 3
 # binary of the crate kept 570 whole copies (10 GB and 8 minutes of rustc for each).
 [profile.dev.package.femtochess-m68k]
 opt-level = 1
-debug = "line-tables-only"
 
 # The bridge as it is handed out: small rather than fast (it only passes lines on).
 # cargo build --profile bridge -p femtochess-bridge

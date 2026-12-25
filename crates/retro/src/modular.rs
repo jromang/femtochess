@@ -939,7 +939,7 @@ impl Machine {
         let table = self.mem.table.clone();
         let mut locked = table
             .as_ref()
-            .map(|t| t.lock().unwrap_or_else(|e| e.into_inner()));
+            .map(|t| t.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
         let bus = &mut self
             .mem
             .bus(&mut self.pins, &mut self.io, locked.as_deref_mut());
@@ -1380,7 +1380,10 @@ impl Hands for Machine {
 fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
     let mut m = fresh.clone();
     if let Some(table) = &m.mem.table {
-        table.lock().unwrap_or_else(|e| e.into_inner()).fill(0);
+        table
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .fill(0);
     }
     m.wait_ready(stop)?;
     if parse_level(level) != parse_level(m.model.first_level()) && !m.set_level(level, stop)? {

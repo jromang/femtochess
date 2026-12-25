@@ -10,7 +10,7 @@ use femtochess_platform::{GAIA_THREAD, Threads};
 const GAIA_STACK: usize = 16 * 1024 * 1024;
 
 #[derive(Debug)]
-pub struct StdThreads;
+pub(crate) struct StdThreads;
 
 impl Threads for StdThreads {
     fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {

@@ -106,7 +106,7 @@ fn products_run_the_installed_kernels_or_the_reference() {
     again.quantize(&floats, rows, inputs, inputs, 0);
     assert_eq!(QUANTIZED.load(Ordering::Relaxed), rows);
     assert_eq!(again.lanes(), quantized.lanes());
-    assert!((0..rows).all(|r| again.scale(r) == quantized.scale(r)));
+    assert!((0..rows).all(|r| again.scale(r).to_bits() == quantized.scale(r).to_bits()));
     // The attention's two products, per head: 4 panels of keys, 2 of values (32 values a head).
     let (heads, tokens, dim) = (2, 64, 64);
     let q: Vec<f32> = (0..tokens * dim).map(|i| (i % 13) as f32 - 6.0).collect();
@@ -139,7 +139,8 @@ fn products_run_the_installed_kernels_or_the_reference() {
     }));
     assert_eq!(product(&x, &layer), vec![1; rows * out]);
     layer.apply(&x, &mut y, &mut vec![Sums::default(); rows]);
-    assert!(y.iter().all(|&v| v == (1.0 * 0.25) * 0.5 + 1.0));
+    let expected: f32 = (1.0 * 0.25) * 0.5 + 1.0;
+    assert!(y.iter().all(|v| v.to_bits() == expected.to_bits()));
 
     // Taken out: the pure-Rust kernels again.
     int8::install(None);

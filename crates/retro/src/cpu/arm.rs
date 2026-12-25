@@ -125,7 +125,7 @@ impl Registers {
             ),
             (2, 0 | 32..) => (((x as i32) >> 31) as u32, x & N != 0),
             (2, n) => (((x as i32) >> n) as u32, x >> (n - 1) & 1 != 0),
-            (_, 0) => (x >> 1 | ((carry as u32) << 31), x & 1 != 0),
+            (_, 0) => (x >> 1 | (u32::from(carry) << 31), x & 1 != 0),
             (_, n) => {
                 let r = x.rotate_right(n);
                 (r, r & N != 0)
@@ -173,7 +173,7 @@ fn word(bytes: &[u8], address: u32) -> u32 {
 }
 
 impl<P: Port> Core<P> {
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.regs = Registers::default();
         self.regs.r[15] = 0x0c00_0003;
         self.overlay = true;
@@ -191,10 +191,10 @@ impl<P: Port> Core<P> {
     pub(crate) fn ram(&self) -> &[u8] {
         &self.ram
     }
-    pub fn pc(&self) -> u32 {
+    pub(crate) fn pc(&self) -> u32 {
         self.regs.pc
     }
-    pub fn new(board: Board, rom: Arc<[u8]>, io: P) -> Self {
+    pub(crate) fn new(board: Board, rom: Arc<[u8]>, io: P) -> Self {
         let (size, wait) = match board {
             Board::Saitek => (128, 8),
             Board::Tasc30 => (512, 7),
@@ -240,7 +240,7 @@ impl<P: Port> Core<P> {
             return word(&self.ram, a);
         }
         if a == 0x1000000 {
-            self.fiq = false
+            self.fiq = false;
         }
         if self.overlay
             && a == if self.board.is_tasc() {
@@ -268,18 +268,18 @@ impl<P: Port> Core<P> {
             self.cache.invalidate(a);
             let i = a as usize;
             if byte {
-                self.ram[i] = x as u8
+                self.ram[i] = x as u8;
             } else {
-                self.ram[i & !3..(i & !3) + 4].copy_from_slice(&x.to_le_bytes())
+                self.ram[i & !3..(i & !3) + 4].copy_from_slice(&x.to_le_bytes());
             }
         } else if byte {
             let s = (a & 3) * 8;
-            self.io.write(a & !3, (x & 255) << s, 255 << s)
+            self.io.write(a & !3, (x & 255) << s, 255 << s);
         } else {
-            self.io.write(a & !3, x, !0)
+            self.io.write(a & !3, x, !0);
         }
     }
-    pub fn compact(&mut self) {
+    pub(crate) fn compact(&mut self) {
         self.history.save(&mut self.ram);
         #[cfg(feature = "arm-jit")]
         self.cache.park();
@@ -288,7 +288,7 @@ impl<P: Port> Core<P> {
             self.reference = None
         }
     }
-    pub fn run(&mut self, clocks: u32) -> Result<u32, crate::follow::Halt> {
+    pub(crate) fn run(&mut self, clocks: u32) -> Result<u32, crate::follow::Halt> {
         if self.ram.is_empty() {
             self.history.restore(&mut self.ram);
             #[cfg(feature = "arm-jit")]
@@ -452,6 +452,7 @@ impl<P: Port> Core<P> {
         }
         Ok(spent)
     }
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn step(&mut self) -> Result<u32, crate::follow::Halt> {
         let pc = self.regs.pc;
         let rom = pc >= ROM || self.mapped(pc) || self.prefetched.is_some();
@@ -492,7 +493,7 @@ impl<P: Port> Core<P> {
                 let v = x.wrapping_mul(y).wrapping_add(acc);
                 self.regs.r[rn] = v;
                 if l {
-                    self.flags(v, self.regs.r[15] & C != 0, self.regs.r[15] & V != 0)
+                    self.flags(v, self.regs.r[15] & C != 0, self.regs.r[15] & V != 0);
                 }
                 cycles = 1 + (32 - y.leading_zeros()).div_ceil(2).max(1);
             }
@@ -503,7 +504,7 @@ impl<P: Port> Core<P> {
                 let mut overflow = self.regs.r[15] & V != 0;
                 let cin = (self.regs.r[15] >> 29) & 1;
                 if w & 0x02000010 == 16 {
-                    cycles += 1
+                    cycles += 1;
                 }
                 let a = if rn == 15 && cycles == 2 {
                     (pc + 12) & PC
@@ -536,17 +537,17 @@ impl<P: Port> Core<P> {
                 };
                 if l {
                     if rd == 15 {
-                        self.regs.status(v)
+                        self.regs.status(v);
                     } else {
-                        self.flags(v, carry, overflow)
+                        self.flags(v, carry, overflow);
                     }
                 }
                 if !(8..=11).contains(&op) {
                     if rd == 15 {
                         next = v & PC;
-                        cycles += 2
+                        cycles += 2;
                     } else {
-                        self.regs.r[rd] = v
+                        self.regs.r[rd] = v;
                     }
                 }
             }
@@ -565,21 +566,21 @@ impl<P: Port> Core<P> {
                 let byte = w & 0x400000 != 0;
                 let value = self.regs.reg(rd, 12);
                 if w & 0x1000000 == 0 || w & 0x200000 != 0 {
-                    self.regs.r[rn] = update
+                    self.regs.r[rn] = update;
                 }
                 if l {
                     let x = self.read(a, &mut extra).rotate_right((a & 3) * 8);
                     let x = if byte { x & 255 } else { x };
                     if rd == 15 {
                         next = x & PC;
-                        cycles = 5
+                        cycles = 5;
                     } else {
                         self.regs.r[rd] = x;
-                        cycles = 3
+                        cycles = 3;
                     }
                 } else {
                     self.write(a, value, byte);
-                    cycles = 2
+                    cycles = 2;
                 }
             }
             4 => {
@@ -593,7 +594,7 @@ impl<P: Port> Core<P> {
                 };
                 let mut a = if up { base } else { end };
                 if up == (w & 0x1000000 != 0) {
-                    a = a.wrapping_add(4)
+                    a = a.wrapping_add(4);
                 }
                 let s = w & 0x400000 != 0;
                 let user = s && !(l && list & 0x8000 != 0);
@@ -616,12 +617,12 @@ impl<P: Port> Core<P> {
                             next = x & PC;
                             cycles += 2;
                             if s {
-                                self.regs.status(x)
+                                self.regs.status(x);
                             }
                         } else if bank {
-                            self.regs.banks[0][i - 8] = x
+                            self.regs.banks[0][i - 8] = x;
                         } else {
-                            self.regs.r[i] = x
+                            self.regs.r[i] = x;
                         }
                     } else {
                         let x = if bank {
@@ -634,12 +635,12 @@ impl<P: Port> Core<P> {
                     a = a.wrapping_add(4);
                 }
                 if writeback && !l {
-                    self.regs.r[rn] = end
+                    self.regs.r[rn] = end;
                 }
             }
             5 => {
                 if w & 0x1000000 != 0 {
-                    self.regs.r[14] = next | self.regs.r[15]
+                    self.regs.r[14] = next | self.regs.r[15];
                 }
                 next = (pc + 8).wrapping_add(w << 2) & PC;
                 cycles = 3;
@@ -697,7 +698,7 @@ pub(crate) struct Pages {
     last: Arc<Mutex<Weak<PageList>>>,
 }
 impl Pages {
-    pub fn save(&mut self, ram: &mut Vec<u8>) {
+    pub(crate) fn save(&mut self, ram: &mut Vec<u8>) {
         if ram.is_empty() {
             return;
         }
@@ -719,10 +720,10 @@ impl Pages {
         *last = Arc::downgrade(&self.saved);
         *ram = Vec::new();
     }
-    pub fn restore(&self, ram: &mut Vec<u8>) {
+    pub(crate) fn restore(&self, ram: &mut Vec<u8>) {
         ram.reserve_exact(self.saved.len() * 1024);
         for p in self.saved.iter() {
-            ram.extend_from_slice(p)
+            ram.extend_from_slice(p);
         }
     }
 }

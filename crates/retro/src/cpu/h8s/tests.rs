@@ -12,11 +12,11 @@ impl Board for Pins {
     }
 
     fn drive(&mut self, _: u64, p: u8, data: u8, mask: u8) {
-        self.driven.push((p, data, mask))
+        self.driven.push((p, data, mask));
     }
 
     fn serial(&mut self, _: u64, channel: u8, v: u8) {
-        self.tx.push((channel, v))
+        self.tx.push((channel, v));
     }
 }
 
@@ -109,7 +109,7 @@ fn gpio_and_serial_have_separate_data_direction_and_status() {
         (0xffff7b, 42),
         (0xffff7c, 4),
     ] {
-        c.write(&mut pins, a, Byte, x)
+        c.write(&mut pins, a, Byte, x);
     }
     assert_eq!(pins.tx, [(0, 42)]);
     c.run(&mut pins, 319, &|| false).expect("run");
@@ -142,12 +142,12 @@ fn idle_load_stops_at_timer_interrupt_and_rte_restores_status() {
         (0xfffe99, 120),
         (0xffffc0, 16),
     ] {
-        c.write(&mut b, a, Byte, x)
+        c.write(&mut b, a, Byte, x);
     }
     let mut reference = c.clone();
     c.run(&mut b, 200, &|| false).expect("run");
     while reference.now() < 200 {
-        reference.run(&mut b, 1, &|| false).expect("run")
+        reference.run(&mut b, 1, &|| false).expect("run");
     }
     assert!(c.sleeping);
     assert_eq!(c.er, reference.er);
@@ -188,20 +188,14 @@ fn nmi_wakes_sleep_even_with_i_set() {
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn novag_reset_vectors_and_controller_handshake() {
-    let Some(dir) = std::env::var_os("FEMTOCHESS_ROMS") else {
-        return;
-    };
     for (name, crc, entry) in [
         ("sdiamond", 0xee9a4fee, 0x1758),
         ("ssapphire", 0x3854c8cb, 0x5232),
     ] {
-        let path = std::path::Path::new(&dir).join(format!("{name}.zip"));
-        if !path.exists() {
-            continue;
-        }
-        let chip =
-            crate::rom::from_zip(&std::fs::read(path).expect("ROM archive"), crc).expect(name);
+        let archive = femtochess_test_support::rom_archive(name);
+        let chip = crate::rom::from_zip(&archive, crc).expect(name);
         let mut c = Cpu::word_swapped(&chip);
         assert_eq!(c.pc, 0x1c4);
         execute(&mut c, 3);
@@ -289,7 +283,7 @@ fn trap_stacks_the_return_pc_and_original_mask_before_rte() {
 /// and immediate extension words. This checks decoding, not ALU semantics.
 #[test]
 #[ignore = "set H8_LST to MAME's src/devices/cpu/h8/h8.lst"]
-fn mame_h8s_encodings_decode() {
+fn measure_mame_h8s_encodings_decode() {
     let source = std::env::var_os("H8_LST").expect("path to h8.lst");
     let mut c = Cpu::new(&[0; 16]);
     let mut pins = Pins::default();
@@ -349,7 +343,7 @@ fn byte_arithmetic_matches_wide_signed_and_unsigned_results() {
                     let half = (x & 15) + sign * ((y & 15) + carry);
                     let low = wide as u8;
                     let flags = I
-                        | if !(0..16).contains(&half) { H } else { 0 }
+                        | if (0..16).contains(&half) { 0 } else { H }
                         | if low & 128 != 0 { N } else { 0 }
                         | if low == 0 { Z } else { 0 }
                         | if i8::try_from(signed).is_err() { V } else { 0 }

@@ -473,6 +473,7 @@ impl Cpu {
 
     /// Runs `op`: whether it took a cycle more (P).
     #[inline(always)]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn execute<B: Bus>(&mut self, bus: &mut B, op: u16) -> bool {
         let i = immediate(op);
         match op {
@@ -1148,7 +1149,7 @@ mod tests {
         cycles = 0;
         while cycles < 64 * 16 * 2 {
             cycles += cpu.step(&mut bus);
-            assert!(cpu.pc & !0x3f == 0x400);
+            assert_eq!(cpu.pc & !0x3f, 0x400);
         }
     }
 

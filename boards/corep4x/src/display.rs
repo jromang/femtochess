@@ -41,7 +41,7 @@ use crate::lcd::Lcd;
 
 /// The panel is mounted upside down: its frames are drawn turned by 180°, as the factory
 /// firmware's (and its touches turned the same way, `touch.rs`).
-pub const UPSIDE_DOWN: bool = true;
+pub(crate) const UPSIDE_DOWN: bool = true;
 
 /// How long a switch of the frame buffers may take before the screen draws all the same: six
 /// frames.
@@ -62,7 +62,7 @@ enum Output {
 }
 
 /// The screen.
-pub struct Display {
+pub(crate) struct Display {
     output: Output,
 }
 
@@ -73,7 +73,7 @@ impl Display {
     /// start_screen` prints the PC's: they should match) and the memory taken. With the LCD, the
     /// check is drawn into the frame buffer not shown; then the window is drawn there again for
     /// the panel (turned) and shown, and the backlight turned on once it is (bring-up step 15).
-    pub fn start(
+    pub(crate) fn start(
         lcd: Option<Lcd>,
         board: &Board,
     ) -> Result<(Display, DeviceWindow), PlatformError> {
@@ -83,7 +83,10 @@ impl Display {
         platform::set_size(window.window(), WIDTH, HEIGHT);
         window.show()?;
         window.set_boot_version(crate::update::VERSION.into());
-        window.show_boot(BootStage::Hardware, Default::default());
+        window.show_boot(
+            BootStage::Hardware,
+            femtochess_ui_model::Language::default(),
+        );
 
         let start = Instant::now();
         let (output, drawn, checksum) = match lcd {
@@ -180,7 +183,7 @@ impl Display {
     }
 
     /// Draws `window` if anything on it changed, and shows it: the time it took then.
-    pub fn refresh(&mut self, window: &femtochess_ui::slint::Window) -> Option<Duration> {
+    pub(crate) fn refresh(&mut self, window: &femtochess_ui::slint::Window) -> Option<Duration> {
         match &mut self.output {
             Output::Panel {
                 lcd,
@@ -224,7 +227,7 @@ impl Display {
 
 /// The install mode's screen (`install.rs`, #58), shown on the panel for the flasher, which keeps
 /// it there while it writes and fills its progress bar.
-pub struct InstallScreen {
+pub(crate) struct InstallScreen {
     /// The frame buffer the panel shows (PSRAM), its progress bar empty.
     pub frame: *mut Rgb565Pixel,
     /// The same screen with its bar full, the same way up, for the flasher to copy from.
@@ -240,7 +243,7 @@ pub struct InstallScreen {
 /// empty progress bar) in `language` into the LCD's second frame buffer, shows it, lights the
 /// backlight; and the same screen with its bar full. `None` without an LCD (nothing then shows
 /// the install). Slint's platform is installed here: the start goes no further than the install.
-pub fn install_screen(
+pub(crate) fn install_screen(
     lcd: Option<Lcd>,
     board: &Board,
     language: &str,
@@ -267,9 +270,11 @@ pub fn install_screen(
         platform::render(window.window(), empty);
         let bar = differ(empty, &full, WIDTH);
         let frame = empty.as_mut_ptr();
-        // The window is never closed: the chip restarts at the install's end.
-        std::mem::forget(screen);
-        std::mem::forget(window);
+        #[expect(
+            clippy::mem_forget,
+            reason = "the window is never closed: the chip restarts at the install's end"
+        )]
+        std::mem::forget((screen, window));
         Ok(InstallScreen {
             frame,
             full,

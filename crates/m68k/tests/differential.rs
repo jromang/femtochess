@@ -47,13 +47,15 @@ impl m68k::Bus for NewBus {
     ) -> Result<u32, m68k::BusFault> {
         Ok({
             match size {
-                m68k::Size::Byte => self.0.get(addr) as u32,
-                m68k::Size::Word => (self.0.get(addr) as u32) << 8 | self.0.get(addr + 1) as u32,
+                m68k::Size::Byte => u32::from(self.0.get(addr)),
+                m68k::Size::Word => {
+                    u32::from(self.0.get(addr)) << 8 | u32::from(self.0.get(addr + 1))
+                }
                 m68k::Size::Long => {
-                    (self.0.get(addr) as u32) << 24
-                        | (self.0.get(addr + 1) as u32) << 16
-                        | (self.0.get(addr + 2) as u32) << 8
-                        | self.0.get(addr + 3) as u32
+                    u32::from(self.0.get(addr)) << 24
+                        | u32::from(self.0.get(addr + 1)) << 16
+                        | u32::from(self.0.get(addr + 2)) << 8
+                        | u32::from(self.0.get(addr + 3))
                 }
             }
         })
@@ -83,8 +85,8 @@ impl m68k::Bus for OldBus {
         _fc: m68k::FunctionCode,
     ) -> Result<u32, m68k::BusFault> {
         Ok(match size {
-            m68k::Size::Byte => self.0.get(addr) as u32,
-            m68k::Size::Word => (self.0.get(addr) as u32) << 8 | self.0.get(addr + 1) as u32,
+            m68k::Size::Byte => u32::from(self.0.get(addr)),
+            m68k::Size::Word => u32::from(self.0.get(addr)) << 8 | u32::from(self.0.get(addr + 1)),
             m68k::Size::Long => unreachable!("the 68000 has a 16-bit bus"),
         })
     }
@@ -124,6 +126,10 @@ impl Rng {
 const CODE: u32 = 0x2000;
 const HANDLER: u32 = 0x0001_0000;
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario, told from start to end"
+)]
 fn run_case(rng: &mut Rng) -> Option<String> {
     // a legal-looking opcode for the old core
     let word = loop {
@@ -150,7 +156,7 @@ fn run_case(rng: &mut Rng) -> Option<String> {
     }
     let mut d = [0u32; 8];
     let mut a = [0u32; 8];
-    for r in d.iter_mut() {
+    for r in &mut d {
         *r = match rng.next() % 4 {
             0 => 0,
             1 => rng.next() & 0xFF,
@@ -158,7 +164,7 @@ fn run_case(rng: &mut Rng) -> Option<String> {
             _ => rng.next(),
         };
     }
-    for r in a.iter_mut() {
+    for r in &mut a {
         *r = (0x3000 + (rng.next() % 0x2000)) & !1;
     }
     let supervisor = !rng.next().is_multiple_of(3);
@@ -229,7 +235,7 @@ fn run_case(rng: &mut Rng) -> Option<String> {
                 .chain(ob.0.written.keys())
                 .copied()
                 .collect();
-        keys.sort();
+        keys.sort_unstable();
         keys.dedup();
         for k in keys
             .into_iter()

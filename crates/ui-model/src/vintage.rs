@@ -681,7 +681,10 @@ mod tests {
     use femtochess_core::preferences::VINTAGE;
 
     fn all() -> Vec<String> {
-        VINTAGE.iter().map(|v| v.to_string()).collect()
+        VINTAGE
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect()
     }
 
     fn rows(items: &[VintageItem]) -> Vec<&VintageRow> {

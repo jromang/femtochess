@@ -38,9 +38,10 @@ fn main() {
         println!("cargo:rerun-if-changed={path}");
         let settings = fs::read_to_string(path).unwrap_or_else(|err| panic!("{path}: {err}"));
         for line in settings.lines().map(str::trim) {
-            if EFUSE_SETTINGS.contains(&line) {
-                panic!("{path}: `{line}` burns eFuses; FemtoChess never writes an eFuse");
-            }
+            assert!(
+                !EFUSE_SETTINGS.contains(&line),
+                "{path}: `{line}` burns eFuses; FemtoChess never writes an eFuse"
+            );
         }
     }
     // Check IDF's resolved settings, including any cached sdkconfig. Cargo
@@ -82,7 +83,9 @@ fn main() {
             .position(|a| a == "--ldproxy-linker")
             .expect("ldproxy")
             + 1;
-        let wrapper = Path::new("pack.py").canonicalize().unwrap();
+        let wrapper = Path::new("pack.py")
+            .canonicalize()
+            .expect("pack.py is beside build.rs");
         let gcc = std::mem::replace(&mut link.args[index], wrapper.display().to_string());
         link.args.push(format!("--femto-gcc={gcc}"));
         if cfg!(feature = "assets-zstd") {
@@ -114,12 +117,11 @@ fn check(path: &Path) {
             continue;
         };
         for call in EFUSE_WRITES {
-            if text.contains(call) {
-                panic!(
-                    "{}: `{call}` writes eFuses; FemtoChess never writes an eFuse",
-                    path.display()
-                );
-            }
+            assert!(
+                !text.contains(call),
+                "{}: `{call}` writes eFuses; FemtoChess never writes an eFuse",
+                path.display()
+            );
         }
     }
 }

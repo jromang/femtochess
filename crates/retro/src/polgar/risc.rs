@@ -2,7 +2,10 @@
 //! the engine to an ARM2 using the ChessMachine's four-wire interface.
 //! Hardware references: MAME hegenerglaser/risc.cpp, machine/chessmachine.cpp
 //! (BSD-3-Clause, hap and Sandro Ronco).
-use super::*;
+use super::{
+    Bitboard, Chess, Clocked, Halt, Hands, Io, Io65, Key, Mem, Memory, Model, ModularKey, Move,
+    Position, Role, SensorBoard, Shown, Square, move_from_to, sensors, shown_promotion,
+};
 use crate::{
     bus65,
     cpu::arm,
@@ -37,7 +40,7 @@ impl arm::Port for Link {
     }
     fn write(&mut self, a: u32, x: u32, mask: u32) {
         if (0x400000..0x800000).contains(&a) && mask & 1 != 0 {
-            self.output = x as u8 & 1
+            self.output = x as u8 & 1;
         }
     }
 }
@@ -55,7 +58,7 @@ impl Module {
     fn sync(&mut self, host: u64) {
         let now = host * 28 / 5;
         if self.reset {
-            self.until = now
+            self.until = now;
         } else if now > self.until {
             match self.arm.run((now - self.until) as u32) {
                 Ok(cost) => self.until += u64::from(cost),
@@ -80,7 +83,7 @@ impl Io65 for Module {
             0x3800 => {
                 self.sync(mem.pins.now());
                 if !self.reset && v & 2 != 0 {
-                    self.arm.reset()
+                    self.arm.reset();
                 }
                 self.reset = v & 2 != 0;
                 self.arm.io.input = v & 0x81;
@@ -166,7 +169,7 @@ impl Clocked for Machine {
 }
 impl Hands for Machine {
     fn compact(&mut self) {
-        self.module.arm.compact()
+        self.module.arm.compact();
     }
     fn play(&mut self, p: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         sensors::play(self, p, m, stop)

@@ -231,6 +231,7 @@ static DECODE: [H; 0x10000] = {
 
 /// The handler of `op`, following the general decoder's tests in its order (`exec.rs`), with the same operand checks:
 /// an illegal form goes to the general code, which takes the exception at the same point.
+#[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
 const fn classify(op: u16) -> H {
     let mode = ((op >> 3) & 7) as u8;
     let reg = (op & 7) as u8;
@@ -621,6 +622,7 @@ impl Cpu {
 
     /// Runs one instruction: `step`'s `execute`.
     #[inline(always)]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn execute_fast<B: Bus>(&mut self, bus: &mut B) -> F {
         if B::CAN_FAULT && self.model.at_least_030() {
             self.undo_len = 0;
@@ -638,7 +640,7 @@ impl Cpu {
         match DECODE[op as usize] {
             H::ShortBranch => {
                 if self.cond(op >> 8) {
-                    self.pc = self.pc.wrapping_add_signed(op as i8 as i32);
+                    self.pc = self.pc.wrapping_add_signed(i32::from(op as i8));
                 }
                 Ok(())
             }
@@ -772,7 +774,7 @@ impl Cpu {
             H::AddqL => self.f_addq::<B, LONG>(bus, op),
             H::Bcc => self.f_bcc(bus, op),
             H::Moveq => {
-                let v = op as u8 as i8 as i32 as u32;
+                let v = i32::from(op as u8 as i8) as u32;
                 self.d[((op >> 9) & 7) as usize] = v;
                 self.nz::<LONG>(v);
                 Ok(())
@@ -1054,7 +1056,7 @@ impl Cpu {
                 Ok(a)
             }
             5 => {
-                let d = self.fetch(bus)? as u16 as i16 as i32 as u32;
+                let d = i32::from(self.fetch(bus)? as u16 as i16) as u32;
                 Ok(self.a[r].wrapping_add(d))
             }
             0 | 1 => {
@@ -1076,11 +1078,11 @@ impl Cpu {
             return self.index(bus, base, pc, false);
         }
         match r {
-            0 => Ok(self.fetch(bus)? as u16 as i16 as i32 as u32),
+            0 => Ok(i32::from(self.fetch(bus)? as u16 as i16) as u32),
             1 => self.fetch_long32(bus),
             2 => {
                 let pc = self.pc;
-                let d = self.fetch(bus)? as u16 as i16 as i32 as u32;
+                let d = i32::from(self.fetch(bus)? as u16 as i16) as u32;
                 Ok(pc.wrapping_add(d))
             }
             3 => {
@@ -1116,9 +1118,9 @@ impl Cpu {
         let value = if ext & 0x0800 != 0 {
             value
         } else {
-            value as u16 as i16 as i32 as u32
+            i32::from(value as u16 as i16) as u32
         };
-        let disp = ext as u8 as i8 as i32 as u32;
+        let disp = i32::from(ext as u8 as i8) as u32;
         let b = if pc_relative { pc_of_ext } else { base };
         Ok(b.wrapping_add(disp).wrapping_add(value << ((ext >> 9) & 3)))
     }
@@ -1318,7 +1320,7 @@ impl Cpu {
 
     #[inline(always)]
     fn f_link<B: Bus>(&mut self, bus: &mut B, op: u32) -> F {
-        let disp = self.fetch(bus)? as u16 as i16 as i32 as u32;
+        let disp = i32::from(self.fetch(bus)? as u16 as i16) as u32;
         let reg = (op & 7) as usize;
         // LINK A7 stacks the decremented stack pointer
         let v = if reg == 7 {
@@ -1367,14 +1369,14 @@ impl Cpu {
         let r = (op & 7) as usize;
         let d = self.d[r];
         if op & 0xFFF8 == 0x4880 {
-            let v = d as u8 as i8 as i16 as u16 as u32 | d & 0xFFFF_0000;
+            let v = u32::from(i16::from(d as u8 as i8) as u16) | d & 0xFFFF_0000;
             self.d[r] = v;
             self.nz::<WORD>(v);
         } else {
             let v = if op & 0xFFF8 == 0x48C0 {
-                d as u16 as i16 as i32 as u32
+                i32::from(d as u16 as i16) as u32
             } else {
-                d as u8 as i8 as i32 as u32
+                i32::from(d as u8 as i8) as u32
             };
             self.d[r] = v;
             self.nz::<LONG>(v);
@@ -1431,7 +1433,7 @@ impl Cpu {
     #[inline(always)]
     fn f_dbcc<B: Bus>(&mut self, bus: &mut B, op: u32) -> F {
         let base = self.pc;
-        let disp = self.fetch(bus)? as u16 as i16 as i32 as u32;
+        let disp = i32::from(self.fetch(bus)? as u16 as i16) as u32;
         if !self.cond(op >> 8) {
             let r = (op & 7) as usize;
             let d = self.d[r];
@@ -1475,9 +1477,9 @@ impl Cpu {
     fn f_bcc<B: Bus>(&mut self, bus: &mut B, op: u32) -> F {
         let base = self.pc;
         let disp = match op & 0xFF {
-            0 => self.fetch(bus)? as u16 as i16 as i32 as u32,
+            0 => i32::from(self.fetch(bus)? as u16 as i16) as u32,
             0xFF => self.fetch_long32(bus)?,
-            d => d as u8 as i8 as i32 as u32,
+            d => i32::from(d as u8 as i8) as u32,
         };
         let cc = (op >> 8) & 15;
         if cc == 1 {
@@ -1723,7 +1725,7 @@ impl Cpu {
         let dn = ((op >> 9) & 7) as usize;
         let d = self.d[dn] & 0xFFFF;
         let r = if op & 0x100 != 0 {
-            (s as u16 as i16 as i32 * d as u16 as i16 as i32) as u32
+            (i32::from(s as u16 as i16) * i32::from(d as u16 as i16)) as u32
         } else {
             s * d
         };

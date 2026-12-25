@@ -111,12 +111,12 @@ impl Runner {
     }
 
     /// Whether `id` is one of the tutor's own jobs (not a search of the session's).
-    pub fn owns(&self, id: u64) -> bool {
+    pub(crate) fn owns(&self, id: u64) -> bool {
         id > IDS
     }
 
     /// The opponent's search `id` of the position at `ply` tells the tutor its line.
-    pub fn hear(&mut self, id: u64, ply: usize, position: Chess) {
+    pub(crate) fn hear(&mut self, id: u64, ply: usize, position: Chess) {
         self.route(Job {
             id,
             on: On::Opponent,
@@ -513,7 +513,10 @@ impl App {
                     verdict.mark.map_or("(no mark)", |mark| mark.symbol()),
                     pawns(verdict.before, mover),
                     verdict.depth,
-                    if verdict.mark.is_some_and(|mark| mark.stops()) {
+                    if verdict
+                        .mark
+                        .is_some_and(femtochess_ui_model::tutor::Mark::stops)
+                    {
                         "; it stops the game on the tutor's screen"
                     } else {
                         ""

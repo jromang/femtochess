@@ -9,6 +9,7 @@
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use core::fmt::Write as _;
 
 use crate::Model;
 
@@ -26,7 +27,7 @@ impl Rd<'_> {
     fn word(&mut self) -> Option<u32> {
         let w = self.b.get(self.pos..self.pos + 2)?;
         self.pos += 2;
-        Some(u16::from_be_bytes([w[0], w[1]]) as u32)
+        Some(u32::from(u16::from_be_bytes([w[0], w[1]])))
     }
     fn long(&mut self) -> Option<u32> {
         Some(self.word()? << 16 | self.word()?)
@@ -44,10 +45,10 @@ impl Rd<'_> {
 }
 
 fn s8(v: u32) -> i32 {
-    v as u8 as i8 as i32
+    i32::from(v as u8 as i8)
 }
 fn s16(v: u32) -> i32 {
-    v as u16 as i16 as i32
+    i32::from(v as u16 as i16)
 }
 
 /// A displacement of the full extension format: a long that would fit a word says so (`.l`), so that assembling it again
@@ -256,6 +257,7 @@ fn pair(op: u32, adj: u32, name: &str) -> String {
     format!("{name} {a},{b},#${adj:x}")
 }
 
+#[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
 fn instruction(r: &mut Rd, op: u32, model: Model) -> Option<String> {
     let (m, n) = ((op >> 3) & 7, op & 7);
     let rx = (op >> 9) & 7;
@@ -495,7 +497,7 @@ fn fp_ea(r: &mut Rd, m: u32, n: u32, fmt: u32, model: Model) -> Option<String> {
             _ => {
                 let mut s = String::from("#$");
                 for _ in 0..if fmt == 5 { 2 } else { 3 } {
-                    s += &format!("{:08x}", r.long()?);
+                    let _ = write!(s, "{:08x}", r.long()?);
                 }
                 s
             }
@@ -611,6 +613,7 @@ fn fp_name_040(op: u32) -> Option<&'static str> {
     })
 }
 
+#[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
 fn fpu(r: &mut Rd, op: u32, kind: u32, m: u32, n: u32, model: Model) -> Option<String> {
     match kind {
         0 => {
@@ -708,7 +711,7 @@ fn fpu(r: &mut Rd, op: u32, kind: u32, m: u32, n: u32, model: Model) -> Option<S
                         fp_list(if pre {
                             mask
                         } else {
-                            (mask as u8).reverse_bits() as u32
+                            u32::from((mask as u8).reverse_bits())
                         })
                     };
                     let e = ea(r, m, n, 2, model)?;
@@ -853,6 +856,7 @@ fn pmmu(r: &mut Rd, m: u32, n: u32, model: Model) -> Option<String> {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
 fn line0(r: &mut Rd, op: u32, model: Model) -> Option<String> {
     let (m, n) = ((op >> 3) & 7, op & 7);
     let rx = (op >> 9) & 7;
@@ -1006,6 +1010,7 @@ fn mul_div_long(r: &mut Rd, op: u32, model: Model) -> Option<String> {
     })
 }
 
+#[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
 fn line4(r: &mut Rd, op: u32, model: Model) -> Option<String> {
     let (m, n) = ((op >> 3) & 7, op & 7);
     let rx = (op >> 9) & 7;

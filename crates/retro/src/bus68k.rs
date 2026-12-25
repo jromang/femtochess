@@ -150,7 +150,7 @@ impl<'a> Slices<'a> {
 }
 impl Drop for Slices<'_> {
     fn drop(&mut self) {
-        self.flush()
+        self.flush();
     }
 }
 
@@ -296,7 +296,9 @@ impl<const N: usize> Shared<N> {
 
     /// The memory, for the time of a run.
     pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, Box<[u8; N]>> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 

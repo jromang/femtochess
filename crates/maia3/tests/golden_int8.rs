@@ -5,9 +5,8 @@
 //! Measured (`femtochess-maia3 golden`, every part in int8): Maia-3 5M, 97.9 % of PyTorch's top
 //! moves, a mean Kullback–Leibler divergence of 9.5e-4 nats (at most 8.1e-3), a total variation
 //! of at most 0.058, the loss/draw/win probabilities within 0.029; Maia-3 23M, 97.3 %, 1.2e-3
-//! (1.2e-2), 0.073, 0.025. The tolerances leave about twice that. Without the f32 weights (see
-//! `golden.rs`) the tests say so and pass. An int8 file `maia3-5m-int8.safetensors` beside them
-//! (`femtochess-maia3 quantize`) is checked too.
+//! (1.2e-2), 0.073, 0.025. The tolerances leave about twice that. The int8 file the
+//! installer puts on the card (`femtochess-maia3 quantize`) is checked too.
 
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
@@ -46,23 +45,8 @@ struct Record {
     value: [f64; 3],
 }
 
-fn dir() -> Option<PathBuf> {
-    std::env::var_os("FEMTOCHESS_MAIA3_DIR")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache/femtochess")))
-}
-
-fn open(path: &std::path::Path) -> Option<BufReader<std::fs::File>> {
-    match std::fs::File::open(path) {
-        Ok(file) => Some(BufReader::new(file)),
-        Err(_) => {
-            eprintln!(
-                "skipped: {} missing (convert it with tools/maia3/convert.py)",
-                path.display()
-            );
-            None
-        }
-    }
+fn weights(name: &str) -> PathBuf {
+    femtochess_test_support::data(&format!("engines/maia3/{name}.safetensors"))
 }
 
 fn records(name: &str) -> Vec<Record> {
@@ -164,10 +148,7 @@ fn argmax(v: &[f64]) -> usize {
 }
 
 fn golden(name: &str, min_positions: usize) {
-    let Some(dir) = dir() else { return };
-    let Some(mut file) = open(&dir.join(format!("{name}.safetensors"))) else {
-        return;
-    };
+    let mut file = BufReader::new(std::fs::File::open(weights(name)).expect("weights"));
     let model = Model::read_quantized(&mut file, Int8::ALL).expect("valid weights");
     let records = records(name);
     assert!(records.len() >= min_positions);
@@ -226,24 +207,24 @@ fn golden(name: &str, min_positions: usize) {
     model.write_safetensors(&mut file).expect("written");
     let again = Model::from_safetensors(&file).expect("read back");
     assert_eq!(again.int8(), Int8::ALL);
-    assert!(again.tensors() == model.tensors());
-    assert!(outputs(&again, &records[..20]) == ours[..20]);
+    assert_eq!(again.tensors(), model.tensors());
+    assert_eq!(outputs(&again, &records[..20]), ours[..20]);
     eprintln!("{name}: an int8 file of {} bytes", file.len());
-    // So does the int8 file beside the weights, if there is one.
-    if let Ok(on_disk) = std::fs::read(dir.join(format!("{name}-int8.safetensors"))) {
-        let from_disk = Model::from_safetensors(&on_disk).expect("the int8 file");
-        assert!(from_disk.tensors() == model.tensors());
-        assert!(outputs(&from_disk, &records[..20]) == ours[..20]);
-        eprintln!("{name}-int8.safetensors: the same network");
-    }
+    // So does the published int8 file.
+    let published = std::fs::read(weights(&format!("{name}-int8"))).expect("the int8 weights");
+    let from_disk = Model::from_safetensors(&published).expect("the int8 file");
+    assert_eq!(from_disk.tensors(), model.tensors());
+    assert_eq!(outputs(&from_disk, &records[..20]), ours[..20]);
 }
 
 #[test]
+#[ignore = "needs the fetched data"]
 fn maia3_5m_in_int8_stays_close_to_pytorch() {
     golden("maia3-5m", 1000);
 }
 
 #[test]
-fn maia3_23m_in_int8_stays_close_to_pytorch() {
+#[ignore = "needs the 23M weights (tools/maia3/convert.py)"]
+fn measure_maia3_23m_in_int8_stays_close_to_pytorch() {
     golden("maia3-23m", 300);
 }

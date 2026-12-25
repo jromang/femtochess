@@ -17,7 +17,7 @@ fn folder() -> PathBuf {
     crate::storage::data_dir().join("logs")
 }
 
-pub fn show_folder() -> io::Result<()> {
+pub(crate) fn show_folder() -> io::Result<()> {
     let dir = folder();
     fs::create_dir_all(&dir)?;
     let launcher = if cfg!(windows) {
@@ -132,15 +132,19 @@ impl Session {
 
 /// Start when Play or Connect is pressed. Reopening the picker to retrieve
 /// a report must not create an empty one or displace the most recent test.
-pub fn start(trace: bool) -> io::Result<()> {
-    let mut slot = SESSION.lock().unwrap_or_else(|e| e.into_inner());
+pub(crate) fn start(trace: bool) -> io::Result<()> {
+    let mut slot = SESSION
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     *slot = None;
     *slot = Some(Session::new(&folder(), trace)?);
     Ok(())
 }
 
 fn write(trace_only: bool, message: impl std::fmt::Display) {
-    let mut slot = SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    let mut slot = SESSION
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(session) = slot.as_mut()
         && (!trace_only || session.trace)
         && let Err(e) = session.line(message)
@@ -150,11 +154,11 @@ fn write(trace_only: bool, message: impl std::fmt::Display) {
     }
 }
 
-pub fn event(message: impl std::fmt::Display) {
+pub(crate) fn event(message: impl std::fmt::Display) {
     write(false, message);
 }
 
-pub fn bytes(direction: &str, data: &[u8]) {
+pub(crate) fn bytes(direction: &str, data: &[u8]) {
     if !data.is_empty() {
         write(
             true,
@@ -165,7 +169,7 @@ pub fn bytes(direction: &str, data: &[u8]) {
 
 /// Keep high-level status even with tracing off. A trademark, position or
 /// free-form board note can contain device identifiers or game information.
-pub fn app(message: &str) {
+pub(crate) fn app(message: &str) {
     if message.starts_with("board lost: ") || message.starts_with("board: probe: ") {
         event(message);
     } else if message.starts_with("board: connected,") {

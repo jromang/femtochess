@@ -17,7 +17,7 @@ use femtochess_platform::{
     Threads, TimeSource, WallClock, WifiFailure, WifiNetwork,
 };
 
-use super::engines::{engine_limits, machine_rom, rom_programs};
+use super::engines::{engine_limits, rom_programs};
 use super::*;
 use femtochess_wifi::service::State as WifiState;
 
@@ -31,22 +31,26 @@ fn every_rom_program_is_played_by_a_machine() {
 
 /// Exercise the actual menu values, including non-consecutive levels.
 #[test]
+#[ignore = "needs the ROMs"]
 fn hmcs_menu_levels_play_from_their_roms() {
     check_menu_levels(&["cpchess2", "pchess", "electrio", "mk12", "pmicrodx"]);
     check_menu_levels(&["sjunior", "sroyal", "granada", "supra"]);
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn elite_2265_menu_levels_play_from_their_roms() {
     check_menu_levels(&["feagv2", "feagv3"]);
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn elite_2325_menu_levels_play_from_their_roms() {
     check_menu_levels(&["feagv6", "feagv6_oc", "feagv7a_oc", "feagv7c_oc"]);
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn elite_v9_menu_levels_play_from_their_roms() {
     check_menu_levels(&[
         "feagv9",
@@ -61,11 +65,13 @@ fn elite_v9_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn genius66_menu_levels_play_from_their_roms() {
     check_menu_levels(&["gen32_oc", "gen32a_oc", "gen32l_oc"]);
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn modular24_menu_levels_play_from_their_roms() {
     check_menu_levels(&[
         "port32_oc",
@@ -78,36 +84,43 @@ fn modular24_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn berlin24_menu_levels_play_from_their_roms() {
     check_menu_levels(&["berl16_oc", "berl16a_oc", "berl16l_oc"]);
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn cc1_menu_levels_play_from_their_roms() {
     check_menu_levels(&["cc1", "cc1x"]);
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn conic_menu_levels_play_from_their_roms() {
     check_menu_levels(&["cncchess2", "cncchess2x"]);
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn saitek_dpp_menu_levels_play_from_their_roms() {
     check_menu_levels(&["coronax", "tkingx"]);
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn milano_menu_levels_play_from_their_roms() {
     check_menu_levels(&["milano10", "milanoa10", "nshort10", "nshort20"]);
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn amsterdam_menu_levels_play_from_their_roms() {
     check_menu_levels(&["concams", "concams5", "concams8"]);
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn osa_menu_levels_play_from_their_roms() {
     check_menu_levels(&[
         "osa_maestroa",
@@ -137,6 +150,7 @@ fn osa_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn arm_menu_levels_play_from_their_roms() {
     check_menu_levels(&[
         "risc2500",
@@ -157,11 +171,13 @@ fn arm_menu_levels_play_from_their_roms() {
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn u880_menu_levels_play_from_their_roms() {
     check_menu_levels(&["lc80e", "poly880s", "slc1a"]);
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn h8s_menu_levels_play_from_their_roms() {
     check_menu_levels(&["sdiamond", "ssapphire"]);
 }
@@ -170,9 +186,6 @@ fn check_menu_levels(sets: &[&str]) {
     use femtochess_core::shakmaty::uci::UciMove;
     use femtochess_retro::{machines, rom};
 
-    let Some(dir) = std::env::var_os("FEMTOCHESS_ROMS") else {
-        return;
-    };
     let start = Chess::default();
     let mut position = start.clone();
     let e4 = "e2e4"
@@ -183,12 +196,8 @@ fn check_menu_levels(sets: &[&str]) {
     position.play_unchecked(e4);
     let history = [start, position.clone()];
     for &set in sets {
-        let archive = rom::archive_set(set);
-        let path = Path::new(&dir).join(format!("{archive}.zip"));
-        if !path.exists() {
-            continue;
-        }
-        let bytes = rom::load_set(&std::fs::read(path).expect("ROM archive"), set).expect(set);
+        let archive = femtochess_test_support::rom_archive(rom::archive_set(set));
+        let bytes = rom::load_set(&archive, set).expect(set);
         let mut engine = machines::engine(set, &bytes).expect(set);
         let levels = preferences::vintage_levels(set);
         assert!(!levels.is_empty());
@@ -667,7 +676,10 @@ fn a_puzzle_is_solved_and_the_progress_kept() {
     });
     assert!(first.board_lights().is_empty());
     let mut after = solver.game().current().clone();
-    let answer = first.ui().puzzle().and_then(|p| p.answer());
+    let answer = first
+        .ui()
+        .puzzle()
+        .and_then(femtochess_core::exercise::Exercise::answer);
     after.play_unchecked(answer.expect("an answer"));
     show(after.board());
     tick_until(&mut first, |app| {
@@ -1107,15 +1119,6 @@ fn the_parts_not_given_are_lacking() {
     let _ = std::fs::remove_dir_all(card);
 }
 
-/// The SD card's folder on the PC, where the simulator finds it by default.
-fn pc_card() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_default()
-        .join("femtochess/sd")
-}
-
 /// At each request, the wall clock's time and the live machine's (none before it is live).
 type Seen = Arc<Mutex<Vec<(f64, Option<f64>)>>>;
 
@@ -1167,15 +1170,13 @@ impl Engine for Watched {
 /// the wall clock, so with the game's clocks, which count all of it, and its side's clock
 /// counts its thinking.
 #[test]
-#[ignore = "a minute of real time, with the Stratos's ROM on the card"]
+#[ignore = "needs the ROMs"]
 fn a_live_machine_keeps_time_with_the_games_clocks() {
     use femtochess_core::shakmaty::Position;
     use femtochess_core::shakmaty::uci::UciMove;
 
-    let Some(rom) = machine_rom(&pc_card(), "stratos") else {
-        eprintln!("no Stratos ROM on the card: skipped");
-        return;
-    };
+    let archive = femtochess_test_support::rom_archive("stratos");
+    let rom = femtochess_retro::rom::load_set(&archive, "stratos").expect("the Stratos's ROMs");
     let level = preferences::vintage_levels("stratos")
         .iter()
         .position(|level| level.option == "c1")
@@ -1237,7 +1238,7 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
         let reply = replies
             .recv_timeout(Duration::from_secs(120))
             .expect("the machine's move");
-        took.push((now() - asked).as_secs_f64());
+        took.push(now().checked_sub(asked).unwrap().as_secs_f64());
         let best = reply.result.expect("a move").best;
         session.on_engine_move(id, best, now());
         session.on_board(&board(&session.expected_board()), now());
@@ -1496,20 +1497,18 @@ fn take_all(source: &dyn AudioSource) -> Vec<i16> {
 }
 
 /// The engine's move is heard as before the voice had its own thread: its cue, then the voice's
-/// sentence (with the simulator card's English man's voice, which the preferences' "en-m" stands
-/// for, when it has one), sample for sample, and the application's tick does not wait for the
+/// sentence (with the English man's voice, which the preferences' "en-m" stands for), sample for sample, and the application's tick does not wait for the
 /// decoding.
 #[test]
+#[ignore = "needs the fetched data"]
 fn the_engines_move_is_heard_its_cue_then_the_voice() {
     let card = empty_card("heard");
-    let pc_voices = card_voices(&FolderFiles::new(pc_card()));
-    let (sound, index) = voice::paths(pc_voices.pack("en-m").unwrap_or("en-m"));
-    let voiced = std::fs::create_dir_all(card.join(voice::DIR)).is_ok()
-        && [&sound, &index]
-            .iter()
-            .all(|path| std::fs::copy(pc_card().join(path), card.join(path)).is_ok());
-    if !voiced {
-        eprintln!("no voice on the simulator's card: the cue alone");
+    let source = femtochess_test_support::data("");
+    let voices = card_voices(&FolderFiles::new(source.clone()));
+    let (sound, index) = voice::paths(voices.pack("en-m").expect("an English man's voice"));
+    std::fs::create_dir_all(card.join(voice::DIR)).expect("folder");
+    for path in [&sound, &index] {
+        std::fs::copy(source.join(path), card.join(path)).expect("copied");
     }
     let given = Arc::new(Mutex::new(None));
     let speaker = given.clone();
@@ -1543,7 +1542,7 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
         .expect("given")
         .clone()
         .expect("the loudspeaker plays the application's sounds");
-    assert_eq!(app.voice.is_some(), voiced);
+    assert!(app.voice.is_some());
     // The board turned round: the player has Black, the engine opens. What the start says is
     // taken before the engine has moved (it thinks for 0.8 s at least).
     let codes = codes_from_board(&Board::new(), Orientation::BlackBottom);
@@ -1563,20 +1562,18 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
         panic!("the engine's move to play");
     };
     let mut expected = femtochess_audio::synth::render(Cue::EngineMove, 24_000);
-    if voiced {
-        let files = FolderFiles::new(card.clone());
-        let voices = card_voices(&files);
-        let mut pack = open_voice(&files, voices.pack("en-m").expect("a pack"))
-            .and_then(|open| open())
-            .expect("the voice");
-        let ids = voice::move_clips(app.session().game().current(), m);
-        let said = pack.sentence(&ids, 24_000).expect("read");
-        expected.extend(said.expect("said"));
-        let player = app.speaker.as_ref().expect("the loudspeaker");
-        while !player.decoded() {
-            assert!(Instant::now() < deadline, "the voice decodes too slowly");
-            std::thread::sleep(Duration::from_millis(2));
-        }
+    let files = FolderFiles::new(card.clone());
+    let voices = card_voices(&files);
+    let mut pack = open_voice(&files, voices.pack("en-m").expect("a pack"))
+        .and_then(|open| open())
+        .expect("the voice");
+    let ids = voice::move_clips(app.session().game().current(), m);
+    let said = pack.sentence(&ids, 24_000).expect("read");
+    expected.extend(said.expect("said"));
+    let player = app.speaker.as_ref().expect("the loudspeaker");
+    while !player.decoded() {
+        assert!(Instant::now() < deadline, "the voice decodes too slowly");
+        std::thread::sleep(Duration::from_millis(2));
     }
     let played = take_all(source.as_ref());
     assert!(played.len() >= expected.len());
@@ -1624,7 +1621,7 @@ impl Census {
         engines::Makers {
             maia: Arc::new(move |_, _, _, _| Ok(Counted::boxed("Maia", &maia))),
             gaia: Arc::new(move |_| Ok(Counted::boxed("Gaia", &gaia))),
-            is_network: Arc::new(|path| path.exists()),
+            is_network: Arc::new(std::path::Path::exists),
         }
     }
 }
@@ -1827,7 +1824,7 @@ fn gaia_watching_a_game_against_maia_takes_its_place_once() {
         id: 1000,
         position: app.session().game().current().clone(),
         history: app.session().game().positions().to_vec(),
-        limits: Default::default(),
+        limits: femtochess_core::session::SearchLimits::default(),
     }];
     app.run(effects);
     tick_until(&mut app, |_| census.events().len() == 7);
@@ -2065,7 +2062,7 @@ fn seen_by_seer(position: &Chess) -> Vec<femtochess_engines::Line> {
 }
 
 impl Engine for Seer {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "Gaia"
     }
 
@@ -2163,7 +2160,7 @@ fn tutor_makers(census: &Census, pause: Duration) -> engines::Makers {
                 pause,
             }) as Box<dyn Engine>)
         }),
-        is_network: Arc::new(|path| path.exists()),
+        is_network: Arc::new(std::path::Path::exists),
     }
 }
 
@@ -2722,7 +2719,7 @@ fn a_release_found_downloaded_and_installed_as_the_player_says() {
     app.command(Command::RestartToUpdate);
     assert_eq!(*app.ui().update_state(), UpdateState::Installing);
     app.tick();
-    assert!(asked.lock().map(|a| a.is_empty()).unwrap_or(false));
+    assert!(asked.lock().is_ok_and(|a| a.is_empty()));
     app.tick();
     assert_eq!(
         asked.lock().map(|a| a.clone()).unwrap_or_default(),
@@ -2773,10 +2770,7 @@ fn a_new_firmware_is_said_once_and_confirmed_after_a_while() {
         Some("Updated to FemtoChess 0.1.0")
     );
     app.tick();
-    assert!(
-        asked.lock().map(|a| a.is_empty()).unwrap_or(false),
-        "not yet"
-    );
+    assert!(asked.lock().is_ok_and(|a| a.is_empty()), "not yet");
     app.confirm_after = Duration::ZERO;
     app.tick();
     app.tick();
@@ -2845,6 +2839,7 @@ fn a_failed_install_is_said_once() {
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn final_chesscard_menu_levels_play_from_their_roms() {
     check_menu_levels(&["fcc20", "fcc36", "fcc10", "fcc15"]);
 }
@@ -2944,6 +2939,10 @@ fn web_update_request(device: &mut App, op: &str) -> serde_json::Value {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario, told from start to end"
+)]
 fn web_updates_share_the_selection_and_stop_before_restart() {
     use serde_json::json;
     let card = empty_card("web-update");
@@ -3714,7 +3713,7 @@ fn web_comparison_degrades_per_source_and_reuses_workers() {
 /// Run alone so the process high-water mark excludes other tests.
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "requires FEMTO_WEB_MODELS pointing at a card with Gaia and Maia-3 int8"]
+#[ignore = "needs the fetched data"]
 fn web_comparison_memory() {
     let report = |stage: &str| {
         let status = std::fs::read_to_string("/proc/self/status").unwrap();
@@ -3725,7 +3724,7 @@ fn web_comparison_memory() {
             eprintln!("{stage} {line}");
         }
     };
-    let root = PathBuf::from(std::env::var_os("FEMTO_WEB_MODELS").unwrap());
+    let root = femtochess_test_support::data("");
     let card = empty_card("web-real-comparison");
     for file in [
         "engines/maia3/maia3-5m-int8.safetensors",

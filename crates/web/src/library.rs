@@ -1,6 +1,9 @@
 //! User PGNs only. Stage uploads beside the destination so a short write never
 //! exposes a partial game. The worker serialises transfers and never replaces a game.
-use super::*;
+use super::{
+    AtomicBool, Duration, Instant, Ordering, PathBuf, Read, TcpStream, Value, Write, deny, invalid,
+    io, json, key,
+};
 use femtochess_core::record::{Record, next_game};
 use femtochess_core::repertoire::{self, Tree};
 use sha2::{Digest, Sha256};
@@ -16,7 +19,7 @@ pub(super) fn directory(root: Option<&Path>, folder: &str) -> io::Result<PathBuf
 }
 // Network input can select one of two collections, never a path.
 #[derive(Clone, Copy, Debug)]
-pub enum Collection {
+pub(crate) enum Collection {
     Games,
     Repertoires,
 }
@@ -50,7 +53,11 @@ pub(super) fn allowed(name: &str) -> bool {
         && name.to_ascii_lowercase().ends_with(".pgn")
 }
 
-pub fn list(root: Option<&Path>, collection: Collection, offset: usize) -> io::Result<Value> {
+pub(crate) fn list(
+    root: Option<&Path>,
+    collection: Collection,
+    offset: usize,
+) -> io::Result<Value> {
     let Some(root) = root else {
         return Ok(json!([]));
     };
@@ -81,7 +88,7 @@ pub fn list(root: Option<&Path>, collection: Collection, offset: usize) -> io::R
     Ok(json!(names))
 }
 
-pub fn download(
+pub(crate) fn download(
     root: Option<&Path>,
     collection: Collection,
     name: &str,
@@ -104,7 +111,7 @@ pub fn download(
     Ok(())
 }
 #[derive(Debug)]
-pub enum Upload<'a> {
+pub(crate) enum Upload<'a> {
     Import(&'a str),
     Restore(&'a str),
     Edit(&'a str, &'a str),
@@ -182,7 +189,7 @@ fn replace(temp: &Path, dest: &Path) -> io::Result<()> {
     fs::rename(temp, dest)
 }
 
-pub fn upload(
+pub(crate) fn upload(
     root: Option<&Path>,
     collection: Collection,
     target: Upload<'_>,
@@ -278,7 +285,7 @@ pub fn upload(
     res
 }
 
-pub fn install_rom(
+pub(crate) fn install_rom(
     root: Option<&Path>,
     name: &str,
     length: usize,

@@ -7735,7 +7735,7 @@ pub fn scan_dir<'k>(
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
             let rom_sized = known.iter().any(|k| k.size as u64 == size);
-            if !kind.is_file() || !(rom_sized || is_zip && size <= u64::from(u32::MAX)) {
+            if !kind.is_file() || !(rom_sized || is_zip && u32::try_from(size).is_ok()) {
                 continue;
             }
             if let Ok(bytes) = std::fs::read(&path) {
@@ -8034,7 +8034,10 @@ mod tests {
     #[test]
     fn finds_known_programs_in_zips_within_zips() {
         let (rom, known) = fake();
-        let set = zip_of(&[("renamed.rom", &rom), ("other.bin", &[7; 32768])], true);
+        let set = zip_of(
+            &[("renamed.rom", &rom), ("other.bin", &vec![7; 32768])],
+            true,
+        );
         let collection = zip_of(
             &[("emu/roms/fake.zip", &set), ("emu/readme.txt", b"x")],
             false,

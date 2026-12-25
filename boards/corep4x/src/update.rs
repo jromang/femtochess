@@ -35,24 +35,24 @@ pub const VERSION: &str = match option_env!("FEMTOCHESS_EMU_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 #[cfg(not(feature = "emu"))]
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The NVS's key (the store's namespace) of the install the next start makes: [`UPDATE`] or
 /// [`PREVIOUS`].
-pub const INSTALL_KEY: &str = "fw-install";
+pub(crate) const INSTALL_KEY: &str = "fw-install";
 /// The downloaded image, `update/femtochess.bin`, checked against its signed manifest.
-pub const UPDATE: &[u8] = b"update";
+pub(crate) const UPDATE: &[u8] = b"update";
 /// The image that ran before the last install, `update/previous.bin` (the rescue).
-pub const PREVIOUS: &[u8] = b"previous";
+pub(crate) const PREVIOUS: &[u8] = b"previous";
 /// The NVS's key of the starts that failed in a row (a number, in decimal).
-pub const FAILED_STARTS_KEY: &str = "fw-bad-starts";
+pub(crate) const FAILED_STARTS_KEY: &str = "fw-bad-starts";
 /// The NVS's key of why the last install did not happen, or why the board went back to the
 /// previous firmware: for the application, once.
-pub const NOTE_KEY: &str = "fw-note";
+pub(crate) const NOTE_KEY: &str = "fw-note";
 
 /// What the last reset says of the start before this one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LastReset {
+pub(crate) enum LastReset {
     /// A crash: a panic, a watchdog, a locked CPU.
     Crash,
     /// A restart of the board's own (an install, the player's Restart).
@@ -62,9 +62,9 @@ pub enum LastReset {
 }
 
 /// What the last reset was.
-pub fn last_reset() -> LastReset {
+pub(crate) fn last_reset() -> LastReset {
     // SAFETY: a read of what ESP-IDF found at the start.
-    #[allow(non_upper_case_globals)]
+    #[expect(non_upper_case_globals, reason = "ESP-IDF's names")]
     match unsafe { esp_reset_reason() } {
         esp_reset_reason_t_ESP_RST_PANIC
         | esp_reset_reason_t_ESP_RST_INT_WDT
@@ -78,7 +78,7 @@ pub fn last_reset() -> LastReset {
 }
 
 /// The starts that failed in a row, as the NVS keeps them.
-pub fn failed_starts(store: &NvsStore) -> u32 {
+pub(crate) fn failed_starts(store: &NvsStore) -> u32 {
     store
         .get(FAILED_STARTS_KEY)
         .and_then(|bytes| String::from_utf8(bytes).ok()?.parse().ok())
@@ -86,7 +86,7 @@ pub fn failed_starts(store: &NvsStore) -> u32 {
 }
 
 /// Keeps `count` failed starts (none: the key removed).
-pub fn set_failed_starts(store: &mut NvsStore, count: u32) -> io::Result<()> {
+pub(crate) fn set_failed_starts(store: &mut NvsStore, count: u32) -> io::Result<()> {
     if count == 0 {
         store.remove(FAILED_STARTS_KEY)
     } else {
@@ -95,12 +95,12 @@ pub fn set_failed_starts(store: &mut NvsStore, count: u32) -> io::Result<()> {
 }
 
 /// The firmware of this build, its updates kept in the NVS.
-pub struct BoardUpdate {
+pub(crate) struct BoardUpdate {
     store: NvsStore,
 }
 
 impl BoardUpdate {
-    pub fn new(store: NvsStore) -> BoardUpdate {
+    pub(crate) fn new(store: NvsStore) -> BoardUpdate {
         BoardUpdate { store }
     }
 }

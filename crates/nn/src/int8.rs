@@ -191,7 +191,7 @@ pub fn scales(absmax: f32) -> (f32, f32) {
 /// to even (a NaN gives −127).
 #[inline]
 // `max` then `min`, not `clamp`: `fmax.s` and `fmin.s` on the board, where `clamp` branches.
-#[allow(clippy::manual_clamp)]
+#[expect(clippy::manual_clamp, reason = "`clamp` branches on the board")]
 pub fn quantize(v: f32, inverse: f32) -> i8 {
     let t = (v * inverse).max(-QMAX).min(QMAX);
     (t + ROUND).to_bits() as u8 as i8
@@ -660,7 +660,7 @@ impl AttentionScratch {
 /// and `k` quantized per token, then after the softmax (in `f32`, with the bias) the
 /// probabilities quantized per query row times `v` quantized per channel (each of the head's
 /// values over the tokens, the product's outputs).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "a matrix type comes with #302")]
 pub fn attention(
     q: &[f32],
     k: &[f32],

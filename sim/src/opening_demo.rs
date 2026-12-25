@@ -39,7 +39,7 @@ const START: i32 = 30;
 const TILE: usize = 4;
 
 #[derive(Debug)]
-pub struct OpeningDemo {
+pub(crate) struct OpeningDemo {
     dir: PathBuf,
     board: Sender<BoardEvent>,
     _requests: Receiver<BoardRequest>,
@@ -51,7 +51,7 @@ pub struct OpeningDemo {
 }
 
 impl OpeningDemo {
-    pub fn new(
+    pub(crate) fn new(
         dir: PathBuf,
         board: Sender<BoardEvent>,
         requests: Receiver<BoardRequest>,
@@ -68,7 +68,8 @@ impl OpeningDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
+    #[expect(clippy::too_many_lines, reason = "to be split by #292")]
+    pub(crate) fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
         let now = app.now();
         let waited = now.saturating_sub(self.since);
         let screen = device.get_screen();
@@ -82,7 +83,7 @@ impl OpeningDemo {
         }
         let settled = waited > Duration::from_millis(300);
         let line = app.ui().opening_line();
-        let stage = line.map(|l| l.stage());
+        let stage = line.map(femtochess_core::exercise::Exercise::stage);
         let plies = line.map_or(0, |l| l.game().ply_count());
         let next = match self.step {
             0 if screen == HOME => {

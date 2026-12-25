@@ -14,6 +14,7 @@
 //! a PPM image, writes the card's files as they are then (`DIR/card-after.txt`) with what was
 //! expected of them, and quits.
 
+use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -49,7 +50,7 @@ const GAIA_SIZE: usize = 3_249_264;
 
 /// What the server and the script share: the firmware's answer held until the script lets it go.
 #[derive(Debug, Default)]
-pub struct Gate {
+pub(crate) struct Gate {
     state: Mutex<(bool, bool)>,
     changed: Condvar,
 }
@@ -81,7 +82,7 @@ impl Gate {
 
 /// The run's world: its card, the server's address, the gate, what the card should hold after.
 #[derive(Debug)]
-pub struct Setup {
+pub(crate) struct Setup {
     pub card: PathBuf,
     pub base: String,
     pub gate: Arc<Gate>,
@@ -121,10 +122,11 @@ fn names_part(release: &str, from: usize, count: usize) -> Vec<u8> {
     let moves = ["1. b4", "1. e4", "1. d4", "1. c4", "1. Nf3", "1. g3"];
     for i in from..from + count {
         let eco = format!("{}{:02}", ["A", "B", "C", "D", "E"][i % 5], i % 100);
-        text.push_str(&format!(
-            "{eco}\tOpening {i}, release {release}\t{}\n",
+        let _ = writeln!(
+            text,
+            "{eco}\tOpening {i}, release {release}\t{}",
             moves[i % moves.len()]
-        ));
+        );
     }
     text.into_bytes()
 }
@@ -187,7 +189,8 @@ fn names(base: &str, release: &str, parts: &[&[u8]]) -> Item {
 }
 
 /// The scratch card, filled from release 0.1.0; the server, serving release 0.2.0.
-pub fn prepare(dir: &Path) -> std::io::Result<Setup> {
+#[expect(clippy::too_many_lines, reason = "to be split by #292")]
+pub(crate) fn prepare(dir: &Path) -> std::io::Result<Setup> {
     let card = dir.join("card");
     let _ = std::fs::remove_dir_all(&card);
     // The pretend firmware runs 0.1.0, the card's release, whatever the simulator's version.
@@ -363,7 +366,7 @@ fn answer(stream: TcpStream, served: &[(String, Vec<u8>)], gate: &Gate) -> std::
             b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         );
     };
-    if path.ends_with(".bin") && path.contains("femtochess-") {
+    if Path::new(&path).extension().is_some_and(|e| e == "bin") && path.contains("femtochess-") {
         gate.hold();
     }
     write!(
@@ -377,7 +380,7 @@ fn answer(stream: TcpStream, served: &[(String, Vec<u8>)], gate: &Gate) -> std::
 }
 
 #[derive(Debug)]
-pub struct UpdateDemo {
+pub(crate) struct UpdateDemo {
     dir: PathBuf,
     setup: Setup,
     step: u32,
@@ -385,7 +388,7 @@ pub struct UpdateDemo {
 }
 
 impl UpdateDemo {
-    pub fn new(dir: PathBuf, setup: Setup) -> UpdateDemo {
+    pub(crate) fn new(dir: PathBuf, setup: Setup) -> UpdateDemo {
         UpdateDemo {
             dir,
             setup,
@@ -395,12 +398,13 @@ impl UpdateDemo {
     }
 
     /// Where its releases are served.
-    pub fn base(&self) -> &str {
+    pub(crate) fn base(&self) -> &str {
         &self.setup.base
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
+    #[expect(clippy::too_many_lines, reason = "to be split by #292")]
+    pub(crate) fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
         let now = app.now();
         let waited = now.saturating_sub(self.since);
         let screen = device.get_screen();
@@ -519,7 +523,7 @@ impl UpdateDemo {
         list(&self.setup.card, &self.setup.card, &mut files);
         files.sort();
         for (path, size, sum) in &files {
-            text.push_str(&format!("{path}\t{size}\t{sum}\n"));
+            let _ = writeln!(text, "{path}\t{size}\t{sum}");
         }
         let mut wrong = Vec::new();
         for (path, sum) in &self.setup.expected {
@@ -548,18 +552,19 @@ impl UpdateDemo {
         }
         let remembered =
             std::fs::read_to_string(self.dir.join("firmware-version")).unwrap_or_default();
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             "\nthe record: release {release:?}, installed {installed:?}\nthe firmware \
              remembered: {}\nthe running firmware: {}\n",
             remembered.trim(),
             app.version()
-        ));
+        );
         if wrong.is_empty() {
             text.push_str("as expected\n");
             eprintln!("update demo: the card is as expected");
         } else {
             for problem in &wrong {
-                text.push_str(&format!("WRONG {problem}\n"));
+                let _ = writeln!(text, "WRONG {problem}");
                 eprintln!("update demo: WRONG {problem}");
             }
         }
@@ -600,7 +605,7 @@ fn scroll(device: &DeviceWindow, y: f32, delta: f32) {
             position: LogicalPosition::new(240.0, y),
             delta_x: 0.0,
             delta_y: delta,
-        })
+        });
     });
 }
 

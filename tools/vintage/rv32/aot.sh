@@ -14,7 +14,8 @@ case ${AOT_BACKEND:-region} in
     direct) match="matched direct 68040 LLVM image" ;;
     *) echo "Choose AOT_BACKEND=region or direct" >&2; exit 1 ;;
 esac
-cc -shared -fPIC -O3 $(pkg-config --cflags glib-2.0) "$here/aot-profile.c" -o "$work/profile.so"
+read -ra glib < <(pkg-config --cflags glib-2.0)
+cc -shared -fPIC -O3 "${glib[@]}" "$here/aot-profile.c" -o "$work/profile.so"
 
 # Profile only the first opening. The checked emitter also generates
 # instruction counters, so it needs a separate object for replay.

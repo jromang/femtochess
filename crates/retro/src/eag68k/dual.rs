@@ -578,6 +578,102 @@ impl Machine {
     }
 }
 
+#[cfg(any(test, feature = "rv32-bench"))]
+impl Machine {
+    fn compare_v5(a: &Machine, b: &Machine) {
+        use m68k::Processor;
+        let cpu = |a: &Processor, b: &Processor| match (a, b) {
+            (Processor::M68000(l), Processor::M68000(r)) => assert_eq!(l, r),
+            _ => unreachable!(),
+        };
+        cpu(&a.cpu, &b.cpu);
+        assert_eq!(a.cycles, b.cycles);
+        assert_eq!(a.link, b.link);
+        assert_eq!((a.next_tick, a.irq_until), (b.next_tick, b.irq_until));
+        assert_eq!(a.io.matrix, b.io.matrix);
+        assert_eq!(
+            (a.io.select, a.io.seg, a.io.leds),
+            (b.io.select, b.io.seg, b.io.leds)
+        );
+        assert_eq!(a.mem.ram, b.mem.ram);
+        assert_eq!(a.mem.nvram, b.mem.nvram);
+        assert_eq!(*a.hash.lock(), *b.hash.lock());
+        let (a, b) = (
+            a.sub.as_ref().expect("reference secondary CPU"),
+            b.sub.as_ref().expect("parallel secondary CPU"),
+        );
+        cpu(&a.cpu, &b.cpu);
+        assert_eq!(
+            (a.cycles, a.next_tick, a.reset_until),
+            (b.cycles, b.next_tick, b.reset_until)
+        );
+        assert_eq!(a.port.view, b.port.view);
+        assert_eq!(a.ram, b.ram);
+    }
+
+    /// Replay one V5 run serially and on two threads in a fresh process.
+    /// The bench installs the RV32 code publisher before calling this.
+    pub fn check_v5_pair(rom: &[u8]) {
+        use crate::{eag68k::Model, follow::Hands};
+        use shakmaty::{Chess, uci::UciMove};
+        assert!(
+            SPAWN.get().is_none(),
+            "serial reference needs a fresh process"
+        );
+        let model = Model::EagV5;
+        let image = model.image(rom);
+        let make = || Machine::new(model, &image);
+        let mut serial = make();
+        assert!(serial.sub.as_ref().expect("V5 worker").wait.is_some());
+        let stop = &|| false;
+        let boot = [0.01, 0.07, 0.92];
+        for dt in boot {
+            serial.run_slices(dt, stop, None).expect("serial slice");
+        }
+        let pos = Chess::default();
+        let m = "b1a3"
+            .parse::<UciMove>()
+            .expect("Na3")
+            .to_move(&pos)
+            .expect("legal move");
+        serial.play(&pos, m, stop).expect("serial move");
+        install_v5_worker(|job| std::thread::Builder::new().spawn(job));
+        #[cfg(test)]
+        STARTS.set((0, 0));
+        let mut parallel = make();
+        let mut reference = make();
+        for dt in boot {
+            reference
+                .run_slices(dt, stop, None)
+                .expect("reference slice");
+            parallel.run(dt, stop).expect("parallel slice");
+            Self::compare_v5(&reference, &parallel);
+        }
+        parallel.play(&pos, m, stop).expect("parallel move");
+        Self::compare_v5(&serial, &parallel);
+        for dt in [0.05, 0.2, 0.25] {
+            serial.run_slices(dt, stop, None).expect("serial slice");
+            parallel.run(dt, stop).expect("parallel slice");
+            Self::compare_v5(&serial, &parallel);
+        }
+        // The native primary checks cancellation between bounded chains.
+        // Match the exact guest clock where both CPUs came to rest.
+        let polls = std::cell::Cell::new(0);
+        let result = parallel.run(0.5, &|| {
+            polls.set(polls.get() + 1);
+            polls.get() == 37
+        });
+        assert_eq!(result, Err(Halt::Stopped));
+        let elapsed = parallel.cycles - serial.cycles;
+        let dt = (elapsed as f64 + 0.5) / model.clock() as f64;
+        serial.run_slices(dt, stop, None).expect("serial stop");
+        Self::compare_v5(&serial, &parallel);
+        serial.run_slices(0.05, stop, None).expect("serial resume");
+        parallel.run(0.05, stop).expect("parallel resume");
+        Self::compare_v5(&serial, &parallel);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -670,113 +766,13 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs the ROMs"]
     fn v5_parallel_matches_serial_through_boot_and_search() {
-        let Some(dir) = std::env::var_os("FEMTOCHESS_ROMS") else {
-            return;
-        };
-        let Ok(zip) = std::fs::read(std::path::PathBuf::from(dir).join("feagv5.zip")) else {
-            return;
-        };
+        let zip = femtochess_test_support::rom_archive("feagv5");
         let rom = crate::rom::load_set(&zip, "feagv5").expect("V5 ROM");
         Machine::check_v5_pair(&rom);
         let (starts, saved) = STARTS.get();
         eprintln!("V5 preliminary requests avoided {saved}/{starts}");
         assert!(saved > 0 && saved < starts);
-    }
-}
-
-#[cfg(any(test, feature = "rv32-bench"))]
-impl Machine {
-    fn compare_v5(a: &Machine, b: &Machine) {
-        use m68k::Processor;
-        let cpu = |a: &Processor, b: &Processor| match (a, b) {
-            (Processor::M68000(l), Processor::M68000(r)) => assert_eq!(l, r),
-            _ => unreachable!(),
-        };
-        cpu(&a.cpu, &b.cpu);
-        assert_eq!(a.cycles, b.cycles);
-        assert_eq!(a.link, b.link);
-        assert_eq!((a.next_tick, a.irq_until), (b.next_tick, b.irq_until));
-        assert_eq!(a.io.matrix, b.io.matrix);
-        assert_eq!(
-            (a.io.select, a.io.seg, a.io.leds),
-            (b.io.select, b.io.seg, b.io.leds)
-        );
-        assert!(a.mem.ram == b.mem.ram);
-        assert!(a.mem.nvram == b.mem.nvram);
-        assert!(*a.hash.lock() == *b.hash.lock());
-        let (a, b) = (
-            a.sub.as_ref().expect("reference secondary CPU"),
-            b.sub.as_ref().expect("parallel secondary CPU"),
-        );
-        cpu(&a.cpu, &b.cpu);
-        assert_eq!(
-            (a.cycles, a.next_tick, a.reset_until),
-            (b.cycles, b.next_tick, b.reset_until)
-        );
-        assert_eq!(a.port.view, b.port.view);
-        assert!(a.ram == b.ram);
-    }
-
-    /// Replay one V5 run serially and on two threads in a fresh process.
-    /// The bench installs the RV32 code publisher before calling this.
-    pub fn check_v5_pair(rom: &[u8]) {
-        use crate::{eag68k::Model, follow::Hands};
-        use shakmaty::{Chess, uci::UciMove};
-        assert!(
-            SPAWN.get().is_none(),
-            "serial reference needs a fresh process"
-        );
-        let model = Model::EagV5;
-        let image = model.image(rom);
-        let make = || Machine::new(model, &image);
-        let mut serial = make();
-        assert!(serial.sub.as_ref().expect("V5 worker").wait.is_some());
-        let stop = &|| false;
-        let boot = [0.01, 0.07, 0.92];
-        for dt in boot {
-            serial.run_slices(dt, stop, None).expect("serial slice");
-        }
-        let pos = Chess::default();
-        let m = "b1a3"
-            .parse::<UciMove>()
-            .expect("Na3")
-            .to_move(&pos)
-            .expect("legal move");
-        serial.play(&pos, m, stop).expect("serial move");
-        install_v5_worker(|job| std::thread::Builder::new().spawn(job));
-        #[cfg(test)]
-        STARTS.set((0, 0));
-        let mut parallel = make();
-        let mut reference = make();
-        for dt in boot {
-            reference
-                .run_slices(dt, stop, None)
-                .expect("reference slice");
-            parallel.run(dt, stop).expect("parallel slice");
-            Self::compare_v5(&reference, &parallel);
-        }
-        parallel.play(&pos, m, stop).expect("parallel move");
-        Self::compare_v5(&serial, &parallel);
-        for dt in [0.05, 0.2, 0.25] {
-            serial.run_slices(dt, stop, None).expect("serial slice");
-            parallel.run(dt, stop).expect("parallel slice");
-            Self::compare_v5(&serial, &parallel);
-        }
-        // The native primary checks cancellation between bounded chains.
-        // Match the exact guest clock where both CPUs came to rest.
-        let polls = std::cell::Cell::new(0);
-        let result = parallel.run(0.5, &|| {
-            polls.set(polls.get() + 1);
-            polls.get() == 37
-        });
-        assert_eq!(result, Err(Halt::Stopped));
-        let elapsed = parallel.cycles - serial.cycles;
-        let dt = (elapsed as f64 + 0.5) / model.clock() as f64;
-        serial.run_slices(dt, stop, None).expect("serial stop");
-        Self::compare_v5(&serial, &parallel);
-        serial.run_slices(0.05, stop, None).expect("serial resume");
-        parallel.run(0.05, stop).expect("parallel resume");
-        Self::compare_v5(&serial, &parallel);
     }
 }

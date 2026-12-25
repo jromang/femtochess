@@ -1,4 +1,4 @@
-use super::*;
+use super::{Byte, C, Cpu, H, Halt, Long, N, V, Width, Word, Z};
 
 impl Cpu {
     #[inline(always)]
@@ -45,7 +45,7 @@ impl Cpu {
             | ((overflow >> (w.bits() - 2)) as u8 & V)
             | (((x ^ y ^ v) >> (w.bits() - 4)) as u8 & 1) << 5;
         if sticky {
-            self.ccr &= !Z
+            self.ccr &= !Z;
         }
         v
     }
@@ -62,7 +62,7 @@ impl Cpu {
     ) {
         let v = self.sum(w, self.reg(w, d), y, sub, extend);
         if store {
-            self.put(w, d, v)
+            self.put(w, d, v);
         }
     }
 
@@ -85,7 +85,7 @@ impl Cpu {
             0
         };
         let adj = if sub { (256 - lo - hi) & 255 } else { lo + hi };
-        self.arithmetic(Byte, d, adj, false, false, true)
+        self.arithmetic(Byte, d, adj, false, false, true);
     }
 
     pub(super) fn unary(&mut self, op: u8, n: u8) -> Result<(), Halt> {
@@ -175,12 +175,12 @@ impl Cpu {
                 let (x, y) = (dst.signed(x), src.signed(y));
                 let q = x.wrapping_div(y);
                 if q < 0 {
-                    self.ccr |= N
+                    self.ccr |= N;
                 }
                 (q as u32, x.wrapping_rem(y) as u32)
             } else {
                 if src.signed(y) < 0 {
-                    self.ccr |= N
+                    self.ccr |= N;
                 }
                 (x / y, x % y)
             };

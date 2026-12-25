@@ -177,6 +177,7 @@ fn int8_path(path: &str) -> String {
 }
 
 /// Runs one phase and prints its line.
+#[expect(clippy::too_many_lines, reason = "to be split by #292")]
 fn run_phase(name: &str, path: &str) -> Result<(), Box<dyn std::error::Error>> {
     let history = 8;
     match name {

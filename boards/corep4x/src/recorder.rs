@@ -30,7 +30,7 @@ const GAIN: f32 = 30.0;
 
 /// Whether this start is the recorder's: asked for once, so that a power cut, or anything that
 /// goes wrong, starts the application again.
-pub fn asked(store: &mut dyn Store) -> bool {
+pub(crate) fn asked(store: &mut dyn Store) -> bool {
     let asked = store.get(femtochess_app::VOICE_KEY).is_some();
     if asked && let Err(e) = store.remove(femtochess_app::VOICE_KEY) {
         warn!("recorder: still asked for: {e}");
@@ -39,7 +39,7 @@ pub fn asked(store: &mut dyn Store) -> bool {
 }
 
 /// Runs the recorder until the reader leaves it.
-pub fn run(
+pub(crate) fn run(
     codec: Codec,
     board: &Board,
     touches: &Receiver<WindowEvent>,

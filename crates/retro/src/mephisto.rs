@@ -612,6 +612,7 @@ impl Machine {
 
     /// The machine with an opening library module in its slot (MM II, MM IV and MM V: 16 KB
     /// at `$4000`).
+    #[must_use]
     pub fn with_module(mut self, module: &[u8]) -> Machine {
         if self.model.board() == Board::Rebel5 || self.model == Model::Mm4Rebel {
             return self;
@@ -868,6 +869,7 @@ impl Mephisto {
     }
 
     /// The machine with an opening library module in its slot (HG 240, MM V's HG 550).
+    #[must_use]
     pub fn with_module(mut self, module: &[u8]) -> Mephisto {
         self.fresh = self.fresh.clone().with_module(module);
         self

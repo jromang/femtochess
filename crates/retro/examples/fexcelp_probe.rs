@@ -9,8 +9,7 @@ fn show(leds: &Leds) -> String {
     let row = |r: usize| {
         (0..8)
             .map(|c| format!("{:3.0}", leds.duty(r, c) * 100.0))
-            .collect::<Vec<_>>()
-            .join("")
+            .collect::<String>()
     };
     format!(
         "ranks[{}] files[{}] square {:?}",

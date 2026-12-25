@@ -27,7 +27,7 @@ use crate::demo::snapshot;
 /// How long a step waits before the run gives up.
 const STALL: Duration = Duration::from_secs(60);
 /// The seed of this run: the same puzzles each time.
-pub const SEED: u64 = 100;
+pub(crate) const SEED: u64 = 100;
 /// The puzzles solved after the first one.
 const MORE: u32 = 12;
 
@@ -41,7 +41,7 @@ const START: i32 = 30;
 const FORK_ROW: i32 = 10;
 
 #[derive(Debug)]
-pub struct PuzzleDemo {
+pub(crate) struct PuzzleDemo {
     dir: PathBuf,
     board: Sender<BoardEvent>,
     _requests: Receiver<BoardRequest>,
@@ -54,7 +54,7 @@ pub struct PuzzleDemo {
 }
 
 impl PuzzleDemo {
-    pub fn new(
+    pub(crate) fn new(
         dir: PathBuf,
         board: Sender<BoardEvent>,
         requests: Receiver<BoardRequest>,
@@ -72,7 +72,8 @@ impl PuzzleDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
+    #[expect(clippy::too_many_lines, reason = "to be split by #292")]
+    pub(crate) fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
         let now = app.now();
         let waited = now.saturating_sub(self.since);
         let screen = device.get_screen();
@@ -86,7 +87,7 @@ impl PuzzleDemo {
         }
         let settled = waited > Duration::from_millis(300);
         let solver = app.ui().puzzle();
-        let stage = solver.map(|s| s.stage());
+        let stage = solver.map(femtochess_core::exercise::Exercise::stage);
         let next = match self.step {
             0 if screen == HOME => {
                 let _ = self.board.send(BoardEvent::Connected {

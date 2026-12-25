@@ -28,7 +28,7 @@ pub enum Model {
     Emerald,
     Obsidian,
 }
-use Model::*;
+use Model::{Diamond, Diamond2, Emerald, Obsidian, Sapphire, Sapphire2, Zircon};
 
 impl Model {
     pub const ALL: [Model; 7] = [

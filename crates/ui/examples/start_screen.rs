@@ -42,7 +42,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // The board's firmware has the workspace's version.
     window.set_boot_version(env!("CARGO_PKG_VERSION").into());
-    window.show_boot(BootStage::Hardware, Default::default());
+    window.show_boot(
+        BootStage::Hardware,
+        femtochess_ui_model::Language::default(),
+    );
     let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
 
     let start = Instant::now();

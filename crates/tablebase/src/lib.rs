@@ -357,23 +357,9 @@ mod tests {
     use super::*;
     use shakmaty::uci::UciMove;
 
-    /// The tables: `$FEMTOCHESS_SYZYGY`, else the simulator's card. Without them the tests say
-    /// so and pass.
-    fn tables() -> Option<Tablebases> {
-        let dir = std::env::var_os("FEMTOCHESS_SYZYGY")
-            .map(std::path::PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME").map(|h| {
-                    std::path::PathBuf::from(h)
-                        .join(".local/share/femtochess/sd")
-                        .join(DIR)
-                })
-            })?;
-        let found = Tablebases::open(&dir, None);
-        if found.is_none() {
-            eprintln!("no Syzygy tables in {}: skipped", dir.display());
-        }
-        found
+    /// The three-piece tables.
+    fn tables() -> Tablebases {
+        Tablebases::open(&femtochess_test_support::data(DIR), None).expect("tables")
     }
 
     /// The folder's own sizes: tables found in it and its folders without asking each file's,
@@ -407,9 +393,10 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs the fetched data"]
     fn verdicts_and_moves() {
-        let Some(tables) = tables() else { return };
-        assert!(tables.max_pieces() >= 5, "{tables:?}");
+        let tables = tables();
+        assert!(tables.max_pieces() >= 3, "{tables:?}");
         // King and rook against king: a win for White, a draw without the rook.
         let krk = position("8/8/8/4k3/8/8/8/R3K3 w - - 0 1").expect("FEN");
         let verdict = tables.verdict(&krk).expect("in the tables");
@@ -436,11 +423,12 @@ mod tests {
 
     /// The engine wrapped: the tables' move, and their analysis.
     #[test]
+    #[ignore = "needs the fetched data"]
     fn the_engine_plays_the_tables() {
-        let Some(tables) = tables() else { return };
+        let tables = tables();
         struct Nothing;
         impl Engine for Nothing {
-            fn name(&self) -> &str {
+            fn name(&self) -> &'static str {
                 "Nothing"
             }
             fn go(&mut self, _: &Chess, _: &[Chess], _: &Limits) -> Option<SearchResult> {

@@ -338,7 +338,7 @@ impl<M: Model> fmt::Debug for Cpu<M> {
             .field("nmi", &self.nmi)
             .field("nmi_pending", &self.nmi_pending)
             .field("cycles", &self.cycles())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -1668,6 +1668,7 @@ impl<M: Model> Cpu<M> {
     /// Runs the instruction at PC; returns its cycles. The opcodes are matched by exact values:
     /// one jump table.
     #[inline(always)]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn execute<B: Bus>(
         &mut self,
         bus: &mut B,
@@ -2895,7 +2896,7 @@ mod tests {
             let mut rng = Rng(model_seed::<M>(0x6502));
             for _ in 0..20 {
                 let mut bus = TestBus::new();
-                for byte in bus.mem.iter_mut() {
+                for byte in &mut bus.mem {
                     *byte = rng.byte();
                 }
                 let mut cpu = Cpu::<M>::new();
@@ -2929,13 +2930,13 @@ mod tests {
     /// `do_sbc_cd`; the CMOS's N and Z set again after a decimal ADC or SBC): the reference for
     /// the sweeps, written apart from the core's unpacked flags.
     mod mame {
-        pub const N: u8 = 0x80;
-        pub const V: u8 = 0x40;
-        pub const D: u8 = 0x08;
-        pub const Z: u8 = 0x02;
-        pub const C: u8 = 0x01;
+        pub(super) const N: u8 = 0x80;
+        pub(super) const V: u8 = 0x40;
+        pub(super) const D: u8 = 0x08;
+        pub(super) const Z: u8 = 0x02;
+        pub(super) const C: u8 = 0x01;
 
-        pub fn set_nz(p: u8, v: u8) -> u8 {
+        pub(super) fn set_nz(p: u8, v: u8) -> u8 {
             let mut p = p & !(Z | N);
             if v & 0x80 != 0 {
                 p |= N;
@@ -2946,7 +2947,7 @@ mod tests {
             p
         }
 
-        pub fn adc(a: u8, p: u8, val: u8, cmos: bool) -> (u8, u8) {
+        pub(super) fn adc(a: u8, p: u8, val: u8, cmos: bool) -> (u8, u8) {
             let c = u8::from(p & C != 0);
             let mut p = p & !(N | V | Z | C);
             if p & D == 0 {
@@ -2987,7 +2988,7 @@ mod tests {
             (a, if cmos { set_nz(p, a) } else { p })
         }
 
-        pub fn sbc(a: u8, p: u8, val: u8, cmos: bool) -> (u8, u8) {
+        pub(super) fn sbc(a: u8, p: u8, val: u8, cmos: bool) -> (u8, u8) {
             let c = u8::from(p & C == 0);
             let mut p = p & !(N | V | Z | C);
             let diff = u16::from(a)
@@ -3033,7 +3034,7 @@ mod tests {
         }
 
         /// ARR: `a` already ANDed with the operand.
-        pub fn arr(a: u8, p: u8) -> (u8, u8) {
+        pub(super) fn arr(a: u8, p: u8) -> (u8, u8) {
             let c = p & C != 0;
             let mut p = p & !(N | Z | C | V);
             if p & D == 0 {
@@ -3068,7 +3069,7 @@ mod tests {
             (r, p)
         }
 
-        pub fn cmp(p: u8, register: u8, val: u8) -> u8 {
+        pub(super) fn cmp(p: u8, register: u8, val: u8) -> u8 {
             let mut p = p & !(N | Z | C);
             let r = u16::from(register).wrapping_sub(u16::from(val));
             if r == 0 {
@@ -3082,7 +3083,7 @@ mod tests {
             p
         }
 
-        pub fn bit(p: u8, a: u8, val: u8) -> u8 {
+        pub(super) fn bit(p: u8, a: u8, val: u8) -> u8 {
             let mut p = p & !(N | Z | V);
             if a & val == 0 {
                 p |= Z;
@@ -3091,7 +3092,7 @@ mod tests {
         }
 
         /// ASL, LSR, ROL, ROR (`kind` 0 to 3).
-        pub fn shift(p: u8, v: u8, kind: usize) -> (u8, u8) {
+        pub(super) fn shift(p: u8, v: u8, kind: usize) -> (u8, u8) {
             let c = u8::from(p & C != 0);
             let (r, out) = match kind {
                 0 => (v << 1, v >> 7),
@@ -3679,7 +3680,7 @@ mod tests {
         let mut rng = Rng(2026);
         let mut bus = TestBus::new();
         bus.logging = false;
-        for byte in bus.mem.iter_mut() {
+        for byte in &mut bus.mem {
             *byte = rng.byte();
         }
         bus.set_vector(VECTOR_RESET, START);
@@ -3997,6 +3998,7 @@ mod tests {
     /// step, and compares the registers, the accesses that reach the bus (their order too), the
     /// cycles, and whether an interrupt is taken; after a difference, `mos6502` starts again
     /// from this core's state.
+    #[expect(clippy::too_many_lines, reason = "one step compared from start to end")]
     fn differential<M: Model, V: mos6502::Variant>(
         theirs_new: impl Fn(TheirBus) -> mos6502::cpu::CPU<TheirBus, V>,
         seeds: std::ops::Range<u64>,
@@ -4016,7 +4018,7 @@ mod tests {
                     b & 0x0f == 0x02 && !matches!(b, 0x82 | 0xc2 | 0xe2)
                 }
             };
-            for byte in mem.iter_mut() {
+            for byte in &mut mem {
                 if ends(*byte) && !rng.next().is_multiple_of(32) {
                     *byte = 0xea;
                 }

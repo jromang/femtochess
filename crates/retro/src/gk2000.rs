@@ -112,7 +112,7 @@ impl Board for Pins {
         let mut value = 0;
         for (i, &row) in self.inputs.iter().enumerate() {
             if mux & (1 << i) != 0 {
-                value |= row
+                value |= row;
             }
         }
         !value
@@ -122,11 +122,11 @@ impl Board for Pins {
         let p = &self.ports;
         if self.model.trainer() {
             if (1..=2).contains(&port) {
-                self.leds[port as usize - 1].set(now, 1, (!value).into())
+                self.leds[port as usize - 1].set(now, 1, (!value).into());
             }
         } else if matches!(port, 2 | 5) {
             for (i, row) in self.leds.iter_mut().enumerate() {
-                row.set(now, u32::from(!p[5] >> (i + 1) & 1), (!p[2]).into())
+                row.set(now, u32::from(!p[5] >> (i + 1) & 1), (!p[2]).into());
             }
         } else {
             // The two pins driving the second LCD common produce three voltage levels.
@@ -136,7 +136,7 @@ impl Board for Pins {
                 12 => !seg & 0xffffff,
                 _ => 0,
             };
-            self.lcd.set(now, 1, lit)
+            self.lcd.set(now, 1, lit);
         }
     }
 }
@@ -165,10 +165,10 @@ impl Machine {
             let steps = (level.file() as usize * 8 + level.rank() as usize + 64 - 3) % 64;
             self.press(9, 64, 1., stop)?;
             for _ in 0..steps / 8 {
-                self.press(9, 128, 1., stop)?
+                self.press(9, 128, 1., stop)?;
             }
             for _ in 0..steps % 8 {
-                self.press(9, 64, 1., stop)?
+                self.press(9, 64, 1., stop)?;
             }
             self.press(8, 32, 1., stop)?;
             self.press(8, 32, 1., stop)
@@ -339,7 +339,7 @@ impl Engine for Gk2000 {
             && level != self.level
         {
             self.level = level;
-            self.follower.clear()
+            self.follower.clear();
         }
     }
     fn new_game(&mut self) {
@@ -369,24 +369,11 @@ impl Engine for Gk2000 {
 /// Enter a short position on the real keys, underpromote and move that knight.
 /// This also checks that the machine took the selected piece.
 #[test]
+#[ignore = "needs the ROMs"]
 fn underpromote_and_move_the_knight() -> Result<(), Halt> {
     use shakmaty::{CastlingMode, Position, fen::Fen, uci::UciMove};
-    let Some(dir) = std::env::var_os("FEMTOCHESS_ROMS")
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|h| {
-                std::path::PathBuf::from(h).join(".local/share/femtochess/sd/engines/retro")
-            })
-        })
-    else {
-        return Ok(());
-    };
-    let path = dir.join("gk2000.zip");
-    if !path.exists() {
-        return Ok(());
-    }
-    let rom = crate::rom::load_set(&std::fs::read(path).expect("read archive"), "gk2000")
-        .expect("valid GK 2000 ROM");
+    let archive = femtochess_test_support::rom_archive("gk2000");
+    let rom = crate::rom::load_set(&archive, "gk2000").expect("the GK 2000's ROM");
     let mut machine = Model::Gk2000.machine(&rom);
     let stop = || false;
     machine.start(Square::A1, &stop)?;

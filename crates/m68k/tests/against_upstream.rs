@@ -160,7 +160,7 @@ fn case(rng: &mut Rng) -> Case {
         }
     }
     let mut d = [0u32; 8];
-    for r in d.iter_mut() {
+    for r in &mut d {
         *r = match rng.next() % 4 {
             0 => 0,
             1 => rng.next() & 0xFF,
@@ -169,7 +169,7 @@ fn case(rng: &mut Rng) -> Case {
         };
     }
     let mut a = [0u32; 8];
-    for r in a.iter_mut() {
+    for r in &mut a {
         // Into the program sometimes: code overwritten.
         *r = (0x1F00 + (rng.next() % 0x3000)) & !1;
     }

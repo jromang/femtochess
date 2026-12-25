@@ -7,12 +7,12 @@ pub(super) fn reset(newer: bool) -> [u8; 128] {
     for base in [0x48, 0x50, 0x1a] {
         io[base + 1] = 0x10;
         io[base + 2] = 255;
-        io[base + 3] = 255
+        io[base + 3] = 255;
     }
     io[0x44] = if newer { 9 } else { 11 };
     io[0x45] = 0xe7;
     for i in [0x59, 0x5b, 0x61, 0x63] {
-        io[i] = 255
+        io[i] = 255;
     }
     io[0x5c] = 0x84;
     io[0x64] = 0x84;
@@ -34,13 +34,13 @@ impl Cpu {
         let mask = 1 << line;
         if active {
             if self.lines & mask == 0 && self.io[0x47] & mask != 0 {
-                self.pending |= 1 << (4 + line)
+                self.pending |= 1 << (4 + line);
             }
             self.lines |= mask;
         } else {
             self.lines &= !mask;
             if self.io[0x46] & mask == 0 {
-                self.pending &= !(1 << (4 + line))
+                self.pending &= !(1 << (4 + line));
             }
         }
     }
@@ -86,7 +86,7 @@ impl Cpu {
             _ if self.stopped_counter(i) => {}
             0x10..=0x1e | 0x48..=0x4c | 0x50..=0x54 => {
                 self.sync();
-                self.next = 0
+                self.next = 0;
             }
             _ => {}
         }
@@ -113,10 +113,10 @@ impl Cpu {
             0x10..=0x1e | 0x43 | 0x48..=0x4c | 0x50..=0x54 => {
                 self.sync();
                 if i == 0x11 {
-                    v &= self.io[i] | 15
+                    v &= self.io[i] | 15;
                 }
                 if matches!(i, 0x49 | 0x51 | 0x1b) {
-                    v = (v & (self.io[i] | 15)) | 16
+                    v = (v & (self.io[i] | 15)) | 16;
                 }
                 // A flag which was already set when its interrupt was enabled
                 // also requests an interrupt on the byte timers.
@@ -131,7 +131,7 @@ impl Cpu {
                     let rising = v & !self.io[i] & self.io[i + 1];
                     for (flag, offset) in [(0x40, 0), (0x80, 1), (0x20, 2)] {
                         if rising & flag != 0 {
-                            self.pending |= 1 << (vector + offset)
+                            self.pending |= 1 << (vector + offset);
                         }
                     }
                 }
@@ -151,7 +151,7 @@ impl Cpu {
             }
             _ => {}
         }
-        self.io[i] = v
+        self.io[i] = v;
     }
     pub(super) fn sync(&mut self) {
         let now = self.now() as u32;
@@ -190,7 +190,7 @@ impl Cpu {
             0xa5 => {
                 self.io[0x2a] = data & (self.io[0x2a] | 127);
                 if data & 32 == 0 {
-                    self.io[0x2b] = 0
+                    self.io[0x2b] = 0;
                 }
             }
             0x5a if self.io[0x2a] & 32 != 0 => self.io[0x2b] = data,
@@ -222,14 +222,14 @@ impl Cpu {
                 }
                 _ if ctrl & 0x80 == 0 => {
                     self.io[0x2a] |= 0x80;
-                    self.pending |= 1 << 44
+                    self.pending |= 1 << 44;
                 }
                 _ => {}
             }
         }
         self.next = self
             .next
-            .min(((256 - (count & 255)) << shift) - (now & mask))
+            .min(((256 - (count & 255)) << shift) - (now & mask));
     }
     fn timer(&mut self, i: usize, vector: u8, shifts: [u32; 4]) {
         let full = i == 0x10;
@@ -245,7 +245,7 @@ impl Cpu {
         let now = (self.now() as u32).wrapping_add(phase);
         let ticks = (now.wrapping_sub(self.last.wrapping_add(phase) & !(div - 1))) >> shift;
         let (count, a, b, wrap, clear, flag) = if full {
-            let word = |k: usize| u16::from_be_bytes([self.io[k], self.io[k + 1]]) as u32;
+            let word = |k: usize| u32::from(u16::from_be_bytes([self.io[k], self.io[k + 1]]));
             (
                 word(i + 2),
                 word(i + 4) + 1,
@@ -256,9 +256,9 @@ impl Cpu {
             )
         } else {
             (
-                self.io[i + 4] as u32,
-                self.io[i + 2] as u32 + 1,
-                self.io[i + 3] as u32 + 1,
+                u32::from(self.io[i + 4]),
+                u32::from(self.io[i + 2]) + 1,
+                u32::from(self.io[i + 3]) + 1,
                 256,
                 (ctrl >> 3) & 3,
                 32,
@@ -277,9 +277,9 @@ impl Cpu {
             total
         };
         if full {
-            self.io[i + 2..i + 4].copy_from_slice(&(val as u16).to_be_bytes())
+            self.io[i + 2..i + 4].copy_from_slice(&(val as u16).to_be_bytes());
         } else {
-            self.io[i + 4] = val as u8
+            self.io[i + 4] = val as u8;
         }
         let mut next = if val >= period {
             wrap - val
@@ -300,7 +300,7 @@ impl Cpu {
                 }
             }
             if target > val {
-                next = next.min(target - val)
+                next = next.min(target - val);
             }
         }
         self.next = self.next.min((next << shift) - (now & (div - 1)));

@@ -6,10 +6,8 @@ use femtochess_retro::{rom, rv32};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn the_berlin_programs_fit_in_one_rv32_region() {
-    let Some(dir) = std::env::var_os("FEMTOCHESS_ROMS").map(std::path::PathBuf::from) else {
-        return;
-    };
     static COMPILED: AtomicBool = AtomicBool::new(false);
     rv32::install_regions(|image| {
         assert_eq!(image.cpu(), "68000");
@@ -25,13 +23,8 @@ fn the_berlin_programs_fit_in_one_rv32_region() {
         Model::Berl16aOc,
         Model::Berl16lOc,
     ] {
-        let path = dir.join(format!("{}.zip", rom::archive_set(model.set())));
-        if !path.exists() {
-            eprintln!("no ROM for {model:?}: skipped");
-            continue;
-        }
-        let bytes = rom::load_set(&std::fs::read(path).expect("ROM archive"), model.set())
-            .unwrap_or_else(|| panic!("{}", model.set()));
+        let archive = femtochess_test_support::rom_archive(rom::archive_set(model.set()));
+        let bytes = rom::load_set(&archive, model.set()).expect(model.set());
         let _machine = Machine::new(model, &model.image(&bytes));
         assert!(COMPILED.swap(false, Ordering::Relaxed), "{model:?}");
     }

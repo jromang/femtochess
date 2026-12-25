@@ -1,4 +1,5 @@
-# Instructions for Claude Code, kept out of the repository
+# Instructions for coding agents, kept out of the repository
+AGENTS.md
 CLAUDE.md
 .claude/
 
@@ -8,11 +9,7 @@ CLAUDE.md
 **/target/
 
 # ESP-IDF build (sdkconfig.defaults and dependencies.lock are tracked)
-.embuild/
-/firmware/build/
-/firmware/managed_components/
-/firmware/sdkconfig
-/firmware/sdkconfig.old
+.embuild
 
 # Signing keys and secrets: never in the repository
 *.pem

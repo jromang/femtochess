@@ -358,6 +358,7 @@ impl<M: Hands> Follower<M> {
     /// long after this call as it thought (machine time) once the player's move was entered,
     /// and not before; the wait ends at once if `stop` says so. A live machine takes the
     /// player's move if that is all the game has new for it, and runs on once it has answered.
+    #[expect(clippy::too_many_lines, reason = "to be split by #300")]
     pub fn find(
         &mut self,
         switched_on: impl FnOnce() -> Result<M, Halt>,
@@ -649,6 +650,7 @@ pub(crate) mod tests {
     }
 
     impl Dark {
+        #[expect(clippy::unnecessary_wraps, reason = "what every `run` below ends with")]
         fn wait(&self, seconds: f64) -> Result<(), Halt> {
             self.seconds.set(self.seconds.get() + seconds);
             Ok(())

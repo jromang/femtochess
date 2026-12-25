@@ -1,41 +1,27 @@
-//! The voices on the card (the simulator's, or `$FEMTOCHESS_SD`) hold every clip the rules can
-//! ask for, and say a sentence. Skipped when there is none (`tools/voices/import.sh`, from the
-//! packs `tools/voices/convert.py` makes).
+//! The voices that the installer puts on the card hold every clip the rules can ask for, and say a
+//! sentence. `cargo xtask data` fetches one.
 
 use std::fs::File;
 use std::io::BufReader;
-use std::path::PathBuf;
 
 use femtochess_audio::voice::{self, Pack};
 
-fn card() -> PathBuf {
-    std::env::var_os("FEMTOCHESS_SD").map_or_else(
-        || {
-            PathBuf::from(std::env::var("HOME").unwrap_or_default())
-                .join(".local/share/femtochess/sd")
-        },
-        PathBuf::from,
-    )
-}
-
 #[test]
+#[ignore = "needs the fetched data"]
 fn every_voice_on_the_card_says_everything() {
-    let dir = card().join(voice::DIR);
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        eprintln!("no voices in {}: skipped", dir.display());
-        return;
-    };
+    let card = femtochess_test_support::data("");
+    let entries = std::fs::read_dir(card.join(voice::DIR)).expect("voices");
     let mut names: Vec<String> = entries
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
         .filter_map(|n| n.strip_suffix(".opus").map(str::to_string))
         .collect();
     names.sort();
+    assert!(!names.is_empty(), "no voice");
     let ids = voice::all_clip_ids();
     for name in &names {
         let (sound_path, json) = voice::paths(name);
-        let root = card();
-        let index = std::fs::read_to_string(root.join(&json)).expect("index");
-        let sound = BufReader::new(File::open(root.join(&sound_path)).expect("sound"));
+        let index = std::fs::read_to_string(card.join(&json)).expect("index");
+        let sound = BufReader::new(File::open(card.join(&sound_path)).expect("sound"));
         let mut pack = Pack::open(sound, &index).expect("a voice");
         let missing: Vec<&String> = ids
             .iter()
@@ -45,7 +31,7 @@ fn every_voice_on_the_card_says_everything() {
         // Each clip decoded alone sounds as in the whole stream, but for a rare frame: Opus's
         // decoder keeps state across mode switches for longer than any pre-roll, so a clip
         // decoded on its own may differ in a frame (opus-pure and libopus agree on that).
-        let whole = decode_whole(&std::fs::read(root.join(&sound_path)).expect("sound"));
+        let whole = decode_whole(&std::fs::read(card.join(&sound_path)).expect("sound"));
         let (mut exact, mut worst, mut empty) = (0, f64::INFINITY, 0);
         for id in &ids {
             let (start, end) = pack.index().clips[id.as_str()];

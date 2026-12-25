@@ -69,7 +69,7 @@ impl SmartBoard {
         pieces[56..].copy_from_slice(&[7, 15, 11, 5, 3, 12, 16, 8]);
         for i in 0..8 {
             pieces[8 + i] = 17 + i as u8;
-            pieces[48 + i] = 25 + i as u8
+            pieces[48 + i] = 25 + i as u8;
         }
         Self {
             pieces,
@@ -78,7 +78,7 @@ impl SmartBoard {
             index: 0,
             held: 0,
             lit: 0,
-            history: Default::default(),
+            history: crate::cpu::arm::Pages::default(),
             nvram: vec![0; 131072],
         }
     }
@@ -96,7 +96,7 @@ impl SmartBoard {
                 self.pending = false;
                 self.index = 0;
             } else if old & 0x80000000 != 0 {
-                self.lit |= 1 << self.square()
+                self.lit |= 1 << self.square();
             }
         }
         if falling & 0x80000000 != 0 {
@@ -107,9 +107,9 @@ impl SmartBoard {
     fn touch(&mut self, sq: Square) {
         let piece = &mut self.pieces[usize::from(sq)];
         if self.held == 0 {
-            self.held = std::mem::take(piece)
+            self.held = std::mem::take(piece);
         } else {
-            *piece = std::mem::take(&mut self.held)
+            *piece = std::mem::take(&mut self.held);
         }
     }
 }
@@ -145,11 +145,11 @@ impl Port for Panel {
             let old = self.control;
             self.control = (old & !mask) | x;
             if let Some(s) = &mut self.smart {
-                s.pins(old, self.control)
+                s.pins(old, self.control);
             } else {
                 for (i, led) in self.leds.iter_mut().enumerate() {
                     if self.control & (1 << (30 + i)) != 0 {
-                        *led |= !self.control as u8
+                        *led |= !self.control as u8;
                     }
                 }
             }
@@ -191,7 +191,7 @@ impl Machine {
         if let Some(b) = &mut self.core.io.smart
             && b.nvram.is_empty()
         {
-            b.history.restore(&mut b.nvram)
+            b.history.restore(&mut b.nvram);
         }
         let end = self.elapsed + (self.clock as f64 * seconds).round() as u64;
         while self.elapsed < end {
@@ -268,7 +268,7 @@ impl PressureBoard for Machine {
         };
         if self.core.io.smart.is_some() {
             for _ in key..4 {
-                self.press(1, 0x40000000, 0.5, stop)?
+                self.press(1, 0x40000000, 0.5, stop)?;
             }
             self.press(3, 0x20000000, 0.5, stop)
         } else {
@@ -281,13 +281,15 @@ impl PressureBoard for Machine {
             std::mem::take(&mut s.lit)
         } else {
             let [file, rank] = std::mem::take(&mut panel.leds);
-            if file.count_ones() == 1 && rank.count_ones() == 1 {
+            if file.is_power_of_two() && rank.is_power_of_two() {
                 1 << (rank.trailing_zeros() * 8 + file.trailing_zeros())
             } else {
                 0
             }
         };
-        let square = (lit.count_ones() == 1).then(|| Square::new(lit.trailing_zeros()));
+        let square = lit
+            .is_power_of_two()
+            .then(|| Square::new(lit.trailing_zeros()));
         (square, None)
     }
 }
@@ -295,7 +297,7 @@ impl Hands for Machine {
     fn compact(&mut self) {
         self.core.compact();
         if let Some(b) = &mut self.core.io.smart {
-            b.history.save(&mut b.nvram)
+            b.history.save(&mut b.nvram);
         }
     }
     fn play(&mut self, p: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -354,13 +356,11 @@ impl std::fmt::Debug for Machine {
 mod tests {
     use super::*;
     #[test]
-    #[ignore = "requires local ROM sets"]
+    #[ignore = "needs the ROMs"]
     fn r40_programs_use_the_extra_ram_during_search() {
         use shakmaty::{Position, uci::UciMove};
-        let root = std::env::var("FEMTOCHESS_ROMS").expect("FEMTOCHESS_ROMS");
         for set in ["tascr40", "tascr40a", "tascr40b", "tascr40g"] {
-            let archive = crate::rom::archive_set(set);
-            let zip = std::fs::read(format!("{root}/{archive}.zip")).expect(archive);
+            let zip = femtochess_test_support::rom_archive(crate::rom::archive_set(set));
             let rom = crate::rom::load_set(&zip, set).expect(set);
             let mut board = Machine::new(Model::of_set(set).expect(set), &rom);
             let stop = &|| false;
@@ -399,7 +399,7 @@ mod tests {
         s.touch(Square::A3);
         assert_eq!(s.pieces[usize::from(Square::A3)], 8);
         for _ in 0..7 * 64 {
-            s.pins(0x80000000, 0)
+            s.pins(0x80000000, 0);
         }
         assert_eq!(s.data(), 1);
         s.pins(0xc0000000, 0x80000000);

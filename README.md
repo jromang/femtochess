@@ -13,6 +13,8 @@
 
 # FemtoChess
 
+[![CI](https://github.com/jromang/femtochess/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jromang/femtochess/actions/workflows/ci.yml?query=branch%3Amain)
+
 <p align="center">
   <a href="https://jromang.github.io/femtochess/"><img src="docs/buttons/install.svg" alt="Install FemtoChess"></a>
   &nbsp;
@@ -448,12 +450,15 @@ These are directions for the project, with no fixed release dates. Follow the
 The [CoreP4X notes](boards/corep4x/README.md) cover drivers, hardware checks and
 emulation results. The sections below cover the simulator and the shared chess code.
 
+[ARCHITECTURE.md](ARCHITECTURE.md) says where things are, [CONTRIBUTING.md](CONTRIBUTING.md) how a change is
+checked, [SECURITY.md](SECURITY.md) what the device defends against.
+
 Run the commands below from the repository root.
 
 Everything except the hardware drivers builds and runs on a PC.
 
 ```sh
-cargo test --workspace                              # the logic
+cargo xtask test                                    # the tests (CONTRIBUTING.md)
 cargo run -p femtochess-sim                         # the device's screen and an emulated e-board
 cargo run -p femtochess-sim -- --port /dev/ttyACM0  # with a real board on a serial port
 cargo run -p femtochess-sim -- --port /dev/ttyUSB0  # auto-detect an FTDI OSA Link cable

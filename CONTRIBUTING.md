@@ -1,0 +1,68 @@
+# Contributing
+
+These rules hold for people and for coding agents. [ARCHITECTURE.md](ARCHITECTURE.md) says where
+things are.
+
+## Set up
+
+Rust comes from `rust-toolchain.toml`. The checks also use:
+
+```sh
+cargo install --locked cargo-nextest cargo-hack cargo-deny cargo-shear   # or their prebuilt binaries
+# Node 24 or later, and uv (https://docs.astral.sh/uv), which fetches the Python tools
+sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev   # on Debian and Ubuntu
+```
+
+## Check a change
+
+```sh
+cargo xtask ci            # all that the workflow checks
+cargo xtask clippy        # or one part: fmt, policy, clippy, test, doc, features, scripts, deps
+cargo xtask data          # fetches the free data that some tests need (weights, tablebases, vectors)
+cargo xtask test --data   # those tests
+cargo xtask test --full   # every test, the vintage machines' included: needs their ROMs
+cargo xtask firmware      # the firmware's lints; the first time, it fetches ESP-IDF
+```
+
+`just` runs the same (`just --list`). Local builds use two jobs inside a 5 GB limit; `FEMTOCHESS_JOBS`
+and `FEMTOCHESS_MEMORY` change that.
+
+The ROMs are found in `$FEMTOCHESS_ROMS`, in `rom/`, or on the simulator's card. They cannot go to a
+public runner, so **run `cargo xtask test --full` before merging a change to `crates/retro` or
+`crates/m68k`**.
+
+CI runs on every push to `main` and on pull requests. It reports and does not block.
+
+## The bar
+
+1. **Errors have a type.** No `Result<_, String>` in a library. A dropped error is logged, or a
+   comment says why it does not matter. `None` never stands for a failure when it already means
+   something else. No `unwrap`; an `expect` states the invariant it relies on.
+2. **State is explicit.** An enum rather than booleans whose combinations may make no sense. No
+   sentinel (`0`, `""`) for "none".
+3. **One source for one fact.** Generated code is marked as such, and made from data, never by
+   editing Rust source from a script.
+4. **Reuse before writing.** Look for an existing helper, chip or fake. Move it where both can use
+   it rather than copy it.
+5. **Small units.** Files under 1,000 lines, functions under 100.
+6. **Untrusted input is checked** before it sizes an allocation or an index.
+7. **Tests check behaviour** through the public interface, on injected time. A test without its data
+   is ignored with a reason, never passed. A fix comes with the test that fails without it.
+8. **Lints are policy.** An exception is `#[expect(lint, reason = "…")]`.
+9. **Comments explain why**, not what, and never the history of the change.
+10. **Dependencies** are few, with a licence compatible with GPL-3.0-or-later. No hand-written
+    cryptography.
+
+## Restructuring
+
+- **A safety net first**: tests that record today's behaviour land before the change they protect.
+- **Move, then change**: a commit that moves code does not alter it.
+- **Counts only go down**: `crates/xtask/ratchet.txt` stores how many long files, untyped errors and
+  the like remain. `cargo xtask policy --update` stores a lower one.
+- **Measure** speed, memory and the firmware's size before and after, where they can change.
+
+## Commits and issues
+
+- One branch per issue. Subjects are imperative sentences that end with the issue: `Split the
+  session's state by kind of game (#284)`.
+- Issues are titled `Area: sentence-case phrase`, with one type label and one to three `area:*` ones.

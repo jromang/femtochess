@@ -62,7 +62,7 @@ fn board((path, vid, pid): &Device, protocol: i32, rate: i32) -> PcBoard {
     }
 }
 
-pub fn choose(trace: bool) -> Result<Option<Mode>, slint::PlatformError> {
+pub(crate) fn choose(trace: bool) -> Result<Option<Mode>, slint::PlatformError> {
     let window = Chooser::new()?;
     window.set_trace_board(trace);
     window.set_osa_rates(slint::ModelRc::new(

@@ -1,5 +1,8 @@
 //! Playing profiles change the New game draft. Only Start applies it.
-use super::*;
+use super::{
+    ColorChoice, Command, Mode, Opponent, SettingsRow, SettingsScreen, SettingsView, TutorLevel,
+    Ui, settings, text,
+};
 use femtochess_core::clock::Cadence;
 
 pub const MAX_PROFILES: usize = 12;

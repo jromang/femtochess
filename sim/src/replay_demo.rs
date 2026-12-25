@@ -69,7 +69,7 @@ const OPERA: &str = r#"[Event "Paris"]
 "#;
 
 /// Writes the run's card in `dir`: its games, and the engines and books of the card `sd`.
-pub fn prepare(dir: &Path, sd: &Path) -> std::io::Result<PathBuf> {
+pub(crate) fn prepare(dir: &Path, sd: &Path) -> std::io::Result<PathBuf> {
     let card = dir.join("card");
     let games = card.join("games");
     std::fs::create_dir_all(&games)?;
@@ -130,7 +130,7 @@ pub fn prepare(dir: &Path, sd: &Path) -> std::io::Result<PathBuf> {
 }
 
 #[derive(Debug)]
-pub struct ReplayDemo {
+pub(crate) struct ReplayDemo {
     dir: PathBuf,
     board: Sender<BoardEvent>,
     _requests: Receiver<BoardRequest>,
@@ -143,7 +143,7 @@ pub struct ReplayDemo {
 }
 
 impl ReplayDemo {
-    pub fn new(
+    pub(crate) fn new(
         dir: PathBuf,
         board: Sender<BoardEvent>,
         requests: Receiver<BoardRequest>,
@@ -162,7 +162,8 @@ impl ReplayDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
+    #[expect(clippy::too_many_lines, reason = "to be split by #292")]
+    pub(crate) fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
         let now = app.now();
         let session = app.session();
         let waited = now.saturating_sub(self.since);

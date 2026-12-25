@@ -36,7 +36,7 @@ impl EBoardHost {
 }
 
 impl Protocol for EBoardHost {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "e-board"
     }
 

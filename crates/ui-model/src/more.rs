@@ -276,7 +276,7 @@ mod tests {
             game.play(m);
         }
         let finished = FinishedGame {
-            aids: Default::default(),
+            aids: femtochess_core::session::Aids::default(),
             recorded: false,
             id: 1,
             game,

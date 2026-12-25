@@ -12,7 +12,7 @@ use femtochess_sdpack::Manifest;
 /// installed is kept in `memory` (none: forgotten at the end of the run), with the simulator's
 /// own beside it: a simulator of another version forgets it.
 #[derive(Debug)]
-pub struct SimUpdate {
+pub(crate) struct SimUpdate {
     card: PathBuf,
     memory: Option<PathBuf>,
 }
@@ -22,13 +22,13 @@ const OWN: &str = env!("CARGO_PKG_VERSION");
 
 impl SimUpdate {
     /// The firmware of the card at `card`, its version kept in `memory`.
-    pub fn new(card: PathBuf, memory: Option<PathBuf>) -> SimUpdate {
+    pub(crate) fn new(card: PathBuf, memory: Option<PathBuf>) -> SimUpdate {
         SimUpdate { card, memory }
     }
 
     /// Where the interactive runs keep the version installed: beside the store's folder,
     /// `~/.local/share/femtochess/firmware-version`.
-    pub fn default_memory() -> PathBuf {
+    pub(crate) fn default_memory() -> PathBuf {
         crate::storage::default_root().with_file_name("firmware-version")
     }
 
@@ -41,7 +41,7 @@ impl SimUpdate {
 }
 
 /// Keeps in `memory` that the pretend firmware is `version`, over the simulator's own.
-pub fn remember(memory: &Path, version: &str) -> io::Result<()> {
+pub(crate) fn remember(memory: &Path, version: &str) -> io::Result<()> {
     if let Some(folder) = memory.parent() {
         std::fs::create_dir_all(folder)?;
     }
@@ -84,13 +84,13 @@ impl Update for SimUpdate {
 }
 
 /// The free space of the file system that holds `folder`.
-pub fn free_space(folder: &Path) -> io::Result<u64> {
+pub(crate) fn free_space(folder: &Path) -> io::Result<u64> {
     fs2::available_space(folder)
 }
 
 /// An HTTP client that reaches this PC alone: the scripted runs never leave it.
 #[derive(Debug)]
-pub struct LocalOnly<H>(pub H);
+pub(crate) struct LocalOnly<H>(pub H);
 
 impl<H: Http> Http for LocalOnly<H> {
     fn send(&self, request: &HttpRequest<'_>) -> io::Result<HttpResponse> {

@@ -100,7 +100,6 @@ pub struct Cpu {
     pub stopped: bool,
     pub halted: bool,
     pub(crate) insn_pc: u32,
-    #[allow(dead_code)]
     pub(crate) trace_pending: bool,
     pub(crate) clocks: u32,
     /// With timing on, for the instruction being run: its opcode, the end of the words fetched, the clocks of its fetches
@@ -149,7 +148,7 @@ impl Cpu {
             sr: SR_S | SR_I,
             model,
             timing: false,
-            icache: Default::default(),
+            icache: crate::timing::ICache::default(),
             address_mask: if model == Model::M68008 {
                 0x3F_FFFF
             } else {
@@ -417,15 +416,15 @@ impl Cpu {
     }
 
     pub(crate) fn fetch_long<B: Bus>(&mut self, bus: &mut B) -> Result<u32, Exc> {
-        let hi = self.fetch_word(bus)? as u32;
-        let lo = self.fetch_word(bus)? as u32;
+        let hi = u32::from(self.fetch_word(bus)?);
+        let lo = u32::from(self.fetch_word(bus)?);
         Ok(hi << 16 | lo)
     }
 
     pub(crate) fn push_word<B: Bus>(&mut self, bus: &mut B, v: u16) -> Result<(), Exc> {
         self.a[7] = self.a[7].wrapping_sub(2);
         let a = self.a[7];
-        self.wr(bus, a, Size::Word, v as u32)
+        self.wr(bus, a, Size::Word, u32::from(v))
     }
 
     pub(crate) fn push_long<B: Bus>(&mut self, bus: &mut B, v: u32) -> Result<(), Exc> {
@@ -464,7 +463,7 @@ impl Cpu {
 
     /// Reads a vector through the vector base register.
     pub(crate) fn vector_address<B: Bus>(&mut self, bus: &mut B, vector: u8) -> u32 {
-        let addr = self.vbr.wrapping_add(vector as u32 * 4);
+        let addr = self.vbr.wrapping_add(u32::from(vector) * 4);
         self.supervisor_long(bus, addr & !1)
     }
 
@@ -486,11 +485,11 @@ impl Cpu {
                 self.push_word(bus, sr)?;
             } else if format2 && model.at_least_020() {
                 self.push_long(bus, instruction_pc)?;
-                self.push_word(bus, 0x2000 | (vector as u16) << 2)?;
+                self.push_word(bus, 0x2000 | u16::from(vector) << 2)?;
                 self.push_long(bus, stacked_pc)?;
                 self.push_word(bus, sr)?;
             } else {
-                self.push_word(bus, (vector as u16) << 2)?;
+                self.push_word(bus, u16::from(vector) << 2)?;
                 self.push_long(bus, stacked_pc)?;
                 self.push_word(bus, sr)?;
             }
@@ -543,7 +542,10 @@ impl Cpu {
     /// The frame of an address error or a refused access on a model before the 68020: the 68000's group 0 frame (7 words) or the
     /// 68010's format 8 (zeros for the internal state, the fault address and the read/write bit where the manuals put them),
     /// and on the 68020 and later the format A one for an address error. `vector` is the vector number the frame names.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the words of one exception frame"
+    )]
     fn push_fault_frame<B: Bus>(
         &mut self,
         bus: &mut B,
@@ -554,14 +556,7 @@ impl Cpu {
         ipc: u32,
         vector: u16,
     ) -> Result<(), Exc> {
-        if !self.model.at_least_010() {
-            let ir = 0u16;
-            self.push_long(bus, ipc)?;
-            self.push_word(bus, old)?;
-            self.push_word(bus, ir)?;
-            self.push_long(bus, addr)?;
-            self.push_word(bus, if write { 0 } else { 0x10 } | u16::from(fc))?;
-        } else {
+        if self.model.at_least_010() {
             let ssw: u16 = if write { 0 } else { 0x100 } | u16::from(fc);
             let words = if self.model.at_least_020() { 12 } else { 24 };
             for _ in 0..words {
@@ -578,6 +573,13 @@ impl Cpu {
             self.push_word(bus, fmt | vector << 2)?;
             self.push_long(bus, ipc)?;
             self.push_word(bus, old)?;
+        } else {
+            let ir = 0u16;
+            self.push_long(bus, ipc)?;
+            self.push_word(bus, old)?;
+            self.push_word(bus, ir)?;
+            self.push_long(bus, addr)?;
+            self.push_word(bus, if write { 0 } else { 0x10 } | u16::from(fc))?;
         }
         Ok(())
     }
@@ -600,7 +602,7 @@ impl Cpu {
             }
             // Format 7: 30 words. The fault address is the faulting address and the effective address field stays zero (the reference's); SSW: ATC fault
             // (bit 10), read (bit 8), the function code in TM (bits 2-0). The write-back words stay zero.
-            let ssw: u16 = 0x0400 | if write { 0 } else { 0x0100 } | (fc as u16 & 7);
+            let ssw: u16 = 0x0400 | if write { 0 } else { 0x0100 } | (u16::from(fc) & 7);
             let mut w = [0u16; 30];
             w[0] = old;
             w[1] = (pc >> 16) as u16;
@@ -618,7 +620,7 @@ impl Cpu {
                     2 => 0x40,
                     _ => 0,
                 };
-                w[7] = 0x80 | sz | (fc as u16 & 7);
+                w[7] = 0x80 | sz | (u16::from(fc) & 7);
                 w[14] = (v >> 16) as u16;
                 w[15] = v as u16;
             }
@@ -646,7 +648,7 @@ impl Cpu {
             self.pc = self.vector_address(bus, 2);
             return;
         }
-        let ssw: u16 = 0x0100 | if write { 0 } else { 0x40 } | (fc as u16 & 7);
+        let ssw: u16 = 0x0100 | if write { 0 } else { 0x40 } | (u16::from(fc) & 7);
         let mut w = [0u16; 46];
         w[0] = old;
         w[1] = (pc >> 16) as u16;
@@ -715,7 +717,7 @@ impl Cpu {
         self.sfc = 0;
         self.dfc = 0;
         self.cacr = 0;
-        self.icache = Default::default();
+        self.icache = crate::timing::ICache::default();
         self.stopped = false;
         self.halted = false;
         self.isp = self.supervisor_long(bus, 0);
@@ -821,7 +823,7 @@ impl Cpu {
         let old = self.sr;
         let was_master = old & SR_M != 0;
         self.set_sr((old | SR_S) & !(SR_T1 | SR_T0));
-        self.set_sr((self.sr & !SR_I) | (level as u16) << 8);
+        self.set_sr((self.sr & !SR_I) | u16::from(level) << 8);
         let vector = match bus.iack(level) {
             IackResponse::Vector(v) => v,
             IackResponse::Autovector => 24 + level,
@@ -834,7 +836,7 @@ impl Cpu {
             self.set_sr(self.sr & !SR_M);
             let r = (|| -> Result<(), Exc> {
                 let sr = self.sr;
-                self.push_word(bus, 0x1000 | (vector as u16) << 2)?;
+                self.push_word(bus, 0x1000 | u16::from(vector) << 2)?;
                 self.push_long(bus, pc)?;
                 self.push_word(bus, sr)
             })();

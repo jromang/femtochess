@@ -1,6 +1,5 @@
-//! Gaia playing, with its network: `$FEMTOCHESS_GAIA_NET`, else the simulator's card
-//! (`~/.local/share/femtochess/sd/engines/gaia/gaianet-p4b-n3200.bin`). Without it the test says
-//! so and passes. One test: Gaia's network and stop flag are process-wide.
+//! Gaia playing, with its network, which `cargo xtask data` fetches. One test: Gaia's network and
+//! stop flag are process-wide.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -11,19 +10,6 @@ use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
 use shakmaty::{CastlingMode, Chess, Position};
 
-fn network() -> Option<PathBuf> {
-    let path = std::env::var_os("FEMTOCHESS_GAIA_NET")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|h| {
-                PathBuf::from(h)
-                    .join(".local/share/femtochess/sd")
-                    .join(NETWORK)
-            })
-        })?;
-    path.exists().then_some(path)
-}
-
 fn depth(d: u32) -> Limits {
     Limits {
         depth: Some(d),
@@ -32,11 +18,13 @@ fn depth(d: u32) -> Limits {
 }
 
 #[test]
+#[ignore = "needs the fetched data"]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario, told from start to end"
+)]
 fn gaia_plays_finds_mates_and_stops() {
-    let Some(path) = network() else {
-        eprintln!("no Gaia network: skipped");
-        return;
-    };
+    let path = femtochess_test_support::data(NETWORK);
     assert!(is_network(&path), "{}: not a P4-B network", path.display());
     // Another file is refused.
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
@@ -130,7 +118,7 @@ fn gaia_plays_finds_mates_and_stops() {
         if a.depth >= 6 && a.lines.len() == 3 {
             stop.stop();
         }
-        seen.push(a)
+        seen.push(a);
     });
     guard.join().expect("the guard");
     let last = seen.last().expect("news of the analysis");

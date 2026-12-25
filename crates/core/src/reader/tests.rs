@@ -104,7 +104,7 @@ fn a_lost_link_is_opened_again() {
             assert_eq!(
                 squares.iter().filter(|&&p| p != PieceCode::Empty).count(),
                 1
-            )
+            );
         }
         other => panic!("expected the pieces, got {other:?}"),
     }

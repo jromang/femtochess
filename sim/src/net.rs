@@ -7,12 +7,12 @@ use std::time::Duration;
 use femtochess_platform::{Http, HttpRequest, HttpResponse, Method};
 
 #[derive(Debug)]
-pub struct UreqHttp {
+pub(crate) struct UreqHttp {
     agent: ureq::Agent,
 }
 
 impl UreqHttp {
-    pub fn new() -> UreqHttp {
+    pub(crate) fn new() -> UreqHttp {
         let config = ureq::Agent::config_builder()
             // Every status is an answer: the callers read Lichess's error bodies.
             .http_status_as_error(false)

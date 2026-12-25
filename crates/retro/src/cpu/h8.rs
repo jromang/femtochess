@@ -69,11 +69,14 @@ impl<B: Board> Core<B> {
         self.cpu.now()
     }
     pub fn seconds(&self) -> f64 {
-        self.cycles() as f64 / self.clock as f64
+        self.cycles() as f64 / f64::from(self.clock)
     }
     pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.cpu
-            .run(&mut self.board, (seconds * self.clock as f64) as u64, stop)
+        self.cpu.run(
+            &mut self.board,
+            (seconds * f64::from(self.clock)) as u64,
+            stop,
+        )
     }
     /// Short slices scheduled by a host CPU which polls the stop flag.
     pub(crate) fn run_until(&mut self, end: u64) -> Result<(), Halt> {
@@ -85,7 +88,7 @@ impl<B: Board> Core<B> {
     }
     /// Drive an external IRQ input (active low on the pins).
     pub fn irq(&mut self, line: u8, active: bool) {
-        self.cpu.irq(line, active)
+        self.cpu.irq(line, active);
     }
     pub fn ram_mut(&mut self) -> &mut [u8] {
         &mut self.cpu.ram
@@ -152,7 +155,11 @@ pub(super) enum Op {
     Invalid,
 }
 pub(super) const DECODE: [Op; 256] = {
-    use Op::*;
+    use Op::{
+        AddsSubs, ArithmeticByte, ArithmeticImm, ArithmeticWord, Bit, Branch, ByteMove, Ccr,
+        Decimal, Direct, Divide, Eepmov, IncDec, Invalid, Jump, Logic, LogicImm, Memory, MemoryBit,
+        MoveWord, Multiply, Nop, Return, Shift, Sleep, Stc, TestBit, Unary,
+    };
     let mut table = [Invalid; 256];
     let mut i = 0;
     while i < 256 {
@@ -266,7 +273,7 @@ impl Cpu {
                     // instruction. An I/O write can shorten this slice.
                     if self.defer {
                         self.defer = false;
-                        self.next = self.elapsed + 1
+                        self.next = self.elapsed + 1;
                     }
                     // Keep the running count in a register across the decoder.
                     // Publish it after each step for timestamped peripheral accesses.
@@ -322,9 +329,9 @@ impl Cpu {
         }
         let i = self.ram_index(a);
         if i < self.ram.len() && self.io[0x44] & 1 != 0 {
-            self.ram[i] = v
+            self.ram[i] = v;
         } else {
-            b.write(self.now(), a, v)
+            b.write(self.now(), a, v);
         }
     }
     fn word(&mut self, b: &mut dyn Board, a: u16) -> u16 {
@@ -352,7 +359,7 @@ impl Cpu {
             return;
         }
         self.write(b, a & !1, (v >> 8) as u8);
-        self.write(b, a | 1, v as u8)
+        self.write(b, a | 1, v as u8);
     }
     #[inline(always)]
     fn fetch(&mut self, b: &mut dyn Board) -> u16 {
@@ -366,7 +373,7 @@ impl Cpu {
     }
     fn push(&mut self, b: &mut dyn Board, value: u16) {
         self.r[7] = self.r[7].wrapping_sub(2);
-        self.store(b, self.r[7], value)
+        self.store(b, self.r[7], value);
     }
     fn pop(&mut self, b: &mut dyn Board) -> u16 {
         let a = self.r[7];
@@ -381,9 +388,9 @@ impl Cpu {
     fn put(&mut self, n: u8, x: u8) {
         let r = &mut self.r[(n & 7) as usize];
         *r = if n & 8 == 0 {
-            *r & 255 | (x as u16) << 8
+            *r & 255 | u16::from(x) << 8
         } else {
-            *r & 0xff00 | x as u16
+            *r & 0xff00 | u16::from(x)
         }
     }
     fn flag(&mut self, mask: u8, on: bool) {
@@ -400,14 +407,14 @@ impl Cpu {
     #[inline(always)]
     fn arithmetic(&mut self, x: u16, y: u16, word: bool, sub: bool, extend: bool) -> u16 {
         let sign = if word { 0x8000 } else { 0x80 };
-        let carry = if extend { (self.ccr & C) as u32 } else { 0 };
+        let carry = if extend { u32::from(self.ccr & C) } else { 0 };
         // In multi-byte addition or subtraction Z stays clear if any byte was nonzero.
         let sticky = extend && self.ccr & Z == 0;
-        let rhs = y as u32 + carry;
+        let rhs = u32::from(y) + carry;
         let raw = if sub {
-            (x as u32).wrapping_sub(rhs)
+            u32::from(x).wrapping_sub(rhs)
         } else {
-            x as u32 + rhs
+            u32::from(x) + rhs
         };
         let result = raw as u16 & (sign | (sign - 1));
         // Combine the flag bits once. The carry into bit 4 (byte) or
@@ -429,6 +436,7 @@ impl Cpu {
         let index = if op <= 0x63 { self.byte(h) } else { h };
         super::h8_flags::bit(&mut self.ccr, op, h, index, x)
     }
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn step(&mut self, b: &mut dyn Board) -> Result<u32, Halt> {
         let instruction = self.fetch(b);
         let op = (instruction >> 8) as u8;
@@ -438,10 +446,14 @@ impl Cpu {
         let d = (l & 7) as usize;
         let s = (h & 7) as usize;
         let mut ticks = 2;
-        use Op::*;
+        use Op::{
+            AddsSubs, ArithmeticByte, ArithmeticImm, ArithmeticWord, Bit, Branch, ByteMove, Ccr,
+            Decimal, Direct, Divide, Eepmov, IncDec, Invalid, Jump, Logic, LogicImm, Memory,
+            MemoryBit, MoveWord, Multiply, Nop, Return, Shift, Sleep, Stc, TestBit, Unary,
+        };
         match DECODE[op as usize] {
             Direct => {
-                let a = 0xff00 | n as u16;
+                let a = 0xff00 | u16::from(n);
                 let v = if op < 0x30 {
                     let v = self.read(b, a);
                     self.put(op, v);
@@ -456,7 +468,7 @@ impl Cpu {
             }
             Branch => {
                 if self.condition(op) {
-                    self.pc = self.pc.wrapping_add_signed(n as i8 as i16)
+                    self.pc = self.pc.wrapping_add_signed(i16::from(n as i8));
                 }
                 return Ok(4);
             }
@@ -555,7 +567,7 @@ impl Cpu {
                     return Err(Halt::Crashed);
                 }
                 self.sleep = true;
-                self.next = 0
+                self.next = 0;
             }
             Stc => self.put(l, self.ccr),
             Ccr => {
@@ -567,7 +579,7 @@ impl Cpu {
                     _ => n,
                 };
                 self.defer = true;
-                self.next = 0
+                self.next = 0;
             }
             ArithmeticByte => {
                 let v = self.arithmetic(
@@ -578,23 +590,23 @@ impl Cpu {
                     op & 15 == 14,
                 );
                 if op != 0x1c {
-                    self.put(l, v as u8)
+                    self.put(l, v as u8);
                 }
             }
             ArithmeticWord => {
                 let v = self.arithmetic(self.r[d], self.r[s], true, op != 9, false);
                 if op != 0x1d {
-                    self.r[d] = v
+                    self.r[d] = v;
                 }
             }
             IncDec => {
                 let v = self.byte(l).wrapping_add(if op == 0xa { 1 } else { 255 });
                 self.nz(v.into(), false);
                 self.flag(V, v == if op == 0xa { 128 } else { 127 });
-                self.put(l, v)
+                self.put(l, v);
             }
             AddsSubs => {
-                let delta = 1 + (n >> 7) as u16;
+                let delta = 1 + u16::from(n >> 7);
                 self.r[d] = if op == 0xb {
                     self.r[d].wrapping_add(delta)
                 } else {
@@ -609,7 +621,7 @@ impl Cpu {
                     _ => self.byte(l) & self.byte(h),
                 };
                 self.nz(v.into(), false);
-                self.put(l, v)
+                self.put(l, v);
             }
             Unary => {
                 let v = if h == 0 {
@@ -619,7 +631,7 @@ impl Cpu {
                 } else {
                     self.arithmetic(0, self.byte(l).into(), false, true, false)
                 };
-                self.put(l, v as u8)
+                self.put(l, v as u8);
             }
             MoveWord => {
                 let v = if op == 0xd {
@@ -629,7 +641,7 @@ impl Cpu {
                     self.fetch(b)
                 };
                 self.nz(v, true);
-                self.r[d] = v
+                self.r[d] = v;
             }
             Decimal => {
                 let x = self.byte(l);
@@ -644,7 +656,7 @@ impl Cpu {
                     false,
                     false,
                 );
-                self.put(l, v as u8)
+                self.put(l, v as u8);
             }
             Shift => {
                 let x = self.byte(l);
@@ -661,11 +673,11 @@ impl Cpu {
                 self.nz(v.into(), false);
                 self.flag(C, x & if op & 1 == 0 { 128 } else { 1 } != 0);
                 self.flag(V, op == 0x10 && h != 0 && (v ^ x) & 128 != 0);
-                self.put(l, v)
+                self.put(l, v);
             }
             Multiply => {
-                self.r[d] = (self.r[d] & 255) * self.byte(h) as u16;
-                ticks = 14
+                self.r[d] = (self.r[d] & 255) * u16::from(self.byte(h));
+                ticks = 14;
             }
             Divide => {
                 let y = self.byte(h);
@@ -673,9 +685,9 @@ impl Cpu {
                 self.flag(Z, y == 0);
                 if y != 0 {
                     let a = self.r[d];
-                    self.r[d] = (a % y as u16) << 8 | (a / y as u16) & 255
+                    self.r[d] = (a % u16::from(y)) << 8 | (a / u16::from(y)) & 255;
                 }
-                ticks = 14
+                ticks = 14;
             }
             Return => {
                 if n != 0x70 {
@@ -685,14 +697,14 @@ impl Cpu {
                 if op == 0x56 {
                     self.ccr = (self.pop(b) >> 8) as u8;
                     self.next = 0;
-                    ticks += 2
+                    ticks += 2;
                 }
-                self.pc = self.pop(b)
+                self.pc = self.pop(b);
             }
             Jump => {
                 ticks = 4;
                 let a = match op {
-                    0x55 => self.pc.wrapping_add_signed(n as i8 as i16),
+                    0x55 => self.pc.wrapping_add_signed(i16::from(n as i8)),
                     0x59 | 0x5d => self.r[s],
                     0x5a | 0x5e => {
                         ticks += 2;
@@ -705,9 +717,9 @@ impl Cpu {
                 };
                 if op & 4 != 0 {
                     self.push(b, self.pc);
-                    ticks += 2
+                    ticks += 2;
                 }
-                self.pc = a
+                self.pc = a;
             }
             TestBit => {
                 let index = if op == 0x63 { self.byte(h) } else { h };
@@ -715,7 +727,7 @@ impl Cpu {
             }
             Bit => {
                 let v = self.bit(op, h, self.byte(l));
-                self.put(l, v)
+                self.put(l, v);
             }
             Eepmov => {
                 if n != 0x5c || self.fetch(b) != 0x598f {
@@ -733,7 +745,7 @@ impl Cpu {
             }
             MemoryBit => {
                 let a = if op & 2 != 0 {
-                    0xff00 | n as u16
+                    0xff00 | u16::from(n)
                 } else {
                     self.r[s]
                 };
@@ -743,7 +755,7 @@ impl Cpu {
                 ticks = 6;
                 if op & 1 != 0 {
                     self.write(b, a, v);
-                    ticks += 2
+                    ticks += 2;
                 }
             }
             Invalid => return Err(Halt::Crashed),

@@ -30,7 +30,7 @@ const STALL: Duration = Duration::from_secs(120);
 const MOVES: usize = 4;
 
 #[derive(Debug)]
-pub struct SwitchDemo {
+pub(crate) struct SwitchDemo {
     dir: PathBuf,
     board: Sender<BoardEvent>,
     _requests: Receiver<BoardRequest>,
@@ -39,7 +39,7 @@ pub struct SwitchDemo {
 }
 
 impl SwitchDemo {
-    pub fn new(
+    pub(crate) fn new(
         dir: PathBuf,
         board: Sender<BoardEvent>,
         requests: Receiver<BoardRequest>,
@@ -54,7 +54,8 @@ impl SwitchDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
+    #[expect(clippy::too_many_lines, reason = "to be split by #292")]
+    pub(crate) fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
         let now = app.now();
         let waited = now.saturating_sub(self.since);
         if waited > STALL {

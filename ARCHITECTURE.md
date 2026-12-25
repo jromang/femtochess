@@ -1,0 +1,94 @@
+# Architecture
+
+FemtoChess is one application that runs in two places: on the CoreP4X (an ESP32-P4 with a touch
+screen) and in a desktop simulator. Everything but the hardware drivers is the same code, builds on a
+PC and is tested there. This page says where things are and what must stay true. The user's manual
+is the [README](README.md); the board's notes are in [boards/corep4x](boards/corep4x/README.md).
+
+## Bird's-eye view
+
+```
+ e-board ──► eboard-proto ──► core ──────► app ──► ui-model ──► ui ──► screen
+             bytes ⇄ events   Session:     runs    state ⇄      Slint
+                              events in,   the     View,
+ phone ────► web ───────────► effects out  effects Command
+                                             │
+                                             ├──► engines: maia3, gaia, retro, remote, lichess
+                                             └──► platform: files, threads, network, sound, secrets
+```
+
+- **`core`** holds the game: the pieces seen on the board become moves, a `Session` takes events
+  and returns `Effect`s. It does nothing by itself.
+- **`app`** runs the effects: it starts engine searches on their threads, speaks, saves, and calls
+  `tick` twenty times a second.
+- **`ui-model`** turns the session's state into a `View`, plain data in the player's language, and
+  a touch into a `Command`. **`ui`** draws the view with Slint.
+- **`platform`** is the hardware seam: small traits that `boards/corep4x` and `sim` implement.
+
+## Code map
+
+A crate depends only on crates of a lower layer. `cargo xtask policy` checks it against the table in
+`crates/xtask/src/layers.rs`.
+
+| Layer | Crate | What it is |
+|---|---|---|
+| 0 | `platform` | The hardware traits: `BoardLink`, `Files`, `Threads`, `Http`, `Secrets`, `Store`, `AudioOut`… |
+| 0 | `eboard-proto` | The electronic boards' protocols, bytes in and events out |
+| 0 | `engines` | The `Engine` trait, its worker thread, Polyglot books, the provisional engine |
+| 0 | `i18n` | The texts in six languages (Fluent; English is the reference) |
+| 0 | `m68k` | The Motorola 68k cores, from rc-m68k |
+| 0 | `nn` | Neural-network kernels: f32, and int8 bit for bit as the board computes them |
+| 0 | `sdpack` | The signed manifest of a release |
+| 1 | `core` | Move detection, game, clocks, `Session`, preferences, PGN |
+| 1 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
+| 1 | `remote`, `lichess` | An engine on another computer; Lichess |
+| 1 | `otree`, `puzzles`, `tablebase` | Files read from the card |
+| 1 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
+| 1 | `release-tool` | Makes, signs and checks a release |
+| 2 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
+| 3 | `ui`, `voice` | The Slint screens; the voice recorder |
+| 4 | `app` | The application |
+| 5 | `sim` | The simulator, and tools for data files |
+| – | `test-support`, `xtask` | The tests' external data; the repository's checks |
+
+`boards/corep4x` is a workspace of its own, on `app`: it is built for the chip, with ESP-IDF.
+`tools/` prepares data (weights, books, voices, the web installer) and tests the firmware in
+Espressif's emulator.
+
+### Inside `retro`
+
+`cpu/` holds the processor cores, `jit68k/` and the `*/jit*` modules compile guest code to RISC-V on
+the board, one file per machine (or family) wires a core to its chips, keys and lamps, and `follow`
+makes a machine play a game: it enters the moves on the machine's own board and reads its answer.
+`rom` is the catalogue of known ROMs. No ROM is in the repository.
+
+## Invariants
+
+What is absent matters most, because nothing in the code points at it.
+
+| Invariant | Held by |
+|---|---|
+| The main workspace has no `unsafe`, but for the code Slint generates | `unsafe_code = "deny"`, `cargo xtask policy` |
+| `core` has no clock: time comes in as `now` | review; #273 adds property tests |
+| `core` does no I/O, but for `core::reader` | review; #286 moves the reader and adds a lint |
+| `ui-model` knows nothing of Slint | `cargo xtask policy` |
+| Hardware is reached only through `platform`'s traits | review; #286 adds a lint |
+| Protocol parsers do no I/O: bytes and time are arguments | review |
+| No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
+| Crates depend downwards only | `cargo xtask policy` |
+| No ROM, weights, recording or private key is committed | `.gitignore`, review |
+
+## Boundaries worth knowing
+
+- **Session and App.** The session decides, the application acts. An effect carries everything
+  needed to run it, and its answer comes back as an event with the same identifier, so a late answer
+  is recognised and dropped.
+- **Threads.** One thread owns the application and the screen. Engines, downloads, Wi-Fi, Lichess and
+  the Web server each have theirs, and talk to it through channels that it polls. No lock is held
+  across the two sides.
+- **Untrusted data.** The SD card, the network and the ROMs are untrusted. Readers check sizes before
+  using them; #272 fuzzes them. See [SECURITY.md](SECURITY.md).
+
+## Decisions
+
+The reasons behind choices that look odd at first are in [docs/adr](docs/adr/README.md).

@@ -109,7 +109,7 @@ fn shown<M: PressureBoard>(
         let square = lit
             .into_iter()
             .filter(|&s| wanted(s))
-            .fold(Bitboard::EMPTY, |b, s| b.with(s))
+            .fold(Bitboard::EMPTY, shakmaty::Bitboard::with)
             .single_square();
         if square.is_some() && square == last {
             steady += 1;

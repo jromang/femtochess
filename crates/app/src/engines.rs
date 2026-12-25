@@ -150,13 +150,13 @@ impl Engines {
     }
 
     /// Gaia's network on the card.
-    pub fn gaia_network(&self) -> PathBuf {
+    pub(crate) fn gaia_network(&self) -> PathBuf {
         self.sd.join(femtochess_gaia::NETWORK)
     }
 
     /// Gaia can be built: its network is on the card, and is one (not another network's file,
     /// nor one cut short).
-    pub fn has_gaia(&self) -> bool {
+    pub(crate) fn has_gaia(&self) -> bool {
         (self.makers.is_network)(&self.gaia_network())
     }
 
@@ -187,13 +187,13 @@ impl Engines {
 
     /// Gaia for the analysis and the hints, when it is not the opponent: as [`Engines::build`]'s
     /// strong opponent, without a book.
-    pub fn analyst(&self) -> Ready {
+    pub(crate) fn analyst(&self) -> Ready {
         self.gaia(None)
     }
 
     /// The tutor's judge beside Maia where Gaia does not fit: the computer of the network alone,
     /// none without one (#90). Small: built by the caller.
-    pub fn computer_judge(&self) -> Option<Ready> {
+    pub(crate) fn computer_judge(&self) -> Option<Ready> {
         let ((id, token), remote) = (self.computer.as_ref()?, self.remote.as_ref()?);
         let connect = femtochess_remote::service::connector(
             remote.network.clone(),
@@ -207,13 +207,13 @@ impl Engines {
     }
 
     /// Maia's weights are there: the human-like opponent is Maia.
-    pub fn has_maia(&self) -> bool {
+    pub(crate) fn has_maia(&self) -> bool {
         self.maia_file().is_some()
     }
 
     /// A Maia of the tutor's own, for the players' share beside another opponent (#90): where
     /// Maia and Gaia fit together (the PC, the CoreP4X). Built on its thread.
-    pub fn tutor_maia(&self, elo: u32) -> Option<Ready> {
+    pub(crate) fn tutor_maia(&self, elo: u32) -> Option<Ready> {
         let weights = self.maia_file()?;
         let (maia, seed) = (self.makers.maia.clone(), self.seed);
         Some(Ready::Make {
@@ -225,7 +225,7 @@ impl Engines {
     /// Whether the opponent built for `opponent` is a big engine: Maia, or Gaia (with its
     /// network on the card: a computer of the network alone is small, but Gaia's place is built
     /// as Gaia's all the same).
-    pub fn big(&self, opponent: Opponent) -> bool {
+    pub(crate) fn big(&self, opponent: Opponent) -> bool {
         match opponent {
             Opponent::Vintage => false,
             Opponent::Strong => true,
@@ -236,14 +236,14 @@ impl Engines {
     /// The vintage opponent is one of the historical programs, as they were (their own book, or
     /// none); the human-like one Maia (its own
     /// openings), or the provisional engine with a book when Maia's weights are missing.
-    pub fn build(
+    pub(crate) fn build(
         &self,
         opponent: Opponent,
         vintage: &str,
         level: u8,
         module: &str,
         elo: u32,
-    ) -> Result<Plan, Error> {
+    ) -> Plan {
         if opponent == Opponent::Vintage {
             let (mut engine, program): (Box<dyn Engine>, &str) = match vintage {
                 "microchess" => (
@@ -282,32 +282,32 @@ impl Engines {
                 let n = usize::from(level.clamp(1, levels.len() as u8)) - 1;
                 engine.set_option("Level", levels[n].option);
             }
-            return Ok(Plan {
+            return Plan {
                 ready: Ready::Built(engine),
                 elo: None,
                 book: None,
-            });
+            };
         }
         // Gaia at full strength, its openings from the Polyglot book as the other engines'.
         if opponent == Opponent::Strong {
             let book = book_slot(self.book.as_deref());
-            return Ok(Plan {
+            return Plan {
                 ready: self.gaia(Some(book.slot.clone())),
                 elo: None,
                 book: Some(book),
-            });
+            };
         }
         // Maia at its level, read on its thread; else the provisional engine with a book.
         if let Some(weights) = self.maia_file() {
             let (maia, seed) = (self.makers.maia.clone(), self.seed);
-            return Ok(Plan {
+            return Plan {
                 ready: Ready::Make {
                     thread: ENGINE_THREAD,
                     make: Box::new(move |stop| maia(&weights, elo, seed, stop)),
                 },
                 elo: Some(elo),
                 book: None,
-            });
+            };
         }
         if self.choice.is_none() {
             let mut files = vec![self.maia_weights(DEFAULT_MAIA)];
@@ -323,11 +323,11 @@ impl Engines {
                 files.join(" nor ")
             );
         }
-        Ok(self.provisional())
+        self.provisional()
     }
 
     /// The provisional engine, with a book.
-    pub fn provisional(&self) -> Plan {
+    pub(crate) fn provisional(&self) -> Plan {
         let book = book_slot(self.book.as_deref());
         let engine = WithBook::shared(Provisional::new(self.seed), book.slot.clone(), self.seed);
         Plan {
@@ -572,70 +572,77 @@ pub fn engine_limits(limits: SearchLimits) -> Limits {
 mod tests {
     use super::*;
 
-    #[test]
-    fn only_verified_cartridges_for_installed_hosts_are_offered() {
-        let card = std::env::temp_dir().join(format!("femtochess-modules-{}", std::process::id()));
-        let folder = card.join("engines/retro");
-        std::fs::create_dir_all(&folder).expect("temporary card");
-        let file = folder.join("hg170.zip");
-        let installed = ["mm1".to_string(), "mm2".to_string()];
-        let offered = |installed: &[String]| crate::rom_cache::Offered {
-            programs: installed.to_vec(),
+    /// The vintage cartridges `card` offers to the machines `installed`.
+    fn cartridges(card: &Path, installed: &[&str]) -> Vec<(&'static str, &'static str, bool)> {
+        let offered = crate::rom_cache::Offered {
+            programs: installed.iter().map(ToString::to_string).collect(),
             modules: ["hg170", "hg240"]
                 .into_iter()
-                .filter(|set| card_set(&card, set).is_some())
+                .filter(|set| card_set(card, set).is_some())
                 .collect(),
         };
-        std::fs::write(&file, b"bad archive").expect("corrupt module");
-        assert!(vintage_modules(&offered(&installed)).is_empty());
-        if let Some(dir) = std::env::var_os("FEMTOCHESS_ROMS") {
-            let source = PathBuf::from(dir);
-            if source.join("hg170.zip").exists() {
-                std::fs::copy(source.join("hg170.zip"), &file).expect("copy module");
-                let modules = vintage_modules(&offered(&installed));
-                assert_eq!(modules.len(), 1);
-                assert_eq!((modules[0].host, modules[0].set), ("mm1", "hg170"));
-                assert!(!modules[0].automatic);
-                assert!(vintage_modules(&offered(&installed[1..])).is_empty());
-                if source.join("mm1.zip").exists() {
-                    use femtochess_core::shakmaty::{Chess, Position, uci::UciMove};
-                    std::fs::copy(source.join("mm1.zip"), folder.join("mm1.zip"))
-                        .expect("copy host");
-                    // The card's own scan finds the cartridge with its machine.
-                    let found = crate::rom_cache::vintages(&card, None, true, |_, _| {});
-                    assert!(found.programs.contains(&"mm1".to_string()));
-                    assert!(found.modules.contains("hg170"));
-                    let engines = engines_on(&card, None, false);
-                    let start = Chess::default();
-                    let mut pos = start.clone();
-                    pos.play_unchecked(
-                        "e2e4"
-                            .parse::<UciMove>()
-                            .expect("e4")
-                            .to_move(&start)
-                            .expect("legal"),
-                    );
-                    let history = [start, pos.clone()];
-                    let reply = |choice| {
-                        let plan = engines
-                            .build(Opponent::Vintage, "mm1", 1, choice, 1500)
-                            .expect("MM I");
-                        let Ready::Built(mut e) = plan.ready else {
-                            panic!("expected a local engine")
-                        };
-                        let best = e
-                            .go(&pos, &history, &Limits::default())
-                            .expect("reply")
-                            .best;
-                        UciMove::from_standard(best).to_string()
-                    };
-                    assert_eq!(reply("none"), "c7c5");
-                    assert_eq!(reply("hg170"), "e7e5");
-                    std::fs::remove_file(&file).expect("remove module");
-                    assert_eq!(reply("hg170"), "c7c5");
-                }
-            }
-        }
+        vintage_modules(&offered)
+            .iter()
+            .map(|m| (m.host, m.set, m.automatic))
+            .collect()
+    }
+
+    fn card_with_machines(name: &str) -> PathBuf {
+        let card = std::env::temp_dir().join(format!("femtochess-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(card.join("engines/retro")).expect("temporary card");
+        card
+    }
+
+    #[test]
+    fn a_damaged_cartridge_is_not_offered() {
+        let card = card_with_machines("damaged-cartridge");
+        std::fs::write(card.join("engines/retro/hg170.zip"), b"bad archive").expect("written");
+        assert!(cartridges(&card, &["mm1", "mm2"]).is_empty());
+        std::fs::remove_dir_all(&card).expect("temporary card");
+    }
+
+    #[test]
+    #[ignore = "needs the ROMs"]
+    fn only_verified_cartridges_for_installed_hosts_are_offered() {
+        use femtochess_core::shakmaty::{Chess, Position, uci::UciMove};
+        let card = card_with_machines("cartridges");
+        let copy = |set: &str| {
+            let to = card.join(format!("engines/retro/{set}.zip"));
+            std::fs::write(&to, femtochess_test_support::rom_archive(set)).expect("written");
+            to
+        };
+        let cartridge = copy("hg170");
+        assert_eq!(
+            cartridges(&card, &["mm1", "mm2"]),
+            [("mm1", "hg170", false)]
+        );
+        assert!(cartridges(&card, &["mm2"]).is_empty());
+
+        // The card's own scan finds the cartridge with its machine.
+        copy("mm1");
+        let found = crate::rom_cache::vintages(&card, None, true, |_, _| {});
+        assert!(found.programs.contains(&"mm1".to_string()));
+        assert!(found.modules.contains("hg170"));
+
+        // The cartridge changes the machine's reply; once gone, the machine plays without it.
+        let engines = engines_on(&card, None, false);
+        let start = Chess::default();
+        let mut pos = start.clone();
+        let e4 = "e2e4".parse::<UciMove>().expect("e4");
+        pos.play_unchecked(e4.to_move(&start).expect("legal"));
+        let history = [start, pos.clone()];
+        let reply = |choice| {
+            let plan = engines.build(Opponent::Vintage, "mm1", 1, choice, 1500);
+            let Ready::Built(mut engine) = plan.ready else {
+                panic!("expected a local engine")
+            };
+            let found = engine.go(&pos, &history, &Limits::default());
+            UciMove::from_standard(found.expect("reply").best).to_string()
+        };
+        assert_eq!(reply("none"), "c7c5");
+        assert_eq!(reply("hg170"), "e7e5");
+        std::fs::remove_file(&cartridge).expect("removed");
+        assert_eq!(reply("hg170"), "c7c5");
         std::fs::remove_dir_all(&card).expect("temporary card");
     }
 

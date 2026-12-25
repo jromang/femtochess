@@ -29,7 +29,7 @@ impl<T: Timing> Cpu<T> {
                 let overflow = if kind == Shift::Ls {
                     0
                 } else if n >= bits {
-                    (v != 0) as u32
+                    u32::from(v != 0)
                 } else {
                     let top = v >> (bits - 1 - n);
                     let ones = if n + 1 >= 32 {
@@ -37,7 +37,7 @@ impl<T: Timing> Cpu<T> {
                     } else {
                         (1 << (n + 1)) - 1
                     };
-                    (top != 0 && top != ones) as u32
+                    u32::from(top != 0 && top != ones)
                 };
                 (r, c, overflow, true)
             }
@@ -81,7 +81,7 @@ impl<T: Timing> Cpu<T> {
             self.sr() & 0x10
         };
         let n_flag = (r >> (bits - 1)) as u16;
-        let z = (r == 0) as u16;
+        let z = u16::from(r == 0);
         self.set_ccr(x | n_flag << 3 | z << 2 | (overflow as u16) << 1 | c as u16);
         r
     }
@@ -102,9 +102,9 @@ impl<T: Timing> Cpu<T> {
                 (Shift::As | Shift::Ls, true) => (v << 1) & mask,
                 (Shift::As, false) => (v >> 1) | (v & msb),
                 (Shift::Ls, false) => v >> 1,
-                (Shift::Ro, true) => ((v << 1) & mask) | out as u32,
+                (Shift::Ro, true) => ((v << 1) & mask) | u32::from(out),
                 (Shift::Ro, false) => (v >> 1) | if out { msb } else { 0 },
-                (Shift::Rox, true) => ((v << 1) & mask) | x as u32,
+                (Shift::Rox, true) => ((v << 1) & mask) | u32::from(x),
                 (Shift::Rox, false) => (v >> 1) | if x { msb } else { 0 },
             };
             if kind == Shift::As && left && (v & msb != 0) != out {
@@ -144,7 +144,7 @@ impl<T: Timing> Cpu<T> {
         sz: Sz,
     ) -> Result<(), Fault> {
         let left = op & 0x100 != 0;
-        let field = ((op >> 9) & 7) as u32;
+        let field = u32::from((op >> 9) & 7);
         let count = if op & 0x20 != 0 {
             self.d[field as usize] & 63
         } else if field == 0 {

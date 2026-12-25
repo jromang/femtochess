@@ -1,0 +1,2 @@
+# rustfmt's defaults, on purpose. The edition is for the files that no package holds.
+edition = "2024"

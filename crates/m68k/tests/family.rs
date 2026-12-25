@@ -13,8 +13,9 @@ impl Bus for Ram {
     ) -> Result<u32, m68k::BusFault> {
         Ok({
             let a = addr as usize % self.0.len();
-            (0..size.bytes() as usize)
-                .fold(0u32, |v, i| v << 8 | self.0[(a + i) % self.0.len()] as u32)
+            (0..size.bytes() as usize).fold(0u32, |v, i| {
+                v << 8 | u32::from(self.0[(a + i) % self.0.len()])
+            })
         })
     }
     fn write(

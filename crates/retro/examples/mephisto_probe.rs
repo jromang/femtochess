@@ -39,7 +39,7 @@ fn main() {
         let lit: Vec<_> = m.take_lit().into_iter().collect();
         println!(
             "{:.1} s: display '{}', lit {:?}",
-            second as f64 * 0.5,
+            f64::from(second) * 0.5,
             m.display_text(),
             lit
         );

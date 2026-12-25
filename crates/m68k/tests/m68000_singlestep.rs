@@ -2,9 +2,8 @@
 //! randomly generated single-instruction tests per file, each with the full CPU state, the RAM it touches, the
 //! two-word prefetch queue, the total clock count and every bus transaction, before and after.
 //!
-//! The files are not committed (the repository states no licence): `scripts/fetch_singlesteptests.sh` downloads them
-//! into `tests/sst/`; without them every test here prints a note and passes. `RC_SST_DIR` points elsewhere,
-//! the bus transactions are compared too (accesses, their order and the internal clocks between them; `RC_SST_BUS=0`
+//! The files are not committed (the repository states no licence): `cargo xtask data` downloads them. The bus
+//! transactions are compared too (accesses, their order and the internal clocks between them; `RC_SST_BUS=0`
 //! turns that off), `RC_SST_PRINT=<n>` prints the first n failures of each file (non-numeric: all).
 //! The failures are an explicit list, `EXPECTED` (file, reason, count; the reasons and their sources are in
 //! `singlestep-expected.md`): a file fails if any other case fails, or if a listed count changes, so a listed case
@@ -15,7 +14,6 @@ use m68k::m68000::Cpu;
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 #[derive(Deserialize)]
 struct State {
@@ -93,8 +91,8 @@ impl TestBus {
 impl Bus for TestBus {
     fn read(&mut self, addr: u32, size: Size, fc: FunctionCode) -> Result<u32, BusFault> {
         let value = match size {
-            Size::Byte => self.byte(addr) as u32,
-            Size::Word => u16::from_be_bytes([self.byte(addr), self.byte(addr + 1)]) as u32,
+            Size::Byte => u32::from(self.byte(addr)),
+            Size::Word => u32::from(u16::from_be_bytes([self.byte(addr), self.byte(addr + 1)])),
             Size::Long => unreachable!("the 68000 has a 16-bit bus"),
         };
         self.events.push(Event::Access {
@@ -175,7 +173,7 @@ fn expected_events(case: &Case) -> Vec<Event> {
                 .ram
                 .iter()
                 .find(|(a, _)| *a == addr)
-                .map_or(0, |(_, v)| *v as u32);
+                .map_or(0, |(_, v)| u32::from(*v));
             out.push(Event::Access {
                 write: false,
                 fc,
@@ -294,12 +292,6 @@ fn known_disagreement(case: &Case, diff: &str) -> bool {
     count > bits && negative && diff == format!("sr {ours:04X} want {:04X}", case.expected.sr)
 }
 
-fn dir() -> PathBuf {
-    std::env::var_os("RC_SST_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/sst"))
-}
-
 /// Why a case is allowed to fail (`singlestep-expected.md` gives each one's source).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Expected {
@@ -341,14 +333,8 @@ fn classify(case: &Case, diff: &str) -> Option<Expected> {
 }
 
 fn run_file(file: &str) {
-    let path = dir().join(format!("{file}.json.gz"));
-    let Ok(f) = std::fs::File::open(&path) else {
-        eprintln!(
-            "SingleStepTests not fetched ({}): run scripts/fetch_singlesteptests.sh",
-            path.display()
-        );
-        return;
-    };
+    let path = femtochess_test_support::data(&format!("singlestep/680x0/68000/v1/{file}.json.gz"));
+    let f = std::fs::File::open(path).expect("test file");
     let cases: Vec<Case> = serde_json::from_reader(GzDecoder::new(f)).expect("parse test file");
     let compare_bus = std::env::var("RC_SST_BUS").map_or(true, |v| v != "0");
     // RC_SST_PRINT=<n> prints the first n failures of each file (any other value: all of them).
@@ -406,7 +392,7 @@ fn run_file(file: &str) {
 
 macro_rules! sst {
     ($($name:ident => $file:literal),* $(,)?) => {
-        $(#[test] fn $name() { run_file($file); })*
+        $(#[test] #[ignore = "needs the fetched data"] fn $name() { run_file($file); })*
     };
 }
 

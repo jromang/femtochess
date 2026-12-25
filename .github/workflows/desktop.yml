@@ -12,6 +12,7 @@ on:
       - crates/ui/**
       - Cargo.toml
       - Cargo.lock
+      - rust-toolchain.toml
   release:
     types: [published]
 
@@ -51,19 +52,19 @@ jobs:
           persist-credentials: false
       - name: Prepare Rust
         run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup target add --toolchain stable "$TARGET"
+          rustup toolchain install --no-self-update
+          rustup target add "$TARGET"
       - name: Download and verify desktop assets
         run: ${{ matrix.python }} tools/desktop/assets.py
       - name: Test and build the simulator
         run: |
-          cargo +stable test --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim --features desktop-bundle
-          cargo +stable build --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim --features desktop-bundle
+          cargo test --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim --features desktop-bundle
+          cargo build --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim --features desktop-bundle
       - name: Build the Intel half of the Mac application
         if: runner.os == 'macOS'
         run: |
-          rustup target add --toolchain stable x86_64-apple-darwin
-          cargo +stable build --locked --release --target x86_64-apple-darwin -p femtochess-sim --bin femtochess-sim --features desktop-bundle
+          rustup target add x86_64-apple-darwin
+          cargo build --locked --release --target x86_64-apple-darwin -p femtochess-sim --bin femtochess-sim --features desktop-bundle
       - name: Package and test the extracted application
         run: ${{ matrix.python }} tools/desktop/package.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

@@ -91,7 +91,7 @@ impl BoardEmulator {
                 Command::Reset => self.updates = false,
                 Command::SendBoard => self.send(&Message::BoardDump(self.squares)),
                 Command::SendUpdate | Command::SendUpdateBoard | Command::SendUpdateNice => {
-                    self.updates = true
+                    self.updates = true;
                 }
                 Command::SendTrademark => self.send(&Message::Trademark(self.trademark.clone())),
                 Command::ReturnSerialNr => self.send(&Message::SerialNr(self.serial.clone())),

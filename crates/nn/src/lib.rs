@@ -289,7 +289,7 @@ pub fn mean_rows(x: &[f32], out: &mut [f32]) {
 /// `q`, `k`, `v` are `tokens × (heads · head_dim)`; `bias` is `heads × tokens × tokens`
 /// (query rows, key columns); `scores` is scratch of `tokens` floats; the concatenated heads go
 /// to `out` (`tokens × (heads · head_dim)`).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "a matrix type comes with #302")]
 pub fn attention(
     q: &[f32],
     k: &[f32],
@@ -404,10 +404,10 @@ mod tests {
             // Both panel widths: the board's (6) and the PC's (8).
             for packed_layer in [
                 |w: &[f32], out, b, x: &[f32], y: &mut [f32]| {
-                    PackedWith::<6>::new(w, out, b).apply(x, y)
+                    PackedWith::<6>::new(w, out, b).apply(x, y);
                 },
                 |w: &[f32], out, b, x: &[f32], y: &mut [f32]| {
-                    PackedWith::<8>::new(w, out, b).apply(x, y)
+                    PackedWith::<8>::new(w, out, b).apply(x, y);
                 },
             ] {
                 packed_layer(&w, out, Some(b.clone()), &x, &mut packed);

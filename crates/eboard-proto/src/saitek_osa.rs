@@ -476,7 +476,7 @@ impl Osa {
 }
 
 impl Protocol for Osa {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "Saitek OSA"
     }
     fn start(&mut self, _: Duration) {

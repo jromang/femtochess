@@ -58,8 +58,8 @@ impl M68kBus for Bus {
         self.log.push(format!("R{addr:X}"));
         let a = addr as usize;
         Ok(match size {
-            Size::Byte => self.mem[a] as u32,
-            Size::Word => u16::from_be_bytes([self.mem[a], self.mem[a + 1]]) as u32,
+            Size::Byte => u32::from(self.mem[a]),
+            Size::Word => u32::from(u16::from_be_bytes([self.mem[a], self.mem[a + 1]])),
             Size::Long => unreachable!("the 68000 has a 16-bit bus"),
         })
     }

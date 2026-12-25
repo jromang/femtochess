@@ -2,7 +2,7 @@
 //! `tests/test_certabo_rgb_led_command_translator.py`, GPL-3.0-or-later), byte for byte.
 
 /// `test_parse_position`.
-pub const POSITION: &str = concat!(
+pub(super) const POSITION: &str = concat!(
     ":3 0 84 252 153 196 3 166 0 65 3 0 84 2 3 3 0 83 177 224 3 0 84 \n107 52 3 0 ",
     "84 240 106 14 142 7 225 207 3 0 84 255 174 3 0 84 44 \n81 3 0 84 121 210 3 0 ",
     "84 242 13 3 0 84 78 193 3 0 84 107 56 3 0 \n84 240 84 3 0 84 240 65 3 0 84 68",
@@ -17,7 +17,7 @@ pub const POSITION: &str = concat!(
 );
 
 /// `test_parse_two_different_positions_calls_translate_twice`.
-pub const TWO_POSITIONS: &str = concat!(
+pub(super) const TWO_POSITIONS: &str = concat!(
     ":3 0 84 252 153 251 196 0 47 128 3 0 84 240 106 3 0 83 177 224 3\n 0 84 107 5",
     "2 3 0 84 2 3 152 11 175 70 64 3 0 84 255 174 3 0 84 4\n4 81 3 0 84 121 210 3 ",
     "0 84 242 13 3 0 84 78 193 0 0 0 0 0 3 0 84\n 240 84 3 0 84 240 65 3 0 84 68 1",
@@ -44,7 +44,7 @@ pub const TWO_POSITIONS: &str = concat!(
 );
 
 /// `test_parse_invalid`.
-pub const INVALID: &str = concat!(
+pub(super) const INVALID: &str = concat!(
     ":3 0 84 252 153 196 3 166 0 65 3 0 84 2 3 3 0 83 177 224 3 0 84 \n107 52 3 0 ",
     "84 240 106 14 142 7 225 207 3 0 84 255 174 3 0 84 44 \n81 3 0 84 121 210 3 0 ",
     "84 242 13 3 0 84 78 193 3 0 84 107 56 3 0 \n84 240 84 3 0 84 240 65 3 0 84 68",
@@ -60,7 +60,7 @@ pub const INVALID: &str = concat!(
 );
 
 /// `test_parse_position_with_junk_in_front`.
-pub const JUNK_IN_FRONT: &str = concat!(
+pub(super) const JUNK_IN_FRONT: &str = concat!(
     "xxxxxxxxxxxxxxxxxx:3 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0",
     " 84 107 52 3 0 84 240 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 12",
     "1 210 3 0 84 242 13 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 ",
@@ -76,7 +76,7 @@ pub const JUNK_IN_FRONT: &str = concat!(
 );
 
 /// `test_certabo_has_piece_recognition`.
-pub const PIECE_RECOGNITION: &str = concat!(
+pub(super) const PIECE_RECOGNITION: &str = concat!(
     ":3 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 ",
     "240 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 1",
     "3 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 0 0 ",
@@ -91,7 +91,7 @@ pub const PIECE_RECOGNITION: &str = concat!(
 );
 
 /// `test_parse_position_in_two_parts`, its first part.
-pub const IN_TWO_PARTS_1: &str = concat!(
+pub(super) const IN_TWO_PARTS_1: &str = concat!(
     ":3 0 84 252 153 3 0 85 0 104 3 0 84 240 106 3 0 83 177 224 3 0 8\n4 107 52 3 ",
     "0 84 2 3 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0\n 84 121 210 3 0 84 242",
     " 13 3 0 84 78 193 3 0 84 107 56 3 0 84 240\n 84 3 0 84 240 65 3 0 84 68 134 2",
@@ -107,10 +107,10 @@ pub const IN_TWO_PARTS_1: &str = concat!(
 );
 
 /// Its second part.
-pub const IN_TWO_PARTS_2: &str = "0\nL\r\n";
+pub(super) const IN_TWO_PARTS_2: &str = "0\nL\r\n";
 
 /// `test_calibration_complete`: seven reports of the starting position.
-pub const CALIBRATION: [&str; 7] = [
+pub(super) const CALIBRATION: [&str; 7] = [
     CALIBRATION_0,
     CALIBRATION_1,
     CALIBRATION_2,
@@ -120,7 +120,7 @@ pub const CALIBRATION: [&str; 7] = [
     CALIBRATION_6,
 ];
 
-pub const CALIBRATION_0: &str = concat!(
+pub(super) const CALIBRATION_0: &str = concat!(
     "3 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 118 1",
@@ -135,7 +135,7 @@ pub const CALIBRATION_0: &str = concat!(
     " 3 0 84 252 15\r\n",
 );
 
-pub const CALIBRATION_1: &str = concat!(
+pub(super) const CALIBRATION_1: &str = concat!(
     "3 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 0 0 0",
@@ -149,7 +149,7 @@ pub const CALIBRATION_1: &str = concat!(
     "84 106 231 3 0 84 247 87 3 0 84 252 15\r\n",
 );
 
-pub const CALIBRATION_2: &str = concat!(
+pub(super) const CALIBRATION_2: &str = concat!(
     "3 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 0 0 0",
@@ -163,7 +163,7 @@ pub const CALIBRATION_2: &str = concat!(
     " 84 105 128 3 0 84 106 231 3 0 84 247 87 3 0 84 252 15\r\n",
 );
 
-pub const CALIBRATION_3: &str = concat!(
+pub(super) const CALIBRATION_3: &str = concat!(
     "3 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 0 0 0",
@@ -177,7 +177,7 @@ pub const CALIBRATION_3: &str = concat!(
     "4 106 231 3 0 84 247 87 3 0 84 252 15\r\n",
 );
 
-pub const CALIBRATION_4: &str = concat!(
+pub(super) const CALIBRATION_4: &str = concat!(
     "3 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 0 0 0",
@@ -191,7 +191,7 @@ pub const CALIBRATION_4: &str = concat!(
     " 142 3 0 84 105 128 3 0 84 106 231 3 0 84 247 87 3 0 84 252 15\r\n",
 );
 
-pub const CALIBRATION_5: &str = concat!(
+pub(super) const CALIBRATION_5: &str = concat!(
     "3 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 0 0 0",
@@ -205,7 +205,7 @@ pub const CALIBRATION_5: &str = concat!(
     " 84 105 128 3 0 84 106 231 3 0 84 247 87 3 0 84 252 15\r\n",
 );
 
-pub const CALIBRATION_6: &str = concat!(
+pub(super) const CALIBRATION_6: &str = concat!(
     "3 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 157 2",
@@ -221,7 +221,7 @@ pub const CALIBRATION_6: &str = concat!(
 );
 
 /// `test_calibration_incomplete`: the same, but a8's identity differs in six of them.
-pub const CALIBRATION_INCOMPLETE: [&str; 7] = [
+pub(super) const CALIBRATION_INCOMPLETE: [&str; 7] = [
     INCOMPLETE_0,
     INCOMPLETE_1,
     INCOMPLETE_2,
@@ -231,7 +231,7 @@ pub const CALIBRATION_INCOMPLETE: [&str; 7] = [
     INCOMPLETE_6,
 ];
 
-pub const INCOMPLETE_0: &str = concat!(
+pub(super) const INCOMPLETE_0: &str = concat!(
     "1 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 118 1",
@@ -246,7 +246,7 @@ pub const INCOMPLETE_0: &str = concat!(
     " 3 0 84 252 15\r\n",
 );
 
-pub const INCOMPLETE_1: &str = concat!(
+pub(super) const INCOMPLETE_1: &str = concat!(
     "2 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 0 0 0",
@@ -260,7 +260,7 @@ pub const INCOMPLETE_1: &str = concat!(
     "84 106 231 3 0 84 247 87 3 0 84 252 15\r\n",
 );
 
-pub const INCOMPLETE_2: &str = concat!(
+pub(super) const INCOMPLETE_2: &str = concat!(
     "3 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 0 0 0",
@@ -274,7 +274,7 @@ pub const INCOMPLETE_2: &str = concat!(
     " 84 105 128 3 0 84 106 231 3 0 84 247 87 3 0 84 252 15\r\n",
 );
 
-pub const INCOMPLETE_3: &str = concat!(
+pub(super) const INCOMPLETE_3: &str = concat!(
     "4 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 0 0 0",
@@ -288,7 +288,7 @@ pub const INCOMPLETE_3: &str = concat!(
     "4 106 231 3 0 84 247 87 3 0 84 252 15\r\n",
 );
 
-pub const INCOMPLETE_4: &str = concat!(
+pub(super) const INCOMPLETE_4: &str = concat!(
     "2 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 0 0 0",
@@ -302,7 +302,7 @@ pub const INCOMPLETE_4: &str = concat!(
     " 142 3 0 84 105 128 3 0 84 106 231 3 0 84 247 87 3 0 84 252 15\r\n",
 );
 
-pub const INCOMPLETE_5: &str = concat!(
+pub(super) const INCOMPLETE_5: &str = concat!(
     "1 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 0 0 0",
@@ -316,7 +316,7 @@ pub const INCOMPLETE_5: &str = concat!(
     " 84 105 128 3 0 84 106 231 3 0 84 247 87 3 0 84 252 15\r\n",
 );
 
-pub const INCOMPLETE_6: &str = concat!(
+pub(super) const INCOMPLETE_6: &str = concat!(
     "1 0 84 252 153 3 0 85 0 104 3 0 84 2 3 3 0 83 177 224 3 0 84 107 52 3 0 84 2",
     "40 106 3 0 85 0 107 3 0 84 255 174 3 0 84 44 81 3 0 84 121 210 3 0 84 242 13",
     " 3 0 84 107 56 3 0 84 78 193 3 0 84 240 84 3 0 84 240 65 3 0 84 68 134 157 2",
@@ -332,7 +332,7 @@ pub const INCOMPLETE_6: &str = concat!(
 );
 
 /// `_board_data`: the starting position.
-pub const BOARD_START: &str = concat!(
+pub(super) const BOARD_START: &str = concat!(
     ":48 0 248 71 99 48 0 248 85 159 48 0 177 203 192 48 0 177 215 17 48 0 177 11",
     "7 59 48 0 177 43 7 48 0 248 222 81 48 0 247 200 86 48 0 248 114 180 48 0 248",
     " 155 251 48 0 248 48 74 48 0 177 236 131 48 0 177 230 12 48 0 177 187 36 48 ",
@@ -347,7 +347,7 @@ pub const BOARD_START: &str = concat!(
 );
 
 /// The pawn on h7 removed.
-pub const BOARD_H7_GONE: &str = concat!(
+pub(super) const BOARD_H7_GONE: &str = concat!(
     ":48 0 248 71 99 48 0 248 85 159 48 0 177 203 192 48 0 177 215 17 48 0 177 11",
     "7 59 48 0 177 43 7 48 0 248 222 81 48 0 247 200 86 48 0 248 114 180 48 0 248",
     " 155 251 48 0 248 48 74 48 0 177 236 131 48 0 177 230 12 48 0 177 187 36 48 ",
@@ -362,7 +362,7 @@ pub const BOARD_H7_GONE: &str = concat!(
 );
 
 /// The pawn on h7 removed, with noise.
-pub const BOARD_H7_GONE_NOISY: &str = concat!(
+pub(super) const BOARD_H7_GONE_NOISY: &str = concat!(
     ":48 0 248 71 99 48 0 248 85 159 48 0 177 203 192 48 0 177 23 19 48 0 177 117",
     " 59 48 0 177 43 6 48 0 248 222 81 48 0 239 200 86 48 0 248 114 180 48 0 248 ",
     "155 251 48 0 248 48 74 48 0 177 236 131 48 0 177 230 12 48 0 177 187 36 48 0",
@@ -377,7 +377,7 @@ pub const BOARD_H7_GONE_NOISY: &str = concat!(
 );
 
 /// `test_translate_leds_off`'s expected frame.
-pub const RGB_OFF: [u8; 247] = [
+pub(super) const RGB_OFF: [u8; 247] = [
     0xff, 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -397,7 +397,7 @@ pub const RGB_OFF: [u8; 247] = [
 ];
 
 /// `test_translate_center_leds`'s expected frame.
-pub const RGB_CENTER: [u8; 247] = [
+pub(super) const RGB_CENTER: [u8; 247] = [
     0xff, 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -417,7 +417,7 @@ pub const RGB_CENTER: [u8; 247] = [
 ];
 
 /// `test_translate_e2_e4`'s expected frame.
-pub const RGB_E2_E4: [u8; 247] = [
+pub(super) const RGB_E2_E4: [u8; 247] = [
     0xff, 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00,

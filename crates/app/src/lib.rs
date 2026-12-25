@@ -101,7 +101,7 @@ const HINT_TIME: Duration = Duration::from_millis(1500);
 /// How long the application runs on a new firmware's first start before it confirms it works.
 pub const CONFIRM_AFTER: Duration = Duration::from_secs(30);
 /// The least time between two checks for a release that the application makes by itself.
-const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+const CHECK_EVERY: Duration = Duration::from_hours(24);
 /// The store's key that makes the next start the voice recorder's (`crates/voice`, #104).
 pub const VOICE_KEY: &str = "voice";
 /// The store's key of the firmware's version last confirmed (NVS keys: 15 characters at most).
@@ -294,6 +294,10 @@ pub struct App {
     /// The name of the voice that says the moves, which the loudspeaker holds.
     voice: Option<String>,
     /// The voice forced over the preferences.
+    #[expect(
+        clippy::option_option,
+        reason = "asked or not, and what for: a type of its own comes with #285"
+    )]
     voice_override: Option<Option<String>>,
     ui: Ui,
     /// The Pegasus emulation, when it is on.
@@ -405,6 +409,7 @@ impl App {
     }
 
     /// As in [`App::new`], reporting startup on the caller's thread, before the event loop runs.
+    #[expect(clippy::too_many_lines, reason = "to be split by #285")]
     pub fn new_with_progress(
         config: Config,
         parts: Parts,
@@ -450,7 +455,9 @@ impl App {
         let mut prefs = match files.read(preferences::PATH) {
             Ok(bytes) => {
                 let (prefs, problems) = Preferences::from_toml(&String::from_utf8_lossy(&bytes));
-                problems.iter().for_each(|p| warn!("{p}"));
+                for problem in &problems {
+                    warn!("{problem}");
+                }
                 prefs
             }
             Err(_) => Preferences::default(),
@@ -622,7 +629,7 @@ impl App {
             prefs.vintage_level,
             &prefs.vintage_module,
             prefs.elo,
-        )?;
+        );
         let opponent_elo = plan.elo;
         let maia = opponent_elo.is_some();
         let engine_book = plan.book;
@@ -948,7 +955,7 @@ impl App {
                     self.engines.remote = Some(Remote {
                         network: network.local.clone(),
                         board,
-                    })
+                    });
                 }
                 Err(e) => warn!("the computers of the network: {e}"),
             }
@@ -1097,13 +1104,7 @@ impl App {
         }
         let (kind, vintage, level, module) = self.kind.clone();
         let elo = self.ui.preferences().elo;
-        let plan = self
-            .engines
-            .build(kind, &vintage, level, &module, elo)
-            .unwrap_or_else(|e| {
-                warn!("engine: {e}; the provisional engine plays");
-                self.engines.provisional()
-            });
+        let plan = self.engines.build(kind, &vintage, level, &module, elo);
         let ready = or_provisional(plan.ready, self.engines.seed);
         match launch(
             self.threads.as_ref(),
@@ -1149,14 +1150,10 @@ impl App {
         {
             judge.close();
         }
-        let started = match self
+        let plan = self
             .engines
-            .build(wanted.0, &wanted.1, wanted.2, &wanted.3, elo)
-        {
-            Ok(plan) => self.start_opponent(plan),
-            Err(e) => Err(e.to_string()),
-        };
-        if let Err(e) = started {
+            .build(wanted.0, &wanted.1, wanted.2, &wanted.3, elo);
+        if let Err(e) = self.start_opponent(plan) {
             warn!("engine: {e}; the provisional engine plays");
             let provisional = self.engines.provisional();
             if let Err(e) = self.start_opponent(provisional) {
@@ -1185,6 +1182,7 @@ impl App {
         Ok(())
     }
 
+    #[expect(clippy::too_many_lines, reason = "to be split by #285")]
     fn run(&mut self, effects: Vec<Effect>) {
         for effect in effects {
             match effect {
@@ -1669,7 +1667,7 @@ impl App {
             if let Ok(mut slot) = book.slot.lock() {
                 *slot = opened;
             }
-            book.loaded = prefs.book.clone();
+            book.loaded.clone_from(&prefs.book);
         }
         if self.kind.0 == Opponent::Vintage
             && let Some(engine) = self.engine.as_mut()
@@ -1711,6 +1709,7 @@ impl App {
 
     /// Feeds everything that arrived since the last tick, then lets time pass: the wall clock's
     /// time for the screens, the clock at rest when it is due.
+    #[expect(clippy::too_many_lines, reason = "to be split by #285")]
     pub fn tick(&mut self) {
         self.ui.set_time(self.clock.now(), self.clock.source());
         while let Ok(event) = self.board_events.try_recv() {
@@ -1747,7 +1746,7 @@ impl App {
                 BoardEvent::Connected { trademark } => {
                     info!("board: connected, {trademark:?}");
                     self.log_pieces = true;
-                    self.link_status = LinkStatus::Connected(trademark)
+                    self.link_status = LinkStatus::Connected(trademark);
                 }
                 BoardEvent::Draw => {
                     info!("board: draw declared");
@@ -1782,7 +1781,7 @@ impl App {
                         self.opponent_elo = None;
                         self.maia = false;
                     }
-                    info!("engine: {} built in {took:.1?}", self.opponent)
+                    info!("engine: {} built in {took:.1?}", self.opponent);
                 }
                 Err(e) => warn!("engine: {e}"),
             }
@@ -1865,15 +1864,27 @@ impl App {
             self.set_capabilities(capabilities);
         }
         self.ui.on_ethernet(wired, self.wifi.is_some());
-        while let Some(state) = self.wifi.as_ref().and_then(|wifi| wifi.poll()) {
+        while let Some(state) = self
+            .wifi
+            .as_ref()
+            .and_then(femtochess_wifi::service::Service::poll)
+        {
             self.ui.on_wifi(state);
         }
-        while let Some(event) = self.computers.as_ref().and_then(|c| c.poll()) {
+        while let Some(event) = self
+            .computers
+            .as_ref()
+            .and_then(femtochess_remote::service::Service::poll)
+        {
             let applied = self.ui.on_computers(event);
             self.applied(applied);
         }
         self.updates_tick();
-        while let Some(event) = self.lichess.as_ref().and_then(|l| l.poll()) {
+        while let Some(event) = self
+            .lichess
+            .as_ref()
+            .and_then(femtochess_lichess::service::Service::poll)
+        {
             let now = self.now();
             let applied = self.ui.on_lichess(&mut self.session, event, now);
             self.run(applied.effects);
@@ -1915,7 +1926,11 @@ impl App {
     /// while; the install the player said yes to; the check made by itself.
     fn updates_tick(&mut self) {
         let now = self.now();
-        while let Some(state) = self.updates.as_ref().and_then(|u| u.poll()) {
+        while let Some(state) = self
+            .updates
+            .as_ref()
+            .and_then(femtochess_update::Service::poll)
+        {
             self.ui.on_update(state, now);
         }
         if self.confirm && now >= self.confirm_after {
@@ -2367,7 +2382,7 @@ fn or_provisional(ready: Ready, seed: u64) -> Ready {
                 })
             }),
         },
-        built => built,
+        built @ Ready::Built(_) => built,
     }
 }
 

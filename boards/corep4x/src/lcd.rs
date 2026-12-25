@@ -24,7 +24,7 @@ mod ffi {
     /// `fc_lcd_info_t`.
     #[repr(C)]
     #[derive(Debug)]
-    pub struct Info {
+    pub(super) struct Info {
         pub width: u32,
         pub height: u32,
         pub lanes: u32,
@@ -39,10 +39,10 @@ mod ffi {
 
     // `components/m5stack_display/femtochess_display/shim.c`.
     unsafe extern "C" {
-        pub fn fc_lcd_start(step: *mut c_int, info: *mut Info) -> esp_err_t;
-        pub fn fc_lcd_show(frame_buffer: *const c_void, frames: *mut u32) -> esp_err_t;
-        pub fn fc_lcd_frames() -> u32;
-        pub fn fc_lcd_wait_frames(frames: u32, timeout_ms: u32) -> bool;
+        pub(super) fn fc_lcd_start(step: *mut c_int, info: *mut Info) -> esp_err_t;
+        pub(super) fn fc_lcd_show(frame_buffer: *const c_void, frames: *mut u32) -> esp_err_t;
+        pub(super) fn fc_lcd_frames() -> u32;
+        pub(super) fn fc_lcd_wait_frames(frames: u32, timeout_ms: u32) -> bool;
     }
 }
 
@@ -77,7 +77,7 @@ const STEPS: [(&str, &str); 9] = [
 
 /// Why the LCD did not start.
 #[derive(Debug)]
-pub struct LcdError {
+pub(crate) struct LcdError {
     /// The step that failed (1 to 9, `shim.c`'s order).
     pub step: usize,
     pub error: EspError,
@@ -96,7 +96,7 @@ impl std::error::Error for LcdError {}
 
 /// The LCD, set up, and its two frame buffers.
 #[derive(Debug)]
-pub struct Lcd {
+pub(crate) struct Lcd {
     info: ffi::Info,
 }
 
@@ -106,7 +106,7 @@ impl Lcd {
     /// initialisation sequence and display on. The first frame buffer is shown from then on,
     /// black. The LCD's power and reset are done before (`board.rs`, step 9), its backlight
     /// after (`display.rs`). Call it once.
-    pub fn start() -> Result<Lcd, LcdError> {
+    pub(crate) fn start() -> Result<Lcd, LcdError> {
         let mut step: c_int = 0;
         let mut info = ffi::Info {
             width: 0,
@@ -122,7 +122,7 @@ impl Lcd {
         };
         // SAFETY: the shim writes `step` and `info`, both valid for the call; it is called once
         // (a second call returns ESP_ERR_INVALID_STATE).
-        let code = unsafe { ffi::fc_lcd_start(&mut step, &mut info) };
+        let code = unsafe { ffi::fc_lcd_start(&raw mut step, &raw mut info) };
         let failed = |error| LcdError {
             step: usize::try_from(step).unwrap_or(0),
             error,
@@ -138,7 +138,7 @@ impl Lcd {
     }
 
     /// The set-up, for the log.
-    pub fn describe(&self) -> String {
+    pub(crate) fn describe(&self) -> String {
         let i = &self.info;
         let refresh =
             f64::from(i.pixel_clock_mhz) * 1e6 / (f64::from(i.h_total) * f64::from(i.v_total));
@@ -160,7 +160,7 @@ impl Lcd {
     }
 
     /// A frame buffer's size in bytes.
-    pub fn frame_bytes(&self) -> usize {
+    pub(crate) fn frame_bytes(&self) -> usize {
         self.pixels() * size_of::<Rgb565Pixel>()
     }
 
@@ -170,7 +170,7 @@ impl Lcd {
 
     /// Frame buffer `n` (0 or 1), to draw into while the other is shown: its rows one after the
     /// other, as the panel takes them.
-    pub fn frame_buffer(&mut self, n: usize) -> &mut [Rgb565Pixel] {
+    pub(crate) fn frame_buffer(&mut self, n: usize) -> &mut [Rgb565Pixel] {
         let pixels = self.pixels();
         let fb = self.info.frame_buffers[n % 2];
         // SAFETY: the DPI driver allocated each frame buffer with `width × height × 2` bytes,
@@ -184,17 +184,17 @@ impl Lcd {
     /// Shows frame buffer `n` from the end of the frame being sent: the CPU's cache written back
     /// to it, the DMA pointed at it. The frames sent so far: the other buffer is free once two
     /// more are ([`Lcd::wait_frames`]).
-    pub fn show(&mut self, n: usize) -> Result<u32, EspError> {
+    pub(crate) fn show(&mut self, n: usize) -> Result<u32, EspError> {
         let mut frames = 0;
         let fb = self.info.frame_buffers[n % 2];
         // SAFETY: `fb` is one of the driver's own frame buffers (so nothing is copied), and
         // `frames` is valid for the call.
-        EspError::convert(unsafe { ffi::fc_lcd_show(fb.cast_const(), &mut frames) })?;
+        EspError::convert(unsafe { ffi::fc_lcd_show(fb.cast_const(), &raw mut frames) })?;
         Ok(frames)
     }
 
     /// The frames sent to the panel so far.
-    pub fn frames(&self) -> u32 {
+    pub(crate) fn frames(&self) -> u32 {
         // SAFETY: an atomic read of the shim's counter.
         unsafe { ffi::fc_lcd_frames() }
     }
@@ -205,7 +205,7 @@ impl Lcd {
     /// `on_frame_buf_complete`) restarts the DMA on the buffer to show, so the second end after
     /// the switch restarted it on the new buffer for certain, even if the DMA's interrupt ran on
     /// the other core and read the buffer to show just before it was switched.
-    pub fn wait_frames(&self, frames: u32, timeout: Duration) -> bool {
+    pub(crate) fn wait_frames(&self, frames: u32, timeout: Duration) -> bool {
         let ms = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
         // SAFETY: waits on the shim's semaphore, from a task.
         unsafe { ffi::fc_lcd_wait_frames(frames, ms) }

@@ -81,7 +81,7 @@ const RATING_ROW: i32 = 9;
 const GAMES: [usize; 2] = [6, 17];
 
 #[derive(Debug)]
-pub struct RatingDemo {
+pub(crate) struct RatingDemo {
     dir: PathBuf,
     board: Sender<BoardEvent>,
     _requests: Receiver<BoardRequest>,
@@ -96,7 +96,7 @@ pub struct RatingDemo {
 }
 
 impl RatingDemo {
-    pub fn new(
+    pub(crate) fn new(
         dir: PathBuf,
         board: Sender<BoardEvent>,
         requests: Receiver<BoardRequest>,
@@ -115,7 +115,7 @@ impl RatingDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
+    pub(crate) fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
         let now = app.now();
         let waited = now.saturating_sub(self.since);
         let screen = device.get_screen();

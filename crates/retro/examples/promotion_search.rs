@@ -69,7 +69,7 @@ fn giving(position: &Chess, seed: &mut u64) -> Move {
 
 /// The opponent's move: the dearest piece put where the machine takes it for nothing, without
 /// capturing; else a king's move away from the machine's pawns; else the first move.
-#[allow(dead_code)]
+#[expect(dead_code, reason = "another way of looking, tried by hand")]
 fn hanging(position: &Chess) -> Move {
     let mut moves: Vec<Move> = position.legal_moves().into_iter().collect();
     moves.sort_by_key(|m| uci(*m));

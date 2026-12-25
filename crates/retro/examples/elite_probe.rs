@@ -5,6 +5,7 @@
 
 use femtochess_retro::elite::{Key, Machine, Model};
 use femtochess_retro::rom;
+use std::fmt::Write as _;
 
 fn show(m: &mut Machine) -> String {
     let glow = m.leds();
@@ -12,9 +13,9 @@ fn show(m: &mut Machine) -> String {
     for row in 0..9 {
         let digit = glow.digit(row, 0.02);
         let leds = glow.row(row, 0.02) >> 8;
-        s.push_str(&format!("{row}:{digit:02x}/{leds:02x} "));
+        let _ = write!(s, "{row}:{digit:02x}/{leds:02x} ");
     }
-    s.push_str(&format!("{:016x}", m.squares(&glow).0));
+    let _ = write!(s, "{:016x}", m.squares(&glow).0);
     s
 }
 

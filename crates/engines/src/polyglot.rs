@@ -427,7 +427,7 @@ mod tests {
         /// Always a2a3, from the starting position.
         struct A3;
         impl Engine for A3 {
-            fn name(&self) -> &str {
+            fn name(&self) -> &'static str {
                 "a3"
             }
             fn go(&mut self, pos: &Chess, _: &[Chess], _: &Limits) -> Option<SearchResult> {

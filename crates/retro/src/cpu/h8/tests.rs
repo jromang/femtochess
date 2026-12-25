@@ -168,7 +168,7 @@ fn ports_combine_pin_inputs_latches_and_unbonded_bits() {
             0x15
         }
         fn write_port(&mut self, _: u64, p: u8, v: u8, m: u8) {
-            *self = Self(p, v, m)
+            *self = Self(p, v, m);
         }
     }
     let mut b = Pins::default();

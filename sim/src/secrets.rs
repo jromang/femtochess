@@ -13,12 +13,12 @@ use femtochess_platform::Secrets;
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[derive(Debug)]
-pub struct FileSecrets {
+pub(crate) struct FileSecrets {
     path: PathBuf,
 }
 
 impl FileSecrets {
-    pub fn new() -> FileSecrets {
+    pub(crate) fn new() -> FileSecrets {
         #[cfg(any(windows, target_os = "macos"))]
         let config = crate::storage::data_dir();
         #[cfg(not(any(windows, target_os = "macos")))]

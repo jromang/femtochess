@@ -36,8 +36,8 @@ impl Ram {
 impl Bus for Ram {
     fn read(&mut self, addr: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
         Ok(match size {
-            Size::Byte => self.b(addr) as u32,
-            Size::Word => u16::from_be_bytes([self.b(addr), self.b(addr + 1)]) as u32,
+            Size::Byte => u32::from(self.b(addr)),
+            Size::Word => u32::from(u16::from_be_bytes([self.b(addr), self.b(addr + 1)])),
             Size::Long => unreachable!("the 68000 has a 16-bit bus"),
         })
     }
@@ -71,7 +71,7 @@ impl m68k_oracle::AddressBus for Ram {
         u16::from_be_bytes([self.b(addr), self.b(addr + 1)])
     }
     fn read_long(&mut self, addr: u32) -> u32 {
-        (self.read_word(addr) as u32) << 16 | self.read_word(addr + 2) as u32
+        u32::from(self.read_word(addr)) << 16 | u32::from(self.read_word(addr + 2))
     }
     fn write_byte(&mut self, addr: u32, value: u8) {
         self.set(addr, value);
@@ -110,8 +110,8 @@ fn differs(text: &str) -> bool {
 }
 
 #[test]
-#[ignore]
-fn random_instruction_streams_match_m68k() {
+#[ignore = "long: 20 000 instructions against another core"]
+fn measure_random_instruction_streams_match_m68k() {
     let mut rng = Rng(0x2545_F491_4F6C_DD1D);
     let mut mismatches = Vec::new();
     let mut checked = 0;

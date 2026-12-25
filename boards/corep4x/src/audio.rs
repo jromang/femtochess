@@ -42,7 +42,7 @@ use crate::i2c::Bus;
 use crate::tasks;
 
 /// The rate of the samples, in Hz: the voices' own (see the module's documentation).
-pub const RATE: u32 = 24_000;
+pub(crate) const RATE: u32 = 24_000;
 /// The output volume, 0 to 100 on `esp_codec_dev`'s default curve (−50 to 0 dB): the factory
 /// firmware's (`set_volume(80.0)`).
 const VOLUME: c_int = 80;
@@ -77,12 +77,12 @@ mod ffi {
     use esp_idf_svc::sys::{esp_err_t, i2c_master_bus_handle_t};
 
     /// The registers read back after the set-up (`FC_AUDIO_REGISTERS`).
-    pub const REGISTERS: usize = 9;
+    pub(super) const REGISTERS: usize = 9;
 
     /// `fc_audio_info_t`.
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default)]
-    pub struct Info {
+    pub(super) struct Info {
         pub rate: u32,
         pub mclk_hz: u32,
         pub bclk_hz: u32,
@@ -104,7 +104,7 @@ mod ffi {
 
     // `components/femtochess_audio/shim.c`.
     unsafe extern "C" {
-        pub fn fc_audio_start(
+        pub(super) fn fc_audio_start(
             bus: i2c_master_bus_handle_t,
             rate: u32,
             volume: c_int,
@@ -112,14 +112,14 @@ mod ffi {
             step: *mut c_int,
             info: *mut Info,
         ) -> esp_err_t;
-        pub fn fc_audio_write(frames: *mut core::ffi::c_void, bytes: usize) -> esp_err_t;
-        pub fn fc_audio_microphones_start(
+        pub(super) fn fc_audio_write(frames: *mut core::ffi::c_void, bytes: usize) -> esp_err_t;
+        pub(super) fn fc_audio_microphones_start(
             bus: i2c_master_bus_handle_t,
             rate: u32,
             gain: f32,
         ) -> esp_err_t;
-        pub fn fc_audio_microphones_stop();
-        pub fn fc_audio_read(frames: *mut core::ffi::c_void, bytes: usize) -> esp_err_t;
+        pub(super) fn fc_audio_microphones_stop();
+        pub(super) fn fc_audio_read(frames: *mut core::ffi::c_void, bytes: usize) -> esp_err_t;
     }
 }
 
@@ -159,7 +159,7 @@ const STEPS: [(&str, &str); 10] = [
 
 /// Why the sound did not start, at which step (`shim.c`'s order).
 #[derive(Debug)]
-pub struct AudioError {
+pub(crate) struct AudioError {
     pub step: usize,
     pub error: EspError,
 }
@@ -177,7 +177,7 @@ impl std::error::Error for AudioError {}
 
 /// The codec, set up and playing silence.
 #[derive(Debug)]
-pub struct Codec {
+pub(crate) struct Codec {
     info: ffi::Info,
     /// When its DAC started.
     started: Instant,
@@ -188,14 +188,22 @@ impl Codec {
     /// `es8311_init()`): the I2S channel, the ES8311 on `bus`, its volume, its opening at
     /// [`RATE`]. The DMA sends silence from then on; the amplifier is left as it is (off). Call it
     /// once.
-    pub fn start(bus: &Bus, microphones: bool) -> Result<Codec, AudioError> {
+    pub(crate) fn start(bus: &Bus, microphones: bool) -> Result<Codec, AudioError> {
         let mut step: c_int = 0;
         let mut info = ffi::Info::default();
         let handle: i2c_master_bus_handle_t = bus.handle();
         // SAFETY: the bus's handle is valid for the program's life; the shim writes `step` and
         // `info`, and refuses a second call.
-        let code =
-            unsafe { ffi::fc_audio_start(handle, RATE, VOLUME, microphones, &mut step, &mut info) };
+        let code = unsafe {
+            ffi::fc_audio_start(
+                handle,
+                RATE,
+                VOLUME,
+                microphones,
+                &raw mut step,
+                &raw mut info,
+            )
+        };
         EspError::convert(code).map_err(|error| AudioError {
             step: step as usize,
             error,
@@ -207,7 +215,7 @@ impl Codec {
     }
 
     /// What the set-up did, for the log.
-    pub fn describe(&self) -> String {
+    pub(crate) fn describe(&self) -> String {
         let i = &self.info;
         let identity = if i.chip_id == [0x83, 0x11] {
             String::new()
@@ -261,7 +269,7 @@ impl Codec {
 /// The microphones (#104): the ES7210's MIC1 and MIC2, read by a thread of their own until they
 /// are dropped.
 #[derive(Debug)]
-pub struct Microphones {
+pub(crate) struct Microphones {
     /// The frames as they come, MIC1 then MIC2, 256 at a time.
     pub blocks: Receiver<Vec<[i32; 2]>>,
     stop: Arc<std::sync::atomic::AtomicBool>,
@@ -270,7 +278,7 @@ pub struct Microphones {
 
 impl Microphones {
     /// Switches them on, `codec` having started the I2S port they share, at `gain` dB.
-    pub fn start(_codec: &Codec, bus: &Bus, gain: f32) -> Result<Microphones, crate::Error> {
+    pub(crate) fn start(_codec: &Codec, bus: &Bus, gain: f32) -> Result<Microphones, crate::Error> {
         use std::sync::atomic::{AtomicBool, Ordering};
         // SAFETY: the bus's handle is valid for the program's life; the shim checks its state.
         let code = unsafe { ffi::fc_audio_microphones_start(bus.handle(), RATE, gain) };
@@ -328,7 +336,7 @@ impl Drop for Microphones {
 
 /// The bring-up's step 17: the codec and its I2S. Logs what it did; `None` when it could not
 /// start (the application is then silent, the boot goes on).
-pub fn bring_up(board: &Board, microphones: bool) -> Option<Codec> {
+pub(crate) fn bring_up(board: &Board, microphones: bool) -> Option<Codec> {
     const WHAT: &str = "sound (ES8311, I2S)";
     let Some(bus) = board.i2c() else {
         board::skipped(17, WHAT, "no I2C bus");
@@ -361,7 +369,7 @@ pub fn bring_up(board: &Board, microphones: bool) -> Option<Codec> {
 
 /// The loudspeaker: the sound's thread, given what it plays through a channel.
 #[derive(Debug)]
-pub struct Speaker {
+pub(crate) struct Speaker {
     sources: Sender<Arc<dyn AudioSource>>,
     _thread: JoinHandle<()>,
 }
@@ -369,7 +377,7 @@ pub struct Speaker {
 impl Speaker {
     /// Starts the sound's thread on `codec`, switching `amplifier`; it plays nothing until it is
     /// given a source.
-    pub fn start(codec: Codec, amplifier: Option<Output>) -> std::io::Result<Speaker> {
+    pub(crate) fn start(codec: Codec, amplifier: Option<Output>) -> std::io::Result<Speaker> {
         let (sources, given) = mpsc::channel();
         let thread = tasks::spawn(
             c"sound",

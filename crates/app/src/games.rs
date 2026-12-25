@@ -16,16 +16,16 @@ use femtochess_ui_model::{Entry, GamesNews, GamesRequest};
 use log::warn;
 
 /// The folder of the games, on the card.
-pub const DIR: &str = "games";
+pub(crate) const DIR: &str = "games";
 /// The store's key of the next game's number.
-pub const COUNTER: &str = "games.next";
+pub(crate) const COUNTER: &str = "games.next";
 /// PGN's date when it is not known.
-pub const UNKNOWN_DATE: &str = "????.??.??";
+pub(crate) const UNKNOWN_DATE: &str = "????.??.??";
 
 /// The path of a new game's file: `games/2026-12-16-101500.pgn` when the date is known,
 /// `games/game-0001.pgn` (the store's counter) when it is not; a name taken on the card is
 /// followed by `-2`, `-3`… (dated) or the next number (numbered).
-pub fn new_path(
+pub(crate) fn new_path(
     date: Option<&DateTime>,
     store: &mut dyn Store,
     taken: impl Fn(&str) -> bool,
@@ -127,7 +127,7 @@ fn read(
 }
 
 /// Reads what the games' screens ask for. A file that cannot be read has its row without a game.
-pub fn answer(files: &dyn Files, request: GamesRequest) -> GamesNews {
+pub(crate) fn answer(files: &dyn Files, request: GamesRequest) -> GamesNews {
     let entry = |file: &str, record: Option<Record>, several| Entry {
         file: file.to_string(),
         record: record.map(Arc::new),

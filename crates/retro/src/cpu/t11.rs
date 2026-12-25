@@ -528,7 +528,7 @@ impl Cpu {
     fn branch(&mut self, op: u16, condition: bool) {
         self.clocks += 12;
         if condition {
-            let offset = (op as u8 as i8 as i16 as u16).wrapping_mul(2);
+            let offset = (i16::from(op as u8 as i8) as u16).wrapping_mul(2);
             self.regs[PC] = self.regs[PC].wrapping_add(offset);
         }
     }
@@ -625,6 +625,7 @@ impl Cpu {
 
     /// 000000 to 007777: the operate instructions, JMP, RTS, the condition codes, SWAB, the
     /// branches, JSR, the single-operand word instructions, MARK, SXT.
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn group0<B: Bus>(&mut self, bus: &mut B, op: u16) {
         let dmode = usize::from((op >> 3) & 7);
         match op >> 6 {
@@ -1713,8 +1714,8 @@ mod tests {
 
     /// Instructions per second on this machine (`--ignored --nocapture`, in release).
     #[test]
-    #[ignore]
-    fn speed() {
+    #[ignore = "a measure, read by hand"]
+    fn measure_speed() {
         let (mut cpu, mut bus) = machine(&[
             0o005002, 0o012703, 16, 0o006302, 0o006301, 0o103001, 0o060002, 0o077305, 0o000771,
         ]);

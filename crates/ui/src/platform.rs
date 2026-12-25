@@ -80,7 +80,7 @@ impl Platform for SoftwarePlatform {
                 window: window.clone(),
                 buffers: RepaintBufferType::NewBuffer,
                 rotation: RenderingRotation::NoRotation,
-            })
+            });
         });
         Ok(window)
     }
@@ -388,7 +388,7 @@ mod tests {
             Box::new(move |screen| {
                 screen
                     .window()
-                    .show_boot(stage, femtochess_ui_model::Language::Fr)
+                    .show_boot(stage, femtochess_ui_model::Language::Fr);
             })
         };
         vec![
@@ -452,12 +452,15 @@ mod tests {
             vec![Rgb565Pixel::default(); pixels],
         ];
         let mut hidden = 1;
-        pc.window()
-            .show_boot(BootStage::Hardware, Default::default());
+        pc.window().show_boot(
+            BootStage::Hardware,
+            femtochess_ui_model::Language::default(),
+        );
         render(pc.window().window(), &mut frame);
-        board
-            .window()
-            .show_boot(BootStage::Hardware, Default::default());
+        board.window().show_boot(
+            BootStage::Hardware,
+            femtochess_ui_model::Language::default(),
+        );
         assert!(render(window, &mut buffers[hidden]).is_some());
         assert_eq!(checksum(&buffers[hidden]), checksum(&frame));
         assert!(set_frames(

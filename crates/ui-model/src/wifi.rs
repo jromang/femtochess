@@ -141,13 +141,16 @@ pub(crate) fn web_view(
         } else {
             "FemtoChess Web"
         },
-        url.map(str::to_owned).unwrap_or_else(|| {
-            if error {
-                text::offline(lang)
-            } else {
-                hint.into()
-            }
-        }),
+        url.map_or_else(
+            || {
+                if error {
+                    text::offline(lang)
+                } else {
+                    hint.into()
+                }
+            },
+            str::to_owned,
+        ),
         vec![Action::new(
             if url.is_some() { disable } else { enable },
             Command::ToggleWeb,

@@ -47,11 +47,11 @@ pub(crate) struct OnlineGame {
 }
 
 impl OnlineGame {
-    pub fn opponent(&self) -> &str {
+    pub(crate) fn opponent(&self) -> &str {
         &self.opponent
     }
 
-    pub fn rating(&self, color: Color) -> Option<u32> {
+    pub(crate) fn rating(&self, color: Color) -> Option<u32> {
         match color {
             Color::White => self.white_rating,
             Color::Black => self.black_rating,
@@ -594,6 +594,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one scenario, told from start to end"
+    )]
     fn plays_the_lichess_ai_from_the_lobby() {
         let mut s = Session::new(Settings::default());
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);

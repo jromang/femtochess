@@ -182,7 +182,7 @@ impl BoardLeds {
 
     /// The duty of the LED of the side to move: WHITE (row 0, column 0) or BLACK (column 1).
     pub fn side(&self, color: Color) -> f32 {
-        self.0.duty(0, if color == Color::White { 0 } else { 1 })
+        self.0.duty(0, usize::from(color != Color::White))
     }
 
     /// The duty of the LEDs that light with the side's while the machine thinks (row 0, columns

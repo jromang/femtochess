@@ -41,9 +41,9 @@ impl Lease {
                 let range = start..i + 1;
                 used[range.clone()].fill(true);
                 return Some(Self {
+                    bytes_per_unit,
                     pages,
                     range,
-                    bytes_per_unit,
                 });
             }
         }

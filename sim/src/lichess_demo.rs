@@ -41,7 +41,7 @@ enum Step {
 }
 
 #[derive(Debug)]
-pub struct LichessDemo {
+pub(crate) struct LichessDemo {
     dir: PathBuf,
     board: Arc<Mutex<BoardEmulator>>,
     step: Step,
@@ -52,7 +52,7 @@ pub struct LichessDemo {
 }
 
 impl LichessDemo {
-    pub fn new(dir: PathBuf, board: Arc<Mutex<BoardEmulator>>) -> LichessDemo {
+    pub(crate) fn new(dir: PathBuf, board: Arc<Mutex<BoardEmulator>>) -> LichessDemo {
         LichessDemo {
             dir,
             board,
@@ -73,7 +73,12 @@ impl LichessDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, session: &Session, now: Duration, device: &DeviceWindow) -> bool {
+    pub(crate) fn advance(
+        &mut self,
+        session: &Session,
+        now: Duration,
+        device: &DeviceWindow,
+    ) -> bool {
         let waited = now.saturating_sub(self.since);
         if waited > PATIENCE {
             eprintln!("Lichess demo: stuck at {:?}", self.step);
@@ -177,8 +182,7 @@ impl LichessDemo {
         let legal = position.legal_moves();
         let chosen = OPENING
             .iter()
-            .filter_map(|uci| uci.parse::<UciMove>().ok()?.to_move(position).ok())
-            .next()
+            .find_map(|uci| uci.parse::<UciMove>().ok()?.to_move(position).ok())
             .or_else(|| legal.first().copied());
         let Some(m) = chosen else {
             return;

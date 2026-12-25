@@ -37,6 +37,7 @@ mod exechess;
 mod fexcelp;
 mod ggm;
 mod gk2000;
+mod golden;
 mod im01;
 mod intchess;
 mod intel02;

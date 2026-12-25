@@ -1,6 +1,7 @@
 //! Nitsche and Henne's MM I and Mirage.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{game, takeback};
 use crate::support::roms;
 use femtochess_retro::brikett::{self, Brikett};
 use femtochess_retro::mm1::{Key, Machine, Mm1, Model};
@@ -16,31 +17,6 @@ fn levels(model: Model) -> &'static [&'static str] {
         ],
         _ => &["1", "2", "3", "4", "5", "7", "6"],
     }
-}
-
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut Mm1, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
 }
 
 /// Every machine plays both sides, at its quickest level.
@@ -65,20 +41,7 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Mm1, Model::Mirage] {
         let set = roms::load(model.set());
         let mut machine = Mm1::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m), "{model:?}");
+        takeback(&mut machine);
     }
 }
 

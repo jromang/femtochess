@@ -1,10 +1,11 @@
 //! The Mondial 68000XL, Lang's Dallas program on a board of buttons.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{game, takeback};
 use crate::support::roms;
 use femtochess_retro::mondial68k::{Machine, Model, Mondial68k};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Position};
+use shakmaty::{Chess, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first, as
 /// typed after LEV.
@@ -19,30 +20,6 @@ const LEVELS: [&str; 9] = [
     "7 00:30:00",
     "6",
 ];
-
-fn game(machine: &mut Mondial68k, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
 
 #[test]
 #[ignore = "needs the ROMs"]
@@ -90,20 +67,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Mondl68k.set());
     let mut machine = Mondial68k::new(Model::Mondl68k, &set, "1");
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    takeback(&mut machine);
 }
 
 /// The machine's own promotion, its piece asked after the move (INFO 1, `Pr d`), as Ronco's

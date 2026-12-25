@@ -2,8 +2,23 @@ import { Chess } from "./chess.js";
 import { corrections } from "./position.js";
 import { turningPoints } from "./review.js";
 
+/** @import { Move } from "./chess.js" */
+/** @import { Sensors } from "./position.js" */
+/** @import { Point } from "./review.js" */
+/** @typedef {{ key: string, fen: string, player: string, answer: string, san: string }} Exercise */
+/** @typedef {{ tries: number, correct: number, missed: boolean }} Score */
+/** @typedef {Record<string, Score>} Scores By the exercise's key. */
+/** @typedef {Record<string, string | undefined>} Headers */
+
 // The identity is the position where the player has to decide, with the
 // side, castling rights and any legal en passant capture, but no clocks.
+/**
+ * @param {string} fen
+ * @param {string} answer
+ * @param {string} [player]
+ * @param {string} [played]
+ * @returns {Exercise | null}
+ */
 export function exercise(fen, answer, player, played) {
   try {
     const game = new Chess(fen);
@@ -28,18 +43,28 @@ export function exercise(fen, answer, player, played) {
   }
 }
 
+/**
+ * @param {Move} move
+ * @param {string} answer
+ * @param {Headers} headers
+ */
 function fromMove(move, answer, headers) {
   return exercise(move.before, answer, headers[move.color === "w" ? "White" : "Black"], move.lan);
 }
 
+/** @param {string} comment */
 export function tutorHint(comment) {
   return comment.match(/\b(?:Better|Mieux|Besser|Beter|Meglio|Mejor)\s*:\s*([^\s(]+)/i)?.[1];
 }
 
+/**
+ * @param {Chess} game
+ * @param {Headers} headers
+ */
 export function* tutorExercises(game, headers) {
   const hints = new Map();
   for (const { fen, comment } of game.getComments()) {
-    const best = tutorHint(comment);
+    const best = tutorHint(comment ?? "");
     if (best) hints.set(fen, best);
   }
   if (!hints.size) return;
@@ -51,6 +76,11 @@ export function* tutorExercises(game, headers) {
   }
 }
 
+/**
+ * @param {Move[]} moves
+ * @param {Point[]} points
+ * @param {Headers} headers
+ */
 export function reviewExercises(moves, points, headers) {
   return turningPoints(moves, points).flatMap(({ ply }) => {
     const best = points[ply - 1].best;
@@ -60,7 +90,12 @@ export function reviewExercises(moves, points, headers) {
 }
 
 // Keep one copy per position across reviews. Re-check local data before use.
+/**
+ * @param {unknown} existing What the browser kept.
+ * @param {Exercise[]} added
+ */
 export function mergeReviews(existing, added) {
+  /** @type {Map<string, Exercise>} */
   const all = new Map();
   for (const saved of Array.isArray(existing) ? existing.slice(-256) : []) {
     if (typeof saved?.fen !== "string" || typeof saved.answer !== "string") continue;
@@ -74,6 +109,12 @@ export function mergeReviews(existing, added) {
   return [...all.values()].slice(-256);
 }
 
+/**
+ * @param {Scores} history
+ * @param {string} key
+ * @param {boolean} solved
+ * @returns {Scores}
+ */
 export function record(history, key, solved) {
   // One grade per attempt. Seeing the solution counts as a miss, even if
   // the player finds it on a second try. A fresh attempt can clear it.
@@ -89,10 +130,18 @@ export function record(history, key, solved) {
   return Object.fromEntries([...items, [key, next]]);
 }
 
+/**
+ * @template {{ key: string }} T
+ * @param {T[]} items
+ * @param {Scores} history
+ */
 export function practiceOrder(items, history, repeatOnly = false) {
-  const missed = [],
-    fresh = [],
-    done = [];
+  /** @type {T[]} */
+  const missed = [];
+  /** @type {T[]} */
+  const fresh = [];
+  /** @type {T[]} */
+  const done = [];
   for (const item of items) {
     const score = history[item.key];
     (score?.missed ? missed : score ? done : fresh).push(item);
@@ -102,6 +151,10 @@ export function practiceOrder(items, history, repeatOnly = false) {
 
 // Check only a complete move submitted by the player. During a capture or
 // castling the sensors can briefly show another legal position.
+/**
+ * @param {string} fen
+ * @param {Sensors} sensors
+ */
 export function boardMoves(fen, sensors) {
   if (!sensors.actual && !sensors.occupied) return [];
   return new Chess(fen)

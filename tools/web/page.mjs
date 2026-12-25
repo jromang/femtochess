@@ -63,7 +63,10 @@ export class Page {
   answers = { confirm: true, prompt: null };
   /** The files the page offered to download. */
   downloads = [];
+  /** What the page wrote to the console. */
   warnings = [];
+  /** The errors that the test is about, by their message's id. */
+  expected = [];
   clock = new Clock();
 
   static async open({
@@ -76,7 +79,7 @@ export class Page {
     const page = new Page();
     page.device = device;
     page.window = new Window({
-      url: "http://127.0.0.1:8647/" + hash,
+      url: `http://127.0.0.1:8647/${hash}`,
       settings: {
         disableCSSFileLoading: true,
         disableJavaScriptFileLoading: true,
@@ -88,7 +91,7 @@ export class Page {
     const html = readFileSync(new URL("index.html", assets), "utf8");
     window.document.body.innerHTML = /<body>(.*)<\/body>/s.exec(html)[1];
     for (const [key, value] of Object.entries(storage))
-      window.localStorage.setItem("femto." + key, JSON.stringify(value));
+      window.localStorage.setItem(`femto.${key}`, JSON.stringify(value));
     for (const [key, value] of Object.entries(session)) window.sessionStorage.setItem(key, value);
     page.#install(language);
     const code = existsSync(new URL(`${language.slice(0, 2)}.js`, texts))

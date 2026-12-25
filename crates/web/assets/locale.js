@@ -1,10 +1,18 @@
 /** @typedef {keyof typeof import("./locale/en.js").default} MessageId */
 
-export const languages = ["en", "fr", "de", "it", "es", "nl"];
+/** The languages of the board, by their own names. */
+export const languages = {
+  en: "English",
+  fr: "Français",
+  de: "Deutsch",
+  it: "Italiano",
+  es: "Español",
+  nl: "Nederlands",
+};
 
 const asked = navigator.language.slice(0, 2);
 /** The language of the interface: the browser's if the board speaks it. */
-export const locale = languages.includes(asked) ? asked : "en";
+export const locale = Object.hasOwn(languages, asked) ? asked : "en";
 
 /** @type {Record<MessageId, string>} */
 let texts;

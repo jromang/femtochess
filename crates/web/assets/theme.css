@@ -432,6 +432,7 @@ input[type="file"] {
   width: 100%;
 }
 [hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: hidden wins over any layout */
   display: none !important;
 }
 body.clock .top,

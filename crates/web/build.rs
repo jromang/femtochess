@@ -59,7 +59,8 @@ fn walk(folder: &Path, prefix: &str, files: &mut Vec<(String, PathBuf)>) {
         let name = format!("{prefix}{}", name.expect("an asset's name should be UTF-8"));
         if path.is_dir() {
             walk(&path, &format!("{name}/"), files);
-        } else {
+        } else if !name.ends_with(".d.ts") {
+            // What is left out are the types, for the checker alone.
             files.push((name, path));
         }
     }

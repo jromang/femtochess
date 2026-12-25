@@ -1,78 +1,95 @@
-import { api } from "./api.js";
+import { liveSocket, pairWith, setToken } from "./api.js";
 import { $, button, run } from "./dom.js";
 import { Denied, Refusal } from "./errors.js";
 import { t } from "./locale.js";
-import { navigate, titles, views } from "./router.js";
-import { hooks, store } from "./store.js";
+import { navigate, titles, underway } from "./router.js";
+import { store } from "./store.js";
 
-let socket,
-  retry = 0;
+/** @import { State } from "./api-types.d.ts" */
+/** @import { View } from "./store.js" */
+
+/** How many times the page comes back by itself before it asks for a PIN. */
+const TRIES = 4;
+
+/** @type {WebSocket | null} The stream followed: an older one is ignored. */
+let socket = null;
+let tries = 0;
+
+/** @type {View[]} */
+const all = ["Play", "Games", "Analyse", "Train", "Vintage", "Settings"];
 
 export function login() {
-  sessionStorage.removeItem("access");
-  store.token = null;
+  setToken(null);
   $("pair").hidden = false;
-  for (const id of ["workspace", "page", "nav"]) $(id).hidden = true;
+  $("workspace").hidden = $("page").hidden = $("nav").hidden = true;
   $("modal").close();
   document.body.classList.remove("clock");
 }
 
+/** @param {string} pin */
 export async function pair(pin) {
   login();
-  const result = await api("pair", pin.toLowerCase(), { "X-Femto": "pair" }).catch((cause) => {
+  const key = await pairWith(pin).catch((cause) => {
     throw cause instanceof Denied ? new Refusal("wrong-pin", { cause }) : cause;
   });
   $("code").value = "";
-  connect(result.token);
+  connect(key);
 }
 
+/**
+ * Follows the board with this key, and comes back when the connection is lost.
+ * @param {string} key
+ */
 export function connect(key) {
   if (!/^[a-f0-9]{32}$/.test(key)) return login();
-  sessionStorage.setItem("access", key);
-  store.token = key;
-  const stream = new WebSocket("ws://" + location.host + "/api/v1/live", store.token);
+  setToken(key);
+  const stream = liveSocket(key);
   socket = stream;
   stream.onmessage = (event) =>
     run(async () => {
-      if (stream !== socket) return;
-      const initial = !store.state || retry > 0;
-      retry = 0;
-      $("pair").hidden = true;
-      $("status").className = "live";
-      $("status").textContent = t("connected");
-      const prev = store.state;
-      store.state = JSON.parse(event.data);
-      store.playedAt = performance.now();
-      if (initial || store.state.online !== prev.online || store.state.guest !== prev.guest) {
-        store.revision = null;
-        $("nav").hidden = false;
-        $("nav").replaceChildren(
-          ...(store.state.guest || store.state.online
-            ? ["Play"]
-            : ["Play", "Games", "Analyse", "Train", "Vintage", "Settings"]
-          ).map((name) => button(t(titles[name]), () => navigate(name), "nav")),
-        );
-        $("modal").close();
-        await navigate("Play");
-      }
-      if (store.tab === "Play") await views.Play();
-      else if (store.tab === "Analyse" || store.tab === "Practice") hooks.refreshGuide?.();
+      if (stream === socket) await receive(JSON.parse(event.data));
     });
   stream.onclose = () => {
-    if (stream !== socket) return;
-    if (store.tab === "Practice") {
-      hooks.refreshGuide = null;
-      $("workspace").hidden = true;
-    }
-    hooks.exitReview?.();
-    hooks.exitTrial?.(false);
-    $("status").textContent = t("offline");
-    $("status").className = "";
-    if (++retry <= 4) setTimeout(() => connect(key), 1500);
-    else {
-      store.state = null;
-      retry = 0;
-      login();
-    }
+    if (stream === socket) lose(key);
   };
+}
+
+/** @param {State} state */
+async function receive(state) {
+  const previous = store.state;
+  const returns = !previous || tries > 0;
+  tries = 0;
+  $("pair").hidden = true;
+  $("status").className = "live";
+  $("status").textContent = t("connected");
+  store.state = state;
+  store.receivedAt = performance.now();
+  if (returns || state.online !== previous.online || state.guest !== previous.guest) {
+    const offered = state.guest || state.online ? all.slice(0, 1) : all;
+    $("nav").hidden = false;
+    $("nav").replaceChildren(
+      ...offered.map((name) => button(t(titles[name]), () => navigate(name), "nav")),
+    );
+    $("modal").close();
+    await navigate("Play");
+  }
+  await underway.refresh?.();
+}
+
+/** @param {string} key */
+function lose(key) {
+  if (store.tab === "Practice") {
+    underway.refresh = null;
+    $("workspace").hidden = true;
+  }
+  underway.stopAnalysis?.();
+  underway.endExploration?.(false);
+  $("status").textContent = t("offline");
+  $("status").className = "";
+  if (++tries <= TRIES) setTimeout(() => connect(key), 1500);
+  else {
+    store.state = null;
+    tries = 0;
+    login();
+  }
 }

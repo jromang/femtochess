@@ -229,12 +229,12 @@ export class Device {
         }
         const file =
           get("X-Collection") === "roms"
-            ? this.roms.get(get("X-Name") + ".rom")
+            ? this.roms.get(`${get("X-Name")}.rom`)
             : this.config.get(get("X-Name"));
         return file === undefined ? refuse(409) : bytes(file);
       }
       case "rom":
-        this.roms.set(get("X-Name") + ".rom", data);
+        this.roms.set(`${get("X-Name")}.rom`, data);
         return json(true);
       case "action": {
         const action = JSON.parse(data.toString());

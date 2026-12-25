@@ -1,316 +1,386 @@
-import { act, api, request } from "../api.js";
+import { act, addFile, openFile, sizeOf, writeFile } from "../api.js";
 import { hex } from "../backup.js";
-import { draw } from "../board.js";
+import { askPromotion, draw } from "../board.js";
 import { Chess } from "../chess.js";
 import {
-  $,
   button,
   choose,
   download,
+  joined,
   node,
   notice,
   page,
   panel,
+  quiet,
   report,
   row,
   wrap,
 } from "../dom.js";
 import { Denied, Refusal } from "../errors.js";
 import { t } from "../locale.js";
-import { addMove, chapter, coverage, readStudy, writeStudy } from "../repertoire.js";
-import { navigate } from "../router.js";
-import { hooks, store } from "../store.js";
+import { sideToMove } from "../position.js";
+import {
+  addMove,
+  chapter,
+  coverage,
+  maxMoves,
+  maxStudy,
+  readStudy,
+  sideOf,
+  writeStudy,
+} from "../repertoire.js";
+import { navigate, showBoard, underway } from "../router.js";
+import { game, isOwner, store } from "../store.js";
 
+/** @import { Square } from "../chess.js" */
+/** @import { Chapter, Line, Move, Side } from "../repertoire.js" */
+/** @typedef {(text: Uint8Array) => string} Digest */
+
+/** How many moves of the line are buttons. */
+const PATH = 48;
+
+/**
+ * Edits a repertoire of the card, or a new one that the player names.
+ * @param {string} [name]
+ * @param {number} [index] The chapter to open.
+ */
 export async function editStudy(name = "", index = 0) {
   const origin = page.firstChild;
   const { sha256 } = await import("../hash.min.js");
-  const encode = (text) => new TextEncoder().encode(text);
-  let digest, chapters;
+  /** @type {Digest} */
+  const digest = (bytes) => hex(sha256(bytes));
+  let study;
   try {
-    if (name) {
-      const response = await request("file", name, {
-        "X-Collection": "repertoires",
-      });
-      if (Number(response.headers.get("content-length")) >= 2 * 1024 * 1024)
-        throw new Refusal("repertoire-too-long");
-      const data = new Uint8Array(await response.arrayBuffer());
-      digest = hex(sha256(data));
-      chapters = readStudy(new TextDecoder("utf-8", { fatal: true }).decode(data));
-    } else {
-      const event = prompt(t("new-repertoire"))?.trim();
-      if (!event) return;
-      chapters = [chapter(event)];
-    }
+    study = name ? await openStudy(name, digest) : newStudy();
   } catch (error) {
     return report(error);
   }
-  if (
-    store.tab !== "Games" ||
-    origin !== page.firstChild ||
-    !store.state ||
-    store.state.guest ||
-    store.state.online
-  )
-    return;
-  const previous = store.reversed;
-  let side = chapters[index].headers.Orientation?.toLowerCase() === "black" ? "black" : "white";
-  let current = chapters[index].root,
-    dirty = !name,
-    pending = false,
-    pick;
-  if (name) {
+  if (!study || store.tab !== "Games" || origin !== page.firstChild || !isOwner()) return;
+  new StudyEditor(study, digest, name, index).open();
+}
+
+function newStudy() {
+  const event = prompt(t("new-repertoire"))?.trim();
+  return event ? { chapters: [chapter(event)], original: "" } : null;
+}
+
+/**
+ * @param {string} name
+ * @param {Digest} digest
+ */
+async function openStudy(name, digest) {
+  const response = await openFile("repertoires", name);
+  if (sizeOf(response) >= maxStudy) throw new Refusal("repertoire-too-long");
+  const data = new Uint8Array(await response.arrayBuffer());
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(data);
+  return { chapters: readStudy(text), original: digest(data) };
+}
+
+class StudyEditor {
+  /** Whether the board is asked something: the editor waits. */
+  pending = false;
+  /** @type {string | null} The square a move leaves. */
+  pick = null;
+
+  /**
+   * @param {{ chapters: Chapter[], original: string }} study `original` is the file's SHA-256: the
+   *   board refuses to replace another version.
+   * @param {Digest} digest
+   * @param {string} name The file's, once there is one.
+   * @param {number} index
+   */
+  constructor({ chapters, original }, digest, name, index) {
+    this.chapters = chapters;
+    this.original = original;
+    this.digest = digest;
+    this.name = name;
+    this.index = index;
+    /** @type {Line} */
+    this.current = chapters[index].root;
+    this.side = sideOf(chapters[index]);
+    this.summary = coverage(chapters, this.side);
+    /** Whether something is not saved. */
+    this.dirty = !name;
+  }
+
+  open() {
+    const previous = store.reversed;
+    // The player learns at once if the card cannot hold it as it is.
+    if (this.name) this.text();
+    store.reversed = this.side === "black";
+    store.tab = "Editor";
+    showBoard();
+    underway.editor = this;
+    this.exit = (/** @type {boolean} */ force) => {
+      const kept = this.pending || (this.dirty && !confirm(t("discard-changes")));
+      if (!force && kept) return false;
+      store.reversed = previous;
+      underway.editor = null;
+      return true;
+    };
+    this.render();
+  }
+
+  /** Whether the view may be left. @type {(force: boolean) => boolean} */
+  exit = () => true;
+
+  isOpen() {
+    return underway.editor === this;
+  }
+
+  /** The study as the card keeps it, or nothing when it cannot: the player reads why. */
+  text() {
     try {
-      writeStudy(chapters, side);
+      return writeStudy(this.chapters, this.side);
     } catch (error) {
       report(error);
+      return null;
     }
   }
-  let summary = coverage(chapters, side);
-  store.reversed = side === "black";
-  store.tab = "Editor";
-  page.hidden = true;
-  $("workspace").hidden = false;
-  $("topSide").hidden = $("bottomSide").hidden = true;
-  const editor = (hooks.leaveEditor = {
-    dirty: () => dirty,
-    exit: (force) => {
-      if (!force && (pending || (dirty && !confirm(t("discard-changes"))))) return false;
-      store.reversed = previous;
-      hooks.leaveEditor = null;
-      return true;
-    },
-  });
-  function change() {
-    dirty = true;
-    summary = coverage(chapters, side);
+
+  change() {
+    this.dirty = true;
+    this.summary = coverage(this.chapters, this.side);
   }
-  function show(at) {
-    current = at;
-    pick = null;
-    render();
+
+  /** @param {Line} at */
+  show(at) {
+    this.current = at;
+    this.pick = null;
+    this.render();
   }
-  function click(square) {
-    if (pending) return;
-    const game = new Chess(current.fen);
-    const piece = game.get(square);
-    if (piece?.color === game.turn()) {
-      pick = pick === square ? null : square;
-      draw(current.fen, click, null, pick ? [pick] : []);
-      return;
+
+  /** @param {(string | null)[]} marked */
+  board(marked) {
+    draw(this.current.fen, (square) => this.click(square), { marked });
+  }
+
+  /** @param {string} square */
+  click(square) {
+    if (this.pending) return;
+    const { current, pick: from } = this;
+    const position = new Chess(current.fen);
+    if (position.get(/** @type {Square} */ (square))?.color === position.turn()) {
+      this.pick = from === square ? null : square;
+      return this.board([this.pick]);
     }
-    const from = pick;
-    pick = null;
+    this.pick = null;
     if (!from) return;
-    const choices = game.moves({ square: from, verbose: true }).filter((m) => m.to === square);
+    const choices = position
+      .moves({ square: /** @type {Square} */ (from), verbose: true })
+      .filter((m) => m.to === square);
     if (!choices.length) {
-      draw(current.fen, click);
+      this.board([]);
       return notice(t("try-again"));
     }
-    const promotion = choices.length > 1 ? prompt("Q R B N", "Q")?.toLowerCase() : undefined;
+    const promotion = choices.length > 1 ? askPromotion() : undefined;
     const move = choices.find((m) => m.promotion === promotion);
     if (!move) return;
     const known = current.children.find((child) => child.lan === move.lan);
-    if (known) return show(known);
-    if (summary.moves >= 20000) return notice(t("repertoire-too-long"));
+    if (known) return this.show(known);
+    if (this.summary.moves >= maxMoves) return notice(t("repertoire-too-long"));
     const next = addMove(current, move.san);
-    change();
-    show(next);
+    this.change();
+    this.show(next);
   }
-  async function persist(copy) {
-    let text;
+
+  // ---- What the board is asked ----
+
+  /** Keeps the player from changing anything meanwhile. @param {() => Promise<void>} action */
+  async wait(action) {
+    this.pending = true;
+    this.render();
     try {
-      text = writeStudy(chapters, side);
-    } catch (error) {
-      return report(error);
-    }
-    const edit = name && !copy;
-    if (edit && !confirm(t("update-repertoire"))) return;
-    const stem = chapters[0].headers.Event || name || "repertoire";
-    pending = true;
-    render();
-    try {
-      if (edit && !(await act("editOpening"))) return notice(t("board-busy"));
-      const result = await api(
-        "repertoires",
-        text,
-        edit
-          ? { "X-Restore-Name": hex(encode(name)), "X-Original": digest }
-          : { "X-Name": stem.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 70) },
-      );
-      name = result.name;
-      digest = hex(sha256(encode(text)));
-      dirty = false;
-      notice(t("changes-saved"));
-    } catch (error) {
-      if (edit && error instanceof Denied && error.status === 409) notice(t("repertoire-changed"));
-      else report(error);
+      await action();
     } finally {
-      pending = false;
-      if (hooks.leaveEditor === editor) render();
+      this.pending = false;
+      if (this.isOpen()) this.render();
     }
   }
-  async function train() {
-    try {
-      writeStudy(chapters, side);
-    } catch (error) {
-      return report(error);
-    }
-    if (!confirm(t("start-on-board"))) return;
-    pending = true;
-    render();
-    try {
-      await act("trainOpening", name, {
-        digest,
-        side,
-        confirmed: true,
-        paused: store.state.paused,
-      });
-      if (hooks.leaveEditor !== editor) return;
-      notice(t("follow-the-board"));
-    } catch (error) {
-      console.warn(error);
-      notice(t("training-refused"));
-    } finally {
-      pending = false;
-      if (hooks.leaveEditor === editor) render();
-    }
+
+  /** @param {boolean} copy */
+  async persist(copy) {
+    const text = this.text();
+    if (text === null) return;
+    const edits = !!this.name && !copy;
+    if (edits && !confirm(t("update-repertoire"))) return;
+    await this.wait(async () => {
+      try {
+        if (edits && !(await act("editOpening"))) return notice(t("board-busy"));
+        const { name, original } = this;
+        const stem = (this.chapters[0].headers.Event || name || "repertoire")
+          .replace(/[^a-zA-Z0-9_-]/g, "_")
+          .slice(0, 70);
+        const written = edits
+          ? await writeFile("repertoires", name, text, { original })
+          : await addFile("repertoires", stem, text);
+        this.name = written.name;
+        this.original = this.digest(new TextEncoder().encode(text));
+        this.dirty = false;
+        notice(t("changes-saved"));
+      } catch (error) {
+        if (!edits || !(error instanceof Denied) || error.status !== 409) return report(error);
+        console.warn(error);
+        notice(t("repertoire-changed"));
+      }
+    });
   }
-  function render() {
-    const entry = chapters[index];
-    const parent = current.parent;
-    const path = [];
-    for (let n = current; n.parent && path.length < 48; n = n.parent) path.unshift(n);
-    const line = wrap(
-      "div",
-      "row repertoire-path",
-      button("|◀", () => show(entry.root)),
-      ...path.map((n) => button(n.label, () => show(n), n === current ? "quiet active" : "quiet")),
-    );
+
+  async train() {
+    if (this.text() === null || !confirm(t("start-on-board"))) return;
+    await this.wait(async () => {
+      const { name, original: digest, side } = this;
+      const { paused } = game();
+      try {
+        await act("trainOpening", name, { digest, side, confirmed: true, paused });
+        if (this.isOpen()) notice(t("follow-the-board"));
+      } catch (error) {
+        console.warn(error);
+        notice(t("training-refused"));
+      }
+    });
+  }
+
+  // ---- The panel ----
+
+  render() {
+    const { current, summary } = this;
+    const { Event: event } = this.chapters[this.index].headers;
     const note = node("textarea");
     note.rows = 2;
     note.placeholder = t("comment");
     note.setAttribute("aria-label", t("comment"));
     note.value = current.comment;
-    const saveButton = button(t("save"), () => persist(false), "");
-    const start = button(t("physical-board"), train);
-    const filename = node("small", name || entry.headers.Event, "muted");
+    const keep = button(t("save"), () => this.persist(false), "");
+    const start = button(t("physical-board"), () => this.train());
+    const filename = node("small", "", "muted");
     const update = () => {
-      saveButton.disabled = !dirty;
-      start.disabled = dirty || !summary.ready;
-      filename.textContent = (dirty ? "● " : "") + (name || entry.headers.Event);
+      keep.disabled = !this.dirty;
+      start.disabled = this.dirty || !summary.ready;
+      filename.textContent = (this.dirty ? "● " : "") + (this.name || event);
     };
     note.oninput = () => {
-      dirty = true;
+      this.dirty = true;
       current.comment = note.value;
       update();
     };
-    const controls = row(
-      saveButton,
-      start,
-      button("PGN", () => {
-        try {
-          download(name || "repertoire.pgn", writeStudy(chapters, side));
-        } catch (e) {
-          report(e);
-        }
-      }),
-      ...(name ? [button(t("save-a-copy"), () => persist(true))] : []),
-      button(t("back"), () => navigate("Games")),
-    );
-    const options = row(
-      choose(
-        t("side"),
-        [
-          ["white", t("white")],
-          ["black", t("black")],
-        ],
-        side,
-        (value) => {
-          side = value;
-          store.reversed = side === "black";
-          change();
-          show(current);
-        },
+    update();
+    const line = this.line();
+    const form = wrap(
+      "div",
+      "study-editor",
+      filename,
+      this.options(),
+      line,
+      node("small", joined(t(sideToMove(current.fen)), t("add-a-branch"))),
+      wrap(
+        "div",
+        "row repertoire-choices",
+        ...current.children.map((n, i) => button(n.label, () => this.show(n), quiet(!i))),
       ),
-      button(t("flip"), () => {
-        store.reversed = !store.reversed;
-        show(current);
-      }),
+      note,
+      this.actions(),
+      row(
+        keep,
+        start,
+        button("PGN", () => {
+          const text = this.text();
+          if (text !== null) download(this.name || "repertoire.pgn", text);
+        }),
+        ...(this.name ? [button(t("save-a-copy"), () => this.persist(true))] : []),
+        button(t("back"), () => navigate("Games")),
+      ),
     );
-    if (chapters.length > 1) {
-      const select = node("select");
-      select.setAttribute("aria-label", t("chapter"));
-      chapters.forEach((c, i) =>
-        select.add(new Option(i + 1 + " · " + (c.headers.Event || "?"), i, false, i === index)),
-      );
-      select.onchange = () => {
-        index = Number(select.value);
-        show(chapters[index].root);
-      };
-      options.prepend(select);
+    form.inert = this.pending;
+    panel.replaceChildren(form);
+    line.scrollLeft = line.scrollWidth;
+    this.board(current.lan ? [current.lan.slice(0, 2), current.lan.slice(2, 4)] : []);
+  }
+
+  /** The moves that lead here. */
+  line() {
+    const { root } = this.chapters[this.index];
+    const steps = [];
+    for (let n = this.current; n.parent && steps.length < PATH; n = n.parent) {
+      const step = n;
+      steps.unshift(button(n.label ?? "", () => this.show(step), quiet(n === this.current)));
     }
+    return wrap(
+      "div",
+      "row repertoire-path",
+      button("|◀", () => this.show(root)),
+      ...steps,
+    );
+  }
+
+  /** The chapter, the side and the board's direction. */
+  options() {
+    const side = choose(
+      t("side"),
+      [
+        ["white", t("white")],
+        ["black", t("black")],
+      ],
+      this.side,
+      (value) => {
+        this.side = /** @type {Side} */ (value);
+        store.reversed = value === "black";
+        this.change();
+        this.show(this.current);
+      },
+    );
+    const flip = button(t("flip"), () => {
+      store.reversed = !store.reversed;
+      this.show(this.current);
+    });
+    if (this.chapters.length === 1) return row(side.label, flip);
+    const select = node("select");
+    select.setAttribute("aria-label", t("chapter"));
+    for (const [i, { headers }] of this.chapters.entries()) {
+      const text = `${i + 1} · ${headers.Event || "?"}`;
+      select.add(new Option(text, String(i), false, i === this.index));
+    }
+    select.onchange = () => {
+      this.index = Number(select.value);
+      this.show(this.chapters[this.index].root);
+    };
+    return row(select, side.label, flip);
+  }
+
+  /** What can be done with the move, and the next position with no reply. */
+  actions() {
+    const { current } = this;
+    const { gaps } = this.summary;
+    const { parent } = current;
     const actions = row();
     if (parent) {
-      actions.append(button("◀", () => show(parent)));
-      if (parent.children[0] !== current)
+      const { children } = parent;
+      const at = children.indexOf(/** @type {Move} */ (current));
+      actions.append(button("◀", () => this.show(parent)));
+      if (at > 0)
         actions.append(
           button(t("make-main-line"), () => {
-            parent.children.splice(parent.children.indexOf(current), 1);
-            parent.children.unshift(current);
-            change();
-            show(current);
+            children.unshift(...children.splice(at, 1));
+            this.change();
+            this.show(current);
           }),
         );
       actions.append(
         button(t("delete"), () => {
           if (!confirm(t("delete-moves"))) return;
-          parent.children.splice(parent.children.indexOf(current), 1);
-          change();
-          show(parent);
+          children.splice(at, 1);
+          this.change();
+          this.show(parent);
         }),
       );
     }
-    const { gaps } = summary;
-    const gap = button(t("missing-replies") + " · " + gaps.length, () => {
+    const gap = button(`${t("missing-replies")} · ${gaps.length}`, () => {
       const next = gaps[(gaps.findIndex((g) => g.at === current) + 1) % gaps.length];
-      index = next.index;
-      show(next.at);
+      this.index = next.index;
+      this.show(next.at);
     });
     gap.disabled = !gaps.length;
     actions.append(gap);
-    const replies = wrap(
-      "div",
-      "row repertoire-choices",
-      ...current.children.map((n, i) =>
-        button(n.label, () => show(n), i ? "quiet" : "quiet active"),
-      ),
-    );
-    const hint = node(
-      "small",
-      t(current.fen.split(" ")[1] === "w" ? "white" : "black") + " · " + t("add-a-branch"),
-    );
-    const form = wrap(
-      "div",
-      "study-editor",
-      filename,
-      options,
-      line,
-      hint,
-      replies,
-      note,
-      actions,
-      controls,
-    );
-    update();
-    if (pending) form.inert = true;
-    panel.replaceChildren(form);
-    line.scrollLeft = line.scrollWidth;
-    draw(
-      current.fen,
-      click,
-      null,
-      current.lan ? [current.lan.slice(0, 2), current.lan.slice(2, 4)] : [],
-    );
+    return actions;
   }
-  render();
 }

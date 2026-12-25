@@ -18,8 +18,23 @@
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
-  "linter": { "rules": { "preset": "recommended" } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "useMaxParams": { "level": "error", "options": { "max": 7 } },
+        "noExcessiveLinesPerFunction": { "level": "error", "options": { "maxLines": 100 } }
+      },
+      "style": { "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 800 } } },
+      "suspicious": { "noImportCycles": "error" }
+    }
+  },
   "overrides": [
+    {
+      // The tests are listed in one file by subject.
+      "includes": ["tools/web/*.test.mjs", "tools/web/test.mjs"],
+      "linter": { "rules": { "style": { "noExcessiveLinesPerFile": "off" } } }
+    },
     {
       // The style sheet goes by component, then by width: its order is the cascade's.
       "includes": ["crates/web/assets/theme.css"],

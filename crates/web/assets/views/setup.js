@@ -1,159 +1,351 @@
-import { act, api, catalogue } from "../api.js";
-import { $, button, choose, input, modal, node, notice, row, title, wrap } from "../dom.js";
+import { act, catalogue, settings } from "../api.js";
+import { $, button, choose, input, joined, modal, node, notice, row, title, wrap } from "../dom.js";
 import { t } from "../locale.js";
 import { navigate } from "../router.js";
-import { save, store, stored } from "../store.js";
+import { game, save, stored } from "../store.js";
 
-export async function setup(machine, profile, source, selectedName = "") {
-  const base = await api("settings");
-  const p = { ...base, ...profile };
-  const shared = base.profiles;
-  const local = stored("profiles");
-  const fields = {};
-  const message = node("p", "", "muted");
-  const startButton = button(t("start"), () => launch(), "");
-  const saveLocal = button(t("save"), () => saveAs("local"));
-  const saveShared = button(t("save-on-device"), () => saveAs("device"));
-  const duplicate = button(t("duplicate"), () => saveAs(source, true));
-  const controls = [startButton, saveLocal, saveShared, duplicate];
-  let pending = false;
-  function validate() {
-    const missing = Object.values(fields).find(
-      (f) => !f.parentElement.hidden && f.selectedOptions[0]?.disabled,
-    );
-    message.textContent = missing ? missing.selectedOptions[0].textContent : "";
-    for (const control of controls) control.disabled = !!missing || pending;
-    if (shared.revision == null || (source !== "device" && shared.items.length >= shared.limit))
-      saveShared.disabled = true;
-    if (source === "device" && shared.items.length >= shared.limit) duplicate.disabled = true;
+/** @import { DeviceProfile, Profile, Program, Settings } from "../api-types.d.ts" */
+/** @typedef {Partial<Profile> & { cadence?: number, missing?: string | null }} Draft An older profile has the place of its clock in the board's list. */
+/** @typedef {{ on: "browser" | "device", name: string }} Kept */
+/** @typedef {[string | number, string]} Entry */
+
+const MAX_NAME = 24;
+
+/**
+ * The dialog of a new game. It may start from a vintage machine or a profile; `kept` says which
+ * one is being changed.
+ * @param {{ machine?: string, profile?: Draft, kept?: Kept }} [start]
+ */
+export async function setup(start = {}) {
+  await new NewGame(await settings(), start).open();
+}
+
+/**
+ * Starts a game from a position, or from the last one of a line played from it.
+ * @param {string} fen
+ * @param {"position" | "analyse"} op
+ * @param {string[]} [moves] In UCI.
+ */
+export async function sendPosition(fen, op, moves = []) {
+  if (!confirm(t("replace-game"))) return;
+  await act(op, fen, { moves: moves.join(" "), confirmed: true, paused: game().paused });
+  await navigate("Play");
+}
+
+/** The name is a key of an object, and a word of the device's screen. @param {string} name */
+const isName = (name) =>
+  Array.from(name).length <= MAX_NAME &&
+  !/\p{Cc}/u.test(name) &&
+  !Object.hasOwn(Object.prototype, name) &&
+  name !== "prototype";
+
+class NewGame {
+  /** @type {Record<string, ReturnType<typeof choose>>} What the player chooses, by its name in a profile. */
+  fields = {};
+  /** Whether the machine's levels are still asked for. */
+  pending = false;
+  /** Of the machines' lists: an answer to an older question is dropped. */
+  generation = 0;
+
+  /**
+   * @param {Settings} base
+   * @param {NonNullable<Parameters<typeof setup>[0]>} start
+   */
+  constructor(base, { machine, profile, kept }) {
+    this.base = base;
+    this.machine = machine;
+    this.profile = profile;
+    this.kept = kept;
+    /** What the dialog shows first. */
+    this.first = { ...base, ...profile };
+    this.shared = base.profiles;
+    /** @type {Record<string, Draft>} */
+    this.local = stored("profiles");
+    this.message = node("p", "", "muted");
+    this.vintageBox = node("div");
+    this.rating = input("Elo", this.first.elo);
+    this.rating.type = "number";
+    this.rating.min = "600";
+    this.rating.max = "2600";
+    this.rating.required = true;
+    this.ratingLabel = wrap("label", "", "Elo", this.rating);
+    this.start = button(t("start"), () => this.launch(), "");
+    this.saveLocal = button(t("save"), () => this.saveAs("browser"));
+    this.saveShared = button(t("save-on-device"), () => this.saveAs("device"));
+    this.duplicate = button(t("duplicate"), () => this.saveAs(kept?.on ?? "browser", true));
   }
-  function option(name, label, values, current, change = validate) {
-    const widget = choose(label, values, current, change);
-    const select = widget.lastChild;
-    fields[name] = select;
+
+  async open() {
+    const { base, kept, shared, local } = this;
+    modal(
+      title(t("new-game")),
+      ...(kept ? [node("strong", joined(kept.name, t(whereabouts(kept.on))))] : []),
+      ...this.choices(),
+      this.message,
+      row(
+        this.start,
+        this.saveLocal,
+        ...(base.card ? [this.saveShared] : []),
+        ...(kept ? [this.duplicate] : []),
+      ),
+      ...(base.card
+        ? [
+            node("h3", joined(t("on-device"), `${shared.items.length} / ${shared.limit}`)),
+            ...(shared.revision == null ? [node("small", t("could-not-save-profile"))] : []),
+            ...shared.items.map((item) => this.saved("device", item.name, item)),
+          ]
+        : []),
+      ...(Object.keys(local).length
+        ? [
+            node("h3", t("this-browser")),
+            ...Object.entries(local).map(([name, data]) => this.saved("browser", name, data)),
+          ]
+        : []),
+    );
+    await this.chooseEngine();
+  }
+
+  // ---- The fields ----
+
+  choices() {
+    const { base, first, profile, vintageBox, ratingLabel } = this;
+    const packs = base.audio ? base.voicePacks : [];
+    const engines = { HumanLike: "Maia", Strong: "Gaia", Vintage: t("vintage") };
+    /** @type {(files: string[], names: string[]) => Entry[]} */
+    const files = (ids, names) => [["", t("off")], ...ids.map(pairedWith(names))];
+    return [
+      this.option(
+        "engine",
+        t("opponent"),
+        base.engines.map((engine) => [engine, engines[engine]]),
+        this.machine ? "Vintage" : first.engine,
+        () => this.chooseEngine(),
+      ),
+      ratingLabel,
+      vintageBox,
+      this.option(
+        "color",
+        t("side"),
+        [
+          ["White", t("white")],
+          ["Black", t("black")],
+          ["Random", t("random")],
+        ],
+        first.color,
+      ),
+      this.option("clock", t("time-control"), this.clocks(), this.clock()),
+      this.option(
+        "tutor",
+        t("tutor"),
+        [
+          ["off", t("off")],
+          ["mistakes", t("mistakes")],
+          ["players", t("players")],
+        ],
+        first.tutor,
+      ),
+      ...(packs.length || profile?.voicePack
+        ? [
+            this.option(
+              "voicePack",
+              t("voice"),
+              files(packs, base.voices),
+              profile?.voicePack ?? packs[base.voice - 1] ?? "",
+            ),
+          ]
+        : []),
+      ...(base.books.length || profile?.bookFile
+        ? [
+            this.option(
+              "bookFile",
+              t("book"),
+              files(base.bookFiles, base.books),
+              profile?.bookFile ?? base.bookFiles[base.book ?? -1] ?? "",
+            ),
+          ]
+        : []),
+    ];
+  }
+
+  /** The board's clocks, then those that only a profile has. @returns {Entry[]} */
+  clocks() {
+    const { clockKeys, cadences, clock } = this.base;
+    const others = [clock, ...this.shared.items.map((item) => item.clock)].filter(
+      (key) => !clockKeys.includes(key),
+    );
+    return [
+      ...clockKeys.map(pairedWith(cadences)),
+      ...[...new Set(others)].map((key) => /** @type {Entry} */ ([key, key])),
+    ];
+  }
+
+  clock() {
+    const { profile, base } = this;
+    return profile?.clock ?? base.clockKeys[profile?.cadence ?? -1] ?? base.clock;
+  }
+
+  /**
+   * A list, where a value that is not offered any more stays, and keeps the game from starting.
+   * @param {string} name
+   * @param {string} text
+   * @param {Entry[]} values
+   * @param {string | number | undefined} current
+   * @param {() => unknown} [change]
+   */
+  option(name, text, values, current, change = () => this.validate()) {
+    const field = choose(text, values, current, change);
+    this.fields[name] = field;
     if (current != null && !values.some(([id]) => String(id) === String(current))) {
-      const absent = new Option(t("unavailable") + " · " + current, current, false, true);
-      select.add(absent);
+      const absent = new Option(`${t("unavailable")} · ${current}`, String(current), false, true);
+      field.select.add(absent);
       absent.disabled = true;
     }
-    return widget;
+    return field.label;
   }
-  const rating = input("Elo", p.elo);
-  rating.type = "number";
-  rating.min = 600;
-  rating.max = 2600;
-  rating.required = true;
-  const vintageBox = node("div");
-  let generation = 0;
-  async function update() {
-    const id = ++generation;
-    const vintage = fields.engine.value === "Vintage";
-    rating.parentElement.hidden = fields.engine.value !== "HumanLike";
+
+  validate() {
+    const { shared, kept } = this;
+    const full = shared.items.length >= shared.limit;
+    const missing = Object.values(this.fields).find(
+      ({ label, select }) => !label.hidden && select.selectedOptions[0]?.disabled,
+    );
+    this.message.textContent = missing?.select.selectedOptions[0].textContent ?? "";
+    for (const control of [this.start, this.saveLocal, this.saveShared, this.duplicate])
+      control.disabled = !!missing || this.pending;
+    if (shared.revision == null || (kept?.on !== "device" && full)) this.saveShared.disabled = true;
+    if (kept?.on === "device" && full) this.duplicate.disabled = true;
+  }
+
+  // ---- A vintage opponent ----
+
+  /** A machine has its levels, and often its own clock, in place of the rating and the clock. */
+  async chooseEngine() {
+    const { fields, vintageBox } = this;
+    const generation = ++this.generation;
+    const engine = fields.engine.select.value;
+    const vintage = engine === "Vintage";
+    this.ratingLabel.hidden = engine !== "HumanLike";
     vintageBox.hidden = !vintage;
-    fields.clock.parentElement.hidden = vintage;
+    fields.clock.label.hidden = vintage;
     for (const key of ["level", "module", "vintage"]) delete fields[key];
-    pending = vintage;
-    validate();
+    this.pending = vintage;
+    this.validate();
     if (!vintage) return;
-    const list = (await catalogue()).filter((m) => m.installed);
-    if (id !== generation) return;
-    const slot = node("div"),
-      levelsBox = node("div");
-    async function setLevel() {
-      const chosen = fields.vintage.value;
-      const item = list.find((m) => m.id === chosen);
-      delete fields.level;
-      delete fields.module;
-      slot.replaceChildren();
-      levelsBox.replaceChildren();
-      pending = true;
-      validate();
-      if (!item) return;
-      const levels = await act("levels", chosen);
-      if (id !== generation || fields.vintage.value !== chosen) return;
-      fields.clock.parentElement.hidden = levels.length > 0;
-      if (levels.length)
-        levelsBox.append(
-          option(
-            "level",
-            t("level"),
-            levels.map((text, i) => [i + 1, text]),
-            chosen === p.vintage ? p.level : 1,
-          ),
-        );
-      const module = chosen === p.vintage ? p.module : "auto";
-      if (item.modules.length || !["auto", "none"].includes(module))
-        slot.append(
-          option(
-            "module",
-            t("module"),
-            [["auto", t("auto")], ["none", t("off")], ...item.modules.map((m) => [m, m])],
-            module,
-          ),
-        );
-      pending = false;
-      validate();
-    }
+    const machines = (await catalogue()).filter((m) => m.installed);
+    if (generation !== this.generation) return;
+    const levels = node("div"),
+      modules = node("div");
+    const change = () => this.chooseMachine(machines, levels, modules);
     vintageBox.replaceChildren(
-      option(
+      this.option(
         "vintage",
         t("vintage"),
-        list.map((m) => [m.id, m.name]),
-        machine || p.vintage,
-        setLevel,
+        machines.map((m) => [m.id, m.name]),
+        this.machine || this.first.vintage,
+        change,
       ),
-      levelsBox,
-      slot,
+      levels,
+      modules,
     );
-    await setLevel();
+    await change();
   }
-  function values() {
+
+  /**
+   * @param {Program[]} machines
+   * @param {HTMLElement} levelBox
+   * @param {HTMLElement} moduleBox
+   */
+  async chooseMachine(machines, levelBox, moduleBox) {
+    const { fields, first, generation } = this;
+    const { select } = fields.vintage;
+    const chosen = select.value;
+    const item = machines.find((m) => m.id === chosen);
+    delete fields.level;
+    delete fields.module;
+    moduleBox.replaceChildren();
+    levelBox.replaceChildren();
+    this.pending = true;
+    this.validate();
+    if (!item) return;
+    const levels = await act("levels", chosen);
+    if (generation !== this.generation || select.value !== chosen) return;
+    const same = chosen === first.vintage;
+    fields.clock.label.hidden = levels.length > 0;
+    if (levels.length)
+      levelBox.append(
+        this.option(
+          "level",
+          t("level"),
+          levels.map((text, i) => [i + 1, text]),
+          same ? first.level : 1,
+        ),
+      );
+    const module = same ? first.module : "auto";
+    if (item.modules.length || !["auto", "none"].includes(module))
+      moduleBox.append(
+        this.option(
+          "module",
+          t("module"),
+          [
+            ["auto", t("auto")],
+            ["none", t("off")],
+            ...item.modules.map((m) => /** @type {Entry} */ ([m, m])),
+          ],
+          module,
+        ),
+      );
+    this.pending = false;
+    this.validate();
+  }
+
+  // ---- What the dialog is for ----
+
+  /** @returns {Draft} */
+  values() {
+    const { fields, rating, base } = this;
     return {
-      ...Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.value])),
-      elo: fields.engine.value === "HumanLike" ? +rating.value : base.elo,
-      level: Number(fields.level?.value) || 1,
-      module: fields.module?.value || "auto",
+      ...Object.fromEntries(Object.entries(fields).map(([key, { select }]) => [key, select.value])),
+      elo: fields.engine.select.value === "HumanLike" ? Number(rating.value) : base.elo,
+      level: Number(fields.level?.select.value) || 1,
+      module: fields.module?.select.value || "auto",
     };
   }
-  function ready() {
-    return fields.engine.value !== "HumanLike" || rating.reportValidity();
+
+  isReady() {
+    return this.fields.engine.select.value !== "HumanLike" || this.rating.reportValidity();
   }
-  async function launch() {
-    if (!ready() || (store.state.ply && !confirm(t("replace-game")))) return;
-    await act("start", null, values());
+
+  async launch() {
+    if (!this.isReady() || (game().ply && !confirm(t("replace-game")))) return;
+    await act("start", null, this.values());
     $("modal").close();
     await navigate("Play");
   }
-  async function saveAs(target, copy = false) {
-    if (!ready()) return;
-    const previous = !copy && source === target ? selectedName : "";
-    const name = prompt(
-      t("profiles") + " · " + t(target === "device" ? "on-device" : "this-browser"),
-      previous,
-    )?.trim();
+
+  /**
+   * Keeps the choices as a profile: in place of the one being changed, unless it is a copy.
+   * @param {Kept["on"]} on
+   */
+  async saveAs(on, copy = false) {
+    const { kept, shared, local, message } = this;
+    if (!this.isReady()) return;
+    const previous = !copy && kept?.on === on ? kept.name : "";
+    const name = prompt(joined(t("profiles"), t(whereabouts(on))), previous)?.trim();
     if (!name) return;
-    if (
-      Array.from(name).length > 24 ||
-      /\p{Cc}/u.test(name) ||
-      Object.hasOwn(Object.prototype, name) ||
-      name === "prototype"
-    ) {
+    if (!isName(name)) {
       message.textContent = t("invalid-profile-name");
       return;
     }
-    const names = target === "device" ? shared.items.map((p) => p.name) : Object.keys(local);
+    const names = on === "device" ? shared.items.map((p) => p.name) : Object.keys(local);
     if (name !== previous && names.includes(name)) {
       message.textContent = t("name-already-used");
       return;
     }
-    const next = values();
-    if (target === "device") {
+    const profile = this.values();
+    if (on === "device") {
+      const { revision } = shared;
       try {
-        await act("saveProfile", name, {
-          ...next,
-          previous,
-          revision: shared.revision,
-        });
+        await act("saveProfile", name, { ...profile, previous, revision });
       } catch (error) {
         console.warn(error);
         message.textContent = t("could-not-save-profile");
@@ -161,123 +353,42 @@ export async function setup(machine, profile, source, selectedName = "") {
       }
     } else {
       if (previous && previous !== name) delete local[previous];
-      local[name] = next;
+      local[name] = profile;
       save("profiles", local);
     }
     notice(t("changes-saved"));
-    await setup(null, next, target, name);
+    await setup({ profile, kept: { on, name } });
   }
-  function saved(target, name, data) {
-    const pick = button("", () => setup(null, data, target, name));
-    pick.textContent = name;
-    const remove = button(t("delete"), async () => {
-      if (!confirm(t("delete") + " · " + name + "?")) return;
-      if (target === "device") await act("deleteProfile", name, { revision: shared.revision });
+
+  /**
+   * @param {Kept["on"]} on
+   * @param {string} name
+   * @param {Draft | DeviceProfile} profile
+   */
+  saved(on, name, profile) {
+    const { shared, local } = this;
+    const remove = async () => {
+      if (!confirm(`${t("delete")} · ${name}?`)) return;
+      if (on === "device") await act("deleteProfile", name, { revision: shared.revision });
       else {
         delete local[name];
         save("profiles", local);
       }
       await setup();
-    });
+    };
     return row(
-      pick,
-      remove,
-      ...(data.missing ? [node("small", t("unavailable") + " · " + data.missing)] : []),
+      button(name, () => setup({ profile, kept: { on, name } })),
+      button(t("delete"), remove),
+      ...(profile.missing ? [node("small", `${t("unavailable")} · ${profile.missing}`)] : []),
     );
   }
-  const clocks = base.clockKeys.map((key, i) => [key, base.cadences[i]]);
-  for (const key of [base.clock, ...shared.items.map((item) => item.clock)]) {
-    if (!clocks.some(([v]) => v === key)) clocks.push([key, key]);
-  }
-  const selectedClock = profile?.clock ?? base.clockKeys[profile?.cadence] ?? base.clock;
-  const choices = (ids, labels) => [["", t("off")], ...ids.map((id, i) => [id, labels[i]])];
-  const packs = base.audio ? base.voicePacks : [];
-  modal(
-    title(t("new-game")),
-    ...(selectedName
-      ? [
-          node(
-            "strong",
-            selectedName + " · " + t(source === "device" ? "on-device" : "this-browser"),
-          ),
-        ]
-      : []),
-    option(
-      "engine",
-      t("opponent"),
-      base.engines.map((k) => [k, { HumanLike: "Maia", Strong: "Gaia", Vintage: t("vintage") }[k]]),
-      machine ? "Vintage" : p.engine,
-      update,
-    ),
-    wrap("label", "", "Elo", rating),
-    vintageBox,
-    option(
-      "color",
-      t("side"),
-      [
-        ["White", t("white")],
-        ["Black", t("black")],
-        ["Random", t("random")],
-      ],
-      p.color,
-    ),
-    option("clock", t("time-control"), clocks, selectedClock),
-    option(
-      "tutor",
-      t("tutor"),
-      [
-        ["off", t("off")],
-        ["mistakes", t("mistakes")],
-        ["players", t("players")],
-      ],
-      p.tutor,
-    ),
-    ...(packs.length || profile?.voicePack
-      ? [
-          option(
-            "voicePack",
-            t("voice"),
-            choices(packs, base.voices),
-            profile?.voicePack ?? packs[base.voice - 1] ?? "",
-          ),
-        ]
-      : []),
-    ...(base.books.length || profile?.bookFile
-      ? [
-          option(
-            "bookFile",
-            t("book"),
-            choices(base.bookFiles, base.books),
-            profile?.bookFile ?? base.bookFiles[base.book] ?? "",
-          ),
-        ]
-      : []),
-    message,
-    row(
-      startButton,
-      saveLocal,
-      ...(base.card ? [saveShared] : []),
-      ...(selectedName ? [duplicate] : []),
-    ),
-    ...(base.card
-      ? [
-          node("h3", t("on-device") + " · " + shared.items.length + " / " + shared.limit),
-          ...(shared.revision == null ? [node("small", t("could-not-save-profile"))] : []),
-          ...shared.items.map((item) => saved("device", item.name, item)),
-        ]
-      : []),
-    ...(Object.keys(local).length
-      ? [
-          node("h3", t("this-browser")),
-          ...Object.entries(local).map(([name, data]) => saved("local", name, data)),
-        ]
-      : []),
-  );
-  await update();
 }
 
-export async function sendPosition(fen, op, moves = "") {
-  if (!confirm(t("replace-game"))) return;
-  await act(op, fen, { moves, confirmed: true, paused: store.state.paused });
-  await navigate("Play");
-}
+/** @param {Kept["on"]} on */
+const whereabouts = (on) => (on === "device" ? "on-device" : "this-browser");
+
+/**
+ * @param {string[]} names
+ * @returns {(id: string, i: number) => Entry}
+ */
+const pairedWith = (names) => (id, i) => [id, names[i]];

@@ -53,13 +53,16 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
 path = [
+    "crates/web/assets/api-types.d.ts",
     "crates/web/assets/api.js",
     "crates/web/assets/app.js",
     "crates/web/assets/backup.js",
     "crates/web/assets/board.js",
+    "crates/web/assets/chess.d.ts",
     "crates/web/assets/connection.js",
     "crates/web/assets/dom.js",
     "crates/web/assets/errors.js",
+    "crates/web/assets/hash.min.d.ts",
     "crates/web/assets/icon.svg",
     "crates/web/assets/index.html",
     "crates/web/assets/locale.js",
@@ -69,7 +72,9 @@ path = [
     "crates/web/assets/puzzles.js",
     "crates/web/assets/repertoire.js",
     "crates/web/assets/review.js",
+    "crates/web/assets/roms.d.ts",
     "crates/web/assets/router.js",
+    "crates/web/assets/sources.d.ts",
     "crates/web/assets/stats.js",
     "crates/web/assets/store.js",
     "crates/web/assets/theme.css",

@@ -1,302 +1,367 @@
-import { listFiles, request } from "../api.js";
+import { listFiles, openFile, sizeOf } from "../api.js";
 import { maxFile, noteId } from "../backup.js";
-import { button, choose, input, node, notice, paged, report as say, row, wrap } from "../dom.js";
+import {
+  button,
+  choose,
+  comparisonTable,
+  input,
+  joined,
+  node,
+  notice,
+  paged,
+  report,
+  row,
+  wrap,
+} from "../dom.js";
 import { Denied, Refusal } from "../errors.js";
 import { t } from "../locale.js";
 import { atPosition, firstDeparture, repertoireReplies, savedGame } from "../personal.js";
-import { gameText } from "../pgn.js";
-import { readStudy } from "../repertoire.js";
-import { save, store, stored } from "../store.js";
+import { gamesOf, gameText } from "../pgn.js";
+import { numbered, sideToMove } from "../position.js";
+import { maxStudy, readStudy, sideOf } from "../repertoire.js";
+import { isOwner, save, stored } from "../store.js";
 import { exercise, mergeReviews } from "../training.js";
 import { notation } from "../variations.js";
 
-// The card serves one PGN at a time. This index lives only for the current
-// exploration, so following a move never triggers another library scan.
-export function personalExplorer(move, replay) {
-  const box = node("section", "", "personal");
-  box.hidden = true;
-  const status = node("small"),
-    controls = row(),
-    results = node("div");
-  box.append(node("strong", t("my-games")), status, controls, results);
-  let generation = 0,
-    fen,
-    report,
-    render,
-    updateTree;
-  const toggle = button(t("my-games"), () => open(box.hidden));
-  toggle.setAttribute("aria-pressed", "false");
-  function open(on) {
-    box.hidden = !on;
-    toggle.setAttribute("aria-pressed", String(on));
-    toggle.classList.toggle("active", on);
-    render = updateTree = null;
-    controls.replaceChildren();
-    results.replaceChildren();
-    status.textContent = "…";
-    const version = ++generation;
-    const active = () =>
-      version === generation &&
-      box.isConnected &&
-      store.state &&
-      !store.state.online &&
-      !store.state.guest;
-    if (on)
-      return scan(active).catch((error) => {
-        if (active()) {
-          status.textContent = t("unavailable");
-          throw error;
-        }
-      });
-  }
-  async function scan(active) {
-    const headers = stored("headers"),
-      games = [];
-    let skipped = 0,
-      limited = false,
-      plies = 0,
-      bytes = 0;
-    const names = await listFiles("games", active, 2049);
-    const utf8 = new TextEncoder(),
-      decoder = new TextDecoder();
-    files: for (const [index, name] of names.entries()) {
-      if (!active()) return;
-      if (index >= 2048 || games.length >= 2048) {
-        limited = true;
-        break;
-      }
-      status.textContent = index + " / " + names.length;
-      let response;
-      try {
-        response = await request("file", name, { "X-Collection": "games" });
-      } catch (error) {
-        if (!(error instanceof Denied) || ![403, 404].includes(error.status)) throw error;
-        skipped++;
-        continue;
-      }
-      if (!active()) {
-        await response.body?.cancel();
-        return;
-      }
-      if (Number(response.headers.get("content-length")) > maxFile) {
-        await response.body?.cancel();
-        skipped++;
-        continue;
-      }
-      const text = await response.text();
-      for (const [part, raw] of text
-        .trim()
-        .split(/\r?\n\s*\r?\n(?=\[|\uFEFF\[)/)
-        .entries()) {
-        if (!active()) return;
-        if (!raw) continue;
-        const data = utf8.encode(raw);
-        if (data.length > 65536) {
-          skipped++;
-          continue;
-        }
-        if (games.length >= 2048 || bytes + data.length > 8 * 1024 * 1024) {
-          limited = true;
-          break files;
-        }
-        try {
-          // Detach this PGN from the source string, which can include large skipped games.
-          const game = savedGame(decoder.decode(data), headers[noteId("games", name, part)]);
-          plies += game.line.length - 1;
-          if (plies > 100000) {
-            limited = true;
-            break files;
-          }
-          bytes += data.length;
-          games.push(game);
-        } catch {
-          skipped++;
-        }
-        if (part % 8 === 7) await new Promise((r) => setTimeout(r, 0));
-      }
-    }
+/** @import { Exploration } from "../api-types.d.ts" */
+/** @import { Replies, SavedGame, Step, Tally } from "../personal.js" */
+/** @import { Chapter, Side } from "../repertoire.js" */
+/** @typedef {{ game: SavedGame, ply: number }} Match */
+
+/** What the index may hold: a phone has little memory. */
+const LIMIT = { files: 2048, games: 2048, plies: 100000, bytes: 8 * 1024 * 1024, game: 65536 };
+
+/**
+ * An Elo range of the opening tree's games.
+ * @param {[number, number | null] | null | undefined} range
+ */
+export const eloRange = (range) => range && `Elo ${range[0]}${range[1] ? `–${range[1]}` : "+"}`;
+
+/**
+ * Reads the card's games, one file at a time: the board serves no more.
+ * @param {() => boolean} active Whether they are still wanted.
+ * @param {(text: string) => void} progress
+ */
+async function indexGames(active, progress) {
+  const headers = stored("headers");
+  const utf8 = new TextEncoder(),
+    decoder = new TextDecoder();
+  /** @type {SavedGame[]} */
+  const games = [];
+  let skipped = 0,
+    plies = 0,
+    bytes = 0;
+  const full = () => ({ games, skipped, limited: true });
+  const names = await listFiles("games", active, LIMIT.files + 1);
+  for (const [index, name] of names.entries()) {
     if (!active()) return;
-    status.textContent = [
-      t("games") + " " + games.length,
-      skipped ? t("skipped") + " " + skipped : "",
-      limited ? t("index-limit-reached") : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    const player = input(t("search-by-player"));
-    let book,
-      side = "white",
-      replies,
-      revision = 0;
-    const colour = choose(
+    if (index >= LIMIT.files || games.length >= LIMIT.games) return full();
+    progress(`${index} / ${names.length}`);
+    const text = await readGame(name, active);
+    if (!active()) return;
+    if (text === null) skipped++;
+    for (const [part, raw] of gamesOf(text ?? "").entries()) {
+      if (!active()) return;
+      if (!raw) continue;
+      const data = utf8.encode(raw);
+      if (data.length > LIMIT.game) {
+        skipped++;
+        continue;
+      }
+      if (games.length >= LIMIT.games || bytes + data.length > LIMIT.bytes) return full();
+      try {
+        // Detach this PGN from the source string, which can include large skipped games.
+        const game = savedGame(decoder.decode(data), headers[noteId("games", name, part)]);
+        plies += game.line.length - 1;
+        if (plies > LIMIT.plies) return full();
+        bytes += data.length;
+        games.push(game);
+      } catch {
+        // Not a game that chess.js reads: the player is told how many were left out.
+        skipped++;
+      }
+      if (part % 8 === 7) await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+  return { games, skipped, limited: false };
+}
+
+/**
+ * A file of games, unless it has gone or is too large.
+ * @param {string} name
+ * @param {() => boolean} active
+ */
+async function readGame(name, active) {
+  let response;
+  try {
+    response = await openFile("games", name);
+  } catch (error) {
+    if (error instanceof Denied && [403, 404].includes(error.status)) return null;
+    throw error;
+  }
+  if (active() && sizeOf(response) <= maxFile) return response.text();
+  await response.body?.cancel();
+  return null;
+}
+
+/**
+ * The player's own games in the position explored. The index lives only as long as the
+ * exploration, so that following a move never reads the card again.
+ */
+export class PersonalExplorer {
+  /** Of the scans: an older one ends by itself. */
+  generation = 0;
+  /** @type {SavedGame[] | null} The games, once read. */
+  games = null;
+  /** @type {Chapter[] | null} The repertoire they are compared with. */
+  book = null;
+  /** Of the repertoires read, as `generation`. */
+  choice = 0;
+  /** @type {Side} */
+  side = "white";
+  /** @type {Replies | null} */
+  replies = null;
+  fen = "";
+  /** @type {Exploration | undefined} What the opening tree says. */
+  data;
+  /** @type {Tally[]} */
+  moves = [];
+
+  /**
+   * @param {(uci: string) => unknown} move
+   * @param {(pgn: string, ply: number) => unknown} replay
+   */
+  constructor(move, replay) {
+    this.move = move;
+    this.replay = replay;
+    this.status = node("small");
+    this.controls = row();
+    this.results = node("div");
+    this.comparison = node("div");
+    this.player = input(t("search-by-player"));
+    this.player.oninput = () => this.render();
+    this.box = node("section", "", "personal");
+    this.box.hidden = true;
+    this.box.append(node("strong", t("my-games")), this.status, this.controls, this.results);
+    this.toggle = button(t("my-games"), () => this.open(!!this.box.hidden));
+    this.toggle.setAttribute("aria-pressed", "false");
+  }
+
+  /** @param {boolean} on */
+  async open(on) {
+    this.box.hidden = !on;
+    this.toggle.setAttribute("aria-pressed", String(on));
+    this.toggle.classList.toggle("active", on);
+    this.games = this.book = this.replies = null;
+    this.side = "white";
+    this.controls.replaceChildren();
+    this.results.replaceChildren();
+    this.status.textContent = "…";
+    const generation = ++this.generation;
+    const active = () => generation === this.generation && this.box.isConnected && isOwner();
+    if (!on) return;
+    try {
+      await this.read(active);
+    } catch (error) {
+      if (!active()) return;
+      this.status.textContent = t("unavailable");
+      throw error;
+    }
+  }
+
+  /** @param {() => boolean} active */
+  async read(active) {
+    const index = await indexGames(active, (text) => {
+      this.status.textContent = text;
+    });
+    if (!index || !active()) return;
+    const { games, skipped, limited } = index;
+    this.status.textContent = joined(
+      `${t("games")} ${games.length}`,
+      skipped > 0 && `${t("skipped")} ${skipped}`,
+      limited && t("index-limit-reached"),
+    );
+    const files = await listFiles("repertoires", active);
+    if (!active()) return;
+    this.player.value = "";
+    this.controls.append(this.player);
+    if (files.length) this.controls.append(...this.repertoires(files, active));
+    this.games = games;
+    this.render();
+  }
+
+  /**
+   * The repertoire to compare the games with, and its side.
+   * @param {string[]} files
+   * @param {() => boolean} active
+   */
+  repertoires(files, active) {
+    const side = choose(
       t("side"),
       [
         ["white", t("white")],
         ["black", t("black")],
       ],
-      side,
-      (value) => {
-        side = value;
-        replies = repertoireReplies(book, side);
-        render();
-      },
+      this.side,
+      (value) => this.compareWith(this.book, value === "black" ? "black" : "white"),
     );
-    colour.hidden = true;
-    const files = await listFiles("repertoires", active);
-    if (!active()) return;
-    const select = choose(
+    side.label.hidden = true;
+    const file = choose(
       t("repertoire"),
-      [["", t("off")], ...files.map((name) => [name, name])],
+      [["", t("off")], ...files.map((name) => /** @type {const} */ ([name, name]))],
       "",
       async (name) => {
-        const id = ++revision;
-        book = replies = null;
-        colour.hidden = true;
-        render();
+        const choice = ++this.choice;
+        side.label.hidden = true;
+        this.compareWith(null, this.side);
         if (!name) return;
+        const wanted = () => active() && choice === this.choice;
         try {
-          const response = await request("file", name, {
-            "X-Collection": "repertoires",
-          });
-          if (Number(response.headers.get("content-length")) >= 2 * 1024 * 1024) {
-            await response.body?.cancel();
-            throw new Refusal("repertoire-too-long");
-          }
-          const text = await response.text();
-          if (!active() || revision !== id) return;
-          book = readStudy(text);
-          side = book[0].headers.Orientation?.toLowerCase() === "black" ? "black" : "white";
-          replies = repertoireReplies(book, side);
-          colour.querySelector("select").value = side;
-          colour.hidden = false;
-          render();
+          const book = await openStudy(name);
+          if (!wanted()) return;
+          this.compareWith(book, sideOf(book[0]));
+          side.select.value = this.side;
+          side.label.hidden = false;
         } catch (error) {
-          if (!active() || revision !== id) return;
-          select.querySelector("select").value = "";
-          say(error);
+          if (!wanted()) return;
+          file.select.value = "";
+          report(error);
         }
       },
     );
-    controls.append(player);
-    if (files.length) controls.append(select, colour);
-    function card({ game, ply }) {
-      const { White, Black, Result, Date } = game.h;
-      const item = node("div", "", "match");
-      item.append(
-        node("strong", (White || "?") + " – " + (Black || "?")),
-        node(
-          "small",
-          [Date?.includes("?") ? null : Date, Result, game.line[ply].san]
-            .filter(Boolean)
-            .join(" · "),
-        ),
-      );
-      const actions = row(button(t("replay"), () => replay(gameText(game), ply)));
-      const miss = replies && firstDeparture(game, replies);
-      if (miss) {
-        const { move, choices } = miss;
-        const parts = move.fen.split(" ");
-        const label = parts[5] + (side === "white" ? ". " : "… ") + move.san;
-        item.append(
-          node(
-            "small",
-            t("first-departure") + " · " + label + " → " + [...choices.values()].join(", "),
-          ),
-        );
-        actions.append(button(label, () => replay(gameText(game), miss.ply)));
-        let answer = choices.keys().next().value;
-        if (choices.size > 1)
-          actions.append(choose(t("repertoire"), [...choices], answer, (v) => (answer = v)));
-        actions.append(
-          button(t("add-to-training"), () => {
-            const task = exercise(move.fen, answer, side === "white" ? White : Black, move.uci);
-            if (!task) return notice(t("no-exercises"));
-            save("practiceReviews", mergeReviews(stored("practiceReviews"), [task]));
-            notice(t("changes-saved"));
-          }),
-        );
-      }
-      item.append(actions);
-      return item;
-    }
-    render = () => {
-      const { matches, moves } = atPosition(games, fen, player.value, book ? side : undefined);
-      results.replaceChildren(
-        node("strong", t("position") + " · " + matches.length + " / " + games.length),
-      );
-      if (!matches.length) results.append(node("small", t("no-games")));
-      else if (matches.length < 5) results.append(node("small", t("small-sample")));
-      const comparison = node("div");
-      // A late card read must not reset pagination or the chosen training answer.
-      updateTree = () => {
-        comparison.replaceChildren();
-        const tree = new Map((report?.moves || []).map((m) => [m.uci, m]));
-        const local = new Map(moves.map((m) => [m.uci, m]));
-        const candidates = new Set([...local.keys(), ...tree.keys()]);
-        if (candidates.size) {
-          const table = node("table", "", "comparison");
-          const header = table.createTHead().insertRow();
-          for (const label of ["move", "my-games", "opening-tree"])
-            header.append(node("th", t(label)));
-          const body = table.createTBody();
-          for (const uci of candidates) {
-            const tr = body.insertRow();
-            tr.insertCell().append(button(notation(fen, [uci]), () => move(uci)));
-            for (const data of [local.get(uci), tree.get(uci)]) {
-              const cell = tr.insertCell();
-              cell.textContent = data ? [data.wins, data.draws, data.losses].join(" / ") : "—";
-              if (data?.unknown) cell.append(node("small", "+ " + data.unknown + " ?"));
-            }
-          }
-          comparison.append(
-            node(
-              "small",
-              t("wins-draws-losses") +
-                " · " +
-                t(fen.split(" ")[1] === "w" ? "white" : "black") +
-                " · ? " +
-                t("unknown"),
-            ),
-            table,
-          );
-        }
-        if (report && !report.sampleBusy) {
-          const sample = report.sample;
-          const [low, high] = sample?.range || [];
-          comparison.append(
-            node(
-              "small",
-              [
-                t("opening-tree"),
-                sample?.source,
-                low == null ? "" : "Elo " + low + (high == null ? "+" : "–" + high),
-                sample ? (sample.games ? t("top-eight-moves") : t("no-games")) : t("unavailable"),
-              ]
-                .filter(Boolean)
-                .join(" · "),
-            ),
-          );
-        }
-      };
-      updateTree();
-      results.append(
-        comparison,
-        paged(matches, (items) => wrap("div", "", ...items.map(card))),
-      );
-    };
-    player.oninput = render;
-    render();
+    return [file.label, side.label];
   }
-  return {
-    toggle,
-    box,
-    open,
-    update(position, data) {
-      if (fen === position && report && !report.sampleBusy && data) return;
-      fen = position;
-      report = data;
-      if (data) updateTree?.();
-      else render?.();
-    },
-  };
+
+  /**
+   * @param {Chapter[] | null} book
+   * @param {Side} side
+   */
+  compareWith(book, side) {
+    this.book = book;
+    this.side = side;
+    this.replies = book && repertoireReplies(book, side);
+    this.render();
+  }
+
+  /**
+   * Follows the exploration to a position, then to what the board says of it.
+   * @param {string} fen
+   * @param {Exploration} [data]
+   */
+  update(fen, data) {
+    if (data && this.fen === fen && this.data && !this.data.sampleBusy) return;
+    this.fen = fen;
+    this.data = data;
+    if (data) this.compare();
+    else this.render();
+  }
+
+  render() {
+    if (!this.games) return;
+    const side = this.book ? this.side : undefined;
+    const { matches, moves } = atPosition(this.games, this.fen, this.player.value, side);
+    this.moves = moves;
+    this.results.replaceChildren(
+      node("strong", joined(t("position"), `${matches.length} / ${this.games.length}`)),
+    );
+    if (matches.length < 5)
+      this.results.append(node("small", t(matches.length ? "small-sample" : "no-games")));
+    this.compare();
+    this.results.append(
+      this.comparison,
+      paged(matches, (items) => wrap("div", "", ...items.map((match) => this.card(match)))),
+    );
+  }
+
+  /**
+   * Sets the player's moves beside the tree's. The board's answer comes late, and must not reset
+   * the list of games or the chosen training answer.
+   */
+  compare() {
+    if (!this.games) return;
+    const { fen, data, comparison } = this;
+    const tree = new Map(data?.moves.map((m) => [m.uci, m]));
+    const local = new Map(this.moves.map((m) => [m.uci, m]));
+    const candidates = new Set([...local.keys(), ...tree.keys()]);
+    comparison.replaceChildren();
+    if (candidates.size) {
+      const { table, body } = comparisonTable([t("move"), t("my-games"), t("opening-tree")]);
+      for (const uci of candidates) {
+        const line = body.insertRow();
+        line.insertCell().append(button(notation(fen, [uci]), () => this.move(uci)));
+        const mine = local.get(uci);
+        const cell = line.insertCell();
+        cell.textContent = counts(mine);
+        if (mine?.unknown) cell.append(node("small", `+ ${mine.unknown} ?`));
+        line.insertCell().textContent = counts(tree.get(uci));
+      }
+      const legend = joined(t("wins-draws-losses"), t(sideToMove(fen)), `? ${t("unknown")}`);
+      comparison.append(node("small", legend), table);
+    }
+    if (!data || data.sampleBusy) return;
+    const { sample } = data;
+    const known = !sample ? "unavailable" : sample.games ? "top-eight-moves" : "no-games";
+    comparison.append(
+      node("small", joined(t("opening-tree"), sample?.source, eloRange(sample?.range), t(known))),
+    );
+  }
+
+  /** @param {Match} match */
+  card({ game, ply }) {
+    const { White, Black, Result, Date: date } = game.h;
+    const item = node("div", "", "match");
+    item.append(
+      node("strong", `${White || "?"} – ${Black || "?"}`),
+      node("small", joined(!date?.includes("?") && date, Result, game.line[ply].san)),
+    );
+    const actions = row(button(t("replay"), () => this.replay(gameText(game), ply)));
+    const miss = this.replies && firstDeparture(game, this.replies);
+    if (miss) {
+      const label = numbered(miss.move.fen, miss.move.san);
+      const expected = [...miss.choices.values()].join(", ");
+      item.append(node("small", `${t("first-departure")} · ${label} → ${expected}`));
+      actions.append(
+        button(label, () => this.replay(gameText(game), miss.ply)),
+        ...this.lesson(miss.move, miss.choices, this.side === "white" ? White : Black),
+      );
+    }
+    item.append(actions);
+    return item;
+  }
+
+  /**
+   * Makes an exercise of a departure from the repertoire.
+   * @param {Step} move
+   * @param {Map<string, string>} choices
+   * @param {string | undefined} player
+   */
+  lesson(move, choices, player) {
+    const replies = [...choices];
+    let [[answer]] = replies;
+    const add = button(t("add-to-training"), () => {
+      const task = exercise(move.fen, answer, player, move.uci);
+      if (!task) return notice(t("no-exercises"));
+      save("practiceReviews", mergeReviews(stored("practiceReviews"), [task]));
+      notice(t("changes-saved"));
+    });
+    if (replies.length === 1) return [add];
+    const list = choose(t("repertoire"), replies, answer, (value) => {
+      answer = value;
+    });
+    return [list.label, add];
+  }
 }
+
+/** @param {string} name */
+async function openStudy(name) {
+  const response = await openFile("repertoires", name);
+  if (sizeOf(response) >= maxStudy) {
+    await response.body?.cancel();
+    throw new Refusal("repertoire-too-long");
+  }
+  return readStudy(await response.text());
+}
+
+/** @param {{ wins: number, draws: number, losses: number } | undefined} results */
+const counts = (results) =>
+  results ? [results.wins, results.draws, results.losses].join(" / ") : "—";

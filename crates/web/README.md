@@ -14,6 +14,14 @@ The page's scripts are ES modules, served as they are written. `app.js` starts t
 
 The vendored files include their licences in `assets/`; `node tools/web/vendor.mjs` makes them from the packages that `tools/web/package-lock.json` pins.
 
+The scripts are checked and never compiled: TypeScript reads their JSDoc types, with those of the board's answers in `assets/api-types.d.ts`, and Biome their style (`biome.jsonc`). `tools/web/page.test.mjs` opens the page without a browser, on happy-dom, over a simulated board. In `tools/web`, after `npm ci --ignore-scripts`:
+
+```sh
+npm run lint        # npm run fix applies what it can
+npm run types
+npm run generated   # the texts and the third-party files are what their sources give
+```
+
 | Component | Purpose |
 | --- | --- |
 | [Simple.css 2.3.8](https://simplecss.org/) | Typography, forms and controls with local layout overrides |
@@ -26,7 +34,6 @@ From the repository root, with Chromium available to Playwright, run
 ```sh
 cargo test -p femtochess-app -p femtochess-core -p femtochess-web -p femtochess-ui-model -p femtochess-update
 cargo test -p femtochess-retro --lib streamed_set_matches
-npm ci --prefix tools/web --ignore-scripts
 node --test tools/installer/test.mjs tools/web/test.mjs tools/web/page.test.mjs
 uv run --locked tools/web/smoke.py
 ```

@@ -1,309 +1,394 @@
 import { act } from "../api.js";
-import { correctionText, diagram, draw, figure } from "../board.js";
+import { askPromotion, correctionText, diagram, draw, figure } from "../board.js";
 import { Chess } from "../chess.js";
-import { $, button, choose, input, node, notice, page, panel, row, title, wrap } from "../dom.js";
+import { button, checkbox, choose, input, node, notice, panel, row, title, wrap } from "../dom.js";
 import { t } from "../locale.js";
 import { castlingOptions, corrections, enPassantOptions, fullFen, paint } from "../position.js";
-import { navigate } from "../router.js";
-import { hooks, store } from "../store.js";
+import { navigate, showBoard, underway } from "../router.js";
+import { game as live, store } from "../store.js";
 import { puzzleEditor } from "./puzzles.js";
 import { sendPosition } from "./setup.js";
-import { temporary } from "./variations.js";
+import { exploreVariations } from "./variations.js";
 
-export function explore(game) {
+/** @import { Move, Square } from "../chess.js" */
+
+const EMPTY = "8/8/8/8/8/8/8/8 w - - 0 1";
+/** How many edits can be taken back. */
+const KEPT = 64;
+
+/**
+ * Shows a position, which moves or the palette change.
+ * @param {Chess} game
+ */
+export function editPosition(game) {
   store.tab = "Analyse";
-  page.hidden = true;
-  $("workspace").hidden = false;
-  store.revision = null;
-  $("topSide").hidden = $("bottomSide").hidden = true;
-  let pick,
-    brush,
-    draft,
-    guiding = false;
-  const history = [];
-  let lastMove;
-  const position = () => draft ?? fullFen(game, lastMove);
-  // A draft may have no kings yet. Keep it separate from the legal move history.
-  function edit(next, tool = brush) {
-    if (next !== position()) {
-      if (history.length === 64) history.shift();
-      history.push(draft);
-    }
-    draft = next;
-    brush = tool;
-    pick = null;
-    guiding = false;
-    render(true);
+  showBoard();
+  new PositionEditor(game).render();
+}
+
+class PositionEditor {
+  /** @type {string | null} The square a move leaves. */
+  pick = null;
+  /** @type {string | null} The palette's piece, or a space to empty squares. */
+  brush = null;
+  /** @type {string | null} A position made by hand. It may have no kings yet: the legal moves of `game` stay apart. */
+  draft = null;
+  /** Whether the page helps to set the position up on the physical board. */
+  guiding = false;
+  /** @type {(string | null)[]} */
+  history = [];
+  /** @type {Move | null} */
+  lastMove = null;
+
+  // What `render` draws anew each time.
+  /** The position drawn. */
+  current = "";
+  fen = input("FEN");
+  error = node("p");
+  setup = node("details");
+  guide = node("div");
+  sensor = node("p");
+  resume = node("button");
+  read = node("button");
+  compare = node("button");
+
+  /** @param {Chess} game */
+  constructor(game) {
+    this.game = game;
   }
-  function render(expanded = !!brush, fieldValue = position()) {
-    const current = position(),
-      parts = current.split(" ");
-    const fen = input("FEN", fieldValue);
-    fen.maxLength = 128;
-    fen.spellcheck = false;
-    fen.autocapitalize = "off";
-    const error = node("p", "", "corrections");
-    error.hidden = true;
-    error.setAttribute("role", "alert");
-    const fail = (message) => {
-      error.textContent = message;
-      error.hidden = false;
-    };
-    fen.oninput = () => {
-      error.hidden = true;
-    };
-    async function checked(action, value = fen.value.trim().replace(/\s+/g, " ")) {
-      const original = fen.value;
-      let next;
-      try {
-        next = new Chess(value);
-      } catch {
-        return fail(t("invalid-position"));
-      }
-      const legal = await act("validatePosition", value);
-      if (!fen.isConnected || original !== fen.value) return;
-      if (!legal) return fail(t("invalid-position"));
-      error.hidden = true;
-      return action(next, value);
+
+  get position() {
+    return this.draft ?? fullFen(this.game, this.lastMove);
+  }
+
+  /** @param {string} next */
+  edit(next, tool = this.brush) {
+    if (next !== this.position) {
+      if (this.history.length === KEPT) this.history.shift();
+      this.history.push(this.draft);
     }
-    const click = (sq) => {
-      if (fen.value !== current) return fail(t("import-fen-first"));
-      if (brush) return edit(paint(current, sq, brush));
-      if (draft) return fail(t("finish-editing"));
-      if (!pick) {
-        pick = sq;
-        draw(current, click, null, [sq]);
-        return;
-      }
-      const from = pick;
-      pick = null;
-      if (from !== sq) {
-        const promote = game.get(from)?.type === "p" && /[18]$/.test(sq);
-        try {
-          lastMove = game.move({
-            from,
-            to: sq,
-            promotion: promote ? prompt("Q R B N", "Q")?.toLowerCase() : "q",
-          });
-        } catch {
-          notice(t("try-again"));
-        }
-      }
-      render();
+    this.draft = next;
+    this.choosePiece(tool);
+  }
+
+  /** @param {string | null} piece */
+  choosePiece(piece) {
+    this.brush = piece;
+    this.pick = null;
+    this.guiding = false;
+    this.render(true);
+  }
+
+  takeBack() {
+    if (this.history.length) this.draft = this.history.pop() ?? null;
+    else if (!this.draft && this.game.undo())
+      this.lastMove = this.game.history({ verbose: true }).at(-1) ?? null;
+    this.pick = null;
+    this.guiding = false;
+    this.render(this.setup.open);
+  }
+
+  /**
+   * Draws everything.
+   * @param {boolean} [expanded] Whether the palette is open.
+   * @param {string} [typed] What the FEN field holds.
+   */
+  render(expanded = !!this.brush, typed = this.position) {
+    this.current = this.position;
+    this.fen = input("FEN", typed);
+    this.fen.maxLength = 128;
+    this.fen.spellcheck = false;
+    this.fen.autocapitalize = "off";
+    this.fen.readOnly = this.guiding;
+    this.error = node("p", "", "corrections");
+    this.error.hidden = true;
+    this.error.setAttribute("role", "alert");
+    this.fen.oninput = () => {
+      this.error.hidden = true;
     };
-    const resume = button(t("resume"), async () => {
-      await act("resume");
-      guiding = false;
-      render(false);
-    });
-    const guide = node("div", "", "placement");
-    guide.setAttribute("role", "status");
-    const read = button(t("physical-board"), () => {
-      if (!store.state.actual || store.state.occupied) return;
-      edit(store.state.actual + " " + parts[1] + " - - 0 1", null);
-    });
-    const compare = button(
-      guiding ? t("back") : t("guide-placement"),
-      () => {
-        if (guiding) {
-          guiding = false;
-          render(expanded);
-        } else {
-          return checked(async (next, value) => {
-            if (value !== current) return fail(t("import-fen-first"));
-            if (!store.state.paused) {
-              if (!confirm(t("pause-to-set-up"))) return;
-              await act("pause");
-              if (!fen.isConnected) return;
-            }
-            guiding = true;
-            brush = pick = null;
-            render(false);
-          });
-        }
-      },
-      "quiet",
+    this.setup = this.palette();
+    this.setup.open = expanded;
+    this.followBoard();
+    panel.replaceChildren(
+      ...(this.guiding
+        ? [
+            title(t("guide-placement")),
+            this.guide,
+            this.sensor,
+            row(this.compare, this.flip(), this.resume),
+            this.fen,
+            this.error,
+          ]
+        : [
+            title(t("analyse")),
+            node("p", this.draft ? "" : this.game.history().join(" ")),
+            this.fen,
+            this.error,
+            this.tools(),
+            this.setup,
+            row(this.read, this.compare, this.resume),
+            this.sensor,
+          ]),
+      this.uses(),
+      button(t("live"), () => navigate("Play")),
     );
-    const sensor = node("p", t("occupancy-only"), "muted");
-    let last;
-    hooks.refreshGuide = () => {
-      const key = JSON.stringify([
-        store.state.actual,
-        store.state.occupied,
-        store.state.paused,
-        store.state.connected,
-      ]);
-      if (key === last) return;
-      last = key;
-      resume.hidden = !store.state.paused;
-      read.disabled = !store.state.actual || !!store.state.occupied;
-      sensor.hidden = !store.state.occupied;
-      const available = !!(store.state.actual || store.state.occupied);
-      compare.disabled = !guiding && !available;
-      const changes = guiding && store.state.paused ? corrections(current, store.state) : [];
-      draw(current, guiding ? null : click, changes, pick ? [pick] : []);
-      guide.hidden = !guiding;
-      if (guiding) {
-        guide.replaceChildren(
-          node(
-            "p",
-            !store.state.paused
-              ? t("pause-to-set-up")
-              : !available
-                ? t("board-disconnected")
-                : changes.length
-                  ? correctionText(changes)
-                  : t("board-matches"),
-            changes.length ? "corrections" : "",
-          ),
-        );
-      }
+  }
+
+  /** @param {string} text */
+  fail(text) {
+    this.error.textContent = text;
+    this.error.hidden = false;
+  }
+
+  /** Whether the FEN field says what the board shows; tells the player if not. */
+  isShown(typed = this.fen.value) {
+    if (typed !== this.current) this.fail(t("import-fen-first"));
+    return typed === this.current;
+  }
+
+  /**
+   * Hands over the FEN that was typed, once the board finds it legal.
+   * @param {(position: Chess, fen: string) => unknown} action
+   */
+  async checked(action) {
+    const { fen } = this;
+    const typed = fen.value;
+    const value = typed.trim().replace(/\s+/g, " ");
+    let position;
+    try {
+      position = new Chess(value);
+    } catch {
+      return this.fail(t("invalid-position"));
+    }
+    const legal = await act("validatePosition", value);
+    if (!fen.isConnected || typed !== fen.value) return;
+    if (!legal) return this.fail(t("invalid-position"));
+    this.error.hidden = true;
+    return action(position, value);
+  }
+
+  /** @param {string} square */
+  click(square) {
+    if (!this.isShown()) return;
+    if (this.brush) return this.edit(paint(this.current, square, this.brush));
+    if (this.draft) return this.fail(t("finish-editing"));
+    const from = this.pick;
+    this.pick = from ? null : square;
+    if (!from) return this.board();
+    if (from !== square) this.play(from, square);
+    this.render();
+  }
+
+  /**
+   * @param {string} from
+   * @param {string} to
+   */
+  play(from, to) {
+    const promotes = this.game.get(/** @type {Square} */ (from))?.type === "p" && /[18]$/.test(to);
+    try {
+      this.lastMove = this.game.move({ from, to, promotion: promotes ? askPromotion() : "q" });
+    } catch {
+      notice(t("try-again"));
+    }
+  }
+
+  /** @param {ReturnType<typeof corrections>} [changes] */
+  board(changes) {
+    draw(this.current, this.guiding ? null : (square) => this.click(square), {
+      changes,
+      marked: [this.pick],
+    });
+  }
+
+  // ---- The physical board ----
+
+  /** Makes what depends on the physical board, and keeps it up to date. */
+  followBoard() {
+    const { fen } = this;
+    this.guide = node("div", "", "placement");
+    this.guide.setAttribute("role", "status");
+    this.sensor = node("p", t("occupancy-only"), "muted");
+    this.resume = button(t("resume"), async () => {
+      await act("resume");
+      if (!fen.isConnected) return;
+      this.guiding = false;
+      this.render(false);
+    });
+    this.read = button(t("physical-board"), () => {
+      const { actual, occupied } = live();
+      if (actual && !occupied) this.edit(`${actual} ${this.current.split(" ")[1]} - - 0 1`, null);
+    });
+    this.compare = button(t(this.guiding ? "back" : "guide-placement"), () => this.toggleGuide());
+    let seen = "";
+    underway.refresh = () => {
+      const { actual, occupied, paused, connected } = live();
+      const key = JSON.stringify([actual, occupied, paused, connected]);
+      if (key === seen) return;
+      seen = key;
+      this.refresh();
     };
-    hooks.refreshGuide();
-    const editor = wrap("details", "", node("summary", t("setup")));
-    for (const group of ["KQRBNP", "kqrbnp"]) {
-      const palette = node("div", "", "palette");
-      for (const piece of group) {
+    underway.refresh();
+  }
+
+  async toggleGuide() {
+    if (this.guiding) {
+      this.guiding = false;
+      return this.render(this.setup.open);
+    }
+    const { fen } = this;
+    await this.checked(async (_, value) => {
+      if (!this.isShown(value)) return;
+      if (!live().paused) {
+        if (!confirm(t("pause-to-set-up"))) return;
+        await act("pause");
+        if (!fen.isConnected) return;
+      }
+      this.guiding = true;
+      this.brush = this.pick = null;
+      this.render(false);
+    });
+  }
+
+  refresh() {
+    const state = live();
+    const available = !!(state.actual || state.occupied);
+    const changes = this.guiding && state.paused ? corrections(this.current, state) : [];
+    this.resume.hidden = !state.paused;
+    this.read.disabled = !state.actual || !!state.occupied;
+    this.sensor.hidden = !state.occupied;
+    this.compare.disabled = !this.guiding && !available;
+    this.board(changes);
+    this.guide.hidden = !this.guiding;
+    if (!this.guiding) return;
+    const text = !state.paused
+      ? t("pause-to-set-up")
+      : !available
+        ? t("board-disconnected")
+        : changes.length
+          ? correctionText(changes)
+          : t("board-matches");
+    this.guide.replaceChildren(node("p", text, changes.length ? "corrections" : ""));
+  }
+
+  // ---- The panel's parts ----
+
+  flip() {
+    return button(t("flip"), () => {
+      store.reversed = !store.reversed;
+      this.render(this.setup.open, this.fen.value);
+    });
+  }
+
+  tools() {
+    return row(
+      button(t("import"), () => this.checked(editPosition)),
+      button(t("copy-fen"), () => this.copy()),
+      button("PNG", () => this.checked((_, value) => diagram(value))),
+      this.flip(),
+      button(t("take-back"), () => this.takeBack()),
+    );
+  }
+
+  /** The page is not served over HTTPS: a browser may then have no clipboard to offer. */
+  async copy() {
+    this.fen.focus();
+    this.fen.select();
+    try {
+      if (navigator.clipboard) await navigator.clipboard.writeText(this.fen.value);
+      else if (!document.execCommand("copy")) return notice(t("copy-fen-by-hand"));
+      notice(t("fen-copied"));
+    } catch {
+      notice(t("copy-fen-by-hand"));
+    }
+  }
+
+  /** What to do with the position. */
+  uses() {
+    /** @param {"position" | "analyse"} op */
+    const replace = (op) =>
+      this.checked((position, value) => {
+        if (!this.isShown(value)) return;
+        if (position.isGameOver()) return this.fail(t("game-over"));
+        return sendPosition(value, op);
+      });
+    return row(
+      button(
+        t("explore-variations"),
+        () => this.checked((_, value) => this.isShown(value) && exploreVariations(value)),
+        "",
+      ),
+      button(t("save-as-puzzle"), () => this.checked((_, value) => puzzleEditor({ fen: value }))),
+      button(t("play-from-here"), () => replace("position")),
+      button(t("analyse-on-device"), () => replace("analyse")),
+    );
+  }
+
+  /** The pieces to place, and what a FEN says besides them. */
+  palette() {
+    const box = wrap("details", "", node("summary", t("setup")));
+    for (const [side, group] of /** @type {const} */ ([
+      ["white", "KQRBNP"],
+      ["black", "kqrbnp"],
+    ])) {
+      const pieces = Array.from(group, (piece) => {
         const choice = button(
           "",
-          () => {
-            if (fen.value !== current) return fail(t("import-fen-first"));
-            brush = piece;
-            pick = null;
-            guiding = false;
-            render(true);
-          },
-          piece === brush ? "" : "quiet",
+          () => this.isShown() && this.choosePiece(piece),
+          piece === this.brush ? "" : "quiet",
         );
         choice.append(figure(piece));
-        choice.setAttribute("aria-label", t(group[0] === "K" ? "white" : "black") + " " + piece);
-        choice.setAttribute("aria-pressed", String(piece === brush));
-        palette.append(choice);
-      }
-      editor.append(palette);
+        choice.setAttribute("aria-label", `${t(side)} ${piece}`);
+        choice.setAttribute("aria-pressed", String(piece === this.brush));
+        return choice;
+      });
+      box.append(wrap("div", "palette", ...pieces));
     }
-    editor.append(
+    box.append(
       row(
-        button(
-          "×",
-          () => {
-            brush = " ";
-            pick = null;
-            guiding = false;
-            render(true);
-          },
-          brush === " " ? "" : "quiet",
-        ),
-        button(t("clear-board"), () => edit("8/8/8/8/8/8/8/8 w - - 0 1", "K")),
-        button("↺", () => edit(new Chess().fen(), " ")),
-        button(t("play"), () => checked((next) => explore(next)), ""),
+        button("×", () => this.choosePiece(" "), this.brush === " " ? "" : "quiet"),
+        button(t("clear-board"), () => this.edit(EMPTY, "K")),
+        button("↺", () => this.edit(new Chess().fen(), " ")),
+        button(t("play"), () => this.checked(editPosition), ""),
       ),
+      ...this.fields(),
     );
-    const castling = row();
-    const options = castlingOptions(parts[0]);
-    const flags = [..."KQkq"].map((p) => {
-      const checkbox = input(p);
-      checkbox.type = "checkbox";
-      checkbox.disabled = !options.includes(p);
-      checkbox.checked = parts[2].includes(p);
-      checkbox.onchange = () => {
-        parts[2] = [..."KQkq"].filter((p, i) => flags[i].checked).join("") || "-";
-        edit(parts.join(" "));
-      };
-      castling.append(wrap("label", "row", checkbox, p));
-      return checkbox;
+    return box;
+  }
+
+  /** The side to move, the castling rights and the en passant square. */
+  fields() {
+    const parts = this.current.split(" ");
+    const [placement, side, rights, target] = parts;
+    /** @param {Record<number, string>} changes By the field's place in the FEN. */
+    const set = (changes) => this.edit(Object.assign(parts, changes).join(" "));
+    const allowed = castlingOptions(placement);
+    const flags = Array.from("KQkq", (right) => {
+      const flag = checkbox(right);
+      flag.disabled = !allowed.includes(right);
+      flag.checked = rights.includes(right);
+      flag.onchange = () =>
+        set({ 2: Array.from("KQkq", (r, i) => (flags[i].checked ? r : "")).join("") || "-" });
+      return flag;
     });
-    editor.append(
+    const squares = ["-", ...enPassantOptions(placement, side)];
+    return [
       choose(
         t("side"),
         [
           ["w", t("white")],
           ["b", t("black")],
         ],
-        parts[1],
-        (v) => {
-          parts[1] = v;
-          parts[3] = "-";
-          edit(parts.join(" "));
-        },
-      ),
+        side,
+        (value) => set({ 1: value, 3: "-" }),
+      ).label,
       node("small", t("castling")),
-      castling,
+      row(...flags.map((flag) => wrap("label", "row", flag, flag.placeholder))),
       choose(
         t("en-passant"),
-        ["-", ...enPassantOptions(parts[0], parts[1])].map((k) => [k, k]),
-        parts[3],
-        (v) => {
-          parts[3] = v;
-          if (v !== "-") parts[4] = "0";
-          edit(parts.join(" "));
-        },
-      ),
-    );
-    editor.open = expanded;
-    const flip = button(t("flip"), () => {
-      store.reversed = !store.reversed;
-      render(editor.open, fen.value);
-    });
-    const tools = row(
-      button(t("import"), () => checked((next) => explore(next))),
-      button(t("copy-fen"), async () => {
-        fen.focus();
-        fen.select();
-        try {
-          if (navigator.clipboard) await navigator.clipboard.writeText(fen.value);
-          else if (!document.execCommand("copy")) throw Error("copy");
-          notice(t("fen-copied"));
-        } catch {
-          notice(t("copy-fen-by-hand"));
-        }
-      }),
-      button("PNG", () => checked((next, value) => diagram(value))),
-      flip,
-      button(t("take-back"), () => {
-        if (history.length) draft = history.pop();
-        else if (!draft && game.undo()) lastMove = game.history({ verbose: true }).at(-1);
-        pick = null;
-        guiding = false;
-        render(editor.open);
-      }),
-    );
-    const replace = (op) =>
-      checked((next, value) => {
-        if (value !== current) return fail(t("import-fen-first"));
-        if (next.isGameOver()) return fail(t("game-over"));
-        return sendPosition(value, op);
-      });
-    fen.readOnly = guiding;
-    const controls = guiding
-      ? [title(t("guide-placement")), guide, sensor, row(compare, flip, resume), fen, error]
-      : [
-          title(t("analyse")),
-          node("p", draft ? "" : game.history().join(" ")),
-          fen,
-          error,
-          tools,
-          editor,
-          row(read, compare, resume),
-          sensor,
-        ];
-    panel.replaceChildren(
-      ...controls,
-      row(
-        button(
-          t("explore-variations"),
-          () =>
-            checked((_, value) =>
-              value === current ? temporary(value) : fail(t("import-fen-first")),
-            ),
-          "",
-        ),
-        button(t("save-as-puzzle"), () => checked((_, value) => puzzleEditor({ fen: value }))),
-        button(t("play-from-here"), () => replace("position")),
-        button(t("analyse-on-device"), () => replace("analyse")),
-      ),
-      button(t("live"), () => navigate("Play")),
-    );
+        squares.map((square) => [square, square]),
+        target,
+        (value) => set(value === "-" ? { 3: value } : { 3: value, 4: "0" }),
+      ).label,
+    ];
   }
-  render();
 }

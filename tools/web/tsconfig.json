@@ -1,0 +1,22 @@
+{
+  // Checks the page's scripts against their JSDoc types. Nothing is compiled: the device serves the
+  // scripts as they are written.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "es2024",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": [],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    // The packages of the declarations beside the third-party files.
+    "paths": {
+      "chess.js": ["./node_modules/chess.js"],
+      "@noble/hashes/*": ["./node_modules/@noble/hashes/*"]
+    }
+  },
+  "include": ["../../crates/web/assets"],
+  "exclude": ["../../crates/web/assets/chess.js", "../../crates/web/assets/hash.min.js"]
+}

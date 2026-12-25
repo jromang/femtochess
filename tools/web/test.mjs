@@ -96,7 +96,7 @@ test("missed exercises precede new positions, then solved ones, with bounded pro
   scores = record(scores, "c", true);
   assert.deepEqual(scores.c, { tries: 2, correct: 1, missed: false });
   assert.deepEqual(practiceOrder(items, scores, true), []);
-  for (let i = 0; i < 515; i++) scores = record(scores, "pos" + i, true);
+  for (let i = 0; i < 515; i++) scores = record(scores, `pos${i}`, true);
   assert.equal(Object.keys(scores).length, 512);
 });
 
@@ -401,7 +401,7 @@ test("personal backups check the chip catalogue, version and record names", asyn
     "config/rating.toml": encode("rating"),
     "config/repertoires.toml": encode("openings"),
   };
-  const lookup = async (folder, name) => files[folder + "/" + name];
+  const lookup = async (folder, name) => files[`${folder}/${name}`];
   const data = await createBackup(archive, Object.keys(files), personal, lookup);
   const preview = await previewBackup(
     archive,
@@ -621,7 +621,7 @@ test("unsupported positions, illegal variations and truncation cannot silently l
   });
   assert.throws(() => readStudy("1. e4 (1.Ke3) e5 *"));
   assert.throws(() => readStudy("1. e4 (1.e4 c5) e5 *"), { id: "duplicate-variation" });
-  assert.throws(() => readStudy("1. e4 {" + "x".repeat(262144) + "} *"), {
+  assert.throws(() => readStudy(`1. e4 {${"x".repeat(262144)}} *`), {
     id: "repertoire-too-long",
   });
   const a = chapter("New");
@@ -712,7 +712,7 @@ test("personal position identity preserves side, castling and legal en passant",
 
 test("personal results use the mover's side, honor player edits and separate draws from missing results", () => {
   const games = ["0-1", "1-0", "1/2-1/2", "*", ""].map((score, i) =>
-    savedGame("1. e4 e5 " + score, {
+    savedGame(`1. e4 e5 ${score}`, {
       White: i === 0 ? "Ada" : "Bob",
       Black: i === 1 ? "Ada" : "Leo",
     }),
@@ -734,7 +734,7 @@ test("first departure follows the selected colour, accepts alternatives across c
   const black = repertoireReplies(book, "black");
   for (const reply of ["Bf4", "g3", "c4"]) {
     assert.equal(
-      firstDeparture(savedGame("1. d4 Nf6 2. Nf3 d5 3. " + reply + " e6 4. e3 *"), white),
+      firstDeparture(savedGame(`1. d4 Nf6 2. Nf3 d5 3. ${reply} e6 4. e3 *`), white),
       undefined,
     );
   }
@@ -765,7 +765,7 @@ test("custom lines are legal, explicit about promotions and end with the trainee
   assert.deepEqual(item.line, ["e2e4", "e7e5", "g1f3"]);
   assert.deepEqual(puzzle(fen, "e2e4 e7e5 g1f3"), item);
   assert.notEqual(puzzle(fen, "e4").key, item.key);
-  for (const solution of ["", "e4 e5", "e4 e7e4 Nf3", "--", "Nf3 Nf6 Ng1 Ng8 ".repeat(4) + "e4"])
+  for (const solution of ["", "e4 e5", "e4 e7e4 Nf3", "--", `${"Nf3 Nf6 Ng1 Ng8 ".repeat(4)}e4`])
     assert.throws(() => puzzle(fen, solution));
   const promotion = endgames[2];
   assert.throws(() => puzzle(promotion.fen, "c7c8"));
@@ -848,7 +848,7 @@ test("Lichess share links become fixed public export URLs without private suffix
     "abCD1234zz99?secret=ignored",
     "game/export/abCD1234",
   ])
-    assert.deepEqual(lichessSource("https://lichess.org/" + path), game);
+    assert.deepEqual(lichessSource(`https://lichess.org/${path}`), game);
   assert.deepEqual(lichessSource(" lichess.org/study/Study123/Chptr456#7 "), {
     name: "lichess-Study123-Chptr456",
     url: "https://lichess.org/api/study/Study123/Chptr456.pgn?orientation=true",
@@ -878,7 +878,7 @@ test("Lichess preview keeps the raw PGN and the editor sees adjacent notes and b
   assert.equal(item.raw, lichessStudy);
   assert.equal(item.title, "Début");
   assert.equal(item.moves, "e4 e5 Nf3");
-  assert.equal(item.problem, "");
+  assert.equal(item.problem, null);
   const e4 = readStudy(item.raw)[0].root.children[0];
   assert.match(e4.comment, /Plan.*\[%cal Ge2e4\]/);
   assert.equal(e4.children[1].comment, "Sicilian");
@@ -899,7 +899,7 @@ test("Lichess preview keeps the raw PGN and the editor sees adjacent notes and b
 const publicStudy = lichessSource("lichess.org/study/Study123");
 const pgnHeaders = { "Content-Type": "application/x-chess-pgn; charset=utf-8" };
 test("study PGN streams decode split UTF-8 without sending board credentials", async (t) => {
-  const data = new TextEncoder().encode(lichessStudy + "\r\n\r\n" + lichessStudy);
+  const data = new TextEncoder().encode(`${lichessStudy}\r\n\r\n${lichessStudy}`);
   const cut = data.indexOf(195) + 1;
   const { signal } = new AbortController();
   t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -935,7 +935,7 @@ test("Lichess rejects private, missing, oversized or non-PGN replies before savi
     reply = new Response("<html>login</html>", { status });
     await assert.rejects(fetchLichess(publicStudy, signal), { id: "lichess-private" });
   }
-  for (const body of ["x".repeat(2 * 1024 * 1024 + 1), (lichessStudy + "\n\n").repeat(129)]) {
+  for (const body of ["x".repeat(2 * 1024 * 1024 + 1), `${lichessStudy}\n\n`.repeat(129)]) {
     reply = new Response(body, { headers: pgnHeaders });
     await assert.rejects(fetchLichess(publicStudy, signal), { id: "lichess-too-long" });
   }
@@ -970,9 +970,9 @@ test("the page asks at once for every module it needs", async () => {
   const assets = new URL("../../crates/web/assets/", import.meta.url);
   const needed = new Set(["/app.js"]);
   for (const path of needed) {
-    const script = await readFile(new URL("." + path, assets), "utf8");
+    const script = await readFile(new URL(`.${path}`, assets), "utf8");
     for (const [, name] of script.matchAll(/^(?:import|export)\b[^;]*?\bfrom "(\.[^"]+)";/gm))
-      needed.add(new URL(name, "http://page" + path).pathname);
+      needed.add(new URL(name, `http://page${path}`).pathname);
   }
   needed.delete("/app.js");
   const page = await readFile(new URL("index.html", assets), "utf8");

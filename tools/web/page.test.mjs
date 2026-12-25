@@ -14,10 +14,16 @@ const STUDY =
   '[Event "Italian"]\n[Orientation "white"]\n\n1. e4 e5 (1... c5 {Sicilian}) 2. Nf3 *\n\n' +
   '[Event "French"]\n\n1. e4 e6 2. d4 *';
 
-/** A page, closed with the test. */
+/** A page, closed with the test, which fails for any error but those of `page.expected`. */
 async function open(t, options) {
   const page = await Page.open(options);
-  t.after(() => page.close());
+  t.after(() => {
+    page.close();
+    assert.deepEqual(
+      page.warnings.map((words) => words.at(-1)?.id ?? words),
+      page.expected,
+    );
+  });
   return page;
 }
 
@@ -43,6 +49,7 @@ const occupied = (placement) =>
 
 test("pairing opens the game, and only once with a wrong code", async (t) => {
   const page = await open(t, { hash: "" });
+  page.expected = ["wrong-pin"];
   assert.ok(page.shown(page.$("#pair")));
   assert.equal(page.$("#nav").hidden, true);
   await page.fill(page.$("#code"), "9999999999");
@@ -74,7 +81,7 @@ test("a move on the board is shown once, with its correction", async (t) => {
   page.device.pgn = '[White "Player"]\n\n1. e4 *';
   page.device.push({
     ply: 1,
-    fen: placement + " b KQkq - 0 1",
+    fen: `${placement} b KQkq - 0 1`,
     expected: placement,
     last: "e4",
     phase: "turn",
@@ -154,7 +161,7 @@ test("a lost connection comes back, or asks for a code after four tries", async 
 test("the spectators' link and the game's PGN are offered", async (t) => {
   const page = await open(t);
   await page.click("{spectator-link}");
-  assert.equal(page.$("#sheet input").value, "http://127.0.0.1:8647/#watch=" + "b".repeat(32));
+  assert.equal(page.$("#sheet input").value, `http://127.0.0.1:8647/#watch=${"b".repeat(32)}`);
   await page.click("PGN", "#panel");
   assert.equal(page.downloads[0].name, "FemtoChess.pgn");
   assert.equal(await page.downloads[0].blob.text(), page.device.pgn);
@@ -171,6 +178,7 @@ test("the interface speaks the browser's language, else English", async (t) => {
 
 test("each failure has its own message", async (t) => {
   const page = await open(t);
+  page.expected = ["request-refused", "board-unreachable", "choose-a-file", "invalid-backup"];
   page.device.refused.add("undo");
   page.device.push({ ply: 2, phase: "turn" });
   await page.settle();
@@ -395,7 +403,8 @@ test("results count wins from the player's side", async (t) => {
 
 test("a study on Lichess is previewed, and its chosen chapters imported", async (t) => {
   const page = await open(t);
-  const study = STUDY + '\n\n[Event "Intro"]\n\n{Introduction} *';
+  page.expected = ["lichess-link-invalid", "lichess-private"];
+  const study = `${STUDY}\n\n[Event "Intro"]\n\n{Introduction} *`;
   const local = globalThis.fetch;
   let status = 200;
   globalThis.fetch = async (url, options) =>
@@ -460,6 +469,7 @@ test("a repertoire is completed, saved and trained on the board", async (t) => {
 
 test("unsaved changes to a repertoire are not lost without a question", async (t) => {
   const page = await open(t, { device: withStudy() });
+  page.expected = ["request-refused"];
   await page.click("{games}");
   await page.fill("{collection}", "repertoires");
   await page.click("{edit-repertoire}");
@@ -582,6 +592,7 @@ test("variations are explored beside the game, and the game resumes", async (t) 
 
 test("an exploration the board refuses goes back to the game", async (t) => {
   const page = await open(t);
+  page.expected = ["request-refused", "request-refused"];
   page.device.refused.add("explore");
   await page.click("{explore-variations}");
   await page.advance(200);
@@ -668,7 +679,7 @@ test("a promotion that the sensors cannot tell is asked for", async (t) => {
       puzzles: [
         {
           name: "Promotions",
-          fen: start + " w - - 0 1",
+          fen: `${start} w - - 0 1`,
           line: ["c7c8r", "a7a6", "c8a8"],
           goal: "Win",
         },
@@ -800,6 +811,7 @@ test("a setting goes to the board as it is chosen", async (t) => {
 
 test("updates are chosen, downloaded and handed to the device", async (t) => {
   const page = await open(t);
+  page.expected = ["board-unreachable"];
   Object.assign(page.device.updates, {
     headline: "Version 0.2.0",
     pages: 2,

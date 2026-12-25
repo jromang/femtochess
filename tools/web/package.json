@@ -5,8 +5,10 @@
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {
-    "lint": "biome ci ../..",
-    "fix": "biome check --write ../.."
+    "lint": "biome ci --error-on-warnings ../..",
+    "fix": "biome check --write ../..",
+    "types": "tsc --project .",
+    "generated": "node vendor.mjs --check && node locales.mjs --check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

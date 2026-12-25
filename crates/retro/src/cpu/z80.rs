@@ -1870,6 +1870,8 @@ fn block_step(op: u8) -> u16 {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
     use std::collections::VecDeque;
 
@@ -3654,66 +3656,6 @@ mod tests {
         assert_eq!(again, end);
         assert_eq!(bus2.memory, bus.memory);
         assert_ne!(snapshot, end);
-    }
-
-    // ---- the CP/M exercisers, on request ----
-
-    /// Runs a CP/M program (`.COM`) with BDOS functions 2 and 9 on the console: its output and
-    /// the instructions run.
-    fn run_cpm(program: &[u8]) -> (String, u64) {
-        let mut bus = TestBus::new();
-        bus.load(0x0100, program);
-        bus.memory[0x0000] = 0x76; // HALT on exit
-        bus.memory[0x0005] = 0xc9; // BDOS: RET
-        bus.memory[0x0006] = 0x00; // the TPA's top, for the exercisers' stack
-        bus.memory[0x0007] = 0xf0;
-        let mut cpu = Cpu::new();
-        cpu.set_pc(0x0100);
-        cpu.set_sp(0xf000);
-        let mut output = String::new();
-        let mut instructions = 0;
-        while !cpu.halted() {
-            if cpu.pc() == 0x0005 {
-                match cpu.c() {
-                    2 => output.push(char::from(cpu.e())),
-                    9 => {
-                        let mut address = cpu.de();
-                        while bus.memory[usize::from(address)] != b'$' {
-                            output.push(char::from(bus.memory[usize::from(address)]));
-                            address = address.wrapping_add(1);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            cpu.step(&mut bus);
-            instructions += 1;
-        }
-        (output, instructions)
-    }
-
-    /// `ZEXDOC=…/zexdoc.com ZEXALL=…/zexall.com cargo test --release -p femtochess-retro
-    /// --lib cpu::z80 -- --ignored --nocapture`: Frank Cringle's exercisers (GPL: never in
-    /// the repository).
-    #[test]
-    #[ignore = "needs the CP/M exercisers (#271)"]
-    fn measure_zexdoc_and_zexall() {
-        for name in ["ZEXDOC", "ZEXALL"] {
-            let Ok(path) = std::env::var(name) else {
-                println!("{name} not set");
-                continue;
-            };
-            let program = std::fs::read(&path).expect("the exerciser's file");
-            let start = std::time::Instant::now();
-            let (output, instructions) = run_cpm(&program);
-            println!("{output}");
-            println!(
-                "{name}: {instructions} instructions in {:?}",
-                start.elapsed()
-            );
-            assert!(!output.contains("ERROR"), "{name} failed");
-            assert!(output.contains("Tests complete"));
-        }
     }
 
     /// Instructions per second on this machine (`--ignored --nocapture`, in release).

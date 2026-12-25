@@ -109,6 +109,10 @@ repository, nor used by its tests.
 - `crates/m68k/tests/singlestep-expected.md` comes with rc-m68k. The test vectors it speaks of,
   [SingleStepTests](https://github.com/SingleStepTests/680x0), are fetched
   (`crates/xtask/test-data.toml` pins them).
+- `crates/retro/tests/vectors/` is what MAME 0.289's processors do with made-up instructions, by
+  `tools/vintage/conformance`. No byte of a ROM is in it.
+- The other processors' suites and the programs that exercise them are fetched too: that file names
+  each one's licence. None is in this repository.
 - `crates/retro/tests/it/turochamp.tsv` is what PyTuroChamp plays, by `tools/turochamp/golden.py`.
 - The e-boards' recordings and Maia-3's golden data are listed above.
 

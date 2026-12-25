@@ -527,7 +527,7 @@ impl App {
     }
 
     /// Says a verdict with the voice ([`sentences`]), each sentence after the other.
-    fn say_tutor(&self, said: &Said) {
+    fn say_tutor(&mut self, said: &Said) {
         for sentence in sentences(said) {
             self.speak(sentence);
         }

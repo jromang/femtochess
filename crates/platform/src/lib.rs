@@ -5,7 +5,6 @@
 //! audio, storage, network, BLE…).
 
 use std::fmt;
-use std::sync::Arc;
 use std::time::Duration;
 
 pub mod usb;
@@ -338,16 +337,17 @@ pub trait Update: Send {
 }
 
 /// What the loudspeaker plays: 16-bit mono samples at its rate, which the loudspeaker's own
-/// thread (a sound card's callback, a thread feeding a codec) takes as it needs them.
-pub trait AudioSource: Send + Sync {
+/// thread (a sound card's callback, a thread feeding a codec) takes as it needs them. That thread
+/// owns it: what it shares with the others is its own affair.
+pub trait AudioSource: Send {
     /// Fills `out` with the samples that come next, silence where there are none yet or no more:
-    /// whether more is still to come after them. It only takes what is ready (it never decodes):
-    /// it returns at once, but for a lock held briefly, and may be called from a sound card's
-    /// callback.
-    fn fill(&self, out: &mut [i16]) -> bool;
+    /// whether more is still to come after them. It may be called from a sound card's callback:
+    /// it only takes what is ready, waits for no lock, and neither allocates nor frees memory.
+    fn fill(&mut self, out: &mut [i16]) -> bool;
 
-    /// Waits at most `timeout` for something to play: whether something is there.
-    fn wait(&self, timeout: Duration) -> bool;
+    /// Waits at most `timeout` for something to play: whether something is there. For a thread
+    /// that feeds a codec, while nothing sounds; never called from a callback.
+    fn wait(&mut self, timeout: Duration) -> bool;
 }
 
 /// The loudspeaker: it plays what an [`AudioSource`] gives, from its own thread, without
@@ -357,7 +357,7 @@ pub trait AudioOut {
     fn sample_rate(&self) -> u32;
 
     /// Plays what `source` gives from now on, in place of what it played.
-    fn play(&mut self, source: Arc<dyn AudioSource>);
+    fn play(&mut self, source: Box<dyn AudioSource>);
 }
 
 /// What happens on a Bluetooth LE peripheral.

@@ -104,7 +104,7 @@ const ASK_AGAIN: Duration = Duration::from_secs(5);
 pub const CONFIRM_AFTER: Duration = Duration::from_secs(30);
 /// The least time between two checks for a release that the application makes by itself.
 const CHECK_EVERY: Duration = Duration::from_hours(24);
-/// The store's key that makes the next start the voice recorder's (`crates/voice`, #104).
+/// The store's key that makes the next start the voice recorder's (`crates/voice-recorder`, #104).
 pub const VOICE_KEY: &str = "voice";
 /// The store's key of the firmware's version last confirmed (NVS keys: 15 characters at most).
 const RAN_KEY: &str = "update-ran";
@@ -2191,7 +2191,7 @@ impl App {
     }
 
     /// Says a move or the end, after its cue.
-    fn say(&self, announcement: &Announcement) {
+    fn say(&mut self, announcement: &Announcement) {
         if self.level == Level::Off {
             return;
         }
@@ -2210,19 +2210,19 @@ impl App {
 
     /// Says clips with the voice, after what is queued: the loudspeaker's voice thread decodes
     /// them, the application does not wait.
-    fn speak(&self, ids: Vec<String>) {
+    fn speak(&mut self, ids: Vec<String>) {
         if self.level == Level::Off {
             return;
         }
-        if let (Some(_), Some(speaker)) = (&self.voice, &self.speaker) {
+        if let (Some(_), Some(speaker)) = (&self.voice, &mut self.speaker) {
             speaker.say(ids);
         }
     }
 
     /// Plays a cue at once over what the voice says, else after what is queued.
-    fn play(&self, cue: Cue) {
+    fn play(&mut self, cue: Cue) {
         if self.level != Level::Off
-            && let Some(speaker) = &self.speaker
+            && let Some(speaker) = &mut self.speaker
         {
             speaker.cue(cue);
         }

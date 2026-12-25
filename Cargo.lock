@@ -156,6 +156,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "allocation-counter"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beb9e990c0a33699f1984d85a6abead615ccc72dd8130bf3e15dcabe2ca149c9"
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1849,11 +1855,14 @@ dependencies = [
 name = "femtochess-audio"
 version = "0.2.8"
 dependencies = [
+ "allocation-counter",
+ "crc32fast",
  "femtochess-core",
  "femtochess-platform",
  "femtochess-test-support",
  "log",
  "opus-pure",
+ "rtrb",
  "serde",
  "serde_json",
 ]
@@ -2057,7 +2066,7 @@ dependencies = [
  "femtochess-ui",
  "femtochess-ui-model",
  "femtochess-update",
- "femtochess-voice",
+ "femtochess-voice-recorder",
  "flate2",
  "fs2",
  "futures",
@@ -2065,6 +2074,7 @@ dependencies = [
  "log",
  "mdns-sd",
  "pgn-reader",
+ "rtrb",
  "serde_json",
  "serialport",
  "sha2",
@@ -2133,13 +2143,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "femtochess-voice"
+name = "femtochess-voice-recorder"
 version = "0.2.8"
 dependencies = [
  "crc32fast",
  "femtochess-audio",
  "femtochess-i18n",
  "femtochess-ui-model",
+ "insta",
+ "log",
  "serde_json",
 ]
 
@@ -5510,6 +5522,12 @@ dependencies = [
  "unicode-linebreak",
  "unicode-width",
 ]
+
+[[package]]
+name = "rtrb"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5974e397833d890f2f74963408e0d4a6cd8eda2f6a445ae06750291b5d7a997e"
 
 [[package]]
 name = "rustc-hash"

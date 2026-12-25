@@ -1562,6 +1562,7 @@ dependencies = [
  "femtochess-platform",
  "log",
  "opus-pure",
+ "rtrb",
  "serde",
  "serde_json",
 ]
@@ -1598,7 +1599,7 @@ dependencies = [
  "femtochess-ui",
  "femtochess-ui-model",
  "femtochess-update",
- "femtochess-voice",
+ "femtochess-voice-recorder",
  "femtochess-wifi",
  "getrandom",
  "log",
@@ -1777,13 +1778,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "femtochess-voice"
+name = "femtochess-voice-recorder"
 version = "0.2.8"
 dependencies = [
  "crc32fast",
  "femtochess-audio",
  "femtochess-i18n",
  "femtochess-ui-model",
+ "log",
  "serde_json",
 ]
 
@@ -4728,6 +4730,12 @@ dependencies = [
  "unicode-linebreak",
  "unicode-width",
 ]
+
+[[package]]
+name = "rtrb"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5974e397833d890f2f74963408e0d4a6cd8eda2f6a445ae06750291b5d7a997e"
 
 [[package]]
 name = "rustc-hash"

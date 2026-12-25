@@ -47,7 +47,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 1 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
 | 1 | `release-tool` | Makes, signs and checks a release |
 | 2 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
-| 3 | `ui`, `voice` | The Slint screens; the voice recorder |
+| 3 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
 | 4 | `app` | The application |
 | 5 | `sim` | The simulator, and tools for data files |
 | – | `test-support`, `xtask` | The tests' external data; the repository's checks |

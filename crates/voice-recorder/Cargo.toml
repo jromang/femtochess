@@ -1,5 +1,5 @@
 [package]
-name = "femtochess-voice"
+name = "femtochess-voice-recorder"
 description = "The voice commands' recorder: the lines to read, heard and kept on the card as the web page's ZIP"
 version.workspace = true
 edition.workspace = true
@@ -12,7 +12,11 @@ crc32fast.workspace = true
 femtochess-audio.workspace = true
 femtochess-i18n.workspace = true
 femtochess-ui-model.workspace = true
+log.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
 
 [lints]
 workspace = true

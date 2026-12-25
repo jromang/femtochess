@@ -214,7 +214,6 @@ pub(crate) fn run(early: &Early, board: &mut Board, store: &mut NvsStore) {
 enum Never {}
 
 /// The install, up to the flasher; why not, when it stops before.
-#[expect(clippy::too_many_lines, reason = "to be split by #304")]
 fn install(
     source: Source,
     failed_starts: u32,

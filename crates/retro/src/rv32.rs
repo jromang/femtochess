@@ -366,6 +366,14 @@ pub(crate) mod tests {
     mod programs;
     #[cfg(feature = "jit-check")]
     mod sweeps;
+    #[cfg(all(
+        feature = "m68k-jit",
+        feature = "h8-jit",
+        feature = "avr-jit",
+        feature = "sparc-jit",
+        feature = "arm-jit"
+    ))]
+    mod words;
 
     #[test]
     fn checks_entry_and_every_borrowed_bank_before_dispatch() {

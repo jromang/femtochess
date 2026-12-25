@@ -19,6 +19,7 @@ mod build {
     use compact::{branch_offset, jump_offset};
 
     #[derive(Debug)]
+    #[cfg_attr(test, derive(Clone))]
     pub(crate) struct Layout {
         pub table: std::ops::Range<usize>,
         pub table_base: u32,

@@ -64,6 +64,7 @@ pub(crate) enum Plan {
 }
 
 #[derive(Debug)]
+#[cfg_attr(test, derive(Clone))]
 pub(crate) struct Seed {
     layout: Layout,
     raw: Vec<u32>,
@@ -217,6 +218,41 @@ impl Seed {
         }
         let mapping = INSTALL.get()?(&mut Image(entry, bounds, Some(Plan::Ready(hot))))?;
         Some(Promotion { mapping, pages })
+    }
+}
+
+/// For the tests that ask for the second translation of each part of a text (`tests/words.rs`).
+#[cfg(all(
+    test,
+    feature = "m68k-jit",
+    feature = "h8-jit",
+    feature = "avr-jit",
+    feature = "sparc-jit",
+    feature = "arm-jit"
+))]
+impl Seed {
+    /// How many parts of the text have a count.
+    pub(super) fn parts(&self) -> usize {
+        self.heat.len()
+    }
+
+    /// The profile of a search that spent its time in `parts` alone, each a little less than the
+    /// one before.
+    pub(super) fn busy(&self, parts: std::ops::Range<usize>) -> Self {
+        let mut seed = self.clone();
+        seed.calls = 4096;
+        seed.clocks = 125_000;
+        for (heat, part) in (1..=1000).rev().zip(parts) {
+            if let Some(slot) = seed.heat.get_mut(part) {
+                *slot = heat;
+            }
+        }
+        seed
+    }
+
+    /// Hands the second translation to the platform; whether there was one.
+    pub(super) fn publish(self, bounds: Bounds) -> bool {
+        self.promote(bounds).is_some()
     }
 }
 

@@ -69,7 +69,8 @@ makes a machine play a game: it enters the moves on the machine's own board and 
 The simulator is built without the JITs, whose code only the board can run. The tests run it on the
 PC: `rv32-sim` interprets it, confined to the memories that the machine lends, and the `jit-check`
 feature replays each entry through the processor's own interpreter and compares the two states
-(`src/rv32/tests/`, `src/jit68k/region/check.rs`).
+(`src/rv32/tests/`, `src/jit68k/region/check.rs`). `src/rv32/tests/words.tsv` records the emitted
+words themselves: a change that leaves them as they are needs no measure on the board.
 
 ### Inside `ui`
 

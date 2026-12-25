@@ -140,6 +140,9 @@ fn clippy(run: &Runner) -> Outcome {
 /// firmware turns on: the simulator has none of this code, and the workspace's tests neither.
 const JITS: [&str; 4] = ["-p", "femtochess-retro", "--features", "jit-check"];
 
+/// The same as the firmware has them. Their code is not the same: it does not count what it runs.
+const BOARD_JITS: &str = "m68k-jit,h8-jit,avr-jit,sparc-jit,arm-jit";
+
 /// The tests that exist with [`JITS`] alone: the modules of the JITs and what they share.
 const JIT_TESTS: &str = "(test(/(^|::)(jit68k|jit|h8_jit|rv32)::/) | binary(berlin_jit))";
 
@@ -197,7 +200,15 @@ fn jit(run: &Runner, tests: Tests, measures: &str) -> Outcome {
     if tests == Tests::Full {
         nextest.extend(["--run-ignored", "all"]);
     }
-    run.cargo(&nextest)
+    run.cargo(&nextest)?;
+    // The words that the board's own build emits.
+    let mut words = vec!["nextest", "run", "--locked", "--no-fail-fast", "--lib"];
+    words.extend(["-p", "femtochess-retro", "--features", BOARD_JITS]);
+    words.extend(["-E", "test(rv32::tests::words::)"]);
+    if tests == Tests::Full {
+        words.extend(["--run-ignored", "all"]);
+    }
+    run.cargo(&words)
 }
 
 fn doc(run: &Runner) -> Outcome {

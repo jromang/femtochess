@@ -1,0 +1,61 @@
+// The board and its pieces.
+
+import { Theme, Line } from "../theme.slint";
+import { SquareData } from "../types.slint";
+
+export component Board inherits Rectangle {
+    in property <[SquareData]> squares;
+    in property <length> size: 288px;
+    in property <bool> has-arrow;
+    // SVG path commands in square units (0 to 8 from the top-left corner).
+    in property <string> arrow;
+    in property <color> arrow-color: Theme.amber;
+    width: root.size;
+    height: root.size;
+    for sq in root.squares: Rectangle {
+        x: sq.col * root.size / 8;
+        y: sq.row * root.size / 8;
+        width: root.size / 8;
+        height: root.size / 8;
+        background: sq.mark == 1 ? (sq.dark ? Theme.dark-last : Theme.light-last) : (sq.dark ? Theme.dark-square : Theme.light-square);
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: sq.solid;
+            font-family: Theme.pieces;
+            font-size: root.size / 8 * 0.82;
+            color: sq.white ? Theme.white-piece : Theme.black-piece;
+            opacity: sq.ghost ? 0.42 : 1.0;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: sq.outline;
+            font-family: Theme.pieces;
+            font-size: root.size / 8 * 0.82;
+            color: Theme.black-piece;
+            opacity: sq.ghost ? 0.42 : 1.0;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            border-width: sq.mark >= 2 ? Line.strong : Line.none;
+            border-color: sq.mark == 3 ? Theme.coral : Theme.amber;
+        }
+    }
+    if root.has-arrow: Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 8;
+        viewbox-height: 8;
+        commands: root.arrow;
+        fill: root.arrow-color;
+        opacity: 0.9;
+    }
+}

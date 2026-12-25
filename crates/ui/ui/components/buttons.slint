@@ -1,0 +1,189 @@
+// The buttons.
+
+import { Theme, TextSize, Space, Radius, Line } from "../theme.slint";
+
+/// A big tile of the Lichess lobby: a clock, or the AI.
+export component Tile inherits Rectangle {
+    in property <string> label;
+    in property <string> sub;
+    in property <bool> mono: true;
+    in property <bool> selected;
+    in property <length> label-size: TextSize.title;
+    callback clicked();
+    border-radius: Radius.control;
+    border-width: Line.border;
+    border-color: root.selected ? Theme.blue : transparent;
+    background: root.selected ? Theme.chosen : (touch.pressed ? Theme.surface-pressed : Theme.surface);
+    VerticalLayout {
+        alignment: center;
+        spacing: Space.thin;
+        Text {
+            text: root.label;
+            font-family: root.mono ? Theme.mono : Theme.sans;
+            font-size: root.mono ? root.label-size : TextSize.strong;
+            font-weight: 700;
+            color: Theme.text;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.sub;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            horizontal-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component SegmentButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    border-radius: Radius.control;
+    border-width: Line.border;
+    border-color: root.selected ? Theme.blue : transparent;
+    background: root.selected ? Theme.chosen : (touch.pressed ? Theme.surface-pressed : Theme.surface);
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        font-family: Theme.sans;
+        font-size: TextSize.body;
+        font-weight: root.selected ? 600 : 400;
+        color: root.enabled ? Theme.text : Theme.dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component FlatButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <length> font-size: TextSize.body;
+    in property <int> font-weight: 400;
+    in property <color> base: Theme.surface;
+    in property <color> ink: Theme.text;
+    callback clicked();
+    background: touch.pressed ? Theme.surface-pressed : root.base;
+    border-radius: Radius.none;
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        font-family: Theme.sans;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        color: root.enabled ? root.ink : Theme.dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A button that steps a value, − or +: held, the steps follow one another, and letting go adds
+// none.
+export component StepButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    property <bool> running;
+    width: 88px;
+    border-radius: Radius.control;
+    background: touch.pressed ? Theme.surface-pressed : Theme.surface;
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        font-family: Theme.sans;
+        font-size: TextSize.figure;
+        color: Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => {
+            if !root.running {
+                root.clicked();
+            }
+            root.running = false;
+        }
+        changed pressed => {
+            if self.pressed {
+                root.running = false;
+            }
+        }
+    }
+    Timer {
+        interval: root.running ? 120ms : 500ms;
+        running: touch.pressed;
+        triggered => {
+            root.running = true;
+            root.clicked();
+        }
+    }
+}
+
+// A button of a bar of buttons side by side (the game's, the analysis's, Wi-Fi's): its label's
+// room and a margin on each side, at least a finger's width, then an equal share of what is
+// left. In a bar too narrow for that, a label of several words wraps onto two lines rather than
+// lose its margins: the bars fit their labels in every language.
+export component BarButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    // The least room on each side of the label, and the least width of a touch target.
+    property <length> margin: 12px;
+    // The button of a menu: three dots, narrower.
+    property <bool> dots: root.text == "…";
+    property <length> finger: root.dots ? 64px : 90px;
+    // The one that matters now, in blue.
+    in property <bool> main;
+    min-width: max(root.finger, label.min-width + 2 * root.margin);
+    preferred-width: max(root.finger, label.preferred-width + 2 * root.margin);
+    background: touch.pressed ? Theme.surface-pressed : (root.main ? Theme.chosen : Theme.surface);
+    if root.dots: HorizontalLayout {
+        alignment: center;
+        spacing: Space.tight;
+        for i in 3: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: Radius.bar;
+                background: Theme.text;
+            }
+        }
+    }
+    label := Text {
+        x: root.margin;
+        width: parent.width - 2 * root.margin;
+        height: parent.height;
+        text: root.dots ? "" : root.text;
+        font-family: Theme.sans;
+        font-size: TextSize.body;
+        font-weight: root.main ? 600 : 400;
+        color: root.main ? Theme.blue-text : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+    }
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}

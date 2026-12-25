@@ -23,6 +23,7 @@ path = [
     "crates/i18n/locales/**",
     "crates/sdpack/keys/**",
     "crates/ui/ui/*",
+    "crates/ui/ui/components/**",
     "docs/*",
     "docs/adr/**",
     "docs/book/**",

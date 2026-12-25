@@ -1,64 +1,12 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
 import { Theme, TextSize, Space, Radius, Line } from "theme.slint";
-import { SquareData, FlatButton, StepButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, MenuRowData, RatedGameData, VoiceChoiceData, HeardLineData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar, UpdateRowData } from "common.slint";
-
-export struct FixLine {
-    verb: string,
-    target: string,
-}
-
-/// A screen's title bar: back, the title, and a word at the right.
-component TitleBar inherits Rectangle {
-    in property <string> title;
-    in property <string> status;
-    callback back();
-    height: 72px;
-    HorizontalLayout {
-        spacing: Space.close;
-        Rectangle {
-            width: 72px;
-            background: back-touch.pressed ? Theme.surface-pressed : transparent;
-            Text {
-                width: parent.width;
-                height: parent.height;
-                text: "‹";
-                font-size: TextSize.figure;
-                color: Theme.text;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-            back-touch := TouchArea {
-                clicked => {
-                    root.back();
-                }
-            }
-        }
-        Text {
-            text: root.title;
-            font-size: TextSize.title;
-            font-weight: 600;
-            color: Theme.text;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
-        }
-        if root.status != "": Text {
-            text: root.status;
-            font-size: TextSize.body;
-            color: Theme.muted;
-            vertical-alignment: center;
-        }
-        if root.status != "": Rectangle {
-            width: 12px;
-        }
-    }
-    Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Theme.line;
-    }
-}
+import { SquareData, ChoiceData, TileData, HomeTileData, MenuRowData, HeardLineData, VoiceChoiceData, RatedGameData, LichessRowData, AnalysisLineData, RowData, UpdateRowData, ClockRowData, VintageItemData, StatusData, FixLine } from "types.slint";
+import { TitleBar, StatusBar } from "components/bars.slint";
+import { Board } from "components/board.slint";
+import { BarButton, FlatButton, SegmentButton, StepButton, Tile } from "components/buttons.slint";
+import { ChoiceRow } from "components/choices.slint";
+import { MachineRow, VintageList } from "components/lists.slint";
 
 /// A tile of Home (mockup "Home with the games"): its icon, then its name and a line under it;
 /// greyed, the line says why, and a touch does nothing.

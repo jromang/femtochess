@@ -1,0 +1,31 @@
+// The rows of choices.
+
+import { Theme, TextSize, Space } from "../theme.slint";
+import { ChoiceData } from "../types.slint";
+import { SegmentButton } from "buttons.slint";
+
+/// A labelled row of choices: a caption, then segment buttons.
+export component ChoiceRow inherits VerticalLayout {
+    in property <string> label;
+    in property <[ChoiceData]> choices;
+    in property <length> row-height: 72px;
+    callback picked(int);
+    spacing: Space.close;
+    Text {
+        text: root.label;
+        font-size: TextSize.body;
+        color: Theme.muted;
+    }
+    HorizontalLayout {
+        height: root.row-height;
+        spacing: Space.small;
+        for choice[i] in root.choices: SegmentButton {
+            text: choice.label;
+            selected: choice.selected;
+            enabled: choice.enabled;
+            clicked => {
+                root.picked(i);
+            }
+        }
+    }
+}

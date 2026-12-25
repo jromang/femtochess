@@ -1,7 +1,9 @@
 // An emulated e-board: click a piece to lift it, click a square to put it down.
 
 import { Theme, TextSize, Space, Radius, Line } from "theme.slint";
-import { SquareData, FlatButton, Board } from "common.slint";
+import { SquareData } from "types.slint";
+import { Board } from "components/board.slint";
+import { FlatButton } from "components/buttons.slint";
 
 export component EboardWindow inherits Window {
     title: @tr("Emulated e-board");

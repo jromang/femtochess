@@ -1,0 +1,196 @@
+// The lists that scroll by finger.
+
+import { Theme, TextSize, Space, Radius, Line } from "../theme.slint";
+import { VintageItemData } from "../types.slint";
+
+/// A machine of the vintage picker (mockups "Vintage …"): its name, its year and author, its
+/// strength; at the right a star (its own touch target), the tick of the chosen one, its
+/// versions or a chevron. Also New game's card, on the surface with rounded corners.
+export component MachineRow inherits Rectangle {
+    in property <string> name;
+    in property <string> detail;
+    in property <string> elo;
+    in property <int> side;
+    in property <string> count;
+    in property <bool> selected;
+    in property <bool> missing;
+    // New game's card: the name in semibold, on the surface.
+    in property <bool> card;
+    callback clicked();
+    callback side-clicked();
+    height: 84px;
+    border-radius: root.card ? Radius.control : Radius.none;
+    background: touch.pressed ? Theme.surface-pressed : (root.selected ? Theme.chosen : (root.card ? Theme.surface : transparent));
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+    HorizontalLayout {
+        padding-left: Space.large;
+        padding-right: root.card ? Space.medium : Space.none;
+        spacing: root.card ? Space.medium : Space.none;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.name;
+                font-size: TextSize.title;
+                font-weight: root.card ? 600 : 400;
+                color: root.missing ? Theme.dim : Theme.text;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: Space.medium;
+                Text {
+                    text: root.detail;
+                    font-size: TextSize.body;
+                    color: root.missing ? Theme.dim : Theme.muted;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.elo;
+                    font-family: Theme.mono;
+                    font-size: TextSize.body;
+                    color: root.missing ? Theme.dim : Theme.soft;
+                }
+            }
+        }
+        Rectangle {
+            width: root.card ? 24px : 64px;
+            background: side-touch.pressed ? Theme.surface-pressed : transparent;
+            // A star: a favourite when filled.
+            if root.side == 1 || root.side == 2: Path {
+                width: 28px;
+                height: 28px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M12 3 L14.7 8.6 L20.8 9.5 L16.4 13.8 L17.4 19.9 L12 17 L6.6 19.9 L7.6 13.8 L3.2 9.5 L9.3 8.6 Z";
+                fill: root.side == 2 ? Theme.text : transparent;
+                stroke: root.side == 2 ? Theme.text : Theme.dim;
+                stroke-width: Line.border;
+            }
+            // The chosen one.
+            if root.side == 3: Path {
+                width: 28px;
+                height: 28px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M5 12.5 L9.5 17 L19 7.5";
+                stroke: Theme.blue;
+                stroke-width: Line.stroke;
+            }
+            // Its versions, or a list.
+            if root.side == 4 || root.side == 5: HorizontalLayout {
+                alignment: center;
+                spacing: Space.thin;
+                if root.side == 4: Text {
+                    text: root.count;
+                    font-size: TextSize.body;
+                    color: root.missing ? Theme.dim : Theme.muted;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Path {
+                        width: 24px;
+                        height: 24px;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        commands: "M9 5 L16 12 L9 19";
+                        stroke: root.missing ? Theme.dim : Theme.muted;
+                        stroke-width: Line.border;
+                    }
+                }
+            }
+            side-touch := TouchArea {
+                enabled: root.side == 1 || root.side == 2;
+                clicked => {
+                    root.side-clicked();
+                }
+            }
+        }
+    }
+    if !root.card: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.row-line;
+    }
+}
+
+/// The vintage picker's lists: they scroll by finger, with a thin bar for the position.
+export component VintageList inherits Rectangle {
+    in property <[VintageItemData]> items;
+    callback row-clicked(int);
+    callback side-clicked(int);
+    // Back to the top: another list.
+    public function to-top() {
+        list.content-y = 0;
+    }
+    // A list of machines' rows alone (84 px each), from the one before `row` on, as far as the
+    // list goes; none before the first: from the top. (Its rows' count, not its content's
+    // height, which is not known before they are drawn.)
+    public function show(row: int) {
+        list.content-y = min(0px, max(list.height - root.items.length * 84px, -max(row - 1, 0) * 84px));
+    }
+    list := Flickable {
+        content-height: column.preferred-height;
+        column := VerticalLayout {
+            width: list.width;
+            for item[i] in root.items: Rectangle {
+                height: item.kind == 0 ? 84px : (item.kind == 1 ? 40px : 144px);
+                if item.kind == 0: MachineRow {
+                    width: parent.width;
+                    height: parent.height;
+                    name: item.name;
+                    detail: item.detail;
+                    elo: item.elo;
+                    side: item.side;
+                    count: item.count;
+                    selected: item.selected;
+                    missing: item.missing;
+                    clicked => {
+                        root.row-clicked(i);
+                    }
+                    side-clicked => {
+                        root.side-clicked(i);
+                    }
+                }
+                // A year, or the programs not on the card.
+                if item.kind == 1: Text {
+                    x: 16px;
+                    width: parent.width - 32px;
+                    height: parent.height - 6px;
+                    text: item.name;
+                    font-size: TextSize.body;
+                    font-weight: 600;
+                    color: Theme.muted;
+                    vertical-alignment: bottom;
+                    overflow: elide;
+                }
+                if item.kind == 2: Text {
+                    x: 16px;
+                    y: 16px;
+                    width: parent.width - 32px;
+                    height: parent.height - 24px;
+                    text: item.name;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+    // Where the list is.
+    if list.content-height > list.height: Rectangle {
+        property <length> track: list.height - 16px;
+        property <length> bar: max(32px, self.track * list.height / list.content-height);
+        x: parent.width - 8px;
+        y: 8px + (self.track - self.bar) * (-list.content-y) / (list.content-height - list.height);
+        width: 4px;
+        height: self.bar;
+        border-radius: Radius.scroll-bar;
+        background: Theme.scroll-bar;
+    }
+}

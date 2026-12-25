@@ -1,0 +1,144 @@
+// The bars at the top of the screens.
+
+import { Theme, TextSize, Space } from "../theme.slint";
+import { StatusData } from "../types.slint";
+
+/// A screen's title bar: back, the title, and a word at the right.
+export component TitleBar inherits Rectangle {
+    in property <string> title;
+    in property <string> status;
+    callback back();
+    height: 72px;
+    HorizontalLayout {
+        spacing: Space.close;
+        Rectangle {
+            width: 72px;
+            background: back-touch.pressed ? Theme.surface-pressed : transparent;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: "‹";
+                font-size: TextSize.figure;
+                color: Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            back-touch := TouchArea {
+                clicked => {
+                    root.back();
+                }
+            }
+        }
+        Text {
+            text: root.title;
+            font-size: TextSize.title;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.status != "": Text {
+            text: root.status;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        if root.status != "": Rectangle {
+            width: 12px;
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+}
+
+/// A top bar (mockups "Home with the time", "Clock at rest"): the time and the date at the left,
+/// the icons at the right.
+export component StatusBar inherits Rectangle {
+    in property <StatusData> status;
+    // Wi-Fi's colour when connected: the text's, quieter on the clock at rest.
+    in property <color> wifi-on: Theme.text;
+    in property <bool> line: true;
+    height: 48px;
+    HorizontalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        spacing: Space.medium;
+        if root.status.time != "": Text {
+            text: root.status.time;
+            font-family: Theme.mono;
+            font-size: TextSize.body;
+            font-weight: 700;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        if root.status.date != "": Text {
+            text: root.status.date;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        if root.status.title != "": Text {
+            text: root.status.title;
+            font-size: TextSize.body;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        // The icons (`../icons/`, drawn when the firmware is built, as the glyphs): their pixels are
+        // the same whether the screen is drawn whole or in part.
+        HorizontalLayout {
+            spacing: Space.large;
+            // The board: lit when it answers.
+            if root.status.board != 0: VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("../icons/board.svg");
+                    colorize: root.status.board == 2 ? Theme.blue : Theme.dim;
+                }
+            }
+            // Wi-Fi: crossed out when not connected.
+            if root.status.wifi == 2: VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("../icons/wifi.svg");
+                    colorize: root.wifi-on;
+                }
+            }
+            if root.status.wifi == 1: VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("../icons/wifi-off.svg");
+                    colorize: Theme.dim;
+                }
+            }
+            // Bluetooth: lit while a phone app uses the board.
+            if root.status.bluetooth != 0: VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("../icons/bluetooth.svg");
+                    colorize: root.status.bluetooth == 2 ? Theme.text : Theme.dim;
+                }
+            }
+        }
+    }
+    if root.line: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+}

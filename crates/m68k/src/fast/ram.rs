@@ -74,7 +74,7 @@ impl Cpu {
     /// The caller guarantees a flat bus, validated address range and a
     /// constant IRQ level up to the deadline. Return clocks and steps.
     #[inline(never)]
-    #[expect(clippy::too_many_lines, reason = "to be split by #298")]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     pub fn run_ram(
         &mut self,
         ram: &mut [u8],

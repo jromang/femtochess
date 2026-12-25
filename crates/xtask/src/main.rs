@@ -233,6 +233,8 @@ fn features(run: &Runner) -> Outcome {
         "femtochess-retro",
         "-p",
         "femtochess-sdpack",
+        "-p",
+        "femtochess-m68k",
     ])
 }
 

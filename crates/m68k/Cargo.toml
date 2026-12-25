@@ -11,6 +11,11 @@ publish.workspace = true
 # As rc-m68k: `use m68k::...`.
 name = "m68k"
 
+[features]
+default = ["disassemble"]
+# The disassembler of all models, for the tests and for whoever reads a ROM. No machine uses it.
+disassemble = []
+
 [dev-dependencies]
 femtochess-test-support.workspace = true
 flate2.workspace = true
@@ -20,6 +25,18 @@ serde_json.workspace = true
 m68k_oracle = { package = "m68k", version = "=0.14.6" }
 # The crate as it was brought in: what is made faster here must still do what it did.
 m68k_ref = { package = "rc-m68k", version = "=0.4.2" }
+
+[[test]]
+name = "disassemble_68000"
+required-features = ["disassemble"]
+
+[[test]]
+name = "m68000_differential"
+required-features = ["disassemble"]
+
+[[test]]
+name = "m68000_disassemble"
+required-features = ["disassemble"]
 
 [lints]
 workspace = true

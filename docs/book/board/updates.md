@@ -175,7 +175,7 @@ written whole, else "Out of buffer"): it is 4 KB now, 2 KB before. The receive b
 3. Publish a stable GitHub Release tagged `vX.Y.Z` at that commit. To ship the tested USB image,
    attach `femtochess-corep4x.bin`, `manifest.json` and `SHA256SUMS` from `tools/installer/firmware/`
    to the draft first. With no attached image, Actions builds it from the tag.
-4. The [workflow](../../.github/workflows/installer.yml) checks the tag, USB manifest and image,
+4. The [workflow](https://github.com/jromang/femtochess/blob/main/.github/workflows/installer.yml) checks the tag, USB manifest and image,
    extracts the application at 0x20000, and builds the update manifest. The signing job uses
    the `release` environment’s `OTA_SIGNING_KEY` secret (the complete release key file)
    and verifies the signature with the embedded public key. Restrict that environment to
@@ -190,7 +190,7 @@ installer reads; the web installer's manifest (`build-firmware.sh`: the version 
 the image's own description, which ESP-IDF's boot log prints as `App version` (the commit, as `git
 describe` gives it when ESP-IDF's configure step last ran: `tools/release.sh` runs it again).
 
-**The first release on the board.** What esp-emu cannot tell (below) is measured on the board
+**The first release on the board.** What esp-emu cannot tell ([its runs](emulator.md)) is measured on the board
 with the first release, once it is published:
 1. on the PC, set `boards/corep4x/Cargo.toml`'s version to `0.1.99` (not committed), build and
    flash with the web installer (`tools/installer/build-firmware.sh`), then set it back;
@@ -243,7 +243,8 @@ pieces across the blocks and the DMA's sizes), the test key's signature of a fix
 accepted, and refused once altered (`femtochess_sdpack::hash::known_answers`, which the PC's tests
 check in software); then they time it against `sha2`. Built for esp-emu, `sha2`'s SHA-512 is in
 for the comparison (the `emu` feature), and would be used for the run if the accelerator's gave
-wrong answers there. Under esp-emu every answer is right (below, "The SHA accelerator"). **On the
+wrong answers there. Under esp-emu every answer is right ("The SHA accelerator", in
+[In Espressif's emulator](emulator.md)). **On the
 board, to confirm**: the `pie-check` build's known answers on the real accelerator (the plain build
 has no SHA-512 but the accelerator's: a wrong one would refuse every release), its times against
 `sha2` (esp-emu's are not the board's), and a release downloaded over HTTPS and installed.

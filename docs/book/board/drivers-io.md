@@ -52,7 +52,8 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   sliders and the lists. Each I2C transaction gives up after 100 ms.
 - **Memory**: the two frame buffers take 900 KB of PSRAM (2 × 480 × 480 × 2 bytes, the design's
   budget); there is no frame of ours besides (without the LCD, one of 450 KB). Slint's tree of the
-  screens takes 444 KB more, in PSRAM as all of Rust's heap ("Rust's heap in PSRAM first", above).
+  screens takes 444 KB more, in PSRAM as all of Rust's heap ("Rust's heap in PSRAM first", in
+  [The engines: memory, stacks and load times](memory.md#the-engines-memory-stacks-and-load-times)).
 
 ## The USB host and the e-boards
 
@@ -122,12 +123,9 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   the M5PM1's 5 V input and 5 V port voltages with it plugged (step 8 has them before); the
   host library reports no over-current to its users (its root port's over-current shows as a
   disconnection), so a board the port cannot power shows as one that drops and comes back, or
-  never enumerates (CLAUDE.md §12, point 4: measure with a USB tester).
-- **The eFuse `USB_PHY_SEL`**: 1 as M5Stack ships the board (see "eFuses: never written" above).
-  With 1, USB-Serial-JTAG (the console, flashing over USB) is on GPIO 26/27, the debug USB-C, and
-  the full-speed controller is on GPIO 24/25, the USB-C host. On a board still at 0, the factory
-  firmware programs it after a dialog (`ui_usb_phy_guard.cpp`), which may be accepted. FemtoChess
-  only reads it, for the log (step 16), and never writes an eFuse. The USB-A port, on the
+  never enumerates (measure with a USB tester).
+- **The eFuse `USB_PHY_SEL`**: 1 as M5Stack ships the board (see [eFuses: never
+  written](updates.md#efuses-never-written)). The USB-A port, on the
   high-speed controller's own PHY, does not depend on it.
 
 ## The sound

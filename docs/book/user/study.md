@@ -1,9 +1,9 @@
 # Study a position or your own game
 
 <p align="center">
-  <img src="docs/screenshots/position.png" width="31%" alt="Setting up a Ruy Lopez position with White to move">
-  <img src="docs/screenshots/blunder.png" width="31%" alt="The tutor flags Bb5 because the a6 pawn can take the bishop">
-  <img src="docs/screenshots/take-back.png" width="31%" alt="Takeback instructions showing the bishop's return from b5 to a4">
+  <img src="../../screenshots/position.png" width="31%" alt="Setting up a Ruy Lopez position with White to move">
+  <img src="../../screenshots/blunder.png" width="31%" alt="The tutor flags Bb5 because the a6 pawn can take the bishop">
+  <img src="../../screenshots/take-back.png" width="31%" alt="Takeback instructions showing the bishop's return from b5 to a4">
 </p>
 
 In this Ruy Lopez position, White has just retreated the bishop to a4. What if you
@@ -16,9 +16,9 @@ at your rating choose the same move. The saved PGN includes annotations and bett
 lines to replay later. In **Observe** mode the tutor can coach both players.
 
 <p align="center">
-  <img src="docs/screenshots/game.png" width="31%" alt="A saved game stepped through on the screen, with the tutor's comment on 5.Nxe5">
-  <img src="docs/screenshots/replay.png" width="31%" alt="The same game replayed on the board: the knight on c6 takes on e5">
-  <img src="docs/screenshots/puzzle.png" width="31%" alt="A puzzle on the board: Black to move, White has just taken on g7 with the queen">
+  <img src="../../screenshots/game.png" width="31%" alt="A saved game stepped through on the screen, with the tutor's comment on 5.Nxe5">
+  <img src="../../screenshots/replay.png" width="31%" alt="The same game replayed on the board: the knight on c6 takes on e5">
+  <img src="../../screenshots/puzzle.png" width="31%" alt="A puzzle on the board: Black to move, White has just taken on g7 with the queen">
 </p>
 
 **Games** opens the games saved on the card, newest first, and any PGN file you copy into its

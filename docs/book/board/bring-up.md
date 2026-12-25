@@ -1,6 +1,6 @@
 # Bring-up checklist
 
-Flash (`cargo run --release` or `espflash flash --monitor …`, above) and read the log. Each step
+[Flash](https://github.com/jromang/femtochess/blob/main/boards/corep4x/README.md#flashing) (`cargo run --release` or `espflash flash --monitor …`) and read the log. Each step
 logs `bring-up n/19 …`, `FAILED` or `skipped`; M5Stack's drivers and tools log their own lines in
 between (`M5PM1`, `M5IOE1`, `i2c_bus_tools`, `i2c_bus` tags: addresses found and tried, versions,
 each pin set and read back).
@@ -38,7 +38,7 @@ each pin set and read back).
     set (before 2026)"; then its flags, control register and backup control register before and
     after `initBat()` (bits 4 and 5 set after). `FAILED` with `ESP_ERR_NOT_FOUND`: no chip at
     0x32 in the scans of steps 1 and 5. A month off by one: a date the factory firmware wrote
-    (see the clock, above).
+    (see [The clock](drivers.md#the-clock)).
 13. **LCD ST7102 (MIPI-DSI)**: 480×480 RGB565, 2 lanes at 700 Mbps, 24 MHz, 61.7 frames a
     second, LDO 3 at 2500 mV, and the two frame buffers' addresses; the driver logs `st7102:
     version: 1.0.0`. `FAILED` names the step and what to suspect: the LDO (channel 3 taken, or
@@ -169,7 +169,7 @@ each pin set and read back).
     - Opened, but no `board: connected`: it did not answer the trademark request: its line
       (DTR, RTS, the speed), its firmware.
     - Lost and back again and again: its power (the supply line with it plugged; a 5 V input
-      well under 4.75 V), the cable; measure the port with a USB tester (CLAUDE.md §12, point 4).
+      well under 4.75 V), the cable; measure the port with a USB tester.
     - A reset or an assertion of the USB stack on unplugging: the library's version (1.6.1; the
       factory firmware's 1.4.1 to compare).
 17. **Sound (ES8311, I2S)**: "ES8311 at 0x18, chip 0x83 0x11 version …; I2S 0 at 24000 Hz, 32-bit
@@ -240,7 +240,8 @@ each pin set and read back).
     - `MISMATCH` in the versions (ESP-Hosted's `Version mismatch` warning): it may still work; if
       requests time out (`rpc_core`: `Response not received`), the host's ESP-Hosted pinned to the
       factory firmware's 2.12.9 (`Cargo.toml`), or the module's firmware updated (not done by this
-      firmware: see "The C6 module and the network").
+      firmware: see [The C6 module and the
+      network](drivers-network.md#the-c6-module-and-the-network)).
     - `the link is up …, but the module's Wi-Fi did not start`: the module's firmware without
       Wi-Fi, or requests the module does not know (the versions).
     - `a scan: NOTHING in range`: the antenna (the module's own, on its edge: the case or a metal
@@ -298,8 +299,8 @@ each pin set and read back).
     - `FAILED: the module's controller did not start (ESP-Hosted's request to initialise it: …)`:
       the module's firmware has no Bluetooth (its features line has no "HCI over SDIO"), or its
       ESP-Hosted is older than 2.5.2 and does not know the request (`rpc_core: Response not
-      received`, the versions of step 18). The fix is the module's firmware (above, "Bluetooth
-      LE").
+      received`, the versions of step 18). The fix is the module's firmware ([Bluetooth
+      LE](drivers-network.md#bluetooth-le)).
     - `FAILED: … NimBLE not in sync with it 5 s after its start (N resets, the controller not
       answering)`, with `femtochess_ble: NimBLE reset (reason 19: the controller did not answer)`:
       HCI does not cross the link: the module's firmware with Bluetooth, but its HCI elsewhere (on
@@ -319,7 +320,7 @@ each pin set and read back).
     unlocked the board` (the developer key); the app shows the board's pieces, a move on the board
     goes to the app, and the app's moves appear on the screen (the arrow) and in the voice. Leaving
     the app: `the phone disconnected (reason 0x213)`, `phone app disconnected`, and the board
-    advertises again. The other apps (CLAUDE.md §12, point 9; not tried yet): Chess.com on Android,
+    advertises again. The other apps (not tried yet): Chess.com on Android,
     White Pawn, Chess for Android; for each, whether it lists the board, connects, unlocks it and
     gets its pieces (the same lines). What to suspect:
     - Not listed: the advertising (step 19's line); an app that scans passively sees the

@@ -13,7 +13,7 @@ Settings → Wi-Fi shows the wired address separately from the remembered SSID.
 The phone's setup network retains its own address. mDNS announces `femtochess.local`
 and browses all three interfaces.
 
-From the repository root with `ESP_EMU` set (see “In Espressif's emulator” below):
+From the repository root with `ESP_EMU` set (see [In Espressif's emulator](emulator.md)):
 
 ```sh
 python3 tools/esp-emu/run.py --scenario ethernet --no-radio

@@ -8,22 +8,22 @@
   Intel MCS-48, 8080 and 8086/V20, Zilog Z8 and Z80, Hitachi HD6301/6303, HMCS40 and HMCS400,
   DEC T-11, Atmel AVR and Fujitsu SPARClite. The 68000 family runs on `rc-m68k`
   (GPL-3.0-or-later). Every CoreP4X firmware build includes the
-  [RV32 JIT](tools/vintage/rv32/sram.md) for the 68000 family, H8, H8S, AVR8, SPARClite
-  and [ARM2/ARM60](tools/vintage/rv32/arm.md).
+  [RV32 JIT](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/sram.md) for the 68000 family, H8, H8S, AVR8, SPARClite
+  and [ARM2/ARM60](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/arm.md).
   The CPU cores are written for the
   ESP32-P4's RV32IMAFC (no allocation, no 64-bit division or double-precision arithmetic per
   instruction); `femtochess_retro::machines` builds any machine from its set.
 - **Levels** are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), measured
   on the emulator where it has none.
-- **Tests**: `cargo test --release -p femtochess-retro` plays games with every machine whose ROMs
+- **Tests**: `cargo xtask test --full` plays games with every machine whose ROMs
   are on the card (`$FEMTOCHESS_ROMS` points elsewhere): both sides, every level, takebacks,
-  and promotions. `--test machines` checks the reply to 1. e4 for every set. For the SC6, Challenger
+  and promotions. `tests/it/machines.rs` checks the reply to 1. e4 for every set. For the SC6, Challenger
   Advanced Chess, the three Sensor Chess cartridges, Companion III and Team-Mate it also checks
   both castlings, en passant and promotions. Only the last two accept a player's choice of rook,
   bishop or knight here. The other five adapters stop following the game on an underpromotion.
-  The four [HMCS400 Sphinx machines](tools/vintage/README.md#hmcs400) promote to queens.
+  The four [HMCS400 Sphinx machines](https://github.com/jromang/femtochess/blob/main/tools/vintage/README.md#hmcs400) promote to queens.
   Their tests cover castling, en passant and promotion on the keypad and pressure board.
 - **Turochamp 1948** is a port of PyTuroChamp's reconstruction (public domain) that plays the same
-  moves (`crates/retro/tests/turochamp.tsv`, made by `tools/turochamp/golden.py`); **MicroChess
+  moves (`crates/retro/tests/it/turochamp.tsv`, made by `tools/turochamp/golden.py`); **MicroChess
   1976** is Peter Jennings's original KIM-1 binary (MIT licence, Copyright 1976 Peter Jennings,
   benlo.com) on an emulated KIM-1.

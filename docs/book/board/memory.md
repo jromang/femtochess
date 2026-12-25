@@ -47,10 +47,10 @@ frees theirs at once.
 
 ## The engines: memory, stacks and load times
 
-The standard firmware includes the [vintage translators](../../tools/vintage/rv32/sram.md).
+The standard firmware includes the [vintage translators](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/sram.md).
 They share 32 KiB of internal SRAM for 68k traces and frequently executed
-[JIT blocks](../../tools/vintage/rv32/corep4x/tier2.md), plus 2 MiB of PSRAM for linked 68k, H8, H8S, AVR8, SPARClite and ARM code.
-ESP-IDF memory protection remains enabled. See the [physical board results](../../tools/vintage/rv32/corep4x/README.md)
+[JIT blocks](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/corep4x/tier2.md), plus 2 MiB of PSRAM for linked 68k, H8, H8S, AVR8, SPARClite and ARM code.
+ESP-IDF memory protection remains enabled. See the [physical board results](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/corep4x/README.md)
 for timings.
 
 **Current release budget.** The [restored resources](#compressed-resources)
@@ -68,7 +68,7 @@ despite over 2.5 MiB free in total. Check fragmentation
 again before increasing either table or adding large allocations.
 
 **Maia in int8 and Gaia together** (#155, #90; decided on 2026-12-17). Maia runs in int8 on the
-PIE (below, "Maia's int8 kernels"), which leaves room for Gaia beside it: `capabilities()` says
+PIE ([Maia's int8 kernels](kernels.md#maias-int8-kernels-155)), which leaves room for Gaia beside it: `capabilities()` says
 `maia_and_gaia: true`, and the application keeps both in memory (`crates/app`, `App`). The
 analysing Gaia (the tutor's judge, a hint, the analysis modes, Home's Analyse) is built beside Maia
 the opponent and stays; a Maia of the tutor's own is built beside a Gaia opponent or a vintage
@@ -106,7 +106,7 @@ huge pages, as the board's plain heap allocations are):
   again, wherever the hole begins. It costs some 3 % of those blocks: about 0.35 MiB for Gaia's
   tables.
 
-**Before compression, under esp-emu** (#190, `tools/esp-emu/run.py`, below), whose heap is the board's (the same
+**Before compression, under esp-emu** (#190, `tools/esp-emu/run.py`, [In Espressif's emulator](emulator.md)), whose heap is the board's (the same
 firmware, the same allocations; only its time is not the board's), with the radio's Wi-Fi, TLS and
 Bluetooth LE up, the PSRAM free (`tasks::report` every 20 s under esp-emu):
 
@@ -143,7 +143,7 @@ and a stack of 32 KB, or in PSRAM as Gaia's, would give that room back.
 7.5 ms; Gaia built in 4 to 6 ms with its network read, 1 to 2.5 ms without. On the board the card
 is read in SPI mode by ESP-IDF's SDSPI driver, which reads a 512-byte block at a time (its command,
 its data token polled, its CRC). Until the board tells, **these are estimates**, at 1 to 2 MB/s
-from the card, as at 20 MHz (it is now read at 40 MHz when it can, "The card's clock" below):
+from the card, as at 20 MHz (it is now read at 40 MHz when it can, [The SD card](drivers.md#the-sd-card)):
 
 | | Estimated on the board | Under esp-emu (not the board's time) |
 |---|---|---|
@@ -214,7 +214,7 @@ Release builds use DEFLATE by default. To compare Zstandard, install the
 `zstd` command and add `--features assets-zstd`. Both variants retain all six
 fonts and the full character set. Debug builds skip packing.
 
-[pack.py](pack.py) runs through ldproxy using the project's ESP-IDF GCC.
+[pack.py](https://github.com/jromang/femtochess/blob/main/boards/corep4x/pack.py) runs through ldproxy using the project's ESP-IDF GCC.
 A first link collects only the SDF byte arrays and five integer tables
 (Gaia's rook and bishop attacks, Shakmaty's sliding attacks and both 68k
 opcode decoders). Each raster stores the difference from the preceding
@@ -223,7 +223,7 @@ sizes. A second link gives the arrays the same addresses in a PSRAM
 `NOLOAD` section and stores the compressed stream in flash. All pointers
 and instructions still use ordinary linker relocations.
 
-On boot [assets.rs](src/assets.rs) inflates directly into the reserved
+On boot [assets.rs](https://github.com/jromang/femtochess/blob/main/boards/corep4x/src/assets.rs) inflates directly into the reserved
 6,325,504 bytes of PSRAM, reverses the filter and checks a CRC32 over
 the 6,325,480 data bytes before any consumer runs. The tables stay in
 non-executable memory after the JIT arena. IDF excludes both
@@ -231,7 +231,7 @@ from the heap. The build-local PMP configuration counts the heap from
 the end of this reservation. The linker fails if a new dependency changes
 a checked layout. Review the script when changing Slint, Rust or ESP-IDF.
 
-Run `python3 -B -m unittest test_pack` here for the codec fixtures. From
+Run `python3 -B -m unittest test_pack` in `boards/corep4x` for the codec fixtures. From
 the repository root, `python3 tools/esp-emu/run.py --scenario tutor --no-radio`
 exercises Maia and Gaia together. Add `--assets-zstd` to change codec. After the CRC passes, the
 application logs the compressed and restored sizes, elapsed time and heap

@@ -3,7 +3,7 @@
 Before the board, the whole firmware runs in Espressif's emulator, esp-emu (Apache-2.0,
 github.com/espressif/esp-emulator, v1.6.0): the release build's merged image, ROM and bootloader
 included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 for the radio.
-`tools/esp-emu/run.py` runs it headless, plays the user, and sums the bring-up checklist up.
+`tools/esp-emu/run.py` runs it headless, plays the user, and sums the [bring-up checklist](bring-up.md) up.
 
 ```sh
 tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0 with Espressif's installer, once
@@ -101,7 +101,7 @@ memory together**, the tutor at "Mistakes and players", 10 s a move:
   of players at 1500 play it (from Maia)`; after 1. e4 e5 2. Ke2 Nf6, the opening tree has 3. Ke1,
   its share the tree's); the kings in the centre, both games saved with the tutor's marks;
 - the PSRAM's lowest free since the boot 5,817 KB, its largest block 3,968 KB at the smallest; the
-  internal RAM's lowest 139 KB ("The engines: memory, stacks and load times").
+  internal RAM's lowest 139 KB ([The engines: memory, stacks and load times](memory.md#the-engines-memory-stacks-and-load-times)).
 
 `tutor-frames/` has the tutor's screen, the share in the game's news, the hint and the share from
 Maia against Gaia, as the summary finds them after their log lines. With `--no-int8` (the `game`
@@ -110,16 +110,6 @@ so /sdcard/engines/maia3/maia3-5m.safetensors is quantized to int8 while it is r
 `Maia's network in int8 (…)`, Maia built in 19 s of emulated time instead of 6 (its 20.9 MB read
 instead of 5.4), and the same PSRAM after it as from the int8 file (24,404 KB free, 24,100 KB at
 the lowest while it was read).
-
-Found by these runs and fixed: Gaia could not be built beside Maia (its table's allocation, above,
-"Maia in int8 and Gaia together"), and a hint during the tutor's analysis never came (the judge's
-analysis took its place on the same Gaia; it now waits for the hint). With gaiachess `cd09e886`:
-Gaia the opponent could not have its table, the old one's hole too small for an aligned block of its
-size (the allocator now makes its large aligned blocks from plain blocks with room for the
-alignment, "The engines: memory, stacks and load times"); and, in one of the eight runs that got to
-it, a tap was lost (Hint tapped, no hint ever asked for, the run giving up after 15 minutes): the
-loop read the touch panel between its ticks, and a tap of 150 ms within a long tick left nothing to
-read; the panel is now read on a thread of its own ("The screen").
 
 **The screen.** The frame buffers are captured as the firmware fills them, turned by 180° for the
 panel mounted upside down. The original start screen (`sample::start_of_game`) is the
@@ -146,7 +136,7 @@ positions' 4355 logits equal, `passed`, the PIE's cycle counts the same; the tut
 opponent, the tutor's Maia and its share, both games saved), Wi-Fi, SNTP, HTTPS, mDNS and
 Bluetooth LE. In emulated time, about one cycle an instruction: the judge's depth 10 came 9.3 s
 after Gaia was built (9.5 to 9.6 s in three runs before); Maia's pass with the PIE's kernels
-291 ms (293), with Rust's 3,467 ms (3,363; "Zba, Zbb and Zbs in the Rust"); the PSRAM's lowest
+291 ms (293), with Rust's 3,467 ms (3,363; [Zba, Zbb and Zbs in the Rust](sizes.md#zba-zbb-and-zbs-in-the-rust-195)); the PSRAM's lowest
 free 5,818 KB, its smallest largest block 4,032 KB, the internal RAM's lowest 139 KB.
 
 **With Gaia's P4-B kernels on the PIE** (#83; two runs of 2026-12-18, `--pie-check`, the
@@ -234,7 +224,7 @@ factory partition after the install, `card-files/`.
   Gaia's network came over HTTPS.
 - What it cannot show: the board's own network, radio and flash (esp-emu's user-mode network
   reaches Hugging Face from this PC; its flash writes at once), and the dataset itself, before it
-  is published: the board's first release on the board (above, "Releases") does.
+  is published: the board's first release on the board ([Releases](updates.md#releases-how-a-board-finds-them-how-one-is-made-58)) does.
 
 **The SHA accelerator** (#203; the update's and the release's runs of 2026-12-18, the release
 folder signed by the test key, as a dry run). esp-emu 1.6.0's documentation lists SHA-1, SHA-224

@@ -1,9 +1,9 @@
 # Choose your opponent
 
 <p align="center">
-  <img src="docs/screenshots/maia.png" width="31%" alt="Choosing Maia's rating, colour and time control">
-  <img src="docs/screenshots/gaia.png" width="31%" alt="Gaia selected as the full-strength opponent">
-  <img src="docs/screenshots/vintage.png" width="31%" alt="Vintage chess computers sorted by playing strength">
+  <img src="../../screenshots/maia.png" width="31%" alt="Choosing Maia's rating, colour and time control">
+  <img src="../../screenshots/gaia.png" width="31%" alt="Gaia selected as the full-strength opponent">
+  <img src="../../screenshots/vintage.png" width="31%" alt="Vintage chess computers sorted by playing strength">
 </p>
 
 ## Maia-3 · Human-like
@@ -50,7 +50,7 @@ including the Mephisto MM V, Fidelity Chess Challenger, Novag Super Constellatio
 and machines from SciSys and Saitek. Star your favourites to find them again.
 
 **To respect the copyrights of the original authors and publishers, FemtoChess
-does not distribute vintage ROMs.** Use the [installer](tools/installer/README.md#the-users-roms)
+does not distribute vintage ROMs.** Use the [installer](https://github.com/jromang/femtochess/blob/main/tools/installer/README.md#the-users-roms)
 to import your own copies of ROMs you have permission to use.
 
 ### Can a microcontroller keep up with a vintage chess computer?
@@ -69,7 +69,7 @@ native RISC-V code and caches them. When the chess program returns to the same
 search loop thousands of times, the P4 can jump straight from one translated
 block to the next.
 
-How close are we? In the [23 December 2026 test on a physical CoreP4X](tools/vintage/rv32/corep4x/README.md#vintage),
+How close are we? In the [23 December 2026 test on a physical CoreP4X](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/corep4x/README.md#vintage),
 **all 492 ROM profiles** kept pace with the original machines while searching
 for a reply to both 1.Na3 and 1.g4. All 984 replies matched the reference moves.
 Even counting startup and move entry, 490 profiles kept pace at every stage.

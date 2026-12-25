@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FemtoChess's CoreP4X firmware in Espressif's emulator, esp-emu, headless, from boot to a game
-(#190): the bring-up checklist of `boards/corep4x/README.md` as far as the emulator allows.
+(#190): the bring-up checklist of `docs/book/board/bring-up.md` as far as the emulator allows.
 
   tools/esp-emu/run.py [--esp-emu PATH] [--out DIR] [--seconds N] [--no-radio] [--pie-check]
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
@@ -38,7 +38,7 @@ the board as they are announced:
   with the two kings in the centre. The summary picks the frames of the tutor's screens and sums
   the heap's lowest marks up. Some 8 minutes with the builds. With the radio, run it with
   `--pie-check`: without the check's hold at the boot, the emulated station's DHCP never answered
-  (`boards/corep4x/README.md`, "What esp-emu lacks for us").
+  (`docs/book/board/emulator.md`, "What esp-emu lacks for us").
 - `game`: Play then Start, a game against Maia in int8 (a takeback by hand, the result declared
   with the two kings in the centre).
 - `update` (#58): the board's own updates, end to end. Three firmwares are built (`emu` and

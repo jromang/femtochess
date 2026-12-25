@@ -1,10 +1,10 @@
 # The simulator
 
-The [CoreP4X notes](boards/corep4x/README.md) cover drivers, hardware checks and
-emulation results. The sections below cover the simulator and the shared chess code.
+The [CoreP4X notes](../board/architecture.md) cover drivers, hardware checks and
+emulation results. The pages of this part cover the simulator and the shared chess code.
 
-[ARCHITECTURE.md](ARCHITECTURE.md) says where things are, [CONTRIBUTING.md](CONTRIBUTING.md) how a change is
-checked, [SECURITY.md](SECURITY.md) what the device defends against.
+[ARCHITECTURE.md](https://github.com/jromang/femtochess/blob/main/ARCHITECTURE.md) says where things are, [CONTRIBUTING.md](https://github.com/jromang/femtochess/blob/main/CONTRIBUTING.md) how a change is
+checked, [SECURITY.md](https://github.com/jromang/femtochess/blob/main/SECURITY.md) what the device defends against.
 
 Run the commands below from the repository root.
 
@@ -38,7 +38,7 @@ with the reason ("No Wi-Fi on this device", "The radio module did not start"), a
 
 ## Desktop builds
 
-The [Desktop simulator workflow](.github/workflows/desktop.yml) also produces both ZIPs
+The [Desktop simulator workflow](https://github.com/jromang/femtochess/blob/main/.github/workflows/desktop.yml) also produces both ZIPs
 for manual runs and relevant pull requests. It attaches them to published releases after
 both packages pass engine, voice, opening and rendering tests. To reproduce the bundled build, run
 `python3 tools/desktop/assets.py` and add `--features desktop-bundle` to the simulator

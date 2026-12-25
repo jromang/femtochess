@@ -81,8 +81,8 @@ release, v6.1.1), under the MIT licence:
   the Pegasus's GATT service and its advertising, and a Chessnut board as a central, found,
   connected and subscribed to as PicoChess's Bluetooth transport does it
   (`eboard/ble_transport.py`, GPL-3.0). `femtochess_ble/bindgen/esp_bt.h` is an empty header for
-  esp-idf-sys's bindings (see "Bluetooth LE" below). `src/ble.rs` is its Rust side. No Rust crate
-  for it: `esp32-nimble` does not fit a host-only stack (below).
+  esp-idf-sys's bindings (see [Bluetooth LE](drivers-network.md#bluetooth-le)). `src/ble.rs` is its Rust side. No Rust crate
+  for it: `esp32-nimble` does not fit a host-only stack (the same section).
 
 esp-idf-sys builds the C components again only when its build script runs again, which a change
 of `sdkconfig.defaults` triggers: after editing a file of `components/`, `touch sdkconfig.defaults`
@@ -127,7 +127,7 @@ at this firmware's 100 Hz tick (200 ms on the factory firmware's 1000 Hz).
 | 19 | — (it does not use Bluetooth) | on the `radio` thread after Wi-Fi's start: the module's Bluetooth controller initialised and enabled (`esp_hosted_bt_controller_init()`, `_enable()`), NimBLE's port, the Pegasus's service, NimBLE's host task and its sync with the controller; waited for and logged after step 18, the advertising started then (below) |
 
 The amplifier is off from step 7 until the first sound (the factory firmware turns it on 500 ms
-after its DAC is set up and leaves it on); the sound's thread switches it (below), and it is
+after its DAC is set up and leaves it on); the sound's thread switches it ([The sound](drivers-io.md#the-sound)), and it is
 switched off before the board switches off or restarts. The IMU and the sleep paths are
 not used. Power off (`Power::Off`) asks the M5PM1 to cut the power, and falls back to deep sleep
 if the board is still powered a second later (as it may be on USB power).
@@ -144,7 +144,7 @@ The shim keeps to the chip: the register's value is the month, and the weekday i
 bit. A date the factory firmware wrote therefore reads one month early; a clock FemtoChess set
 is right. The application's wall clock, `clock::BoardClock` (`femtochess_platform::WallClock`),
 sets the clock and the system's time, and clears the lost-time flag: from the network's time
-(SNTP, below, "The C6 module and the network"), at its first synchronisation and every hour after,
+(SNTP: [The C6 module and the network](drivers-network.md#the-c6-module-and-the-network)), at its first synchronisation and every hour after,
 and by hand (Settings › Date and time). The clock keeps UTC; the time zone is the application's
 (`[device] time_zone`, read in Rust: no `TZ` is set). Whether the time was set by hand is kept in
 the NVS (`clock.hand` in the `femtochess` namespace) until the network's time replaces it.
@@ -157,7 +157,7 @@ the card. Insert it before power-on. Step 11 reports the mounted file system,
 capacity and free space.
 
 ESP-IDF 6.1.1 ships FatFs R0.16 with exFAT disabled in `ffconf.h`.
-[`femtochess_fatfs`](components/femtochess_fatfs/CMakeLists.txt) enables it in
+[`femtochess_fatfs`](https://github.com/jromang/femtochess/blob/main/boards/corep4x/components/femtochess_fatfs/CMakeLists.txt) enables it in
 the build directory. The driver, VFS and Rust bindings share the same headers
 because exFAT changes the layout of FatFs structures. The build checks that
 FatFs file sizes are 64 bits. Sector addresses remain 32 bits for the SD driver.

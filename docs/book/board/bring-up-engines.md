@@ -1,12 +1,14 @@
 # Engine checks on the board
 
+The rest of the [bring-up checklist](bring-up.md), once the application has started.
+
 For the engine tests (#157), enable `stack-report`. Each minute the detailed `running:`
 report includes the current and minimum free PSRAM since boot, the stack usage of `gaia`
 and `engine`, and the task list including any `gaia-helper` threads.
 
 - **At the start**, Maia (the human-like opponent, by default, in int8): `the application started
   in …, its engine built in …` is Maia's reading from the card (its 5.4 MB file, 3 to 5 s
-  estimated, above): the card's speed, for #48.
+  [estimated](memory.md#the-engines-memory-stacks-and-load-times)): the card's speed, for #48.
 - **Strong**: New game, Strong, Start: `engine: Gaia, in …` (Maia gone first; Gaia's first
   construction, 2 to 4 s estimated). Play a few moves: `stack of gaia` (of 786,432 bytes: some
   400,000 never used expected), two `gaia-helper` among the tasks while it searches (its helper, of
@@ -21,12 +23,12 @@ and `engine`, and the task list including any `gaia-helper` threads.
   …, beside Maia …` (0.1 to 0.2 s expected once its network is read; nothing when the tutor's judge
   built it already), then `game: the hint, …` after its 1.5 s. No `put away` nor `comes back` line:
   Maia stays beside Gaia (#155), and replies at once to a move played after the hint. The PSRAM's
-  lowest free since the boot is then both engines' (some 6 MB left under esp-emu: "The engines:
-  memory, stacks and load times").
+  lowest free since the boot is then both engines' (some 6 MB left under esp-emu: [The engines:
+  memory, stacks and load times](memory.md#the-engines-memory-stacks-and-load-times)).
 - **A vintage machine live** (the Stratos, a 68000 machine): `stack of engine`, no `task_wdt`
   line while it thinks.
 
-Then **the bit-manipulation instructions** (#195; "Zba, Zbb and Zbs in the Rust", above). The Rust
+Then **the bit-manipulation instructions** (#195; [Zba, Zbb and Zbs in the Rust](sizes.md#zba-zbb-and-zbs-in-the-rust-195)). The Rust
 runs them from its first lines (std's own code has them), as ESP-IDF's C does since v6.1.1: a
 boot that logs `bring-up 1/19` has run them. Otherwise an `Illegal instruction`
 fault on a `cpop`, `ctz`, `sh2add`… (the instruction at its `MEPC`: `riscv32-esp-elf-objdump -d
@@ -40,12 +42,12 @@ Then **Maia in int8 on the PIE** (#155). Maia runs in int8 on the board by defau
 installed at every boot without a check: in the log, `Maia's int8 kernels on the PIE installed`
 before the bring-up, then `Maia's network in int8 (…)` as the application starts (or, without the
 int8 file on the card, `Maia: no int8 file, so …maia3-5m.safetensors is quantized to int8 while it
-is read` first). The `pie-check` build is the diagnostic: the board's kernels (above) against the
+is read` first). The `pie-check` build is the diagnostic: the board's [kernels](kernels.md) against the
 references, bit for bit, and their timing. Build with the check, and keep Maia's int8 weights on
 the card for its second half:
 
 ```sh
-cargo build --release --features pie-check   # then flash it as above
+cargo build --release --features pie-check   # then flash it
 ```
 
 `engines/maia3/maia3-5m-int8.safetensors` on the card: the installer's pack has it (Hugging Face
@@ -78,13 +80,13 @@ In the log:
   …`), with its table by part: the segments between the network's products (the token projection;
   each block's attention bias, query, key, value, attention, feed-forward 1 and GELU, feed-forward 2;
   the heads), each in all and in the products, the quantization and the dequantization, with the
-  Rust kernels and the board's. Under esp-emu: 3.36 s and 0.29 s (above). Without the file: `no
+  Rust kernels and the board's. Under esp-emu: 3.36 s and 0.29 s. Without the file: `no
   …maia3-5m-int8.safetensors on the card: no pass of Maia`.
 - **Last**: `PIE check: passed: Maia in int8 runs the board's kernels (installed)`, or `PIE check:
   FAILED (the difference above): Maia in int8 runs the board's kernels all the same (installed);
   report it in #155`: a difference is a bug to report, not a switch.
 - A `Load access fault` in `uninstall_priv_desc` while Maia is read: the internal RAM ran out
-  (above, "Rust's heap in PSRAM first"), with Rust's allocations in the PSRAM.
+  ("Rust's heap in PSRAM first", in [The engines: memory, stacks and load times](memory.md#the-engines-memory-stacks-and-load-times)), with Rust's allocations in the PSRAM.
 
 **The switch is made** (decided on 2026-12-17, before the board arrived, and proved under esp-emu
 only): the kernels installed at every boot (`src/main.rs`), `maia3-5m-int8` Maia's default on the
@@ -93,10 +95,10 @@ int8 file in `tools/installer/sd-pack.json`, on by default. What only the board 
 `pie-check` run above (the kernels bit for bit on the real chip, and their cycles, #52); Maia's
 time a move in int8 (estimated 0.35 s a pass, with the PSRAM's reads); the card's speed (Maia's
 5.4 MB file, Gaia's network); the PSRAM's lowest free with the real Wi-Fi and Bluetooth LE
-(`running:` reports with `stack-report`, or under esp-emu, "The engines: memory, stacks and load times"); and the
+(`running:` reports with `stack-report`, or under esp-emu, [The engines: memory, stacks and load times](memory.md#the-engines-memory-stacks-and-load-times)); and the
 tutor's judge's time to depth 10 and 14 (estimated 3 to 12 s and 30 to 90 s).
 
-Then **Gaia's network on the PIE** (#83, "Gaia's P4-B kernels", above). Its kernels are installed
+Then **Gaia's network on the PIE** (#83, [Gaia's P4-B kernels](kernels.md#gaias-p4-b-kernels-83)). Its kernels are installed
 at every boot after Maia's, without a check: `Gaia's P4-B kernels on the PIE installed (#83)`
 before the bring-up. The `pie-check` build checks them too, with Gaia's network on the card for
 its second half (`engines/gaia/gaianet-p4b-n3200.bin`); under esp-emu it holds the boot up some
@@ -135,8 +137,8 @@ kernels). In the log:
 What only the board can tell (#83): the kernels bit for bit on the real chip (the run above);
 their cycles, an evaluation's and a node's, with the PSRAM's latencies; and Gaia's speed in play,
 the tutor's judge's times to depth 10 and 14 and a Depth cadence's moves (with the kernels, under
-esp-emu, the judge's depth 10 came 1.85 to 1.90 s after Gaia was built, 9.3 s before: "In
-Espressif's emulator"). Whether the head's
+esp-emu, the judge's depth 10 came 1.85 to 1.90 s after Gaia was built, 9.3 s before: [In
+Espressif's emulator](emulator.md)). Whether the head's
 weights would gain from internal RAM (12 KB a head, 96 KB for the eight) is the board's to measure
 too: here they stay in PSRAM, with the rest of the network.
 

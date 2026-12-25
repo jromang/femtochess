@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a signed OTA release locally. See boards/corep4x/README.md.
+# Build a signed OTA release locally. See docs/book/board/updates.md.
 #   tools/release.sh [--out DIR] [--key PATH] [--jobs N] [--no-build]
 #   tools/release.sh --check-published DIR
 # The board reads metadata on GitHub Pages and the versioned image on GitHub Releases.

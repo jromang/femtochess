@@ -9,12 +9,11 @@ sized for the ESP32-P4, its protocol lines handed to FemtoChess) and with the bo
 GaiaNet P4-B (its `nnue-p4` option: 16 mirrored king buckets of 768 inputs, a first layer 256 wide
 in 8-bit weights, 3.2 MB; its plain-Rust kernels, the P4's, on the PC too). Its openings vary with
 the Polyglot book chosen for the engines. It needs its network on the card, in the simulator as on
-the board: `engines/gaia/gaianet-p4b-n3200.bin` (3.2 MB, trained for 3,200 superbatches; it
-replaced n800, the first network trained for the board); without it, or with a file that is not a
+the board: `engines/gaia/gaianet-p4b-n3200.bin` (3.2 MB, trained for 3,200 superbatches); without it, or with a file that is not a
 P4-B network, the button stays greyed. `--engine gaia` starts with it. The CoreP4X uses the P4's vector instructions for NNUE evaluation (#83).
 
 Gaia uses an 8 MiB transposition table in the simulator. The CoreP4X release reserves
-[PSRAM for compressed resources](boards/corep4x/README.md#compressed-resources) and uses
+[PSRAM for compressed resources](../board/memory.md#compressed-resources) and uses
 4 MiB for Gaia's table alongside the 2 MiB vintage JIT arena. Gaia also needs about
 4.5 MiB of histories and search data, a 3.1 MiB network and its stack. Maia uses about
 21 MiB in f32 or 6 MiB in int8, the board's format (#155, `crates/maia3/README.md`). A
@@ -30,7 +29,8 @@ when it must play, Gaia dropped first. A change of opponent drops the old engine
 the new one, and one Gaia is never built beside another. A Gaia opponent is its own analyst; the
 vintage machines and the provisional engine are small and stay. On the PC Maia reads in 4 to 8 ms
 and Gaia builds in 1 to 6 ms; on the board the card's SPI link makes it seconds
-(`boards/corep4x/README.md`, "The engines: memory, stacks and load times").
+([The engines: memory, stacks and load
+times](../board/memory.md#the-engines-memory-stacks-and-load-times)).
 
 ## Maia-3 weights
 
@@ -52,4 +52,4 @@ Maia also runs in int8 (#155), for the ESP32-P4's PIE: a quarter of the memory (
 instead of 19.9), matching the human moves as well as in f32. `femtochess-maia3 quantize` makes its
 weights file (5.4 MB) from the f32 one; `--engine maia3-5m-int8` plays it (that file, else the f32
 one quantized at load). The f32 network stays the default for unbundled builds and custom cards. Its arithmetic, accuracy, memory and
-speed: [crates/maia3/README.md](crates/maia3/README.md).
+speed: [crates/maia3/README.md](https://github.com/jromang/femtochess/blob/main/crates/maia3/README.md).

@@ -1,11 +1,14 @@
 # Architecture of the firmware
 
+In the pages of this part, `src/`, `components/`, `sdkconfig.defaults` and the like are in
+`boards/corep4x`.
+
 ## What it does today
 
 The whole application, `crates/app`, the very code the simulator runs, with every engine linked in
 (Maia-3, Gaia, the vintage machines' registry, the provisional engine), the books, the endgame
 tables, the voices, the preferences, the games saved on the card and the game in progress kept in
-the NVS; and the board's first drivers (below): the internal I2C bus, the power management chip and
+the NVS; and the board's first drivers ([Drivers](drivers.md)): the internal I2C bus, the power management chip and
 the I/O expander (M5Stack's drivers), the rails, the SD card, the clock (the factory firmware's
 tools), the LCD and the touch panel (M5Stack's drivers), the USB host and the e-boards on its USB-A
 port (Espressif's drivers), the sound (the ES8311 codec through Espressif's `esp_codec_dev`, the
@@ -26,7 +29,7 @@ preferences that need it for the next start:
 | Voice commands (the microphones only record, `src/recorder.rs`) | #104 | no voice commands |
 | The C6 module, when its link or its Wi-Fi does not come up (bring-up step 18) | #50 | no Wi-Fi setup. Ethernet can still bring Lichess, updates and remote engines online (#223) |
 | Bluetooth LE, when the module's controller does not start or NimBLE does not sync with it (bring-up step 19) | #51 | no Pegasus emulation, no Bluetooth boards (`Capabilities::ble` false) |
-| Updating the C6 module's firmware (`firmware/c6-hosted.bin` on the card) | #50, #58 | the module's firmware is the one it came with (below, "The C6 module and the network") |
+| Updating the C6 module's firmware (`firmware/c6-hosted.bin` on the card) | #50, #58 | the module's firmware is the one it came with ([The C6 module and the network](drivers-network.md#the-c6-module-and-the-network)) |
 | The LCD, when its set-up fails (bring-up step 13) | #46 | the screen is drawn into memory, the backlight stays off; `Capabilities::screen` is `None` |
 | The touch panel, when its set-up fails (step 14) | #46 | no touch reaches the screen; `Screen::touch` is false |
 | The clock, until it is set (by the network's time once Ethernet or Wi-Fi has an address, step 18; or by the clock chip kept since) | #160 | the date is unknown: games are saved as `games/game-0001.pgn`… (a counter in the NVS), dated `????.??.??` |
@@ -35,8 +38,8 @@ preferences that need it for the next start:
 Files are read and written under `/sdcard` with `std::fs`, as the simulator does in its folder.
 
 At boot it starts Improv Serial on the USB console, logs the free heap (internal RAM and PSRAM:
-free, lowest, largest block), brings the board up (`src/board.rs`, each step logged: the checklist
-below; from step 3 on, the C6 module on a thread of its own), times the network's blocked matrix
+free, lowest, largest block), brings the board up (`src/board.rs`, each step logged: the
+[checklist](bring-up.md); from step 3 on, the C6 module on a thread of its own), times the network's blocked matrix
 product (#52), checks the drawing (`src/display.rs`: the FemtoChess startup screen, drawn the
 right way up into the LCD's hidden frame buffer, its time and its checksum, which `cargo run
 --release -p femtochess-ui --example start_screen` prints on the PC: they should match), shows that
@@ -88,7 +91,7 @@ reports the same signature. On the dual-core P4, repeated reads by one CPU
 can block the other CPU's cache miss indefinitely. We have no bus trace
 from the original failures to prove that each one had this cause.
 
-[`femtochess_cache`](components/femtochess_cache/) adapts Espressif's
+[`femtochess_cache`](https://github.com/jromang/femtochess/tree/main/boards/corep4x/components/femtochess_cache) adapts Espressif's
 [December 7 draft, revision 4](https://github.com/espressif/esp-idf/issues/19369#issuecomment-7470582230)
 to IDF 6.1.1 and the P4 v3. It changes five sources in the application
 build directory. The SDK checkout and bootloader stay intact. The build
@@ -111,12 +114,12 @@ directory when changing SDK settings or the component.
   before restoring the saved strategy.
 
 After building the monitored image, run `python3 tests/cache/run.py target`
-with `qemu-system-riscv32` installed. It exercises the assembly handler with
+in `boards/corep4x`, with `qemu-system-riscv32` installed. It exercises the assembly handler with
 256 combinations of simulated status bits and checks register preservation,
 stall acknowledgement and stack guard forwarding. QEMU does not model the
-hardware contention. See also the [engine measurements](../../tools/vintage/rv32/corep4x/README.md#p4-cache-arbiter-check).
+hardware contention. See also the [engine measurements](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/corep4x/README.md#p4-cache-arbiter-check).
 
-To test the early boot window, run the following from this directory in
+To test the early boot window, run the following from `boards/corep4x` in
 the IDF Python environment with the **regular game image** installed.
 Keep the raw logs private. This resets the board 100 times over USB.
 

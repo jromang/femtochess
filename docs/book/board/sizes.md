@@ -20,7 +20,7 @@ startup dropped by 2 KiB with DEFLATE and 601 KiB with Zstandard before
 driver initialization. Both released the temporary space. Comparing the
 three packed images with the original JIT build gave identical bytes for
 all 2,256 nonempty rasters and all five tables.
-See [compressed resources](#compressed-resources).
+See [compressed resources](memory.md#compressed-resources).
 
 ### Earlier size measurements before compression
 
@@ -99,8 +99,7 @@ that `riscv32-esp-elf-size` prints is mostly `.flash_rodata_dummy`, an address r
 
 **The flags.** The rustflags of `.cargo/config.toml` have `-C target-feature=+zba,+zbb,+zbs`, the
 bit-manipulation extensions the ESP32-P4 has from revision v3, the only one this firmware accepts
-(`CONFIG_ESP32P4_REV_MIN_300`), and with which ESP-IDF builds its C since v6.1.1 (above,
-"Building"). rustc and LLVM take them for `riscv32imafc-esp-espidf` without a warning, and
+(`CONFIG_ESP32P4_REV_MIN_300`), and with which ESP-IDF builds its C since v6.1.1 ([Building](https://github.com/jromang/femtochess/blob/main/boards/corep4x/README.md#building)). rustc and LLVM take them for `riscv32imafc-esp-espidf` without a warning, and
 `build-std` builds std, core, alloc and compiler_builtins with them as every other crate: the 160
 rustc commands of a verbose build for the target all carry the flag (gaiachess, shakmaty, ours,
 std's crates). The PIE's kernels, in assembly, and the C components are ESP-IDF's to build, as
@@ -108,7 +107,7 @@ before.
 
 **What LLVM makes of them** (`riscv32-esp-elf-objdump -d` of the ELF, each function by its
 symbol): 39,771 of these instructions in the Rust, none before (the C had 4,791 already); the
-Rust's code 3.1 % shorter (53,796 instructions fewer) and the image 109 KB smaller (below, "Size"):
+Rust's code 3.1 % shorter (53,796 instructions fewer) and the image 109 KB smaller ([Size](#size)):
 
 | Crate | B instructions | The code's instructions, before → after |
 |---|---|---|
@@ -161,5 +160,5 @@ and stores in its loop. The C library is the same in both builds (musl for RV32I
 zig): `expf`, `memcpy` and the like are left out of the comparison, as ESP-IDF's C is already
 built with the extensions. (The harness is not in the repository.)
 
-What only the board can tell: that the chip runs them (below, "Bring-up checklist"), and Gaia's
+What only the board can tell: that the chip runs them ([Engine checks on the board](bring-up-engines.md)), and Gaia's
 nodes a second (#81), which these counts do not give (the caches, the PSRAM).

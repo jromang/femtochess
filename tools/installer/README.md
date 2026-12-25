@@ -67,7 +67,7 @@ writes `femtochess-corep4x.bin`, including the bootloader, partition table and a
 From version 0.2.1, **Settings › Updates** reads the signed manifest from
 [GitHub Pages](https://jromang.github.io/femtochess/updates/latest.json) and fetches the
 versioned application from GitHub Releases. The SD files keep their original sources.
-See [release instructions](../../boards/corep4x/README.md#releases-how-a-board-finds-them-how-one-is-made-58).
+See [release instructions](../../docs/book/board/updates.md#releases-how-a-board-finds-them-how-one-is-made-58).
 
 ## The user's ROMs
 

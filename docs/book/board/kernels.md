@@ -93,7 +93,7 @@ table), so within the int16 range for biases within ±24,575 (n3200's: −74 to 
 are at most 256 products of 127 by ±128 besides its bias. Each instruction's sat bit at 0 (GAS's
 `trunc` operand) would wrap like the reference, but esp-emu 1.6.0 does not run those forms (an
 `Illegal instruction`; it runs every saturating one): the kernels keep GAS's default, which ESP-DL
-uses too. The `pie-check` build shows what the PIE does beyond (below).
+uses too. The `pie-check` build shows what the PIE does beyond ([Engine checks on the board](bring-up-engines.md)).
 
 Under esp-emu (about one cycle an instruction, not the board's time; the `pie-check` run's tables):
 

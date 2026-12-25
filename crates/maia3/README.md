@@ -173,7 +173,7 @@ products alone were estimated at 1.1 to 1.4 s from the kernel's 0.5 to 0.7 multi
    esp-emu (about one cycle an instruction, not the board's timing): a pass in 0.29 s against 3.36 s
    with the Rust kernels; products 56 ms, quantization 31 ms, dequantization 23 ms, the rest (GELU,
    softmax, norms, the attention's other work) 183 ms.
-4. **The switch, made before the board arrived** (decided on 2026-12-17; `boards/corep4x/README.md`,
+4. **The switch, made before the board arrived** (decided on 2026-12-17; `docs/book/board/memory.md`,
    "The engines: memory, stacks and load times"): the kernels installed at every boot, without a
    check (the `pie-check` feature stays the board's diagnostic);
    `engines/maia3/maia3-5m-int8.safetensors` in the SD pack, on by default (the f32 file off by

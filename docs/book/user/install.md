@@ -14,5 +14,5 @@
 GitHub updates. From 0.2.1 onward, the board checks the signature and downloads the application
 from GitHub Releases. Only the web installer uses the full flash image.
 
-To build your own firmware, see the [build prerequisites](boards/corep4x/README.md#building)
-and [local installer instructions](tools/installer/README.md#use-it).
+To build your own firmware, see the [build prerequisites](https://github.com/jromang/femtochess/blob/main/boards/corep4x/README.md#building)
+and [local installer instructions](https://github.com/jromang/femtochess/blob/main/tools/installer/README.md#use-it).

@@ -180,8 +180,9 @@ fn capabilities(
         // Maia in int8 on the PIE (#155: 5.1 MiB of weights, 0.9 MiB of workspace) and Gaia (its
         // 8 MB table, its search's data, its network and its stack: some 16.4 MiB) fit in the
         // PSRAM together, with the screen's frames, the network's and the voice's buffers
-        // (README, "The engines: memory, stacks and load times", measured under esp-emu): the
-        // tutor is whole (#90), and a hint or an analysis against Maia leaves Maia in memory.
+        // (`docs/book/board/memory.md`, "The engines: memory, stacks and load times", measured
+        // under esp-emu): the tutor is whole (#90), and a hint or an analysis against Maia leaves
+        // Maia in memory.
         maia_and_gaia: true,
         cores: 2,
         failed: [

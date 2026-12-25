@@ -39,7 +39,7 @@ as legal king destinations. The emulator used to wait for a single
 destination. It now recognises the three remaining LEDs and excludes
 the rook squares on either side of the board.
 
-The [host tests](../../../../crates/retro/tests/conic.rs) continue both
+The [host tests](../../../../crates/retro/tests/it/conic.rs) continue both
 games past kingside and queenside castling. They also cover both colours,
 takebacks, promotion and the six menu levels (1, 3, 5, 7, 9 and 11).
 

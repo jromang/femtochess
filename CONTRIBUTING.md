@@ -9,7 +9,7 @@ Rust comes from `rust-toolchain.toml`. The checks also use:
 
 ```sh
 cargo install --locked cargo-nextest cargo-hack cargo-deny cargo-shear mdbook lychee   # or prebuilt
-# Node 24 or later, and uv (https://docs.astral.sh/uv), which fetches the Python tools
+# Node 24 or later with npm, which fetches what checks the Web page, and uv (https://docs.astral.sh/uv), which fetches the Python tools
 sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev   # on Debian and Ubuntu
 ```
 

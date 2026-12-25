@@ -206,8 +206,16 @@ fn features(run: &Runner) -> Outcome {
 }
 
 fn scripts(run: &Runner) -> Outcome {
+    // What checks the Web page's scripts, at the versions of its lock. No package runs a script of
+    // its own.
+    let npm = |args: &str| run.tool("tools/web", "npm", &args.split(' ').collect::<Vec<_>>());
+    npm("ci --ignore-scripts --no-audit --no-fund")?;
+    for check in ["lint", "types", "generated"] {
+        npm(&format!("run --silent {check}"))?;
+    }
     for suite in [
         "tools/web/test.mjs",
+        "tools/web/page.test.mjs",
         "tools/installer/test.mjs",
         "tools/installer/voice/test.mjs",
     ] {

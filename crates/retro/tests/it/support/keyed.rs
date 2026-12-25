@@ -16,6 +16,17 @@ pub(crate) fn player_move(position: &Chess, ply: usize) -> Move {
     moves[(ply * 5) % moves.len()]
 }
 
+/// The same, for a machine that only knows of promotions to a queen.
+pub(crate) fn player_move_to_a_queen(position: &Chess, ply: usize) -> Move {
+    let mut moves: Vec<Move> = position
+        .legal_moves()
+        .into_iter()
+        .filter(|m| m.promotion().is_none_or(|role| role == Role::Queen))
+        .collect();
+    moves.sort_by_key(|m| uci(*m));
+    moves[(ply * 5) % moves.len()]
+}
+
 /// A game: the machine (`find`) plays `machine_white`'s side, the player the other, choosing
 /// with `player`; the positions and the moves in UCI.
 pub(crate) fn game(

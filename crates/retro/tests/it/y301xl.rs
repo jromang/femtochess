@@ -1,6 +1,7 @@
 //! Yeno's 301 XL.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::takeback;
 use crate::support::roms;
 use femtochess_retro::y301xl::{self, Machine, Model, Yeno301};
 use shakmaty::uci::UciMove;
@@ -111,20 +112,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Yeno301Xl.set());
     let mut machine = Yeno301::new(Model::Yeno301Xl, &set, LEVELS[0]);
-    let (history, _) = game(&mut machine, false, 10, &[]);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    takeback(&mut machine);
 }
 
 /// The machine's own promotion (to a queen, the only piece it makes); the game goes on. The

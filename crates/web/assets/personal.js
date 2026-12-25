@@ -1,5 +1,5 @@
-import { parserText } from "./pgn.js";
 import { Chess } from "./chess.js";
+import { parserText } from "./pgn.js";
 
 // Chess.js emits an en passant target only when there is a legal capture.
 // Use its canonical FEN on both sides, ignoring the two move counters.
@@ -44,8 +44,7 @@ export function repertoireReplies(chapters, side) {
 export function firstDeparture(game, replies) {
   for (const [ply, move] of game.line.entries()) {
     const choices = replies.get(move.position);
-    if (move.uci && choices && !choices.has(move.uci))
-      return { ply, move, choices };
+    if (move.uci && choices && !choices.has(move.uci)) return { ply, move, choices };
   }
 }
 
@@ -62,8 +61,7 @@ export function atPosition(games, fen, player = "", side) {
     if (ply === undefined) continue;
     const { White, Black, Result } = game.h;
     const names = side ? [side === "white" ? White : Black] : [White, Black];
-    if (query && !names.some((n) => n?.toLocaleLowerCase().includes(query)))
-      continue;
+    if (query && !names.some((n) => n?.toLocaleLowerCase().includes(query))) continue;
     matches.push({ game, ply });
     const { uci } = game.line[ply];
     if (!uci) continue;

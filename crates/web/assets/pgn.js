@@ -15,15 +15,11 @@ const maxBytes = 2 * 1024 * 1024;
 
 // Never forward a share link's query, fragment or private player suffix.
 export function lichessSource(link) {
-  const match =
-    /^(?:https:\/\/)?lichess\.org\/([^?#\s]+?)(?:\/)?(?:[?#].*)?$/i.exec(
-      link.trim(),
-    );
+  const match = /^(?:https:\/\/)?lichess\.org\/([^?#\s]+?)(?:\/)?(?:[?#].*)?$/i.exec(link.trim());
   if (!match) throw Error(invalid);
-  const study =
-    /^(?:api\/)?study\/([A-Za-z0-9]{8})(?:\/([A-Za-z0-9]{8}))?(?:\.pgn)?$/.exec(
-      match[1],
-    );
+  const study = /^(?:api\/)?study\/([A-Za-z0-9]{8})(?:\/([A-Za-z0-9]{8}))?(?:\.pgn)?$/.exec(
+    match[1],
+  );
   if (study) {
     const [, id, chapter] = study;
     const path = chapter ? id + "/" + chapter : id;
@@ -45,8 +41,7 @@ export function lichessSource(link) {
 
 export function previewChapter(raw) {
   const entry = { raw, title: "", moves: "", problem: "" };
-  if (new TextEncoder().encode(raw).length + 2 > 256 * 1024)
-    return { ...entry, problem: limit };
+  if (new TextEncoder().encode(raw).length + 2 > 256 * 1024) return { ...entry, problem: limit };
   try {
     const game = new Chess();
     game.loadPgn(parserText(raw));
@@ -55,7 +50,9 @@ export function previewChapter(raw) {
       h.ChapterName ||
       (h.White && h.Black && h.White !== "?" && h.Black !== "?"
         ? h.White + " – " + h.Black
-        : h.Event === "?" ? "" : h.Event);
+        : h.Event === "?"
+          ? ""
+          : h.Event);
     const moves = game.history();
     entry.moves = moves.slice(0, 8).join(" ") + (moves.length > 8 ? " …" : "");
     if (h.Variant && !/^(standard|chess|from position)$/i.test(h.Variant))
@@ -63,8 +60,7 @@ export function previewChapter(raw) {
     else if (!moves.length) entry.problem = "No moves";
     entry.custom =
       !!h.FEN &&
-      h.FEN.split(" ").slice(0, 4).join(" ") !==
-        new Chess().fen().split(" ").slice(0, 4).join(" ");
+      h.FEN.split(" ").slice(0, 4).join(" ") !== new Chess().fen().split(" ").slice(0, 4).join(" ");
   } catch {
     entry.problem = "Invalid file or request";
   }
@@ -98,9 +94,7 @@ export async function fetchLichess(source, signal) {
   if (
     !response.ok ||
     !response.body ||
-    !/^application\/x-chess-pgn(?:;|$)/i.test(
-      response.headers.get("Content-Type") || "",
-    )
+    !/^application\/x-chess-pgn(?:;|$)/i.test(response.headers.get("Content-Type") || "")
   )
     reject(unavailable);
   if (Number(response.headers.get("Content-Length")) > maxBytes) reject(limit);
@@ -127,8 +121,7 @@ export async function fetchLichess(source, signal) {
   for (const raw of chapters) {
     signal.throwIfAborted();
     items.push(previewChapter(raw));
-    if (chapters.length > 1)
-      await new Promise((resolve) => setTimeout(resolve, 0));
+    if (chapters.length > 1) await new Promise((resolve) => setTimeout(resolve, 0));
   }
   signal.throwIfAborted();
   return items;

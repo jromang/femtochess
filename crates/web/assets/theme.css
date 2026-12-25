@@ -150,10 +150,7 @@ dialog {
 }
 #workspace {
   display: grid;
-  grid-template-columns: minmax(0, min(63%, calc(100dvh - 255px))) minmax(
-      310px,
-      1fr
-    );
+  grid-template-columns: minmax(0, min(63%, calc(100dvh - 255px))) minmax(310px, 1fr);
   gap: clamp(1rem, 3vw, 2.6rem);
   align-items: start;
 }
@@ -194,7 +191,7 @@ dialog {
   display: block;
   color: var(--text-light);
 }
-.personal :is(input,label,select) {
+.personal :is(input, label, select) {
   min-width: 0;
   max-width: 100%;
 }
@@ -220,7 +217,7 @@ dialog {
   table-layout: fixed;
   overflow-wrap: anywhere;
 }
-.comparison :is(th,td) {
+.comparison :is(th, td) {
   text-align: center;
 }
 .comparison td {
@@ -299,7 +296,7 @@ dialog {
 }
 .square small {
   position: absolute;
-  font: bold 1.9cqw/1 var(--sans-font);
+  font: bold 1.9cqw / 1 var(--sans-font);
   color: #284840;
   top: 5%;
   left: 5%;
@@ -567,11 +564,11 @@ body.clock #topSide {
   margin: 0.6rem 0;
   font-variant-numeric: tabular-nums;
 }
-.stats :is(th,td) {
+.stats :is(th, td) {
   padding: 0.4rem;
   overflow-wrap: anywhere;
 }
-.stats :is(th,td):not(:first-child) {
+.stats :is(th, td):not(:first-child) {
   text-align: center;
   width: 12%;
 }
@@ -593,7 +590,8 @@ body.clock #topSide {
 .rating-plot .row {
   justify-content: space-between;
 }
-.game-log, .game-log button {
+.game-log,
+.game-log button {
   display: grid;
   gap: 0.4rem;
   text-align: left;

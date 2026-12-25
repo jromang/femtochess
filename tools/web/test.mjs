@@ -1,57 +1,38 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { test } from "node:test";
 import { Chess } from "../../crates/web/assets/chess.js";
 import { sha256 } from "../../crates/web/assets/hash.min.js";
+import { dictionary, languages, translate } from "../../crates/web/assets/locale.js";
 import {
-  dictionary,
-  languages,
-  translate,
-} from "../../crates/web/assets/locale.js";
-import { scanFiles, zip, crc32 } from "../installer/roms.js";
-
-import {
-  squares,
-  corrections,
-  fullFen,
   castlingOptions,
+  corrections,
   enPassantOptions,
+  fullFen,
   paint,
+  squares,
 } from "../../crates/web/assets/position.js";
-
+import { analyseGame, plyAt, turningPoints } from "../../crates/web/assets/review.js";
 import {
-  root,
+  boardMoves,
+  exercise,
+  mergeReviews,
+  practiceOrder,
+  record,
+  reviewExercises,
+  tutorExercises,
+} from "../../crates/web/assets/training.js";
+import {
   branch,
+  center,
   comparisonRows,
   notation,
-  center,
+  root,
 } from "../../crates/web/assets/variations.js";
-
-import {
-  analyseGame,
-  plyAt,
-  turningPoints,
-} from "../../crates/web/assets/review.js";
-
-import {
-  exercise,
-  tutorExercises,
-  reviewExercises,
-  mergeReviews,
-  record,
-  practiceOrder,
-  boardMoves,
-} from "../../crates/web/assets/training.js";
+import { crc32, scanFiles, zip } from "../installer/roms.js";
 
 test("the six tutor labels point to the position before the error", () => {
-  for (const name of [
-    "Better",
-    "Mieux ",
-    "Besser",
-    "Beter",
-    "Mejor",
-    "Meglio",
-  ]) {
+  for (const name of ["Better", "Mieux ", "Besser", "Beter", "Mejor", "Meglio"]) {
     const game = new Chess();
     game.loadPgn(
       '[White "Alice"]\n[Black "Bob"]\n\n1. e4 e5 $4 { −1.2. ' +
@@ -75,14 +56,8 @@ test("training rejects illegal and unchanged moves and accepts SAN punctuation, 
     items.map((i) => i.answer),
     ["f1c4"],
   );
-  assert.equal(
-    exercise("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "0-0.", "Al").answer,
-    "e1g1",
-  );
-  assert.equal(
-    exercise("7k/P7/8/8/8/8/8/K7 w - - 0 40", "a8=N", "Al").answer,
-    "a7a8n",
-  );
+  assert.equal(exercise("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "0-0.", "Al").answer, "e1g1");
+  assert.equal(exercise("7k/P7/8/8/8/8/8/K7 w - - 0 40", "a8=N", "Al").answer, "a7a8n");
 });
 
 test("review exercises and tutor notes share position identities, including legal rights", () => {
@@ -100,15 +75,8 @@ test("review exercises and tutor notes share position identities, including lega
   const later = exercise(item.fen.replace("0 1", "9 40"), "d4", "Alice");
   assert.equal(tutor.key, item.key);
   assert.equal(later.key, item.key);
-  assert.equal(
-    mergeReviews([item, null, { fen: "bad", answer: "e4" }], [tutor, later])
-      .length,
-    1,
-  );
-  assert.notEqual(
-    exercise(item.fen.replace("KQkq", "-"), "d4", "Alice").key,
-    item.key,
-  );
+  assert.equal(mergeReviews([item, null, { fen: "bad", answer: "e4" }], [tutor, later]).length, 1);
+  assert.notEqual(exercise(item.fen.replace("KQkq", "-"), "d4", "Alice").key, item.key);
   const ep = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2";
   assert.notEqual(
     exercise(ep, "e6", "Alice").key,
@@ -136,12 +104,8 @@ test("piece sensors identify a capture, occupancy alone can be ambiguous", () =>
   const fen = "4k3/8/8/2p1p3/3P4/8/8/4K3 w - - 0 1";
   const game = new Chess(fen);
   game.move("dxc5");
-  assert.deepEqual(boardMoves(fen, { actual: game.fen().split(" ")[0] }), [
-    "d4c5",
-  ]);
-  const occupied = [...squares(game.fen())]
-    .map((p) => (p === " " ? "0" : "1"))
-    .join("");
+  assert.deepEqual(boardMoves(fen, { actual: game.fen().split(" ")[0] }), ["d4c5"]);
+  const occupied = [...squares(game.fen())].map((p) => (p === " " ? "0" : "1")).join("");
   assert.deepEqual(boardMoves(fen, { occupied }).sort(), ["d4c5", "d4e5"]);
   assert.deepEqual(boardMoves(fen, {}), []);
   assert.deepEqual(boardMoves(fen, { actual: fen }), []);
@@ -196,13 +160,7 @@ test("cancel while awaiting a revision, release that exact job and resume from t
   assert.equal(points.length, 1);
   calls.length = 0;
   assert.equal(
-    await analyseGame(
-      ["a", "b"],
-      points,
-      send,
-      new AbortController().signal,
-      () => {},
-    ),
+    await analyseGame(["a", "b"], points, send, new AbortController().signal, () => {}),
     "Analysis complete",
   );
   assert.equal(points.length, 2);
@@ -217,13 +175,7 @@ test("an absent score is never graphed as a draw", async () => {
     return op === "reviewPosition" ? 12 : { busy: false, share: null };
   };
   assert.equal(
-    await analyseGame(
-      ["a"],
-      points,
-      send,
-      new AbortController().signal,
-      () => {},
-    ),
+    await analyseGame(["a"], points, send, new AbortController().signal, () => {}),
     "No analysis available",
   );
   assert.deepEqual(points, []);
@@ -240,17 +192,11 @@ test("variation siblings, transcribed lines and special moves", () => {
   assert.deepEqual(e4.children, [e5, c5]);
   assert.equal(branch(tree, e4, "e7e5"), e5);
   assert.equal(tree.count, 4);
-  assert.equal(
-    notation(tree.fen, ["e2e4", "c7c5", "g1f3", "g1f3"]),
-    "e4 c5 Nf3",
-  );
+  assert.equal(notation(tree.fen, ["e2e4", "c7c5", "g1f3", "g1f3"]), "e4 c5 Nf3");
   assert.throws(() => branch(tree, e4, "e2e4"));
   const promote = root("7k/P7/8/8/8/8/8/K7 w - - 0 40");
   assert.equal(branch(promote, promote, "a7a8n").label, "40. a8=N");
-  assert.equal(
-    notation("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", ["e1g1"]),
-    "O-O",
-  );
+  assert.equal(notation("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", ["e1g1"]), "O-O");
   tree.count = 128;
   assert.equal(branch(tree, e4, "d7d5"), null);
   assert.equal(branch(tree, e4, "e7e5"), e5);
@@ -301,18 +247,13 @@ test("en passant targets follow the last double step and side to move", () => {
 test("placement compares pieces or occupancy in fixed FEN order", () => {
   const target = "r7/8/8/8/4P3/8/8/7K";
   const actual = "R7/8/8/8/8/8/4P3/7K";
-  const occupied = [...squares(actual)]
-    .map((p) => (p === " " ? "0" : "1"))
-    .join("");
+  const occupied = [...squares(actual)].map((p) => (p === " " ? "0" : "1")).join("");
   assert.equal(occupied.length, 64);
   const move = [
     { square: "e4", piece: "P" },
     { square: "e2", piece: " " },
   ];
-  assert.deepEqual(corrections(target, { actual }), [
-    { square: "a8", piece: "r" },
-    ...move,
-  ]);
+  assert.deepEqual(corrections(target, { actual }), [{ square: "a8", piece: "r" }, ...move]);
   assert.deepEqual(corrections(target, { occupied }), move);
   assert.deepEqual(corrections(actual, { occupied }), []);
   assert.deepEqual(corrections(target, {}), []);
@@ -327,11 +268,8 @@ test("the browser recognises a nested archive without Web Crypto", async () => {
   };
   const inner = zip([{ path: "chip.bin", bytes }]);
   const outer = zip([{ path: "machine.zip", bytes: inner }]);
-  const hits = await scanFiles(
-    [new Blob([outer])],
-    [rom],
-    undefined,
-    async (data) => Buffer.from(sha256(data)).toString("hex"),
+  const hits = await scanFiles([new Blob([outer])], [rom], undefined, async (data) =>
+    Buffer.from(sha256(data)).toString("hex"),
   );
   assert.equal(hits.length, 1);
   assert.deepEqual(hits[0].bytes, bytes);
@@ -339,9 +277,7 @@ test("the browser recognises a nested archive without Web Crypto", async () => {
 
 test("replay and tutor comments use the same positions", () => {
   const game = new Chess();
-  game.loadPgn(
-    '[White "Alice"]\n[Black "Bob"]\n\n1. e4 {Better: d4} (1. d4) e5 *',
-  );
+  game.loadPgn('[White "Alice"]\n[Black "Bob"]\n\n1. e4 {Better: d4} (1. d4) e5 *');
   const moves = game.history({ verbose: true });
   assert.equal(game.getComments()[0].fen, moves[0].after);
   assert.equal(new Chess(moves[0].before).move("d4").san, "d4");
@@ -356,18 +292,11 @@ test("each web label covers the six languages", () => {
   }
 });
 
+import { createBackup, mergedData, noteId, previewBackup } from "../../crates/web/assets/backup.js";
 import * as archive from "../installer/roms.js";
-import {
-  createBackup,
-  previewBackup,
-  mergedData,
-  noteId,
-} from "../../crates/web/assets/backup.js";
 
 const encode = (text) => new TextEncoder().encode(text);
-const pgn = encode(
-  '[White "Alice"]\r\n[Black "Bob"]\r\n\r\n1. e4 {Better: d4} (1. d4) e5 *\r\n',
-);
+const pgn = encode('[White "Alice"]\r\n[Black "Bob"]\r\n\r\n1. e4 {Better: d4} (1. d4) e5 *\r\n');
 const rep = encode('[Event "London"]\n\n1. d4 d5 *\n');
 const paths = ["games/Écosse.pgn", "repertoires/Écosse.pgn"];
 const gameKey = noteId("games", "Écosse.pgn", 0),
@@ -389,12 +318,7 @@ const read = async (folder) => (folder === "games" ? pgn : rep);
 
 test("backup preserves original PGN bytes and keeps the two collections distinct", async () => {
   const data = await createBackup(archive, paths, personal, read);
-  const { meta, files } = await previewBackup(
-    archive,
-    new Blob([data]),
-    [],
-    read,
-  );
+  const { meta, files } = await previewBackup(archive, new Blob([data]), [], read);
   assert.deepEqual(
     files.map((f) => f.state),
     ["new", "new"],
@@ -410,12 +334,7 @@ test("backup preserves original PGN bytes and keeps the two collections distinct
 
 test("preview detects changed games, restores missing metadata and preserves newer edits", async () => {
   const data = await createBackup(archive, paths, personal, read);
-  const { meta, files } = await previewBackup(
-    archive,
-    data,
-    paths,
-    async () => rep,
-  );
+  const { meta, files } = await previewBackup(archive, data, paths, async () => rep);
   assert.deepEqual(
     files.map((f) => f.state),
     ["conflict", "same"],
@@ -431,9 +350,7 @@ test("preview detects changed games, restores missing metadata and preserves new
   assert.equal(merged.notes[gameKey], undefined);
   assert.equal(merged.headers[gameKey], undefined);
   assert.equal(
-    mergedData(meta, accepted, { profiles: {}, notes: {}, headers: {} }).notes[
-      repKey
-    ],
+    mergedData(meta, accepted, { profiles: {}, notes: {}, headers: {} }).notes[repKey],
     "study",
   );
 });
@@ -473,12 +390,8 @@ test("reject truncated, corrupt, duplicate, unsupported and unsafe archives", as
     { path: "femtochess.json", bytes: manifest },
   ]);
   await assert.rejects(previewBackup(archive, forged, [], read));
-  await assert.rejects(
-    archive.readStoredZip(data, { maxBytes: 100, maxFiles: 3 }),
-  );
-  await assert.rejects(
-    archive.readStoredZip(data, { maxBytes: data.length, maxFiles: 2 }),
-  );
+  await assert.rejects(archive.readStoredZip(data, { maxBytes: 100, maxFiles: 3 }));
+  await assert.rejects(archive.readStoredZip(data, { maxBytes: data.length, maxFiles: 2 }));
 });
 
 test("personal backups check the chip catalogue, version and record names", async () => {
@@ -496,12 +409,7 @@ test("personal backups check the chip catalogue, version and record names", asyn
     "config/repertoires.toml": encode("openings"),
   };
   const lookup = async (folder, name) => files[folder + "/" + name];
-  const data = await createBackup(
-    archive,
-    Object.keys(files),
-    personal,
-    lookup,
-  );
+  const data = await createBackup(archive, Object.keys(files), personal, lookup);
   const preview = await previewBackup(
     archive,
     data,
@@ -509,8 +417,7 @@ test("personal backups check the chip catalogue, version and record names", asyn
       assert.ok(config && roms);
       return ["config/puzzles.toml", "config/settings.toml"];
     },
-    async (folder, name) =>
-      name === "settings.toml" ? encode("private") : lookup(folder, name),
+    async (folder, name) => (name === "settings.toml" ? encode("private") : lookup(folder, name)),
     async () => catalogue,
   );
   assert.equal(preview.meta.version, 2);
@@ -528,17 +435,10 @@ test("personal backups check the chip catalogue, version and record names", asyn
     "config/../rating.toml",
     "config/settings.toml/x",
   ]) {
-    await assert.rejects(
-      createBackup(archive, [path], personal, async () => pgn),
-    );
+    await assert.rejects(createBackup(archive, [path], personal, async () => pgn));
   }
   await assert.rejects(
-    createBackup(
-      archive,
-      ["config/rating.toml"],
-      personal,
-      async () => new Uint8Array(65537),
-    ),
+    createBackup(archive, ["config/rating.toml"], personal, async () => new Uint8Array(65537)),
   );
   const old = await createBackup(archive, paths, personal, read);
   const prior = await previewBackup(
@@ -569,21 +469,11 @@ test("named profiles retain clock, tutor and stable book and voice identifiers",
   const { meta } = await previewBackup(archive, data, [], read);
   assert.deepEqual(meta.profiles.Rapide, profile);
   await assert.rejects(
-    createBackup(
-      archive,
-      [],
-      { ...personal, profiles: { Bad: { ...profile, clock: [] } } },
-      read,
-    ),
+    createBackup(archive, [], { ...personal, profiles: { Bad: { ...profile, clock: [] } } }, read),
   );
 });
 
-import {
-  addRecord,
-  mainLine,
-  summarize,
-  totals,
-} from "../../crates/web/assets/stats.js";
+import { addRecord, mainLine, summarize, totals } from "../../crates/web/assets/stats.js";
 
 test("player statistics keep guests, unmarked games, unfinished results and missing dates distinct", () => {
   const players = new Map();
@@ -633,10 +523,7 @@ test("player statistics keep guests, unmarked games, unfinished results and miss
   assert.equal(rows[2].errors, null);
   assert.deepEqual(totals(rows, (r) => r.side).get("White"), [1, 0, 1, 1]);
   assert.deepEqual(totals(rows, (r) => r.engine).get(true), [1, 1, 0, 0]);
-  assert.deepEqual(
-    totals(rows, (r) => r.opening).get("C20 · Open Game"),
-    [1, 0, 0, 0],
-  );
+  assert.deepEqual(totals(rows, (r) => r.opening).get("C20 · Open Game"), [1, 0, 0, 0]);
   assert.deepEqual(totals(rows, (r) => r.opening).get("?"), [0, 1, 1, 1]);
   assert.deepEqual(summarize(rows, "Assisted").games, [rows[1]]);
   assert.deepEqual(summarize(rows, "Unassisted").games, [rows[0]]);
@@ -684,10 +571,10 @@ test("sort ratings using UTC times and ignore missing ratings without losing res
 
 import {
   addMove,
+  chapter,
+  coverage,
   readStudy,
   writeStudy,
-  coverage,
-  chapter,
 } from "../../crates/web/assets/repertoire.js";
 
 test("repertoire editor round-trips study chapters, annotated alternatives and legal continuations", () => {
@@ -728,10 +615,7 @@ test("gaps follow the selected colour, including transpositions between chapters
     coverage(study, "black").gaps.map((g) => g.at.lan),
     ["c2c4"],
   );
-  assert.equal(
-    coverage(readStudy("1.f3 e5 2.g4 Qh4# 0-1"), "white").gaps.length,
-    0,
-  );
+  assert.equal(coverage(readStudy("1.f3 e5 2.g4 Qh4# 0-1"), "white").gaps.length, 0);
   const a = chapter("New");
   assert.equal(coverage([a], "white").ready, false);
   addMove(a.root, "d4");
@@ -745,10 +629,7 @@ test("unsupported positions, illegal variations and truncation cannot silently l
   );
   assert.throws(() => readStudy("1. e4 (1.Ke3) e5 *"));
   assert.throws(() => readStudy("1. e4 (1.e4 c5) e5 *"), /Duplicate/);
-  assert.throws(
-    () => readStudy("1. e4 {" + "x".repeat(262144) + "} *"),
-    /limit/,
-  );
+  assert.throws(() => readStudy("1. e4 {" + "x".repeat(262144) + "} *"), /limit/);
   const a = chapter("New");
   assert.throws(() => writeStudy([a], "black"), /Play a move/);
   const child = addMove(a.root, "d4");
@@ -759,8 +640,7 @@ test("unsupported positions, illegal variations and truncation cannot silently l
 });
 
 test("a variation introduction survives export and promotion, including quotes in study titles", () => {
-  const text =
-    '[Event "Jane \\"queen\\""]\n\n{intro} 1.e4 ({alternative} 1.d4 {central}) *';
+  const text = '[Event "Jane \\"queen\\""]\n\n{intro} 1.e4 ({alternative} 1.d4 {central}) *';
   const study = readStudy(text);
   const reopened = readStudy(writeStudy(study, "black"));
   assert.equal(reopened[0].headers.Event, 'Jane "queen"');
@@ -791,17 +671,14 @@ test("comparison aligns sources by move and keeps the full game denominator", ()
     { uci: "d2d4", probability: 0.4, count: 2, frequency: 0.2 },
     { uci: "g1f3", count: 4, frequency: 0.4 },
   ]);
-  assert.deepEqual(
-    comparisonRows({ ...sources, sample: null, lines: [], maia: [] }),
-    [],
-  );
+  assert.deepEqual(comparisonRows({ ...sources, sample: null, lines: [], maia: [] }), []);
 });
 
 import {
-  savedGame,
   atPosition,
-  repertoireReplies,
   firstDeparture,
+  repertoireReplies,
+  savedGame,
 } from "../../crates/web/assets/personal.js";
 
 test("personal openings count each game once across transpositions and include final positions", () => {
@@ -816,9 +693,7 @@ test("personal openings count each game once across transpositions and include f
     matches.map((m) => m.ply),
     [4, 4, 4],
   );
-  assert.deepEqual(moves, [
-    { uci: "c2c4", games: 2, wins: 1, draws: 0, losses: 0, unknown: 1 },
-  ]);
+  assert.deepEqual(moves, [{ uci: "c2c4", games: 2, wins: 1, draws: 0, losses: 0, unknown: 1 }]);
   const repeated = savedGame("1. Nf3 Nf6 2. Ng1 Ng8 3. e4 *");
   const early = atPosition([repeated], repeated.line[4].fen);
   assert.equal(early.matches.length, 1);
@@ -865,10 +740,7 @@ test("first departure follows the selected colour, accepts alternatives across c
   const black = repertoireReplies(book, "black");
   for (const reply of ["Bf4", "g3", "c4"]) {
     assert.equal(
-      firstDeparture(
-        savedGame("1. d4 Nf6 2. Nf3 d5 3. " + reply + " e6 4. e3 *"),
-        white,
-      ),
+      firstDeparture(savedGame("1. d4 Nf6 2. Nf3 d5 3. " + reply + " e6 4. e3 *"), white),
       undefined,
     );
   }
@@ -885,12 +757,12 @@ test("first departure follows the selected colour, accepts alternatives across c
 });
 
 import {
-  puzzle,
+  attempt,
+  currentPuzzle,
   endgames,
   newSession,
+  puzzle,
   restoreSession,
-  currentPuzzle,
-  attempt,
 } from "../../crates/web/assets/puzzles.js";
 
 test("custom lines are legal, explicit about promotions and end with the trainee", () => {
@@ -899,13 +771,7 @@ test("custom lines are legal, explicit about promotions and end with the trainee
   assert.deepEqual(item.line, ["e2e4", "e7e5", "g1f3"]);
   assert.deepEqual(puzzle(fen, "e2e4 e7e5 g1f3"), item);
   assert.notEqual(puzzle(fen, "e4").key, item.key);
-  for (const solution of [
-    "",
-    "e4 e5",
-    "e4 e7e4 Nf3",
-    "--",
-    "Nf3 Nf6 Ng1 Ng8 ".repeat(4) + "e4",
-  ])
+  for (const solution of ["", "e4 e5", "e4 e7e4 Nf3", "--", "Nf3 Nf6 Ng1 Ng8 ".repeat(4) + "e4"])
     assert.throws(() => puzzle(fen, solution));
   const promotion = endgames[2];
   assert.throws(() => puzzle(promotion.fen, "c7c8"));
@@ -944,12 +810,7 @@ test("scheduled sessions restore the current ply and preserve one grade through 
 });
 
 test("sessions limit work, prioritize misses and reject broken checkpoints", () => {
-  const session = newSession(
-    endgames,
-    { [endgames[1].key]: { missed: true } },
-    1,
-    true,
-  );
+  const session = newSession(endgames, { [endgames[1].key]: { missed: true } }, 1, true);
   assert.deepEqual(session.queue, [endgames[1]]);
   assert.equal(newSession(endgames, {}, 5, true), null);
   assert.throws(() => newSession(endgames, {}, 21));
@@ -970,20 +831,13 @@ test("piece boards distinguish underpromotion while occupancy boards request a c
   game.move("c8=R");
   const actual = game.fen().split(" ")[0];
   assert.deepEqual(boardMoves(item.fen, { actual }), ["c7c8r"]);
-  const occupied = [...squares(actual)]
-    .map((p) => (p === " " ? "0" : "1"))
-    .join("");
-  assert.deepEqual(boardMoves(item.fen, { occupied }).sort(), [
-    "c7c8b",
-    "c7c8n",
-    "c7c8q",
-    "c7c8r",
-  ]);
+  const occupied = [...squares(actual)].map((p) => (p === " " ? "0" : "1")).join("");
+  assert.deepEqual(boardMoves(item.fen, { occupied }).sort(), ["c7c8b", "c7c8n", "c7c8q", "c7c8r"]);
 });
 
 import {
-  lichessSource,
   fetchLichess,
+  lichessSource,
   parserText,
   previewChapter,
 } from "../../crates/web/assets/pgn.js";
@@ -1036,18 +890,11 @@ test("Lichess preview keeps the raw PGN and the editor sees adjacent notes and b
   assert.equal(e4.children[1].comment, "Sicilian");
   assert.equal(e4.children[1].marks.trim(), "$1");
   assert.equal([...mainLine(item.raw)].length, 3);
+  assert.equal(parserText('[Event "} {"]\n\n1. e4 {A} {B} *'), '[Event "} {"]\n\n1. e4 {A B} *');
+  assert.equal(previewChapter('[Event "Intro"]\n\n{About} *').problem, "No moves");
   assert.equal(
-    parserText('[Event "} {"]\n\n1. e4 {A} {B} *'),
-    '[Event "} {"]\n\n1. e4 {A B} *',
-  );
-  assert.equal(
-    previewChapter('[Event "Intro"]\n\n{About} *').problem,
-    "No moves",
-  );
-  assert.equal(
-    previewChapter(
-      '[Event "A"]\n[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 *',
-    ).custom,
+    previewChapter('[Event "A"]\n[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 *')
+      .custom,
     true,
   );
   assert.ok(previewChapter('[Variant "Crazyhouse"]\n\n1. e4 *').problem);
@@ -1058,9 +905,7 @@ test("Lichess preview keeps the raw PGN and the editor sees adjacent notes and b
 const publicStudy = lichessSource("lichess.org/study/Study123");
 const pgnHeaders = { "Content-Type": "application/x-chess-pgn; charset=utf-8" };
 test("study PGN streams decode split UTF-8 without sending board credentials", async (t) => {
-  const data = new TextEncoder().encode(
-    lichessStudy + "\r\n\r\n" + lichessStudy,
-  );
+  const data = new TextEncoder().encode(lichessStudy + "\r\n\r\n" + lichessStudy);
   const cut = data.indexOf(195) + 1;
   const { signal } = new AbortController();
   t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -1094,15 +939,9 @@ test("Lichess rejects private, missing, oversized or non-PGN replies before savi
   t.mock.method(globalThis, "fetch", () => reply);
   for (const status of [401, 403, 404, 503, 200]) {
     reply = new Response("<html>login</html>", { status });
-    await assert.rejects(
-      fetchLichess(publicStudy, signal),
-      /Private or unavailable/,
-    );
+    await assert.rejects(fetchLichess(publicStudy, signal), /Private or unavailable/);
   }
-  for (const body of [
-    "x".repeat(2 * 1024 * 1024 + 1),
-    (lichessStudy + "\n\n").repeat(129),
-  ]) {
+  for (const body of ["x".repeat(2 * 1024 * 1024 + 1), (lichessStudy + "\n\n").repeat(129)]) {
     reply = new Response(body, { headers: pgnHeaders });
     await assert.rejects(fetchLichess(publicStudy, signal), /limit exceeded/);
   }
@@ -1119,20 +958,14 @@ test("Lichess rate limits block retries, including other links, until Retry-Afte
   const mock = t.mock.method(
     globalThis,
     "fetch",
-    async () =>
-      new Response("", { status: 429, headers: { "Retry-After": "120" } }),
+    async () => new Response("", { status: 429, headers: { "Retry-After": "120" } }),
   );
   const { signal } = new AbortController();
   await assert.rejects(fetchLichess(publicStudy, signal), /Wait/);
   now += 61000;
-  await assert.rejects(
-    fetchLichess(lichessSource("lichess.org/ABCD1234"), signal),
-    /Wait/,
-  );
+  await assert.rejects(fetchLichess(lichessSource("lichess.org/ABCD1234"), signal), /Wait/);
   assert.equal(mock.mock.callCount(), 1);
   now += 60000;
-  mock.mock.mockImplementation(
-    async () => new Response(lichessStudy, { headers: pgnHeaders }),
-  );
+  mock.mock.mockImplementation(async () => new Response(lichessStudy, { headers: pgnHeaders }));
   assert.equal((await fetchLichess(publicStudy, signal)).length, 1);
 });

@@ -13,8 +13,7 @@ export function exercise(fen, answer, player, played) {
       .find(
         (m) =>
           m.lan === answer ||
-          m.san.replace(/[+#]$/, "") ===
-            answer.replace(/0/g, "O").replace(/[+#!?.]+$/, ""),
+          m.san.replace(/[+#]$/, "") === answer.replace(/0/g, "O").replace(/[+#!?.]+$/, ""),
       );
     if (!move || played === move.lan) return null;
     return {
@@ -30,18 +29,11 @@ export function exercise(fen, answer, player, played) {
 }
 
 function fromMove(move, answer, headers) {
-  return exercise(
-    move.before,
-    answer,
-    headers[move.color === "w" ? "White" : "Black"],
-    move.lan,
-  );
+  return exercise(move.before, answer, headers[move.color === "w" ? "White" : "Black"], move.lan);
 }
 
 export function tutorHint(comment) {
-  return comment.match(
-    /\b(?:Better|Mieux|Besser|Beter|Meglio|Mejor)\s*:\s*([^\s(]+)/i,
-  )?.[1];
+  return comment.match(/\b(?:Better|Mieux|Besser|Beter|Meglio|Mejor)\s*:\s*([^\s(]+)/i)?.[1];
 }
 
 export function* tutorExercises(game, headers) {
@@ -71,8 +63,7 @@ export function reviewExercises(moves, points, headers) {
 export function mergeReviews(existing, added) {
   const all = new Map();
   for (const saved of Array.isArray(existing) ? existing.slice(-256) : []) {
-    if (typeof saved?.fen !== "string" || typeof saved.answer !== "string")
-      continue;
+    if (typeof saved?.fen !== "string" || typeof saved.answer !== "string") continue;
     const item = exercise(saved.fen, saved.answer, saved.player);
     if (item) all.set(item.key, item);
   }

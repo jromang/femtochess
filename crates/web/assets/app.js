@@ -1,66 +1,50 @@
-import { mainLine, addRecord, totals, scorecard, summarize } from "./stats.js";
 import {
+  collections,
+  createBackup,
+  hex,
+  maxFile,
+  mergedData,
   noteId,
+  previewBackup,
   romName,
   tags,
-  createBackup,
-  previewBackup,
-  mergedData,
-  collections,
-  maxFile,
-  hex,
 } from "./backup.js";
+import { Chess } from "./chess.js";
+import { languages, translate } from "./locale.js";
+import { atPosition, firstDeparture, repertoireReplies, savedGame } from "./personal.js";
+import { fetchLichess, lichessSource, parserText } from "./pgn.js";
 import {
-  squares,
-  corrections,
-  fullFen,
   castlingOptions,
+  corrections,
   enPassantOptions,
+  fullFen,
   paint,
+  squares,
 } from "./position.js";
 import {
-  root,
-  branch,
-  notation,
-  drawArrows,
-  comparisonRows,
-} from "./variations.js";
+  attempt,
+  currentPuzzle,
+  endgames,
+  goals,
+  maxPuzzles,
+  newSession,
+  puzzle,
+  restoreSession,
+} from "./puzzles.js";
+import { addMove, chapter, coverage, readStudy, writeStudy } from "./repertoire.js";
 import { analyseGame, maxPlies, plot, plyAt, turningPoints } from "./review.js";
+import { addRecord, mainLine, scorecard, summarize, totals } from "./stats.js";
 import {
+  boardMoves,
   exercise,
-  tutorExercises,
-  reviewExercises,
   mergeReviews,
   practiceOrder,
   record,
-  boardMoves,
+  reviewExercises,
+  tutorExercises,
 } from "./training.js";
-import { Chess } from "./chess.js";
-import { parserText, lichessSource, fetchLichess } from "./pgn.js";
-import {
-  puzzle,
-  goals,
-  maxPuzzles,
-  endgames,
-  newSession,
-  restoreSession,
-  currentPuzzle,
-  attempt,
-} from "./puzzles.js";
-import {
-  savedGame,
-  atPosition,
-  repertoireReplies,
-  firstDeparture,
-} from "./personal.js";
-import {
-  chapter,
-  readStudy,
-  writeStudy,
-  coverage,
-  addMove,
-} from "./repertoire.js";
-import { languages, translate } from "./locale.js";
+import { branch, comparisonRows, drawArrows, notation, root } from "./variations.js";
+
 const $ = (id) => document.getElementById(id);
 const locale = languages.includes(navigator.language.slice(0, 2))
   ? navigator.language.slice(0, 2)
@@ -173,9 +157,7 @@ const act = (op, value, more = {}) =>
   );
 $("connect").textContent = t("Connect");
 $("close").textContent = t("Close");
-$("instructions").textContent = t(
-  "Enter the PIN shown in Settings › FemtoChess Web.",
-);
+$("instructions").textContent = t("Enter the PIN shown in Settings › FemtoChess Web.");
 $("pair").onsubmit = (e) => {
   e.preventDefault();
   run(() => pair($("code").value));
@@ -211,11 +193,7 @@ function connect(key) {
       const prev = state;
       state = JSON.parse(event.data);
       playedAt = performance.now();
-      if (
-        initial ||
-        state.online !== prev.online ||
-        state.guest !== prev.guest
-      ) {
+      if (initial || state.online !== prev.online || state.guest !== prev.guest) {
         revision = null;
         $("nav").hidden = false;
         $("nav").replaceChildren(
@@ -291,16 +269,13 @@ function clock() {
     el.classList.toggle("running", active);
     const left = Math.max(
       0,
-      Math.ceil(
-        (state.clock[i] - (active ? performance.now() - playedAt : 0)) / 1000,
-      ),
+      Math.ceil((state.clock[i] - (active ? performance.now() - playedAt : 0)) / 1000),
     );
     el.lastChild.textContent = state.timed
       ? Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0")
       : "—";
     el.firstChild.textContent =
-      t(i ? "Black" : "White") +
-      (i === state.human || state.online ? "" : " · " + state.opponent);
+      t(i ? "Black" : "White") + (i === state.human || state.online ? "" : " · " + state.opponent);
   }
 }
 setInterval(clock, 200);
@@ -326,8 +301,7 @@ async function navigate(name) {
   refreshGuide = null;
   selected = null;
   revision = null;
-  for (const b of $("nav").children)
-    b.classList.toggle("active", b.textContent === t(name));
+  for (const b of $("nav").children) b.classList.toggle("active", b.textContent === t(name));
   $("workspace").hidden = !["Play", "Analyse"].includes(name);
   page.hidden = !$("workspace").hidden;
   page.replaceChildren(title(name));
@@ -343,16 +317,9 @@ function moveList(game, go, ply) {
   const list = node("div", "", "moves");
   const moves = game.history({ verbose: true });
   moves.forEach((move, i) => {
-    if (move.color === "w" || i === 0)
-      list.append(node("small", move.before.split(" ")[5] + "."));
+    if (move.color === "w" || i === 0) list.append(node("small", move.before.split(" ")[5] + "."));
     if (i === 0 && move.color === "b") list.append(node("span"));
-    list.append(
-      button(
-        move.san,
-        () => go(i + 1),
-        i + 1 === ply ? "quiet active" : "quiet",
-      ),
-    );
+    list.append(button(move.san, () => go(i + 1), i + 1 === ply ? "quiet active" : "quiet"));
   });
   return list;
 }
@@ -388,12 +355,9 @@ async function live() {
     title(s.paused ? "Pause" : s.phase === "end" ? s.result : s.phase),
     node("p", [s.last, s.opening].filter(Boolean).join(" · ")),
   );
-  if (changes.length)
-    panel.append(node("p", correctionText(changes), "corrections"));
+  if (changes.length) panel.append(node("p", correctionText(changes), "corrections"));
   if (s.occupied)
-    panel.append(
-      node("p", t("Occupancy only. Check each piece and colour."), "muted"),
-    );
+    panel.append(node("p", t("Occupancy only. Check each piece and colour."), "muted"));
   if (s.pending) panel.append(title(s.pending));
   if (s.connected === false) panel.append(node("p", t("Board disconnected")));
   const actions = row(
@@ -428,8 +392,7 @@ async function live() {
   historyGame = new Chess();
   historyGame.loadPgn(pgn);
   if (s.ply) {
-    if (s.phase === "end")
-      controls.append(button("Replay", () => startReview(pgn)));
+    if (s.phase === "end") controls.append(button("Replay", () => startReview(pgn)));
     const list = moveList(historyGame, (i) => startReview(pgn, i), s.ply);
     panel.append(list);
     list.scrollTop = list.scrollHeight;
@@ -490,28 +453,16 @@ async function setup(machine, profile, source, selectedName = "") {
     );
     message.textContent = missing ? missing.selectedOptions[0].textContent : "";
     for (const control of controls) control.disabled = !!missing || pending;
-    if (
-      shared.revision == null ||
-      (source !== "device" && shared.items.length >= shared.limit)
-    )
+    if (shared.revision == null || (source !== "device" && shared.items.length >= shared.limit))
       saveShared.disabled = true;
-    if (source === "device" && shared.items.length >= shared.limit)
-      duplicate.disabled = true;
+    if (source === "device" && shared.items.length >= shared.limit) duplicate.disabled = true;
   }
   function option(name, label, values, current, change = validate) {
     const widget = choose(label, values, current, change);
     const select = widget.lastChild;
     fields[name] = select;
-    if (
-      current != null &&
-      !values.some(([id]) => String(id) === String(current))
-    ) {
-      const absent = new Option(
-        t("Unavailable") + " · " + current,
-        current,
-        false,
-        true,
-      );
+    if (current != null && !values.some(([id]) => String(id) === String(current))) {
+      const absent = new Option(t("Unavailable") + " · " + current, current, false, true);
       select.add(absent);
       absent.disabled = true;
     }
@@ -566,11 +517,7 @@ async function setup(machine, profile, source, selectedName = "") {
           option(
             "module",
             "Module",
-            [
-              ["auto", "Auto"],
-              ["none", "Off"],
-              ...item.modules.map((m) => [m, m]),
-            ],
+            [["auto", "Auto"], ["none", "Off"], ...item.modules.map((m) => [m, m])],
             module,
           ),
         );
@@ -592,9 +539,7 @@ async function setup(machine, profile, source, selectedName = "") {
   }
   function values() {
     return {
-      ...Object.fromEntries(
-        Object.entries(fields).map(([k, v]) => [k, v.value]),
-      ),
+      ...Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.value])),
       elo: fields.engine.value === "HumanLike" ? +rating.value : base.elo,
       level: Number(fields.level?.value) || 1,
       module: fields.module?.value || "auto",
@@ -604,8 +549,7 @@ async function setup(machine, profile, source, selectedName = "") {
     return fields.engine.value !== "HumanLike" || rating.reportValidity();
   }
   async function launch() {
-    if (!ready() || (state.ply && !confirm(t("Replace the current game?"))))
-      return;
+    if (!ready() || (state.ply && !confirm(t("Replace the current game?")))) return;
     await act("start", null, values());
     $("modal").close();
     await navigate("Play");
@@ -614,9 +558,7 @@ async function setup(machine, profile, source, selectedName = "") {
     if (!ready()) return;
     const previous = !copy && source === target ? selectedName : "";
     const name = prompt(
-      t("Profiles") +
-        " · " +
-        t(target === "device" ? "On device" : "This browser"),
+      t("Profiles") + " · " + t(target === "device" ? "On device" : "This browser"),
       previous,
     )?.trim();
     if (!name) return;
@@ -629,10 +571,7 @@ async function setup(machine, profile, source, selectedName = "") {
       message.textContent = t("Invalid profile name");
       return;
     }
-    const names =
-      target === "device"
-        ? shared.items.map((p) => p.name)
-        : Object.keys(local);
+    const names = target === "device" ? shared.items.map((p) => p.name) : Object.keys(local);
     if (name !== previous && names.includes(name)) {
       message.textContent = t("Name already used");
       return;
@@ -662,8 +601,7 @@ async function setup(machine, profile, source, selectedName = "") {
     pick.textContent = name;
     const remove = button("Delete", async () => {
       if (!confirm(t("Delete") + " · " + name + "?")) return;
-      if (target === "device")
-        await act("deleteProfile", name, { revision: shared.revision });
+      if (target === "device") await act("deleteProfile", name, { revision: shared.revision });
       else {
         delete local[name];
         save("profiles", local);
@@ -673,21 +611,15 @@ async function setup(machine, profile, source, selectedName = "") {
     return row(
       pick,
       remove,
-      ...(data.missing
-        ? [node("small", t("Unavailable") + " · " + data.missing)]
-        : []),
+      ...(data.missing ? [node("small", t("Unavailable") + " · " + data.missing)] : []),
     );
   }
   const clocks = base.clockKeys.map((key, i) => [key, base.cadences[i]]);
   for (const key of [base.clock, ...shared.items.map((item) => item.clock)]) {
     if (!clocks.some(([v]) => v === key)) clocks.push([key, key]);
   }
-  const selectedClock =
-    profile?.clock ?? base.clockKeys[profile?.cadence] ?? base.clock;
-  const choices = (ids, labels) => [
-    ["", "Off"],
-    ...ids.map((id, i) => [id, labels[i]]),
-  ];
+  const selectedClock = profile?.clock ?? base.clockKeys[profile?.cadence] ?? base.clock;
+  const choices = (ids, labels) => [["", "Off"], ...ids.map((id, i) => [id, labels[i]])];
   const packs = base.audio ? base.voicePacks : [];
   modal(
     title("New game"),
@@ -695,19 +627,14 @@ async function setup(machine, profile, source, selectedName = "") {
       ? [
           node(
             "strong",
-            selectedName +
-              " · " +
-              t(source === "device" ? "On device" : "This browser"),
+            selectedName + " · " + t(source === "device" ? "On device" : "This browser"),
           ),
         ]
       : []),
     option(
       "engine",
       "Opponent",
-      base.engines.map((k) => [
-        k,
-        { HumanLike: "Maia", Strong: "Gaia", Vintage: "Vintage" }[k],
-      ]),
+      base.engines.map((k) => [k, { HumanLike: "Maia", Strong: "Gaia", Vintage: "Vintage" }[k]]),
       machine ? "Vintage" : p.engine,
       update,
     ),
@@ -759,22 +686,15 @@ async function setup(machine, profile, source, selectedName = "") {
     ),
     ...(base.card
       ? [
-          node(
-            "h3",
-            t("On device") + " · " + shared.items.length + " / " + shared.limit,
-          ),
-          ...(shared.revision == null
-            ? [node("small", t("Could not save profile"))]
-            : []),
+          node("h3", t("On device") + " · " + shared.items.length + " / " + shared.limit),
+          ...(shared.revision == null ? [node("small", t("Could not save profile"))] : []),
           ...shared.items.map((item) => saved("device", item.name, item)),
         ]
       : []),
     ...(Object.keys(local).length
       ? [
           node("h3", t("This browser")),
-          ...Object.entries(local).map(([name, data]) =>
-            saved("local", name, data),
-          ),
+          ...Object.entries(local).map(([name, data]) => saved("local", name, data)),
         ]
       : []),
   );
@@ -826,11 +746,7 @@ function reviewAnalysis(moves, initial, go, headers) {
       jump(Math.max(0, Math.min(moves.length, keys[e.key])));
     }
   };
-  const action = button(
-    "Analyse game",
-    () => (controller ? stop() : start()),
-    "",
-  );
+  const action = button("Analyse game", () => (controller ? stop() : start()), "");
   const status = node("small");
   status.setAttribute("role", "status");
   const detail = node("div");
@@ -853,18 +769,11 @@ function reviewAnalysis(moves, initial, go, headers) {
   block.append(row(action, status), chart, detail, turns, add);
   function paint() {
     action.textContent = t(
-      controller
-        ? "Cancel analysis"
-        : points.length
-          ? "Resume analysis"
-          : "Analyse game",
+      controller ? "Cancel analysis" : points.length ? "Resume analysis" : "Analyse game",
     );
     action.hidden = !controller && points.length === positions.length;
     const progress = points.length + " / " + positions.length;
-    status.textContent = [
-      t(message),
-      controller || points.length ? progress : "",
-    ]
+    status.textContent = [t(message), controller || points.length ? progress : ""]
       .filter(Boolean)
       .join(" · ");
     add.hidden = true;
@@ -874,12 +783,9 @@ function reviewAnalysis(moves, initial, go, headers) {
     add.hidden =
       !!controller ||
       !changes.some(
-        ({ ply }) =>
-          points[ply - 1].best && points[ply - 1].best !== moves[ply - 1].lan,
+        ({ ply }) => points[ply - 1].best && points[ply - 1].best !== moves[ply - 1].lan,
       );
-    add.textContent = t(
-      savedCount === points.length ? "Train" : "Add to training",
-    );
+    add.textContent = t(savedCount === points.length ? "Train" : "Add to training");
     plot(chart, points, moves.length, selected, changes);
     const value = points[selected]?.score || "…";
     chart.setAttribute("aria-valuenow", selected);
@@ -889,14 +795,9 @@ function reviewAnalysis(moves, initial, go, headers) {
       node("strong", label(selected) + " · " + value),
     );
     const before = points[selected - 1];
-    if (
-      points[selected] &&
-      before?.best &&
-      before.best !== moves[selected - 1].lan
-    ) {
+    if (points[selected] && before?.best && before.best !== moves[selected - 1].lan) {
       const best = notation(positions[selected - 1], [before.best]);
-      if (best)
-        detail.append(node("div", t("Alternative") + " · " + best, "muted"));
+      if (best) detail.append(node("div", t("Alternative") + " · " + best, "muted"));
     }
     turns.replaceChildren();
     if (changes.length) {
@@ -904,11 +805,7 @@ function reviewAnalysis(moves, initial, go, headers) {
       for (const { ply } of changes)
         turns.append(
           button(
-            label(ply) +
-              " · " +
-              points[ply - 1].score +
-              " → " +
-              points[ply].score,
+            label(ply) + " · " + points[ply - 1].score + " → " + points[ply].score,
             () => go(ply),
             ply === selected ? "quiet active" : "quiet",
           ),
@@ -934,10 +831,7 @@ function reviewAnalysis(moves, initial, go, headers) {
     task = analyseGame(positions, points, send, controller.signal, paint)
       .then((result) => (message = result))
       .catch(
-        () =>
-          (message = state?.reviewReady
-            ? "Analysis stopped"
-            : "Wait until the board is idle"),
+        () => (message = state?.reviewReady ? "Analysis stopped" : "Wait until the board is idle"),
       )
       .finally(() => {
         if (exitReview === stop) exitReview = null;
@@ -963,12 +857,9 @@ function startReview(pgn, ply = 0) {
   const notes = [...mainLine(pgn)];
   const intro = game.getComments().find((c) => c.fen === initial)?.comment;
   const finished =
-    ["1-0", "0-1", "1/2-1/2"].includes(game.getHeaders().Result) ||
-    game.isGameOver();
+    ["1-0", "0-1", "1/2-1/2"].includes(game.getHeaders().Result) || game.isGameOver();
   const analysis =
-    finished && moves.length
-      ? reviewAnalysis(moves, initial, go, game.getHeaders())
-      : null;
+    finished && moves.length ? reviewAnalysis(moves, initial, go, game.getHeaders()) : null;
   tab = "Review";
   revision = null;
   page.hidden = true;
@@ -1001,10 +892,7 @@ function startReview(pgn, ply = 0) {
         ? [
             node(
               "small",
-              [
-                note.emt && t("Move time") + " " + note.emt,
-                note.clk && t("Clock") + " " + note.clk,
-              ]
+              [note.emt && t("Move time") + " " + note.emt, note.clk && t("Clock") + " " + note.clk]
                 .filter(Boolean)
                 .join(" · "),
             ),
@@ -1096,11 +984,7 @@ function personalExplorer(move, replay) {
     status.textContent = "…";
     const version = ++generation;
     const active = () =>
-      version === generation &&
-      box.isConnected &&
-      state &&
-      !state.online &&
-      !state.guest;
+      version === generation && box.isConnected && state && !state.online && !state.guest;
     if (on)
       return scan(active).catch((error) => {
         if (active()) {
@@ -1161,10 +1045,7 @@ function personalExplorer(move, replay) {
         }
         try {
           // Detach this PGN from the source string, which can include large skipped games.
-          const game = savedGame(
-            decoder.decode(data),
-            headers[noteId("games", name, part)],
-          );
+          const game = savedGame(decoder.decode(data), headers[noteId("games", name, part)]);
           plies += game.line.length - 1;
           if (plies > 100000) {
             limited = true;
@@ -1221,20 +1102,14 @@ function personalExplorer(move, replay) {
           const response = await request("file", name, {
             "X-Collection": "repertoires",
           });
-          if (
-            Number(response.headers.get("content-length")) >=
-            2 * 1024 * 1024
-          ) {
+          if (Number(response.headers.get("content-length")) >= 2 * 1024 * 1024) {
             await response.body?.cancel();
             throw Error("Repertoire limit exceeded");
           }
           const text = await response.text();
           if (!active() || revision !== id) return;
           book = readStudy(text);
-          side =
-            book[0].headers.Orientation?.toLowerCase() === "black"
-              ? "black"
-              : "white";
+          side = book[0].headers.Orientation?.toLowerCase() === "black" ? "black" : "white";
           replies = repertoireReplies(book, side);
           colour.querySelector("select").value = side;
           colour.hidden = false;
@@ -1269,32 +1144,18 @@ function personalExplorer(move, replay) {
         item.append(
           node(
             "small",
-            t("First departure") +
-              " · " +
-              label +
-              " → " +
-              [...choices.values()].join(", "),
+            t("First departure") + " · " + label + " → " + [...choices.values()].join(", "),
           ),
         );
         actions.append(button(label, () => replay(gameText(game), miss.ply)));
         let answer = choices.keys().next().value;
         if (choices.size > 1)
-          actions.append(
-            choose("Repertoire", [...choices], answer, (v) => (answer = v)),
-          );
+          actions.append(choose("Repertoire", [...choices], answer, (v) => (answer = v)));
         actions.append(
           button("Add to training", () => {
-            const task = exercise(
-              move.fen,
-              answer,
-              side === "white" ? White : Black,
-              move.uci,
-            );
+            const task = exercise(move.fen, answer, side === "white" ? White : Black, move.uci);
             if (!task) return notice("No exercises");
-            save(
-              "practiceReviews",
-              mergeReviews(stored("practiceReviews"), [task]),
-            );
+            save("practiceReviews", mergeReviews(stored("practiceReviews"), [task]));
             notice("Changes saved");
           }),
         );
@@ -1303,21 +1164,12 @@ function personalExplorer(move, replay) {
       return item;
     }
     render = () => {
-      const { matches, moves } = atPosition(
-        games,
-        fen,
-        player.value,
-        book ? side : undefined,
-      );
+      const { matches, moves } = atPosition(games, fen, player.value, book ? side : undefined);
       results.replaceChildren(
-        node(
-          "strong",
-          t("Position") + " · " + matches.length + " / " + games.length,
-        ),
+        node("strong", t("Position") + " · " + matches.length + " / " + games.length),
       );
       if (!matches.length) results.append(node("small", t("No games")));
-      else if (matches.length < 5)
-        results.append(node("small", t("Small sample")));
+      else if (matches.length < 5) results.append(node("small", t("Small sample")));
       const comparison = node("div");
       // A late card read must not reset pagination or the chosen training answer.
       updateTree = () => {
@@ -1333,16 +1185,11 @@ function personalExplorer(move, replay) {
           const body = table.createTBody();
           for (const uci of candidates) {
             const tr = body.insertRow();
-            tr.insertCell().append(
-              button(notation(fen, [uci]), () => move(uci)),
-            );
+            tr.insertCell().append(button(notation(fen, [uci]), () => move(uci)));
             for (const data of [local.get(uci), tree.get(uci)]) {
               const cell = tr.insertCell();
-              cell.textContent = data
-                ? [data.wins, data.draws, data.losses].join(" / ")
-                : "—";
-              if (data?.unknown)
-                cell.append(node("small", "+ " + data.unknown + " ?"));
+              cell.textContent = data ? [data.wins, data.draws, data.losses].join(" / ") : "—";
+              if (data?.unknown) cell.append(node("small", "+ " + data.unknown + " ?"));
             }
           }
           comparison.append(
@@ -1366,14 +1213,8 @@ function personalExplorer(move, replay) {
               [
                 t("Opening tree"),
                 sample?.source,
-                low == null
-                  ? ""
-                  : "Elo " + low + (high == null ? "+" : "–" + high),
-                sample
-                  ? sample.games
-                    ? t("Top eight moves")
-                    : t("No games")
-                  : t("Unavailable"),
+                low == null ? "" : "Elo " + low + (high == null ? "+" : "–" + high),
+                sample ? (sample.games ? t("Top eight moves") : t("No games")) : t("Unavailable"),
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -1406,17 +1247,14 @@ function personalExplorer(move, replay) {
 let exitTrial;
 function temporary(fen, personal = false) {
   if (exitTrial || state.guest || state.online) return;
-  if (!state.paused && !confirm(t("Pause the game to explore variations?")))
-    return;
+  if (!state.paused && !confirm(t("Pause the game to explore variations?"))) return;
   page.hidden = true;
   $("workspace").hidden = false;
   const tree = root(fen);
   const library = personalExplorer(move, async (pgn, ply) => {
-    if (!anchor.paused && !confirm(t("Leave exploration and resume the game?")))
-      return;
+    if (!anchor.paused && !confirm(t("Leave exploration and resume the game?"))) return;
     await exitTrial?.(true);
-    if (tab === "Analyse" && state && !state.online && !state.guest)
-      startReview(pgn, ply);
+    if (tab === "Analyse" && state && !state.online && !state.guest) startReview(pgn, ply);
   });
   let current = tree,
     pick,
@@ -1433,10 +1271,7 @@ function temporary(fen, personal = false) {
   const filters = row(
     choose(
       "Maia Elo",
-      Array.from({ length: 21 }, (_, i) => [
-        600 + 100 * i,
-        String(600 + 100 * i),
-      ]),
+      Array.from({ length: 21 }, (_, i) => [600 + 100 * i, String(600 + 100 * i)]),
       elo,
       (value) => {
         elo = Number(value);
@@ -1512,8 +1347,7 @@ function temporary(fen, personal = false) {
         else if (list.length < 8) list.push(uci);
         else notice("Clear arrows");
       } else {
-        const promote =
-          new Chess(current.fen).get(from)?.type === "p" && /[18]$/.test(sq);
+        const promote = new Chess(current.fen).get(from)?.type === "p" && /[18]$/.test(sq);
         const suffix = promote ? prompt("Q R B N", "Q")?.toLowerCase() : "";
         if (!promote || suffix) return move(uci + suffix);
       }
@@ -1529,14 +1363,10 @@ function temporary(fen, personal = false) {
     back.disabled = current === tree;
     const trail = [];
     for (let n = current; n.parent; n = n.parent)
-      trail.unshift(
-        button(n.label, () => go(n), n === current ? "quiet active" : "quiet"),
-      );
+      trail.unshift(button(n.label, () => go(n), n === current ? "quiet active" : "quiet"));
     path.replaceChildren(...trail);
     path.scrollLeft = path.scrollWidth;
-    next.replaceChildren(
-      ...current.children.map((n) => button("↳ " + n.label, () => go(n))),
-    );
+    next.replaceChildren(...current.children.map((n) => button("↳ " + n.label, () => go(n))));
     report.replaceChildren(node("small", t("Analysing…")));
     if (!pending) schedule(180);
   }
@@ -1551,12 +1381,7 @@ function temporary(fen, personal = false) {
           });
     const table = node("table", "", "comparison");
     const header = table.createTHead().insertRow();
-    for (const text of [
-      t("Move"),
-      data.source,
-      "Maia " + data.elo,
-      t("Played"),
-    ])
+    for (const text of [t("Move"), data.source, "Maia " + data.elo, t("Played")])
       header.append(node("th", text));
     const body = table.createTBody();
     for (const r of comparisonRows(data)) {
@@ -1568,33 +1393,26 @@ function temporary(fen, personal = false) {
       tr.insertCell().textContent = percent(r.probability);
       const played = tr.insertCell();
       played.textContent = percent(r.frequency);
-      if (r.count != null)
-        played.append(node("small", r.count.toLocaleString(locale)));
+      if (r.count != null) played.append(node("small", r.count.toLocaleString(locale)));
     }
     if (sample) {
       const [low, high] = sample.range || [];
       const range =
-        low == null
-          ? t("All ratings")
-          : "Elo " + low + (high == null ? "+" : "–" + high);
+        low == null ? t("All ratings") : "Elo " + low + (high == null ? "+" : "–" + high);
       report.append(
         node(
           "small",
           [
             sample.source,
             range,
-            sample.games
-              ? t("Games") + " " + sample.games.toLocaleString(locale)
-              : t("No games"),
+            sample.games ? t("Games") + " " + sample.games.toLocaleString(locale) : t("No games"),
           ]
             .filter(Boolean)
             .join(" · "),
         ),
       );
     } else if (!data.sampleBusy)
-      report.append(
-        node("small", t("Played games") + " · " + t("Unavailable")),
-      );
+      report.append(node("small", t("Played games") + " · " + t("Unavailable")));
     if (!data.maiaBusy && !data.maia.length)
       report.append(node("small", "Maia · " + t("Unavailable")));
     if (!data.busy && !data.lines.length)
@@ -1602,10 +1420,7 @@ function temporary(fen, personal = false) {
     if (body.rows.length)
       report.append(
         table,
-        node(
-          "small",
-          t("Evaluation for White") + " · — " + t("Outside the selection"),
-        ),
+        node("small", t("Evaluation for White") + " · — " + t("Outside the selection")),
       );
   }
   function show(data) {
@@ -1618,49 +1433,32 @@ function temporary(fen, personal = false) {
       if (!san) continue;
       best ??= line.moves[0];
       const dtz = line.dtz == null ? "" : " · DTZ " + line.dtz;
-      lines.append(
-        button(line.score + dtz + "  " + san, () => move(line.moves[0])),
-      );
+      lines.append(button(line.score + dtz + "  " + san, () => move(line.moves[0])));
     }
     overlay();
     const depth = data.depth ? " · " + t("Depth") + " " + data.depth : "";
-    report.replaceChildren(
-      node("strong", [t(side), data.opening].filter(Boolean).join(" · ")),
-    );
+    report.replaceChildren(node("strong", [t(side), data.opening].filter(Boolean).join(" · ")));
     if (compare && !data.gameOver) comparison(data);
     if (best)
-      report.append(
-        node("small", data.source + depth + " · " + t("Evaluation for White")),
-        lines,
-      );
+      report.append(node("small", data.source + depth + " · " + t("Evaluation for White")), lines);
     if (data.busy) report.append(node("small", t("Analysing…")));
     else if (!best && (!compare || data.gameOver))
       report.append(
         node(
           "small",
-          t(
-            new Chess(current.fen).isGameOver()
-              ? "Game over"
-              : "No analysis available",
-          ),
+          t(new Chess(current.fen).isGameOver() ? "Game over" : "No analysis available"),
         ),
       );
     if (data.moves.length) {
       report.append(
-        node(
-          "small",
-          t("Opening") + " · " + t("Wins / draws / losses") + " · " + t(side),
-        ),
+        node("small", t("Opening") + " · " + t("Wins / draws / losses") + " · " + t(side)),
       );
       for (const m of data.moves) {
         const san = notation(current.fen, [m.uci]);
         if (!san) continue;
         const rating = m.rating ? " · Elo " + m.rating : "";
         report.append(
-          button(
-            san + "  " + [m.wins, m.draws, m.losses].join(" / ") + rating,
-            () => move(m.uci),
-          ),
+          button(san + "  " + [m.wins, m.draws, m.losses].join(" / ") + rating, () => move(m.uci)),
         );
       }
     }
@@ -1726,16 +1524,14 @@ function temporary(fen, personal = false) {
     // A final position may still be awaiting its revision.
     try {
       await pending;
-      if (rev !== undefined)
-        await act("endExplore", undefined, { ...anchor, revision: rev });
+      if (rev !== undefined) await act("endExplore", undefined, { ...anchor, revision: rev });
     } catch {
       notice("Try again");
     }
   };
   tab = "Analyse";
   refreshGuide = revision = null;
-  for (const b of $("nav").children)
-    b.classList.toggle("active", b.textContent === t(tab));
+  for (const b of $("nav").children) b.classList.toggle("active", b.textContent === t(tab));
   $("topSide").hidden = $("bottomSide").hidden = true;
   path.classList.add("trail");
   panel.replaceChildren(
@@ -1810,10 +1606,7 @@ function explore(game) {
     fen.oninput = () => {
       error.hidden = true;
     };
-    async function checked(
-      action,
-      value = fen.value.trim().replace(/\s+/g, " "),
-    ) {
+    async function checked(action, value = fen.value.trim().replace(/\s+/g, " ")) {
       const original = fen.value;
       let next;
       try {
@@ -1885,19 +1678,10 @@ function explore(game) {
       },
       "quiet",
     );
-    const sensor = node(
-      "p",
-      t("Occupancy only. Check each piece and colour."),
-      "muted",
-    );
+    const sensor = node("p", t("Occupancy only. Check each piece and colour."), "muted");
     let last;
     refreshGuide = () => {
-      const key = JSON.stringify([
-        state.actual,
-        state.occupied,
-        state.paused,
-        state.connected,
-      ]);
+      const key = JSON.stringify([state.actual, state.occupied, state.paused, state.connected]);
       if (key === last) return;
       last = key;
       resume.hidden = !state.paused;
@@ -1905,8 +1689,7 @@ function explore(game) {
       sensor.hidden = !state.occupied;
       const available = !!(state.actual || state.occupied);
       compare.disabled = !guiding && !available;
-      const changes =
-        guiding && state.paused ? corrections(current, state) : [];
+      const changes = guiding && state.paused ? corrections(current, state) : [];
       draw(current, guiding ? null : click, changes, pick ? [pick] : []);
       guide.hidden = !guiding;
       if (guiding) {
@@ -1942,10 +1725,7 @@ function explore(game) {
           piece === brush ? "" : "quiet",
         );
         choice.append(figure(piece));
-        choice.setAttribute(
-          "aria-label",
-          t(group[0] === "K" ? "White" : "Black") + " " + piece,
-        );
+        choice.setAttribute("aria-label", t(group[0] === "K" ? "White" : "Black") + " " + piece);
         choice.setAttribute("aria-pressed", String(piece === brush));
         palette.append(choice);
       }
@@ -1976,8 +1756,7 @@ function explore(game) {
       checkbox.disabled = !options.includes(p);
       checkbox.checked = parts[2].includes(p);
       checkbox.onchange = () => {
-        parts[2] =
-          [..."KQkq"].filter((p, i) => flags[i].checked).join("") || "-";
+        parts[2] = [..."KQkq"].filter((p, i) => flags[i].checked).join("") || "-";
         edit(parts.join(" "));
       };
       castling.append(wrap("label", "row", checkbox, p));
@@ -2021,8 +1800,7 @@ function explore(game) {
         fen.focus();
         fen.select();
         try {
-          if (navigator.clipboard)
-            await navigator.clipboard.writeText(fen.value);
+          if (navigator.clipboard) await navigator.clipboard.writeText(fen.value);
           else if (!document.execCommand("copy")) throw Error("copy");
           notice("FEN copied");
         } catch {
@@ -2033,8 +1811,7 @@ function explore(game) {
       flip,
       button("Take back", () => {
         if (history.length) draft = history.pop();
-        else if (!draft && game.undo())
-          lastMove = game.history({ verbose: true }).at(-1);
+        else if (!draft && game.undo()) lastMove = game.history({ verbose: true }).at(-1);
         pick = null;
         guiding = false;
         render(editor.open);
@@ -2048,14 +1825,7 @@ function explore(game) {
       });
     fen.readOnly = guiding;
     const controls = guiding
-      ? [
-          title("Guide placement"),
-          guide,
-          sensor,
-          row(compare, flip, resume),
-          fen,
-          error,
-        ]
+      ? [title("Guide placement"), guide, sensor, row(compare, flip, resume), fen, error]
       : [
           title("Analyse"),
           node("p", draft ? "" : game.history().join(" ")),
@@ -2073,15 +1843,11 @@ function explore(game) {
           "Explore variations",
           () =>
             checked((_, value) =>
-              value === current
-                ? temporary(value)
-                : fail("Import the FEN first."),
+              value === current ? temporary(value) : fail("Import the FEN first."),
             ),
           "",
         ),
-        button("Save as puzzle", () =>
-          checked((_, value) => puzzleEditor({ fen: value })),
-        ),
+        button("Save as puzzle", () => checked((_, value) => puzzleEditor({ fen: value }))),
         button("Play from here", () => replace("position")),
         button("Analyse on device", () => replace("analyse")),
       ),
@@ -2166,8 +1932,7 @@ function backups() {
   }
   function task(action) {
     return async () => {
-      includeConfig.firstChild.disabled =
-        includeRoms.firstChild.disabled = true;
+      includeConfig.firstChild.disabled = includeRoms.firstChild.disabled = true;
       saveZip.disabled = inspect.disabled = inputZip.disabled = true;
       progress.textContent = "…";
       summary.replaceChildren();
@@ -2179,8 +1944,7 @@ function backups() {
           progress.textContent = t("Invalid file or request");
         }
       } finally {
-        includeConfig.firstChild.disabled =
-          includeRoms.firstChild.disabled = false;
+        includeConfig.firstChild.disabled = includeRoms.firstChild.disabled = false;
         saveZip.disabled = inputZip.disabled = false;
         inspect.disabled = !inputZip.files.length;
       }
@@ -2195,20 +1959,15 @@ function backups() {
         includeRoms.firstChild.checked,
       );
       let count = 0;
-      const data = await createBackup(
-        archive,
-        paths,
-        local(),
-        async (folder, name) => {
-          progress.textContent = ++count + " / " + paths.length + " · " + name;
-          try {
-            return await read(folder, name);
-          } catch (error) {
-            summary.append(node("p", folder + "/" + name));
-            throw error;
-          }
-        },
-      );
+      const data = await createBackup(archive, paths, local(), async (folder, name) => {
+        progress.textContent = ++count + " / " + paths.length + " · " + name;
+        try {
+          return await read(folder, name);
+        } catch (error) {
+          summary.append(node("p", folder + "/" + name));
+          throw error;
+        }
+      });
       active();
       download(
         "FemtoChess-" + new Date().toISOString().slice(0, 10) + ".zip",
@@ -2216,12 +1975,7 @@ function backups() {
         "application/zip",
       );
       progress.textContent =
-        t("Files") +
-        " " +
-        paths.length +
-        " · " +
-        Math.ceil(data.length / 1024) +
-        " KiB";
+        t("Files") + " " + paths.length + " · " + Math.ceil(data.length / 1024) + " KiB";
     }),
     "",
   );
@@ -2243,9 +1997,7 @@ function backups() {
         conflicts = files.filter((f) => f.state === "conflict");
       const profileNames = Object.keys(meta.profiles);
       const profiles = stored("profiles");
-      const newProfiles = profileNames.filter(
-        (name) => !Object.hasOwn(profiles, name),
-      );
+      const newProfiles = profileNames.filter((name) => !Object.hasOwn(profiles, name));
       progress.textContent = [
         t("New files") + " " + additions.length,
         t("Identical") + " " + matching.length,
@@ -2255,20 +2007,11 @@ function backups() {
       const details = wrap("details", "", node("summary", t("Contents")));
       for (const file of files)
         details.append(
-          node(
-            "p",
-            { new: "+ ", same: "= ", conflict: "× " }[file.state] + file.path,
-          ),
+          node("p", { new: "+ ", same: "= ", conflict: "× " }[file.state] + file.path),
         );
       for (const name of profileNames)
         details.append(
-          node(
-            "p",
-            (newProfiles.includes(name) ? "+ " : "× ") +
-              t("Profiles") +
-              " · " +
-              name,
-          ),
+          node("p", (newProfiles.includes(name) ? "+ " : "× ") + t("Profiles") + " · " + name),
         );
       const extras = [];
       const choices = new Map();
@@ -2285,27 +2028,20 @@ function backups() {
         }
       }
       if (extras.length)
-        extras.unshift(
-          node("small", t("Select optional files while the board is idle.")),
-        );
+        extras.unshift(node("small", t("Select optional files while the board is idle.")));
       const restore = button(
         "Restore",
         task(async () => {
           const accepted = [...matching],
             failed = [];
           const selected = additions.filter(
-            (f) =>
-              collections.includes(f.folder) || choices.get(f.folder)?.checked,
+            (f) => collections.includes(f.folder) || choices.get(f.folder)?.checked,
           );
           // Install ROMs before game preferences which can select one of them.
-          selected.sort(
-            (a, b) =>
-              Number(a.folder === "config") - Number(b.folder === "config"),
-          );
+          selected.sort((a, b) => Number(a.folder === "config") - Number(b.folder === "config"));
           for (const [i, file] of selected.entries()) {
             active();
-            progress.textContent =
-              i + 1 + " / " + selected.length + " · " + file.name;
+            progress.textContent = i + 1 + " / " + selected.length + " · " + file.name;
             try {
               if (!collections.includes(file.folder)) {
                 const rom = file.folder === "roms";
@@ -2329,8 +2065,7 @@ function backups() {
                 { "X-Restore-Name": header },
                 signal,
               );
-              if ((await response.json()).name !== file.name)
-                throw Error("name");
+              if ((await response.json()).name !== file.name) throw Error("name");
               accepted.push(file);
             } catch (error) {
               active();
@@ -2351,12 +2086,8 @@ function backups() {
             " " +
             newProfiles.length;
           if (failed.length)
-            summary.append(
-              node("p", t("Not restored")),
-              ...failed.map((path) => node("p", path)),
-            );
-          if (current() && (tab === "Games" || tab === "Settings"))
-            await navigate(tab);
+            summary.append(node("p", t("Not restored")), ...failed.map((path) => node("p", path)));
+          if (current() && (tab === "Games" || tab === "Settings")) await navigate(tab);
         }),
         "",
       );
@@ -2370,10 +2101,7 @@ function backups() {
         restore.disabled =
           !matching.length &&
           !newProfiles.length &&
-          !additions.some(
-            (f) =>
-              collections.includes(f.folder) || choices.get(f.folder)?.checked,
-          );
+          !additions.some((f) => collections.includes(f.folder) || choices.get(f.folder)?.checked);
       };
       for (const box of choices.values()) box.onchange = update;
       update();
@@ -2395,10 +2123,7 @@ function backups() {
       node("summary", t("Include in ZIP")),
       includeConfig,
       includeRoms,
-      node(
-        "small",
-        t("Keep this unencrypted ZIP private. Use a trusted network."),
-      ),
+      node("small", t("Keep this unencrypted ZIP private. Use a trusted network.")),
     ),
     row(saveZip),
     node("h3", t("Restore")),
@@ -2445,9 +2170,7 @@ async function editStudy(name = "", index = 0) {
         throw Error("Repertoire limit exceeded");
       const data = new Uint8Array(await response.arrayBuffer());
       digest = hex(sha256(data));
-      chapters = readStudy(
-        new TextDecoder("utf-8", { fatal: true }).decode(data),
-      );
+      chapters = readStudy(new TextDecoder("utf-8", { fatal: true }).decode(data));
     } else {
       const event = prompt(t("New repertoire"))?.trim();
       if (!event) return;
@@ -2456,19 +2179,10 @@ async function editStudy(name = "", index = 0) {
   } catch (error) {
     return studyError(error);
   }
-  if (
-    tab !== "Games" ||
-    origin !== page.firstChild ||
-    !state ||
-    state.guest ||
-    state.online
-  )
+  if (tab !== "Games" || origin !== page.firstChild || !state || state.guest || state.online)
     return;
   const previous = reversed;
-  let side =
-    chapters[index].headers.Orientation?.toLowerCase() === "black"
-      ? "black"
-      : "white";
+  let side = chapters[index].headers.Orientation?.toLowerCase() === "black" ? "black" : "white";
   let current = chapters[index].root,
     dirty = !name,
     pending = false,
@@ -2489,8 +2203,7 @@ async function editStudy(name = "", index = 0) {
   const editor = (leaveEditor = {
     dirty: () => dirty,
     exit: (force) => {
-      if (!force && (pending || (dirty && !confirm(t("Discard changes?")))))
-        return false;
+      if (!force && (pending || (dirty && !confirm(t("Discard changes?"))))) return false;
       reversed = previous;
       leaveEditor = null;
       return true;
@@ -2517,15 +2230,12 @@ async function editStudy(name = "", index = 0) {
     const from = pick;
     pick = null;
     if (!from) return;
-    const choices = game
-      .moves({ square: from, verbose: true })
-      .filter((m) => m.to === square);
+    const choices = game.moves({ square: from, verbose: true }).filter((m) => m.to === square);
     if (!choices.length) {
       draw(current.fen, click);
       return notice("Try again");
     }
-    const promotion =
-      choices.length > 1 ? prompt("Q R B N", "Q")?.toLowerCase() : undefined;
+    const promotion = choices.length > 1 ? prompt("Q R B N", "Q")?.toLowerCase() : undefined;
     const move = choices.find((m) => m.promotion === promotion);
     if (!move) return;
     const known = current.children.find((child) => child.lan === move.lan);
@@ -2548,8 +2258,7 @@ async function editStudy(name = "", index = 0) {
     pending = true;
     render();
     try {
-      if (edit && !(await act("editOpening")))
-        return notice("Wait until the board is idle");
+      if (edit && !(await act("editOpening"))) return notice("Wait until the board is idle");
       const result = await api(
         "repertoires",
         text,
@@ -2601,19 +2310,12 @@ async function editStudy(name = "", index = 0) {
     const entry = chapters[index];
     const parent = current.parent;
     const path = [];
-    for (let n = current; n.parent && path.length < 48; n = n.parent)
-      path.unshift(n);
+    for (let n = current; n.parent && path.length < 48; n = n.parent) path.unshift(n);
     const line = wrap(
       "div",
       "row repertoire-path",
       button("|◀", () => show(entry.root)),
-      ...path.map((n) =>
-        button(
-          n.label,
-          () => show(n),
-          n === current ? "quiet active" : "quiet",
-        ),
-      ),
+      ...path.map((n) => button(n.label, () => show(n), n === current ? "quiet active" : "quiet")),
     );
     const note = node("textarea");
     note.rows = 2;
@@ -2626,8 +2328,7 @@ async function editStudy(name = "", index = 0) {
     const update = () => {
       saveButton.disabled = !dirty;
       start.disabled = dirty || !summary.ready;
-      filename.textContent =
-        (dirty ? "● " : "") + (name || entry.headers.Event);
+      filename.textContent = (dirty ? "● " : "") + (name || entry.headers.Event);
     };
     note.oninput = () => {
       dirty = true;
@@ -2671,14 +2372,7 @@ async function editStudy(name = "", index = 0) {
       const select = node("select");
       select.setAttribute("aria-label", t("Chapter"));
       chapters.forEach((c, i) =>
-        select.add(
-          new Option(
-            i + 1 + " · " + (c.headers.Event || "?"),
-            i,
-            false,
-            i === index,
-          ),
-        ),
+        select.add(new Option(i + 1 + " · " + (c.headers.Event || "?"), i, false, i === index)),
       );
       select.onchange = () => {
         index = Number(select.value);
@@ -2709,8 +2403,7 @@ async function editStudy(name = "", index = 0) {
     }
     const { gaps } = summary;
     const gap = button(t("Missing replies") + " · " + gaps.length, () => {
-      const next =
-        gaps[(gaps.findIndex((g) => g.at === current) + 1) % gaps.length];
+      const next = gaps[(gaps.findIndex((g) => g.at === current) + 1) % gaps.length];
       index = next.index;
       show(next.at);
     });
@@ -2789,15 +2482,9 @@ function lichessImporter() {
     controller,
     busy = false;
   const visible = () =>
-    dialog.open &&
-    sheet.contains(link) &&
-    state &&
-    !state.online &&
-    !state.guest;
-  const eligible = (item) =>
-    !item.problem && !(target.value === "repertoires" && item.custom);
-  const selected = () =>
-    entries.filter((item) => eligible(item) && item.checked);
+    dialog.open && sheet.contains(link) && state && !state.online && !state.guest;
+  const eligible = (item) => !item.problem && !(target.value === "repertoires" && item.custom);
+  const selected = () => entries.filter((item) => eligible(item) && item.checked);
 
   function update() {
     const count = selected().length;
@@ -2876,9 +2563,7 @@ function lichessImporter() {
       message.textContent = "";
     } catch (e) {
       message.textContent = t(
-        e instanceof TypeError || controller.signal.aborted
-          ? "Cannot reach Lichess"
-          : e.message,
+        e instanceof TypeError || controller.signal.aborted ? "Cannot reach Lichess" : e.message,
       );
     } finally {
       clearTimeout(timeout);
@@ -2904,12 +2589,7 @@ function lichessImporter() {
     render();
     message.textContent = "…";
     try {
-      const response = await request(
-        folder,
-        text,
-        { "X-Name": source.name },
-        controller.signal,
-      );
+      const response = await request(folder, text, { "X-Name": source.name }, controller.signal);
       await response.json();
     } catch {
       busy = false;
@@ -3007,12 +2687,7 @@ function puzzleLibrary() {
   if (!Array.isArray(data)) return [];
   return data.slice(0, maxPuzzles).flatMap((entry) => {
     try {
-      if (
-        typeof entry.name !== "string" ||
-        !entry.name.trim() ||
-        entry.name.length > 40
-      )
-        return [];
+      if (typeof entry.name !== "string" || !entry.name.trim() || entry.name.length > 40) return [];
       return [
         {
           ...puzzle(entry.fen, entry.line.join(" "), entry.goal),
@@ -3027,21 +2702,16 @@ function puzzleLibrary() {
 
 function puzzleEditor(initial, index = -1, after) {
   const items = puzzleLibrary();
-  if (index < 0 && items.length >= maxPuzzles)
-    return notice("Exercise limit reached");
+  if (index < 0 && items.length >= maxPuzzles) return notice("Exercise limit reached");
   const name = input("Collection", initial.name || t("My puzzles"));
   name.maxLength = 40;
   const list = node("datalist");
   list.id = "collectionNames";
-  for (const value of new Set(items.map((i) => i.name)))
-    list.append(new Option(value, value));
+  for (const value of new Set(items.map((i) => i.name))) list.append(new Option(value, value));
   name.setAttribute("list", list.id);
   const position = input("FEN", initial.fen);
   position.maxLength = 128;
-  const solution = input(
-    "Solution",
-    initial.notation?.join(" ") || initial.san || "",
-  );
+  const solution = input("Solution", initial.notation?.join(" ") || initial.san || "");
   solution.maxLength = 256;
   const goal = choose(
     "Goal",
@@ -3076,11 +2746,7 @@ function puzzleEditor(initial, index = -1, after) {
           return;
         }
         item.name = name.value.trim();
-        if (
-          items.some(
-            (m, i) => i !== index && m.name === item.name && m.key === item.key,
-          )
-        ) {
+        if (items.some((m, i) => i !== index && m.name === item.name && m.key === item.key)) {
           error.textContent = t("Already in collection");
           return;
         }
@@ -3103,8 +2769,7 @@ function puzzleEditor(initial, index = -1, after) {
     wrap("label", "", t("Solution"), solution),
     node(
       "small",
-      t("Enter both sides, ending on your move. Up to 15 half-moves.") +
-        " 1. e4 e5 2. Nf3 · c7c8r",
+      t("Enter both sides, ending on your move. Up to 15 half-moves.") + " 1. e4 e5 2. Nf3 · c7c8r",
     ),
     error,
     confirmSave,
@@ -3121,13 +2786,7 @@ function sessionControls(player, back) {
   function launch(session) {
     session.due = 0;
     checkpoint(session);
-    playExercises(
-      session,
-      player,
-      stored("practice." + player),
-      back,
-      checkpoint,
-    );
+    playExercises(session, player, stored("practice." + player), back, checkpoint);
   }
   if (pending) {
     const scheduled = pending.due > 0;
@@ -3135,17 +2794,11 @@ function sessionControls(player, back) {
       node(
         "small",
         [
-          scheduled
-            ? new Date(pending.due).toLocaleString(locale)
-            : t("Resume session"),
+          scheduled ? new Date(pending.due).toLocaleString(locale) : t("Resume session"),
           pending.queue.length + " / " + pending.total,
         ].join(" · "),
       ),
-      button(
-        scheduled ? "Start session" : "Resume session",
-        () => launch(pending),
-        "",
-      ),
+      button(scheduled ? "Start session" : "Resume session", () => launch(pending), ""),
       button("Discard", () => {
         if (!confirm(t("Discard session?"))) return;
         save(storage, null);
@@ -3193,21 +2846,16 @@ function collectionsPage(player, selected = "") {
   const list = selected ? items.filter((i) => i.name === selected) : endgames;
   const cards = node("div");
   function edit(item) {
-    puzzleEditor(item, items.indexOf(item), (name) =>
-      collectionsPage(player, name),
-    );
+    puzzleEditor(item, items.indexOf(item), (name) => collectionsPage(player, name));
   }
   function render(goal = "") {
     const subset = list.filter((item) => !goal || item.goal === goal);
     function begin(repeat, due = 0) {
-      start(
-        newSession(subset, history, Number(size.lastChild.value), repeat, due),
-      );
+      start(newSession(subset, history, Number(size.lastChild.value), repeat, due));
     }
     const schedule = button("Schedule", () => {
       const due = new Date(when.value).getTime();
-      if (!Number.isFinite(due) || due <= Date.now())
-        return notice("Choose a future time");
+      if (!Number.isFinite(due) || due <= Date.now()) return notice("Choose a future time");
       begin(false, due);
     });
     const retry = button("Repeat missed", () => begin(true));
@@ -3238,9 +2886,7 @@ function collectionsPage(player, selected = "") {
               preview,
               node(
                 "strong",
-                t(item.goal) +
-                  " · " +
-                  t(item.fen.split(" ")[1] === "w" ? "White" : "Black"),
+                t(item.goal) + " · " + t(item.fen.split(" ")[1] === "w" ? "White" : "Black"),
               ),
               node(
                 "small",
@@ -3253,11 +2899,7 @@ function collectionsPage(player, selected = "") {
                   : "",
               ),
               row(
-                button(
-                  "Train",
-                  () => start(newSession([item], history, 1)),
-                  "",
-                ),
+                button("Train", () => start(newSession([item], history, 1)), ""),
                 button(selected ? "Edit" : "Save a copy", () => edit(item)),
               ),
             );
@@ -3308,8 +2950,7 @@ function playExercises(session, player, history, back, checkpoint) {
   page.hidden = true;
   $("workspace").hidden = false;
   $("topSide").hidden = $("bottomSide").hidden = true;
-  const displayName =
-    player === "Player" || player === "Guest" ? t(player) : player;
+  const displayName = player === "Player" || player === "Guest" ? t(player) : player;
   let physical = false;
   function show() {
     const item = queue[0];
@@ -3338,8 +2979,7 @@ function playExercises(session, player, history, back, checkpoint) {
         if (right) {
           position = currentPuzzle(session);
           fen = position.fen();
-          message.textContent =
-            t("Reply") + " · " + item.notation[session.ply - 1];
+          message.textContent = t("Reply") + " · " + item.notation[session.ply - 1];
         } else message.textContent = t("Try again");
         draw(fen, click);
         armed = false;
@@ -3353,9 +2993,7 @@ function playExercises(session, player, history, back, checkpoint) {
       for (const token of item.line) move = final.move(token);
       draw(final.fen(), null, null, [move.from, move.to]);
       message.textContent =
-        (right ? t("Correct") : t("Show solution")) +
-        " · " +
-        item.notation.join(" ");
+        (right ? t("Correct") : t("Show solution")) + " · " + item.notation.join(" ");
       const score = history[item.key];
       status.textContent =
         displayName +
@@ -3370,9 +3008,7 @@ function playExercises(session, player, history, back, checkpoint) {
         ...(queue.length ? [button("Next", show, "")] : []),
         button("Back", back),
       );
-      sensor.textContent = physical
-        ? t("Restore the board before resuming play.")
-        : "";
+      sensor.textContent = physical ? t("Restore the board before resuming play.") : "";
     }
     function click(sq) {
       if (finished || physical) return;
@@ -3383,11 +3019,8 @@ function playExercises(session, player, history, back, checkpoint) {
       }
       const from = pick;
       pick = null;
-      const choices = position
-        .moves({ square: from, verbose: true })
-        .filter((m) => m.to === sq);
-      const promotion =
-        choices.length > 1 ? prompt("Q R B N", "Q")?.toLowerCase() : undefined;
+      const choices = position.moves({ square: from, verbose: true }).filter((m) => m.to === sq);
+      const promotion = choices.length > 1 ? prompt("Q R B N", "Q")?.toLowerCase() : undefined;
       const selected = choices.find((m) => m.promotion === promotion);
       if (selected) submit(selected.lan);
       else {
@@ -3396,8 +3029,7 @@ function playExercises(session, player, history, back, checkpoint) {
       }
     }
     const connect = button("Physical board", async () => {
-      if (!state.paused && !confirm(t("Pause the game to set up the board?")))
-        return;
+      if (!state.paused && !confirm(t("Pause the game to set up the board?"))) return;
       connect.disabled = true;
       try {
         await act("practice", undefined, {
@@ -3413,14 +3045,7 @@ function playExercises(session, player, history, back, checkpoint) {
       }
     });
     const check = button("Check move", () => {
-      if (
-        !physical ||
-        !armed ||
-        !state.paused ||
-        !state.connected ||
-        !state.practiceReady
-      )
-        return;
+      if (!physical || !armed || !state.paused || !state.connected || !state.practiceReady) return;
       const moves = boardMoves(fen, state);
       if (moves.length === 1) return submit(moves[0]);
       if (moves.length > 1) {
@@ -3478,26 +3103,21 @@ function playExercises(session, player, history, back, checkpoint) {
       if (last === snapshot) return;
       last = snapshot;
       const available = state.connected && (state.actual || state.occupied);
-      if (physical && (!available || !state.practiceReady || !state.paused))
-        armed = false;
+      if (physical && (!available || !state.practiceReady || !state.paused)) armed = false;
       onScreen.hidden = !physical;
       connect.hidden = !!physical || !available || !state.practiceReady;
       check.hidden = !physical;
       check.disabled = true;
       if (!physical) return;
       if (!state.paused || !available || !state.practiceReady) {
-        sensor.textContent = t(
-          !available ? "Board disconnected" : "Wait until the board is idle",
-        );
+        sensor.textContent = t(!available ? "Board disconnected" : "Wait until the board is idle");
         return;
       }
       const changes = corrections(fen, state);
       if (!changes.length) armed = true;
       check.disabled = !armed || !changes.length;
       sensor.textContent =
-        (state.occupied
-          ? t("Occupancy only. Check each piece and colour.") + " "
-          : "") +
+        (state.occupied ? t("Occupancy only. Check each piece and colour.") + " " : "") +
         (armed ? t("Play your move, then check it.") : correctionText(changes));
       if (!pick) draw(fen, click, armed ? null : changes);
     }
@@ -3509,8 +3129,7 @@ function playExercises(session, player, history, back, checkpoint) {
           displayName,
           t("Train"),
           item.goal && t(item.goal),
-          session.total &&
-            session.total - queue.length + 1 + " / " + session.total,
+          session.total && session.total - queue.length + 1 + " / " + session.total,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -3521,8 +3140,7 @@ function playExercises(session, player, history, back, checkpoint) {
       sensor,
       buttons,
     );
-    if (session.ply)
-      message.textContent = t("Reply") + " · " + item.notation[session.ply - 1];
+    if (session.ply) message.textContent = t("Reply") + " · " + item.notation[session.ply - 1];
     draw(fen, click);
     refresh();
   }
@@ -3537,18 +3155,14 @@ function trainingTools(refresh, collect) {
       if (typeof name === "string" && name.length <= 32) names.add(name);
   const player = node("select");
   function option(name) {
-    player.add(
-      new Option(name === "Player" || name === "Guest" ? t(name) : name, name),
-    );
+    player.add(new Option(name === "Player" || name === "Guest" ? t(name) : name, name));
   }
   names.forEach(option);
   if (names.has(saved.current)) player.value = saved.current;
   let history;
   const sessions = node("div");
   function sessionMenu() {
-    sessions.replaceChildren(
-      sessionControls(player.value, () => navigate("Train")).box,
-    );
+    sessions.replaceChildren(sessionControls(player.value, () => navigate("Train")).box);
   }
   sessionMenu();
   function select() {
@@ -3599,19 +3213,14 @@ function trainingTools(refresh, collect) {
       line: [item.answer],
       notation: [item.san],
     }));
-    playExercises(
-      { queue: items, ply: 0, missed: false },
-      player.value,
-      history,
-      () => navigate("Train"),
+    playExercises({ queue: items, ply: 0, missed: false }, player.value, history, () =>
+      navigate("Train"),
     );
   }
   return {
     controls,
     update(items, busy) {
-      const solved = items.filter(
-        (i) => history[i.key]?.missed === false,
-      ).length;
+      const solved = items.filter((i) => history[i.key]?.missed === false).length;
       const missed = items.filter((i) => history[i.key]?.missed).length;
       summary.textContent =
         t("Solved") +
@@ -3636,12 +3245,7 @@ function trainingTools(refresh, collect) {
         "",
         node(
           "small",
-          item.player +
-            " · " +
-            side +
-            " · " +
-            fields[5] +
-            (fields[1] === "w" ? "." : "…"),
+          item.player + " · " + side + " · " + fields[5] + (fields[1] === "w" ? "." : "…"),
         ),
         ...(score
           ? [
@@ -3676,9 +3280,7 @@ function ratingPlot(values, caption) {
   const low = Math.min(...values),
     high = Math.max(...values),
     delta = values.at(-1) - values[0];
-  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue(
-    "--accent",
-  );
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--accent");
   ctx.lineWidth = 4;
   values.forEach((value, i) => {
     const x = 10 + (i * 740) / (values.length - 1 || 1),
@@ -3687,20 +3289,13 @@ function ratingPlot(values, caption) {
   });
   ctx.stroke();
   if (values.length > 1) box.append(canvas);
-  const change =
-    values.length > 1 ? " (" + (delta > 0 ? "+" : "") + delta + ")" : "";
-  box.prepend(
-    row(node("small", caption), node("strong", values.at(-1) + change)),
-  );
+  const change = values.length > 1 ? " (" + (delta > 0 ? "+" : "") + delta + ")" : "";
+  box.prepend(row(node("small", caption), node("strong", values.at(-1) + change)));
   return box;
 }
 
 function deviceProgress(data) {
-  const box = wrap(
-    "details",
-    "",
-    node("summary", t("On device") + " · " + t("Rating")),
-  );
+  const box = wrap("details", "", node("summary", t("On device") + " · " + t("Rating")));
   box.append(node("small", t("Rated games") + " " + data.games));
   if (data.elo)
     box.append(
@@ -3723,9 +3318,7 @@ function deviceProgress(data) {
       ),
     );
     if (p.solved + p.failed)
-      box.append(
-        ratingPlot(p.history.length ? p.history : [p.elo], t("Rating")),
-      );
+      box.append(ratingPlot(p.history.length ? p.history : [p.elo], t("Rating")));
   }
   return box;
 }
@@ -3738,18 +3331,9 @@ function paged(items, render) {
       const nav = row();
       if (start) nav.append(button("Back", () => show(start - 20)));
       nav.append(
-        node(
-          "small",
-          start +
-            1 +
-            "–" +
-            Math.min(start + 20, items.length) +
-            " / " +
-            items.length,
-        ),
+        node("small", start + 1 + "–" + Math.min(start + 20, items.length) + " / " + items.length),
       );
-      if (start + 20 < items.length)
-        nav.append(button("Next", () => show(start + 20)));
+      if (start + 20 < items.length) nav.append(button("Next", () => show(start + 20)));
       box.append(nav);
     }
   }
@@ -3760,24 +3344,15 @@ function paged(items, render) {
 function standings(label, groups) {
   return paged([...groups], (rows) => {
     const table = node("table");
-    table.append(
-      wrap(
-        "tr",
-        "",
-        ...[t(label), "+", "=", "−", "*"].map((c) => node("th", c)),
-      ),
-    );
+    table.append(wrap("tr", "", ...[t(label), "+", "=", "−", "*"].map((c) => node("th", c))));
     for (const [name, counts] of rows)
-      table.append(
-        wrap("tr", "", ...[name, ...counts].map((c) => node("td", c))),
-      );
+      table.append(wrap("tr", "", ...[name, ...counts].map((c) => node("td", c))));
     return table;
   });
 }
 
 function playerStats(players, device) {
-  const displayName = (name) =>
-    ["Player", "Guest"].includes(name) ? t(name) : name;
+  const displayName = (name) => (["Player", "Guest"].includes(name) ? t(name) : name);
   const box = node("div", "", "stats");
   if (device) box.append(deviceProgress(device));
   if (!players.size) {
@@ -3785,8 +3360,7 @@ function playerStats(players, device) {
     return box;
   }
   const who = node("select");
-  for (const name of players.keys())
-    who.add(new Option(displayName(name), name));
+  for (const name of players.keys()) who.add(new Option(displayName(name), name));
   if (players.has("Player")) who.value = "Player";
   const report = node("div");
   let filter = "All";
@@ -3811,15 +3385,10 @@ function playerStats(players, device) {
   function refresh() {
     const scores = [];
     for (const [name, records] of players) {
-      const included =
-        filter === "All" ? records : records.filter((r) => r.aids === filter);
-      if (included.length)
-        scores.push([displayName(name), scorecard(included)]);
+      const included = filter === "All" ? records : records.filter((r) => r.aids === filter);
+      if (included.length) scores.push([displayName(name), scorecard(included)]);
     }
-    others.replaceChildren(
-      node("summary", t("Players")),
-      standings("Players", scores),
-    );
+    others.replaceChildren(node("summary", t("Players")), standings("Players", scores));
     others.hidden = !scores.length;
     const { games, undated, annotated, errors, history } = summarize(
       players.get(who.value),
@@ -3829,28 +3398,16 @@ function playerStats(players, device) {
     if (!games.length) return report.append(node("p", t("No games")));
     const sides = totals(games, (r) => t(r.side));
     sides.set(t("All"), scorecard(games));
-    const section = (key, content) =>
-      wrap("details", "", node("summary", t(key)), content);
+    const section = (key, content) => wrap("details", "", node("summary", t(key)), content);
     report.append(
       node("small", t("Wins / draws / losses") + " · * " + t("Unfinished")),
       standings("Side", sides),
-      node(
-        "small",
-        t("Games") +
-          " " +
-          games.length +
-          " · " +
-          t("Unknown date") +
-          " " +
-          undated,
-      ),
+      node("small", t("Games") + " " + games.length + " · " + t("Unknown date") + " " + undated),
     );
     if (history.length) {
       const recent = history.slice(-64);
       const range =
-        recent.length > 1
-          ? recent[0].date + " → " + recent.at(-1).date
-          : recent[0].date;
+        recent.length > 1 ? recent[0].date + " → " + recent.at(-1).date : recent[0].date;
       report.append(
         ratingPlot(
           recent.map((g) => g.rating),
@@ -3885,11 +3442,7 @@ function playerStats(players, device) {
         "Opponent",
         standings(
           "Opponent",
-          totals(
-            games,
-            (r) =>
-              (r.engine ? t("Engine") + " · " : "") + displayName(r.opponent),
-          ),
+          totals(games, (r) => (r.engine ? t("Engine") + " · " : "") + displayName(r.opponent)),
         ),
       ),
       section(
@@ -3913,11 +3466,7 @@ function playerStats(players, device) {
               link.replaceChildren(
                 node(
                   "strong",
-                  [
-                    g.date || "?",
-                    displayName(g.opponent),
-                    g.item.h.Result || "*",
-                  ].join(" · "),
+                  [g.date || "?", displayName(g.opponent), g.item.h.Result || "*"].join(" · "),
                 ),
                 node(
                   "small",
@@ -3974,8 +3523,7 @@ async function games(mode) {
         if (current()) return filtered();
       })
     : null;
-  if (training)
-    mergeReviews(stored("practiceReviews"), []).forEach(addExercise);
+  if (training) mergeReviews(stored("practiceReviews"), []).forEach(addExercise);
   async function stats() {
     const players = new Map();
     const matches = filtered();
@@ -4006,9 +3554,7 @@ async function games(mode) {
       button(
         "Save",
         () => {
-          headers[item.id] = Object.fromEntries(
-            fields.map(([k, f]) => [k, f.value]),
-          );
+          headers[item.id] = Object.fromEntries(fields.map(([k, f]) => [k, f.value]));
           save("headers", headers);
           item.edits = headers[item.id];
           Object.assign(item.h, item.edits);
@@ -4021,25 +3567,19 @@ async function games(mode) {
     );
   }
   function index(item) {
-    item.key = [item.name, ...Object.values(item.h), notes[item.id]]
-      .join(" ")
-      .toLocaleLowerCase();
+    item.key = [item.name, ...Object.values(item.h), notes[item.id]].join(" ").toLocaleLowerCase();
   }
   function makeCard(item) {
     if (trainer) return trainer.card(item);
     const { name, h, id } = item;
     const tree =
-      folder === "repertoires"
-        ? [button("Edit repertoire", () => editStudy(name, item.part))]
-        : [];
+      folder === "repertoires" ? [button("Edit repertoire", () => editStudy(name, item.part))] : [];
     if (item.unknown)
       return row(
         button(name, () => download(name, item.raw)),
         ...tree,
       );
-    const details = [h.Date, h.Result, h.ECO, h.Opening, h.TimeControl]
-      .filter(Boolean)
-      .join(" · ");
+    const details = [h.Date, h.Result, h.ECO, h.Opening, h.TimeControl].filter(Boolean).join(" · ");
     const card = wrap(
       "article",
       "",
@@ -4074,9 +3614,7 @@ async function games(mode) {
         ...tree,
         button("Edit", () => edit(item)),
         button("★", () => {
-          tag.value = tag.value.includes("★")
-            ? tag.value.replace("★", "")
-            : "★ " + tag.value;
+          tag.value = tag.value.includes("★") ? tag.value.replace("★", "") : "★ " + tag.value;
           tag.onchange();
         }),
       ),
@@ -4186,14 +3724,9 @@ async function games(mode) {
     if (busy) return notice("Try again");
     if (!selected.size) await load(true);
     if (!current()) return;
-    const items = selected.size
-      ? results.filter((item) => selected.has(item.id))
-      : filtered();
+    const items = selected.size ? results.filter((item) => selected.has(item.id)) : filtered();
     if (items.length)
-      download(
-        "FemtoChess.pgn",
-        items.map((item) => gameText(item, plain.checked)).join("\n\n"),
-      );
+      download("FemtoChess.pgn", items.map((item) => gameText(item, plain.checked)).join("\n\n"));
   };
   page.append(
     row(
@@ -4223,11 +3756,7 @@ async function games(mode) {
         ? []
         : [
             ...(folder === "games"
-              ? [
-                  button("Personal opening explorer", () =>
-                    temporary(new Chess().fen(), true),
-                  ),
-                ]
+              ? [button("Personal opening explorer", () => temporary(new Chess().fen(), true))]
               : []),
             button("Download", exportGames),
             button("Backup", backups),
@@ -4268,23 +3797,16 @@ async function vintage() {
     const mode = subset.lastChild.value;
     const found = machines.filter(
       (m) =>
-        (mode === "all" ||
-          (mode === "installed" ? m.installed : p.favorites.includes(m.id))) &&
-        Object.values(m)
-          .join(" ")
-          .toLowerCase()
-          .includes(search.value.toLowerCase()),
+        (mode === "all" || (mode === "installed" ? m.installed : p.favorites.includes(m.id))) &&
+        Object.values(m).join(" ").toLowerCase().includes(search.value.toLowerCase()),
     );
     list.replaceChildren(
       ...found.map((m) => {
-        const star = button(
-          p.favorites.includes(m.id) ? "★" : "☆",
-          async () => {
-            await act("favorite", m.index);
-            p.favorites = (await api("settings")).favorites;
-            render();
-          },
-        );
+        const star = button(p.favorites.includes(m.id) ? "★" : "☆", async () => {
+          await act("favorite", m.index);
+          p.favorites = (await api("settings")).favorites;
+          render();
+        });
         const link = node("a", m.name);
         link.href =
           "https://jromang.github.io/femtochess/vintage/?lang=" +
@@ -4298,12 +3820,7 @@ async function vintage() {
         return wrap(
           "article",
           "",
-          node(
-            "small",
-            [m.maker, m.year, m.elo ? m.elo + " Elo" : ""]
-              .filter(Boolean)
-              .join(" · "),
-          ),
+          node("small", [m.maker, m.year, m.elo ? m.elo + " Elo" : ""].filter(Boolean).join(" · ")),
           wrap("h3", "", link),
           node("p", m.author),
           controls,
@@ -4319,8 +3836,7 @@ async function vintage() {
       button("Import", romImporter, ""),
       button("Random", () => {
         const list = machines.filter((m) => m.installed);
-        if (list.length)
-          return setup(list[Math.floor(Math.random() * list.length)].id);
+        if (list.length) return setup(list[Math.floor(Math.random() * list.length)].id);
       }),
     ),
     list,
@@ -4382,12 +3898,7 @@ function updateDialog(summary) {
     if (data.rows.length) {
       const list = node("div", "", "update-list");
       for (const item of data.rows) {
-        const name = wrap(
-          "span",
-          "",
-          node("strong", item.label),
-          node("small", item.value),
-        );
+        const name = wrap("span", "", node("strong", item.label), node("small", item.value));
         if (item.offer == null) list.append(name);
         else {
           const box = node("input");
@@ -4411,34 +3922,23 @@ function updateDialog(summary) {
       next.disabled = page + 1 === data.pages;
       content.append(row(back, page + 1 + " / " + data.pages, next));
     }
-    if (data.ready && data.open)
-      content.append(node("p", t("Confirm the restart on the device.")));
+    if (data.ready && data.open) content.append(node("p", t("Confirm the restart on the device.")));
     const controls = row();
     if (data.download)
       controls.append(
         button(
           data.download,
           () => {
-            if (confirm(data.headline + "\n" + data.download + " ?"))
-              change("downloadUpdate");
+            if (confirm(data.headline + "\n" + data.download + " ?")) change("downloadUpdate");
           },
           "",
         ),
       );
-    if (data.cancel)
-      controls.append(button(data.cancel, () => change("cancelUpdate")));
+    if (data.cancel) controls.append(button(data.cancel, () => change("cancelUpdate")));
     if (data.check)
-      controls.append(
-        button(data.check, () => change("check"), data.download ? "quiet" : ""),
-      );
+      controls.append(button(data.check, () => change("check"), data.download ? "quiet" : ""));
     if (data.open)
-      controls.append(
-        button(
-          "Open on device",
-          () => change("updates"),
-          data.ready ? "" : "quiet",
-        ),
-      );
+      controls.append(button("Open on device", () => change("updates"), data.ready ? "" : "quiet"));
     content.append(controls);
   }
 
@@ -4456,9 +3956,7 @@ function updateDialog(summary) {
         try {
           await action();
         } catch {
-          feedback.textContent = t(
-            "Check the current selection and try again.",
-          );
+          feedback.textContent = t("Check the current selection and try again.");
           feedback.hidden = false;
         }
       }
@@ -4497,8 +3995,7 @@ async function preferences() {
       await act(op);
       await navigate("Settings");
     });
-  const group = (name, ...kids) =>
-    wrap("article", "", node("h3", t(name)), ...kids);
+  const group = (name, ...kids) => wrap("article", "", node("h3", t(name)), ...kids);
   const audio = group("Sound");
   if (p.audio)
     audio.append(
@@ -4526,9 +4023,7 @@ async function preferences() {
       "Language",
       languages.map((l, i) => [
         l,
-        ["English", "Français", "Deutsch", "Italiano", "Español", "Nederlands"][
-          i
-        ],
+        ["English", "Français", "Deutsch", "Italiano", "Español", "Nederlands"][i],
       ]),
       p.language,
       (v) => act("language", v),
@@ -4574,34 +4069,16 @@ async function preferences() {
   const info = group(
     "Diagnostics",
     node("p", state.connected ? t("Connected") : t("Board disconnected")),
-    node(
-      "p",
-      "SD · " +
-        (p.free == null ? "—" : (p.free / 1073741824).toFixed(2) + " GiB"),
-    ),
+    node("p", "SD · " + (p.free == null ? "—" : (p.free / 1073741824).toFixed(2) + " GiB")),
     node("small", state.actual || "—"),
     ...(p.lights ? [button("LED · 3 s", () => act("lights"))] : []),
     row(
       button("Download", () =>
-        download(
-          "diagnostics.json",
-          JSON.stringify(report, null, 2),
-          "application/json",
-        ),
+        download("diagnostics.json", JSON.stringify(report, null, 2), "application/json"),
       ),
     ),
   );
-  page.append(
-    wrap(
-      "div",
-      "grid",
-      general,
-      game,
-      ...(p.audio ? [audio] : []),
-      system,
-      info,
-    ),
-  );
+  page.append(wrap("div", "grid", general, game, ...(p.audio ? [audio] : []), system, info));
 }
 if (hash.has("pair")) run(() => pair(hash.get("pair")));
 else if (hash.has("watch")) connect(hash.get("watch"));
@@ -4640,21 +4117,17 @@ async function romImporter() {
       if (sourceKind(source) === "ipfs") {
         const path = source.replace(/^(ipfs:\/\/|\/ipfs\/)/i, "");
         if (
-          !/^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{20,})(\/[^?#\\]*)?$/.test(
-            path,
-          ) ||
+          !/^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{20,})(\/[^?#\\]*)?$/.test(path) ||
           path.includes("..")
         )
           throw Error("IPFS");
-        if (!confirm(t("Share this CID and path with gateway.pinata.cloud?")))
-          return;
+        if (!confirm(t("Share this CID and path with gateway.pinata.cloud?"))) return;
         source = "https://gateway.pinata.cloud/ipfs/" + path;
       }
       if (new URL(source).protocol !== "https:") throw Error("HTTPS");
       const blob = await downloadSource(source, {
         signal: controller.signal,
-        onProgress: (i) =>
-          (progress.textContent = Math.floor(i / 1024) + " KiB"),
+        onProgress: (i) => (progress.textContent = Math.floor(i / 1024) + " KiB"),
       });
       files.push(new File([blob], "download.zip"));
     }
@@ -4665,23 +4138,16 @@ async function romImporter() {
       digest,
     );
     const chips = new Map(found.map((f) => [f.rom.sha256, f.bytes]));
-    const sets = new Set(
-      roms.filter((r) => chips.has(r.sha256)).map((r) => r.set),
-    );
+    const sets = new Set(roms.filter((r) => chips.has(r.sha256)).map((r) => r.set));
     results.replaceChildren();
     progress.textContent = chips.size + " ROMs";
-    const installed = new Set(
-      (await catalogue()).filter((m) => m.installed).map((m) => m.archive),
-    );
+    const installed = new Set((await catalogue()).filter((m) => m.installed).map((m) => m.archive));
     const installs = [];
     for (const name of sets) {
       const members = roms.filter((r) => r.set === name);
       const parts = members.map((r) => chips.get(r.sha256)).filter(Boolean);
       const label = row(
-        node(
-          "span",
-          members[0].name + " · " + parts.length + "/" + members.length,
-        ),
+        node("span", members[0].name + " · " + parts.length + "/" + members.length),
       );
       if (installed.has(name)) label.append(node("small", t("Installed")));
       else if (parts.length === members.length) {
@@ -4716,9 +4182,7 @@ async function romImporter() {
     row(button("Search", scan, ""), link),
     node(
       "p",
-      t(
-        "For CID verification or WebTorrent, use the HTTPS installer and import its ROM ZIP here.",
-      ),
+      t("For CID verification or WebTorrent, use the HTTPS installer and import its ROM ZIP here."),
     ),
     progress,
     results,

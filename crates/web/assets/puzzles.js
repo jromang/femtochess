@@ -21,8 +21,7 @@ export function puzzle(fen, solution, goal = goals[0]) {
     .replace(/\d+\.(?:\.\.)?/g, " ")
     .trim()
     .split(/\s+/);
-  if (!tokens.length || tokens.length > 15 || !(tokens.length % 2))
-    throw Error("Invalid solution");
+  if (!tokens.length || tokens.length > 15 || !(tokens.length % 2)) throw Error("Invalid solution");
   const key = game.fen().split(" ").slice(0, 4).join(" ");
   const line = [],
     notation = [];
@@ -33,8 +32,7 @@ export function puzzle(fen, solution, goal = goals[0]) {
       .find(
         (m) =>
           m.lan === token ||
-          m.san.replace(/[+#]$/, "") ===
-            token.replace(/0/g, "O").replace(/[+#]$/, ""),
+          m.san.replace(/[+#]$/, "") === token.replace(/0/g, "O").replace(/[+#]$/, ""),
       );
     if (!move) throw Error("Invalid solution");
     game.move(move);
@@ -52,12 +50,7 @@ export const endgames = [
 ];
 
 export function newSession(items, history, size, missedOnly = false, due = 0) {
-  if (
-    !Number.isInteger(size) ||
-    size < 1 ||
-    size > maxSession ||
-    !Number.isFinite(due)
-  )
+  if (!Number.isInteger(size) || size < 1 || size > maxSession || !Number.isFinite(due))
     throw Error("Invalid session");
   const queue = practiceOrder(items, history, missedOnly).slice(0, size);
   if (!queue.length) return null;
@@ -82,9 +75,7 @@ export function restoreSession(value) {
       !Number.isFinite(due)
     )
       return null;
-    const items = queue.map(({ fen, line, goal }) =>
-      puzzle(fen, line.join(" "), goal),
-    );
+    const items = queue.map(({ fen, line, goal }) => puzzle(fen, line.join(" "), goal));
     if (ply >= items[0].line.length) return null;
     return { queue: items, total, ply, missed, due };
   } catch {

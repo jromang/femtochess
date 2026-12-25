@@ -24,9 +24,7 @@ export function corrections(target, { actual, occupied }) {
   if (!actual && !occupied) return [];
   const seen = actual && squares(actual);
   return [...squares(target)].flatMap((piece, i) => {
-    const matches = occupied
-      ? (occupied[i] === "1") === (piece !== " ")
-      : seen[i] === piece;
+    const matches = occupied ? (occupied[i] === "1") === (piece !== " ") : seen[i] === piece;
     return matches ? [] : [{ square: squareName(i), piece }];
   });
 }
@@ -35,8 +33,7 @@ export function castlingOptions(placement) {
   const pos = squares(placement);
   return [..."KQkq"].filter(
     (right, i) =>
-      pos[i < 2 ? 60 : 4] === (i < 2 ? "K" : "k") &&
-      pos[[63, 56, 7, 0][i]] === (i < 2 ? "R" : "r"),
+      pos[i < 2 ? 60 : 4] === (i < 2 ? "K" : "k") && pos[[63, 56, 7, 0][i]] === (i < 2 ? "R" : "r"),
   );
 }
 
@@ -46,9 +43,7 @@ export function enPassantOptions(placement, side) {
   return [..."abcdefgh"].flatMap((f, i) => {
     const at = (white ? 24 : 32) + i,
       step = white ? -8 : 8;
-    return pos[at] === (white ? "p" : "P") &&
-      pos[at + step] === " " &&
-      pos[at + 2 * step] === " "
+    return pos[at] === (white ? "p" : "P") && pos[at + step] === " " && pos[at + 2 * step] === " "
       ? [f + (white ? "6" : "3")]
       : [];
   });
@@ -60,8 +55,7 @@ export function paint(fen, square, piece) {
   const [placement, side, rights] = fen.split(" ");
   const pos = [...squares(placement)];
   const at = (8 - Number(square[1])) * 8 + "abcdefgh".indexOf(square[0]);
-  if ("Kk".includes(piece) && pos.includes(piece))
-    pos[pos.indexOf(piece)] = " ";
+  if ("Kk".includes(piece) && pos.includes(piece)) pos[pos.indexOf(piece)] = " ";
   pos[at] = piece;
   const board = pos
     .join("")

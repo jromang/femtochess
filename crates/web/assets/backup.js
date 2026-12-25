@@ -1,31 +1,22 @@
 // A portable archive contains original PGNs, selected card records and
 // browser data. No arbitrary card paths, credentials or session storage.
 import { sha256 } from "./hash.min.js";
+
 const utf8 = new TextEncoder();
 const manifest = "femtochess.json";
 const limit = { maxBytes: 64 * 1024 * 1024, maxFiles: 2565 };
 export const collections = ["games", "repertoires"];
 export const maxFile = 16 * 1024 * 1024;
-export const hex = (bytes) =>
-  Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+export const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 const hash = (bytes) => hex(sha256(bytes));
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const valid = (value) => {
   if (!value) throw Error("Invalid backup");
 };
-const safeKey = (k) =>
-  k && !Object.hasOwn(Object.prototype, k) && k !== "prototype";
+const safeKey = (k) => k && !Object.hasOwn(Object.prototype, k) && k !== "prototype";
 export const noteId = (folder, name, part) =>
   (folder === "games" ? "" : "repertoires/") + name + "-" + part;
-export const tags = [
-  "White",
-  "Black",
-  "Event",
-  "Date",
-  "Site",
-  "Round",
-  "Opening",
-];
+export const tags = ["White", "Black", "Event", "Date", "Site", "Round", "Opening"];
 const profileKeys = [
   "engine",
   "color",
@@ -40,12 +31,7 @@ const profileKeys = [
   "tutor",
 ];
 
-export const records = [
-  "settings.toml",
-  "rating.toml",
-  "puzzles.toml",
-  "repertoires.toml",
-];
+export const records = ["settings.toml", "rating.toml", "puzzles.toml", "repertoires.toml"];
 export function romName(name) {
   valid(/^[a-z0-9_]+\.rom$/.test(name));
   return name.slice(0, -4);
@@ -98,16 +84,8 @@ function profilesForTransfer(profiles) {
         ["HumanLike", "Strong", "Vintage"].includes(p.engine) &&
         ["White", "Black", "Random"].includes(p.color),
     );
-    for (const k of ["elo", "level", "cadence"])
-      valid(p[k] == null || Number.isSafeInteger(p[k]));
-    for (const k of [
-      "vintage",
-      "module",
-      "clock",
-      "voicePack",
-      "bookFile",
-      "tutor",
-    ])
+    for (const k of ["elo", "level", "cadence"]) valid(p[k] == null || Number.isSafeInteger(p[k]));
+    for (const k of ["vintage", "module", "clock", "voicePack", "bookFile", "tutor"])
       valid(p[k] == null || typeof p[k] === "string");
     result[key] = Object.fromEntries(
       profileKeys.filter((k) => Object.hasOwn(p, k)).map((k) => [k, p[k]]),
@@ -136,9 +114,7 @@ function checkMetadata(meta) {
       else
         valid(
           object(value) &&
-            Object.entries(value).every(
-              ([k, v]) => tags.includes(k) && typeof v === "string",
-            ),
+            Object.entries(value).every(([k, v]) => tags.includes(k) && typeof v === "string"),
         );
     }
   }
@@ -149,11 +125,7 @@ const maxSize = (folder) =>
 
 export async function createBackup({ zip }, paths, local, read) {
   valid(paths.length < limit.maxFiles);
-  const version = paths.every((path) =>
-    collections.includes(path.split("/")[0]),
-  )
-    ? 1
-    : 2;
+  const version = paths.every((path) => collections.includes(path.split("/")[0])) ? 1 : 2;
   const entries = [],
     files = Object.create(null),
     keys = new Set();
@@ -163,20 +135,14 @@ export async function createBackup({ zip }, paths, local, read) {
     valid(!Object.hasOwn(files, path));
     const bytes = await read(folder, name);
     total += bytes.length;
-    valid(
-      bytes.length > 0 &&
-        bytes.length <= maxSize(folder) &&
-        total < limit.maxBytes,
-    );
+    valid(bytes.length > 0 && bytes.length <= maxSize(folder) && total < limit.maxBytes);
     files[path] = { sha256: hash(bytes) };
     if (collections.includes(folder)) keys.add(noteId(folder, name, ""));
     entries.push({ path, bytes });
   }
   const linked = (all) =>
     Object.fromEntries(
-      Object.entries(all).filter(([id]) =>
-        keys.has(id.slice(0, id.lastIndexOf("-") + 1)),
-      ),
+      Object.entries(all).filter(([id]) => keys.has(id.slice(0, id.lastIndexOf("-") + 1))),
     );
   const meta = {
     version,
@@ -194,19 +160,11 @@ export async function createBackup({ zip }, paths, local, read) {
   return data;
 }
 
-export async function previewBackup(
-  { readStoredZip },
-  source,
-  existing,
-  read,
-  catalogue = [],
-) {
+export async function previewBackup({ readStoredZip }, source, existing, read, catalogue = []) {
   const archive = await readStoredZip(source, limit);
   const bytes = archive.get(manifest);
   valid(bytes && bytes.length <= 4 * 1024 * 1024);
-  const meta = JSON.parse(
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-  );
+  const meta = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   checkMetadata(meta);
   archive.delete(manifest);
   valid(archive.size === Object.keys(meta.files).length);
@@ -220,9 +178,7 @@ export async function previewBackup(
   for (const [path, data] of archive) {
     const { folder, name } = checkPath(path, meta.version);
     valid(
-      data.length > 0 &&
-        data.length <= maxSize(folder) &&
-        meta.files[path]?.sha256 === hash(data),
+      data.length > 0 && data.length <= maxSize(folder) && meta.files[path]?.sha256 === hash(data),
     );
     if (folder === "roms") {
       if (typeof catalogue === "function") catalogue = await catalogue();
@@ -235,8 +191,7 @@ export async function previewBackup(
       if (existing.includes(path)) {
         // An unreadable record is occupied too. Keep it as a conflict.
         try {
-          if (hash(await read(folder, name)) === meta.files[path].sha256)
-            state = "same";
+          if (hash(await read(folder, name)) === meta.files[path].sha256) state = "same";
         } catch (error) {
           if (error.name === "AbortError") throw error;
         }
@@ -251,9 +206,7 @@ export async function previewBackup(
 // Only attach annotations to an identical file or one the board just accepted.
 // Keep any personal changes made on this browser since the snapshot.
 export function mergedData(meta, accepted, local) {
-  const ids = new Set(
-    accepted.map(({ folder, name }) => noteId(folder, name, "")),
-  );
+  const ids = new Set(accepted.map(({ folder, name }) => noteId(folder, name, "")));
   const merge = (group) => {
     const values = Object.entries(meta[group]).filter(([id]) =>
       ids.has(id.slice(0, id.lastIndexOf("-") + 1)),

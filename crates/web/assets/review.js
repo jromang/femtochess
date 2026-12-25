@@ -6,8 +6,7 @@ export function turningPoints(moves, points) {
   const losses = [];
   for (let i = 1; i < points.length; i++) {
     const move = moves[i - 1];
-    const loss =
-      (points[i - 1].share - points[i].share) * (move.color === "w" ? 1 : -1);
+    const loss = (points[i - 1].share - points[i].share) * (move.color === "w" ? 1 : -1);
     if (loss >= 0.12) losses.push({ ply: i, loss });
   }
   return losses.sort((a, b) => b.loss - a.loss).slice(0, 5);
@@ -81,7 +80,6 @@ export async function analyseGame(positions, points, send, signal, redraw) {
     }
     return signal.aborted ? "Analysis stopped" : "Analysis complete";
   } finally {
-    if (revision !== undefined)
-      await send("endExplore", undefined, { revision });
+    if (revision !== undefined) await send("endExplore", undefined, { revision });
   }
 }

@@ -1,7 +1,7 @@
-import { parserText } from "./pgn.js";
 // Use chess.js for PGN syntax and legal moves, including every RAV.
 // Limits mirror the card reader. Reject partial trees instead of saving a prefix.
 import { Chess, parsePgn } from "./chess.js";
+import { parserText } from "./pgn.js";
 
 const start = new Chess().fen();
 const limit = "Repertoire limit exceeded";
@@ -27,10 +27,7 @@ export function addMove(parent, move) {
     fen: game.fen(),
     lan: played.lan,
     san: played.san,
-    label:
-      parent.fen.split(" ")[5] +
-      (played.color === "w" ? ". " : "… ") +
-      played.san,
+    label: parent.fen.split(" ")[5] + (played.color === "w" ? ". " : "… ") + played.san,
     comment: "",
     marks: "",
   };
@@ -54,9 +51,7 @@ export function readStudy(text) {
       if (parent.children.length === before) throw Error("Duplicate variation");
       first ??= n;
       n.comment = m.comment || "";
-      n.marks =
-        (m.suffix || []).join("") +
-        (m.nag || []).map((id) => " $" + id).join("");
+      n.marks = (m.suffix || []).join("") + (m.nag || []).map((id) => " $" + id).join("");
       for (const alt of alternatives) {
         if (!alt.variations.length) throw Error("Invalid move");
         const side = readLine(parent, alt, depth + 1);
@@ -79,14 +74,11 @@ export function readStudy(text) {
         const escaped = new Map();
         const body = raw
           .trim()
-          .replace(
-            /^\[(\w+)\s+"((?:[^"\\\r\n]|\\.)*)"\]\s*$/gm,
-            (tag, key, value) => {
-              if (!value.includes("\\")) return tag;
-              escaped.set(key, value.replace(/\\(["\\])/g, "$1"));
-              return tag.replace(value, "?");
-            },
-          );
+          .replace(/^\[(\w+)\s+"((?:[^"\\\r\n]|\\.)*)"\]\s*$/gm, (tag, key, value) => {
+            if (!value.includes("\\")) return tag;
+            escaped.set(key, value.replace(/\\(["\\])/g, "$1"));
+            return tag.replace(value, "?");
+          });
         parsed = parsePgn(parserText(body));
         for (const [key, value] of escaped) parsed.headers[key] = value;
       } catch (e) {
@@ -96,8 +88,7 @@ export function readStudy(text) {
       const { headers, root, result } = parsed;
       if (
         (headers.FEN && position(headers.FEN) !== position(start)) ||
-        (headers.Variant &&
-          !/^(standard|chess|from position)$/i.test(headers.Variant))
+        (headers.Variant && !/^(standard|chess|from position)$/i.test(headers.Variant))
       )
         throw Error("Unsupported starting position");
       const entry = chapter("");
@@ -136,14 +127,9 @@ export function writeStudy(chapters, side) {
         (turn === "w" ? ". " : "... ") +
         n.san +
         n.marks +
-        comment(
-          n.before && !leading
-            ? [n.before, n.comment].filter(Boolean).join(" ")
-            : n.comment,
-        );
+        comment(n.before && !leading ? [n.before, n.comment].filter(Boolean).join(" ") : n.comment);
       if (n === children[0]) {
-        for (const other of children.slice(1))
-          out += " (" + line(other, depth + 1) + ")";
+        for (const other of children.slice(1)) out += " (" + line(other, depth + 1) + ")";
       }
       n = n.children[0];
     }
@@ -156,20 +142,12 @@ export function writeStudy(chapters, side) {
       const head = Object.entries(tags)
         .map(([name, value]) => {
           const tag =
-            "[" +
-            name +
-            ' "' +
-            value.replace(/["\\]/g, "\\$&").replace(/[\r\n]/g, " ") +
-            '"]';
+            "[" + name + ' "' + value.replace(/["\\]/g, "\\$&").replace(/[\r\n]/g, " ") + '"]';
           if (bytes(tag) > 1024) throw Error(limit);
           return tag;
         })
         .join("\n");
-      const body = (
-        comment(root.comment) +
-        " " +
-        line(root.children[0], 0)
-      ).trim();
+      const body = (comment(root.comment) + " " + line(root.children[0], 0)).trim();
       const text = head + "\n\n" + body + " " + result + "\n";
       if (bytes(text) + 1 > 256 * 1024) throw Error(limit);
       return text;
@@ -199,7 +177,6 @@ export function coverage(chapters, side) {
   }
   const gaps = [];
   for (const [key, gap] of ends)
-    if (!covered.has(key) && new Chess(gap.at.fen).moves().length)
-      gaps.push(gap);
+    if (!covered.has(key) && new Chess(gap.at.fen).moves().length) gaps.push(gap);
   return { moves, gaps, ready: covered.size > 0 };
 }

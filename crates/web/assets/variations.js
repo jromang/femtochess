@@ -16,10 +16,8 @@ export function comparisonRows({ lines, maia, moves, sample }) {
     if (!rows.has(uci)) rows.set(uci, { uci });
     return rows.get(uci);
   }
-  for (const line of lines)
-    if (line.moves.length) candidate(line.moves[0]).score = line.score;
-  for (const { uci, probability } of maia)
-    candidate(uci).probability = probability;
+  for (const line of lines) if (line.moves.length) candidate(line.moves[0]).score = line.score;
+  for (const { uci, probability } of maia) candidate(uci).probability = probability;
   if (sample?.games)
     for (const { uci, wins, draws, losses } of moves) {
       const row = candidate(uci);
@@ -53,8 +51,7 @@ export function branch(tree, parent, uci) {
   if (tree.count >= 128) return null;
   const game = new Chess(parent.fen);
   const move = play(game, uci);
-  const label =
-    parent.fen.split(" ")[5] + (move.color === "w" ? ". " : "… ") + move.san;
+  const label = parent.fen.split(" ")[5] + (move.color === "w" ? ". " : "… ") + move.san;
   const child = {
     parent,
     uci,

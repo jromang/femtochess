@@ -1,0 +1,27 @@
+{
+  // The Web page's scripts and style sheet, and the scripts that check them. The version is pinned
+  // in tools/web/package.json.
+  "$schema": "./tools/web/node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "crates/web/assets/**/*.js",
+      "crates/web/assets/theme.css",
+      "tools/web/**/*.mjs",
+      "tools/web/*.json",
+      "biome.jsonc",
+      // Third-party files, bundled and minified.
+      "!crates/web/assets/chess.js",
+      "!crates/web/assets/hash.min.js",
+      "!tools/web/package-lock.json"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "linter": { "rules": { "preset": "recommended" } },
+  "overrides": [
+    {
+      // The style sheet goes by component, then by width: its order is the cascade's.
+      "includes": ["crates/web/assets/theme.css"],
+      "linter": { "rules": { "style": { "noDescendingSpecificity": "off" } } }
+    }
+  ]
+}

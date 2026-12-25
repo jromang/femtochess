@@ -1,5 +1,5 @@
-import { parserText } from "./pgn.js";
 import { parsePgn } from "./chess.js";
+import { parserText } from "./pgn.js";
 import { tutorHint } from "./training.js";
 
 const timeTag = /\[%(clk|emt)\s+(\d+:[0-5]\d:[0-5]\d(?:\.\d+)?)\s*\]/gi;
@@ -12,16 +12,12 @@ export function* mainLine(raw) {
   for (let m = root.variations[0]; m; m = m.variations[0]) {
     const comment = m.comment || "";
     const times = {};
-    for (const [, key, value] of comment.matchAll(timeTag))
-      times[key.toLowerCase()] = value;
+    for (const [, key, value] of comment.matchAll(timeTag)) times[key.toLowerCase()] = value;
     const mistake =
       m.nag?.some((n) => ["2", "4", "6"].includes(n)) ||
       ["?", "??", "?!"].includes(m.suffix?.join("")) ||
       !!tutorHint(comment);
-    const marked =
-      mistake ||
-      m.nag?.some((n) => ["1", "3", "5"].includes(n)) ||
-      !!m.suffix?.length;
+    const marked = mistake || m.nag?.some((n) => ["1", "3", "5"].includes(n)) || !!m.suffix?.length;
     yield {
       ply: ++ply,
       side,
@@ -54,19 +50,12 @@ function calendar(day) {
   if (!/^\d{4}\.\d\d\.\d\d$/.test(day)) return null;
   const iso = day.replaceAll(".", "-");
   const date = new Date(iso + "T00:00:00Z");
-  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(iso)
-    ? iso
-    : null;
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(iso) ? iso : null;
 }
 
 function assistance(value) {
   if (value === "none") return "Unassisted";
-  if (
-    value &&
-    value
-      .split(/\s+/)
-      .some((v) => ["undo", "hint", "switch", "now"].includes(v))
-  )
+  if (value && value.split(/\s+/).some((v) => ["undo", "hint", "switch", "now"].includes(v)))
     return "Assisted";
   return "Unknown";
 }
@@ -76,12 +65,9 @@ export function addRecord(players, item) {
   const { h } = item;
   const utc = calendar(h.UTCDate);
   const date = calendar(h.Date) || utc;
-  const time = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(h.UTCTime)
-    ? h.UTCTime
-    : "";
+  const time = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(h.UTCTime) ? h.UTCTime : "";
   const order = (utc || date) + time;
-  const opening =
-    [h.ECO, h.Opening].filter((v) => v && v !== "?").join(" · ") || "?";
+  const opening = [h.ECO, h.Opening].filter((v) => v && v !== "?").join(" · ") || "?";
   const aids = assistance(h.FemtoAids);
   item.marks ??= gameMarks(item.raw);
   for (const side of ["White", "Black"]) {
@@ -135,9 +121,7 @@ export function totals(records, key) {
 
 export function summarize(records, filter) {
   const games = records.filter((r) => filter === "All" || r.aids === filter);
-  const dated = games
-    .filter((r) => r.date)
-    .sort((a, b) => a.order.localeCompare(b.order));
+  const dated = games.filter((r) => r.date).sort((a, b) => a.order.localeCompare(b.order));
   const annotated = games.filter((r) => r.errors !== null);
   return {
     games,

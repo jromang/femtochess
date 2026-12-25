@@ -1764,6 +1764,7 @@ dependencies = [
  "femtochess-audio",
  "femtochess-i18n",
  "femtochess-ui-model",
+ "log",
  "serde_json",
 ]
 

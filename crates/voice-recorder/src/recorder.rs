@@ -4,7 +4,6 @@ mod storage;
 mod view;
 
 use std::collections::{HashMap, VecDeque};
-use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,11 +11,11 @@ use std::time::Duration;
 use femtochess_audio::listen::{Listener, Problem, level, noise};
 use femtochess_i18n::Language;
 use femtochess_ui_model::VoiceTouch;
+use log::warn;
 use serde_json::Value;
 
-use self::storage::{REVIEWED, Session, count, file_name, unfinished};
+use self::storage::{Answers, Archive, Session};
 use crate::lines::{Kind, Line};
-use crate::sound::{RATE, flac, resample};
 
 /// The seconds listened to for the room's noise, and of silence recorded.
 const TRY: f32 = 3.0;
@@ -54,7 +53,8 @@ enum Stage {
     /// A part heard again.
     Review(Review),
     Paused,
-    Done(Vec<(String, u32)>),
+    /// The files to send.
+    Done(Vec<Archive>),
     Left,
 }
 
@@ -78,6 +78,12 @@ struct Review {
     heard: Vec<usize>,
 }
 
+impl Review {
+    fn playing(&self) -> bool {
+        self.now.is_some() || !self.left.is_empty()
+    }
+}
+
 /// A line of a part read again, those after it, and all of them, to be heard then.
 #[derive(Debug)]
 struct Redo {
@@ -91,10 +97,7 @@ struct Redo {
 pub struct Recorder {
     config: Config,
     stage: Stage,
-    native: Option<bool>,
-    age: Option<usize>,
-    gender: usize,
-    publish: bool,
+    answers: Answers,
     session: Option<Session>,
     /// The lines recorded, from the first.
     recorded: usize,
@@ -119,25 +122,25 @@ pub struct Recorder {
 impl Recorder {
     /// Opens it: on the reading left unfinished on the card, if any, else on the questions.
     pub fn open(config: Config) -> Recorder {
-        let session = unfinished(&config);
-        let recorded = session.as_ref().map_or(0, |s| {
-            count(&config.folder.join(&s.name), s.script.lines.len())
+        let session = Session::unfinished(&config);
+        let recorded = session.as_ref().map_or(0, Session::recorded);
+        let reviewed = session.as_ref().map_or(0, |session| {
+            let lines = &session.script.lines;
+            let begun = lines.get(recorded).map_or(lines.len(), |line| line.part);
+            session.reviewed().unwrap_or(begun)
         });
         Recorder {
             stage: match session {
                 Some(_) => Stage::Paused,
                 None => Stage::You,
             },
-            native: None,
-            age: None,
-            gender: 2,
-            publish: false,
-            reviewed: session.as_ref().map_or(0, |s| {
-                let kept = fs::read_to_string(config.folder.join(&s.name).join(REVIEWED));
-                let lines = &s.script.lines;
-                let begun = lines.get(recorded).map_or(lines.len(), |line| line.part);
-                kept.ok().and_then(|n| n.parse().ok()).unwrap_or(begun)
-            }),
+            answers: Answers {
+                native: None,
+                age: None,
+                gender: 2,
+                publish: false,
+            },
+            reviewed,
             redo: None,
             problems: HashMap::new(),
             config,
@@ -172,6 +175,7 @@ impl Recorder {
 
     /// Lets time pass: the next line of the part heard again.
     pub fn tick(&mut self, now: Duration) {
+        let rate = self.config.rate;
         let Stage::Review(review) = &mut self.stage else {
             return;
         };
@@ -183,8 +187,15 @@ impl Recorder {
             return;
         };
         review.now = Some(index);
-        let sound = self.recording(index).unwrap_or_default();
-        let length = Duration::from_secs_f32(sound.len() as f32 / self.config.rate as f32);
+        let recording = self.session.as_ref().map(|s| s.recording(index, rate));
+        let sound = recording
+            .transpose()
+            .unwrap_or_else(|e| {
+                warn!("recorder: line {} cannot be heard: {e}", index + 1);
+                None
+            })
+            .unwrap_or_default();
+        let length = Duration::from_secs_f32(sound.len() as f32 / rate as f32);
         if let Stage::Review(review) = &mut self.stage {
             review.until = now + length + BETWEEN;
         }
@@ -306,11 +317,13 @@ impl Recorder {
         };
         let samples = &hearing.samples[phrase];
         let index = self.at();
-        let file = self.folder().map(|f| f.join(file_name(index, &line)));
-        let written =
-            file.map(|path| fs::write(path, flac(&resample(samples, self.config.rate, RATE))));
-        self.problem = !matches!(written, Some(Ok(())));
-        if self.problem {
+        let Some(session) = &self.session else {
+            return;
+        };
+        let written = session.keep(index, samples, self.config.rate);
+        self.problem = written.is_err();
+        if let Err(e) = written {
+            warn!("recorder: line {} not kept: {e}", index + 1);
             return;
         }
         if line.kind == Kind::Line {
@@ -361,9 +374,10 @@ impl Recorder {
             }
         }
         let Some(line) = lines.get(self.recorded) else {
-            match self.archive() {
+            match session.archive(self.config.language) {
                 Ok(files) => self.stage = Stage::Done(files),
-                Err(_) => {
+                Err(e) => {
+                    warn!("recorder: no archive: {e}");
                     self.problem = true;
                     self.stage = Stage::Paused;
                 }
@@ -408,19 +422,18 @@ impl Recorder {
         match (&self.stage, touch) {
             (Stage::You, VoiceTouch::Back) => self.stage = Stage::Left,
             (Stage::You, VoiceTouch::Choose(row, i)) => match row {
-                0 => self.native = Some(i == 0),
-                1 => self.age = Some(i),
-                _ => self.gender = i,
+                0 => self.answers.native = Some(i == 0),
+                1 => self.answers.age = Some(i),
+                _ => self.answers.gender = i,
             },
-            (Stage::You, VoiceTouch::Main) if self.native.is_some() && self.age.is_some() => {
+            (Stage::You, VoiceTouch::Main)
+                if self.answers.native.is_some() && self.answers.age.is_some() =>
+            {
                 self.stage = Stage::Agree;
             }
             (Stage::Agree, VoiceTouch::Back) => self.stage = Stage::You,
-            (Stage::Agree, VoiceTouch::Switch) => self.publish = !self.publish,
-            (Stage::Agree, VoiceTouch::Main) => match self.begin() {
-                Ok(()) => self.room(now),
-                Err(_) => self.problem = true,
-            },
+            (Stage::Agree, VoiceTouch::Switch) => self.answers.publish = !self.answers.publish,
+            (Stage::Agree, VoiceTouch::Main) => self.begin(now),
             (Stage::Part, VoiceTouch::Main) => self.listen(now, TOUCH_NOISE),
             (Stage::Part | Stage::Room(_), VoiceTouch::Back) => self.stage = Stage::Paused,
             // Redo: the line before, whose file goes.
@@ -428,15 +441,7 @@ impl Recorder {
                 self.listen(now, TOUCH_NOISE);
             }
             (Stage::Line(_), VoiceTouch::Bar(0)) => {
-                if let Some(before) = self.recorded.checked_sub(1) {
-                    let line = self.session.as_ref().map(|s| &s.script.lines[before]);
-                    if let (Some(line), Some(folder)) = (line, self.folder()) {
-                        let _ = fs::remove_file(folder.join(file_name(before, line)));
-                    }
-                    self.recorded = before;
-                    self.reviewed = self.reviewed.min(self.line().map_or(0, |l| l.part));
-                    self.recent.pop_front();
-                }
+                self.take_back();
                 self.listen(now, TOUCH_NOISE);
             }
             (Stage::Line(_), VoiceTouch::Bar(1)) => {
@@ -444,31 +449,8 @@ impl Recorder {
                 self.stage = Stage::Paused;
             }
             (Stage::Review(review), touch) => {
-                let part = review.part;
-                let playing = review.now.is_some() || !review.left.is_empty();
-                match touch {
-                    VoiceTouch::Listen(row) => {
-                        if let Some(&index) = self.part(part).get(row) {
-                            self.again(vec![index], now);
-                        }
-                    }
-                    VoiceTouch::Bar(0) if playing => {
-                        self.hush = true;
-                        self.review(part, Some(Vec::new()));
-                    }
-                    VoiceTouch::Bar(0) => self.review(part, None),
-                    VoiceTouch::Bar(1) => {
-                        self.hush = true;
-                        self.approve(part + 1);
-                        self.next(now);
-                    }
-                    VoiceTouch::Bar(_) => self.again(self.bad(part), now),
-                    VoiceTouch::Back => {
-                        self.hush = true;
-                        self.stage = Stage::Paused;
-                    }
-                    _ => {}
-                }
+                let (part, playing) = (review.part, review.playing());
+                self.touch_review(part, playing, touch, now);
             }
             (Stage::Line(hearing), VoiceTouch::Bar(_)) if hearing.listener.heard() => {
                 self.keep(now);
@@ -481,15 +463,7 @@ impl Recorder {
             }
             (Stage::Done(_), VoiceTouch::Back) => self.stage = Stage::Left,
             (Stage::Paused, VoiceTouch::Bar(1)) if sure => {
-                if let Some(folder) = self.folder() {
-                    let _ = fs::remove_dir_all(folder);
-                }
-                self.session = None;
-                self.recorded = 0;
-                self.reviewed = 0;
-                self.problems.clear();
-                self.recent.clear();
-                self.problem = false;
+                self.erase();
                 self.stage = Stage::You;
             }
             (Stage::Paused, VoiceTouch::Bar(1)) => self.sure = true,
@@ -499,6 +473,79 @@ impl Recorder {
             }
             _ => {}
         }
+    }
+
+    /// A touch while a part is heard again (`playing`), or once it was.
+    fn touch_review(&mut self, part: usize, playing: bool, touch: VoiceTouch, now: Duration) {
+        match touch {
+            VoiceTouch::Listen(row) => {
+                if let Some(&index) = self.part(part).get(row) {
+                    self.again(vec![index], now);
+                }
+            }
+            VoiceTouch::Bar(0) if playing => {
+                self.hush = true;
+                self.review(part, Some(Vec::new()));
+            }
+            VoiceTouch::Bar(0) => self.review(part, None),
+            VoiceTouch::Bar(1) => {
+                self.hush = true;
+                self.reviewed = part + 1;
+                if let Some(session) = &self.session {
+                    session.approve(self.reviewed);
+                }
+                self.next(now);
+            }
+            VoiceTouch::Bar(_) => self.again(self.bad(part), now),
+            VoiceTouch::Back => {
+                self.hush = true;
+                self.stage = Stage::Paused;
+            }
+            _ => {}
+        }
+    }
+
+    /// The reader agreed: the reading begins.
+    fn begin(&mut self, now: Duration) {
+        match Session::begin(&self.config, self.answers) {
+            Ok(session) => {
+                self.session = Some(session);
+                self.recorded = 0;
+                self.reviewed = 0;
+                self.problems.clear();
+                self.problem = false;
+                self.room(now);
+            }
+            Err(e) => {
+                warn!("recorder: the reading cannot begin: {e}");
+                self.problem = true;
+            }
+        }
+    }
+
+    /// The line before is read again: its recording goes.
+    fn take_back(&mut self) {
+        let Some(before) = self.recorded.checked_sub(1) else {
+            return;
+        };
+        if let Some(session) = &self.session {
+            session.remove(before);
+        }
+        self.recorded = before;
+        self.reviewed = self.reviewed.min(self.line().map_or(0, |l| l.part));
+        self.recent.pop_front();
+    }
+
+    /// Forgets the reading, on the card too.
+    fn erase(&mut self) {
+        if let Some(session) = self.session.take() {
+            session.erase();
+        }
+        self.recorded = 0;
+        self.reviewed = 0;
+        self.problems.clear();
+        self.recent.clear();
+        self.problem = false;
     }
 
     /// The lines of a part that something seems wrong with.

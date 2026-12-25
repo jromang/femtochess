@@ -2128,6 +2128,7 @@ dependencies = [
  "femtochess-i18n",
  "femtochess-ui-model",
  "insta",
+ "log",
  "serde_json",
 ]
 

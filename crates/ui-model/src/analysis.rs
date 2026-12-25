@@ -748,7 +748,7 @@ mod tests {
             use femtochess_lichess::analysis::{CloudLine, Help};
             let (mut s, mut ui) = started(true);
             assert!(
-                ui.on_analyze(&s, s.analysis_id()).is_none(),
+                ui.on_analyze(&s, 1).is_none(),
                 "not playing against the engine"
             );
             let id = analysis_id(
@@ -884,7 +884,7 @@ mod tests {
             assert_eq!(g.detail, "+0.25 · depth 12");
 
             ui.apply(&mut s, Command::SetMode(Mode::Ponder), T(6000));
-            let id = s.analysis_id();
+            let id = s.analysis_id().expect("an analysis");
             ui.on_analysis(&s, id, news(&s, 12, &["g1f3"], 25));
             let View::Game(g) = view(&s, &ui, "Maia", T(9000)) else {
                 panic!("the game")

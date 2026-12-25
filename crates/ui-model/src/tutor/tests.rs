@@ -541,7 +541,7 @@ fn observe_judges_both_sides() {
     play(&mut s, &mut ui, "f3e5", T);
     // The analysis of the next position, Black to move: its score is the move's.
     let after = s.game().current().clone();
-    let id = s.analysis_id();
+    let id = s.analysis_id().expect("an analysis");
     ui.on_analysis(
         &s,
         id,

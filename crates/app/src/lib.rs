@@ -1839,7 +1839,7 @@ impl App {
                 self.hinting = None;
             }
             // A hint, not a move of the game.
-            if reply.id != 0 && reply.id == self.session.hint_id() {
+            if self.session.hint_id() == Some(reply.id) {
                 if let Err(e) = &reply.result {
                     warn!("hint: {e}");
                 }

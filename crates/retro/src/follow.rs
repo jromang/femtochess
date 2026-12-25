@@ -35,6 +35,8 @@ use std::time::{Duration, Instant};
 use femtochess_engines::{Limits, StopFlag};
 use shakmaty::{CastlingSide, Chess, Color, Move, Position, Role, Square};
 
+pub use crate::cpu::Halt;
+
 /// The longest a machine may think on a move when no clock bounds it (seconds of its time):
 /// longer is a machine gone astray.
 pub const LONGEST: f64 = 4.0 * 3600.0;
@@ -65,14 +67,6 @@ pub fn longest(limits: &Limits, position: &Chess) -> f64 {
         .chain(by_clock)
         .reduce(f64::max)
         .map_or(LONGEST, |seconds| seconds.min(LONGEST))
-}
-
-/// Why a run stopped early.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Halt {
-    Stopped,
-    /// The CPU met an instruction it cannot run.
-    Crashed,
 }
 
 /// What every machine shares, whatever its board: it runs for some of its time, and tells its

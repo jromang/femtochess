@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 #[cfg(feature = "sparc-jit")]
 mod jit;
-use crate::follow::Halt;
+use super::Halt;
 #[cfg(feature = "sparc-jit-check")]
 pub use jit::check_arithmetic;
 

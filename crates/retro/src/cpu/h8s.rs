@@ -2,8 +2,8 @@
 //! Instruction formats and clock model follow MAME's H8 core (Olivier
 //! Galibert and hap, BSD-3-Clause). A fetch or data word costs one system clock.
 //! Board wait states are not modelled. Unsupported opcodes stop the CPU.
+use super::Halt;
 use super::h8_flags::{self, C, H, I, N, V, Z};
-use crate::follow::Halt;
 use std::sync::Arc;
 mod alu;
 #[cfg(feature = "h8-jit")]

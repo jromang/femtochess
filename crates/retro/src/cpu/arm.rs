@@ -2,6 +2,8 @@
 //! NZCV, interrupt masks and the current register bank. Keep them separate
 //! between instructions, including at the RV32 entry boundary. Written from ARM's documentation.
 use std::sync::{Arc, Mutex, Weak};
+
+use super::Halt;
 #[cfg(feature = "arm-jit")]
 mod jit;
 #[cfg(feature = "arm-jit-check")]
@@ -290,7 +292,7 @@ impl<P: Port> Core<P> {
             self.reference = None
         }
     }
-    pub(crate) fn run(&mut self, clocks: u32) -> Result<u32, crate::follow::Halt> {
+    pub(crate) fn run(&mut self, clocks: u32) -> Result<u32, Halt> {
         if self.ram.is_empty() {
             self.history.restore(&mut self.ram);
             #[cfg(feature = "arm-jit")]
@@ -429,7 +431,7 @@ impl<P: Port> Core<P> {
     // Prove one full iteration is a fixed point before skipping repeats.
     // No host writes or interrupt edges are possible inside this slice.
     #[cfg(feature = "arm-jit")]
-    fn poll(&mut self, budget: u32) -> Result<u32, crate::follow::Halt> {
+    fn poll(&mut self, budget: u32) -> Result<u32, Halt> {
         let before = self.regs.clone();
         let mut spent = 0;
         self.journal = Some(Journal::default());
@@ -455,7 +457,7 @@ impl<P: Port> Core<P> {
         Ok(spent)
     }
     #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
-    fn step(&mut self) -> Result<u32, crate::follow::Halt> {
+    fn step(&mut self) -> Result<u32, Halt> {
         let pc = self.regs.pc;
         let rom = pc >= ROM || self.mapped(pc) || self.prefetched.is_some();
         let k = if rom { self.wait } else { 1 };
@@ -466,7 +468,7 @@ impl<P: Port> Core<P> {
         } else if pc < self.ram.len() as u32 {
             word(&self.ram, pc)
         } else {
-            return Err(crate::follow::Halt::Crashed);
+            return Err(Halt::Crashed);
         };
         let mut next = (pc + 4) & PC;
         if !self.regs.condition(w >> 28) {
@@ -651,7 +653,7 @@ impl<P: Port> Core<P> {
                 self.regs.exception(8, 0x0800_0003);
                 return Ok(3 * k);
             }
-            _ => return Err(crate::follow::Halt::Crashed),
+            _ => return Err(Halt::Crashed),
         }
         self.regs.pc = next;
         Ok(cycles * k + if rom { 0 } else { extra })

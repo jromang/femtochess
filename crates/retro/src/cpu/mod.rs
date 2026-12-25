@@ -28,3 +28,11 @@ pub mod t11;
 mod tests;
 pub(crate) mod z8;
 pub mod z80;
+
+/// Why a run stopped early.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Halt {
+    Stopped,
+    /// The CPU met an instruction it cannot run.
+    Crashed,
+}

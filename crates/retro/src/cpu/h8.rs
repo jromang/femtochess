@@ -1,8 +1,8 @@
 //! Hitachi H8/300, original 16-bit address space. Instruction encodings, timings and
 //! peripheral maps follow MAME's H8 core (Olivier Galibert and hap, BSD-3-Clause).
 //! Time here is in system clocks, after the crystal divider on the 325 family.
+use super::Halt;
 use super::h8_flags::{C, H, I, N, V, Z};
-use crate::follow::Halt;
 use std::sync::Arc;
 
 #[cfg(feature = "h8-jit")]

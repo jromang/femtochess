@@ -2,6 +2,7 @@
 mod conformance;
 
 use super::*;
+use crate::cpu::h8_flags::{C, H, N, V, Z};
 
 struct Empty;
 impl Board for Empty {}

@@ -1651,6 +1651,7 @@ dependencies = [
  "femtochess-engines",
  "gaiachess",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

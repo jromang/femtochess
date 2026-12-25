@@ -1933,6 +1933,7 @@ dependencies = [
  "femtochess-test-support",
  "gaiachess",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1975,6 +1976,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
+ "femtochess-maia3",
  "femtochess-nn",
  "femtochess-test-support",
  "flate2",

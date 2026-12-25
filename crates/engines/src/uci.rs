@@ -23,6 +23,15 @@ pub fn read_move(position: &Chess, text: &str) -> Option<Move> {
         .ok()
 }
 
+/// The legal move that leads from a game's position to its next one.
+pub fn move_between(before: &Chess, after: &Chess) -> Option<Move> {
+    before.legal_moves().into_iter().find(|&m| {
+        let mut played = before.clone();
+        played.play_unchecked(m);
+        played == *after
+    })
+}
+
 /// The moves of a line from `position`, as far as they are legal.
 fn read_line<'a>(position: &Chess, words: impl Iterator<Item = &'a str>) -> Vec<Move> {
     let mut pos = position.clone();
@@ -93,6 +102,11 @@ impl InfoReader {
         self.analysis.lines[place - 1] = line;
         Some(&self.analysis)
     }
+
+    /// The search's last analysis.
+    pub fn into_analysis(self) -> Analysis {
+        self.analysis
+    }
 }
 
 /// An `info` line for a line of an analysis. A table's verdict is written as UCI engines write
@@ -134,17 +148,7 @@ pub fn position_command(position: &Chess, history: &[Chess]) -> String {
     let moves: Option<Vec<String>> = first.and_then(|_| {
         history
             .windows(2)
-            .map(|pair| {
-                pair[0]
-                    .legal_moves()
-                    .into_iter()
-                    .find(|&m| {
-                        let mut after = pair[0].clone();
-                        after.play_unchecked(m);
-                        after == pair[1]
-                    })
-                    .map(uci)
-            })
+            .map(|pair| move_between(&pair[0], &pair[1]).map(uci))
             .collect()
     });
     match (first, moves) {

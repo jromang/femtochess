@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use femtochess_engines::{Analysis, Engine, Limits, StopFlag};
+use femtochess_engines::{Analysis, Engine, Limits, Score, StopFlag};
 use femtochess_gaia::{Gaia, NETWORK, is_network};
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
@@ -54,11 +54,11 @@ fn gaia_plays_finds_mates_and_stops() {
         .expect("FEN")
         .into_position(CastlingMode::Standard)
         .expect("position");
-    let m = gaia
+    let found = gaia
         .go(&mate, std::slice::from_ref(&mate), &depth(4))
-        .expect("a move")
-        .best;
-    assert_eq!(UciMove::from_standard(m).to_string(), "d1d8");
+        .expect("a move");
+    assert_eq!(UciMove::from_standard(found.best).to_string(), "d1d8");
+    assert_eq!(found.score, Some(Score::Mate(1)));
 
     // Asked to stop, it answers at once.
     let stop = StopFlag::default();
@@ -155,17 +155,17 @@ fn gaia_plays_finds_mates_and_stops() {
         .expect("position");
     let history = std::slice::from_ref(&middle);
     gaia.new_game();
-    let silent = gaia.go(&middle, history, &depth(9)).expect("a move").best;
+    let silent = gaia.go(&middle, history, &depth(9)).expect("a move");
     gaia.new_game();
     let mut told: Vec<Analysis> = Vec::new();
     let reporting = gaia
         .go_reporting(&middle, history, &depth(9), &mut |a| told.push(a))
-        .expect("a move")
-        .best;
+        .expect("a move");
     assert_eq!(reporting, silent);
     let last = told.last().expect("its lines");
     assert_eq!((last.depth, last.lines.len()), (9, 1));
-    assert_eq!(last.lines[0].moves[0], reporting);
+    assert_eq!(last.lines[0].moves[0], reporting.best);
     assert!(last.lines[0].score.is_some());
+    assert_eq!(last.lines[0].score, reporting.score);
     assert!(told.windows(2).all(|w| w[0].depth <= w[1].depth));
 }

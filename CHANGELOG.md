@@ -38,6 +38,8 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 - FemtoChess Web gives back a backup of the puzzles made with 0.2.7 (#281).
 - A damaged file on the card (the opening tree, the puzzles, Maia's weights, a voice, an archive of
   ROMs) is refused and named in the log. Some could restart the device (#272).
+- The name of the network that the board opens to set Wi-Fi up no longer gives part of its password away
+  (#283).
 
 ## [0.2.9] - 2026-12-25
 

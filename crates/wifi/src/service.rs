@@ -185,6 +185,16 @@ impl Opened {
     }
 }
 
+/// The name and the password of the device's own network. The name, which the whole neighbourhood
+/// sees, tells nothing of the password.
+fn own_network([n0, n1, p0, p1, p2, p3]: [u8; 6]) -> (String, String) {
+    let password = u32::from_le_bytes([p0, p1, p2, p3]) % 100_000_000;
+    (
+        format!("{OWN_PREFIX}{n0:02X}{n1:02X}"),
+        format!("{password:08}"),
+    )
+}
+
 struct Worker {
     wifi: Box<dyn Wifi>,
     secrets: Box<dyn Secrets>,
@@ -355,15 +365,13 @@ impl Worker {
     }
 
     fn open(&mut self, language: Language) -> Option<Opened> {
-        let id = match secret::bytes::<4>() {
-            Ok(id) => id,
+        let (network, password) = match secret::bytes() {
+            Ok(drawn) => own_network(drawn),
             Err(e) => {
                 eprintln!("wifi: no randomness: {e}");
                 return None;
             }
         };
-        let network = format!("{OWN_PREFIX}{:02X}{:02X}", id[0], id[1]);
-        let password = format!("{:08}", u32::from_le_bytes(id) % 100_000_000);
         let networks = self.scan();
         let ip = match self.wifi.start_access_point(&network, &password) {
             Ok(ip) => ip,
@@ -526,6 +534,13 @@ mod tests {
         let mut response = String::new();
         stream.read_to_string(&mut response).expect("read");
         response
+    }
+
+    #[test]
+    fn the_networks_name_tells_nothing_of_its_password() {
+        let (name, password) = own_network([0xa1, 0xb2, 1, 0, 0, 0]);
+        assert_eq!((&*name, &*password), ("FemtoChess-A1B2", "00000001"));
+        assert_eq!(own_network([0, 0, 1, 0, 0, 0]).1, password);
     }
 
     #[test]

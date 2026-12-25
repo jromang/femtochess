@@ -1926,8 +1926,10 @@ dependencies = [
 name = "femtochess-otree"
 version = "0.2.8"
 dependencies = [
+ "femtochess-bounded",
  "femtochess-engines",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1938,8 +1940,10 @@ version = "0.2.8"
 name = "femtochess-puzzles"
 version = "0.2.8"
 dependencies = [
+ "femtochess-bounded",
  "femtochess-engines",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

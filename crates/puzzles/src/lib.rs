@@ -19,8 +19,9 @@
 //!   moves (Polyglot's encoding, u16): the opponent's, which leads to the puzzle, then the
 //!   solution's, the opponent's replies among them.
 
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, Write};
 
+use femtochess_bounded::Source;
 use femtochess_engines::polyglot;
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
@@ -111,14 +112,32 @@ pub struct Wanted {
     pub pieces: Option<u32>,
 }
 
-fn invalid(what: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, format!("puzzles: {what}"))
+/// Why a file is not one of puzzles this build reads.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    #[error("puzzles: {0}")]
+    Read(#[from] femtochess_bounded::Error),
+    #[error("not a file of puzzles")]
+    Foreign,
+    #[error("puzzles of version {0}, this one reads {VERSION}")]
+    Version(u16),
+    /// A step of rating ends before it starts.
+    #[error("puzzles: its steps of rating")]
+    Fence,
 }
 
-fn array<const N: usize>(source: &mut impl Read) -> io::Result<[u8; N]> {
-    let mut bytes = [0; N];
-    source.read_exact(&mut bytes)?;
-    Ok(bytes)
+impl From<io::Error> for Error {
+    fn from(e: io::Error) -> Error {
+        Error::Read(e.into())
+    }
+}
+
+impl Error {
+    /// Whether the card has no puzzles.
+    pub fn is_missing(&self) -> bool {
+        matches!(self, Error::Read(e) if e.is_missing())
+    }
 }
 
 /// How many pieces a hand takes to go from one board to the other: those to put down (from
@@ -404,7 +423,7 @@ impl Builder {
 
 /// The card's puzzles.
 pub struct Puzzles<R> {
-    file: R,
+    file: Source<R>,
     count: u32,
     source: String,
     fence: Vec<u32>,
@@ -431,52 +450,41 @@ const FEW: usize = 20;
 const BUDGET: usize = 400 * 1024;
 /// The bytes read before giving up.
 const LAST: usize = 4 * BUDGET;
+/// The bytes of a step of rating held in memory at once, a record cut short among them.
+const CHUNK: usize = 64 * 1024;
 /// The rating points around the one wanted, wider while there are few puzzles.
 const AROUND: [u16; 4] = [50, 150, 400, 3500];
 
 impl<R: Read + Seek> Puzzles<R> {
-    pub fn open(mut file: R) -> io::Result<Puzzles<R>> {
-        file.seek(SeekFrom::Start(0))?;
-        if &array::<8>(&mut file)? != MAGIC {
-            return Err(invalid("not a file of puzzles"));
+    pub fn open(file: R) -> Result<Puzzles<R>, Error> {
+        let mut file = Source::new(file)?;
+        if &file.array::<8>()? != MAGIC {
+            return Err(Error::Foreign);
         }
-        let version = u16::from_le_bytes(array(&mut file)?);
+        let version = file.u16()?;
         if version != VERSION {
-            return Err(invalid(&format!(
-                "version {version}, this one reads {VERSION}"
-            )));
+            return Err(Error::Version(version));
         }
-        let count = u32::from_le_bytes(array(&mut file)?);
-        let mut source = vec![0; usize::from(u16::from_le_bytes(array(&mut file)?))];
-        file.read_exact(&mut source)?;
-        let mut fence = vec![0; (STEPS + 1) * 4];
-        file.read_exact(&mut fence)?;
-        let fence: Vec<u32> = fence
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| u32::from_le_bytes(*b))
-            .collect();
-        let mut themes = vec![0; STEPS * 8];
-        file.read_exact(&mut themes)?;
-        let themes = themes
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .map(|b| u64::from_le_bytes(*b))
-            .collect();
-        let data = file.stream_position()?;
-        let end = data + u64::from(fence[STEPS]);
-        if !fence.is_sorted() || file.seek(SeekFrom::End(0))? < end {
-            return Err(invalid("cut short"));
+        let count = file.u32()?;
+        let source = file.u16()?;
+        let source = file.bytes("their source", source.into(), usize::from(u16::MAX))?;
+        let fence = (0..=STEPS)
+            .map(|_| file.u32())
+            .collect::<Result<Vec<u32>, _>>()?;
+        if !fence.is_sorted() {
+            return Err(Error::Fence);
         }
+        let themes = (0..STEPS)
+            .map(|_| file.u64())
+            .collect::<Result<Vec<u64>, _>>()?;
+        file.section(fence[STEPS].into(), 1)?;
         Ok(Puzzles {
-            file,
             count,
             source: String::from_utf8_lossy(&source).into_owned(),
             fence,
             themes,
-            data,
+            data: file.at(),
+            file,
         })
     }
 
@@ -503,13 +511,13 @@ impl<R: Read + Seek> Puzzles<R> {
         board: &Board,
         seen: &dyn Fn(&[u8]) -> bool,
         random: &mut u64,
-    ) -> io::Result<Option<Puzzle>> {
+    ) -> Result<Option<Puzzle>, Error> {
         let mut read = [false; STEPS];
         // The closest: seen last, the pieces to handle; its record.
         let mut best: Option<((bool, u32), Vec<u8>)> = None;
         let mut candidates = 0;
         let mut bytes_read = 0;
-        let mut records = Vec::new();
+        let mut chunk = Vec::new();
         for around in AROUND {
             let low = step(wanted.rating.saturating_sub(around));
             let high = step(wanted.rating.saturating_add(around));
@@ -526,31 +534,24 @@ impl<R: Read + Seek> Puzzles<R> {
                 *random ^= *random << 17;
                 let step = steps.swap_remove((*random % steps.len() as u64) as usize);
                 read[step] = true;
-                self.read_step(step, &mut records)?;
-                bytes_read += records.len();
-                let mut rest = records.as_slice();
-                while let Some((&length, after)) = rest.split_first() {
-                    let Some((bytes, next)) = after.split_at_checked(usize::from(length)) else {
-                        break;
-                    };
-                    rest = next;
+                bytes_read += self.each_record(step, &mut chunk, |bytes| {
                     let Some(raw) = Raw::new(bytes) else {
-                        continue;
+                        return;
                     };
                     if (wanted.themes != 0 && raw.themes() & wanted.themes == 0)
                         || wanted.pieces.is_some_and(|most| raw.count() > most)
                     {
-                        continue;
+                        return;
                     }
                     let Some(after) = raw.puzzle_board() else {
-                        continue;
+                        return;
                     };
                     candidates += 1;
                     let place = (seen(raw.id()), handled(board, &after));
                     if best.as_ref().is_none_or(|(b, _)| place < *b) {
                         best = Some((place, bytes.to_vec()));
                     }
-                }
+                })?;
             }
             if candidates >= FEW {
                 break;
@@ -559,13 +560,38 @@ impl<R: Read + Seek> Puzzles<R> {
         Ok(best.and_then(|(_, bytes)| Raw::new(&bytes)?.puzzle()))
     }
 
-    fn read_step(&mut self, step: usize, into: &mut Vec<u8>) -> io::Result<()> {
+    /// Shows `each` the records of a step, up to [`LAST`] bytes of them: how many bytes were
+    /// read. `chunk` is where they are read, [`CHUNK`] at a time.
+    fn each_record(
+        &mut self,
+        step: usize,
+        chunk: &mut Vec<u8>,
+        mut each: impl FnMut(&[u8]),
+    ) -> Result<usize, Error> {
         let (from, to) = (self.fence[step], self.fence[step + 1]);
-        into.clear();
-        into.resize((to - from) as usize, 0);
-        self.file
-            .seek(SeekFrom::Start(self.data + u64::from(from)))?;
-        self.file.read_exact(into)
+        self.file.seek(self.data + u64::from(from))?;
+        let size = ((to - from) as usize).min(LAST);
+        let mut left = size;
+        let mut held = 0;
+        while left > 0 {
+            chunk.resize(CHUNK, 0);
+            let more = left.min(CHUNK - held);
+            self.file.read(&mut chunk[held..held + more])?;
+            left -= more;
+            let mut rest = &chunk[..held + more];
+            while let Some((&length, after)) = rest.split_first() {
+                let Some((bytes, next)) = after.split_at_checked(usize::from(length)) else {
+                    break;
+                };
+                each(bytes);
+                rest = next;
+            }
+            // A record goes on in the next chunk.
+            let start = held + more - rest.len();
+            held = rest.len();
+            chunk.copy_within(start..start + held, 0);
+        }
+        Ok(size)
     }
 }
 
@@ -723,5 +749,63 @@ mod tests {
         builder.write("", &mut bytes).expect("written");
         bytes.pop();
         assert!(Puzzles::open(Cursor::new(bytes)).is_err());
+    }
+
+    /// The five puzzles written, and where the fence starts: after the magic number, the version,
+    /// the count, and the source with its length.
+    fn written() -> (Vec<u8>, usize) {
+        let mut builder = Builder::new();
+        for (id, fen, moves, rating, _) in SOME {
+            builder.add(id, fen, moves, rating, 0).expect("added");
+        }
+        let mut bytes = Vec::new();
+        builder.write("Lichess", &mut bytes).expect("written");
+        (bytes, 8 + 2 + 4 + 2 + 7)
+    }
+
+    #[test]
+    fn a_header_that_claims_too_much() {
+        let (good, fence) = written();
+        let with = |at: usize, field: &[u8]| {
+            let mut bytes = good.clone();
+            bytes[at..at + field.len()].copy_from_slice(field);
+            Puzzles::open(Cursor::new(bytes))
+        };
+        let most = u32::MAX.to_le_bytes();
+        let last = fence + STEPS * 4;
+        assert!(matches!(
+            with(last, &most),
+            Err(Error::Read(femtochess_bounded::Error::CutShort))
+        ));
+        assert!(matches!(with(fence + 4, &most), Err(Error::Fence)));
+        assert!(with(14, &[0xff; 2]).is_err(), "the source's length");
+        // The count is only shown.
+        assert_eq!(with(10, &most).expect("opened").len(), u32::MAX);
+    }
+
+    /// A step longer than what is read at once: every record of it is seen, whole, those across
+    /// two reads too.
+    #[test]
+    fn a_long_step_is_read_in_parts() {
+        let (id, fen, moves, rating, _) = SOME[1];
+        let mut builder = Builder::new();
+        for n in 0..4000 {
+            let id = format!("{n:05}");
+            builder.add(&id, fen, moves, rating, 0).expect("added");
+        }
+        builder.add(id, fen, moves, rating, 0).expect("added");
+        let mut bytes = Vec::new();
+        builder.write("", &mut bytes).expect("written");
+        assert!(bytes.len() > 2 * CHUNK);
+        let mut puzzles = Puzzles::open(Cursor::new(bytes)).expect("opened");
+        let wanted = Wanted {
+            rating,
+            ..Wanted::default()
+        };
+        let ids = std::cell::RefCell::new(std::collections::BTreeSet::new());
+        let seen = |id: &[u8]| !ids.borrow_mut().insert(id.to_vec());
+        let picked = puzzles.pick(&wanted, &Board::new(), &seen, &mut 7);
+        assert!(picked.expect("read").is_some());
+        assert_eq!(ids.borrow().len(), 4001);
     }
 }

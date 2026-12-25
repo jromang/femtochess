@@ -2233,6 +2233,7 @@ dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
  "getrandom 0.4.4",
+ "log",
  "serde",
  "serde_json",
 ]

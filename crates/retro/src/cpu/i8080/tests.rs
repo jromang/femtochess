@@ -4,6 +4,75 @@ use super::*;
 use crate::cpu::tests::measure;
 use std::collections::VecDeque;
 
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// The program counter: while halted, the address of the HLT.
+    fn pc(&self) -> u16 {
+        self.pc
+    }
+
+    /// Sets the program counter.
+    fn set_pc(&mut self, pc: u16) {
+        self.pc = pc;
+    }
+
+    /// The stack pointer.
+    fn sp(&self) -> u16 {
+        self.sp
+    }
+
+    /// Sets the stack pointer.
+    fn set_sp(&mut self, sp: u16) {
+        self.sp = sp;
+    }
+
+    /// The accumulator.
+    fn a(&self) -> u8 {
+        self.regs[A]
+    }
+
+    /// The flags as `PUSH PSW` writes them: [`SIGN`], [`ZERO`], [`AUX_CARRY`], [`PARITY`],
+    /// [`ALWAYS_SET`], [`CARRY`].
+    fn flags(&self) -> u8 {
+        self.regs[F]
+    }
+
+    /// Register B.
+    fn b(&self) -> u8 {
+        self.regs[B]
+    }
+
+    /// Register C.
+    fn c(&self) -> u8 {
+        self.regs[C]
+    }
+
+    /// Register D.
+    fn d(&self) -> u8 {
+        self.regs[D]
+    }
+
+    /// Register E.
+    fn e(&self) -> u8 {
+        self.regs[E]
+    }
+
+    /// Register H.
+    fn h(&self) -> u8 {
+        self.regs[H]
+    }
+
+    /// Register L.
+    fn l(&self) -> u8 {
+        self.regs[L]
+    }
+
+    /// INTE: interrupts are enabled (the 8080's INTE pin).
+    fn inte(&self) -> bool {
+        self.inte
+    }
+}
+
 /// 64 KB of RAM (NOPs), ports that read what the test queues (else their low byte XOR
 /// 0xa5), and logs of the port writes, the acknowledges and the M1 fetches.
 struct TestBus {
@@ -88,12 +157,12 @@ fn run(cpu: &mut Cpu, bus: &mut TestBus, steps: usize) -> u64 {
 
 /// Runs until the PC is `pc`; the clock cycles.
 fn run_until(cpu: &mut Cpu, bus: &mut TestBus, pc: u16) -> u64 {
-    let start = cpu.cycles();
+    let mut clocks = 0;
     for _ in 0..10_000_000 {
         if cpu.pc() == pc {
-            return cpu.cycles() - start;
+            return clocks;
         }
-        cpu.step(bus);
+        clocks += u64::from(cpu.step(bus));
     }
     panic!("the PC never reached {pc:#06x}");
 }
@@ -470,7 +539,6 @@ fn opcode_cycles() {
             let clocks = cpu.step(&mut bus);
             let want = u32::from(CYCLES[usize::from(op)]) + taken_extra(op, f);
             assert_eq!(clocks, want, "{op:#04x} f {f:#04x}");
-            assert_eq!(cpu.cycles(), u64::from(clocks));
             total += clocks;
         }
     }

@@ -30,7 +30,7 @@ fn port(i: usize) -> (u8, u8) {
     )
 }
 impl Cpu {
-    pub(super) fn irq(&mut self, line: u8, active: bool) {
+    pub(super) fn set_irq(&mut self, line: u8, active: bool) {
         let mask = 1 << line;
         if active {
             if self.lines & mask == 0 && self.io[0x47] & mask != 0 {

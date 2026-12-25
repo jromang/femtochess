@@ -145,6 +145,26 @@ pub mod cartridge;
 pub mod cc1;
 pub mod cexpert;
 pub mod challenger;
+/// The translated code of the cores against their interpreters, instruction by instruction:
+/// `tools/vintage/rv32/bench.rs` runs them on RV32, and the tests on the PC.
+#[cfg(any(
+    feature = "arm-jit-check",
+    feature = "avr-jit-check",
+    feature = "h8-jit-check",
+    feature = "sparc-jit-check"
+))]
+pub mod checks {
+    #[cfg(feature = "avr-jit-check")]
+    pub use crate::cpu::avr8::check_opcodes as avr8;
+    #[cfg(feature = "arm-jit-check")]
+    pub use crate::cpu::check_arm_blocks as arm;
+    #[cfg(feature = "sparc-jit-check")]
+    pub use crate::cpu::check_sparc_arithmetic as sparclite;
+    #[cfg(feature = "h8-jit-check")]
+    pub use crate::cpu::h8::check_opcodes as h8;
+    #[cfg(feature = "h8-jit-check")]
+    pub use crate::cpu::h8s::check_opcodes as h8s;
+}
 mod chess3008;
 mod chesscard;
 pub mod chessking;
@@ -160,7 +180,7 @@ mod computachess;
 pub mod conchess;
 pub mod conic;
 pub mod cp2000;
-pub mod cpu;
+mod cpu;
 pub mod csc;
 pub mod cyrus;
 pub mod debut;

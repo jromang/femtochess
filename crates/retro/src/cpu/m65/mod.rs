@@ -1,15 +1,11 @@
 //! The MOS Technology 6502 family, fast on the ESP32-P4: the NMOS 6502 (its undocumented
-//! opcodes as MAME runs them), the M6504, and the CMOS 65C02s (GTE G65SC02, WDC W65C02, Rockwell
-//! R65C02, WDC W65C02S). Follows MAME's `src/devices/cpu/m6502/` (BSD-3-Clause, copyright Olivier
+//! opcodes as MAME runs them) and the CMOS 65C02s (GTE G65SC02, Rockwell R65C02, WDC W65C02S). Follows MAME's `src/devices/cpu/m6502/` (BSD-3-Clause, copyright Olivier
 //! Galibert): the opcode lists `om6502.lst`, `ow65c02.lst` and `ow65c02s.lst`, the dispatch tables
 //! `dm6502.lst`, `dw65c02.lst`, `dr65c02.lst` and `dw65c02s.lst`, and `m6502.cpp`'s arithmetic.
 //!
 //! - [`Model`]: the variant, a type parameter so that its differences cost nothing at run time:
-//!   [`M6502`], [`M6504`] (the 6502 with 13 address lines: every address the core puts on the
-//!   bus is masked to `0x1FFF`, the program counter and the stack pointer stay 16 and 8 bits, as
-//!   in MAME), [`G65sc02`] and [`W65c02`] (MAME runs both with the same table: the CMOS
-//!   instructions without the bit instructions, the undefined opcodes as NOPs of 1 to 8
-//!   cycles), [`R65c02`] (with RMB, SMB, BBR, BBS, and WAI and STP: MAME gives its R65C02 both),
+//!   [`M6502`], [`G65sc02`] (the CMOS instructions without the bit instructions, the undefined
+//!   opcodes as NOPs of 1 to 8 cycles), [`R65c02`] (with RMB, SMB, BBR, BBS, and WAI and STP: MAME gives its R65C02 both),
 //!   [`W65c02s`] (the same instructions, the WDC part's dummy accesses, its read-modify-write
 //!   `abs,X` in 6 cycles plus 1 across a page).
 //! - Exact as MAME counts it: every instruction's cycles (the page crossings of indexed reads,
@@ -25,8 +21,7 @@
 //!   the core).
 //! - Interrupts: [`Cpu::set_irq`] is the IRQ line's level (taken while the I flag is clear),
 //!   [`Cpu::hold_irq`] raises it until the CPU takes it (MAME's `HOLD_LINE`), [`Cpu::set_nmi`]
-//!   the NMI line, whose rising edge is latched (the 6504 has neither NMI nor SO pin: its
-//!   machine leaves them alone). They are looked at between two instructions, only when they
+//!   the NMI line, whose rising edge is latched. They are looked at between two instructions, only when they
 //!   can matter, as they are then: a line that changed during an instruction counts at its end
 //!   (MAME's NMOS samples the lines a cycle before the end: a change in an instruction's very
 //!   last cycle waits one more instruction there). As in MAME, CLI, SEI and PLP change the I
@@ -38,44 +33,17 @@
 //! - [`Cpu`] is `Clone` (a clone is a snapshot), `Debug` and `PartialEq` (on the architectural
 //!   state: the flags compare as the status byte reads).
 //!
-//! Left out: the RDY line, the SYNC output (but [`Bus::fetch`] is the opcode fetch), the SO pin's
-//! timing within an instruction ([`Cpu::set_so`] sets V before the next one), the NMI and BRK
+//! Left out: the RDY line, the SYNC output (but [`Bus::fetch`] is the opcode fetch), the SO
+//! pin, the NMI and BRK
 //! that meet within one instruction (MAME's hijacked BRK: here a line changes between two
 //! instructions).
 //!
 //! The flags are kept apart, N and Z as the last result (cheap to set, cheap to branch on); the
 //! status byte is made when it is pushed or read.
-//!
-//! # Moving a machine from the `mos6502` crate
-//!
-//! - The CPU no longer owns the bus: keep the bus beside it (`cpu.memory` becomes that field) and
-//!   pass it to [`Cpu::step`] and [`Cpu::reset`]. `CPU::new(io, Nmos6502)` then `cpu.reset()`
-//!   becomes `Cpu::<M6502>::new()` then `cpu.reset(&mut io)`; `Mos65C02<false, false>` is
-//!   [`G65sc02`], `<true, false>` [`R65c02`] (it gains WAI and STP, as MAME's), `<true, true>`
-//!   [`W65c02s`].
-//! - `impl mos6502::memory::Bus`: `get_byte` and `set_byte` become [`Bus::read`] and
-//!   [`Bus::write`]; `irq_pending` and `nmi_pending`, polled before each instruction, become calls
-//!   to [`Cpu::set_irq`] and [`Cpu::set_nmi`] where the machine changes the lines (calling them
-//!   before each step works too, at a small cost); an `irq_vector` that clears a held line is
-//!   [`Cpu::hold_irq`].
-//! - `cpu.single_step()` becomes `cpu.step(&mut io)`, which returns the cycles; its `false` (a
-//!   CPU that cannot go on) is [`Cpu::state`] other than [`State::Running`] after the step;
-//!   `cpu.wait_state()` is [`Cpu::state`]. `cpu.cycles` is [`Cpu::cycles`]; setting it forward
-//!   (to skip a WAI's wait) is [`Cpu::idle`].
-//! - `cpu.registers.accumulator`, `index_x`, `index_y`, `stack_pointer`, `program_counter` are
-//!   [`Cpu::a`], [`Cpu::x`], [`Cpu::y`], [`Cpu::s`], [`Cpu::pc`]; `status` is [`Cpu::p`] and
-//!   [`Cpu::set_p`].
-//! - The differences a machine may notice: a line set before a step is looked at before that
-//!   step's instruction (`mos6502` looked at it after); an interrupt's entry takes its 7 cycles
-//!   (`mos6502` counts none) and is a step of its own; the reset counts its 7 cycles; the CMOS's
-//!   decimal mode takes its extra cycle; the read-modify-write `abs,X` takes MAME's 7 cycles
-//!   (6, 7 across a page on the W65C02S; `mos6502` adds one across a page); after RTI or BRK an
-//!   IRQ is recognised with the I flag they leave (`mos6502` with the one from before). The
-//!   differential test against `mos6502` lists all the differences it finds, each checked
-//!   against MAME.
 
 use super::Halt;
-pub use model::{G65sc02, M6502, M6504, Model, R65c02, W65c02, W65c02s};
+
+pub(crate) use model::{G65sc02, M6502, Model, R65c02, W65c02s};
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -86,32 +54,32 @@ mod model;
 mod ops;
 
 /// The NMI vector.
-pub const VECTOR_NMI: u16 = 0xfffa;
+pub(crate) const VECTOR_NMI: u16 = 0xfffa;
 /// The reset vector.
-pub const VECTOR_RESET: u16 = 0xfffc;
+pub(crate) const VECTOR_RESET: u16 = 0xfffc;
 /// The IRQ and BRK vector.
-pub const VECTOR_IRQ: u16 = 0xfffe;
+pub(crate) const VECTOR_IRQ: u16 = 0xfffe;
 
 /// The status register's negative flag.
-pub const FLAG_N: u8 = 0x80;
+pub(crate) const FLAG_N: u8 = 0x80;
 /// The overflow flag.
-pub const FLAG_V: u8 = 0x40;
+pub(crate) const FLAG_V: u8 = 0x40;
 /// Bit 5: always reads 1.
-pub const FLAG_UNUSED: u8 = 0x20;
+pub(crate) const FLAG_UNUSED: u8 = 0x20;
 /// The break bit: reads 1, but in the flags an interrupt pushes.
-pub const FLAG_B: u8 = 0x10;
+pub(crate) const FLAG_B: u8 = 0x10;
 /// The decimal mode flag.
-pub const FLAG_D: u8 = 0x08;
+pub(crate) const FLAG_D: u8 = 0x08;
 /// The interrupt mask.
-pub const FLAG_I: u8 = 0x04;
+pub(crate) const FLAG_I: u8 = 0x04;
 /// The zero flag.
-pub const FLAG_Z: u8 = 0x02;
+pub(crate) const FLAG_Z: u8 = 0x02;
 /// The carry flag.
-pub const FLAG_C: u8 = 0x01;
+pub(crate) const FLAG_C: u8 = 0x01;
 
 /// What the CPU sees of its machine. The calls are monomorphised and inlined: a machine's bus is
 /// a plain struct.
-pub trait Bus {
+pub(crate) trait Bus {
     /// Reads a byte: data, and by default the instructions too.
     fn read(&mut self, address: u16) -> u8;
 
@@ -131,8 +99,8 @@ pub trait Bus {
         self.read(address)
     }
 
-    /// Two consecutive operand bytes. `next` already accounts for the
-    /// CPU address mask, including the 6504 wrap at $1FFF.
+    /// Two consecutive operand bytes. `next` is the address after the first, which wraps from
+    /// $FFFF to $0000.
     #[inline(always)]
     fn fetch_pair(&mut self, address: u16, next: u16) -> u16 {
         u16::from_le_bytes([self.fetch_arg(address), self.fetch_arg(next)])
@@ -156,7 +124,7 @@ pub trait Bus {
 
 /// What the CPU is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum State {
+pub(crate) enum State {
     /// Running instructions.
     #[default]
     Running,
@@ -189,17 +157,17 @@ const fn wdc_late(mode: u8) -> bool {
 
 /// A 6502 family CPU of model `M`.
 #[derive(Clone)]
-pub struct Cpu<M: Model> {
+pub(crate) struct Cpu<M: Model> {
     /// The program counter.
-    pub pc: u16,
+    pub(crate) pc: u16,
     /// The accumulator.
-    pub a: u8,
+    pub(crate) a: u8,
     /// The X index.
-    pub x: u8,
+    pub(crate) x: u8,
     /// The Y index.
-    pub y: u8,
+    pub(crate) y: u8,
     /// The stack pointer: the stack is at `$0100 + s`.
-    pub s: u8,
+    pub(crate) s: u8,
     /// N: bit 7.
     n: u8,
     /// V: bit 7.
@@ -217,7 +185,6 @@ pub struct Cpu<M: Model> {
     irq_hold: bool,
     nmi: bool,
     nmi_pending: bool,
-    so: bool,
     /// Something to look at before the next instruction: an interrupt that may be taken, the
     /// I flag's late change, a halt.
     attention: bool,
@@ -266,7 +233,6 @@ impl<M: Model> PartialEq for Cpu<M> {
             && self.irq_hold == other.irq_hold
             && self.nmi == other.nmi
             && self.nmi_pending == other.nmi_pending
-            && self.so == other.so
             && self.state == other.state
             && self.cycles() == other.cycles()
     }
@@ -277,7 +243,7 @@ impl<M: Model> Eq for Cpu<M> {}
 impl<M: Model> Cpu<M> {
     /// The CPU at power-on, before its reset: MAME's values (A 0, X `$80`, Y 0, the flags `$36`,
     /// S 0, PC 0).
-    pub fn new() -> Cpu<M> {
+    pub(crate) fn new() -> Cpu<M> {
         let mut cpu = Cpu {
             pc: 0,
             a: 0,
@@ -295,7 +261,6 @@ impl<M: Model> Cpu<M> {
             irq_hold: false,
             nmi: false,
             nmi_pending: false,
-            so: false,
             attention: false,
             state: State::Running,
             cycles_low: 0,
@@ -309,7 +274,7 @@ impl<M: Model> Cpu<M> {
     /// The reset sequence: 7 cycles, the stack pointer down by 3 (reads, not writes), I set (and
     /// D cleared on the CMOS), the program counter from [`VECTOR_RESET`]. Ends a wait, a stop or
     /// a jam, and forgets a latched NMI; the lines stay as they are.
-    pub fn reset<B: Bus>(&mut self, bus: &mut B) {
+    pub(crate) fn reset<B: Bus>(&mut self, bus: &mut B) {
         if M::CMOS {
             Self::dummy(bus, 0xffff);
         } else {
@@ -333,7 +298,7 @@ impl<M: Model> Cpu<M> {
     }
 
     /// The status register: `NV1BDIZC`, B and bit 5 reading 1.
-    pub fn p(&self) -> u8 {
+    pub(crate) fn p(&self) -> u8 {
         (self.n & FLAG_N)
             | ((self.v >> 1) & FLAG_V)
             | FLAG_UNUSED
@@ -345,7 +310,7 @@ impl<M: Model> Cpu<M> {
     }
 
     /// Sets the status register (B and bit 5 ignored); the I flag counts at once.
-    pub fn set_p(&mut self, p: u8) {
+    pub(crate) fn set_p(&mut self, p: u8) {
         self.set_flags(p);
         self.seen_i = self.i;
         self.update_attention();
@@ -363,27 +328,27 @@ impl<M: Model> Cpu<M> {
     }
 
     /// The cycles run since the CPU was made, its resets and waits included.
-    pub fn cycles(&self) -> u64 {
+    pub(crate) fn cycles(&self) -> u64 {
         (u64::from(self.cycles_high) << 32) | u64::from(self.cycles_low)
     }
 
     /// Lets `cycles` go by without running: a halted CPU's time up to the machine's next event
     /// (instead of one-cycle steps).
-    pub fn idle(&mut self, cycles: u64) {
+    pub(crate) fn idle(&mut self, cycles: u64) {
         let total = self.cycles().wrapping_add(cycles);
         self.cycles_low = total as u32;
         self.cycles_high = (total >> 32) as u32;
     }
 
     /// What the CPU is doing: running, or waiting (WAI), stopped (STP), jammed (KIL).
-    pub fn state(&self) -> State {
+    pub(crate) fn state(&self) -> State {
         self.state
     }
 
     /// The IRQ line, active when `true` (a level: the interrupt is taken while it is active and
     /// the I flag is clear).
     #[inline]
-    pub fn set_irq(&mut self, level: bool) {
+    pub(crate) fn set_irq(&mut self, level: bool) {
         if level != self.irq || self.irq_hold {
             self.irq = level;
             self.irq_hold = false;
@@ -392,38 +357,20 @@ impl<M: Model> Cpu<M> {
     }
 
     /// Raises the IRQ line until the CPU takes the interrupt (MAME's `HOLD_LINE`).
-    pub fn hold_irq(&mut self) {
+    pub(crate) fn hold_irq(&mut self) {
         self.irq = true;
         self.irq_hold = true;
         self.update_attention();
     }
 
-    /// The IRQ line's level.
-    pub fn irq(&self) -> bool {
-        self.irq
-    }
-
     /// The NMI line, active when `true`: its rising edge requests the interrupt.
     #[inline]
-    pub fn set_nmi(&mut self, level: bool) {
+    pub(crate) fn set_nmi(&mut self, level: bool) {
         if level && !self.nmi {
             self.nmi_pending = true;
             self.attention = true;
         }
         self.nmi = level;
-    }
-
-    /// Whether an NMI edge waits to be taken.
-    pub fn nmi_pending(&self) -> bool {
-        self.nmi_pending
-    }
-
-    /// The SO (set overflow) pin, active when `true`: its rising edge sets V.
-    pub fn set_so(&mut self, level: bool) {
-        if level && !self.so {
-            self.v = 0x80;
-        }
-        self.so = level;
     }
 
     #[inline(always)]
@@ -447,7 +394,7 @@ impl<M: Model> Cpu<M> {
     /// CPU waits, is stopped or jammed; returns the cycles. Always inlined: the machine calls it
     /// from one loop.
     #[inline(always)]
-    pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+    pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let cycles = self.step_uncounted(bus);
         self.count(cycles);
         cycles
@@ -521,7 +468,7 @@ impl<M: Model> Cpu<M> {
     /// An interrupt's entry: the opcode fetched and dropped, a dummy read, the return address
     /// and the flags (B clear) pushed, I set (D cleared on the CMOS), the vector read.
     fn interrupt<B: Bus>(&mut self, bus: &mut B, vector: u16) -> u32 {
-        bus.fetch(self.pc & M::ADDRESS_MASK);
+        bus.fetch(self.pc);
         Self::dummy(bus, self.pc);
         self.push(bus, (self.pc >> 8) as u8);
         self.push(bus, self.pc as u8);

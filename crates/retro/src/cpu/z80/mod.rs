@@ -55,22 +55,22 @@ mod block;
 mod exec;
 
 /// The carry flag.
-pub const CARRY: u8 = 0x01;
+pub(crate) const CARRY: u8 = 0x01;
 /// The subtract flag (N), set by subtractions for DAA.
-pub const SUBTRACT: u8 = 0x02;
+pub(crate) const SUBTRACT: u8 = 0x02;
 /// The parity / overflow flag (P/V): parity for logic, overflow for arithmetic, BC ≠ 0 for the
 /// block transfers, IFF2 for `LD A,I` and `LD A,R`.
-pub const PARITY: u8 = 0x04;
+pub(crate) const PARITY: u8 = 0x04;
 /// The undocumented flag X: bit 3.
-pub const FLAG_X: u8 = 0x08;
+pub(crate) const FLAG_X: u8 = 0x08;
 /// The half-carry flag: a carry or borrow out of bit 3.
-pub const HALF_CARRY: u8 = 0x10;
+pub(crate) const HALF_CARRY: u8 = 0x10;
 /// The undocumented flag Y: bit 5.
-pub const FLAG_Y: u8 = 0x20;
+pub(crate) const FLAG_Y: u8 = 0x20;
 /// The zero flag.
-pub const ZERO: u8 = 0x40;
+pub(crate) const ZERO: u8 = 0x40;
 /// The sign flag: bit 7 of the result.
-pub const SIGN: u8 = 0x80;
+pub(crate) const SIGN: u8 = 0x80;
 
 const CF: u8 = CARRY;
 const NF: u8 = SUBTRACT;
@@ -108,7 +108,7 @@ const CONDITION_FLAGS: [u8; 4] = [ZF, CF, PF, SF];
 /// struct, its devices fields of it. Only memory is required: nothing on the I/O bus reads
 /// 0xff, and an interrupt acknowledged with nothing on the bus reads 0xff too (RST 38h in
 /// IM 0).
-pub trait Bus {
+pub(crate) trait Bus {
     /// Reads memory: operands, data, the stack, the IM 2 vector table.
     fn read(&mut self, address: u16) -> u8;
 
@@ -148,7 +148,7 @@ pub trait Bus {
 
 /// A Z80: its registers and interrupt state. A clone is a snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Cpu {
+pub(crate) struct Cpu {
     /// B, C, D, E, H, L, F, A.
     regs: [u8; 8],
     af_alt: u16,
@@ -184,7 +184,6 @@ pub struct Cpu {
     attention: u8,
     /// A DD or FD prefix fetched right after another: the next step's opcode.
     prefix: u8,
-    cycles: u64,
 }
 
 impl Default for Cpu {
@@ -196,7 +195,7 @@ impl Default for Cpu {
 impl Cpu {
     /// The CPU at power-on, as MAME starts it: the registers clear but for IX and IY (0xffff)
     /// and the zero flag; interrupts disabled, IM 0, PC 0.
-    pub fn new() -> Cpu {
+    pub(crate) fn new() -> Cpu {
         let mut regs = [0; 8];
         regs[F] = ZF;
         Cpu {
@@ -224,14 +223,13 @@ impl Cpu {
             irq_hold: false,
             attention: 0,
             prefix: 0,
-            cycles: 0,
         }
     }
 
     /// The RESET line: PC, WZ, I and R to 0, interrupts disabled, IM 0, out of HALT; a pending
     /// NMI and the EI delay are forgotten. The other registers keep their contents, and the
     /// interrupt lines their levels. (MAME keeps the interrupt mode; the Z80 sets mode 0.)
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.pc = 0;
         self.wz = 0;
         self.i = 0;
@@ -248,7 +246,7 @@ impl Cpu {
     /// Sets the INT line: true while it is asserted (low on the pin). It is taken before an
     /// instruction while IFF1 is set, except right after EI and between a prefix and its
     /// opcode.
-    pub fn set_irq(&mut self, asserted: bool) {
+    pub(crate) fn set_irq(&mut self, asserted: bool) {
         self.irq_line = asserted;
         self.irq_hold = false;
         self.update_irq_attention();
@@ -256,7 +254,7 @@ impl Cpu {
 
     /// Asserts the INT line until the CPU acknowledges the interrupt (MAME's `HOLD_LINE`): a
     /// timer that requests an interrupt and needs no clearing.
-    pub fn hold_irq(&mut self) {
+    pub(crate) fn hold_irq(&mut self) {
         self.irq_line = true;
         self.irq_hold = true;
         self.update_irq_attention();
@@ -264,7 +262,7 @@ impl Cpu {
 
     /// Sets the NMI line: true while asserted. Its rising edge latches a non-maskable interrupt,
     /// taken before the next instruction (but not between a prefix and its opcode).
-    pub fn set_nmi(&mut self, asserted: bool) {
+    pub(crate) fn set_nmi(&mut self, asserted: bool) {
         if asserted && !self.nmi_line {
             self.attention |= ATTN_NMI;
         }
@@ -281,15 +279,13 @@ impl Cpu {
 
     /// Runs one instruction, or takes a pending interrupt, or idles an M1 cycle while halted,
     /// and returns the clock cycles (T-states) it took.
-    pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
-        let clocks = if self.attention == 0 {
+    pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+        if self.attention == 0 {
             let op = self.fetch_op(bus);
             self.execute(bus, op)
         } else {
             self.service(bus)
-        };
-        self.cycles += u64::from(clocks);
-        clocks
+        }
     }
 
     /// A step with something to see to first: a prefix to finish, an interrupt, the EI delay,
@@ -385,213 +381,59 @@ impl Cpu {
         clocks
     }
 
-    /// Clock cycles run since power-on.
-    pub fn cycles(&self) -> u64 {
-        self.cycles
-    }
-
-    /// The program counter.
-    pub fn pc(&self) -> u16 {
-        self.pc
-    }
-
-    /// Sets the program counter (a machine that starts its program elsewhere than 0).
-    pub fn set_pc(&mut self, pc: u16) {
-        self.pc = pc;
-    }
-
-    /// The stack pointer.
-    pub fn sp(&self) -> u16 {
-        self.sp
-    }
-
-    /// Sets the stack pointer.
-    pub fn set_sp(&mut self, sp: u16) {
-        self.sp = sp;
-    }
-
-    /// The accumulator.
-    pub fn a(&self) -> u8 {
-        self.regs[A]
-    }
-
-    /// The flags: [`SIGN`], [`ZERO`], [`FLAG_Y`], [`HALF_CARRY`], [`FLAG_X`], [`PARITY`],
-    /// [`SUBTRACT`], [`CARRY`].
-    pub fn f(&self) -> u8 {
-        self.regs[F]
-    }
-
-    /// Register B.
-    pub fn b(&self) -> u8 {
-        self.regs[B]
-    }
-
-    /// Register C.
-    pub fn c(&self) -> u8 {
-        self.regs[C]
-    }
-
-    /// Register D.
-    pub fn d(&self) -> u8 {
-        self.regs[D]
-    }
-
-    /// Register E.
-    pub fn e(&self) -> u8 {
-        self.regs[E]
-    }
-
-    /// Register H.
-    pub fn h(&self) -> u8 {
-        self.regs[H]
-    }
-
-    /// Register L.
-    pub fn l(&self) -> u8 {
-        self.regs[L]
-    }
-
     /// The pair AF.
-    pub fn af(&self) -> u16 {
+    pub(crate) fn af(&self) -> u16 {
         u16::from_be_bytes([self.regs[A], self.regs[F]])
     }
 
     /// The pair BC.
-    pub fn bc(&self) -> u16 {
+    pub(crate) fn bc(&self) -> u16 {
         u16::from_be_bytes([self.regs[B], self.regs[C]])
     }
 
     /// The pair DE.
-    pub fn de(&self) -> u16 {
+    pub(crate) fn de(&self) -> u16 {
         u16::from_be_bytes([self.regs[D], self.regs[E]])
     }
 
     /// The pair HL.
-    pub fn hl(&self) -> u16 {
+    pub(crate) fn hl(&self) -> u16 {
         u16::from_be_bytes([self.regs[H], self.regs[L]])
     }
 
     /// Sets AF (the flags as `POP AF` sets them).
-    pub fn set_af(&mut self, value: u16) {
+    pub(crate) fn set_af(&mut self, value: u16) {
         [self.regs[A], self.regs[F]] = value.to_be_bytes();
     }
 
     /// Sets BC.
-    pub fn set_bc(&mut self, value: u16) {
+    pub(crate) fn set_bc(&mut self, value: u16) {
         [self.regs[B], self.regs[C]] = value.to_be_bytes();
     }
 
     /// Sets DE.
-    pub fn set_de(&mut self, value: u16) {
+    pub(crate) fn set_de(&mut self, value: u16) {
         [self.regs[D], self.regs[E]] = value.to_be_bytes();
     }
 
     /// Sets HL.
-    pub fn set_hl(&mut self, value: u16) {
+    pub(crate) fn set_hl(&mut self, value: u16) {
         [self.regs[H], self.regs[L]] = value.to_be_bytes();
     }
 
-    /// The alternate AF'.
-    pub fn af_alt(&self) -> u16 {
-        self.af_alt
-    }
-
-    /// The alternate BC'.
-    pub fn bc_alt(&self) -> u16 {
-        self.bc_alt
-    }
-
-    /// The alternate DE'.
-    pub fn de_alt(&self) -> u16 {
-        self.de_alt
-    }
-
-    /// The alternate HL'.
-    pub fn hl_alt(&self) -> u16 {
-        self.hl_alt
-    }
-
-    /// The index register IX.
-    pub fn ix(&self) -> u16 {
-        self.ix
-    }
-
-    /// Sets IX.
-    pub fn set_ix(&mut self, value: u16) {
-        self.ix = value;
-    }
-
-    /// The index register IY.
-    pub fn iy(&self) -> u16 {
-        self.iy
-    }
-
-    /// Sets IY.
-    pub fn set_iy(&mut self, value: u16) {
-        self.iy = value;
-    }
-
-    /// The interrupt vector register I.
-    pub fn i(&self) -> u8 {
-        self.i
-    }
-
-    /// Sets I.
-    pub fn set_i(&mut self, value: u8) {
-        self.i = value;
-    }
-
     /// The refresh register R: bit 7 as last loaded, bits 0–6 counting the M1 cycles.
-    pub fn r(&self) -> u8 {
+    pub(crate) fn r(&self) -> u8 {
         (self.r & 0x7f) | self.r7
     }
 
     /// Sets R (as `LD R,A` does).
-    pub fn set_r(&mut self, value: u8) {
+    pub(crate) fn set_r(&mut self, value: u8) {
         self.r = value;
         self.r7 = value & 0x80;
     }
 
-    /// WZ, the internal address register (MEMPTR).
-    pub fn wz(&self) -> u16 {
-        self.wz
-    }
-
-    /// The interrupt flip-flop IFF1: maskable interrupts enabled.
-    pub fn iff1(&self) -> bool {
-        self.iff1
-    }
-
-    /// The interrupt flip-flop IFF2: IFF1's copy kept during an NMI, restored by RETN.
-    pub fn iff2(&self) -> bool {
-        self.iff2
-    }
-
-    /// The interrupt mode: 0, 1 or 2.
-    pub fn im(&self) -> u8 {
-        self.im
-    }
-
-    /// Sets the interrupt mode (0, 1 or 2) as IM does.
-    pub fn set_im(&mut self, mode: u8) {
-        self.im = mode.min(2);
-    }
-
-    /// Enables or disables maskable interrupts as EI (without its delay) and DI do.
-    pub fn set_interrupts_enabled(&mut self, enabled: bool) {
-        self.iff1 = enabled;
-impl<B: Bus> super::Cpu<B> for Cpu {
-    #[inline(always)]
-    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
-        Ok(Cpu::step(self, bus))
-    }
-}
-
-        self.iff2 = enabled;
-    }
-
     /// The CPU is halted: it idles until an interrupt or a reset.
-    pub fn halted(&self) -> bool {
+    pub(crate) fn halted(&self) -> bool {
         self.halted
     }
 
@@ -735,6 +577,13 @@ impl<B: Bus> super::Cpu<B> for Cpu {
     fn jump_relative(&mut self, offset: u8) {
         self.pc = self.pc.wrapping_add(offset as i8 as u16);
         self.wz = self.pc;
+    }
+}
+
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
     }
 }
 

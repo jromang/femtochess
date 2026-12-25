@@ -21,7 +21,7 @@ mod jit;
 mod peripherals;
 
 #[derive(Clone, Copy, Debug)]
-pub enum Part {
+pub(crate) enum Part {
     H8323,
     H8325,
     H83256,
@@ -31,7 +31,7 @@ pub enum Part {
 }
 
 /// Pins and external memory. Input pins float high. Port numbers start at one.
-pub trait Board {
+pub(crate) trait Board {
     /// Plain external RAM visible at 0x8000 until the next board access.
     /// CPU internal RAM and peripherals still take priority.
     #[cfg(feature = "h8-jit")]
@@ -59,28 +59,28 @@ pub trait Board {
 }
 
 #[derive(Clone, Debug)]
-pub struct Core<B> {
-    pub board: B,
-    pub cpu: Cpu,
+pub(crate) struct Core<B> {
+    pub(crate) board: B,
+    pub(crate) cpu: Cpu,
     clock: u32,
 }
 
 impl<B: Board> Core<B> {
     /// The board supplies an uncompressed program ROM, in big-endian byte order.
-    pub fn new(part: Part, rom: &[u8], clock: u32, board: B) -> Self {
+    pub(crate) fn new(part: Part, rom: &[u8], clock: u32, board: B) -> Self {
         Self {
             board,
             cpu: Cpu::new(part, rom),
             clock,
         }
     }
-    pub fn cycles(&self) -> u64 {
+    pub(crate) fn cycles(&self) -> u64 {
         self.cpu.now()
     }
-    pub fn seconds(&self) -> f64 {
+    pub(crate) fn seconds(&self) -> f64 {
         self.cycles() as f64 / f64::from(self.clock)
     }
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    pub(crate) fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.cpu.run(
             &mut self.board,
             (seconds * f64::from(self.clock)) as u64,
@@ -96,22 +96,22 @@ impl<B: Board> Core<B> {
         self.cpu.run(&mut self.board, end - now, &|| false)
     }
     /// Drive an external IRQ input (active low on the pins).
-    pub fn irq(&mut self, line: u8, active: bool) {
-        self.cpu.irq(line, active);
+    pub(crate) fn set_irq(&mut self, line: u8, active: bool) {
+        self.cpu.set_irq(line, active);
     }
-    pub fn ram_mut(&mut self) -> &mut [u8] {
+    pub(crate) fn ram_mut(&mut self) -> &mut [u8] {
         &mut self.cpu.ram
     }
-    pub fn ram(&self) -> &[u8] {
+    pub(crate) fn ram(&self) -> &[u8] {
         &self.cpu.ram
     }
 }
 
 #[derive(Clone, Debug)]
-pub struct Cpu {
-    pub pc: u16,
-    pub r: [u16; 8],
-    pub ccr: u8,
+pub(crate) struct Cpu {
+    pub(crate) pc: u16,
+    pub(crate) r: [u16; 8],
+    pub(crate) ccr: u8,
     // Convert the mask ROM once so that each aligned instruction fetch
     // becomes a native halfword load. Byte data reads still use H8 byte order.
     rom: Arc<[u16]>,

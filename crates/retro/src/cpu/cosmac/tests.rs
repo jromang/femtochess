@@ -3,6 +3,26 @@ mod conformance;
 
 use super::*;
 
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// Sets the interrupt line, a level: asserted, the CPU takes an interrupt after each
+    /// instruction while IE (and XIE on the CDP1806) is set.
+    fn set_irq(&mut self, asserted: bool) {
+        self.irq = asserted;
+        self.irq_hold = false;
+    }
+
+    /// Q, the output line.
+    fn q(&self) -> bool {
+        self.q
+    }
+
+    /// R(P): the address of the next instruction.
+    fn pc(&self) -> u16 {
+        self.r[usize::from(self.p & 0xf)]
+    }
+}
+
 /// 64 KB of RAM, the ports and EF lines, and what the CPU did with them.
 struct TestBus {
     memory: Vec<u8>,
@@ -140,7 +160,7 @@ fn the_first_instruction_runs_before_an_interrupt() {
     let mut bus = TestBus::new();
     bus.load(0, &[0xf8, 0x42]);
     let mut cpu = Cpu::new(Model::Cdp1802);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     assert_eq!(cpu.step(&mut bus), 9);
     assert_eq!(cpu.step(&mut bus), 16);
     assert_eq!(cpu.d, 0x42);
@@ -504,7 +524,7 @@ fn interrupt_entry_and_return() {
     cpu.r[1] = 0x0300;
     cpu.r[2] = 0x0fff;
     assert_eq!(cpu.step(&mut bus), 16);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     assert_eq!(cpu.step(&mut bus), 8);
     assert_eq!(
         (cpu.t, cpu.x, cpu.p, cpu.ie, cpu.pc()),
@@ -514,7 +534,7 @@ fn interrupt_entry_and_return() {
     cpu.step(&mut bus);
     cpu.step(&mut bus);
     assert_eq!(bus.memory[0x0ffe], 0x73);
-    cpu.set_interrupt(false);
+    cpu.set_irq(false);
     cpu.step(&mut bus);
     assert_eq!(
         (cpu.x, cpu.p, cpu.ie, cpu.r[2], cpu.pc()),
@@ -528,7 +548,7 @@ fn interrupt_entry_and_return() {
     bus.load(0x0300, &RETURN);
     cpu.r[1] = 0x0300;
     cpu.r[2] = 0x0fff;
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     // The first instruction after the initialisation cycle runs first.
     assert_eq!(cpu.step(&mut bus), 16);
     assert_eq!(cpu.step(&mut bus), 8);
@@ -548,7 +568,7 @@ fn a_held_interrupt_is_released_when_taken() {
     cpu.r[1] = 0x0300;
     cpu.r[2] = 0x0fff;
     assert_eq!(cpu.step(&mut bus), 16);
-    cpu.hold_interrupt();
+    cpu.hold_irq();
     assert_eq!(cpu.step(&mut bus), 8);
     for _ in 0..3 {
         cpu.step(&mut bus);
@@ -577,7 +597,7 @@ fn dis_ret_mark_and_sav() {
     bus.memory[0x0fff] = 0x23;
     cpu.step(&mut bus);
     assert_eq!((cpu.x, cpu.p, cpu.ie, cpu.r[2]), (2, 3, false, 0x1000));
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     cpu.step(&mut bus);
     assert_eq!(cpu.d, 0x11);
     assert_eq!(cpu.step(&mut bus), 24);
@@ -630,11 +650,11 @@ fn idle_waits_for_an_interrupt() {
             assert_eq!(bus.reads, idle_reads);
         }
         assert_eq!(cpu.pc(), 0x0101);
-        cpu.set_interrupt(true);
+        cpu.set_irq(true);
         assert_eq!(cpu.step(&mut bus), 8);
         assert!(!cpu.is_idle());
         assert_eq!((cpu.p, cpu.t), (1, 0x03));
-        cpu.set_interrupt(false);
+        cpu.set_irq(false);
         assert_eq!(run(&mut cpu, &mut bus), 3 * 16 + 2 * 16);
         assert_eq!(cpu.d, 0x5a);
     }
@@ -691,7 +711,7 @@ fn periodic_interrupts_on_the_1802() {
     let mut next = period;
     while cpu.cycles < 10 * period + period / 2 {
         if cpu.cycles >= next {
-            cpu.hold_interrupt();
+            cpu.hold_irq();
             next += period;
         }
         cpu.step(&mut bus);

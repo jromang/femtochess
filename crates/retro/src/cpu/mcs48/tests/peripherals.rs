@@ -237,7 +237,7 @@ fn the_external_interrupt_is_level_sensitive() {
     let (mut cpu, mut bus) = with_interrupts(&[EN_I, NOP, NOP, 0x04, 0x13]);
     run(&mut cpu, &mut bus, 3);
     assert_eq!(cpu.pc(), 0x012);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     assert_eq!(cpu.step(&mut bus), 60);
     assert_eq!((cpu.pc(), cpu.in_interrupt()), (0x040, true));
     assert_eq!((cpu.ram()[8], cpu.ram()[9], cpu.psw() & 7), (0x12, 0x00, 1));
@@ -251,7 +251,7 @@ fn the_external_interrupt_is_level_sensitive() {
     // Still asserted: again at once.
     assert_eq!(cpu.step(&mut bus), 60);
     assert_eq!(cpu.pc(), 0x040);
-    cpu.set_interrupt(false);
+    cpu.set_irq(false);
     run(&mut cpu, &mut bus, 2);
     assert_eq!((cpu.pc(), cpu.in_interrupt()), (0x012, false));
     assert_eq!(cpu.step(&mut bus), 15);
@@ -261,17 +261,17 @@ fn the_external_interrupt_is_level_sensitive() {
 #[test]
 fn en_i_and_dis_i() {
     let (mut cpu, mut bus) = with_interrupts(&[NOP, EN_I, DIS_I, NOP, NOP]);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     run(&mut cpu, &mut bus, 2);
     assert!(!cpu.in_interrupt(), "disabled since reset");
     assert_eq!(cpu.step(&mut bus), 15);
     assert_eq!(cpu.step(&mut bus), 60, "before the instruction after EN I");
     assert_eq!(cpu.ram()[8], 0x12);
-    cpu.set_interrupt(false);
+    cpu.set_irq(false);
     run(&mut cpu, &mut bus, 2);
     assert_eq!(cpu.pc(), 0x012);
     cpu.step(&mut bus);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     run(&mut cpu, &mut bus, 2);
     assert_eq!(
         (cpu.pc(), cpu.in_interrupt(), cpu.register(6)),
@@ -294,10 +294,10 @@ fn timer_pending() -> (Cpu, TestBus) {
 #[test]
 fn the_external_interrupt_comes_before_the_timers() {
     let (mut cpu, mut bus) = timer_pending();
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     cpu.step(&mut bus);
     assert_eq!(cpu.pc(), 0x040);
-    cpu.set_interrupt(false);
+    cpu.set_irq(false);
     run(&mut cpu, &mut bus, 2);
     assert_eq!(cpu.pc(), 0x036);
     cpu.step(&mut bus);
@@ -310,9 +310,9 @@ fn the_external_interrupt_comes_before_the_timers() {
 fn dis_tcnti_drops_a_waiting_timer_interrupt() {
     let (mut cpu, mut bus) = timer_pending();
     bus.load(0x040, &[DIS_TCNTI, EN_TCNTI, RETR]);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     cpu.step(&mut bus);
-    cpu.set_interrupt(false);
+    cpu.set_irq(false);
     run(&mut cpu, &mut bus, 3);
     assert_eq!(cpu.pc(), 0x036);
     cpu.step(&mut bus);
@@ -335,9 +335,9 @@ fn interrupts_run_in_memory_bank_0() {
     let mut cpu = Cpu::new(Part::I8050);
     run(&mut cpu, &mut bus, 5);
     assert_eq!(cpu.pc(), 0x821);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     cpu.step(&mut bus);
-    cpu.set_interrupt(false);
+    cpu.set_irq(false);
     assert_eq!((cpu.pc(), cpu.ram()[8], cpu.ram()[9]), (0x040, 0x21, 0x08));
     for pc in [0x050, 0x058, 0x052, 0x821, 0x820] {
         cpu.step(&mut bus);
@@ -351,14 +351,14 @@ fn jni_jumps_while_the_line_is_asserted() {
     cpu.step(&mut bus);
     assert_eq!(cpu.pc(), 0x002);
     let (mut cpu, mut bus) = machine(&[JNI, 0x40]);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     cpu.step(&mut bus);
     assert_eq!((cpu.pc(), cpu.in_interrupt()), (0x040, false));
     // An interrupt right after a JNI that missed the line returns to its target, as in MAME.
     let (mut cpu, mut bus) = with_interrupts(&[EN_I, JNI, 0x30, NOP]);
     run(&mut cpu, &mut bus, 3);
     assert_eq!(cpu.pc(), 0x013);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     assert_eq!(cpu.step(&mut bus), 60);
     assert_eq!((cpu.pc(), cpu.ram()[8]), (0x040, 0x30));
 }

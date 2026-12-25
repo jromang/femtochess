@@ -226,9 +226,7 @@ fn sweep_arithmetic<M: Model>() {
 #[test]
 fn adc_and_sbc_flags_match_mame_in_binary_and_decimal_mode() {
     sweep_arithmetic::<M6502>();
-    sweep_arithmetic::<M6504>();
     sweep_arithmetic::<G65sc02>();
-    sweep_arithmetic::<W65c02>();
     sweep_arithmetic::<R65c02>();
     sweep_arithmetic::<W65c02s>();
 }

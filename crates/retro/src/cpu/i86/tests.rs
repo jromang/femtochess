@@ -6,6 +6,60 @@ use super::*;
 use crate::cpu::tests::measure;
 use std::collections::VecDeque;
 
+/// What the tests read and set, and no machine does.
+impl<const NEC: bool> Cpu<NEC> {
+    /// The INTR line is asserted.
+    fn irq(&self) -> bool {
+        self.irq_line
+    }
+
+    /// The instruction pointer.
+    fn ip(&self) -> u16 {
+        self.ip
+    }
+
+    /// Sets the instruction pointer.
+    fn set_ip(&mut self, ip: u16) {
+        self.ip = ip;
+        self.prefetch_reset = true;
+    }
+
+    /// The linear address of the next instruction: CS × 16 + IP.
+    fn pc(&self) -> u32 {
+        ((u32::from(self.sregs[CS]) << 4) + u32::from(self.ip)) & ADDRESS_MASK
+    }
+
+    /// A word register (`AX` … `DI`).
+    fn reg(&self, r: usize) -> u16 {
+        self.regs[r & 7]
+    }
+
+    /// Sets a word register.
+    fn set_reg(&mut self, r: usize, value: u16) {
+        self.regs[r & 7] = value;
+    }
+
+    /// A segment register (`ES`, `CS`, `SS`, `DS`).
+    fn sreg(&self, s: usize) -> u16 {
+        self.sregs[s & 3]
+    }
+
+    /// Sets a segment register.
+    fn set_sreg(&mut self, s: usize, value: u16) {
+        self.sregs[s & 3] = value;
+    }
+
+    /// The flags as PUSHF pushes them (bits 12 to 15 set).
+    fn flags(&self) -> u16 {
+        self.compress_flags()
+    }
+
+    /// Sets the flags as POPF does.
+    fn set_flags(&mut self, flags: u16) {
+        self.expand_flags(flags);
+    }
+}
+
 /// 1 MB of RAM, ports that read what the test queues (else their low byte XOR 0x5a), and
 /// logs of the port writes, the acknowledges and the interrupt flag's changes.
 struct TestBus {
@@ -566,14 +620,6 @@ fn external_interrupts<const NEC: bool>() {
     // A level line stays up after the interrupt until the machine drops it (the 8086); the
     // V20 drops its request when it takes it.
     assert_eq!(cpu.irq(), !NEC);
-    // NMI: on the edge, whatever IF.
-    let (mut cpu, mut bus) = machine::<NEC>(&[0x90, 0x90]);
-    bus.set_vector(2, 0x0040, 0x0000);
-    bus.load(0x400, &[0xf4]);
-    cpu.set_nmi(true);
-    cpu.step(&mut bus);
-    assert_eq!(cpu.pc(), 0x401);
-    assert!(cpu.halted());
 }
 
 #[test]

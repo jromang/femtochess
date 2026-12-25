@@ -31,7 +31,7 @@ const EXTERNAL: u32 = 0x400000;
 
 /// Pin names use the data-register offset, e.g. P1 = 0, PF = 14.
 /// Called only for I/O, with time in system clocks.
-pub trait Board {
+pub(crate) trait Board {
     fn pins(&self, _now: u64, _port: u8) -> u8 {
         0xff
     }
@@ -64,7 +64,7 @@ impl Width {
 /// The CPU and RAM of the ROM-less part. Snapshots share the immutable
 /// program. Stack pointers and arithmetic stay 32-bit until a bus access.
 #[derive(Clone)]
-pub struct Cpu {
+pub(crate) struct Cpu {
     er: [u32; 8],
     pc: u32,
     ccr: u8,
@@ -99,7 +99,8 @@ impl std::fmt::Debug for Cpu {
 impl Cpu {
     /// Program bytes in CPU order. The Novag boards have 256 KiB of
     /// external SRAM at 0x400000, cleared on cold start.
-    pub fn new(rom: &[u8]) -> Self {
+    #[cfg(any(test, feature = "h8-jit-check"))]
+    pub(crate) fn new(rom: &[u8]) -> Self {
         Self::from_words(rom, u16::from_be_bytes)
     }
 
@@ -139,11 +140,7 @@ impl Cpu {
         }
     }
 
-    pub fn pc(&self) -> u32 {
-        self.pc
-    }
-
-    pub fn now(&self) -> u64 {
+    pub(crate) fn now(&self) -> u64 {
         self.base + u64::from(self.elapsed)
     }
 
@@ -310,17 +307,12 @@ impl Cpu {
 
     /// Deliver a completed byte on SCI0 or SCI1 at the current boundary.
     /// The sender controls frame timing. Disabled receivers discard input.
-    pub fn receive(&mut self, channel: u8, byte: u8) {
+    pub(crate) fn receive(&mut self, channel: u8, byte: u8) {
         self.devices.receive(channel.into(), byte);
     }
 
-    /// Latch a non-maskable edge (the Star Diamond power switch).
-    pub fn nmi(&mut self) {
-        self.devices.nmi = true;
-    }
-
     /// Run to the next instruction boundary at or past the requested time.
-    pub fn run(
+    pub(crate) fn run(
         &mut self,
         b: &mut impl Board,
         clocks: u64,
@@ -369,18 +361,18 @@ impl Cpu {
             5 => *r ^ v,
             6 => *r & v,
             _ => v,
-
-impl<B: Board> super::Cpu<B> for Cpu {
-    #[inline(always)]
-    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
-        Cpu::step(self, bus)
-    }
-}
         };
         if ext {
             *r |= 0x78;
         }
         self.defer = true;
         self.next = self.elapsed;
+    }
+}
+
+impl<B: Board> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Cpu::step(self, bus)
     }
 }

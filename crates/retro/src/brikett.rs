@@ -523,7 +523,7 @@ impl Machine {
                 return Ok(());
             }
             if now >= self.next_interrupt {
-                self.cpu.hold_interrupt();
+                self.cpu.hold_irq();
                 self.next_interrupt += self.period;
                 self.carried += self.fraction;
                 if self.carried >= self.crystal {

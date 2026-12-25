@@ -2,6 +2,52 @@ mod conformance;
 
 use super::*;
 
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// The program counter, a word address.
+    fn pc(&self) -> u16 {
+        self.pc as u16
+    }
+
+    fn set_pc(&mut self, pc: u16) {
+        self.pc = u32::from(pc) & PC_MASK;
+    }
+
+    /// Register `n` (0 to 31).
+    fn register(&self, n: usize) -> u8 {
+        self.mem[n & 31]
+    }
+
+    fn set_register(&mut self, n: usize, value: u8) {
+        self.mem[n & 31] = value;
+    }
+
+    /// The SRAM byte at `address` (`$100`–`$4FF`), or a register's or an I/O register's
+    /// storage below, without a read's side effects; 0 past the SRAM.
+    fn peek(&self, address: u16) -> u8 {
+        match address {
+            SPL => self.sp as u8,
+            SPH => (self.sp >> 8) as u8,
+            SREG => self.sreg,
+            _ => self.mem.get(usize::from(address)).copied().unwrap_or(0),
+        }
+    }
+
+    /// Writes the SRAM byte at `address` (`$100`–`$4FF`), without a write's side effects.
+    fn poke(&mut self, address: u16, value: u8) {
+        if let Some(byte) = self.mem.get_mut(usize::from(address))
+            && address >= 0x100
+        {
+            *byte = value;
+        }
+    }
+
+    /// The CPU sleeps, waiting for an interrupt.
+    fn sleeping(&self) -> bool {
+        self.attention & SLEEPING != 0
+    }
+}
+
 /// A machine around the chip: pins that read what the test sets, and the outputs written.
 #[derive(Debug, Default)]
 struct TestBus {

@@ -32,17 +32,17 @@ use super::Halt;
 mod exec;
 
 /// The carry flag.
-pub const CARRY: u8 = 0x01;
+pub(crate) const CARRY: u8 = 0x01;
 /// Bit 1 of the flags: always set.
-pub const ALWAYS_SET: u8 = 0x02;
+pub(crate) const ALWAYS_SET: u8 = 0x02;
 /// The parity flag: set when the result has an even number of ones.
-pub const PARITY: u8 = 0x04;
+pub(crate) const PARITY: u8 = 0x04;
 /// The auxiliary carry flag: a carry out of bit 3.
-pub const AUX_CARRY: u8 = 0x10;
+pub(crate) const AUX_CARRY: u8 = 0x10;
 /// The zero flag.
-pub const ZERO: u8 = 0x40;
+pub(crate) const ZERO: u8 = 0x40;
 /// The sign flag: bit 7 of the result.
-pub const SIGN: u8 = 0x80;
+pub(crate) const SIGN: u8 = 0x80;
 
 /// The registers' places in `regs`: the order of the opcodes' register fields, with the flags
 /// where M would be.
@@ -61,7 +61,7 @@ const CONDITION_FLAGS: [u8; 4] = [ZERO, CARRY, PARITY, SIGN];
 
 /// What the CPU sees of its machine. The calls are monomorphised: a machine's bus is a plain
 /// struct, its devices fields of it. Only memory is required.
-pub trait Bus {
+pub(crate) trait Bus {
     /// Reads memory: operands, data, the stack.
     fn read(&mut self, address: u16) -> u8;
 
@@ -94,7 +94,7 @@ pub trait Bus {
 
 /// An 8080: its registers and interrupt state. A clone is a snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Cpu {
+pub(crate) struct Cpu {
     /// B, C, D, E, H, L, the flags, A.
     regs: [u8; 8],
     sp: u16,
@@ -109,7 +109,6 @@ pub struct Cpu {
     irq_hold: bool,
     /// The instruction under way came from an interrupt acknowledge: its operands too.
     acknowledging: bool,
-    cycles: u64,
 }
 
 impl Default for Cpu {
@@ -120,7 +119,7 @@ impl Default for Cpu {
 
 impl Cpu {
     /// The CPU at power-on: every register clear, interrupts disabled, PC 0.
-    pub fn new() -> Cpu {
+    pub(crate) fn new() -> Cpu {
         let mut regs = [0; 8];
         regs[F] = ALWAYS_SET;
         Cpu {
@@ -133,13 +132,12 @@ impl Cpu {
             irq_line: false,
             irq_hold: false,
             acknowledging: false,
-            cycles: 0,
         }
     }
 
     /// The RESET line: PC 0, interrupts disabled, out of HALT. The other registers keep their
     /// contents, and INT its level.
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.pc = 0;
         self.inte = false;
         self.halted = false;
@@ -147,29 +145,27 @@ impl Cpu {
     }
 
     /// Sets the INT line: true while it is asserted.
-    pub fn set_irq(&mut self, asserted: bool) {
+    pub(crate) fn set_irq(&mut self, asserted: bool) {
         self.irq_line = asserted;
         self.irq_hold = false;
     }
 
     /// Asserts INT until the CPU acknowledges the interrupt (MAME's `HOLD_LINE`).
-    pub fn hold_irq(&mut self) {
+    pub(crate) fn hold_irq(&mut self) {
         self.irq_line = true;
         self.irq_hold = true;
     }
 
     /// Runs one instruction, or takes an interrupt, and returns the clock cycles it took.
-    pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
-        let clocks = if self.irq_line && self.inte && !self.after_ei {
+    pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+        if self.irq_line && self.inte && !self.after_ei {
             self.take_interrupt(bus)
         } else {
             self.after_ei = false;
             let op = bus.fetch(self.pc);
             self.pc = self.pc.wrapping_add(1);
             self.execute(bus, op)
-        };
-        self.cycles += u64::from(clocks);
-        clocks
+        }
     }
 
     #[inline(never)]
@@ -189,130 +185,59 @@ impl Cpu {
         clocks
     }
 
-    /// Clock cycles run since power-on.
-    pub fn cycles(&self) -> u64 {
-        self.cycles
-    }
-
-    /// The program counter: while halted, the address of the HLT.
-    pub fn pc(&self) -> u16 {
-        self.pc
-    }
-
-    /// Sets the program counter.
-    pub fn set_pc(&mut self, pc: u16) {
-        self.pc = pc;
-    }
-
-    /// The stack pointer.
-    pub fn sp(&self) -> u16 {
-        self.sp
-    }
-
-    /// Sets the stack pointer.
-    pub fn set_sp(&mut self, sp: u16) {
-        self.sp = sp;
-    }
-
-    /// The accumulator.
-    pub fn a(&self) -> u8 {
-        self.regs[A]
-    }
-
-    /// The flags as `PUSH PSW` writes them: [`SIGN`], [`ZERO`], [`AUX_CARRY`], [`PARITY`],
-    /// [`ALWAYS_SET`], [`CARRY`].
-    pub fn flags(&self) -> u8 {
-        self.regs[F]
-    }
-
-    /// Register B.
-    pub fn b(&self) -> u8 {
-        self.regs[B]
-    }
-
-    /// Register C.
-    pub fn c(&self) -> u8 {
-        self.regs[C]
-    }
-impl<B: Bus> super::Cpu<B> for Cpu {
-    #[inline(always)]
-    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
-        Ok(Cpu::step(self, bus))
-    }
-}
-
-
-    /// Register D.
-    pub fn d(&self) -> u8 {
-        self.regs[D]
-    }
-
-    /// Register E.
-    pub fn e(&self) -> u8 {
-        self.regs[E]
-    }
-
-    /// Register H.
-    pub fn h(&self) -> u8 {
-        self.regs[H]
-    }
-
-    /// Register L.
-    pub fn l(&self) -> u8 {
-        self.regs[L]
-    }
-
     /// The program status word: A and the flags.
-    pub fn psw(&self) -> u16 {
+    pub(crate) fn psw(&self) -> u16 {
         u16::from_be_bytes([self.regs[A], self.regs[F]])
     }
 
     /// The pair BC.
-    pub fn bc(&self) -> u16 {
+    pub(crate) fn bc(&self) -> u16 {
         u16::from_be_bytes([self.regs[B], self.regs[C]])
     }
 
     /// The pair DE.
-    pub fn de(&self) -> u16 {
+    pub(crate) fn de(&self) -> u16 {
         u16::from_be_bytes([self.regs[D], self.regs[E]])
     }
 
     /// The pair HL.
-    pub fn hl(&self) -> u16 {
+    pub(crate) fn hl(&self) -> u16 {
         u16::from_be_bytes([self.regs[H], self.regs[L]])
     }
 
     /// Sets A and the flags as `POP PSW` does (bits 1, 3 and 5 of the flags as the 8080 has
     /// them).
-    pub fn set_psw(&mut self, value: u16) {
+    pub(crate) fn set_psw(&mut self, value: u16) {
         let [a, flags] = value.to_be_bytes();
         self.regs[A] = a;
         self.regs[F] = (flags & !0x28) | ALWAYS_SET;
     }
 
     /// Sets BC.
-    pub fn set_bc(&mut self, value: u16) {
+    pub(crate) fn set_bc(&mut self, value: u16) {
         [self.regs[B], self.regs[C]] = value.to_be_bytes();
     }
 
     /// Sets DE.
-    pub fn set_de(&mut self, value: u16) {
+    pub(crate) fn set_de(&mut self, value: u16) {
         [self.regs[D], self.regs[E]] = value.to_be_bytes();
     }
 
     /// Sets HL.
-    pub fn set_hl(&mut self, value: u16) {
+    pub(crate) fn set_hl(&mut self, value: u16) {
         [self.regs[H], self.regs[L]] = value.to_be_bytes();
     }
 
-    /// INTE: interrupts are enabled (the 8080's INTE pin).
-    pub fn inte(&self) -> bool {
-        self.inte
-    }
-
     /// The CPU is halted: it runs HLT until an interrupt or a reset.
-    pub fn halted(&self) -> bool {
+    pub(crate) fn halted(&self) -> bool {
         self.halted
+    }
+}
+
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
     }
 }
 

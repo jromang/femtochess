@@ -138,32 +138,21 @@ fn the_compare_drives_p21_when_it_is_an_output() {
 }
 
 #[test]
-fn input_capture_on_the_selected_edge() {
+fn input_capture() {
     let (program, _) = ended(&[0x01; 10]);
     let (mut cpu, mut bus) = machine(Variant::Hd6301V1, &program);
     for _ in 0..10 {
         cpu.step(&mut bus);
     }
-    cpu.set_tin(true);
-    assert_eq!(cpu.tcsr & ICF, 0, "a rising edge, the falling one selected");
-    cpu.set_tin(false);
+    cpu.capture();
     assert_eq!(cpu.tcsr & ICF, ICF);
     // LDAA $08, LDX $0D: the capture, ICF cleared; LDAB $08.
-    bus.load(
-        START,
-        &[0x96, 0x08, 0xde, 0x0d, 0xd6, 0x08, 0x86, IEDG, 0x97, 0x08],
-    );
+    bus.load(START, &[0x96, 0x08, 0xde, 0x0d, 0xd6, 0x08]);
     cpu.pc = START;
     for _ in 0..3 {
         cpu.step(&mut bus);
     }
     assert_eq!((cpu.a, cpu.x, cpu.b), (ICF, 10, 0));
-    // The rising edge selected.
-    cpu.step(&mut bus);
-    cpu.step(&mut bus);
-    let now = cpu.counter as u16;
-    cpu.set_tin(true);
-    assert_eq!((cpu.tcsr & ICF, cpu.icr), (ICF, now));
 }
 
 #[test]
@@ -174,8 +163,7 @@ fn capture_and_overflow_interrupts() {
     bus.set_vector(VECTOR_ICI, 0x1801);
     bus.set_vector(VECTOR_TOI, 0x1802);
     run_to(&mut cpu, &mut bus, end);
-    cpu.set_tin(true);
-    cpu.set_tin(false);
+    cpu.capture();
     cpu.step(&mut bus);
     assert_eq!(cpu.pc, 0x1801);
     cpu.cc &= !I;

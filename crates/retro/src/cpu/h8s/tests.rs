@@ -2,6 +2,14 @@ mod conformance;
 
 use super::*;
 
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// Latch a non-maskable edge (the Star Diamond power switch).
+    fn nmi(&mut self) {
+        self.devices.nmi = true;
+    }
+}
+
 #[derive(Default)]
 struct Pins {
     tx: Vec<(u8, u8)>,

@@ -16,7 +16,7 @@ impl Cpu {
     #[inline(always)]
     #[expect(clippy::manual_range_patterns, reason = "each opcode by its name")]
     #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
-    pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+    pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let op = self.immediate(bus);
         let cycles = match op {
             // LR A,KU / KL / QU / QL

@@ -50,9 +50,7 @@ fn scenario(op: u8, scenario: usize) -> (TestBus, [u8; 5]) {
     let first = if scenario == 2 { 0xf8 } else { 0xd8 };
     bus.load(origin, &[first, op, operand, 0x12, 0xea, 0xea]);
     bus.load(u16::from(operand), &[operand, 0x12]);
-    // The 6504 reads its vector at $1FFC.
     bus.set_vector(VECTOR_RESET, origin);
-    bus.set_vector(VECTOR_RESET & 0x1fff, origin);
     let index = if scenario == 1 { 0xff } else { 0 };
     let p = if scenario == 3 { 0xf3 } else { 0x30 };
     (bus, [0, index, index, p, 0xfd])
@@ -84,9 +82,7 @@ fn check_cycles<M: Model>(table: &[&str; 4]) {
 #[test]
 fn every_opcode_takes_mames_cycles() {
     check_cycles::<M6502>(&NMOS_CYCLES);
-    check_cycles::<M6504>(&NMOS_CYCLES);
     check_cycles::<G65sc02>(&W65C02_CYCLES);
-    check_cycles::<W65c02>(&W65C02_CYCLES);
     check_cycles::<R65c02>(&R65C02_CYCLES);
     check_cycles::<W65c02s>(&W65C02S_CYCLES);
 }
@@ -120,7 +116,6 @@ fn a_step_counts_as_many_cycles_as_bus_accesses() {
         }
     }
     check::<M6502>();
-    check::<M6504>();
     check::<G65sc02>();
     check::<R65c02>();
     check::<W65c02s>();

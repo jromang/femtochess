@@ -5,6 +5,19 @@ mod flags;
 
 use super::*;
 
+/// What the tests read and set, and no machine does.
+impl<M: Model> Cpu<M> {
+    /// The IRQ line's level.
+    pub(crate) fn irq(&self) -> bool {
+        self.irq
+    }
+
+    /// Whether an NMI edge waits to be taken.
+    pub(crate) fn nmi_pending(&self) -> bool {
+        self.nmi_pending
+    }
+}
+
 /// A bus access, as the test bus logs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Access {
@@ -227,26 +240,6 @@ fn jmp_indirect_takes_its_high_byte_from_the_same_page_on_the_nmos_only() {
     assert_eq!(check::<M6502>(), (0x5634, 5));
     assert_eq!(check::<G65sc02>(), (0x7834, 6));
     assert_eq!(check::<W65c02s>(), (0x7834, 6));
-}
-
-#[test]
-fn the_6504_puts_13_address_lines_on_the_bus() {
-    // Its reset vector at $1FFC; STA $E123 writes at $0123; JMP $C000 runs from $0000 with
-    // the program counter at $C000.
-    let mut bus = TestBus::new();
-    bus.set_vector(0x1ffc, 0xe200);
-    bus.load(0x0200, &[0xa9, 0x5a, 0x8d, 0x23, 0xe1, 0x4c, 0x00, 0xc0]);
-    bus.load(0x0000, &[0xe8]);
-    let mut cpu = Cpu::<M6504>::new();
-    cpu.reset(&mut bus);
-    assert_eq!(cpu.pc, 0xe200);
-    run(&mut cpu, &mut bus, 4);
-    assert_eq!(bus.byte(0x0123), 0x5a);
-    assert_eq!(cpu.pc, 0xc001);
-    assert!(bus.log.iter().all(|a| match *a {
-        Access::Fetch(x) | Access::Arg(x) | Access::Read(x) | Access::DummyRead(x) => x < 0x2000,
-        Access::Write(x, _) | Access::DummyWrite(x, _) => x < 0x2000,
-    }));
 }
 
 #[test]
@@ -493,19 +486,6 @@ fn stp_and_kil_halt_until_a_reset() {
     assert_eq!(cpu.state(), State::Jammed);
     cpu.reset(&mut bus);
     assert_eq!(cpu.state(), State::Running);
-}
-
-#[test]
-fn the_so_pin_sets_v_on_its_rising_edge() {
-    let (mut cpu, mut bus) = boot::<M6502>(&[0xb8, 0xea]);
-    cpu.set_so(true);
-    assert_eq!(cpu.p() & FLAG_V, FLAG_V);
-    cpu.step(&mut bus);
-    cpu.set_so(true);
-    assert_eq!(cpu.p() & FLAG_V, 0);
-    cpu.set_so(false);
-    cpu.set_so(true);
-    assert_eq!(cpu.p() & FLAG_V, FLAG_V);
 }
 
 // ---- Reset, snapshots ----

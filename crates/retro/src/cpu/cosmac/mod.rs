@@ -29,13 +29,13 @@ mod exec;
 mod peripherals;
 
 /// Clocks in a machine cycle.
-pub const MACHINE_CYCLE: u32 = 8;
+pub(crate) const MACHINE_CYCLE: u32 = 8;
 
 /// Clocks of the initialisation cycle that follows a reset.
 const INIT_CLOCKS: u32 = 9;
 
 /// The machine around the CPU.
-pub trait Bus {
+pub(crate) trait Bus {
     /// Reads memory: instructions, their operands and data.
     fn read(&mut self, address: u16) -> u8;
 
@@ -64,7 +64,7 @@ pub trait Bus {
 
 /// The chips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
+pub(crate) enum Model {
     /// The CDP1802.
     Cdp1802,
     /// The CDP1806A: the CDP1802's instructions, more behind the 0x68 prefix (the CDP1802's INP 0),
@@ -103,24 +103,24 @@ enum Counter {
 
 /// A COSMAC and its registers. A clone is a snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Cpu {
+pub(crate) struct Cpu {
     /// The scratchpad registers R0–RF.
-    pub r: [u16; 16],
+    pub(crate) r: [u16; 16],
     /// The accumulator.
-    pub d: u8,
+    pub(crate) d: u8,
     /// The data flag: the carry out of additions and shifts; after a subtraction, set when it did
     /// not borrow.
-    pub df: bool,
+    pub(crate) df: bool,
     /// The program counter's register (its low 4 bits count).
-    pub p: u8,
+    pub(crate) p: u8,
     /// The data pointer's register (its low 4 bits count).
-    pub x: u8,
+    pub(crate) x: u8,
     /// X and P as an interrupt or MARK saved them (X in the high nibble).
-    pub t: u8,
+    pub(crate) t: u8,
     /// The interrupt enable.
-    pub ie: bool,
+    pub(crate) ie: bool,
     /// Clocks run since the CPU was made.
-    pub cycles: u64,
+    pub(crate) cycles: u64,
     model: Model,
     state: State,
     q: bool,
@@ -150,7 +150,7 @@ pub struct Cpu {
 
 impl Cpu {
     /// A CPU just reset, its registers cleared: its first step is the initialisation cycle.
-    pub fn new(model: Model) -> Cpu {
+    pub(crate) fn new(model: Model) -> Cpu {
         let mut cpu = Cpu {
             r: [0; 16],
             d: 0,
@@ -180,15 +180,10 @@ impl Cpu {
         cpu
     }
 
-    /// The chip.
-    pub fn model(&self) -> Model {
-        self.model
-    }
-
     /// The CLEAR line: Q off, IE on; on the CDP1806, both interrupt enables on, the counter
     /// stopped, CIL and ETQ off. The next step is the initialisation cycle (9 clocks): T ← X,P;
     /// X, P and R0 ← 0. The other registers keep their values.
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.state = State::Reset;
         self.q = false;
         self.ie = true;
@@ -200,32 +195,15 @@ impl Cpu {
         self.prescaler = 0;
     }
 
-    /// Sets the interrupt line, a level: asserted, the CPU takes an interrupt after each
-    /// instruction while IE (and XIE on the CDP1806) is set.
-    pub fn set_interrupt(&mut self, asserted: bool) {
-        self.irq = asserted;
-        self.irq_hold = false;
-    }
-
     /// Asserts the interrupt line until the CPU takes an interrupt (MAME's `HOLD_LINE`; on the
     /// CDP1806, an interrupt of the counter releases it too, as in MAME).
-    pub fn hold_interrupt(&mut self) {
+    pub(crate) fn hold_irq(&mut self) {
         self.irq = true;
         self.irq_hold = true;
     }
 
-    /// Q, the output line.
-    pub fn q(&self) -> bool {
-        self.q
-    }
-
-    /// R(P): the address of the next instruction.
-    pub fn pc(&self) -> u16 {
-        self.r[usize::from(self.p & 0xf)]
-    }
-
     /// Whether IDL stopped the program: steps are idle machine cycles until an interrupt.
-    pub fn is_idle(&self) -> bool {
+    pub(crate) fn is_idle(&self) -> bool {
         self.state == State::Idle
     }
 
@@ -233,7 +211,7 @@ impl Cpu {
     /// Always inlined: in the machine's loop, the step saves and restores no host registers;
     /// each call site is a copy of the core, so a machine calls it from its loop only.
     #[inline(always)]
-    pub fn step<B: Bus + ?Sized>(&mut self, bus: &mut B) -> u32 {
+    pub(crate) fn step<B: Bus + ?Sized>(&mut self, bus: &mut B) -> u32 {
         let clocks = match self.state {
             State::Ready if self.interrupt_pending() => self.interrupt(bus),
             State::Ready | State::Fetch => self.instruction(bus),
@@ -316,13 +294,6 @@ impl Cpu {
         MACHINE_CYCLE
     }
 
-impl<B: Bus + ?Sized> super::Cpu<B> for Cpu {
-    #[inline(always)]
-    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
-        Ok(Cpu::step(self, bus))
-    }
-}
-
     /// A machine cycle of IDL: the CDP1802 reads M(R0); the CDP1806 stops its clock outputs, so
     /// that only its event counter counts.
     fn idle<B: Bus + ?Sized>(&mut self, bus: &mut B) -> u32 {
@@ -342,6 +313,13 @@ impl<B: Bus + ?Sized> super::Cpu<B> for Cpu {
     fn set_q<B: Bus + ?Sized>(&mut self, on: bool, bus: &mut B) {
         self.q = on;
         bus.q(on);
+    }
+}
+
+impl<B: Bus + ?Sized> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
     }
 }
 

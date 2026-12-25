@@ -3,8 +3,8 @@
 //! TRAP on undefined opcodes, fewer cycles), and their on-chip ports, timers and RAM. Follows
 //! MAME's `src/devices/cpu/m6800/` (BSD-3-Clause, copyright Aaron Giles).
 //!
-//! - [`Variant`]: the HD6301V1 and HD6303R have their registers at $00–$14 and 128 bytes of RAM
-//!   at $80–$FF; the HD6301X0 and HD6303X theirs at $00–$1D and 192 bytes at $40–$FF; the
+//! - [`Variant`]: the HD6301V1 has its registers at $00–$14 and 128 bytes of RAM
+//!   at $80–$FF; the HD6301X0 its own at $00–$1D and 192 bytes at $40–$FF; the
 //!   HD6301Y0 and HD6303Y theirs at $00–$21 and 256 bytes at $40–$13F (MAME's sizes).
 //! - Time is counted in E cycles, a quarter of the crystal's frequency (MAME's clock divided by
 //!   4): [`Cpu::step`] runs one instruction, one interrupt's entry, or a slice of the time the
@@ -19,8 +19,8 @@
 //!   the latch on output pins and 1 on input pins.
 //! - The 16-bit free-running counter with its output compare (two on the X and Y parts) and
 //!   input capture, the X and Y parts' 8-bit timer 2, and their flags, clearing sequences and
-//!   interrupts, as MAME has them; IRQ1, IRQ2, NMI, the capture input (TIN) and the strobes (IS3,
-//!   IS) are levels the machine sets on the [`Cpu`].
+//!   interrupts, as MAME has them. The strobes (IS3, IS) are levels the machine sets on the
+//!   [`Cpu`]; no machine drives IRQ1, IRQ2, NMI, the capture input (TIN) nor STBY.
 //! - Standby: the STBY pin, and the Y parts' software standby (the RAM control register), stop
 //!   the clock until [`Cpu::reset`].
 //! - Interrupts are looked at before each instruction, in MAME's order of priority; CLI (when it
@@ -38,10 +38,10 @@
 use super::Halt;
 use exec::EXT;
 use peripherals::{
-    CMF, ECMI, EOCI2, ICF, IEDG, IS3_ENABLE, IS3_FLAG, OCF, OCF2, ORFE, P3_LATCH, RDRF, RIE, T2E,
-    TDRE, TIE, TOF,
+    CMF, ECMI, EOCI2, ICF, IS3_ENABLE, IS3_FLAG, OCF, OCF2, ORFE, P3_LATCH, RDRF, RIE, T2E, TDRE,
+    TIE, TOF,
 };
-pub use variant::Variant;
+pub(crate) use variant::Variant;
 use variant::{Family, Reg};
 
 mod exec;
@@ -60,32 +60,32 @@ const C: u8 = 0x01;
 const NZVC: u8 = N | Z | V | C;
 
 /// The interrupt vectors, highest first.
-pub const VECTOR_RESET: u16 = 0xfffe;
-pub const VECTOR_NMI: u16 = 0xfffc;
-pub const VECTOR_SWI: u16 = 0xfffa;
+pub(crate) const VECTOR_RESET: u16 = 0xfffe;
+pub(crate) const VECTOR_NMI: u16 = 0xfffc;
+pub(crate) const VECTOR_SWI: u16 = 0xfffa;
 /// IRQ1, and the port 3 (V parts) or port 6 (Y parts) strobe.
-pub const VECTOR_IRQ1: u16 = 0xfff8;
+pub(crate) const VECTOR_IRQ1: u16 = 0xfff8;
 /// Input capture.
-pub const VECTOR_ICI: u16 = 0xfff6;
+pub(crate) const VECTOR_ICI: u16 = 0xfff6;
 /// Output compare (both of them on the X and Y parts).
-pub const VECTOR_OCI: u16 = 0xfff4;
+pub(crate) const VECTOR_OCI: u16 = 0xfff4;
 /// Counter overflow.
-pub const VECTOR_TOI: u16 = 0xfff2;
+pub(crate) const VECTOR_TOI: u16 = 0xfff2;
 /// Serial.
-pub const VECTOR_SCI: u16 = 0xfff0;
+pub(crate) const VECTOR_SCI: u16 = 0xfff0;
 /// Undefined opcode.
-pub const VECTOR_TRAP: u16 = 0xffee;
+pub(crate) const VECTOR_TRAP: u16 = 0xffee;
 /// Timer 2 compare match (X and Y parts).
-pub const VECTOR_CMI: u16 = 0xffec;
+pub(crate) const VECTOR_CMI: u16 = 0xffec;
 /// IRQ2 (X and Y parts).
-pub const VECTOR_IRQ2: u16 = 0xffea;
+pub(crate) const VECTOR_IRQ2: u16 = 0xffea;
 
 /// The longest slice of time a step lets go by while the CPU waits, sleeps or stands by, in
 /// cycles: the machine's inputs are looked at between steps.
-pub const IDLE_SLICE: u32 = 16;
+pub(crate) const IDLE_SLICE: u32 = 16;
 
 /// What the machine around the chip answers.
-pub trait Bus {
+pub(crate) trait Bus {
     /// Reads `address`, which the chip does not decode itself.
     fn read(&mut self, address: u16) -> u8;
 
@@ -129,13 +129,13 @@ const ENTRY_AFTER_WAI: u32 = 4;
 /// An HD6301 or HD6303: its registers (public: A, B, X, SP, PC and the condition codes), its
 /// on-chip peripherals and RAM, its time. A clone is a snapshot.
 #[derive(Clone, Debug)]
-pub struct Cpu {
-    pub a: u8,
-    pub b: u8,
-    pub x: u16,
-    pub sp: u16,
-    pub pc: u16,
-    pub cc: u8,
+pub(crate) struct Cpu {
+    pub(crate) a: u8,
+    pub(crate) b: u8,
+    pub(crate) x: u16,
+    pub(crate) sp: u16,
+    pub(crate) pc: u16,
+    pub(crate) cc: u8,
     variant: Variant,
     family: Family,
     map: [Reg; 0x40],
@@ -150,10 +150,8 @@ pub struct Cpu {
     /// E cycles since the CPU was made, less the counter's: the two go on together but in
     /// standby and when the counter is written, so that a step adds to one only.
     cycles_offset: u64,
-    nmi_line: bool,
     irq1: bool,
     irq2: bool,
-    tin: bool,
     is3: bool,
     ram_ctrl: u8,
     // Ports 1 to 7, by index 0 to 6.
@@ -240,7 +238,7 @@ impl Sci {
 
 impl Cpu {
     /// A chip as MAME starts it: everything zero. [`Cpu::reset`] then starts its program.
-    pub fn new(variant: Variant) -> Cpu {
+    pub(crate) fn new(variant: Variant) -> Cpu {
         let family = variant.family();
         let (ram_start, ram_size) = variant.ram();
         Cpu {
@@ -259,10 +257,8 @@ impl Cpu {
             run: Run::Running,
             pending: CHECK_IRQ,
             cycles_offset: 0,
-            nmi_line: false,
             irq1: false,
             irq2: false,
-            tin: false,
             is3: false,
             ram_ctrl: 0,
             ddr: [0; 7],
@@ -302,18 +298,13 @@ impl Cpu {
         }
     }
 
-    pub fn variant(&self) -> Variant {
-        self.variant
-    }
-
     /// The reset: the program starts at the reset vector, interrupts masked, the ports inputs,
     /// the timers at their initial values, standby left. The RAM and the port latches stay.
-    pub fn reset<B: Bus>(&mut self, bus: &mut B) {
+    pub(crate) fn reset<B: Bus>(&mut self, bus: &mut B) {
         self.cc = 0xc0 | I;
         self.pc = self.read16(bus, VECTOR_RESET);
         self.run = Run::Running;
         self.pending = CHECK_IRQ;
-        self.nmi_line = false;
         self.ddr = [0; 7];
         self.p3csr = 0;
         self.port3_latched = false;
@@ -360,86 +351,24 @@ impl Cpu {
     }
 
     /// E cycles since the CPU was made, the time of standby included.
-    pub fn cycles(&self) -> u64 {
+    pub(crate) fn cycles(&self) -> u64 {
         self.counter.wrapping_add(self.cycles_offset)
     }
 
     /// Whether the clock is stopped by standby, until a reset.
-    pub fn standby(&self) -> bool {
+    pub(crate) fn standby(&self) -> bool {
         self.pending & STANDBY != 0
-    }
-
-    /// Whether the CPU waits for an interrupt, after WAI or SLP.
-    pub fn waiting(&self) -> bool {
-        self.run != Run::Running
-    }
-
-    /// The internal RAM, from its first address ([`Variant::ram`]).
-    pub fn ram(&self) -> &[u8] {
-        &self.ram[..self.variant.ram().1]
-    }
-
-    pub fn ram_mut(&mut self) -> &mut [u8] {
-        let size = self.variant.ram().1;
-        &mut self.ram[..size]
-    }
-
-    /// The output latch of `port` (1 to 7).
-    pub fn port_latch(&self, port: u8) -> u8 {
-        self.latch[usize::from(port.clamp(1, 7) - 1)]
-    }
-
-    /// The data direction of `port` (1 to 7): a set bit is an output.
-    pub fn port_ddr(&self, port: u8) -> u8 {
-        self.ddr[usize::from(port.clamp(1, 7) - 1)]
     }
 
     /// Makes the `mask` pins of `port` (1 to 6) read the bus even when they are outputs, as a
     /// device that pulls them (MAME's `in_pN_override_mask`).
-    pub fn set_input_override(&mut self, port: u8, mask: u8) {
+    pub(crate) fn set_input_override(&mut self, port: u8, mask: u8) {
         self.input_override[usize::from(port.clamp(1, 7) - 1)] = mask;
-    }
-
-    /// The IRQ1 input, active when `true` (the X and Y parts take it only once their RAM control
-    /// register enables it).
-    pub fn set_irq1(&mut self, level: bool) {
-        self.irq1 = level;
-        self.pending |= CHECK_IRQ;
-    }
-
-    /// The IRQ2 input of the X and Y parts, active when `true`, enabled by the RAM control
-    /// register.
-    pub fn set_irq2(&mut self, level: bool) {
-        self.irq2 = level;
-        self.pending |= CHECK_IRQ;
-    }
-
-    /// The NMI input, active when `true`: its rising edge requests the interrupt.
-    pub fn set_nmi(&mut self, level: bool) {
-        if level && !self.nmi_line {
-            self.pending |= NMI_PENDING;
-        }
-        self.nmi_line = level;
-    }
-
-    /// The input capture pin (TIN, P20): the edge TCSR selects latches the counter.
-    pub fn set_tin(&mut self, level: bool) {
-        if level == self.tin {
-            return;
-        }
-        self.tin = level;
-        let active = if self.tcsr & IEDG != 0 { level } else { !level };
-        if active {
-            self.tcsr |= ICF;
-            self.pending_tcsr |= ICF;
-            self.icr = self.counter as u16;
-            self.pending |= CHECK_IRQ;
-        }
     }
 
     /// The strobe input: on the V parts IS3, whose rising edge latches port 3 when its control
     /// register asks; on the Y parts IS (P54), whose falling edge sets port 6's flag.
-    pub fn set_is3<B: Bus>(&mut self, bus: &mut B, level: bool) {
+    pub(crate) fn set_is3<B: Bus>(&mut self, bus: &mut B, level: bool) {
         match self.family {
             Family::V if level && !self.is3 => {
                 if !self.port3_latched && self.p3csr & P3_LATCH != 0 {
@@ -463,14 +392,14 @@ impl Cpu {
     /// read at each bit time, at the rate RMCR programs (E/16 to E/4096, or on the X and Y parts
     /// one bit every 32 matches of timer 2), one start bit, eight data bits, one stop bit.
     /// Without it, a byte written is sent at once and nothing is received.
-    pub fn set_serial_pins(&mut self, on: bool) {
+    pub(crate) fn set_serial_pins(&mut self, on: bool) {
         self.sci.pins = on;
         self.set_sci_clock();
     }
 
     /// The SCI's bit time in E cycles and when its next bit time falls ([`Cpu::cycles`]), while
     /// its pins are in use and its clock is internal (E or timer 2).
-    pub fn serial_clock(&self) -> Option<(u64, u64)> {
+    pub(crate) fn serial_clock(&self) -> Option<(u64, u64)> {
         if !self.sci.pins {
             return None;
         }
@@ -493,20 +422,13 @@ impl Cpu {
         Some((32 * match_period, next))
     }
 
-    /// The STBY pin: active, it stops the clock until a reset.
-    pub fn set_standby(&mut self, level: bool) {
-        if level {
-            self.pending |= STANDBY;
-        }
-    }
-
     /// Runs one instruction, or takes one interrupt, or lets the time go by while the CPU
     /// waits, sleeps or stands by (at most [`IDLE_SLICE`] cycles, up to the next timer event).
     /// Returns the E cycles it took. Always inlined: in the machine's loop, the step saves and
     /// restores no host registers; each call site is a copy of the core (about 31 KB on RV32),
     /// so a machine calls it from its loop only.
     #[inline(always)]
-    pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+    pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         // One test in the usual case: running, nothing to look at before the instruction.
         if (self.pending != 0 || self.run != Run::Running)
             && let Some(cycles) = self.before_instruction(bus)
@@ -677,13 +599,6 @@ impl Cpu {
             self.read_internal(bus, address)
         } else {
             bus.read(address)
-impl<B: Bus> super::Cpu<B> for Cpu {
-    #[inline(always)]
-    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
-        Ok(Cpu::step(self, bus))
-    }
-}
-
         }
     }
 
@@ -759,6 +674,13 @@ impl<B: Bus> super::Cpu<B> for Cpu {
         let [high, low] = value.to_be_bytes();
         self.write_operand::<M, B>(bus, address, high);
         self.write_operand::<M, B>(bus, address.wrapping_add(1), low);
+    }
+}
+
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
     }
 }
 

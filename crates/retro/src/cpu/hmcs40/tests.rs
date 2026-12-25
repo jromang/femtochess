@@ -3,6 +3,23 @@ mod conformance;
 use super::exec::immediate;
 use super::*;
 
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// The HLT input: while it is active the clock stops (a step lets a cycle go by).
+    fn set_halt(&mut self, halted: bool) {
+        self.halt = halted;
+    }
+
+    fn pc(&self) -> u16 {
+        self.pc
+    }
+
+    /// R port `port`'s latch.
+    fn r_latch(&self, port: usize) -> u8 {
+        self.r[port & 7]
+    }
+}
+
 #[derive(Debug, Default)]
 struct TestBus {
     r_pins: [u8; 4],
@@ -386,11 +403,11 @@ fn external_interrupts_on_rising_edges() {
     let (mut cpu, mut bus) = chip_with(&words, 0x400);
     cpu.ie = true;
     // Masked: no request.
-    cpu.set_int(0, true);
+    cpu.set_irq(0, true);
     assert!(!cpu.iri);
-    cpu.set_int(0, false);
+    cpu.set_irq(0, false);
     cpu.if_mask[0] = false;
-    cpu.set_int(0, true);
+    cpu.set_irq(0, true);
     assert!(cpu.iri && cpu.if_mask[0]);
     assert_eq!(cpu.step(&mut bus), 2);
     assert_eq!(cpu.stack[0], 0x400);

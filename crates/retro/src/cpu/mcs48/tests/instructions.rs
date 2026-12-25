@@ -642,8 +642,8 @@ fn movx_reaches_external_data_memory() {
             0x91, // MOVX @R1,A
         ],
     );
-    // An 8048: the address is not cut to its 64 bytes of RAM.
-    let mut cpu = Cpu::new(Part::I8048);
+    // An 8049: the address is not cut to its 128 bytes of RAM.
+    let mut cpu = Cpu::new(Part::I8049);
     run(&mut cpu, &mut bus, 2);
     assert_eq!(cpu.step(&mut bus), 30);
     assert_eq!(bus.xdata[0x12], 0x34);

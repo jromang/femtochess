@@ -106,9 +106,7 @@ fn cycles_with(code: &[u8], f: u8, bc: u16) -> u32 {
     cpu.set_af(u16::from(f));
     cpu.set_bc(bc);
     cpu.set_hl(0x4000);
-    let clocks = cpu.step(&mut bus);
-    assert_eq!(cpu.cycles(), u64::from(clocks));
-    clocks
+    cpu.step(&mut bus)
 }
 
 #[test]

@@ -3,6 +3,33 @@ mod peripherals;
 
 use super::*;
 
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// The scratchpad pair H (r10, r11).
+    fn h(&self) -> u16 {
+        self.pair(H)
+    }
+
+    /// The scratchpad pair K (r12, r13).
+    fn k(&self) -> u16 {
+        self.pair(K)
+    }
+
+    /// The scratchpad pair Q (r14, r15).
+    fn q(&self) -> u16 {
+        self.pair(Q)
+    }
+}
+
+/// The same of the timer.
+impl Timer {
+    /// The interrupt request line. A request latched while both sources are disabled waits for
+    /// one to be enabled again (MAME would vector to 0 at once).
+    fn requesting(&self) -> bool {
+        self.request && (self.external_enabled || self.timer_enabled)
+    }
+}
+
 /// 64 KB of RAM, input ports, a log of the outputs, a pending interrupt and a 3853 at ports
 /// 0x0C to 0x0F.
 struct TestBus {

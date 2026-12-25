@@ -7,7 +7,6 @@ use super::{
 
 // Timer control and status register (TCSR) bits.
 const OLVL: u8 = 0x01;
-pub(super) const IEDG: u8 = 0x02;
 pub(super) const TOF: u8 = 0x20;
 pub(super) const OCF: u8 = 0x40;
 pub(super) const ICF: u8 = 0x80;

@@ -150,22 +150,6 @@ fn smi_external_interrupt() {
 }
 
 #[test]
-fn psu_mask_vector_and_ports() {
-    let mut timer = Timer::new(Chip::F3851 { vector: 0x0300 });
-    // Ports 0 and 1 are the machine's I/O ports.
-    timer.write(0, 0x12);
-    timer.write(1, 0x34);
-    assert_eq!((timer.read(0), timer.read(1)), (0, 0));
-    timer.write(2, 3);
-    timer.write(3, 0x00);
-    timer.clock(31 * u32::from(COUNTS[0]));
-    assert_eq!(timer.acknowledge(), Some(0x0300));
-    timer.write(2, 1);
-    timer.set_external_interrupt(true);
-    assert_eq!(timer.acknowledge(), Some(0x0380));
-}
-
-#[test]
 fn f38t56_timer() {
     let mut timer = Timer::new(Chip::F38T56 { vector: 0x5020 });
     // Stopped at power-on.
@@ -237,28 +221,6 @@ fn f38t56_external_interrupt() {
 }
 
 #[test]
-fn f3856_timer() {
-    let mut timer = Timer::new(Chip::F3856 { vector: 0x0100 });
-    // Running at power-on (bit 4 clear), prescaler 32.
-    timer.write(3, 5);
-    timer.clock(32 * 2);
-    assert_eq!(timer.read(3), 3);
-    // Prescaler 2, timer interrupts; stops with bit 4.
-    timer.write(2, 0x0c | 0x03);
-    timer.write(3, 4);
-    timer.clock(2 * 4);
-    assert_eq!(timer.acknowledge(), Some(0x0100));
-    assert_eq!(timer.read(3), 0); // no modulo: reloaded with 0
-    timer.write(2, 0x10 | 0x0c | 0x03);
-    timer.clock(10_000);
-    assert!(!timer.requesting());
-    // 2 enables both; the external vector wins.
-    timer.write(2, 0x02);
-    timer.set_external_interrupt(true);
-    assert_eq!(timer.acknowledge(), Some(0x0180));
-}
-
-#[test]
 fn cpu_with_smi_timer_interrupts() {
     // 0000: LI 0; OUT 0C; LI 0x40; OUT 0D      vector 0x0040
     // 0008: LIS 0; LR 0,A                       r0 counts the interrupts
@@ -296,9 +258,10 @@ fn cpu_with_smi_timer_interrupts() {
 #[test]
 fn a_clock_beyond_the_countdown_range_is_exact() {
     // The countdown is 32-bit: a longer clock is split, the counts are the same as in steps.
-    for chip in [Chip::F3853, Chip::F3856 { vector: 0 }] {
+    for chip in [Chip::F3853, Chip::F38T56 { vector: 0 }] {
         let mut once = Timer::new(chip);
-        once.write(2, 0x03);
+        // Timer interrupts; started, by 2, on the 38T56.
+        once.write(2, 0x2b);
         once.write(3, 0x37);
         let mut steps = once.clone();
         once.clock(u32::MAX);

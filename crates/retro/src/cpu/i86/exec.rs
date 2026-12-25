@@ -20,23 +20,16 @@ pub(super) fn segment_prefix(op: u8) -> Option<u8> {
 impl<const NEC: bool> Cpu<NEC> {
     /// Runs one instruction (or takes a pending interrupt and runs the first instruction of its
     /// handler, or idles while halted) and returns the clock cycles it took.
-    pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+    pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         self.clocks = 0;
         let iflag = self.iflag;
         self.prev_ip = self.ip;
-        if self.nmi_pending || self.irq_line || self.halted || self.no_interrupt != 0 {
-            if self.no_interrupt == 0 {
-                if self.nmi_pending {
-                    self.nmi_pending = false;
-                    self.halted = false;
-                    self.interrupt(bus, Some(2));
-                } else if self.irq_line && self.iflag {
-                    self.halted = false;
-                    self.interrupt(bus, None);
-                }
+        if self.irq_line || self.halted || self.no_interrupt != 0 {
+            if self.no_interrupt == 0 && self.irq_line && self.iflag {
+                self.halted = false;
+                self.interrupt(bus, None);
             }
             if self.halted {
-                self.cycles += 2;
                 return 2;
             }
             if self.no_interrupt != 0 {
@@ -44,7 +37,6 @@ impl<const NEC: bool> Cpu<NEC> {
             }
         }
         if self.fault {
-            self.cycles += 2;
             return 2;
         }
         self.prefix = NO_PREFIX;
@@ -57,7 +49,6 @@ impl<const NEC: bool> Cpu<NEC> {
                 self.repeat(bus, rep.kind, rep.op);
                 self.prefix = NO_PREFIX;
                 self.do_prefetch();
-                self.cycles += u64::from(self.clocks);
                 return self.clocks;
             }
         }
@@ -76,7 +67,6 @@ impl<const NEC: bool> Cpu<NEC> {
         } else if self.iflag != iflag {
             bus.interrupt_flag(self.iflag);
         }
-        self.cycles += u64::from(self.clocks);
         self.clocks
     }
 

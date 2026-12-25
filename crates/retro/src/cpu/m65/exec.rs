@@ -12,7 +12,7 @@ impl<M: Model> Cpu<M> {
         bus: &mut B,
         scan: impl FnOnce(&mut Self, &mut B) -> Option<u32>,
     ) -> u32 {
-        let op = bus.fetch(self.pc & M::ADDRESS_MASK);
+        let op = bus.fetch(self.pc);
         self.pc = self.pc.wrapping_add(1);
         let cmos = M::CMOS;
         let bits = M::BIT_INSTRUCTIONS;

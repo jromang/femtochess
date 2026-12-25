@@ -105,8 +105,8 @@ fn interrupt_wakes_sleep_and_rte_restores_stack() {
     c.r[7] = 0xff80;
     c.write(&mut Empty, 0xffc6, 1);
     c.write(&mut Empty, 0xffc7, 1);
-    c.irq(0, true);
-    c.irq(0, false);
+    c.set_irq(0, true);
+    c.set_irq(0, false);
     run(&mut c, 4);
     assert!(c.sleep);
     run(&mut c, 12);

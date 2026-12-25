@@ -51,23 +51,23 @@ mod exec;
 mod peripherals;
 
 /// Words of flash: 8 KB.
-pub const FLASH_WORDS: usize = 0x1000;
+pub(crate) const FLASH_WORDS: usize = 0x1000;
 /// The program counter's mask: a word address in the flash.
 const PC_MASK: u32 = FLASH_WORDS as u32 - 1;
 /// The data space: registers, I/O and SRAM, `$000`–`$4FF`.
 const DATA_SIZE: usize = 0x500;
 /// The longest slice of time a step lets go by while the CPU sleeps, in cycles.
-pub const IDLE_SLICE: u32 = 256;
+pub(crate) const IDLE_SLICE: u32 = 256;
 
 // SREG bits.
-pub const C: u8 = 0x01;
-pub const Z: u8 = 0x02;
-pub const N: u8 = 0x04;
-pub const V: u8 = 0x08;
-pub const S: u8 = 0x10;
-pub const H: u8 = 0x20;
-pub const T: u8 = 0x40;
-pub const I: u8 = 0x80;
+pub(crate) const C: u8 = 0x01;
+pub(crate) const Z: u8 = 0x02;
+pub(crate) const N: u8 = 0x04;
+pub(crate) const V: u8 = 0x08;
+pub(crate) const S: u8 = 0x10;
+pub(crate) const H: u8 = 0x20;
+pub(crate) const T: u8 = 0x40;
+pub(crate) const I: u8 = 0x80;
 
 // I/O registers, by their data space addresses.
 const PINB: u16 = 0x23;
@@ -113,14 +113,14 @@ const SLEEPING: u8 = 0x80;
 
 /// The ATmega88's ports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Port {
+pub(crate) enum Port {
     B,
     C,
     D,
 }
 
 /// The chip's surroundings: what its ports read and drive. Unconnected pins read 0.
-pub trait Bus {
+pub(crate) trait Bus {
     /// The pins of `port` (PINx).
     fn pins(&mut self, _port: Port) -> u8 {
         0
@@ -153,7 +153,7 @@ mod jit;
 /// An ATmega88: its registers, data space, flash and timer 2. A clone is a snapshot.
 #[derive(Clone)]
 #[cfg_attr(feature = "avr-jit", repr(C, align(4)))]
-pub struct Cpu {
+pub(crate) struct Cpu {
     /// Registers, I/O and SRAM.
     mem: [u8; DATA_SIZE],
     #[cfg(feature = "avr-jit")]
@@ -184,7 +184,7 @@ impl std::fmt::Debug for Cpu {
 }
 
 /// The flash image of a program: little-endian words, `0xFFFF` past its end.
-pub fn flash_image(bytes: &[u8]) -> Arc<[u16; FLASH_WORDS]> {
+pub(crate) fn flash_image(bytes: &[u8]) -> Arc<[u16; FLASH_WORDS]> {
     let mut words = vec![0xffff; FLASH_WORDS];
     for (word, pair) in words.iter_mut().zip(bytes.chunks(2)) {
         *word = u16::from(pair[0]) | u16::from(pair.get(1).copied().unwrap_or(0xff)) << 8;
@@ -196,7 +196,7 @@ pub fn flash_image(bytes: &[u8]) -> Arc<[u16; FLASH_WORDS]> {
 
 impl Cpu {
     /// The chip switched on with the program `flash`, then reset; its SRAM cleared.
-    pub fn new(flash: Arc<[u16; FLASH_WORDS]>) -> Cpu {
+    pub(crate) fn new(flash: Arc<[u16; FLASH_WORDS]>) -> Cpu {
         let mut cpu = Cpu {
             mem: [0; DATA_SIZE],
             #[cfg(feature = "avr-jit")]
@@ -229,7 +229,7 @@ impl Cpu {
     /// The RESET pin, as MAME resets the chip: the PC, the registers, SREG, the stack pointer
     /// and the I/O registers cleared (MCUSR says power-on, then external reset), the timer
     /// stopped; the SRAM kept. The ports are not told.
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         let mcusr = if self.powered {
             self.mem[usize::from(MCUSR)] | 0x02
         } else {
@@ -252,61 +252,10 @@ impl Cpu {
         };
     }
 
-    /// The program counter, a word address.
-    pub fn pc(&self) -> u16 {
-        self.pc as u16
-    }
-
-    pub fn set_pc(&mut self, pc: u16) {
-        self.pc = u32::from(pc) & PC_MASK;
-    }
-
-    pub fn sp(&self) -> u16 {
-        self.sp as u16
-    }
-
-    pub fn sreg(&self) -> u8 {
-        self.sreg
-    }
-
-    /// Register `n` (0 to 31).
-    pub fn register(&self, n: usize) -> u8 {
-        self.mem[n & 31]
-    }
-
-    pub fn set_register(&mut self, n: usize, value: u8) {
-        self.mem[n & 31] = value;
-    }
-
-    /// The SRAM byte at `address` (`$100`–`$4FF`), or a register's or an I/O register's
-    /// storage below, without a read's side effects; 0 past the SRAM.
-    pub fn peek(&self, address: u16) -> u8 {
-        match address {
-            SPL => self.sp as u8,
-            SPH => (self.sp >> 8) as u8,
-            SREG => self.sreg,
-            _ => self.mem.get(usize::from(address)).copied().unwrap_or(0),
-        }
-    }
-
-    /// Writes the SRAM byte at `address` (`$100`–`$4FF`), without a write's side effects.
-    pub fn poke(&mut self, address: u16, value: u8) {
-        if let Some(byte) = self.mem.get_mut(usize::from(address))
-            && address >= 0x100
-        {
-            *byte = value;
-        }
-    }
-
-    /// The CPU sleeps, waiting for an interrupt.
-    pub fn sleeping(&self) -> bool {
-        self.attention & SLEEPING != 0
-    }
-
     /// Runs the program for `budget` cycles and to the end of the instruction that crosses them:
     /// the cycles it took. Always inlined, as [`Cpu::step`].
     #[inline(always)]
-    pub fn run<B: Bus>(&mut self, bus: &mut B, budget: u32) -> Result<u32, Halt> {
+    pub(crate) fn run<B: Bus>(&mut self, bus: &mut B, budget: u32) -> Result<u32, Halt> {
         let mut native = Native::start(self, &mut ());
         let mut used = 0;
         while used < budget {
@@ -323,7 +272,7 @@ impl Cpu {
     /// the step saves and restores no host registers; each call site is a copy of the core, so
     /// a machine calls it from its loop only.
     #[inline(always)]
-    pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+    pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let mut cycles = 0;
         if self.attention != 0 {
             cycles = self.attend(bus);
@@ -420,13 +369,6 @@ impl Cpu {
     fn push<B: Bus>(&mut self, bus: &mut B, value: u8) {
         let sp = self.sp;
         self.write(bus, sp as u16, value);
-impl<B: Bus> super::Cpu<B> for Cpu {
-    #[inline(always)]
-    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
-        Ok(Cpu::step(self, bus))
-    }
-}
-
         self.sp = sp.wrapping_sub(1) & 0xffff;
     }
 
@@ -475,6 +417,13 @@ impl<B: Bus> super::Cpu<B> for Cpu {
     fn set_pair(&mut self, low: usize, value: u16) {
         self.mem[low & 31] = value as u8;
         self.mem[(low + 1) & 31] = (value >> 8) as u8;
+    }
+}
+
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
     }
 }
 

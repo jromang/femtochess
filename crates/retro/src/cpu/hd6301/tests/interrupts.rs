@@ -52,18 +52,17 @@ fn a_level_irq_is_taken_again_until_released_and_waits_while_masked() {
 }
 
 #[test]
-fn nmi_is_edge_triggered_and_not_masked() {
+fn nmi_is_taken_once_and_not_masked() {
     let (program, end) = ended(&[]);
     let (mut cpu, mut bus) = machine(Variant::Hd6301V1, &program);
     bus.set_vector(VECTOR_NMI, HANDLER);
     bus.load(HANDLER, &[0x7c, 0x20, 0x00, 0x3b]);
-    cpu.set_nmi(true);
+    cpu.request_nmi();
     assert_eq!(cpu.step(&mut bus), 12, "taken with I set");
     assert_eq!(cpu.pc, HANDLER);
     run_until(&mut cpu, &mut bus, 300);
-    assert_eq!((bus.byte(0x2000), cpu.pc), (1, end), "once for a held line");
-    cpu.set_nmi(false);
-    cpu.set_nmi(true);
+    assert_eq!((bus.byte(0x2000), cpu.pc), (1, end), "once");
+    cpu.request_nmi();
     run_until(&mut cpu, &mut bus, 600);
     assert_eq!(bus.byte(0x2000), 2);
 }
@@ -135,7 +134,7 @@ fn a_masked_wai_waits_for_nmi() {
         cpu.step(&mut bus);
     }
     assert!(cpu.waiting());
-    cpu.set_nmi(true);
+    cpu.request_nmi();
     assert_eq!(cpu.step(&mut bus), 4);
     assert_eq!((cpu.pc, cpu.sp), (HANDLER, STACK - 7));
 }

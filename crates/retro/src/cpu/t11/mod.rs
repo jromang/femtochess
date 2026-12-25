@@ -40,19 +40,17 @@ use super::Halt;
 mod exec;
 
 /// The PSW's carry bit.
-pub const C: u8 = 0x01;
+pub(crate) const C: u8 = 0x01;
 /// The PSW's overflow bit.
-pub const V: u8 = 0x02;
+pub(crate) const V: u8 = 0x02;
 /// The PSW's zero bit.
-pub const Z: u8 = 0x04;
+pub(crate) const Z: u8 = 0x04;
 /// The PSW's negative bit.
-pub const N: u8 = 0x08;
-/// The PSW's trace bit.
-pub const T: u8 = 0x10;
+pub(crate) const N: u8 = 0x08;
 
 /// The stack pointer and the program counter's places among the registers.
-pub const SP: usize = 6;
-pub const PC: usize = 7;
+pub(crate) const SP: usize = 6;
+pub(crate) const PC: usize = 7;
 
 /// Trap vectors.
 const TIMEOUT: u16 = 0o004;
@@ -96,7 +94,7 @@ const IRQ_TABLE: [(u8, u16); 16] = [
 
 /// What the CPU sees of its machine. The calls are monomorphised: a machine's bus is a plain
 /// struct, its devices fields of it.
-pub trait Bus {
+pub(crate) trait Bus {
     /// Reads the word at an even address.
     fn read_word(&mut self, address: u16) -> u16;
 
@@ -143,7 +141,7 @@ pub trait Bus {
 
 /// A T-11: its registers and interrupt state. A clone is a snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Cpu {
+pub(crate) struct Cpu {
     regs: [u16; 8],
     psw: u8,
     /// Where the program starts (the mode register's choice): HALT goes there plus 4.
@@ -155,13 +153,12 @@ pub struct Cpu {
     bus_error: bool,
     waiting: bool,
     clocks: u32,
-    cycles: u64,
 }
 
 impl Cpu {
     /// The CPU after a reset, starting its program at `start` (0xC000, 0x8000, 0x4000, 0x2000,
     /// 0x1000, 0, 0xF600 or 0xF400 by the mode register): SP 0376, PSW 0340 (priority 7).
-    pub fn new(start: u16) -> Cpu {
+    pub(crate) fn new(start: u16) -> Cpu {
         let mut regs = [0; 8];
         regs[SP] = 0o376;
         regs[PC] = start;
@@ -174,61 +171,29 @@ impl Cpu {
             bus_error: false,
             waiting: false,
             clocks: 0,
-            cycles: 0,
         }
-    }
-
-    /// Sets the CP lines' code (0 to 15; 0 for none).
-    pub fn set_cp(&mut self, code: u8) {
-        self.cp = code & 15;
-        self.cp_hold = false;
     }
 
     /// Sets the CP lines' code until the CPU acknowledges the interrupt (as a machine whose
     /// acknowledge callback clears the lines).
-    pub fn hold_cp(&mut self, code: u8) {
+    pub(crate) fn hold_cp(&mut self, code: u8) {
         self.cp = code & 15;
         self.cp_hold = true;
     }
 
     /// The code on the CP lines.
-    pub fn cp(&self) -> u8 {
+    pub(crate) fn cp(&self) -> u8 {
         self.cp
     }
 
-    /// Clock cycles run since power-on.
-    pub fn cycles(&self) -> u64 {
-        self.cycles
-    }
-
     /// The CPU waits (WAIT) for an interrupt.
-    pub fn waiting(&self) -> bool {
+    pub(crate) fn waiting(&self) -> bool {
         self.waiting
-    }
-
-    /// A register (0 to 7: R0 to R5, SP, PC).
-    pub fn reg(&self, r: usize) -> u16 {
-        self.regs[r & 7]
-    }
-
-    /// Sets a register.
-    pub fn set_reg(&mut self, r: usize, value: u16) {
-        self.regs[r & 7] = value;
-    }
-
-    /// The processor status word.
-    pub fn psw(&self) -> u8 {
-        self.psw
-    }
-
-    /// Sets the processor status word.
-    pub fn set_psw(&mut self, psw: u8) {
-        self.psw = psw;
     }
 
     /// Runs one instruction (or takes an interrupt, or waits) and returns the clock cycles it
     /// took.
-    pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+    pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         self.clocks = 0;
         if self.bus_error {
             self.bus_error = false;
@@ -246,7 +211,6 @@ impl Cpu {
             }
         }
         if self.waiting {
-            self.cycles += 4;
             return 4;
         }
         if self.clocks == 0 {
@@ -256,7 +220,6 @@ impl Cpu {
                 self.bus_error = true;
             }
         }
-        self.cycles += u64::from(self.clocks);
         self.clocks
     }
 
@@ -501,13 +464,6 @@ impl Cpu {
 
     // ---- Traps and interrupts ----
 
-impl<B: Bus> super::Cpu<B> for Cpu {
-    #[inline(always)]
-    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
-        Ok(Cpu::step(self, bus))
-    }
-}
-
     fn trap_to<B: Bus>(&mut self, bus: &mut B, vector: u16) {
         let psw = u16::from(self.psw);
         self.push(bus, psw);
@@ -542,6 +498,13 @@ impl<B: Bus> super::Cpu<B> for Cpu {
             let offset = (i16::from(op as u8 as i8) as u16).wrapping_mul(2);
             self.regs[PC] = self.regs[PC].wrapping_add(offset);
         }
+    }
+}
+
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
     }
 }
 

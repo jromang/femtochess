@@ -6,17 +6,81 @@ mod peripherals;
 use super::peripherals::{RE, TE};
 use super::*;
 
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// The internal RAM, from its first address ([`Variant::ram`]).
+    fn ram(&self) -> &[u8] {
+        &self.ram[..self.variant.ram().1]
+    }
+
+    fn variant(&self) -> Variant {
+        self.variant
+    }
+
+    /// Whether the CPU waits for an interrupt, after WAI or SLP.
+    fn waiting(&self) -> bool {
+        self.run != Run::Running
+    }
+
+    fn ram_mut(&mut self) -> &mut [u8] {
+        let size = self.variant.ram().1;
+        &mut self.ram[..size]
+    }
+
+    /// The output latch of `port` (1 to 7).
+    fn port_latch(&self, port: u8) -> u8 {
+        self.latch[usize::from(port.clamp(1, 7) - 1)]
+    }
+
+    /// The data direction of `port` (1 to 7): a set bit is an output.
+    fn port_ddr(&self, port: u8) -> u8 {
+        self.ddr[usize::from(port.clamp(1, 7) - 1)]
+    }
+
+    /// The IRQ1 input, active when `true` (the X and Y parts take it only once their RAM control
+    /// register enables it).
+    fn set_irq1(&mut self, level: bool) {
+        self.irq1 = level;
+        self.pending |= CHECK_IRQ;
+    }
+
+    /// The IRQ2 input of the X and Y parts, active when `true`, enabled by the RAM control
+    /// register.
+    fn set_irq2(&mut self, level: bool) {
+        self.irq2 = level;
+        self.pending |= CHECK_IRQ;
+    }
+
+    /// A rising edge of the NMI input.
+    fn request_nmi(&mut self) {
+        self.pending |= NMI_PENDING;
+    }
+
+    /// An edge of the input capture pin (TIN, P20) that latches the counter.
+    fn capture(&mut self) {
+        self.tcsr |= ICF;
+        self.pending_tcsr |= ICF;
+        self.icr = self.counter as u16;
+        self.pending |= CHECK_IRQ;
+    }
+
+    /// The STBY pin: active, it stops the clock until a reset.
+    fn set_standby(&mut self, level: bool) {
+        if level {
+            self.pending |= STANDBY;
+        }
+    }
+}
+
 const START: u16 = 0x1000;
 /// The stack, in external memory.
 const STACK: u16 = 0x0fff;
 /// Where the interrupt handlers go.
 const HANDLER: u16 = 0x1800;
 
-const ALL: [Variant; 6] = [
+const ALL: [Variant; 4] = [
     Variant::Hd6301V1,
-    Variant::Hd6303R,
     Variant::Hd6301X0,
-    Variant::Hd6303X,
     Variant::Hd6301Y0,
     Variant::Hd6303Y,
 ];
@@ -430,7 +494,7 @@ fn a_sorting_program() {
         0x26, 0xe7, // BNE outer
     ];
     let (program, end) = ended(&code);
-    let (mut cpu, mut bus) = machine(Variant::Hd6303R, &program);
+    let (mut cpu, mut bus) = machine(Variant::Hd6301V1, &program);
     let mut data = [
         9u8, 200, 3, 3, 0, 255, 17, 128, 127, 1, 64, 99, 42, 7, 250, 5,
     ];

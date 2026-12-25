@@ -32,7 +32,7 @@ use std::sync::Arc;
 mod exec;
 
 /// Program and pattern words visible to the CPU, excluding factory test banks.
-pub const ROM_WORDS: usize = 0x1000;
+pub(crate) const ROM_WORDS: usize = 0x1000;
 
 /// The successor of each value of the PC's low six bits, a shift register (MAME's
 /// `increment_pc`).
@@ -56,7 +56,7 @@ const fn next_low() -> [u8; 64] {
 
 /// The CMOS and PMOS parts: their I/O lines' polarity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Part {
+pub(crate) enum Part {
     /// HD38800, HD38805: a pin reads its latch ORed with what drives it; reset sets the
     /// outputs to 0.
     Pmos,
@@ -101,7 +101,7 @@ impl Part {
 
 /// The chip's surroundings: the R ports and the D lines. Pins nothing drives read 1 (what a
 /// CMOS part expects); a PMOS part's machine returns 0 for them.
-pub trait Bus {
+pub(crate) trait Bus {
     /// The pins of R port `port` (0 to 3 or 5), 4 bits.
     fn read_r(&mut self, _port: u8) -> u8 {
         0xf
@@ -126,7 +126,7 @@ pub trait Bus {
 
 /// An HMCS40 part: its registers, RAM, ROM, timer and interrupt logic. A clone is a snapshot.
 #[derive(Clone)]
-pub struct Cpu {
+pub(crate) struct Cpu {
     rom: Arc<[u16; ROM_WORDS]>,
     ram: [u8; 256],
     /// All ones on CMOS parts, 0 on PMOS ones.
@@ -183,7 +183,7 @@ impl std::fmt::Debug for Cpu {
 }
 
 /// The ROM image of a program as MAME loads it: little-endian 16-bit words.
-pub fn rom_image(bytes: &[u8]) -> Arc<[u16; ROM_WORDS]> {
+pub(crate) fn rom_image(bytes: &[u8]) -> Arc<[u16; ROM_WORDS]> {
     let mut words = vec![0; ROM_WORDS];
     for (word, pair) in words.iter_mut().zip(bytes.chunks(2)) {
         *word = u16::from(pair[0]) | u16::from(pair.get(1).copied().unwrap_or(0)) << 8;
@@ -195,7 +195,7 @@ pub fn rom_image(bytes: &[u8]) -> Arc<[u16; ROM_WORDS]> {
 
 impl Cpu {
     /// The chip switched on with its ROM: registers cleared (S set), RAM cleared, then reset.
-    pub fn new<B: Bus>(part: Part, rom: Arc<[u16; ROM_WORDS]>, bus: &mut B) -> Cpu {
+    pub(crate) fn new<B: Bus>(part: Part, rom: Arc<[u16; ROM_WORDS]>, bus: &mut B) -> Cpu {
         let mut cpu = Cpu {
             rom,
             ram: [0; 256],
@@ -235,7 +235,7 @@ impl Cpu {
     /// The RESET pin: the PC at its last address (`$7FF` or `$FFF`), the interrupts disabled and masked,
     /// timer mode, the I/O latches set to their idle level (all ones on CMOS parts) and the
     /// bus told. The registers and RAM stay.
-    pub fn reset<B: Bus>(&mut self, bus: &mut B) {
+    pub(crate) fn reset<B: Bus>(&mut self, bus: &mut B) {
         self.pc = self.part.pc_mask();
         self.lpu = 0;
         self.block_int = false;
@@ -256,14 +256,9 @@ impl Cpu {
         }
     }
 
-    /// The HLT input: while it is active the clock stops (a step lets a cycle go by).
-    pub fn set_halt(&mut self, halted: bool) {
-        self.halt = halted;
-    }
-
     /// An INT0 (0) or INT1 (1) input's level: its rising edge requests the external interrupt
     /// if the line's mask is clear (and sets it), and counts in counter mode (INT1).
-    pub fn set_int(&mut self, line: usize, level: bool) {
+    pub(crate) fn set_irq(&mut self, line: usize, level: bool) {
         let line = line & 1;
         if level && !self.int[line] {
             if !self.if_mask[line] {
@@ -278,56 +273,13 @@ impl Cpu {
         self.int[line] = level;
     }
 
-    pub fn pc(&self) -> u16 {
-        self.pc
-    }
-
-    pub fn a(&self) -> u8 {
-        self.a
-    }
-
-    pub fn b(&self) -> u8 {
-        self.b
-    }
-
-    pub fn x(&self) -> u8 {
-        self.x
-    }
-
-    pub fn y(&self) -> u8 {
-        self.y
-    }
-
-    pub fn s(&self) -> bool {
-        self.s
-    }
-
-    pub fn carry(&self) -> bool {
-        self.c != 0
-    }
-
-    /// The timer/counter.
-    pub fn tc(&self) -> u8 {
-        self.tc
-    }
-
     /// The RAM's nibble at `address` (with its mirrors).
-    pub fn ram(&self, address: u8) -> u8 {
+    pub(crate) fn ram(&self, address: u8) -> u8 {
         self.ram[self.part.ram_index(address)]
     }
 
-    pub fn set_ram(&mut self, address: u8, value: u8) {
+    pub(crate) fn set_ram(&mut self, address: u8, value: u8) {
         self.ram[self.part.ram_index(address)] = value & 0xf;
-    }
-
-    /// R port `port`'s latch.
-    pub fn r_latch(&self, port: usize) -> u8 {
-        self.r[port & 7]
-    }
-
-    /// The D latches.
-    pub fn d_latch(&self) -> u16 {
-        self.d
     }
 
     /// Runs one instruction, after an interrupt's entry if one is due, and returns the cycles
@@ -335,13 +287,13 @@ impl Cpu {
     /// registers; each call site is a copy of the core, so a machine calls it from its loop
     /// only.
     #[inline(always)]
-    pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+    pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         if self.halt {
             return 1;
         }
         if let Some(pins) = bus.interrupt_pins() {
-            self.set_int(0, pins & 1 != 0);
-            self.set_int(1, pins & 2 != 0);
+            self.set_irq(0, pins & 1 != 0);
+            self.set_irq(1, pins & 2 != 0);
         }
         // LPU's upper bits take effect after the instruction that follows it.
         if self.lpu & 2 != 0 {
@@ -409,13 +361,6 @@ impl Cpu {
     }
 
     #[inline(always)]
-impl<B: Bus> super::Cpu<B> for Cpu {
-    #[inline(always)]
-    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
-        Ok(Cpu::step(self, bus))
-    }
-}
-
     fn ram_r(&self) -> u8 {
         self.ram[self.part.ram_index(self.address())]
     }
@@ -461,6 +406,13 @@ impl<B: Bus> super::Cpu<B> for Cpu {
         let mask = 1 << (line & 15);
         self.d = if level { self.d | mask } else { self.d & !mask };
         bus.write_d(self.d);
+    }
+}
+
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
     }
 }
 

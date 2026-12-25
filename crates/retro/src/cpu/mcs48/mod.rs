@@ -1,10 +1,10 @@
-//! The Intel MCS-48 microcontrollers (8035, 8039, 8040, 8048, 8049, 8050) as MAME models them:
+//! The Intel MCS-48 microcontrollers (8040, 8049, 8050) as MAME models them:
 //! the CPU of the Fidelity Classic, Gambit, Mini Sensory and Eldorado, of Mattel's Computer Chess
 //! and of the Novag Micro II. Follows MAME's `src/devices/cpu/mcs48/mcs48.cpp` (BSD-3-Clause,
 //! copyright Dan Boris, Mirko Buffoni, Aaron Giles, Couriersud).
 //!
 //! - an accumulator, eight registers in two banks of internal RAM (0–7 and 24–31) and an
-//!   eight-level stack (RAM 8–23: the PC and the PSW's upper nibble); 64, 128 or 256 bytes of
+//!   eight-level stack (RAM 8–23: the PC and the PSW's upper nibble); 128 or 256 bytes of
 //!   RAM by part ([`Part`]);
 //! - a 12-bit program counter that counts within its 2 KB bank: JMP and CALL take bit 11 from
 //!   the memory bank flip-flop (SEL MB0, SEL MB1); conditional jumps, JMPP and MOVP stay in the
@@ -30,7 +30,7 @@ mod exec;
 mod peripherals;
 
 /// Clock cycles in a machine cycle: the crystal's frequency divided by 3, then by 5.
-pub const CLOCKS_PER_CYCLE: u32 = 15;
+pub(crate) const CLOCKS_PER_CYCLE: u32 = 15;
 
 const CARRY: u8 = 0x80;
 const AUX_CARRY: u8 = 0x40;
@@ -61,13 +61,7 @@ const TIMER_VECTOR: u16 = 0x007;
 
 /// The parts of the family: they differ in internal RAM and ROM.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Part {
-    /// No ROM, 64 bytes of RAM.
-    I8035,
-    /// 1 KB of ROM, 64 bytes of RAM.
-    I8048,
-    /// No ROM, 128 bytes of RAM.
-    I8039,
+pub(crate) enum Part {
     /// 2 KB of ROM, 128 bytes of RAM.
     I8049,
     /// No ROM, 256 bytes of RAM.
@@ -78,29 +72,17 @@ pub enum Part {
 
 impl Part {
     /// Bytes of internal RAM.
-    pub fn ram_size(self) -> usize {
+    pub(crate) fn ram_size(self) -> usize {
         match self {
-            Part::I8035 | Part::I8048 => 64,
-            Part::I8039 | Part::I8049 => 128,
+            Part::I8049 => 128,
             Part::I8040 | Part::I8050 => 256,
-        }
-    }
-
-    /// Bytes of internal ROM (0: none). The machine reads it for the CPU, below this address
-    /// while EA is low ([`Bus::program_read`]).
-    pub fn rom_size(self) -> usize {
-        match self {
-            Part::I8035 | Part::I8039 | Part::I8040 => 0,
-            Part::I8048 => 0x400,
-            Part::I8049 => 0x800,
-            Part::I8050 => 0x1000,
         }
     }
 }
 
 /// The ports the CPU reads and writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Port {
+pub(crate) enum Port {
     /// DB0–DB7, read and written as the pins are (INS, OUTL, ANL, ORL).
     Bus,
     /// P10–P17.
@@ -111,7 +93,7 @@ pub enum Port {
 
 /// The CPU's surroundings. Only program memory is required: the other reads default to 0xff
 /// (nothing drives the lines) and T0 and T1 to low, the writes to nothing.
-pub trait Bus {
+pub(crate) trait Bus {
     /// Program memory at a 12-bit address: internal ROM or external memory, as the machine's EA
     /// pin and the part's ROM size decide. MOVP, MOVP3 and JMPP read here too.
     fn program_read(&mut self, address: u16) -> u8;
@@ -147,7 +129,7 @@ pub trait Bus {
 
 /// An MCS-48 CPU: its registers, internal RAM, timer and interrupt logic. A clone is a snapshot.
 #[derive(Clone, Debug)]
-pub struct Cpu {
+pub(crate) struct Cpu {
     part: Part,
     pc: u16,
     /// The address of the last instruction, for the JNI case of the external interrupt.
@@ -190,7 +172,7 @@ pub struct Cpu {
 
 impl Cpu {
     /// A part at power-on: registers and RAM cleared, then reset (without writing to the ports).
-    pub fn new(part: Part) -> Cpu {
+    pub(crate) fn new(part: Part) -> Cpu {
         let mut cpu = Cpu {
             part,
             pc: 0,
@@ -224,7 +206,7 @@ impl Cpu {
     /// F1 clear, memory bank 0, timer and counter stopped, interrupts disabled and none in
     /// progress. BUS floats and P1 and P2 turn to inputs: the bus sees 0xff written to each.
     /// The accumulator, the timer's value and RAM stay.
-    pub fn reset<B: Bus>(&mut self, bus: &mut B) {
+    pub(crate) fn reset<B: Bus>(&mut self, bus: &mut B) {
         self.reset_state();
         bus.port_write(Port::Bus, 0xff);
         bus.port_write(Port::P1, self.p1);
@@ -248,19 +230,12 @@ impl Cpu {
         self.p2 = 0xff;
     }
 
-    /// Sets the INT line: true while it is asserted (low on the pin). The CPU takes the
-    /// interrupt before its next instruction if it is enabled and none is in progress, and again
-    /// after RETR while the line stays asserted.
-    pub fn set_interrupt(&mut self, asserted: bool) {
-        self.irq_line = asserted;
-    }
-
     /// Runs one instruction, after taking a pending interrupt if any (2 machine cycles more), and
     /// returns the clock cycles it took. Always inlined: in the machine's loop, the step saves and
     /// restores no host registers; each call site is a copy of the core, so a machine calls it
     /// from its loop only.
     #[inline(always)]
-    pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
+    pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let mut count = 0;
         if !self.irq_in_progress {
             if self.irq_line && self.external_irq_enabled {
@@ -293,68 +268,13 @@ impl Cpu {
     }
 
     /// Clock cycles run since power-on.
-    pub fn cycles(&self) -> u64 {
+    pub(crate) fn cycles(&self) -> u64 {
         self.machine_cycles * u64::from(CLOCKS_PER_CYCLE)
     }
 
-    /// The part emulated.
-    pub fn part(&self) -> Part {
-        self.part
-    }
-
-    /// The program counter (12 bits).
-    pub fn pc(&self) -> u16 {
-        self.pc
-    }
-
-    /// The accumulator.
-    pub fn a(&self) -> u8 {
-        self.a
-    }
-
-    /// The PSW as MOV A,PSW reads it: carry, auxiliary carry, F0, register bank, 1, stack pointer.
-    pub fn psw(&self) -> u8 {
-        self.psw | PSW_UNUSED
-    }
-
-    /// The F1 flag, outside the PSW.
-    pub fn f1(&self) -> bool {
-        self.f1
-    }
-
-    /// Register `n` (0 to 7) of the selected bank.
-    pub fn register(&self, n: u8) -> u8 {
-        self.ram[usize::from(self.bank | (n & 7))]
-    }
-
-    /// P1's latch.
-    pub fn p1(&self) -> u8 {
-        self.p1
-    }
-
-    /// P2's latch.
-    pub fn p2(&self) -> u8 {
-        self.p2
-    }
-
-    /// The timer/counter's value.
-    pub fn timer(&self) -> u8 {
-        (self.timer >> TIMER_SHIFT) as u8
-    }
-
-    /// An interrupt is being served (until RETR).
-    pub fn in_interrupt(&self) -> bool {
-        self.irq_in_progress
-    }
-
     /// Internal RAM.
-    pub fn ram(&self) -> &[u8] {
+    pub(crate) fn ram(&self) -> &[u8] {
         &self.ram[..self.part.ram_size()]
-    }
-
-    /// Internal RAM, to set up or inspect.
-    pub fn ram_mut(&mut self) -> &mut [u8] {
-        &mut self.ram[..self.part.ram_size()]
     }
 }
 

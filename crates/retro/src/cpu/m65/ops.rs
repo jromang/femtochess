@@ -433,7 +433,7 @@ impl<M: Model> Cpu<M> {
         Self::dummy(bus, 0x0100 | u16::from(self.s));
         self.push(bus, (self.pc >> 8) as u8);
         self.push(bus, self.pc as u8);
-        let high = bus.fetch_arg(self.pc & M::ADDRESS_MASK);
+        let high = bus.fetch_arg(self.pc);
         self.pc = u16::from_le_bytes([low, high]);
         6
     }
@@ -441,7 +441,7 @@ impl<M: Model> Cpu<M> {
     #[inline(always)]
     pub(super) fn jmp<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let low = self.arg(bus);
-        let high = bus.fetch_arg(self.pc & M::ADDRESS_MASK);
+        let high = bus.fetch_arg(self.pc);
         self.pc = u16::from_le_bytes([low, high]);
         3
     }

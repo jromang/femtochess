@@ -4,6 +4,71 @@ mod peripherals;
 
 use super::*;
 
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// Sets the INT line: true while it is asserted (low on the pin). The CPU takes the
+    /// interrupt before its next instruction if it is enabled and none is in progress, and again
+    /// after RETR while the line stays asserted.
+    fn set_irq(&mut self, asserted: bool) {
+        self.irq_line = asserted;
+    }
+
+    /// The part emulated.
+    fn part(&self) -> Part {
+        self.part
+    }
+
+    /// The program counter (12 bits).
+    fn pc(&self) -> u16 {
+        self.pc
+    }
+
+    /// The accumulator.
+    fn a(&self) -> u8 {
+        self.a
+    }
+
+    /// The PSW as MOV A,PSW reads it: carry, auxiliary carry, F0, register bank, 1, stack pointer.
+    fn psw(&self) -> u8 {
+        self.psw | PSW_UNUSED
+    }
+
+    /// The F1 flag, outside the PSW.
+    fn f1(&self) -> bool {
+        self.f1
+    }
+
+    /// Register `n` (0 to 7) of the selected bank.
+    fn register(&self, n: u8) -> u8 {
+        self.ram[usize::from(self.bank | (n & 7))]
+    }
+
+    /// P1's latch.
+    fn p1(&self) -> u8 {
+        self.p1
+    }
+
+    /// P2's latch.
+    fn p2(&self) -> u8 {
+        self.p2
+    }
+
+    /// The timer/counter's value.
+    fn timer(&self) -> u8 {
+        (self.timer >> TIMER_SHIFT) as u8
+    }
+
+    /// An interrupt is being served (until RETR).
+    fn in_interrupt(&self) -> bool {
+        self.irq_in_progress
+    }
+
+    /// Internal RAM, to set up or inspect.
+    fn ram_mut(&mut self) -> &mut [u8] {
+        &mut self.ram[..self.part.ram_size()]
+    }
+}
+
 const NOP: u8 = 0x00;
 const OUTL_BUS: u8 = 0x02;
 const ADD_N: u8 = 0x03;
@@ -217,16 +282,9 @@ fn run_until(cpu: &mut Cpu, bus: &mut TestBus, pc: u16) -> usize {
 }
 
 #[test]
-fn parts_differ_in_ram_and_rom() {
-    for (part, ram, rom) in [
-        (Part::I8035, 64, 0),
-        (Part::I8048, 64, 0x400),
-        (Part::I8039, 128, 0),
-        (Part::I8049, 128, 0x800),
-        (Part::I8040, 256, 0),
-        (Part::I8050, 256, 0x1000),
-    ] {
-        assert_eq!((part.ram_size(), part.rom_size()), (ram, rom));
+fn parts_differ_in_ram() {
+    for (part, ram) in [(Part::I8049, 128), (Part::I8040, 256), (Part::I8050, 256)] {
+        assert_eq!(part.ram_size(), ram);
         let mut cpu = Cpu::new(part);
         let mut bus = TestBus::new();
         // MOV R0,#FF; MOV A,#5A; MOV @R0,A; MOV R1,#FF; INC @R1; MOV A,@R1
@@ -295,7 +353,7 @@ fn power_on_and_reset() {
     // Memory bank 0, the timer stopped, the interrupts disabled.
     let timer = cpu.timer();
     bus.load(0, &[0x04, 0x20]);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     run(&mut cpu, &mut bus, 65);
     assert_eq!(
         (cpu.pc(), cpu.in_interrupt(), cpu.timer()),

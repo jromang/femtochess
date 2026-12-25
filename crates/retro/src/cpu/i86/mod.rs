@@ -39,17 +39,16 @@
 //! Interrupts: INTR is a level ([`Cpu::set_irq`], or [`Cpu::hold_irq`] for MAME's `HOLD_LINE`:
 //! asserted until acknowledged; the V20 drops its request when it takes it, as MAME's does),
 //! taken before an instruction while the interrupt flag is set, never right after STI on the
-//! 8086, nor after a load of SS or a segment register. NMI latches on its rising edge
-//! ([`Cpu::set_nmi`]) and calls vector 2. An interrupt is taken at the start of a step, which
-//! then runs the first instruction of its handler.
+//! 8086, nor after a load of SS or a segment register. It is taken at the start of a step, which
+//! then runs the first instruction of its handler. No machine drives NMI.
 //!
 //! Left out, as neither machine's program uses them: the V20's 8080 emulation mode (BRKEM,
 //! RETEM, CALLN: BRKEM stops the CPU and sets [`Cpu::fault`]), the V30 (its flag quirks and
 //! cycle column), the trap flag's single step (the flag is kept, the trap not taken), the
 //! 8086's TEST pin (WAIT goes on at once) and the LOCK pin, and the 8087 escape opcodes' data
 //! (they read their operand and do nothing, as in MAME).
-use super::Halt;
 
+use super::Halt;
 use alu::PARITY_TABLE;
 use string::RepState;
 use timing::EA_TIMING;
@@ -61,39 +60,39 @@ mod string;
 mod timing;
 
 /// The carry flag.
-pub const CARRY: u16 = 0x0001;
+pub(crate) const CARRY: u16 = 0x0001;
 /// The parity flag: even parity of the result's low byte.
-pub const PARITY: u16 = 0x0004;
+pub(crate) const PARITY: u16 = 0x0004;
 /// The auxiliary carry flag: a carry or borrow out of bit 3.
-pub const AUX: u16 = 0x0010;
+pub(crate) const AUX: u16 = 0x0010;
 /// The zero flag.
-pub const ZERO: u16 = 0x0040;
+pub(crate) const ZERO: u16 = 0x0040;
 /// The sign flag.
-pub const SIGN: u16 = 0x0080;
+pub(crate) const SIGN: u16 = 0x0080;
 /// The trap flag.
-pub const TRAP: u16 = 0x0100;
+pub(crate) const TRAP: u16 = 0x0100;
 /// The interrupt flag: INTR is taken while it is set.
-pub const INTERRUPT: u16 = 0x0200;
+pub(crate) const INTERRUPT: u16 = 0x0200;
 /// The direction flag: string instructions step down while it is set.
-pub const DIRECTION: u16 = 0x0400;
+pub(crate) const DIRECTION: u16 = 0x0400;
 /// The overflow flag.
-pub const OVERFLOW: u16 = 0x0800;
+pub(crate) const OVERFLOW: u16 = 0x0800;
 
 /// The word registers' places.
-pub const AX: usize = 0;
-pub const CX: usize = 1;
-pub const DX: usize = 2;
-pub const BX: usize = 3;
-pub const SP: usize = 4;
-pub const BP: usize = 5;
-pub const SI: usize = 6;
-pub const DI: usize = 7;
+pub(crate) const AX: usize = 0;
+pub(crate) const CX: usize = 1;
+pub(crate) const DX: usize = 2;
+pub(crate) const BX: usize = 3;
+pub(crate) const SP: usize = 4;
+pub(crate) const BP: usize = 5;
+pub(crate) const SI: usize = 6;
+pub(crate) const DI: usize = 7;
 
 /// The segment registers' places.
-pub const ES: usize = 0;
-pub const CS: usize = 1;
-pub const SS: usize = 2;
-pub const DS: usize = 3;
+pub(crate) const ES: usize = 0;
+pub(crate) const CS: usize = 1;
+pub(crate) const SS: usize = 2;
+pub(crate) const DS: usize = 3;
 
 /// No segment override.
 const NO_PREFIX: u8 = 0xff;
@@ -107,7 +106,7 @@ const PREFETCH_CYCLES: u32 = 4;
 
 /// What the CPU sees of its machine. The calls are monomorphised: a machine's bus is a plain
 /// struct, its devices fields of it. Only memory is required.
-pub trait Bus {
+pub(crate) trait Bus {
     /// Reads memory at a 20-bit address.
     fn read(&mut self, address: u32) -> u8;
 
@@ -171,7 +170,7 @@ pub trait Bus {
 /// An 8086 (`NEC` false) or a V20 (`NEC` true): its registers and interrupt state. A clone is
 /// a snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Cpu<const NEC: bool> {
+pub(crate) struct Cpu<const NEC: bool> {
     regs: [u16; 8],
     sregs: [u16; 4],
     ip: u16,
@@ -198,8 +197,6 @@ pub struct Cpu<const NEC: bool> {
     // Interrupts.
     irq_line: bool,
     irq_hold: bool,
-    nmi_line: bool,
-    nmi_pending: bool,
     /// Instructions to run before an interrupt can be taken.
     no_interrupt: u8,
     halted: bool,
@@ -210,13 +207,12 @@ pub struct Cpu<const NEC: bool> {
     rep: Option<RepState>,
     /// An instruction the core does not run was met.
     fault: bool,
-    cycles: u64,
 }
 
 /// An Intel 8086 or 8088 (MAME times both alike).
-pub type I8086 = Cpu<false>;
+pub(crate) type I8086 = Cpu<false>;
 /// A NEC V20.
-pub type V20 = Cpu<true>;
+pub(crate) type V20 = Cpu<true>;
 
 impl<const NEC: bool> Default for Cpu<NEC> {
     fn default() -> Self {
@@ -227,7 +223,7 @@ impl<const NEC: bool> Default for Cpu<NEC> {
 impl<const NEC: bool> Cpu<NEC> {
     /// The CPU after a reset: CS 0xFFFF, IP 0, the other segment registers 0, the general
     /// registers clear, the interrupt flag clear.
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut cpu = Cpu {
             regs: [0; 8],
             sregs: [0; 4],
@@ -250,8 +246,6 @@ impl<const NEC: bool> Cpu<NEC> {
             clocks: 0,
             irq_line: false,
             irq_hold: false,
-            nmi_line: false,
-            nmi_pending: false,
             no_interrupt: 0,
             halted: false,
             prefetch_count: 0,
@@ -259,7 +253,6 @@ impl<const NEC: bool> Cpu<NEC> {
             cur_cycles: 0,
             rep: None,
             fault: false,
-            cycles: 0,
         };
         cpu.reset();
         cpu
@@ -268,7 +261,7 @@ impl<const NEC: bool> Cpu<NEC> {
     /// The RESET line: CS 0xFFFF, IP, DS, SS and ES 0, the flags clear (the V20 clears its
     /// general registers too, as MAME's does; the 8086 keeps them), out of HLT. The interrupt
     /// lines keep their levels.
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         if NEC {
             self.regs = [0; 8];
         }
@@ -285,7 +278,6 @@ impl<const NEC: bool> Cpu<NEC> {
         self.iflag = false;
         self.direction = false;
         self.prefix = NO_PREFIX;
-        self.nmi_pending = false;
         self.no_interrupt = 0;
         self.halted = false;
         self.prefetch_count = 0;
@@ -296,7 +288,7 @@ impl<const NEC: bool> Cpu<NEC> {
     }
 
     /// Sets the INTR line: true while it is asserted.
-    pub fn set_irq(&mut self, asserted: bool) {
+    pub(crate) fn set_irq(&mut self, asserted: bool) {
         self.irq_line = asserted;
         self.irq_hold = false;
         if NEC && asserted {
@@ -305,7 +297,7 @@ impl<const NEC: bool> Cpu<NEC> {
     }
 
     /// Asserts INTR until the CPU acknowledges the interrupt (MAME's `HOLD_LINE`).
-    pub fn hold_irq(&mut self) {
+    pub(crate) fn hold_irq(&mut self) {
         self.irq_line = true;
         self.irq_hold = true;
         if NEC {
@@ -313,81 +305,14 @@ impl<const NEC: bool> Cpu<NEC> {
         }
     }
 
-    /// Sets the NMI line: its rising edge latches a non-maskable interrupt (vector 2).
-    pub fn set_nmi(&mut self, asserted: bool) {
-        if asserted && !self.nmi_line {
-            self.nmi_pending = true;
-            if NEC {
-                self.halted = false;
-            }
-        }
-        self.nmi_line = asserted;
-    }
-
-    /// The INTR line is asserted.
-    pub fn irq(&self) -> bool {
-        self.irq_line
-    }
-
-    /// Clock cycles run since power-on.
-    pub fn cycles(&self) -> u64 {
-        self.cycles
-    }
-
     /// The CPU waits in HLT for an interrupt.
-    pub fn halted(&self) -> bool {
+    pub(crate) fn halted(&self) -> bool {
         self.halted
     }
 
     /// The CPU met an instruction this core does not run (the V20's BRKEM): it stopped there.
-    pub fn fault(&self) -> bool {
+    pub(crate) fn fault(&self) -> bool {
         self.fault
-    }
-
-    /// The instruction pointer.
-    pub fn ip(&self) -> u16 {
-        self.ip
-    }
-
-    /// Sets the instruction pointer.
-    pub fn set_ip(&mut self, ip: u16) {
-        self.ip = ip;
-        self.prefetch_reset = true;
-    }
-
-    /// The linear address of the next instruction: CS × 16 + IP.
-    pub fn pc(&self) -> u32 {
-        ((u32::from(self.sregs[CS]) << 4) + u32::from(self.ip)) & ADDRESS_MASK
-    }
-
-    /// A word register (`AX` … `DI`).
-    pub fn reg(&self, r: usize) -> u16 {
-        self.regs[r & 7]
-    }
-
-    /// Sets a word register.
-    pub fn set_reg(&mut self, r: usize, value: u16) {
-        self.regs[r & 7] = value;
-    }
-
-    /// A segment register (`ES`, `CS`, `SS`, `DS`).
-    pub fn sreg(&self, s: usize) -> u16 {
-        self.sregs[s & 3]
-    }
-
-    /// Sets a segment register.
-    pub fn set_sreg(&mut self, s: usize, value: u16) {
-        self.sregs[s & 3] = value;
-    }
-
-    /// The flags as PUSHF pushes them (bits 12 to 15 set).
-    pub fn flags(&self) -> u16 {
-        self.compress_flags()
-    }
-
-    /// Sets the flags as POPF does.
-    pub fn set_flags(&mut self, flags: u16) {
-        self.expand_flags(flags);
     }
 
     // ---- Registers ----
@@ -688,13 +613,6 @@ impl<const NEC: bool> Cpu<NEC> {
         }
     }
 
-impl<const NEC: bool, B: Bus> super::Cpu<B> for Cpu<NEC> {
-    #[inline(always)]
-    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
-        Ok(Cpu::step(self, bus))
-    }
-}
-
     /// Writes an operand not read first (its address computed now).
     #[inline(always)]
     fn put_rm8<B: Bus>(&mut self, bus: &mut B, value: u8) {
@@ -767,6 +685,13 @@ impl<const NEC: bool, B: Bus> super::Cpu<B> for Cpu<NEC> {
         self.prev_ip = offset;
         self.sregs[CS] = segment;
         self.change_pc();
+    }
+}
+
+impl<const NEC: bool, B: Bus> super::Cpu<B> for Cpu<NEC> {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
     }
 }
 

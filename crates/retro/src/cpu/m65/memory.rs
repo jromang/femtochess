@@ -7,22 +7,22 @@ impl<M: Model> Cpu<M> {
 
     #[inline(always)]
     pub(super) fn read<B: Bus>(bus: &mut B, address: u16) -> u8 {
-        bus.read(address & M::ADDRESS_MASK)
+        bus.read(address)
     }
 
     #[inline(always)]
     pub(super) fn write<B: Bus>(bus: &mut B, address: u16, value: u8) {
-        bus.write(address & M::ADDRESS_MASK, value);
+        bus.write(address, value);
     }
 
     #[inline(always)]
     pub(super) fn dummy<B: Bus>(bus: &mut B, address: u16) {
-        bus.dummy_read(address & M::ADDRESS_MASK);
+        bus.dummy_read(address);
     }
 
     #[inline(always)]
     fn dummy_write<B: Bus>(bus: &mut B, address: u16, value: u8) {
-        bus.dummy_write(address & M::ADDRESS_MASK, value);
+        bus.dummy_write(address, value);
     }
 
     pub(super) fn read16<B: Bus>(bus: &mut B, address: u16) -> u16 {
@@ -34,7 +34,7 @@ impl<M: Model> Cpu<M> {
     /// The next instruction byte.
     #[inline(always)]
     pub(super) fn arg<B: Bus>(&mut self, bus: &mut B) -> u8 {
-        let value = bus.fetch_arg(self.pc & M::ADDRESS_MASK);
+        let value = bus.fetch_arg(self.pc);
         self.pc = self.pc.wrapping_add(1);
         value
     }
@@ -80,10 +80,7 @@ impl<M: Model> Cpu<M> {
     pub(super) fn abs<B: Bus>(&mut self, bus: &mut B) -> u16 {
         let address = self.pc;
         self.pc = address.wrapping_add(2);
-        bus.fetch_pair(
-            address & M::ADDRESS_MASK,
-            address.wrapping_add(1) & M::ADDRESS_MASK,
-        )
+        bus.fetch_pair(address, address.wrapping_add(1))
     }
 
     /// `zp,X` or `zp,Y`: the base read first (the W65C02S reads the operand again).

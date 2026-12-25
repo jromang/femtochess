@@ -3,6 +3,35 @@ mod conformance;
 use super::*;
 use crate::cpu::tests::measure;
 
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// Sets the CP lines' code (0 to 15; 0 for none).
+    fn set_cp(&mut self, code: u8) {
+        self.cp = code & 15;
+        self.cp_hold = false;
+    }
+
+    /// A register (0 to 7: R0 to R5, SP, PC).
+    fn reg(&self, r: usize) -> u16 {
+        self.regs[r & 7]
+    }
+
+    /// Sets a register.
+    fn set_reg(&mut self, r: usize, value: u16) {
+        self.regs[r & 7] = value;
+    }
+
+    /// The processor status word.
+    fn psw(&self) -> u8 {
+        self.psw
+    }
+
+    /// Sets the processor status word.
+    fn set_psw(&mut self, psw: u8) {
+        self.psw = psw;
+    }
+}
+
 /// 64 KB of RAM; a write to 0xFFF0 raises a bus error; logs of the acknowledges and RESETs.
 struct TestBus {
     memory: Vec<u8>,
@@ -524,7 +553,7 @@ fn processor_status_instructions() {
     cpu.step(&mut bus);
     assert_eq!(cpu.reg(1), 0o10);
     // MTPS keeps the T bit and sets the rest.
-    cpu.set_psw(T);
+    cpu.set_psw(0x10); // the trace bit
     cpu.step(&mut bus);
     assert_eq!(cpu.psw(), 0o377);
     cpu.step(&mut bus);

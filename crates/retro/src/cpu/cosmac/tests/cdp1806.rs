@@ -28,7 +28,7 @@ fn the_timer_sees_every_machine_cycle() {
     let (mut cpu, mut bus) = machine(Model::Cdp1806, 0x0100, &[0xf8, 0x00]);
     cpu.step(&mut bus);
     timer(&mut cpu);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     assert_eq!(cpu.step(&mut bus), 8);
     assert_eq!(cpu.prescaler, 1);
     cpu.reset();
@@ -267,7 +267,7 @@ fn xid_masks_the_external_interrupt_and_bxi_sees_it() {
     let (mut cpu, mut bus) = machine(Model::Cdp1806, 0x0100, &program);
     cpu.r[1] = 0x0300;
     assert_eq!(cpu.step(&mut bus), 24);
-    cpu.set_interrupt(true);
+    cpu.set_irq(true);
     assert_eq!(cpu.step(&mut bus), 24);
     assert_eq!(cpu.pc(), 0x0106);
     assert_eq!(cpu.step(&mut bus), 24);
@@ -428,7 +428,7 @@ fn idle_stops_the_1806_timer() {
     }
     assert_eq!((cpu.prescaler, cpu.count, cpu.cil, cpu.p), (2, 1, false, 3));
     // An external interrupt still ends it.
-    cpu.hold_interrupt();
+    cpu.hold_irq();
     assert_eq!(cpu.step(&mut bus), 8);
     assert_eq!(cpu.p, 1);
     run(&mut cpu, &mut bus);

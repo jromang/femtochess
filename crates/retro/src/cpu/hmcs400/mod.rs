@@ -12,13 +12,13 @@ mod exec;
 mod peripherals;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Part {
+pub(crate) enum Part {
     Hd614042,
     Hd614140,
 }
 
 /// Pin levels and the cycle at which the CPU drives them.
-pub trait Bus {
+pub(crate) trait Bus {
     fn read_d(&self) -> u16;
     fn read_r(&self, port: u8) -> u8;
     fn write_d(&mut self, now: u64, pins: u16);
@@ -26,7 +26,7 @@ pub trait Bus {
 }
 
 #[derive(Clone, Debug)]
-pub struct Cpu {
+pub(crate) struct Cpu {
     rom: Arc<[u16; ROM_WORDS]>,
     ram: [u8; 192],
     ram_end: u16,
@@ -57,7 +57,7 @@ pub struct Cpu {
 
 impl Cpu {
     /// Power on with a 4096-word program in little-endian 16-bit slots.
-    pub fn new(part: Part, image: &[u8], bus: &mut impl Bus) -> Option<Self> {
+    pub(crate) fn new(part: Part, image: &[u8], bus: &mut impl Bus) -> Option<Self> {
         if image.len() != 2 * ROM_WORDS {
             return None;
         }
@@ -108,7 +108,7 @@ impl Cpu {
         })
     }
 
-    pub fn cycles(&self) -> u64 {
+    pub(crate) fn cycles(&self) -> u64 {
         self.now
     }
 

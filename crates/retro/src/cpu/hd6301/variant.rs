@@ -2,15 +2,11 @@
 
 /// The chips, by their MAME devices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Variant {
+pub(crate) enum Variant {
     /// 4 KB of mask ROM, 128 bytes of RAM, ports 1 to 4.
     Hd6301V1,
-    /// The HD6301V1 without ROM.
-    Hd6303R,
     /// 4 KB of mask ROM, 192 bytes of RAM, ports 1 to 7, a second output compare, timer 2.
     Hd6301X0,
-    /// The HD6301X0 without ROM: ports 1, 3, 4 and 7 make the external bus.
-    Hd6303X,
     /// 16 KB of mask ROM, 256 bytes of RAM, the X parts' peripherals and more port control.
     Hd6301Y0,
     /// The HD6301Y0 without ROM: ports 1, 3, 4 and 7 make the external bus.
@@ -19,16 +15,16 @@ pub enum Variant {
 
 impl Variant {
     /// Where the mask ROM starts (it ends at $FFFF), if the part has one: the machine maps it.
-    pub fn rom_base(self) -> Option<u16> {
+    pub(crate) fn rom_base(self) -> Option<u16> {
         match self {
             Variant::Hd6301V1 | Variant::Hd6301X0 => Some(0xf000),
             Variant::Hd6301Y0 => Some(0xc000),
-            Variant::Hd6303R | Variant::Hd6303X | Variant::Hd6303Y => None,
+            Variant::Hd6303Y => None,
         }
     }
 
     /// The internal RAM: its first address and its size.
-    pub fn ram(self) -> (u16, usize) {
+    pub(super) fn ram(self) -> (u16, usize) {
         match self.family() {
             Family::V => (0x80, 128),
             Family::X => (0x40, 192),
@@ -38,8 +34,8 @@ impl Variant {
 
     pub(super) fn family(self) -> Family {
         match self {
-            Variant::Hd6301V1 | Variant::Hd6303R => Family::V,
-            Variant::Hd6301X0 | Variant::Hd6303X => Family::X,
+            Variant::Hd6301V1 => Family::V,
+            Variant::Hd6301X0 => Family::X,
             Variant::Hd6301Y0 | Variant::Hd6303Y => Family::Y,
         }
     }
@@ -130,7 +126,7 @@ impl Variant {
                     ]);
                 }
             }
-            _ => {}
+            Variant::Hd6301V1 => {}
         }
         map
     }

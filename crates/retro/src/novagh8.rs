@@ -299,7 +299,7 @@ impl Machine {
             lcd: std::array::from_fn(|_| Matrix::new(16)),
         };
         let mut core = Core::new(part, &set[..0x8000], clock, io);
-        core.irq(if model.banked() { 2 } else { 0 }, true);
+        core.set_irq(if model.banked() { 2 } else { 0 }, true);
         Self {
             model,
             core,

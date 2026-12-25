@@ -260,7 +260,7 @@ impl Machine {
         for _ in 0..ms {
             let inputs = self.core.board.inputs();
             for i in 0..3 {
-                self.core.irq(i, inputs & (16 << i) == 0);
+                self.core.set_irq(i, inputs & (16 << i) == 0);
             }
             self.core.run(0.001, stop)?;
         }

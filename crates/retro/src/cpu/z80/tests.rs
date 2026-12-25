@@ -2,10 +2,155 @@ mod arithmetic;
 mod block;
 mod conformance;
 mod cycles;
+mod programs;
 
 use super::*;
-use crate::cpu::tests::measure;
 use std::collections::VecDeque;
+
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// The program counter.
+    fn pc(&self) -> u16 {
+        self.pc
+    }
+
+    /// Sets the program counter (a machine that starts its program elsewhere than 0).
+    fn set_pc(&mut self, pc: u16) {
+        self.pc = pc;
+    }
+
+    /// The stack pointer.
+    fn sp(&self) -> u16 {
+        self.sp
+    }
+
+    /// Sets the stack pointer.
+    fn set_sp(&mut self, sp: u16) {
+        self.sp = sp;
+    }
+
+    /// The accumulator.
+    fn a(&self) -> u8 {
+        self.regs[A]
+    }
+
+    /// The flags: [`SIGN`], [`ZERO`], [`FLAG_Y`], [`HALF_CARRY`], [`FLAG_X`], [`PARITY`],
+    /// [`SUBTRACT`], [`CARRY`].
+    fn f(&self) -> u8 {
+        self.regs[F]
+    }
+
+    /// Register B.
+    fn b(&self) -> u8 {
+        self.regs[B]
+    }
+
+    /// Register C.
+    fn c(&self) -> u8 {
+        self.regs[C]
+    }
+
+    /// Register D.
+    fn d(&self) -> u8 {
+        self.regs[D]
+    }
+
+    /// Register E.
+    fn e(&self) -> u8 {
+        self.regs[E]
+    }
+
+    /// Register H.
+    fn h(&self) -> u8 {
+        self.regs[H]
+    }
+
+    /// Register L.
+    fn l(&self) -> u8 {
+        self.regs[L]
+    }
+
+    /// The alternate AF'.
+    fn af_alt(&self) -> u16 {
+        self.af_alt
+    }
+
+    /// The alternate BC'.
+    fn bc_alt(&self) -> u16 {
+        self.bc_alt
+    }
+
+    /// The alternate DE'.
+    fn de_alt(&self) -> u16 {
+        self.de_alt
+    }
+
+    /// The alternate HL'.
+    fn hl_alt(&self) -> u16 {
+        self.hl_alt
+    }
+
+    /// The index register IX.
+    fn ix(&self) -> u16 {
+        self.ix
+    }
+
+    /// Sets IX.
+    fn set_ix(&mut self, value: u16) {
+        self.ix = value;
+    }
+
+    /// The index register IY.
+    fn iy(&self) -> u16 {
+        self.iy
+    }
+
+    /// Sets IY.
+    fn set_iy(&mut self, value: u16) {
+        self.iy = value;
+    }
+
+    /// The interrupt vector register I.
+    fn i(&self) -> u8 {
+        self.i
+    }
+
+    /// Sets I.
+    fn set_i(&mut self, value: u8) {
+        self.i = value;
+    }
+
+    /// WZ, the internal address register (MEMPTR).
+    fn wz(&self) -> u16 {
+        self.wz
+    }
+
+    /// The interrupt flip-flop IFF1: maskable interrupts enabled.
+    fn iff1(&self) -> bool {
+        self.iff1
+    }
+
+    /// The interrupt flip-flop IFF2: IFF1's copy kept during an NMI, restored by RETN.
+    fn iff2(&self) -> bool {
+        self.iff2
+    }
+
+    /// The interrupt mode: 0, 1 or 2.
+    fn im(&self) -> u8 {
+        self.im
+    }
+
+    /// Sets the interrupt mode (0, 1 or 2) as IM does.
+    fn set_im(&mut self, mode: u8) {
+        self.im = mode.min(2);
+    }
+
+    /// Enables or disables maskable interrupts as EI (without its delay) and DI do.
+    fn set_interrupts_enabled(&mut self, enabled: bool) {
+        self.iff1 = enabled;
+        self.iff2 = enabled;
+    }
+}
 
 /// 64 KB of RAM (NOPs), ports that read what the test queues (else their low byte XOR
 /// 0xa5), and logs of the port accesses, the acknowledges, the RETIs and the M1 fetches.
@@ -97,12 +242,12 @@ fn run(cpu: &mut Cpu, bus: &mut TestBus, steps: usize) -> u64 {
 
 /// Runs until the PC is `pc` (no prefix pending); the clock cycles.
 fn run_until(cpu: &mut Cpu, bus: &mut TestBus, pc: u16) -> u64 {
-    let start = cpu.cycles();
+    let mut clocks = 0;
     for _ in 0..10_000_000 {
         if cpu.pc() == pc && cpu.attention & ATTN_PREFIX == 0 {
-            return cpu.cycles() - start;
+            return clocks;
         }
-        cpu.step(bus);
+        clocks += u64::from(cpu.step(bus));
     }
     panic!("the PC never reached {pc:#06x}");
 }
@@ -749,110 +894,4 @@ fn rld_and_rrd() {
     // RRD back to 0x12 / 0x34, then to 0x14 / 0x23.
     assert_eq!((cpu.a(), bus.memory[0x4000]), (0x14, 0x23));
     assert_eq!(cpu.f(), PARITY | CARRY);
-}
-
-// ---- programs ----
-
-#[test]
-fn program_bcd_counter() {
-    // Counts 0 to 99 in BCD in A, storing each count from 0x4000: LD HL,0x4000; XOR A;
-    // loop: LD (HL),A; INC HL; ADD A,1; DAA; JR NC,loop; HALT
-    let (mut cpu, mut bus) = machine(&[
-        0x21, 0x00, 0x40, 0xaf, 0x77, 0x23, 0xc6, 0x01, 0x27, 0x30, 0xf9, 0x76,
-    ]);
-    run_until(&mut cpu, &mut bus, 0x0b);
-    cpu.step(&mut bus);
-    for n in 0..100usize {
-        assert_eq!(bus.memory[0x4000 + n], (n / 10 * 16 + n % 10) as u8);
-    }
-    assert_eq!((cpu.a(), cpu.hl()), (0x00, 0x4064));
-    assert!(cpu.halted());
-}
-
-#[test]
-fn program_multiply() {
-    // HL = DE × A (8 × 16 → 16 bits), shift and add:
-    // LD HL,0; LD B,8; loop: ADD HL,HL; RLA; JR NC,skip; ADD HL,DE; skip: DJNZ loop; HALT
-    let code = [
-        0x21, 0x00, 0x00, 0x06, 0x08, 0x29, 0x17, 0x30, 0x01, 0x19, 0x10, 0xf9, 0x76,
-    ];
-    for (a, de) in [
-        (0u8, 0u16),
-        (1, 1),
-        (13, 17),
-        (255, 255),
-        (200, 300),
-        (7, 9000),
-    ] {
-        let (mut cpu, mut bus) = machine(&code);
-        cpu.set_af(u16::from(a) << 8);
-        cpu.set_de(de);
-        run_until(&mut cpu, &mut bus, 0x0c);
-        assert_eq!(cpu.hl(), u16::from(a).wrapping_mul(de), "{a} × {de}");
-    }
-}
-
-#[test]
-fn program_block_copy_and_compare() {
-    // LDIR 256 bytes, then count the differences in IXL:
-    // LD HL,0x4000; LD DE,0x5000; LD BC,0x100; LDIR;
-    // LD HL,0x5000; LD DE,0x4000; LD B,0; LD IXL,0;
-    // loop: LD A,(DE); CP (HL); JR Z,same; INC IXL; same: INC HL; INC DE; DJNZ loop; HALT
-    let code = [
-        0x21, 0x00, 0x40, 0x11, 0x00, 0x50, 0x01, 0x00, 0x01, 0xed, 0xb0, // copy
-        0x21, 0x00, 0x50, 0x11, 0x00, 0x40, 0x06, 0x00, 0xdd, 0x2e, 0x00, // set up
-        0x1a, 0xbe, 0x28, 0x02, 0xdd, 0x2c, 0x23, 0x13, 0x10, 0xf6, 0x76, // compare
-    ];
-    let (mut cpu, mut bus) = machine(&code);
-    for i in 0..256 {
-        bus.memory[0x4000 + i] = (i * 7) as u8;
-    }
-    run_until(&mut cpu, &mut bus, 0x20);
-    assert_eq!(bus.memory[0x4000..0x4100], bus.memory[0x5000..0x5100]);
-    assert_eq!(cpu.ix() & 0xff, 0);
-
-    // Three bytes changed after the copy.
-    let (mut cpu, mut bus) = machine(&code);
-    run_until(&mut cpu, &mut bus, 0x0b);
-    bus.memory[0x5010] ^= 1;
-    bus.memory[0x5080] ^= 0x80;
-    bus.memory[0x50ff] = !bus.memory[0x50ff];
-    run_until(&mut cpu, &mut bus, 0x20);
-    assert_eq!(cpu.ix() & 0xff, 3);
-}
-
-#[test]
-fn snapshots_by_clone() {
-    let code = [
-        0x21, 0x00, 0x40, 0xaf, 0x77, 0x23, 0xc6, 0x01, 0x27, 0x30, 0xf9, 0x76,
-    ];
-    let (mut cpu, mut bus) = machine(&code);
-    cpu.set_im(1);
-    cpu.set_interrupts_enabled(true);
-    run(&mut cpu, &mut bus, 100);
-    let snapshot = cpu.clone();
-    let memory = bus.memory.clone();
-    assert_eq!(snapshot, cpu);
-    run(&mut cpu, &mut bus, 500);
-    let end = cpu.clone();
-    let mut again = snapshot.clone();
-    let mut bus2 = TestBus::new();
-    bus2.memory = memory;
-    run(&mut again, &mut bus2, 500);
-    assert_eq!(again, end);
-    assert_eq!(bus2.memory, bus.memory);
-    assert_ne!(snapshot, end);
-}
-
-/// Instructions per second on this machine (`--ignored --nocapture`, in release).
-#[test]
-#[ignore = "a measure, read by hand"]
-fn measure_speed() {
-    // The multiply loop, over and over: LD HL,0; LD B,8; loop: ADD HL,HL; RLA;
-    // JR NC,skip; ADD HL,DE; skip: DJNZ loop; INC A; JR start
-    let (mut cpu, mut bus) = machine(&[
-        0x21, 0x00, 0x00, 0x06, 0x08, 0x29, 0x17, 0x30, 0x01, 0x19, 0x10, 0xf9, 0x3c, 0x18, 0xf1,
-    ]);
-    cpu.set_de(0x1234);
-    measure("Z80", &mut cpu, &mut bus);
 }

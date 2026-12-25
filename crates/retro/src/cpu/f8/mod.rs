@@ -1,5 +1,5 @@
 //! The Fairchild F8: the 3850 CPU, and the timer and interrupt logic of the support chips around
-//! it (3851 and 3856 PSU, 3853 SMI, the 38T56 inside the 3870 microcontroller), for the chess
+//! it (the 3853 SMI, the 38T56 inside the 3870 microcontroller), for the chess
 //! computers built on them: Applied Concepts' Boris and Boris Diplomat, DataCash's CompuChess,
 //! Conic's Computer Chess, SciSys's Chess Partner 2000, Delta-1, Executive Chess and Chess
 //! Traveler, Novag's Micro Chess, Tryom's Electronic Chess. Follows MAME's
@@ -12,7 +12,7 @@
 //!   DC1 and ignores `XDC`: not modelled, as in MAME).
 //! - [`Bus`]: the machine around it: program memory (a 3851's mask ROM is part of it), the I/O
 //!   ports, and the interrupt request with the vector of the device that makes it.
-//! - [`Timer`]: the timer, interrupt control and vector of a 3851, 3853, 3856 or 38T56.
+//! - [`Timer`]: the timer, interrupt control and vector of a 3853 or a 38T56.
 //!
 //! The clock is the CPU's Φ, as in MAME: a short machine cycle is 4 clock cycles, a long one 6. A
 //! machine runs the pair like this, its timer clocked with the cycles of each step:
@@ -27,21 +27,22 @@
 //! for a 3870's 38T56, whose ports 4 and 5 are its I/O ports A and B, the machine's own).
 
 use super::Halt;
-pub use peripherals::{Chip, Timer};
+
+pub(crate) use peripherals::{Chip, Timer};
 
 mod exec;
 mod peripherals;
 
 /// The status register's sign flag: set when the result's bit 7 is clear (a positive result).
-pub const SIGN: u8 = 0x01;
+pub(crate) const SIGN: u8 = 0x01;
 /// The status register's carry flag.
-pub const CARRY: u8 = 0x02;
+pub(crate) const CARRY: u8 = 0x02;
 /// The status register's zero flag.
-pub const ZERO: u8 = 0x04;
+pub(crate) const ZERO: u8 = 0x04;
 /// The status register's overflow flag.
-pub const OVERFLOW: u8 = 0x08;
+pub(crate) const OVERFLOW: u8 = 0x08;
 /// The status register's interrupt control bit: interrupts are taken while it is set.
-pub const ICB: u8 = 0x10;
+pub(crate) const ICB: u8 = 0x10;
 
 /// A short machine cycle, in clock cycles.
 const SHORT: u32 = 4;
@@ -56,8 +57,8 @@ const Q: usize = 14;
 
 /// What the CPU sees of its machine. The calls are monomorphised: a machine's bus is a plain
 /// struct, its devices fields of it.
-pub trait Bus {
-    /// Reads program memory: ROM (a 3851's or 3856's mask ROM among it), RAM, devices.
+pub(crate) trait Bus {
+    /// Reads program memory: ROM (a 3851's mask ROM among it), RAM, devices.
     fn read(&mut self, address: u16) -> u8;
 
     /// Writes program memory.
@@ -81,30 +82,30 @@ pub trait Bus {
 
 /// The 3850 CPU, with the memory pointers of its support chips.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Cpu {
+pub(crate) struct Cpu {
     /// The accumulator.
-    pub a: u8,
+    pub(crate) a: u8,
     /// The status register W: [`SIGN`], [`CARRY`], [`ZERO`], [`OVERFLOW`], [`ICB`].
-    pub w: u8,
+    pub(crate) w: u8,
     /// The indirect scratchpad address register, 6 bits: an octal bank (upper 3) and a register
     /// in it (lower 3).
-    pub isar: u8,
+    pub(crate) isar: u8,
     /// The scratchpad: r0 to r8, J (r9), H (r10, r11), K (r12, r13), Q (r14, r15), the rest
     /// reached through the ISAR only.
-    pub scratchpad: [u8; 64],
+    pub(crate) scratchpad: [u8; 64],
     /// The program counter.
-    pub pc0: u16,
+    pub(crate) pc0: u16,
     /// The stack register: the return address of a call or an interrupt.
-    pub pc1: u16,
+    pub(crate) pc1: u16,
     /// The data counter.
-    pub dc0: u16,
+    pub(crate) dc0: u16,
     /// The auxiliary data counter.
-    pub dc1: u16,
+    pub(crate) dc1: u16,
     /// The clock cycles run since power-on.
-    pub cycles: u64,
+    pub(crate) cycles: u64,
     /// Where an undefined opcode last ran (as a no-operation, as in MAME): a crashed program's
     /// sign.
-    pub illegal: Option<u16>,
+    pub(crate) illegal: Option<u16>,
 }
 
 impl Default for Cpu {
@@ -115,7 +116,7 @@ impl Default for Cpu {
 
 impl Cpu {
     /// The CPU at power-on: every register clear (MAME's choice).
-    pub fn new() -> Cpu {
+    pub(crate) fn new() -> Cpu {
         Cpu {
             a: 0,
             w: 0,
@@ -132,25 +133,10 @@ impl Cpu {
 
     /// The reset line: PC0 goes to PC1 and restarts at 0, interrupts are disabled; the other
     /// registers keep their contents.
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.pc1 = self.pc0;
         self.pc0 = 0;
         self.w &= !ICB;
-    }
-
-    /// The scratchpad pair H (r10, r11).
-    pub fn h(&self) -> u16 {
-        self.pair(H)
-    }
-
-    /// The scratchpad pair K (r12, r13).
-    pub fn k(&self) -> u16 {
-        self.pair(K)
-    }
-
-    /// The scratchpad pair Q (r14, r15).
-    pub fn q(&self) -> u16 {
-        self.pair(Q)
     }
 }
 

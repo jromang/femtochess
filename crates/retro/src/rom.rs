@@ -8,7 +8,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::zip::{entries, extract, unpack};
+use crate::zip::{LARGEST, entries, extract, unpack};
 pub use crate::zip::{crc32, from_zip};
 
 /// A ROM file FemtoChess knows: its MAME set, the file's name in it, and its hashes. A set may
@@ -7569,14 +7569,17 @@ pub fn load_set_with(
 
 /// How deep zips may nest (a collection of MAME sets is a zip of zips).
 const DEPTH: usize = 4;
-/// The largest zip unpacked from another to be searched.
-const LARGEST_INNER: usize = 64 << 20;
+/// What the zips within a file may unpack to in all, for each of its bytes and besides: a few
+/// kilobytes made on purpose would otherwise hold petabytes.
+const UNPACKED: (usize, usize) = (64, 4 * LARGEST);
 
 /// The files of `known` found in `file`: the file itself, or a file of a zip, of a zip in a
 /// zip…, each checked by its SHA-256; one copy each.
 pub fn scan<'k>(file: &[u8], known: &'k [KnownRom]) -> Vec<(&'k KnownRom, Vec<u8>)> {
     let mut found = Vec::new();
-    look(file, known, DEPTH, &mut found);
+    let (each, besides) = UNPACKED;
+    let mut room = file.len().saturating_mul(each).saturating_add(besides);
+    look(file, known, DEPTH, &mut room, &mut found);
     found
 }
 
@@ -7636,7 +7639,6 @@ pub fn scan_dir<'k>(
     Ok(found)
 }
 
-/// Keeps the first copy of each file.
 /// Keeps a file found, once: a file several sets share (a clone's and its parent's) counts for
 /// them all.
 fn keep<'k>(found: &mut Vec<(&'k KnownRom, Vec<u8>)>, rom: &'k KnownRom, bytes: Vec<u8>) {
@@ -7645,10 +7647,12 @@ fn keep<'k>(found: &mut Vec<(&'k KnownRom, Vec<u8>)>, rom: &'k KnownRom, bytes: 
     }
 }
 
+/// Looks in a file, and in the zips within it as long as there is `room` for what they unpack to.
 fn look<'k>(
     file: &[u8],
     known: &'k [KnownRom],
     depth: usize,
+    room: &mut usize,
     found: &mut Vec<(&'k KnownRom, Vec<u8>)>,
 ) {
     if let Some(rom) = matches(file, known) {
@@ -7661,9 +7665,13 @@ fn look<'k>(
     for entry in entries(file) {
         let is_zip = entry.name.len() > 4
             && entry.name[entry.name.len() - 4..].eq_ignore_ascii_case(b".zip");
-        if is_zip && entry.size <= LARGEST_INNER {
+        if is_zip && entry.size <= LARGEST {
+            let Some(left) = room.checked_sub(entry.size) else {
+                return;
+            };
+            *room = left;
             if let Some(inner) = unpack(file, &entry) {
-                look(&inner, known, depth - 1, found);
+                look(&inner, known, depth - 1, room, found);
             }
         } else if known
             .iter()
@@ -7822,7 +7830,6 @@ fn write_zip<'a, W: std::io::Write>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::zip::u32_at;
     use std::io::Write;
 
     /// A zip of files, deflated or stored, as archives come.
@@ -7894,7 +7901,8 @@ mod tests {
         let data = vec![0x5a; chip.size];
         for deflate in [false, true] {
             let mut zip = zip_of(&[("test.bin", &data)], deflate);
-            let dir = u32_at(&zip, zip.len() - 6).expect("central directory") as usize;
+            let at = zip.len() - 6;
+            let dir = u32::from_le_bytes(zip[at..at + 4].try_into().expect("four bytes")) as usize;
             zip[dir + 16..dir + 20].copy_from_slice(&chip.crc32.to_le_bytes());
             assert!(load_set(&zip, chip.set).is_none());
             assert!(load_set_with(&zip, chip.set, |_| None).is_none());
@@ -7938,6 +7946,49 @@ mod tests {
         let mut liar = known;
         liar.sha256[0] ^= 1;
         assert!(scan(&outer, &[liar]).is_empty());
+    }
+
+    /// Every size and offset of an archive at its most, in turn: no program, and no gigabytes
+    /// asked for.
+    #[test]
+    fn an_archive_that_claims_too_much() {
+        let (rom, known) = fake();
+        let zip = zip_of(&[("fake.bin", &rom)], true);
+        let end = zip.len() - 22;
+        let directory = end - (46 + "fake.bin".len());
+        let names = [28, 30, 32].map(|field| (directory + field, 2));
+        let sizes = [20, 24, 42].map(|field| (directory + field, 4));
+        let others = [(end + 16, 4), (26, 2), (28, 2)];
+        for (at, length) in names.into_iter().chain(sizes).chain(others) {
+            let mut zip = zip.clone();
+            zip[at..at + length].fill(0xff);
+            assert_eq!(from_zip(&zip, known.crc32), None, "at {at}");
+        }
+        // More entries than there are: those that are there.
+        let mut zip = zip;
+        zip[end + 10..end + 12].fill(0xff);
+        assert_eq!(from_zip(&zip, known.crc32), Some(rom));
+    }
+
+    /// An archive of archives, all of them the same few bytes: given up before long.
+    #[test]
+    fn archives_that_unpack_without_end() {
+        let zeros = vec![0; 1 << 20];
+        let bomb = zip_of(&[("a.zip", &zeros)], true);
+        // The directory's one entry, a thousand times.
+        let end = bomb.len() - 22;
+        let entry = end - (46 + "a.zip".len());
+        let mut many = bomb[..entry].to_vec();
+        for _ in 0..1000 {
+            many.extend(&bomb[entry..end]);
+        }
+        many.extend(&bomb[end..]);
+        let end = many.len() - 22;
+        many[end + 10..end + 12].copy_from_slice(&1000u16.to_le_bytes());
+        let (_, known) = fake();
+        let mut room = 3 * zeros.len();
+        look(&many, &[known], DEPTH, &mut room, &mut Vec::new());
+        assert_eq!(room, 0);
     }
 
     #[test]

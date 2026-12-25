@@ -1,6 +1,22 @@
-//! Zip archives: their directory, and their files unpacked.
+//! Zip archives: their directory, and their files unpacked. Every offset and size in one is a claim,
+//! which nothing here believes.
 
+use std::borrow::Cow;
 use std::io::Read;
+
+use femtochess_bounded::{Bytes, Error};
+
+const END: [u8; 4] = 0x0605_4b50u32.to_le_bytes();
+const DIRECTORY: u32 = 0x0201_4b50;
+const LOCAL: u32 = 0x0403_4b50;
+/// The end's length without the archive's comment, and the longest comment.
+const END_LENGTH: usize = 22;
+const LONGEST_COMMENT: usize = 0xffff;
+
+/// The largest file unpacked: a ROM is a few megabytes at most, a collection of archives more.
+pub(crate) const LARGEST: usize = 64 << 20;
+/// The most a deflated byte gives: 258 bytes from two bits.
+const INFLATION: usize = 1032;
 
 /// A file in a zip archive, from its central directory.
 pub(crate) struct Entry<'a> {
@@ -9,68 +25,68 @@ pub(crate) struct Entry<'a> {
     pub(crate) crc: u32,
     packed: usize,
     pub(crate) size: usize,
-    local: usize,
+    local: u64,
 }
 
-fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
-    bytes
-        .get(at..at + 2)
-        .map(|b| u16::from_le_bytes([b[0], b[1]]))
-}
-
-pub(crate) fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
-    bytes
-        .get(at..at + 4)
-        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-}
-
-/// The entries of a zip archive; none if it is not one.
+/// The entries of a zip archive, up to the first that is damaged; none if it is not one.
 pub(crate) fn entries(zip: &[u8]) -> Vec<Entry<'_>> {
-    // The end of the central directory: its signature, searched from the end (past a comment).
-    let Some(end) = (0..zip.len().saturating_sub(21))
-        .rev()
-        .take(0x1_0000 + 22)
-        .find(|&at| u32_at(zip, at) == Some(0x0605_4b50))
-    else {
-        return Vec::new();
-    };
-    let (Some(count), Some(start)) = (u16_at(zip, end + 10), u32_at(zip, end + 16)) else {
-        return Vec::new();
-    };
-    let mut at = start as usize;
     let mut out = Vec::new();
+    let Ok((count, mut directory)) = directory(zip) else {
+        return out;
+    };
     for _ in 0..count {
-        let Some((entry, next)) = entry_at(zip, at) else {
+        let Ok(entry) = entry(&mut directory) else {
             break;
         };
         out.push(entry);
-        at = next;
     }
     out
 }
 
-/// The central directory's entry at `at`, and where the next one starts.
-fn entry_at(zip: &[u8], at: usize) -> Option<(Entry<'_>, usize)> {
-    if u32_at(zip, at)? != 0x0201_4b50 {
-        return None;
+/// How many entries an archive says it has, and its central directory.
+fn directory(zip: &[u8]) -> Result<(u16, Bytes<'_>), Error> {
+    // The end of the central directory: its signature, searched from the end (past a comment).
+    let end = zip
+        .windows(END_LENGTH)
+        .rev()
+        .take(LONGEST_COMMENT + 1)
+        .find(|end| end.starts_with(&END))
+        .ok_or(Error::CutShort)?;
+    let mut end = Bytes::new(end);
+    // The signature, the disks' numbers, and the entries on this disk.
+    end.take(10)?;
+    let count = end.u16()?;
+    // The directory's length.
+    end.take(4)?;
+    Ok((count, Bytes::at(zip, end.u32()?.into())?))
+}
+
+/// The central directory's next entry.
+fn entry<'a>(directory: &mut Bytes<'a>) -> Result<Entry<'a>, Error> {
+    if directory.u32()? != DIRECTORY {
+        return Err(Error::CutShort);
     }
-    let name_len = usize::from(u16_at(zip, at + 28)?);
-    let next = at
-        + 46
-        + name_len
-        + usize::from(u16_at(zip, at + 30)?)
-        + usize::from(u16_at(zip, at + 32)?);
-    Some((
-        Entry {
-            name: zip.get(at + 46..at + 46 + name_len)?,
-            method: u16_at(zip, at + 10)?,
-            crc: u32_at(zip, at + 16)?,
-            packed: u32_at(zip, at + 20)? as usize,
-            size: u32_at(zip, at + 24)? as usize,
-            local: u32_at(zip, at + 42)? as usize,
-        },
-        next,
-    ))
+    // The versions and the flags.
+    directory.take(6)?;
+    let method = directory.u16()?;
+    // The time and the date.
+    directory.take(4)?;
+    let (crc, packed, size) = (directory.u32()?, directory.u32()?, directory.u32()?);
+    let name = directory.u16()?;
+    let extra = usize::from(directory.u16()?) + usize::from(directory.u16()?);
+    // The disk and the attributes.
+    directory.take(8)?;
+    let local = directory.u32()?;
+    let name = directory.take(name.into())?;
+    directory.take(extra)?;
+    Ok(Entry {
+        name,
+        method,
+        crc,
+        packed: packed as usize,
+        size: size as usize,
+        local: local.into(),
+    })
 }
 
 /// An entry's bytes, unpacked (stored or deflated) and checked against its CRC-32.
@@ -80,21 +96,14 @@ pub(crate) fn unpack(zip: &[u8], entry: &Entry<'_>) -> Option<Vec<u8>> {
 }
 
 /// The caller verifies the bytes before using them. Stored entries borrow the ZIP.
-pub(crate) fn extract<'a>(zip: &'a [u8], entry: &Entry<'_>) -> Option<std::borrow::Cow<'a, [u8]>> {
-    use std::borrow::Cow;
-    if u32_at(zip, entry.local)? != 0x0403_4b50 {
-        return None;
-    }
-    let data = entry.local
-        + 30
-        + usize::from(u16_at(zip, entry.local + 26)?)
-        + usize::from(u16_at(zip, entry.local + 28)?);
-    let bytes = zip.get(data..data.checked_add(entry.packed)?)?;
+pub(crate) fn extract<'a>(zip: &'a [u8], entry: &Entry<'_>) -> Option<Cow<'a, [u8]>> {
+    let packed = packed(zip, entry).ok()?;
     let unpacked = match entry.method {
-        0 => Cow::Borrowed(bytes),
-        8 => {
+        0 => Cow::Borrowed(packed),
+        // The room asked for is no more than these bytes can fill.
+        8 if entry.size <= LARGEST.min(packed.len().saturating_mul(INFLATION)) => {
             let mut out = Vec::with_capacity(entry.size);
-            flate2::read::DeflateDecoder::new(bytes)
+            flate2::read::DeflateDecoder::new(packed)
                 .take(entry.size as u64 + 1)
                 .read_to_end(&mut out)
                 .ok()?;
@@ -103,6 +112,19 @@ pub(crate) fn extract<'a>(zip: &'a [u8], entry: &Entry<'_>) -> Option<std::borro
         _ => return None,
     };
     (unpacked.len() == entry.size).then_some(unpacked)
+}
+
+/// An entry's bytes as the archive holds them, after its local header.
+fn packed<'a>(zip: &'a [u8], entry: &Entry<'_>) -> Result<&'a [u8], Error> {
+    let mut local = Bytes::at(zip, entry.local)?;
+    if local.u32()? != LOCAL {
+        return Err(Error::CutShort);
+    }
+    // What the directory says too.
+    local.take(22)?;
+    let skipped = usize::from(local.u16()?) + usize::from(local.u16()?);
+    local.take(skipped)?;
+    local.take(entry.packed)
 }
 
 /// The file in a zip archive whose CRC-32 is `crc`, unpacked and checked.

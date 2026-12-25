@@ -48,7 +48,7 @@ from torch import nn
 from torch.nn.utils.fusion import fuse_conv_bn_eval
 
 sys.path.insert(0, str(Path(__file__).parent))
-import check  # noqa: E402  (the page's ZIP files)
+import check
 
 LINES = Path(__file__).parent.parent / "installer/voice/lines.json"
 RATE, HOP, SIZE, BANDS = 16_000, 160, 512, 40
@@ -545,7 +545,7 @@ def main():
     words = Words(options.language)
     if not (options.test or options.talk or options.int8):
         return train(options, words)
-    saved = torch.load(options.model)
+    saved = torch.load(options.model, weights_only=True)
     net = Net(len(words.names))
     net.load_state_dict(saved["net"])
     where = positions(words)

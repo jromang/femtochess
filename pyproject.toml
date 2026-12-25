@@ -41,7 +41,8 @@ select = [
     "W",
 ]
 # The formatter wraps code; the rest is text.
-ignore = ["E501"]
+# Several zips stop at the shorter on purpose (B905).
+ignore = ["B905", "E501"]
 
 [tool.pytest.ini_options]
 testpaths = [

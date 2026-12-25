@@ -2,8 +2,8 @@
 
 import argparse
 import csv
-from pathlib import Path
 import re
+from pathlib import Path
 
 import board
 

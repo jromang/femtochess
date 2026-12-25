@@ -24,8 +24,8 @@ from pathlib import Path
 
 import chess
 import torch
+from checkpoints import checkpoint
 from maia3.dataset import get_historical_tokens, tokenize_board
-from maia3.model_registry import resolve_checkpoint_path
 from maia3.uci import load_model, parse_args
 from maia3.utils import get_all_possible_moves, mirror_move
 
@@ -49,7 +49,7 @@ def main() -> None:
     args = parser.parse_args()
 
     cfg = parse_args(["--model", args.model, "--device", "cpu", "--no-use-amp"])
-    cfg.checkpoint_path = resolve_checkpoint_path(cfg.model_spec)
+    cfg.checkpoint_path = checkpoint(cfg.model_spec)
     model = load_model(cfg)
     index = {m: i for i, m in enumerate(get_all_possible_moves())}
     rng = random.Random(args.seed)

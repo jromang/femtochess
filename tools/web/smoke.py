@@ -8,16 +8,16 @@ From the workspace root, after installing Playwright and its Chromium shell:
     uv run tools/web/smoke.py
 """
 
-from contextlib import contextmanager
-from functools import cache
 import json
 import os
 import re
-from pathlib import Path
 import subprocess
+from contextlib import contextmanager
+from functools import cache
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import expect, sync_playwright
 
 
 @cache

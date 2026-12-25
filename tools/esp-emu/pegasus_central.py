@@ -135,7 +135,7 @@ async def run(port, wait, go):
     say(f"scanning for {NAME} (up to {wait} s)")
     try:
         address = await asyncio.wait_for(found, wait)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         say(f"FAILED: no {NAME} advertising in {wait} s")
         return 1
     await phone.stop_scanning()
@@ -179,7 +179,7 @@ async def run(port, wait, go):
         got.clear()
         try:
             await asyncio.wait_for(got.wait(), 2)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
         for kind, data in messages(received):
             if kind == TRADEMARK and trademark is None:

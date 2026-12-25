@@ -7,10 +7,10 @@ semantics, control flow and timing come from the original 68k text.
 import argparse
 import hashlib
 import re
-from collections import Counter
-from pathlib import Path
 import struct
 import subprocess
+from collections import Counter
+from pathlib import Path
 
 from aot import SLOTS, signed, words
 

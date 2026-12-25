@@ -2,9 +2,9 @@
 
 import argparse
 import csv
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 from run import DEFAULT_OPENINGS, parse_openings
 

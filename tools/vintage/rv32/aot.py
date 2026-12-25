@@ -6,10 +6,10 @@ abort generation. Never feed an external native image to the emulator.
 """
 
 import argparse
-from collections import Counter
-from pathlib import Path
 import struct
 import subprocess
+from collections import Counter
+from pathlib import Path
 
 SLOTS = 8192
 

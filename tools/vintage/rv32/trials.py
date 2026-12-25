@@ -2,10 +2,10 @@
 
 import argparse
 import csv
-from pathlib import Path
-from statistics import median
 import subprocess
 import sys
+from pathlib import Path
+from statistics import median
 
 import board
 

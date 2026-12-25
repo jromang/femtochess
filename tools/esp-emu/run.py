@@ -107,11 +107,14 @@ import threading
 import time
 import wave
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
+from femtotools import ROOT, checkout
+
 HERE = ROOT / "tools/esp-emu"
 BOARD = ROOT / "boards/corep4x"
 RELEASE = BOARD / "target/riscv32imafc-esp-espidf/release"
 EMU_VERSION = "v1.6.0"
+EMU_COMMIT = "4e3f2e00b798f093b1a1fab2edeacc90db3e7384"
 CACHE = pathlib.Path.home() / ".cache/femtochess/esp-emu"
 
 # The emulator's access point, which Improv makes the firmware join. No 0x0A in the Improv packet.
@@ -223,21 +226,7 @@ def emu_tools(args):
     if args.emu_tools:
         return pathlib.Path(args.emu_tools)
     repo = CACHE / f"esp-emulator-{EMU_VERSION}"
-    if not repo.exists():
-        subprocess.run(
-            [
-                "git",
-                "clone",
-                "-q",
-                "--depth",
-                "1",
-                "--branch",
-                EMU_VERSION,
-                "https://github.com/espressif/esp-emulator.git",
-                str(repo),
-            ],
-            check=True,
-        )
+    checkout("https://github.com/espressif/esp-emulator", EMU_COMMIT, repo)
     return repo / "tools"
 
 

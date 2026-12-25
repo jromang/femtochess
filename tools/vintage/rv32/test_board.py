@@ -1,15 +1,15 @@
 import argparse
-from collections import Counter
 import contextlib
 import csv
 import io
-from pathlib import Path
 import tempfile
 import unittest
+from collections import Counter
+from pathlib import Path
 from unittest.mock import patch
 
-import board
 import block_order
+import board
 import cache_trials
 import trace_trials
 import trials

@@ -34,16 +34,16 @@ expected SHA-256 is taken from there; the others are downloaded into the cache (
 """
 
 import argparse
-import hashlib
 import json
 import os
 import pathlib
 import subprocess
 import sys
 import tempfile
-import urllib.request
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
+from femtotools import CACHE, fetch, pack_files, sha256
+
 SIM_CARD = pathlib.Path.home() / ".local/share/femtochess/sd"
 SIZE_MIB = 128
 
@@ -56,9 +56,15 @@ FROM_PACK = [
     "books/engine/h-varied.bin",
     "books/engine/books.ini",
     "books/tree/lichess.otree",
+    "books/openings.tsv",
+]
+# What the update's card takes of them.
+UPDATE_FROM_PACK = [
+    "books/engine/h-varied.bin",
+    "books/engine/books.ini",
+    "books/openings.tsv",
 ]
 GAIA = "engines/gaia/gaianet-p4b-n3200.bin"
-OPENINGS = "books/openings.tsv"
 
 SETTINGS = """\
 # FemtoChess settings for esp-emu's runs (tools/esp-emu/make-card.py): the defaults, but Maia
@@ -77,62 +83,10 @@ clock_at_rest = "never"
 """
 
 
-def sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
-def fetch(entry, cache):
-    """The file of `entry` (path, url, sha256): the simulator's card's or the cache's when its
-    SHA-256 is right, else downloaded into the cache and checked."""
-    for candidate in (SIM_CARD / entry["path"], cache / entry["path"]):
-        if candidate.is_file() and sha256(candidate) == entry["sha256"]:
-            return candidate
-    target = cache / entry["path"]
-    target.parent.mkdir(parents=True, exist_ok=True)
-    print(f"downloading {entry['url']}", file=sys.stderr)
-    part = target.with_suffix(target.suffix + ".part")
-    with urllib.request.urlopen(entry["url"]) as response, open(part, "wb") as out:
-        while block := response.read(1 << 20):
-            out.write(block)
-    got = sha256(part)
-    if got != entry["sha256"]:
-        part.unlink()
-        sys.exit(f"{entry['url']}: SHA-256 {got}, expected {entry['sha256']}")
-    part.rename(target)
-    return target
-
-
-def openings(pack, cache):
-    """books/openings.tsv: the simulator's card's, else joined from the pack's parts (each a
-    header line and its rows), as the installer joins them."""
-    local = SIM_CARD / OPENINGS
-    if local.is_file():
-        return local
-    target = cache / OPENINGS
-    if target.is_file():
-        return target
-    entry = next(f for item in pack["items"] for f in item["files"] if f["path"] == OPENINGS)
-    lines = []
-    for i, url in enumerate(entry["parts"]):
-        print(f"downloading {url}", file=sys.stderr)
-        with urllib.request.urlopen(url) as response:
-            part = response.read().decode().splitlines()
-        lines.extend(part if i == 0 else part[1:])
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("\n".join(lines) + "\n")
-    return target
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("out", type=pathlib.Path, help="the card image to write")
-    ap.add_argument(
-        "--cache", type=pathlib.Path, default=pathlib.Path.home() / ".cache/femtochess/esp-emu"
-    )
+    ap.add_argument("--cache", type=pathlib.Path, default=CACHE / "esp-emu")
     ap.add_argument("--gaia", type=pathlib.Path, default=SIM_CARD / GAIA, help="Gaia's network")
     vintage = ap.add_mutually_exclusive_group()
     vintage.add_argument(
@@ -167,15 +121,13 @@ def main():
 
 
 def make_card(args, work):
-    pack = json.loads((ROOT / "tools/installer/sd-pack.json").read_text())
-    by_path = {f["path"]: f for item in pack["items"] for f in item["files"] if "sha256" in f}
+    by_path = {f["path"]: f for files in pack_files().values() for f in files}
     files = {}
     args.cache.mkdir(parents=True, exist_ok=True)
     settings = work / "settings.toml"
     if args.update:
-        for path in ["books/engine/h-varied.bin", "books/engine/books.ini"]:
-            files[path] = fetch(by_path[path], args.cache)
-        files[OPENINGS] = openings(pack, args.cache)
+        for path in UPDATE_FROM_PACK:
+            files[path] = fetch(by_path[path], args.cache, [SIM_CARD])
         update = json.loads(args.update.read_text())
         for item in update["items"]:
             for f in item["files"]:
@@ -193,8 +145,7 @@ def make_card(args, work):
         files["config/settings.toml"] = settings
     else:
         for path in ([] if args.no_int8 else [MAIA_INT8]) + FROM_PACK:
-            files[path] = fetch(by_path[path], args.cache)
-        files[OPENINGS] = openings(pack, args.cache)
+            files[path] = fetch(by_path[path], args.cache, [SIM_CARD])
         if args.gaia.is_file():
             files[GAIA] = args.gaia
         else:
@@ -203,7 +154,7 @@ def make_card(args, work):
         if args.vintage68k:
             name = args.vintage68k.stem
             if not name.isascii() or not name.replace("_", "").isalnum():
-                ap.error("expected a vintage set name")
+                sys.exit("expected a vintage set name")
             files[f"engines/retro/{name}.zip"] = args.vintage68k
             game = f'opponent = "vintage"\nvintage = "{name}"\nvintage_speed = "fast"\n'
         elif args.genius:
@@ -227,7 +178,10 @@ def make_card(args, work):
         parts = pathlib.PurePosixPath(folder).parts
         for depth in range(1, len(parts) + 1):
             sub = "/".join(parts[:depth])
-            subprocess.run(["mmd", *image, f"::/{sub}"], env=env, stderr=subprocess.DEVNULL)
+            # A folder made for an earlier file is there already: mcopy tells of any other failure.
+            subprocess.run(
+                ["mmd", *image, f"::/{sub}"], env=env, stderr=subprocess.DEVNULL, check=False
+            )
     for path, source in sorted(files.items()):
         subprocess.run(["mcopy", *image, "-o", str(source), f"::/{path}"], env=env, check=True)
         print(f"{path} ({os.path.getsize(source)} bytes) from {source}")

@@ -5,20 +5,18 @@ and exfatprogs. Only temporary files are passed to the filesystem tools.
 """
 
 import argparse
-import hashlib
 import os
-from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from run import HERE, configure_board
 
-
-def digest(path):
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").digest()
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from femtotools import sha256
 
 
 def check(args, kind):
@@ -32,7 +30,7 @@ def check(args, kind):
         with card.open("xb") as f:
             f.truncate(128 * 1024 * 1024)
         if kind == "blank":
-            before = digest(card)
+            before = sha256(card)
             expected = "failed to mount card (13)"
         else:
             mkfs = ["mkfs.exfat", "-c", "128K"] if kind == "exFAT" else ["mkfs.fat", "-F", "32"]
@@ -79,7 +77,7 @@ def check(args, kind):
         ):
             raise RuntimeError(f"{kind} boot failed\n{result.stderr}\n{log}")
         if kind == "blank":
-            if digest(card) != before:
+            if sha256(card) != before:
                 raise RuntimeError("The firmware modified an unformatted card")
         else:
             fsck = "fsck.exfat" if kind == "exFAT" else "fsck.fat"

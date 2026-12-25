@@ -15,8 +15,8 @@ uv run convert.py --work ~/scratch/voices --out DIR --voices nl-dirkjan,en-al --
 cargo run -p femtochess-sim --bin femtochess-sounds -- --say nl-dirkjan --out nl-dirkjan.wav
 ```
 
-It needs [uv](https://docs.astral.sh/uv/) and ffmpeg with libopus and soxr. It downloads PicoChess
-at a pinned commit (`COMMIT`, one tarball from GitHub, about 190 MB) into the work folder, never
+It needs [uv](https://docs.astral.sh/uv/), git and ffmpeg with libopus and soxr. It downloads PicoChess
+at a pinned commit (`COMMIT`, its voices only, with git) into the work folder, never
 into the repository; the packs are never committed either (they go to the card, or to the SD pack's
 dataset). Python rather than Rust: ffmpeg does the decoding, resampling, filtering and Opus
 encoding (libopus, as for rookstudio's packs), numpy the measures, and the tool runs by hand.

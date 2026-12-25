@@ -11,7 +11,8 @@ import argparse
 from pathlib import Path
 
 import torch
-from maia3.model_registry import resolve_checkpoint_path, resolve_model_spec
+from checkpoints import checkpoint
+from maia3.model_registry import resolve_model_spec
 from safetensors.torch import save_file
 
 # Architecture keys written to the metadata (all values are strings in safetensors).
@@ -51,7 +52,7 @@ def main() -> None:
 
     spec = resolve_model_spec(args.model)
     cfg = spec.config
-    state = load_state_dict(resolve_checkpoint_path(spec))
+    state = load_state_dict(checkpoint(spec))
 
     unsupported = [
         k for k in ("use_relative_bias", "use_absolute_pe", "include_time_info") if cfg.get(k)

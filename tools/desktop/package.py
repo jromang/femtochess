@@ -10,9 +10,11 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-from assets import assets, verify
+from assets import assets
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from femtotools import ROOT, verify
+
 DIST = ROOT / "dist"
 
 
@@ -91,7 +93,7 @@ def smoke_test(exe, cwd):
         timeout=90,
     )
     for entry in assets():
-        verify(card / entry["path"], entry)
+        verify(card / entry["path"], entry["sha256"])
     run(
         exe,
         "--capabilities-demo",

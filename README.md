@@ -686,8 +686,8 @@ phone on the same network, and any password of 8 characters or more joins.
 ### Opening explorer
 
 The game screen and the PGN name the opening (ECO code and name), from the CC0 list of
-lichess-org/chess-openings: `tools/openings/fetch.sh ~/.local/share/femtochess/sd` puts it on the
-card as `books/openings.tsv`.
+lichess-org/chess-openings: `tools/installer/fill-card.py ~/.local/share/femtochess/sd openings` puts
+it on the card as `books/openings.tsv`.
 
 In analysis, the moves players of your rating band played most from the position, and their
 share, come from the card's opening tree, `books/tree/lichess.otree` (else from Lichess's
@@ -940,7 +940,7 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   The four [HMCS400 Sphinx machines](tools/vintage/README.md#hmcs400) promote to queens.
   Their tests cover castling, en passant and promotion on the keypad and pressure board.
 - **Turochamp 1948** is a port of PyTuroChamp's reconstruction (public domain) that plays the same
-  moves (`crates/retro/tests/turochamp.tsv`, made by `tools/turochamp/golden.py`); **MicroChess
+  moves (`crates/retro/tests/it/turochamp.tsv`, made by `tools/turochamp/golden.py`); **MicroChess
   1976** is Peter Jennings's original KIM-1 binary (MIT licence, Copyright 1976 Peter Jennings,
   benlo.com) on an emulated KIM-1.
 

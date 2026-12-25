@@ -36,20 +36,21 @@ it writes are never committed. The steps:
 
 import argparse
 import hashlib
-import io
 import json
 import os
 import subprocess
 import sys
-import tarfile
 import tempfile
-import urllib.request
 import wave
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 
-PICOCHESS = "JohanSjoblom/picochess"
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from femtotools import checkout
+
+PICOCHESS = "https://github.com/JohanSjoblom/picochess"
 COMMIT = "827653a1cfe2187cfa7cb3dd8682ade2a56ef792"
 VOICES_PATH = "talker/voices"
 
@@ -198,28 +199,10 @@ def all_clip_ids():
     return ids
 
 
-def download(work):
+def download(work: str) -> str:
     """PicoChess's voices at COMMIT, in WORK/picochess-<commit>/talker/voices (downloaded once)."""
-    root = os.path.join(work, f"picochess-{COMMIT[:12]}")
-    voices = os.path.join(root, VOICES_PATH)
-    if os.path.isdir(voices):
-        return voices
-    url = f"https://codeload.github.com/{PICOCHESS}/tar.gz/{COMMIT}"
-    print(f"downloading {url}", flush=True)
-    partial = root + ".partial"
-    os.makedirs(partial, exist_ok=True)
-    with urllib.request.urlopen(url) as response:
-        data = response.read()
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-        prefix = f"picochess-{COMMIT}/{VOICES_PATH}/"
-        members = []
-        for member in archive.getmembers():
-            if member.name.startswith(prefix) and (member.isfile() or member.isdir()):
-                member.name = VOICES_PATH + "/" + member.name[len(prefix) :]
-                members.append(member)
-        archive.extractall(partial, members=members, filter="data")
-    os.rename(partial, root)
-    return voices
+    root = checkout(PICOCHESS, COMMIT, Path(work) / f"picochess-{COMMIT[:12]}", only=VOICES_PATH)
+    return str(root / VOICES_PATH)
 
 
 def decode(path):
@@ -607,7 +590,7 @@ def make_pack(root, voice, shared, out, jobs, keep_pico=True):
         "gap_ms": GAP_MS,
         "source": {
             "project": "PicoChess",
-            "url": f"https://github.com/{PICOCHESS}",
+            "url": PICOCHESS,
             "commit": COMMIT,
             "path": f"{VOICES_PATH}/{lang}/{folder}",
         },

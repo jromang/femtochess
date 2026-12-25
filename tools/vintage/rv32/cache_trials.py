@@ -1,13 +1,12 @@
 """Verify vintage games and extract P4 cache traffic, without private boot logs."""
 
 import argparse
-from collections import Counter
 import csv
-from pathlib import Path
 import re
+from collections import Counter
+from pathlib import Path
 
 import board
-
 
 LOCALITY = ["Baseline", "Chains", "Dense", "Combined"]
 BUDGET = ["Combined", "Budget", "Reuse", "WideBudget"]

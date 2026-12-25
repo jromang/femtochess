@@ -1,0 +1,64 @@
+// A game a power cut interrupted: its position, Resume or New game.
+
+import { Theme, TextSize, Space, Bar } from "../theme.slint";
+import { ActionData, BoardData } from "../types.slint";
+import { Banner } from "../components/bars.slint";
+import { Board } from "../components/board.slint";
+import { FlatButton } from "../components/buttons.slint";
+
+export struct InterruptedData {
+    title: string,
+    board: BoardData,
+    detail: string,
+    hint: string,
+    actions: [ActionData],
+}
+
+export global InterruptedTouches {
+    callback pick-action(int);
+}
+
+export component InterruptedScreen inherits VerticalLayout {
+    in property <InterruptedData> game;
+    Banner {
+        title: root.game.title;
+    }
+    HorizontalLayout {
+        height: 320px;
+        padding: Space.large;
+        spacing: Space.large;
+        Board {
+            size: 288px;
+            board: root.game.board;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: Space.medium;
+            Text {
+                text: root.game.detail;
+                font-size: TextSize.body;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.game.hint;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
+        }
+    }
+    HorizontalLayout {
+        height: Bar.foot;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-bottom: Space.large;
+        spacing: Space.small;
+        for action[i] in root.game.actions: FlatButton {
+            text: action.label;
+            clicked => {
+                InterruptedTouches.pick-action(i);
+            }
+        }
+    }
+}

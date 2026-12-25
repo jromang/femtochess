@@ -1,10 +1,10 @@
 //! The Mephisto pressure-board machines (Mondial, Mondial II, Super Mondial, Super Mondial II, Mega
 //! IV, Modena).
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{ends_and_plays_on, game, takeback};
 use crate::support::roms;
 use femtochess_retro::mondial::{Machine, Model, Mondial};
-use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
@@ -20,30 +20,6 @@ fn levels(model: Model) -> &'static [&'static str] {
         ],
         _ => &["c1", "c2", "c3", "c4", "c5", "a2", "a3", "a4", "a6", "b5"],
     }
-}
-
-fn game(machine: &mut Mondial, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
 }
 
 #[test]
@@ -87,62 +63,8 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Mondial2, Model::Smondial] {
         let set = roms::load(model.set());
         let mut machine = Mondial::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        takeback(&mut machine);
     }
-}
-
-/// Plays the game `moves` (UCI) with the machine as White, its moves the game's: its next one
-/// is returned, once the game has gone on one more move after it.
-fn replay(machine: &mut Mondial, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    for (ply, expected) in moves.split_whitespace().enumerate() {
-        let m = if ply % 2 == 0 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    let last = machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's last move");
-    // The game goes on (#141), unless the move ended it: a move of the player's, and the
-    // machine's answer.
-    position.play_unchecked(last);
-    history.push(position.clone());
-    if position.is_game_over() {
-        return last;
-    }
-    let ours = player_move(&position, history.len());
-    position.play_unchecked(ours);
-    history.push(position.clone());
-    let next = machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's move after its last one");
-    assert!(position.is_legal(next), "{}", uci(next));
-    last
 }
 
 /// The machine's own promotion, against a player who gives his pieces away
@@ -184,7 +106,7 @@ fn the_machines_promotion_is_played() {
     ];
     for (model, game, promotion) in games {
         let set = roms::load(model.set());
-        let last = replay(&mut Mondial::new(model, &set, levels(model)[0]), game);
+        let last = ends_and_plays_on(&mut Mondial::new(model, &set, levels(model)[0]), true, game);
         assert_eq!(uci(last), promotion, "{model:?}");
     }
 }

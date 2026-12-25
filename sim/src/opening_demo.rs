@@ -21,7 +21,9 @@ use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::exercise::Stage;
 use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::shakmaty::{Board, Position};
-use femtochess_ui::DeviceWindow;
+use femtochess_ui::{
+    DeviceWindow, GamesTouches, HomeTouches, ReplayTouches, ScreenId, TrainingTouches,
+};
 use slint::ComponentHandle;
 
 use crate::demo::snapshot;
@@ -29,11 +31,11 @@ use crate::demo::snapshot;
 /// How long a step waits before the run gives up.
 const STALL: Duration = Duration::from_secs(60);
 
-/// The screens' numbers in `device.slint`.
-const HOME: i32 = 25;
-const LIST: i32 = 28;
-const LINE: i32 = 29;
-const START: i32 = 30;
+/// The screens waited for.
+const HOME: ScreenId = ScreenId::Home;
+const LIST: ScreenId = ScreenId::Games;
+const LINE: ScreenId = ScreenId::Replay;
+const START: ScreenId = ScreenId::Training;
 
 /// The openings' tile on Home.
 const TILE: usize = 4;
@@ -75,7 +77,7 @@ impl OpeningDemo {
         let screen = device.get_screen();
         if waited > STALL {
             eprintln!(
-                "opening demo: step {} waited {} s on screen {screen}: stopped",
+                "opening demo: step {} waited {} s on screen {screen:?}: stopped",
                 self.step,
                 waited.as_secs()
             );
@@ -95,22 +97,24 @@ impl OpeningDemo {
             }
             1 if screen == HOME && settled => {
                 self.save(device, "01-home");
-                invoke(device, |d| d.invoke_home_tile(TILE as i32));
+                invoke(device, |d| {
+                    d.global::<HomeTouches>().invoke_pick_tile(TILE as i32);
+                });
                 true
             }
             2 if screen == START && settled => {
                 self.save(device, "02-what-to-train");
-                invoke(device, |d| d.invoke_training_choose());
+                invoke(device, |d| d.global::<TrainingTouches>().invoke_choose());
                 true
             }
             3 if screen == LIST && settled => {
                 self.save(device, "03-files");
-                invoke(device, |d| d.invoke_games_tab(1));
+                invoke(device, |d| d.global::<GamesTouches>().invoke_pick_tab(1));
                 true
             }
             4 if screen == LIST && settled => {
                 self.save(device, "04-books");
-                invoke(device, |d| d.invoke_close_games());
+                invoke(device, |d| d.global::<GamesTouches>().invoke_back());
                 true
             }
             5 if screen == START && settled => {
@@ -119,7 +123,7 @@ impl OpeningDemo {
                 true
             }
             6 if settled => {
-                invoke(device, |d| d.invoke_training_start());
+                invoke(device, |d| d.global::<TrainingTouches>().invoke_start());
                 true
             }
             7 if screen == LINE && settled => {
@@ -146,12 +150,16 @@ impl OpeningDemo {
                 true
             }
             10 if stage == Some(Stage::Find) && settled => {
-                invoke(device, |d| d.invoke_replay_action(0));
+                invoke(device, |d| {
+                    d.global::<ReplayTouches>().invoke_pick_action(0);
+                });
                 true
             }
             11 if settled => {
                 self.save(device, "08-hint");
-                invoke(device, |d| d.invoke_replay_action(1));
+                invoke(device, |d| {
+                    d.global::<ReplayTouches>().invoke_pick_action(1);
+                });
                 true
             }
             12 if settled => {
@@ -172,7 +180,9 @@ impl OpeningDemo {
             }
             14 if settled => {
                 self.save(device, "11-finished");
-                invoke(device, |d| d.invoke_replay_action(1));
+                invoke(device, |d| {
+                    d.global::<ReplayTouches>().invoke_pick_action(1);
+                });
                 true
             }
             15 if stage == Some(Stage::SetUp) && settled => {
@@ -182,17 +192,19 @@ impl OpeningDemo {
             }
             16 if settled => {
                 self.save(device, "13-finished-without-a-mistake");
-                invoke(device, |d| d.invoke_close_games());
+                invoke(device, |d| d.global::<GamesTouches>().invoke_back());
                 true
             }
             17 if screen == START && settled => {
                 self.save(device, "14-one-line-known");
-                invoke(device, |d| d.invoke_training_second(1));
+                invoke(device, |d| {
+                    d.global::<TrainingTouches>().invoke_pick_second(1);
+                });
                 true
             }
             18 if settled => {
                 self.show(Board::new());
-                invoke(device, |d| d.invoke_training_start());
+                invoke(device, |d| d.global::<TrainingTouches>().invoke_start());
                 true
             }
             19 if stage == Some(Stage::Find) && settled => {
@@ -201,7 +213,9 @@ impl OpeningDemo {
             }
             20 if settled => {
                 self.save(device, "16-shown-to-the-end");
-                invoke(device, |d| d.invoke_replay_action(0));
+                invoke(device, |d| {
+                    d.global::<ReplayTouches>().invoke_pick_action(0);
+                });
                 true
             }
             21 if line.is_none() && settled => {

@@ -10,11 +10,11 @@ use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalPosition};
 
 use crate::demo::snapshot;
-use femtochess_ui::DeviceWindow;
+use femtochess_ui::{DeviceWindow, HomeTouches, NewGameTouches, ScreenId};
 
-/// The screens' numbers in `device.slint`.
-const NEW_GAME: i32 = 4;
-const SETTINGS: i32 = 12;
+/// The screens waited for.
+const NEW_GAME: ScreenId = ScreenId::NewGame;
+const SETTINGS: ScreenId = ScreenId::Settings;
 
 #[derive(Debug)]
 pub(crate) struct CapabilitiesDemo {
@@ -41,12 +41,14 @@ impl CapabilitiesDemo {
             // The board read (or found missing): the first screen, then New game.
             0 if waited > Duration::from_millis(1500) => {
                 self.save(device, "00-start");
-                invoke(device, |d| d.invoke_open_new_game());
+                invoke(device, |d| d.global::<HomeTouches>().invoke_play());
                 true
             }
             1 if screen == NEW_GAME && settled => {
                 self.save(device, "01-new-game");
-                invoke(device, |d| d.invoke_open_settings());
+                invoke(device, |d| {
+                    d.global::<NewGameTouches>().invoke_open_settings();
+                });
                 true
             }
             // The settings, then their end, scrolled to.

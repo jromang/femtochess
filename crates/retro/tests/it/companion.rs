@@ -1,34 +1,9 @@
 //! SciSys's Chess Companion.
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{game, last_move, takeback};
 use crate::support::roms;
 use femtochess_retro::companion::{Companion, Machine, SET};
-use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position};
-
-fn game(machine: &mut Companion, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 const LEVELS: [&str; 5] = ["3", "4", "5", "6", "7"];
@@ -65,20 +40,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(SET);
     let mut machine = Companion::new(&set, LEVELS[0]);
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    takeback(&mut machine);
 }
 
 /// The emulation's speed, in release mode: the machine thinking as White for 30 seconds of its
@@ -97,39 +59,12 @@ fn measure_speed() {
     eprintln!("{:.0}× real time", 30.0 / host);
 }
 
-/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
-/// its next one is returned.
-fn replay(machine: &mut Companion, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let moves: Vec<&str> = moves.split_whitespace().collect();
-    for (ply, &expected) in moves.iter().enumerate() {
-        let m = if ply % 2 == 0 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's last move")
-}
-
 /// The machine's own promotion, read on its LEDs, its square pressed again.
 #[test]
 #[ignore = "needs the ROMs"]
 fn the_machines_promotion_is_followed() {
     let set = roms::load(SET);
     let game = "e2e4 f7f5 e4f5 g7g6 f5g6 h7h6 d2d4 h8h7 g6h7 e7e5";
-    let m = replay(&mut Companion::new(&set, LEVELS[0]), game);
+    let m = last_move(&mut Companion::new(&set, LEVELS[0]), true, game);
     assert_eq!(uci(m), "h7g8q");
 }

@@ -8,7 +8,7 @@ use femtochess_engines::Engine;
 use femtochess_gaia::{Gaia, NETWORK};
 use femtochess_platform::{ENGINE_THREAD, GAIA_THREAD, Threads};
 use femtochess_retro as retro;
-use femtochess_ui::{DeviceWindow, slint::ComponentHandle};
+use femtochess_ui::{BootData, DeviceWindow, slint::ComponentHandle};
 use shakmaty::{Chess, Position, uci::UciMove};
 
 use crate::{Error, SD, display::Display, tasks::AppThreads};
@@ -149,9 +149,11 @@ fn vintage(set: &str) {
 
 pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
     let mut show = |label: String, fraction: f32| {
-        window.set_boot_label(label.into());
-        window.set_boot_stage(0);
-        window.set_boot_progress(fraction);
+        window.set_boot(BootData {
+            stage: 0,
+            progress: fraction,
+            label: label.into(),
+        });
         display.refresh(window.window());
     };
     #[cfg(feature = "bench-waits")]

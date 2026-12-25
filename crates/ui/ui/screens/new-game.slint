@@ -1,0 +1,159 @@
+// New game: the opponent, the side, the clock, Start.
+
+import { Theme, TextSize, Space, Radius, Line } from "../theme.slint";
+import { ChoiceData } from "../types.slint";
+import { MachineData, MachineSettings, MaiaLevel, MaiaLevelData, ProgramCard, ProgramData } from "new-game-opponent.slint";
+import { BarLink, OpenTitleBar } from "../components/bars.slint";
+import { MainButton } from "../components/buttons.slint";
+import { Segments } from "../components/choices.slint";
+import { Sliders } from "../components/icons.slint";
+
+/// What the opponent is set by: its Elo, nothing (Gaia), or a machine's card and level.
+export enum OpponentKind { human-like, program, machine }
+
+export struct NewGameData {
+    title: string,
+    // The way to Lichess.
+    online: string,
+    opponents: [ChoiceData],
+    kind: OpponentKind,
+    level: MaiaLevelData,
+    program: ProgramData,
+    machine: MachineData,
+    // White, random, Black.
+    colors: [ChoiceData],
+    clock-label: string,
+    time: string,
+    start: string,
+    can-start: bool,
+}
+
+export global NewGameTouches {
+    callback back();
+    callback open-settings();
+    callback open-lichess();
+    callback pick-opponent(int);
+    callback pick-color(int);
+    callback open-clock();
+    callback start();
+}
+
+export component NewGameScreen inherits VerticalLayout {
+    in property <NewGameData> game;
+    // The title has the room the link to Lichess leaves; cut, if longer still.
+    OpenTitleBar {
+        title: root.game.title;
+        back-lights: false;
+        back => {
+            NewGameTouches.back();
+        }
+        Rectangle {
+            width: 72px;
+            background: settings-touch.pressed ? Theme.surface-pressed : transparent;
+            Sliders { }
+            settings-touch := TouchArea {
+                clicked => {
+                    NewGameTouches.open-settings();
+                }
+            }
+        }
+        // Lichess, when the device has a network.
+        if root.game.online != "": BarLink {
+            text: root.game.online + " ›";
+            clicked => {
+                NewGameTouches.open-lichess();
+            }
+        }
+    }
+    VerticalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.small;
+        padding-bottom: Space.small;
+        spacing: root.game.kind == OpponentKind.machine && root.game.machine.module != "" ? Space.squeezed : Space.medium;
+        alignment: start;
+        Segments {
+            height: 80px;
+            choices: root.game.opponents;
+            picked(i) => {
+                NewGameTouches.pick-opponent(i);
+            }
+        }
+        if root.game.kind == OpponentKind.program: ProgramCard {
+            program: root.game.program;
+        }
+        if root.game.kind == OpponentKind.machine: MachineSettings {
+            machine: root.game.machine;
+        }
+        if root.game.kind == OpponentKind.human-like: MaiaLevel {
+            level: root.game.level;
+        }
+        HorizontalLayout {
+            height: 80px;
+            spacing: Space.medium;
+            HorizontalLayout {
+                spacing: Space.small;
+                for choice[i] in root.game.colors: Rectangle {
+                    width: 80px;
+                    border-radius: Radius.control;
+                    border-width: Line.border;
+                    border-color: choice.selected ? Theme.blue : transparent;
+                    background: choice.selected ? Theme.chosen : Theme.surface;
+                    Rectangle {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: self.height / 2;
+                        border-width: i == 0 ? Line.none : Line.border;
+                        border-color: Theme.muted;
+                        background: i == 0 ? Theme.white-piece : (i == 2 ? Theme.black-piece : @linear-gradient(90deg, Theme.white-piece 50%, Theme.black-piece 50%));
+                    }
+                    TouchArea {
+                        clicked => {
+                            NewGameTouches.pick-color(i);
+                        }
+                    }
+                }
+            }
+            if root.game.kind == OpponentKind.machine: MainButton {
+                enabled: root.game.can-start;
+                text: root.game.start;
+                clicked => {
+                    NewGameTouches.start();
+                }
+            }
+            if root.game.kind != OpponentKind.machine: Rectangle {
+                border-radius: Radius.control;
+                background: time-touch.pressed ? Theme.surface-pressed : Theme.surface;
+                VerticalLayout {
+                    padding-left: Space.large;
+                    alignment: center;
+                    Text {
+                        text: root.game.clock-label;
+                        font-size: TextSize.body;
+                        color: Theme.muted;
+                    }
+                    Text {
+                        text: root.game.time;
+                        font-family: Theme.mono;
+                        font-size: TextSize.title;
+                        font-weight: 700;
+                        color: Theme.text;
+                    }
+                }
+                time-touch := TouchArea {
+                    clicked => {
+                        NewGameTouches.open-clock();
+                    }
+                }
+            }
+        }
+        if root.game.kind != OpponentKind.machine: MainButton {
+            height: 80px;
+            enabled: root.game.can-start;
+            text: root.game.start;
+            clicked => {
+                NewGameTouches.start();
+            }
+        }
+    }
+}

@@ -1,0 +1,190 @@
+// Gaia's analysis (mockup "Analysis"), with what Lichess knows of the position.
+
+import { Theme, TextSize, Space, Radius, Bar } from "../theme.slint";
+import { ActionData } from "../types.slint";
+import { ActionBar, ProgressBar, Rule } from "../components/bars.slint";
+
+/// One of Gaia's lines.
+export struct AnalysisLineData {
+    score: string,
+    moves: string,
+}
+
+/// A row of Lichess's part: a move and its share of the games, or a line of its cloud.
+export struct LichessRowData {
+    label: string,
+    text: string,
+    has-share: bool,
+    share: float,
+}
+
+export struct AnalysisData {
+    eval: string,
+    engine: string,
+    to-move: string,
+    lines: [AnalysisLineData],
+    has-lichess: bool,
+    lichess-title: string,
+    lichess-rows: [LichessRowData],
+    actions: [ActionData],
+}
+
+export global AnalysisTouches {
+    callback pick-action(int);
+}
+
+/// White's share of the evaluation bar, 0 to 1, is not in the struct: the bar moves when it
+/// changes, and only then.
+export component AnalysisScreen inherits VerticalLayout {
+    in property <AnalysisData> analysis;
+    in property <float> white-share;
+    // The evaluation, the engine and its depth, the side to move.
+    HorizontalLayout {
+        height: Bar.foot;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        Text {
+            text: root.analysis.eval;
+            font-family: Theme.mono;
+            font-size: TextSize.clock;
+            font-weight: 700;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: root.analysis.engine;
+                font-size: TextSize.body;
+                color: Theme.text;
+                horizontal-alignment: right;
+            }
+            Text {
+                text: root.analysis.to-move;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                horizontal-alignment: right;
+            }
+        }
+    }
+    // The evaluation bar: White's share from the left, a mark at the middle.
+    HorizontalLayout {
+        height: 22px;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-bottom: Space.small;
+        Rectangle {
+            border-radius: Radius.gauge;
+            background: Theme.groove;
+            clip: true;
+            Rectangle {
+                x: 0px;
+                width: parent.width * clamp(root.white-share, 0, 1);
+                height: parent.height;
+                background: Theme.text;
+                animate width { duration: 300ms; }
+            }
+            Rectangle {
+                x: parent.width / 2 - 1px;
+                width: 2px;
+                height: parent.height;
+                background: Theme.amber;
+            }
+        }
+    }
+    Rule { }
+    // The best lines.
+    VerticalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.small;
+        for line[i] in root.analysis.lines: HorizontalLayout {
+            height: !root.analysis.has-lichess ? 56px : 48px;
+            spacing: Space.medium;
+            Text {
+                width: 84px;
+                text: line.score;
+                font-family: Theme.mono;
+                font-size: TextSize.body;
+                font-weight: i == 0 ? 700 : 400;
+                color: i == 0 ? Theme.text : Theme.muted;
+                vertical-alignment: center;
+            }
+            Text {
+                text: line.moves;
+                font-family: Theme.mono;
+                font-size: TextSize.body;
+                color: i == 0 ? Theme.text : Theme.soft;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+    }
+    if root.analysis.has-lichess: Rectangle {
+        background: Theme.strip;
+        VerticalLayout {
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.tight;
+            padding-bottom: Space.tight;
+            spacing: Space.thin;
+            Text {
+                text: root.analysis.lichess-title;
+                font-size: TextSize.note;
+                color: Theme.blue;
+                overflow: elide;
+            }
+            for row in root.analysis.lichess-rows: HorizontalLayout {
+                height: 34px;
+                spacing: Space.medium;
+                Text {
+                    width: 84px;
+                    text: row.label;
+                    font-family: Theme.mono;
+                    font-size: TextSize.body;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                if row.has-share: Rectangle {
+                    horizontal-stretch: 1;
+                    ProgressBar {
+                        y: (parent.height - self.height) / 2;
+                        height: 16px;
+                        border-radius: Radius.gauge;
+                        background: Theme.sheet-surface;
+                        value: row.share;
+                    }
+                }
+                // "100 %" in the languages that space it.
+                if row.has-share: Text {
+                    width: 76px;
+                    text: row.text;
+                    font-family: Theme.mono;
+                    font-size: TextSize.body;
+                    color: Theme.text;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+                if !row.has-share: Text {
+                    horizontal-stretch: 1;
+                    text: row.text;
+                    font-family: Theme.mono;
+                    font-size: TextSize.body;
+                    color: Theme.soft;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+    ActionBar {
+        actions: root.analysis.actions;
+        picked(i) => {
+            AnalysisTouches.pick-action(i);
+        }
+    }
+}

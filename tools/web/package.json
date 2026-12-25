@@ -18,7 +18,7 @@
     "typescript": "7.1.2"
   },
   "dependencies": {
-    "@noble/hashes": "2.0.1",
+    "@noble/hashes": "2.5.1",
     "chess.js": "1.4.0",
     "simpledotcss": "2.3.8"
   }

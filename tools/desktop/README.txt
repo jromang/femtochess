@@ -62,3 +62,4 @@ Keep the parent folder private. It can contain your account credentials.
 
 Source and credits at https://github.com/jromang/femtochess
 The simulator is distributed under AGPL-3.0-or-later. See AGPL.txt and GPL.txt.
+THIRD_PARTY.md says what comes from elsewhere; LICENSES holds each licence.

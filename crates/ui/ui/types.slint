@@ -1,0 +1,145 @@
+// What several screens show, as Rust gives it (crates/ui/src/render/). A screen's own data is in
+// its file.
+
+/// The screens (`screens/`).
+export enum ScreenId {
+    boot,
+    // Waiting for the starting position, from Home.
+    set-up-pieces,
+    home,
+    rest,
+    game,
+    engine-move,
+    fix-board,
+    interrupted,
+    new-game,
+    clock,
+    // The time, or the player's own clock.
+    set-value,
+    // The vintage picker: its tabs, a maker's programs, a program's versions.
+    vintage-tabs,
+    vintage-maker,
+    vintage-versions,
+    position-setup,
+    phone-app,
+    lichess,
+    lobby,
+    ai,
+    seeking,
+    challenge,
+    analysis,
+    tutor,
+    // The recorded games, the puzzles' themes, the repertoires.
+    games,
+    // A recorded game, a puzzle, an opening's line.
+    replay,
+    // What puzzles or openings to train.
+    training,
+    settings,
+    sound,
+    books,
+    wifi,
+    updates,
+    time-zones,
+    rating,
+    voice,
+}
+
+export enum SquareMark { none, last, target, wrong }
+
+/// One square of a board.
+export struct SquareData {
+    col: int,
+    row: int,
+    dark: bool,
+    solid: string,
+    outline: string,
+    white: bool,
+    // A piece that should be there.
+    ghost: bool,
+    mark: SquareMark,
+}
+
+export struct BoardData {
+    squares: [SquareData],
+    has-arrow: bool,
+    // SVG path commands in square units (0 to 8 from the top-left corner).
+    arrow: string,
+}
+
+/// A correction to make on the board: "Put", "♘g1".
+export struct FixLine {
+    verb: string,
+    target: string,
+}
+
+/// One option of a segmented choice.
+export struct ChoiceData {
+    label: string,
+    selected: bool,
+    enabled: bool,
+}
+
+/// A labelled row of choices.
+export struct ChoiceRowData {
+    label: string,
+    options: [ChoiceData],
+}
+
+/// A button of a bar; `main`: the one that matters now.
+export struct ActionData {
+    label: string,
+    main: bool,
+}
+
+/// A tile: a clock, a book, Lichess's AI.
+export struct TileData {
+    label: string,
+    sub: string,
+    selected: bool,
+}
+
+export struct TileRowData {
+    tiles: [TileData],
+}
+
+export struct QrData {
+    shown: bool,
+    code: image,
+}
+
+/// A status icon of a top bar.
+export enum Light { hidden, off, on }
+
+/// A top bar: the time and the short date, or the name; the board's, Wi-Fi's and Bluetooth's
+/// icons.
+export struct StatusData {
+    title: string,
+    time: string,
+    date: string,
+    board: Light,
+    wifi: Light,
+    bluetooth: Light,
+}
+
+/// Something turned on and off, when there is such a thing.
+export enum SwitchState { absent, off, on }
+
+export enum ItemKind { row, heading, note }
+
+/// What the right of a list's row shows: a star, the tick of the chosen one, the number of its
+/// versions, or that it opens a list.
+export enum RowEnd { none, star-off, star-on, chosen, versions, more }
+
+/// A line of the lists of machines, games, themes, cities.
+export struct ItemData {
+    kind: ItemKind,
+    name: string,
+    detail: string,
+    elo: string,
+    end: RowEnd,
+    // With `versions`.
+    count: string,
+    selected: bool,
+    missing: bool,
+}

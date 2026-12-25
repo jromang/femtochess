@@ -5,7 +5,7 @@ version = "0.2.9"
 edition = "2024"
 rust-version = "1.98"
 publish = false
-license = "AGPL-3.0-or-later"
+license = "GPL-3.0-or-later"
 
 # Its own workspace: built for the ESP32-P4 with ESP-IDF, while the main workspace builds for the
 # host. The logic crates are shared by path.

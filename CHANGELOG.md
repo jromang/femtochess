@@ -14,6 +14,9 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ### Fixed
 
+- **Sphinx Legend, Krypton Challenge and Regency.** These vintage machines ignored a third of their
+  levels and stopped answering in most games, which counted as a resignation of theirs. They now play to
+  the end, and may promote to another piece than a queen (#269).
 - FemtoChess Web says what went wrong, in place of "Invalid file or request", and no longer translates
   the names you gave: a collection called "Games" stays "Games" (#294).
 - After a takeback, the clock waits while you put the pieces back, as the screen said (#273).

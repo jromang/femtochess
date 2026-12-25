@@ -11,7 +11,7 @@ use femtochess_eboard_proto::{BoardEmulator, Field, PieceCode};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::links::lock;
-use femtochess_ui::{EboardWindow, SquareData};
+use femtochess_ui::{EboardWindow, SquareData, SquareMark};
 
 struct Hand {
     board: Arc<Mutex<BoardEmulator>>,
@@ -91,7 +91,7 @@ fn render(w: &EboardWindow, hand: &Hand) {
                 outline: outline.into(),
                 white,
                 ghost: false,
-                mark: 0,
+                mark: SquareMark::None,
             }
         })
         .collect();

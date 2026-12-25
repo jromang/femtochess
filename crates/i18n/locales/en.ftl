@@ -1051,7 +1051,7 @@ updates-failed = { $version } · not updated
 updates-notice = FemtoChess { $release } is available: Settings › Updates
 updates-updated = Updated to FemtoChess { $version }
 # Home, at the start: a file of the player's on the card could not be read whole.
-files-damaged = Damaged file, a copy is kept: { $files }
+files-damaged = Damaged, a copy is kept: { $files }
 # The page's headline: the firmware that runs; a newer release.
 updates-firmware = FemtoChess { $version }
 updates-release = FemtoChess { $release } is available

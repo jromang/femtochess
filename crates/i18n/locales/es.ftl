@@ -958,7 +958,7 @@ updates-failed = { $version } · sin actualizar
 updates-notice = FemtoChess { $release } está disponible: Ajustes › Actualizaciones
 updates-updated = Actualizado a FemtoChess { $version }
 # Home, at the start: a file of the player's on the card could not be read whole.
-files-damaged = Archivo dañado, se guarda una copia: { $files }
+files-damaged = Archivo dañado, copia guardada: { $files }
 updates-firmware = FemtoChess { $version }
 updates-release = FemtoChess { $release } está disponible
 updates-text-not-checked = Aún sin comprobar.

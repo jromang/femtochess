@@ -1,10 +1,11 @@
 //! The Champion Sensory Challenger and the machines on its hardware.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{game, plays_on, takeback};
 use crate::support::roms;
 use femtochess_retro::csc::{Csc, Machine, Model};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position};
+use shakmaty::{Chess, Color, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(model: Model) -> &'static [&'static str] {
@@ -36,30 +37,6 @@ fn levels(model: Model) -> &'static [&'static str] {
             "8",
         ],
     }
-}
-
-fn game(machine: &mut Csc, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
 }
 
 #[test]
@@ -105,52 +82,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Champion.set());
     let mut machine = Csc::new(Model::Champion, &set, "1");
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
-}
-
-/// Plays the game `moves` (UCI) with the machine as Black: its moves must be the game's; then
-/// one move more of each side, the machine's from the position after its last move.
-fn replay(machine: &mut Csc, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let moves: Vec<&str> = moves.split_whitespace().collect();
-    for (ply, &expected) in moves.iter().enumerate() {
-        let m = if ply % 2 == 1 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    let ours = player_move(&position, moves.len());
-    position.play_unchecked(ours);
-    history.push(position.clone());
-    let m = machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's move after its promotion");
-    assert!(position.is_legal(m), "{}", uci(m));
-    m
+    takeback(&mut machine);
 }
 
 /// The machine's own promotion is made on its board, and the game goes on: a game found by
@@ -160,7 +92,7 @@ fn replay(machine: &mut Csc, moves: &str) -> Move {
 fn the_machines_promotion_is_played_champion() {
     let set = roms::load(Model::Champion.set());
     let game = "a2a3 e7e5 e2e3 b8c6 d2d4 e5d4 f2f4 d8e7 b1d2 e7e3 g1e2 d4d3 a1a2 d3e2 d2f3 e3f2 e1d2 e2e1q";
-    replay(&mut Csc::new(Model::Champion, &set, "1"), game);
+    plays_on(&mut Csc::new(Model::Champion, &set, "1"), false, game);
 }
 
 /// The player castles on the king's side early (and the machine often does too): the machine

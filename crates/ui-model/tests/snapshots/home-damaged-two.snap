@@ -1,0 +1,70 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Home(
+    HomeView {
+        bar: StatusBar {
+            title: "",
+            time: "10:30",
+            date: "Fri 25 Dec",
+            board: On,
+            wifi: On,
+            bluetooth: Off,
+        },
+        play: "Play",
+        opponent: "Maia 1500 · 15+10",
+        set_up: "or set up the pieces",
+        can_set_up: true,
+        notice: "Damaged, a copy is kept: repertoires.toml.bad +1",
+        tiles: [
+            HomeTile {
+                label: "Analyse",
+                detail: "Gaia",
+                enabled: true,
+                command: Some(
+                    Analyse,
+                ),
+            },
+            HomeTile {
+                label: "Games",
+                detail: "To replay",
+                enabled: true,
+                command: Some(
+                    OpenGames,
+                ),
+            },
+            HomeTile {
+                label: "Online",
+                detail: "Lichess",
+                enabled: true,
+                command: Some(
+                    OpenLichess,
+                ),
+            },
+            HomeTile {
+                label: "Puzzles",
+                detail: "1500?",
+                enabled: true,
+                command: Some(
+                    OpenPuzzles,
+                ),
+            },
+            HomeTile {
+                label: "Openings",
+                detail: "To learn",
+                enabled: true,
+                command: Some(
+                    OpenOpenings,
+                ),
+            },
+            HomeTile {
+                label: "Settings",
+                detail: "Wi-Fi, voice…",
+                enabled: true,
+                command: Some(
+                    OpenSettings,
+                ),
+            },
+        ],
+    },
+)

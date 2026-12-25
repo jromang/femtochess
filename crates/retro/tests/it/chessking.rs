@@ -1,37 +1,21 @@
 //! I-Star's Chess King.
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{game, replay, takeback};
 use crate::support::roms;
 use femtochess_retro::chessking::{ChessKing, Machine, Model};
-use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position, Square};
+use shakmaty::{Move, Position, Square};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): under 5 and under 10
 /// seconds a move.
 const LEVELS: [&str; 2] = ["2", "3"];
 
-fn game(machine: &mut ChessKing, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
+/// The machine's move after `moves` ([`replay`]); `None` if it has none to give.
+fn move_after(machine: &mut ChessKing, white: bool, moves: &str) -> Option<Move> {
+    let (position, history) = replay(machine, white, moves);
+    let m = machine.find(&position, &history, &NEVER)?;
+    assert!(position.is_legal(m));
+    Some(m)
 }
 
 #[test]
@@ -82,52 +66,13 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::ChessKing.set());
     let mut machine = ChessKing::new(Model::ChessKing, &set, LEVELS[0]);
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
-}
-
-/// Plays `moves` (UCI) from the start, the machine on the side of `machine_white`; its moves
-/// must be the game's. The machine's move after them, if it has one.
-fn replay(machine: &mut ChessKing, machine_white: bool, moves: &str) -> Option<Move> {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    for (ply, expected) in moves.split_whitespace().enumerate() {
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    let m = machine.find(&position, &history, &NEVER)?;
-    assert!(position.is_legal(m));
-    Some(m)
+    takeback(&mut machine);
 }
 
 /// The games below were found by playing the machine at level 2 against moves that give it
 /// everything, or push the player's pawns, or castle, or offer en passant captures.
 fn after(set: &[u8], machine_white: bool, game: &str) -> Option<String> {
-    replay(
+    move_after(
         &mut ChessKing::new(Model::ChessKing, set, "2"),
         machine_white,
         game,

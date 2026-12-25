@@ -133,6 +133,15 @@ struct_excessive_bools = "allow"
 [profile.dev]
 debug = "line-tables-only"
 
+# Slint's compiler draws every glyph of the screens in the build script of femtochess-ui: optimised,
+# it is built once and saves minutes each time a screen changes.
+[profile.dev.build-override]
+opt-level = 2
+debug = false
+
+[profile.release.build-override]
+opt-level = 2
+
 # The network kernels stay fast in debug builds, so that golden tests run in seconds.
 [profile.dev.package.femtochess-nn]
 opt-level = 3

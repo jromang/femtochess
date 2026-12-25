@@ -4,7 +4,7 @@
 
   tools/esp-emu/run.py [--esp-emu PATH] [--out DIR] [--seconds N] [--no-radio] [--pie-check]
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
-                       [--scenario tutor|game|ethernet|update|release] [--release DIR]
+                       [--scenario tutor|game|short|ethernet|update|release] [--release DIR]
                        [--no-int8]
                        [--genius GEN32.ZIP | --vintage SET.ZIP] [--na3]
                        [--assets-zstd]
@@ -42,6 +42,9 @@ the board as they are announced:
   (`docs/book/board/emulator.md`, "What esp-emu lacks for us").
 - `game`: Play then Start, a game against Maia in int8 (a takeback by hand, the result declared
   with the two kings in the centre).
+- `short`: Play then Start, one move on the e-board, the screen that shows it, the engine's answer;
+  on a card with the preferences alone (nothing is downloaded: the provisional engine plays). With
+  `--no-radio`, what CI runs: a minute or two after the builds.
 - `update` (#58): the board's own updates, end to end. Three firmwares are built (`emu` and
   `pie-check`): v1 (0.1.0), v2 (0.1.1) and v3 (0.1.2, failing at every start), their versions
   given at build time (`FEMTOCHESS_EMU_VERSION`, `FEMTOCHESS_EMU_PANIC`), never in the package;

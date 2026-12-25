@@ -11,6 +11,7 @@ from harness.game_checks import (
     opponent_checks,
     pie_checks,
     radio_checks,
+    short_checks,
     start_checks,
     tutor_checks,
 )
@@ -37,6 +38,34 @@ def test_the_start_needs_each_of_its_lines() -> None:
     assert failed(start_checks(Log(START), Played("game", zstd=True))) == [
         "resources restored and CRC verified"
     ]
+
+
+SHORT = """\
+I (11000) femtochess_app: game: a new game
+I (12000) femtochess_app: game: e4 (e2e4) on the board, by the player
+I (12500) femtochess_app: game: the engine plays e5 (e7e5), to be played on the board
+"""
+
+
+def frames(out: pathlib.Path, *times: int) -> None:
+    (out / "frames").mkdir()
+    for n, ms in enumerate(times):
+        (out / "frames" / f"frame-{n:04d}-{ms:08d}ms.png").write_bytes(b"png")
+
+
+def test_the_short_run_shows_a_move_and_its_screen(tmp_path: pathlib.Path) -> None:
+    frames(tmp_path, 11990, 12040, 13000)
+    checks = short_checks(tmp_path, Log(SHORT))
+    assert failed(checks) == []
+    assert checks[-1].detail == "tutor-frames/move.png (frame-0001-00012040ms.png)"
+
+
+def test_the_short_run_fails_without_the_move_or_its_screen(tmp_path: pathlib.Path) -> None:
+    frames(tmp_path, 11990)
+    screen = "the move on the screen, its frame"
+    assert failed(short_checks(tmp_path, Log(SHORT))) == [screen]
+    unmoved = SHORT.replace("by the player", "by the engine")
+    assert failed(short_checks(tmp_path, Log(unmoved))) == ["game: the player's move", screen]
 
 
 PIE = """\

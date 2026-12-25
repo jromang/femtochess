@@ -1,4 +1,4 @@
-"""The runs with an e-board: the tutor's and the game's."""
+"""The runs with an e-board: the tutor's, the game's and the short one."""
 
 import argparse
 import pathlib
@@ -20,7 +20,7 @@ from harness.emulators import (
     stop_all,
 )
 from harness.firmware_checks import CRASH
-from harness.game import Game
+from harness.game import Game, ShortGame
 from harness.game_checks import Played, checks
 from harness.processes import Process, free_port, say
 from harness.tutor import TutorGame
@@ -68,6 +68,7 @@ def make_card(args: argparse.Namespace, out: pathlib.Path) -> None:
     card += ["--vintage68k", str(args.vintage68k)] if args.vintage68k else []
     card += ["--genius", str(args.genius)] if args.genius else []
     card += ["--tutor"] if args.scenario == "tutor" else []
+    card += ["--bare"] if args.scenario == "short" else []
     card += ["--no-int8"] if args.no_int8 else []
     subprocess.run(card, check=True, stdout=subprocess.DEVNULL)
 
@@ -87,6 +88,8 @@ def player(args: argparse.Namespace, p4: Process, eboard: Process, ctrl: int) ->
     radio = not args.no_radio
     if args.scenario == "tutor":
         return TutorGame(p4, eboard, ctrl, radio)
+    if args.scenario == "short":
+        return ShortGame(p4, eboard, ctrl, radio)
     return Game(p4, eboard, ctrl, radio, args.na3)
 
 

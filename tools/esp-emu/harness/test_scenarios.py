@@ -1,13 +1,15 @@
 """The scenarios' users, driven by log lines, with a clock and a control channel of the tests'."""
 
+import queue
 from collections.abc import Iterator
 from typing import cast
 
 import pytest
 
+from harness import play as run
 from harness import user
 from harness.checks import Log
-from harness.game import Game, Player
+from harness.game import Game, Player, ShortGame
 from harness.network import WIRED, network_checks
 from harness.play import Radio
 from harness.processes import Process, improv_join
@@ -57,6 +59,19 @@ def play(kind: type[Player]) -> tuple[Player, Wire]:
 MOVE = "game: the engine plays {} ({}), to be played on the board"
 
 
+def test_the_short_run_ends_with_the_engines_answer(clock: Clock) -> None:
+    player, board = play(ShortGame)
+    player.line("emu: the e-board on UART1 (GPIO 20 out)")
+    player.line("femtochess: the first screen drawn in 5ms")
+    wait(player, clock, 2)
+    assert board.sent == ["start\n"], "the game's screen is not there yet"
+    wait(player, clock, 2)
+    assert board.sent == ["start\n", "move e2e4\n"]
+    assert not player.finished().passed
+    player.line(MOVE.format("e5", "e7e5"))
+    assert player.finished().passed
+
+
 def test_the_game_takes_its_second_move_back_then_ends(clock: Clock) -> None:
     player, board = play(Game)
     by_engine = "game: e5 (e7e5) on the board, by the engine"
@@ -95,10 +110,10 @@ def test_a_run_stopped_on_its_way_is_not_finished(clock: Clock) -> None:
 
 
 def test_the_phone_waits_for_the_game_and_for_wifi(clock: Clock) -> None:
-    player, _ = play(Game)
+    player, _ = play(ShortGame)
     phone = Wire()
     radio = Radio(cast(Process, phone))
-    player.line("game: over, Draw")
+    player.line(MOVE.format("e5", "e7e5"))
     radio.tick(player)
     assert phone.sent == [], "Wi-Fi's checks first"
     radio.line("p4", "emu: mDNS: asked")
@@ -111,6 +126,40 @@ def test_the_phone_waits_for_the_game_and_for_wifi(clock: Clock) -> None:
     assert radio.done()
     assert radio.dump
     assert Radio(None).done(), "a run without the radio waits for nothing"
+
+
+class Ticking(Clock):
+    """A clock on which each look takes a second."""
+
+    def monotonic(self) -> float:
+        self.now += 1
+        return self.now
+
+
+@pytest.fixture
+def ticking(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run, "time", Ticking())
+    monkeypatch.setattr(run, "next_line", lambda lines: lines.pop(0) if lines else (None, None))
+
+
+def test_a_crash_ends_the_run_as_failed(ticking: None) -> None:
+    player, _ = play(ShortGame)
+    lines = [("p4", "Guru Meditation Error: Core  0 panic'ed"), ("p4", MOVE.format("e5", "e7e5"))]
+    run.follow(cast(queue.Queue, lines), player, Radio(None), 5000)
+    assert not player.finished().passed
+    assert player.finished().detail.startswith("the firmware crashed: Guru")
+
+
+def test_an_emulator_that_ends_leaves_the_run_unfinished(ticking: None) -> None:
+    player, _ = play(ShortGame)
+    run.follow(cast(queue.Queue, [("p4", "boot"), ("p4", None)]), player, Radio(None), 5000)
+    assert player.finished().detail == "stopped at step boot"
+
+
+def test_a_run_past_its_time_is_not_finished(ticking: None) -> None:
+    player, _ = play(ShortGame)
+    run.follow(cast(queue.Queue, []), player, Radio(None), 1100)
+    assert not player.finished().passed
 
 
 def test_the_network_shows_each_of_its_lines() -> None:

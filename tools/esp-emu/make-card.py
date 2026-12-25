@@ -4,6 +4,7 @@ a small useful part of the SD pack.
 
   tools/esp-emu/make-card.py OUT.img [--cache DIR] [--gaia FILE] [--tutor] [--no-int8]
   tools/esp-emu/make-card.py OUT.img --update PACK.json [--cache DIR]
+  tools/esp-emu/make-card.py OUT.img --bare
 
 What goes on it (some 73 MB of the image's 128 MiB):
 - engines/maia3/maia3-5m-int8.safetensors (Maia in int8, #155, the board's) and
@@ -27,6 +28,9 @@ With `--update PACK.json` (the update's scenario, #58), a small card instead: th
 `source` beside its `sha256`), with the card's record, `femtochess/pack.json`: PACK.json, its
 items installed, as the web installer writes it. The firmware's images and their copies
 (`update/`, some 45 MB at most) take the room left.
+
+With `--bare` (the short scenario, for CI), the preferences only, without a clock at rest: nothing
+is downloaded, and the firmware plays its provisional engine.
 
 A file already on the simulator's card (~/.local/share/femtochess/sd) or in the cache with the
 expected SHA-256 is taken from there; the others are downloaded into the cache (by default
@@ -81,6 +85,8 @@ time = "10s"
 [device]
 clock_at_rest = "never"
 """
+# Where a tap on the clock at rest would only wake the screen.
+NO_CLOCK = '\n[device]\nclock_at_rest = "never"\n'
 
 
 def main() -> None:
@@ -112,6 +118,7 @@ def main() -> None:
         metavar="PACK.json",
         help="the update's small card: PACK.json's files and its record",
     )
+    ap.add_argument("--bare", action="store_true", help="the preferences only")
     args = ap.parse_args()
 
     # Share downloaded assets, but keep generated files private until mcopy
@@ -140,8 +147,10 @@ def make_card(args: argparse.Namespace, work: pathlib.Path) -> None:
         record = work / "pack-record.json"
         record.write_text(json.dumps(update, indent=2) + "\n")
         files["femtochess/pack.json"] = record
-        # No clock at rest: a tap on it would only wake the screen.
-        settings.write_text(SETTINGS + '\n[device]\nclock_at_rest = "never"\n')
+        settings.write_text(SETTINGS + NO_CLOCK)
+        files["config/settings.toml"] = settings
+    elif args.bare:
+        settings.write_text(SETTINGS + NO_CLOCK)
         files["config/settings.toml"] = settings
     else:
         for path in ([] if args.no_int8 else [MAIA_INT8]) + FROM_PACK:

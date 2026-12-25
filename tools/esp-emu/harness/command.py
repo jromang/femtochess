@@ -17,6 +17,7 @@ from harness.updates import update_main
 SECONDS = {
     "tutor": 3600,
     "game": 900,
+    "short": 900,
     "ethernet": 240,
     "update": 10800,
     "release": 5400,
@@ -35,8 +36,9 @@ def options(notes: str | None) -> argparse.ArgumentParser:
         "--scenario",
         choices=tuple(SECONDS),
         default="tutor",
-        help="the tutor's run (Maia and Gaia together), a plain game, Ethernet, the board's "
-        "updates, rescue and power cut, or a real release installed (the module's notes)",
+        help="the tutor's run (Maia and Gaia together), a plain game, the short one (a start, a "
+        "move, its screen), Ethernet, the board's updates, rescue and power cut, or a real "
+        "release installed (the module's notes)",
     )
     ap.add_argument(
         "--release", help="the release's folder, as tools/release.sh leaves it (--scenario release)"
@@ -92,8 +94,8 @@ def arguments(notes: str | None) -> argparse.Namespace:
     """The options given, and whether they go together."""
     ap = options(notes)
     args = ap.parse_args()
-    if args.assets_zstd and args.scenario not in ("game", "tutor"):
-        ap.error("--assets-zstd needs --scenario game or tutor")
+    if args.assets_zstd and args.scenario not in ("game", "short", "tutor"):
+        ap.error("--assets-zstd needs --scenario game, short or tutor")
     if args.na3 and not args.vintage68k:
         ap.error("--na3 needs --vintage")
     if args.vintage68k and (args.scenario != "game" or not args.vintage68k.is_file()):

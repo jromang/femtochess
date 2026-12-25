@@ -1,4 +1,4 @@
-"""What a run with an e-board has to show: the tutor's and the game's."""
+"""What a run with an e-board has to show: the tutor's, the game's and the short one."""
 
 import argparse
 import pathlib
@@ -122,6 +122,17 @@ def opponent_checks(log: Log, played: Played) -> list[Check]:
     return checks
 
 
+def short_checks(out: pathlib.Path, log: Log) -> list[Check]:
+    """A move and the screen that shows it."""
+    move = r"game: \S+ \(e2e4\) on the board, by the player"
+    return [
+        log.says("game: new game", r"game: a new game"),
+        log.says("game: the player's move", move),
+        log.says("game: engine's move", r"game: the engine plays [^\n]*"),
+        seen("the move on the screen, its frame", frame_after(out, log.time(move), "move")),
+    ]
+
+
 def game_checks(log: Log) -> list[Check]:
     return [
         log.says("game: new game", r"game: a new game"),
@@ -211,16 +222,21 @@ def sound_checks(out: pathlib.Path, test_sound: bool) -> list[Check]:
 def checks(out: pathlib.Path, played: Played, user: Player, dump: str | None) -> list[Check]:
     """The run's checks, from what it left in `out`."""
     log = Log((out / "p4.log").read_text(errors="replace"))
+    short = played.scenario == "short"
     found = [*bring_up(log, played.radio), user.finished(), *start_checks(log, played)]
     if played.pie_check:
         found += pie_checks(log, played)
-    found += opponent_checks(log, played)
-    found += game_checks(log) if played.scenario == "game" else tutor_checks(out, log)
+    if short:
+        found += short_checks(out, log)
+    else:
+        found += opponent_checks(log, played)
+        found += game_checks(log) if played.scenario == "game" else tutor_checks(out, log)
     found += heap_marks(log)
     found.append(log.says("Ethernet DHCP", r"ethernet: address 10\.0\.3\.2\b"))
     if played.radio:
         found += radio_checks(log, dump)
     found.append(seen("frames", frame_count(out)))
-    found += sound_checks(out, played.test_sound)
-    found.append(seen("game saved on the card", read_games(out)))
+    if not short:
+        found += sound_checks(out, played.test_sound)
+        found.append(seen("game saved on the card", read_games(out)))
     return found

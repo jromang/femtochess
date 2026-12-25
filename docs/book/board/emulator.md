@@ -9,7 +9,7 @@ included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 
 tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0, checked against its hash, once
 rustup target add wasm32-unknown-unknown
 tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio] \
-    [--scenario tutor|game|update|release] [--release DIR] [--no-int8]
+    [--scenario tutor|game|short|update|release] [--release DIR] [--no-int8]
 ```
 
 It builds the firmware with its `emu` feature (below; with `pie-check` too for `--pie-check`),
@@ -20,7 +20,9 @@ in `target/esp-emu/run/`: `summary.txt` (each step of the checklist, then the ch
 `sound.wav` and `sound-heard.wav` (its non-silent parts), `games/` (the PGN files the firmware
 saved on the card), `tutor-frames/` (the tutor's screens, picked by the summary), `card.img`. Its
 scenario: `tutor` by default (below), `game` (Play, Start, a game against Maia with a takeback
-by hand, the kings in the centre), `update` (the board's own updates, below: "The updates'
+by hand, the kings in the centre), `short` (Play, Start, one move, its screen and the engine's
+answer, on a card without any engine: a minute or two after the builds; CI runs it each week, with
+`--no-radio`), `update` (the board's own updates, below: "The updates'
 run"), or `release` (a real release installed before it is published, below: "The release's
 run"); `--no-int8` leaves Maia's int8 file off the card. A run takes
 some 8 to 15 minutes with the builds. Needs, besides the firmware's toolchain: mtools and

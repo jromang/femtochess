@@ -1,4 +1,4 @@
-"""The game's scenario, against Maia or a vintage machine."""
+"""The game's scenario, against Maia or a vintage machine, and the short one."""
 
 import math
 import re
@@ -42,6 +42,15 @@ class Opening(Player):
     def play(self, text: str) -> None:
         """A line of the game."""
         raise NotImplementedError
+
+
+class ShortGame(Opening):
+    """The user of the short scenario: one move, and the engine's answer to it."""
+
+    def play(self, text: str) -> None:
+        if m := re.search(r"game: the engine plays (\S+) ", text):
+            self.note(f"the engine answers {m.group(1)}")
+            self.done = True
 
 
 class Game(Opening):

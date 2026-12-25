@@ -68,6 +68,7 @@ each is used.
 | Opening a serial device (`femtochess_usb/shim.c`) | ESP-IDF v6.1's CDC host example, `example_cdc_open()` | Apache-2.0, Espressif | Written after it |
 | Starting Bluetooth (`femtochess_ble/shim.c`) | ESP-Hosted's example `host_nimble_bleprph_host_only_vhci`; PicoChess's `eboard/ble_transport.py`, `827653a1` | Apache-2.0, Espressif; GPL-3.0-or-later, PicoChess's authors | Written after them |
 | The cache arbiter's workaround (`components/femtochess_cache`: `arbiter.c`, `arbiter.h`, `stall.S.inc`) | Espressif's [fourth draft](https://github.com/espressif/esp-idf/issues/19369#issuecomment-7470582230), `cache-arbiter-livelock-last-4` | Apache-2.0, Espressif Systems (Shanghai) CO LTD | Adapted to ESP-IDF 6.1.1, the L1 data arbiter only |
+| The patches to ESP-IDF (`patches/*.patch`) | [ESP-IDF](https://github.com/espressif/esp-idf) 6.1.1; 0001 and 0002 after Espressif's fourth draft, as above; 0004 changes FatFs R0.16 | Apache-2.0, Espressif Systems (Shanghai) CO LTD; FatFs, ChaN (its own one-clause licence) | They are the changes: [patches/README.md](boards/corep4x/patches/README.md) |
 
 ### FemtoChess Web (`crates/web/assets`)
 

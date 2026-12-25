@@ -237,8 +237,8 @@ fn install(
         Source::Update => femtochess_update::FIRMWARE,
         Source::Previous => PREVIOUS_IMAGE,
     };
-    let (image, sha256, hashing) = read_image(&card(path), factory.size)
-        .map_err(|e| format!("{path}: {e}"))?;
+    let (image, sha256, hashing) =
+        read_image(&card(path), factory.size).map_err(|e| format!("{path}: {e}"))?;
     info!(
         "install: {path} read into PSRAM, {} bytes, in {:?} (its SHA-256 in {hashing:?}); SHA-256 \
          {}",

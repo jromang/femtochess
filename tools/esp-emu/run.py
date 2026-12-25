@@ -4,7 +4,8 @@
 
   tools/esp-emu/run.py [--esp-emu PATH] [--out DIR] [--seconds N] [--no-radio] [--pie-check]
                        [--test-sound] [--no-build] [--emu-log LEVEL] [--wifi-auth MODE]
-                       [--scenario tutor|game|ethernet|update|release] [--release DIR] [--no-int8]
+                       [--scenario tutor|game|ethernet|update|release] [--release DIR]
+                       [--no-int8]
                        [--genius GEN32.ZIP | --vintage SET.ZIP] [--na3]
                        [--assets-zstd]
 
@@ -75,7 +76,13 @@ the board as they are announced:
   Download, Restart to install; the install mode checks the manifest (the release key), the
   flasher writes the image; the release's firmware, the plain build, starts, says it was updated,
   and confirms after 30 s. The `emu` build trusts the test key too: a folder signed by it runs (a
-  dry run), and the summary then says it is not signed by the release key.
+  dry run), and the summary then says it is not signed by the release key: that check fails.
+
+`summary.txt` has a line for each check, `ok` or `NO`, and what was seen: each step of the bring-up,
+that the scenario was played to its end, that the firmware did not crash, then the scenario's own.
+**The command's status is 0 only when every check passed.** A step or a check that needs what the
+options left out (the radio, `--pie-check`) is not asked for.
+
 Once the game is over and Wi-Fi's checks are done, the phone looks for the board; at the end the
 script reads the games saved on the card, and sums up the heap's lowest marks. With `--pie-check`,
 the firmware is built with the `pie-check` feature too (Maia's int8 kernels and Gaia's P4-B kernels
@@ -97,4 +104,4 @@ sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
 from harness.command import main
 
 if __name__ == "__main__":
-    main(__doc__)
+    sys.exit(main(__doc__))

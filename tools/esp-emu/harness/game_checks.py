@@ -1,253 +1,226 @@
-"""The game's and the tutor's summary."""
+"""What a run with an e-board has to show: the tutor's and the game's."""
 
+import argparse
 import pathlib
 import re
+from dataclasses import dataclass
 
-from harness.game import Game
-from harness.measures import STEP, frame_after, heap_marks, heard, logged_at, pitch, read_games
-from harness.tutor import TutorGame
+from harness.checks import Check, Log, seen
+from harness.firmware_checks import bring_up, crash, heap_marks
+from harness.measures import frame_after, frame_count, heard, pitch, read_games
+from harness.user import Player
+from harness.vintage import AFTER_E4, GENIUS, MACHINES
+
+# The test sound (`src/audio.rs`), and how far (Hz) its measured pitch may be.
+TEST_SOUND, OUT_OF_TUNE = 440, 5
 
 
-def summary(
-    out: pathlib.Path,
-    game: Game | TutorGame,
-    radio: bool,
-    ble: str | None,
-    test_sound: bool,
-    scenario: str,
-    int8: bool,
-    genius: pathlib.Path | None,
-    vintage68k: pathlib.Path | None,
-    zstd: bool = False,
-) -> None:
-    name = vintage68k.stem if vintage68k else None
-    log = (out / "p4.log").read_text(errors="replace")
-    lines = []
-    steps = {}
-    for m in STEP.finditer(log):
-        n, what, rest = int(m.group(1)), m.group(2), m.group(3)
-        status = (
-            "FAILED"
-            if rest.startswith("FAILED")
-            else "skipped"
-            if rest.startswith("skipped")
-            else "passes"
+@dataclass(frozen=True)
+class Played:
+    """What was asked of the run, which says what its log has to show."""
+
+    scenario: str
+    radio: bool = False
+    int8: bool = True
+    pie_check: bool = False
+    test_sound: bool = False
+    zstd: bool = False
+    genius: bool = False
+    # The vintage machine's set, and whether it was played with 1. Na3.
+    vintage: str | None = None
+    na3: bool = False
+
+    @classmethod
+    def of(cls, args: argparse.Namespace) -> "Played":
+        return cls(
+            scenario=args.scenario,
+            radio=not args.no_radio,
+            int8=not args.no_int8,
+            pie_check=args.pie_check,
+            test_sound=args.test_sound,
+            zstd=args.assets_zstd,
+            genius=args.genius is not None,
+            vintage=args.vintage68k.stem if args.vintage68k else None,
+            na3=args.na3,
         )
-        steps[n] = (what, status, rest[:150])
-    for n in range(1, 20):
-        what, status, rest = steps.get(n, ("?", "not reached", ""))
-        lines.append(f"{n:2}. {what}: {status} — {rest}")
 
-    def found(pattern: str, after: int = 0) -> str | None:
-        m = re.compile(pattern).search(log, after)
-        return m.group(0)[:200] if m else None
 
-    def at(pattern: str, after: int = 0) -> tuple[int | None, int | None]:
-        m = re.compile(pattern).search(log, after)
-        return (m.start(), logged_at(log, m.start())) if m else (None, None)
+def start_checks(log: Log, played: Played) -> list[Check]:
+    """The firmware up, its e-board and its touch panel."""
+    codec = "Zstd" if played.zstd else "DEFLATE"
+    # A tap's interrupt may come after the tick that read the panel first: the line that it
+    # works, if it ever does.
+    touch = log.found(r"its interrupt works[^\n]*") or log.found(
+        r"a finger found without the interrupt[^\n]*"
+    )
+    return [
+        crash(log),
+        log.says("resources restored and CRC verified", rf"{codec} assets: [^\n]*"),
+        log.says("application started", r"the application started in [^\n]*"),
+        log.says("PIE kernels installed", r"Maia's int8 kernels on the PIE installed[^\n]*"),
+        log.says("Gaia's PIE kernels installed", r"Gaia's P4-B kernels on the PIE installed[^\n]*"),
+        log.says("the e-board on UART1", r"board: connected, [^\n]*"),
+        seen("touch", touch),
+    ]
 
-    codec = "Zstd" if zstd else "DEFLATE"
+
+def pie_checks(log: Log, played: Played) -> list[Check]:
+    """The kernels compared with Rust's at the boot (`--pie-check`)."""
     checks = [
-        ("resources restored and CRC verified", found(rf"{codec} assets: [^\n]*")),
-        ("application started", found(r"the application started in [^\n]*")),
-        ("PIE kernels installed", found(r"Maia's int8 kernels on the PIE installed[^\n]*")),
-        (
-            (f"Vintage {name}", found(rf"vintage programs: [^\n]*{name}"))
-            if name
-            else ("Genius 68030", found(r"vintage programs: [^\n]*gen32"))
-            if genius
-            else ("Maia in int8", found(r"Maia's network in int8[^\n]*"))
+        log.never(
+            "PIE check: no difference", r"PIE check: [^\n]*(?:DIFFERENT|FAILED|NOT as)[^\n]*"
         ),
-        ("the e-board on UART1", found(r"board: connected, [^\n]*")),
-        # A tap's interrupt may come after the tick that read the panel first: the line that
-        # it works, if it ever does.
-        (
-            "touch",
-            found(r"its interrupt works[^\n]*")
-            or found(r"a finger found without the interrupt[^\n]*"),
+        log.says("PIE check", r"PIE check: all equal[^\n]*"),
+        log.says("PIE check: Maia passed", r"PIE check: passed: Maia[^\n]*"),
+        log.says("PIE check: Gaia's kernels", r"PIE check: Gaia's kernels: all equal[^\n]*"),
+        log.says(
+            "PIE check: Gaia's evaluations", r"PIE check: Gaia's evaluations: all \d+ equal[^\n]*"
         ),
-        ("PIE check", found(r"PIE check: (all equal|DIFFERENT)[^\n]*")),
-        ("Gaia's PIE kernels installed", found(r"Gaia's P4-B kernels on the PIE installed[^\n]*")),
-        ("PIE check: Gaia's kernels", found(r"PIE check: Gaia's kernels: all equal[^\n]*")),
-        (
-            "PIE check: Gaia's evaluations",
-            found(r"PIE check: Gaia's evaluations: all \d+ equal[^\n]*"),
-        ),
-        (
-            "PIE check: Gaia's searches",
-            found(r"PIE check: Gaia's searches: [^\n]*")
-            if not found(r"PIE check: Gaia to depth \d+ on [^\n]*DIFFERENT")
-            else None,
-        ),
-        ("PIE check: Gaia passed", found(r"PIE check: passed: Gaia[^\n]*")),
+        log.says("PIE check: Gaia's searches", r"PIE check: Gaia's searches: [^\n]*"),
+        log.says("PIE check: Gaia passed", r"PIE check: passed: Gaia[^\n]*"),
     ]
-    # Reference games from the interpreter. The last move replaces 2.d4
-    # after takeback, with the machine's current transposition table.
-    m68k_replies = {
-        "feagv5": ["d7d5", "e7e6", "e7e6"],
-        "feagv7": ["e7e6", "d7d5", "g8f6"],
-        "feagv10": ["e7e6", "d7d5", "g8f6"],
-        "feagv11": ["e7e6", "g8f6", "g8f6"],
-        "lyon32t8": ["b8c6", "e7e5", "e7e5"],
-        "berlinpl": ["g7g6", "f8g7", "f8g7"],
-        "berl32t8p": ["b8c6", "e7e6", "e7e5"],
-        "lond32t8": ["g7g6", "g8f6", "f8g7"],
-        "fdes2325": ["e7e6", "f8b4", "f8a3"],
-    }
-    h8s_replies = {key: ["d7d5", "e7e6", "g8f6"] for key in ("sdiamond", "ssapphire")}
-    osa_replies = {
-        "osa_sparc": ["e7e5", "f8a3", "e5e4"],
-        "osa_maestroa": ["e7e5", "f8a3", "f8a3"],
-        "osa_maestro": ["e7e5", "e5d4", "f8a3"],
-        "osa_analyst": ["e7e5", "e5d4", "f8a3"],
-    }
-    hmcs_replies = {
-        "cpchess2": ["d7d5", "c8f5", "c8f5"],
-        "pchess": ["e7e5", "b8c6", "e5e4"],
-        "mk12": ["d7d5", "g8f6", "g8f6"],
-        "electrio": ["d7d5", "g8f6", "b8c6"],
-        "pmicrodx": ["d7d5", "e7e6", "b8c6"],
-        "sjunior": ["d7d5", "c7c6", "e7e6"],
-        "sroyal": ["d7d5", "b8c6", "b8c6"],
-        "granada": ["e7e5", "e5d4", "e5e4"],
-        "supra": ["e7e5", "e5d4", "e5e4"],
-    }
-    avr_replies = {
-        "atm18mcc": ["b8c6", "e7e5", "d7d5"],
-        "cc2schach": ["b8c6", "e7e5", "d7d5"],
-    }
-    h8_replies = {
-        "osa_bforce": ["d7d5", "e7e6", "e7e6"],
-        "diamond2": ["d7d5", "e7e6", "e7e6"],
-        "sapphire2": ["e7e5", "f8b4", "f8a3"],
-        "cougar": ["e7e6", "g8f6", "d7d5"],
-        "gk2100": ["e7e6", "d7d5", "d7d5"],
-        "mm6": ["e7e6", "d7d5", "d7d5"],
-    }
-    expected = None
-    if genius:
-        expected = ["e7e5", "e5d4", "b8c6"]
-    elif name and isinstance(game, Game) and game.first == "b1a3":
-        expected = (
-            m68k_replies.get(name)
-            or h8_replies.get(name)
-            or avr_replies.get(name)
-            or hmcs_replies.get(name)
-            or h8s_replies.get(name)
-            or osa_replies.get(name)
-        )
-    elif name == "feagv10":
-        expected = ["e7e6", "d7d5", "d7d5"]
+    if played.int8:
+        checks.append(log.says("PIE check: Maia's passes", r"PIE check: Maia on [^\n]*equal[^\n]*"))
+    return checks
+
+
+def replies_check(log: Log, name: str, expected: list[str]) -> Check:
+    """The engine's replies are those of its reference game."""
+    replies = re.findall(r"game: the engine plays \S+ \((\w+)\)", log.text)
+    detail = " ".join(replies) or "none"
+    if replies != expected:
+        detail += f", expected {' '.join(expected)}"
+    return Check(f"{name} replies", replies == expected, detail)
+
+
+def opponent_checks(log: Log, played: Played) -> list[Check]:
+    """The opponent of the options: Maia, or a vintage machine with its replies and its code."""
+    if played.genius:
+        return [
+            log.says("Genius 68030", r"vintage programs: [^\n]*gen32"),
+            replies_check(log, "Genius", GENIUS),
+            log.says("68k JIT", r"68k JIT: \d+ bytes at SRAM offset \d+"),
+        ]
+    if not played.vintage:
+        checks = [log.says("Maia in int8", r"Maia's network in int8[^\n]*")]
+        if not played.int8:
+            checks.append(log.says("Maia quantized while read", r"Maia: no int8 file[^\n]*"))
+        return checks
+    name = played.vintage
+    checks = [log.says(f"Vintage {name}", rf"vintage programs: [^\n]*{re.escape(name)}")]
+    machine = MACHINES.get(name)
+    expected = AFTER_E4.get(name)
+    if machine and played.na3:
+        expected = machine.after_na3
     if expected:
-        replies = re.findall(r"game: the engine plays \S+ \((\w+)\)", log)
-        checks.append(
-            (f"{name or 'Genius'} replies", " ".join(replies) if replies == expected else None)
-        )
-    linked = name in m68k_replies and name != "feagv5"
-    if name == "osa_sparc":
-        checks.append(("SPARClite linked code", found(r"SPARClite JIT: linked [^\n]*")))
-    if name in avr_replies:
-        checks.append(("AVR8 linked code", found(r"AVR8 JIT: linked [^\n]*")))
-    if name in h8s_replies:
-        checks.append(("H8S linked code", found(r"H8S JIT: linked [^\n]*")))
-    if name in h8_replies:
-        checks.append(("H8 linked code", found(r"H8 JIT: linked [^\n]*")))
-    # The Designer runs linked RAM code without installing an SRAM loop.
-    if genius or (linked and name != "fdes2325"):
-        checks.append(("68k JIT", found(r"68k JIT: \d+ bytes at SRAM offset \d+")))
-    if linked:
-        checks.append(("68k linked code", found(r"68k JIT: linked [^\n]*")))
-    if not int8 and not genius and not name:
-        checks.append(("Maia quantized while read", found(r"Maia: no int8 file[^\n]*")))
-    if scenario == "game":
-        checks += [
-            ("game: new game", found(r"game: a new game")),
-            ("game: engine's move", found(r"game: the engine plays [^\n]*")),
-            ("game: takeback", found(r"game: \d+ move\(s\) taken back")),
-            ("game: over", found(r"game: over[^\n]*")),
-        ]
-    else:
-        gaia_at, _ = at(r"engine: Gaia, in ")
-        maia_part = log[:gaia_at] if gaia_at is not None else log
-        reread = re.findall(
-            r"put away for the analysing Gaia|engine: Maia[^\n]* comes back", maia_part
-        )
-        maia_built = len(re.findall(r"Maia's network in int8", maia_part))
-        _, blunder_ms = at(r"tutor: \d+\. Bb5 \?[^\n]*stops the game")
-        _, castle_ms = at(r"tutor: \d+\. O-O: ")
-        _, hint_ms = at(r"game: the hint, ")
-        maia_share_at, maia_share_ms = at(
-            r"tutor: \d+\.+ [^:\n]+: [^\n]*\(from Maia\)", gaia_at or 0
-        )
-        checks += [
-            ("game from the Ruy Lopez", found(r"game: a new game")),
-            ("Gaia built beside Maia", found(r"analysis: Gaia built in [^\n]*beside Maia[^\n]*")),
-            ("the judge's lines", found(r"tutor: the judge's lines before \d+\.[^\n]*")),
-            ("Bb5: its players' share", found(r"tutor: \d+\. Bb5: [^\n]*")),
-            ("Bb5: its verdict", found(r"tutor: \d+\. Bb5 \?[^\n]*")),
-            ("the tutor's screen, its frame", frame_after(out, blunder_ms, "blunder")),
-            ("Take back", found(r"game: \d+ move\(s\) taken back")),
-            ("O-O: its players' share", found(r"tutor: \d+\. O-O: [^\n]*")),
-            (
-                "the share in the game's news, its frame",
-                frame_after(out, castle_ms, "players-share"),
-            ),
-            ("the hint", found(r"game: the hint, [^\n]*")),
-            ("the hint, its frame", frame_after(out, hint_ms, "hint")),
-            (
-                "Maia read once, never put away against Maia",
-                f"Maia built {maia_built} time(s), never put away"
-                if maia_built == 1 and not reread
-                else None,
-            ),
-            ("Gaia the opponent", found(r"engine: Gaia, in [^\n]*")),
-            (
-                "the tutor's Maia beside Gaia",
-                found(r"tutor: its Maia built in [^\n]*beside Gaia[^\n]*"),
-            ),
-            (
-                "a share from Maia against Gaia",
-                found(r"tutor: \d+\.+ [^:\n]+: [^\n]*\(from Maia\)", gaia_at or 0),
-            ),
-            ("the share from Maia, its frame", frame_after(out, maia_share_ms, "maia-share")),
-            (
-                "a verdict against Gaia",
-                (
-                    found(r"tutor: \d+\.+ \S+ \?+: [^\n]*", gaia_at)
-                    or found(r"tutor: \d+\.+ [^\n]* at depth [^\n]*", gaia_at)
-                )
-                if gaia_at is not None
-                else None,
-            ),
-            ("game: over", found(r"game: over[^\n]*")),
-        ]
-    checks += heap_marks(log)
-    checks.append(("Ethernet DHCP", found(r"ethernet: address 10\.0\.3\.2\b")))
-    if radio:
-        checks += [
-            ("Wi-Fi joined", found(r"wifi: joined[^\n]*|joined \"[^\n]*")),
-            ("SNTP", found(r"clock: set from the network's time[^\n]*")),
-            ("HTTPS", found(r"emu: HTTPS GET[^\n]*")),
-            ("mDNS query", found(r"emu: mDNS[^\n]*")),
-            ("BLE: Pegasus advertising", found(r"advertising as \"PCS-REVII-081500\"")),
-            ("BLE: phone connected", found(r"phone app connected|a phone connected[^\n]*")),
-            ("BLE: phone's board dump", ble),
-        ]
-    frames = sorted((out / "frames").glob("*.png")) if (out / "frames").exists() else []
-    seconds = heard(out / "sound.wav", out / "sound-heard.wav")
-    checks += [
-        ("frames", f"{len(frames)} PNG" if frames else None),
-        ("sound", f"{seconds:.1f} s heard" if seconds > 0 else None),
+        checks.append(replies_check(log, name, expected))
+    if machine and machine.sram_loop:
+        checks.append(log.says("68k JIT", r"68k JIT: \d+ bytes at SRAM offset \d+"))
+    if machine and machine.linked:
+        core = machine.linked
+        checks.append(log.says(f"{core} linked code", rf"{core} JIT: linked [^\n]*"))
+    return checks
+
+
+def game_checks(log: Log) -> list[Check]:
+    return [
+        log.says("game: new game", r"game: a new game"),
+        log.says("game: engine's move", r"game: the engine plays [^\n]*"),
+        log.says("game: takeback", r"game: \d+ move\(s\) taken back"),
+        log.says("game: over", r"game: over[^\n]*"),
     ]
+
+
+def maia_kept(log: Log) -> Check:
+    """Against Maia, Maia is read once and never put away for the analysing Gaia."""
+    gaia_at = log.index(r"engine: Gaia, in ")
+    maia_part = Log(log.text[:gaia_at])
+    built = len(maia_part.all(r"Maia's network in int8"))
+    away = maia_part.found(r"put away for the analysing Gaia|engine: Maia[^\n]* comes back")
+    return Check(
+        "Maia read once, never put away against Maia",
+        built == 1 and away is None,
+        f"Maia built {built} time(s), {away or 'never put away'}",
+    )
+
+
+def tutor_checks(out: pathlib.Path, log: Log) -> list[Check]:
+    share = r"tutor: \d+\.+ [^:\n]+: [^\n]*\(from Maia\)"
+    verdicts = (r"tutor: \d+\.+ \S+ \?+: [^\n]*", r"tutor: \d+\.+ [^\n]* at depth [^\n]*")
+    gaia_at = log.index(r"engine: Gaia, in ")
+    against_gaia = Log(log.text[gaia_at:] if gaia_at is not None else "")
+
+    def frame(name: str, pattern: str, file: str, part: Log = log) -> Check:
+        return seen(name, frame_after(out, part.time(pattern), file))
+
+    return [
+        log.says("game from the Ruy Lopez", r"game: a new game"),
+        log.says("Gaia built beside Maia", r"analysis: Gaia built in [^\n]*beside Maia[^\n]*"),
+        log.says("the judge's lines", r"tutor: the judge's lines before \d+\.[^\n]*"),
+        log.says("Bb5: its players' share", r"tutor: \d+\. Bb5: [^\n]*"),
+        log.says("Bb5: its verdict", r"tutor: \d+\. Bb5 \?[^\n]*"),
+        frame(
+            "the tutor's screen, its frame",
+            r"tutor: \d+\. Bb5 \?[^\n]*stops the game",
+            "blunder",
+        ),
+        log.says("Take back", r"game: \d+ move\(s\) taken back"),
+        log.says("O-O: its players' share", r"tutor: \d+\. O-O: [^\n]*"),
+        frame("the share in the game's news, its frame", r"tutor: \d+\. O-O: ", "players-share"),
+        log.says("the hint", r"game: the hint, [^\n]*"),
+        frame("the hint, its frame", r"game: the hint, ", "hint"),
+        maia_kept(log),
+        log.says("Gaia the opponent", r"engine: Gaia, in [^\n]*"),
+        log.says(
+            "the tutor's Maia beside Gaia", r"tutor: its Maia built in [^\n]*beside Gaia[^\n]*"
+        ),
+        against_gaia.says("a share from Maia against Gaia", share),
+        frame("the share from Maia, its frame", share, "maia-share", against_gaia),
+        seen(
+            "a verdict against Gaia",
+            against_gaia.found(verdicts[0]) or against_gaia.found(verdicts[1]),
+        ),
+        log.says("game: over", r"game: over[^\n]*"),
+    ]
+
+
+def radio_checks(log: Log, dump: str | None) -> list[Check]:
+    """Wi-Fi and what it reaches, Bluetooth LE and what the phone read (`dump`)."""
+    return [
+        log.says("Wi-Fi joined", r"wifi: joined[^\n]*"),
+        log.says("SNTP", r"clock: set from the network's time[^\n]*"),
+        log.says("HTTPS", r"emu: HTTPS GET \S+: 200 in [^\n]*"),
+        log.says("mDNS query", r"emu: mDNS: [^\n]*"),
+        log.says("BLE: Pegasus advertising", r"advertising as \"PCS-REVII-081500\""),
+        log.says("BLE: phone connected", r"phone app connected|a phone connected[^\n]*"),
+        seen("BLE: phone's board dump", dump),
+    ]
+
+
+def sound_checks(out: pathlib.Path, test_sound: bool) -> list[Check]:
+    seconds = heard(out / "sound.wav", out / "sound-heard.wav")
+    checks = [Check("sound", seconds > 0, f"{seconds:.1f} s heard")]
     if test_sound:
-        checks.append(("test sound's pitch", pitch(out / "sound-heard.wav")))
-    pgn = read_games(out)
-    checks.append(("game saved on the card", pgn))
-    lines.append("")
-    for what, result in checks:
-        lines.append(f"{'ok ' if result else 'NO '} {what}: {result or '-'}")
-    lines.append("")
-    lines.append("events: " + "; ".join(game.events))
-    text = "\n".join(lines)
-    (out / "summary.txt").write_text(text + "\n")
-    print(text)
+        hz = pitch(out / "sound-heard.wav")
+        in_tune = hz is not None and abs(hz - TEST_SOUND) <= OUT_OF_TUNE
+        detail = "none" if hz is None else f"{hz:.1f} Hz"
+        checks.append(Check("test sound's pitch", in_tune, detail))
+    return checks
+
+
+def checks(out: pathlib.Path, played: Played, user: Player, dump: str | None) -> list[Check]:
+    """The run's checks, from what it left in `out`."""
+    log = Log((out / "p4.log").read_text(errors="replace"))
+    found = [*bring_up(log, played.radio), user.finished(), *start_checks(log, played)]
+    if played.pie_check:
+        found += pie_checks(log, played)
+    found += opponent_checks(log, played)
+    found += game_checks(log) if played.scenario == "game" else tutor_checks(out, log)
+    found += heap_marks(log)
+    found.append(log.says("Ethernet DHCP", r"ethernet: address 10\.0\.3\.2\b"))
+    if played.radio:
+        found += radio_checks(log, dump)
+    found.append(seen("frames", frame_count(out)))
+    found += sound_checks(out, played.test_sound)
+    found.append(seen("game saved on the card", read_games(out)))
+    return found

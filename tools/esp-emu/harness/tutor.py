@@ -2,10 +2,10 @@
 
 import re
 import time
-from collections.abc import Callable
 
 from harness.game import DRAW_BY_KINGS, START
-from harness.processes import PASSWORD, SSID, Process, control, emulated_ms, improv_join, say
+from harness.processes import Process
+from harness.user import Player
 
 # The tutor's run: the screens' buttons (as PLAY and START, from the PC's drawing of the screens,
 # `cargo run -p femtochess-sim -- --snapshots DIR` and `--tutor-demo DIR`).
@@ -22,22 +22,20 @@ BLUNDER, CASTLE = "a4b5", "e1g1"  # 5. Bb5?? (the bishop given to a6xb5), then 5
 # Against Gaia: 1. e3, then the king out and back, legal whatever Gaia answers, out of the opening
 # tree from the second move (after 1. e4 e5 2. Ke2 Nf6, 3. Ke1 is in it, its share the tree's).
 GAIA_MOVES = ["e2e3", "e1e2", "e2e1"]
-# How long (real seconds) the script waits for the judge's lines at depth 10 before a move, and
-# for a step to happen before it gives up on it.
-JUDGE_WAIT, STEP_WAIT = 300, 900
+# How long (real seconds) the script waits for the judge's lines at depth 10 before a move.
+JUDGE_WAIT = 300
 
 
-class TutorGame:
+class TutorGame(Player):
     """The tutor's run (the module's notes): a step at a time, driven by the firmware's log lines
     (the `game:` lines, and the tutor's: its judge's lines, its verdicts and shares, the hint),
     the taps and the board's moves scheduled in emulated time."""
 
+    # The boot and Wi-Fi's checks end by themselves.
+    patient = ("boot", "network")
+
     def __init__(self, p4: Process, eboard: Process, ctrl: int, radio: bool) -> None:
-        self.p4, self.eboard, self.ctrl, self.radio = p4, eboard, ctrl, radio
-        self.step = "boot"
-        self.since = time.monotonic()
-        self.pending = []  # (emulated ms, what, action), in order
-        self.polled = 0.0
+        super().__init__(p4, eboard, ctrl, radio)
         # When the judge last saw a position to depth 10, and when the board's position the
         # player moves from came (a position set up from the screen counts its moves from 1).
         self.judged_at = 0.0
@@ -45,29 +43,6 @@ class TutorGame:
         self.waiting = None  # the player's next move against Gaia, until the judge sees
         self.gaia_moves = list(GAIA_MOVES)
         self.maia_built = False  # the tutor's Maia beside Gaia, for the last move's share
-        self.done = False
-        self.events = []
-
-    def note(self, what: str) -> None:
-        self.events.append(what)
-        say(what)
-
-    def to(self, step: str) -> None:
-        self.step = step
-        self.since = time.monotonic()
-        say(f"step: {step}")
-
-    def board(self, command: str) -> None:
-        self.eboard.send(command + "\n")
-        say(f"e-board: {command}")
-
-    def tap(self, xy: tuple[int, int], what: str) -> None:
-        answer = control(self.ctrl, f"part touch input tap:{xy[0]},{xy[1]}")
-        self.note(f"tapped {what} at {xy[0]},{xy[1]}: {answer}")
-
-    def later(self, ms: int, what: str, action: Callable[[], object]) -> None:
-        """`action` once `ms` more of emulated time have passed."""
-        self.pending.append((emulated_ms(self.ctrl) + ms, what, action))
 
     def line(self, text: str) -> None:
         if "emu: the e-board on UART1" in text:
@@ -121,10 +96,6 @@ class TutorGame:
         elif "game: over" in text:
             self.done = True
 
-    def join(self) -> None:
-        self.p4.send(improv_join(SSID, PASSWORD))
-        self.note(f"Improv: asked the board to join {SSID!r}")
-
     def set_up(self) -> None:
         """Home's "or set up the pieces", "Set up a position", Start: a game from the Ruy Lopez
         already on the board."""
@@ -162,16 +133,7 @@ class TutorGame:
                 self.board(f"setup {DRAW_BY_KINGS}")
                 self.to("kings")
 
-    def tick(self) -> None:
-        if time.monotonic() - self.polled < 1:
-            return
-        self.polled = time.monotonic()
-        if self.pending:
-            now = emulated_ms(self.ctrl)
-            for due in [p for p in self.pending if p[0] <= now]:
-                self.pending.remove(due)
-                due[2]()
-        waited = time.monotonic() - self.since
+    def wait(self, waited: float) -> None:
         seen = self.judged_at >= self.position_at
         if self.step == "ruy-judge" and (seen or waited > JUDGE_WAIT):
             if not seen:
@@ -192,7 +154,3 @@ class TutorGame:
                 self.board(f"move {self.waiting}")
                 self.waiting = None
                 self.since = time.monotonic()
-        elif self.step not in ("boot", "network", "done") and not self.done and waited > STEP_WAIT:
-            self.note(f"step {self.step}: nothing after {STEP_WAIT} s; the run gives up")
-            self.to("done")
-            self.done = True

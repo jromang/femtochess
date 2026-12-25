@@ -2,20 +2,31 @@
 
 import pathlib
 import re
-import time
-from collections.abc import Callable
+from dataclasses import dataclass
 
 from harness.builds import BOARD, ROOT
-from harness.processes import PASSWORD, SSID, Process, control, emulated_ms, improv_join, say
+from harness.emulators import RELEASES_PORT
+from harness.processes import Process, control
+from harness.user import User
 
 # The firmware's three versions, given at build time (`FEMTOCHESS_EMU_VERSION`,
 # `boards/corep4x/src/update.rs`), older than the package's, v3 failing at every start
 # (`FEMTOCHESS_EMU_PANIC`, `src/emu.rs`).
 V1, V2, V3 = "0.1.0", "0.1.1", "0.1.2"
-VERSIONS = [("v1", V1, None), ("v2", V2, None), ("v3", V3, "the rescue's test")]
-# The releases' server on this PC, which the emulated network reaches at 10.0.2.1, its gateway
-# (`src/emu.rs`'s `UPDATES`), and the test key that signs its releases.
-RELEASES_PORT = 8649
+
+
+@dataclass(frozen=True)
+class Version:
+    """A build of the firmware: its files' name, what it says it is, why it fails if it does."""
+
+    name: str
+    number: str
+    panic: str | None = None
+
+
+VERSIONS = [Version("v1", V1), Version("v2", V2), Version("v3", V3, "the rescue's test")]
+# The releases' server on this PC, which the emulated network reaches at its gateway, and the test
+# key that signs its releases.
 RELEASES = f"http://10.0.2.1:{RELEASES_PORT}"
 TEST_KEY = ROOT / "crates/sdpack/keys/test.key"
 # The card's file that each release changes, and its item.
@@ -46,7 +57,15 @@ FIRST_OF_TWO = (121, 437)
 UPDATE_STEP_WAIT = 1200
 
 
-class UpdateRun:
+@dataclass(frozen=True)
+class FlashRead:
+    """The flash below the factory partition, read into a file."""
+
+    what: str
+    path: pathlib.Path
+
+
+class UpdateRun(User):
     """The user and the releases' publisher, driven by the firmware's log lines, over four
     sessions (`update_main`), each a power cycle:
     1. v1 finds release 0.1.1 by itself, its image saved without our bootloader; Settings ›
@@ -59,24 +78,17 @@ class UpdateRun:
 
     # How long (real seconds) a step may wait for the next.
     step_wait = UPDATE_STEP_WAIT
-    # Those of the session, from `begin` on.
-    p4: Process
-    ctrl: int
+    sessions = 4
 
     def __init__(self, out: pathlib.Path) -> None:
+        super().__init__()
         self.out = out
         self.session = 0
         self.session_over = False
-        self.step = "boot"
-        self.since = time.monotonic()
-        self.pending = []
-        self.polled = 0.0
-        self.done = False
-        self.events = []
         self.joined = False  # Improv's network, remembered from then on
         self.started = 0  # the application's starts in this session
         self.on_page = False  # Settings › Updates shown, since this start
-        self.reads = []  # (what, file) of the flash's regions read
+        self.reads: list[FlashRead] = []
         self.installs = 0  # the flasher's points of no return
         self.rescued = False
         self.cut = False
@@ -89,26 +101,14 @@ class UpdateRun:
         self.pending = []
         self.to(f"session {session}")
 
-    def note(self, what: str) -> None:
-        self.events.append(what)
-        say(what)
-
-    def to(self, step: str) -> None:
-        self.step = step
-        self.since = time.monotonic()
-        say(f"step: {step}")
-
-    def later(self, ms: int, what: str, action: Callable[[], object]) -> None:
-        self.pending.append((emulated_ms(self.ctrl) + ms, what, action))
-
     def over(self, ms: int, why: str) -> None:
         """The session ends `ms` of emulated time from now."""
         self.note(f"session {self.session}: {why}")
-        self.later(ms, "the session's end", lambda: setattr(self, "session_over", True))
+        self.later(ms, "the session's end", self.end_session)
 
-    def tap(self, xy: tuple[int, int], what: str) -> None:
-        answer = control(self.ctrl, f"part touch input tap:{xy[0]},{xy[1]}")
-        self.note(f"tapped {what} at {xy[0]},{xy[1]}: {answer}")
+    def end_session(self) -> None:
+        self.session_over = True
+        self.done = self.session == self.sessions
 
     def swipe_up(self) -> None:
         """A finger from the bottom to the top of the screen, in 240 ms."""
@@ -135,7 +135,7 @@ class UpdateRun:
         """The flash below the factory partition, now (`read-region` on the control channel)."""
         path = self.out / f"flash-below-factory-{len(self.reads):02d}.bin"
         answer = control(self.ctrl, f"read-region 0x0 0x{FACTORY:x} {path}")
-        self.reads.append((what, path))
+        self.reads.append(FlashRead(what, path))
         self.note(f"read the flash below the factory partition ({what}): {answer}")
 
     def read_factory(self, what: str, length: int) -> pathlib.Path:
@@ -148,20 +148,19 @@ class UpdateRun:
         if m := re.search(r"FemtoChess (\S+) on the CoreP4X", text):
             self.on_page = False
             self.note(f"started: FemtoChess {m.group(1)}")
-            if self.reads and self.reads[-1][0].startswith("point of no return"):
+            if self.reads and self.reads[-1].what.startswith("point of no return"):
                 # The first start after an install: the flash below the factory partition again,
                 # and the factory partition, as long as the image that starts.
                 self.read_flash(f"first line of {m.group(1)}")
-                name = {V1: "v1", V2: "v2", V3: "v3"}.get(m.group(1))
-                if name:
-                    size = (self.out / f"{name}.bin").stat().st_size
-                    self.read_factory(f"install-{self.installs}", size)
+                for version in VERSIONS:
+                    if version.number == m.group(1):
+                        size = (self.out / f"{version.name}.bin").stat().st_size
+                        self.read_factory(f"install-{self.installs}", size)
         if "femtochess: the application started" in text:
             self.started += 1
             if not self.joined:
                 self.joined = True
-                self.p4.send(improv_join(SSID, PASSWORD))
-                self.note(f"Improv: asked the board to join {SSID!r}")
+                self.join()
         if "wifi: address" in text and self.session > 1 and self.started == 1 and not self.on_page:
             # The day's check made already: Settings › Updates, Check now.
             self.to_updates_page(2500, "Check now", ONE_ACTION)
@@ -191,7 +190,7 @@ class UpdateRun:
                 self.note(
                     "session 4: the bootloader found no bootable application, 3 starts in a row"
                 )
-                self.session_over = True
+                self.end_session()
         if m := re.search(r"updates: (\S+) available", text):
             self.note(f"found: {text.split('updates: ', 1)[-1]}")
             if self.on_page:
@@ -220,16 +219,3 @@ class UpdateRun:
             self.note(text.split("update: ", 1)[-1])
         if "this start confirmed" in text and self.session == 3 and self.rescued:
             self.over(3000, "v2 back, and confirmed")
-
-    def tick(self) -> None:
-        if time.monotonic() - self.polled < 1:
-            return
-        self.polled = time.monotonic()
-        if self.pending:
-            now = emulated_ms(self.ctrl)
-            for due in [p for p in self.pending if p[0] <= now]:
-                self.pending.remove(due)
-                due[2]()
-        if not self.done and time.monotonic() - self.since > self.step_wait:
-            self.note(f"step {self.step}: nothing after {self.step_wait} s; the run gives up")
-            self.done = True

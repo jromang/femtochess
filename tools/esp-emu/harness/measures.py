@@ -1,4 +1,4 @@
-"""What the firmware's log, its sound and its card say after a run."""
+"""What a run leaves besides the firmware's log: its sound, its frames, its card."""
 
 import array
 import os
@@ -32,8 +32,8 @@ def heard(sound: pathlib.Path, out: pathlib.Path) -> float:
     return len(kept) / rate
 
 
-def pitch(path: pathlib.Path) -> str | None:
-    """The pitch of the first 0.5 s heard, from its rising zero crossings."""
+def pitch(path: pathlib.Path) -> float | None:
+    """The pitch (Hz) of the first 0.5 s heard, from its rising zero crossings."""
     if not path.exists():
         return None
     with wave.open(str(path)) as w:
@@ -44,52 +44,7 @@ def pitch(path: pathlib.Path) -> str | None:
     rises = [i for i in range(1, len(samples)) if samples[i - 1] < 0 <= samples[i]]
     if len(rises) < 2:
         return None
-    hz = (len(rises) - 1) * rate / (rises[-1] - rises[0])
-    return f"{hz:.1f} Hz over {len(samples) / rate:.2f} s"
-
-
-STEP = re.compile(r"bring-up (\d+)/19 ([^:]+): (.*)")
-
-
-def logged_at(log: str, index: int) -> int | None:
-    """The emulated time (ms since the boot) of the firmware's log line holding `index`."""
-    start = log.rfind("\n", 0, index) + 1
-    m = re.match(r"[IWE] \((\d+)\)", log[start:])
-    return int(m.group(1)) if m else None
-
-
-HEAP = re.compile(
-    r"\((\d+)\) femtochess::tasks: ([^:\n]+): (internal RAM|PSRAM) (\d+) KB free "
-    r"\(lowest (\d+) KB, largest block (\d+) KB\)"
-)
-
-
-def heap_marks(log: str) -> list[tuple[str, str | None]]:
-    """The heap's reports: for the internal RAM and the PSRAM, the lowest free since the boot,
-    the smallest largest block, and the last report."""
-    marks = []
-    for kind in ("PSRAM", "internal RAM"):
-        reports = [
-            (int(t), when, int(free), int(lowest), int(largest))
-            for t, when, k, free, lowest, largest in HEAP.findall(log)
-            if k == kind
-        ]
-        if not reports:
-            marks.append((f"heap: {kind}", None))
-            continue
-        lowest = min(reports, key=lambda r: r[3])
-        block = min(reports, key=lambda r: r[4])
-        last = reports[-1]
-        marks.append(
-            (
-                f"heap: {kind}",
-                f'lowest free since the boot {lowest[3]} KB (by "{lowest[1]}", '
-                f'{lowest[0] / 1000:.0f} s); smallest largest block {block[4]} KB ("{block[1]}", '
-                f'{block[0] / 1000:.0f} s); last report "{last[1]}" at {last[0] / 1000:.0f} s: '
-                f"{last[2]} KB free, largest block {last[4]} KB",
-            )
-        )
-    return marks
+    return (len(rises) - 1) * rate / (rises[-1] - rises[0])
 
 
 def frame_after(out: pathlib.Path, ms: int | None, name: str) -> str | None:
@@ -106,28 +61,40 @@ def frame_after(out: pathlib.Path, ms: int | None, name: str) -> str | None:
     return None
 
 
+def frame_count(out: pathlib.Path) -> str | None:
+    """How many frames the screen showed."""
+    frames = len(list((out / "frames").glob("*.png")))
+    return f"{frames} PNG" if frames else None
+
+
+def card_file(out: pathlib.Path, path: str, folder: str = "card-files") -> bytes | None:
+    """The card's file `path`, copied into `folder`: its bytes, if the card has it."""
+    target = out / folder / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    copied = subprocess.run(
+        ["mcopy", "-o", "-i", str(out / "card.img"), f"::/{path}", str(target)],
+        env=dict(os.environ, MTOOLS_SKIP_CHECK="1"),
+        capture_output=True,
+        check=False,
+    )
+    return target.read_bytes() if copied.returncode == 0 else None
+
+
 def read_games(out: pathlib.Path) -> str | None:
     """The PGN files the firmware wrote to the card."""
-    env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
     listing = subprocess.run(
         ["mdir", "-b", "-i", str(out / "card.img"), "::/games"],
         capture_output=True,
         text=True,
-        env=env,
+        env=dict(os.environ, MTOOLS_SKIP_CHECK="1"),
         check=False,
     )
-    files = [f for f in listing.stdout.split() if f.lower().endswith(".pgn")]
-    if not files:
-        return None
-    (out / "games").mkdir(exist_ok=True)
     saved = []
-    for f in files:
-        subprocess.run(
-            ["mcopy", "-o", "-i", str(out / "card.img"), f, str(out / "games")],
-            env=env,
-            check=False,
-        )
-        text = (out / "games" / pathlib.PurePosixPath(f).name).read_text(errors="replace")
+    for path in listing.stdout.split():
+        if not path.lower().endswith(".pgn"):
+            continue
+        name = pathlib.PurePosixPath(path).name
+        text = (card_file(out, f"games/{name}", ".") or b"").decode(errors="replace")
         moves = " ".join(line for line in text.splitlines() if line and not line.startswith("["))
-        saved.append(f"{pathlib.PurePosixPath(f).name}: {moves[:160]}")
-    return " | ".join(saved)
+        saved.append(f"{name}: {moves[:160]}")
+    return " | ".join(saved) or None

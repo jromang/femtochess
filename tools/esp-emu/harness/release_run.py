@@ -4,7 +4,6 @@ import pathlib
 import re
 
 from harness.builds import BOARD
-from harness.processes import PASSWORD, SSID, improv_join
 from harness.update_run import FIRST_OF_TWO, ONE_ACTION, UPDATE_STEP_WAIT, UpdateRun
 
 RELEASE_FROM = "0.1.0"
@@ -26,6 +25,7 @@ class ReleaseRun(UpdateRun):
 
     # The release's files from Hugging Face over HTTPS, in emulated time, besides the firmware.
     step_wait = 2 * UPDATE_STEP_WAIT
+    sessions = 1
 
     def __init__(self, out: pathlib.Path, version: str, image: pathlib.Path) -> None:
         super().__init__(out)
@@ -34,15 +34,14 @@ class ReleaseRun(UpdateRun):
     def line(self, text: str) -> None:
         if m := re.search(r"FemtoChess (\S+) on the CoreP4X", text):
             self.note(f"started: FemtoChess {m.group(1)}")
-            if self.reads and self.reads[-1][0].startswith("point of no return"):
+            if self.reads and self.reads[-1].what.startswith("point of no return"):
                 self.read_flash(f"first line of {m.group(1)}")
                 self.read_factory("install", self.image.stat().st_size)
         if "femtochess: the application started" in text:
             self.started += 1
             if not self.joined:
                 self.joined = True
-                self.p4.send(improv_join(SSID, PASSWORD))
-                self.note(f"Improv: asked the board to join {SSID!r}")
+                self.join()
         if m := re.search(r"updates: (\S+) available", text):
             self.note(f"found: {text.split('updates: ', 1)[-1]}")
             self.to_updates_page(2500, "Download", FIRST_OF_TWO)
@@ -69,5 +68,6 @@ class ReleaseRun(UpdateRun):
             "install: not installed",
         ):
             if failure in text and not self.session_over:
-                self.note(f"FAILED: {text.strip()[:200]}")
+                self.gave_up = text.strip()[:200]
+                self.note(f"FAILED: {self.gave_up}")
                 self.over(3000, "a failure")

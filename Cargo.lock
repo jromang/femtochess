@@ -1833,6 +1833,7 @@ dependencies = [
 name = "femtochess-audio"
 version = "0.2.8"
 dependencies = [
+ "crc32fast",
  "femtochess-core",
  "femtochess-platform",
  "femtochess-test-support",

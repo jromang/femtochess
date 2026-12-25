@@ -1477,6 +1477,8 @@ fn pointer(op: u16) -> usize {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
 
     /// A machine around the chip: pins that read what the test sets, and the outputs written.

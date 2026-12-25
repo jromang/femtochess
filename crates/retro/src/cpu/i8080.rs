@@ -798,6 +798,8 @@ impl Cpu {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
     use std::collections::VecDeque;
 
@@ -1534,72 +1536,6 @@ mod tests {
         assert_eq!(again, cpu);
         assert_eq!(bus2.memory, bus.memory);
         assert_ne!(snapshot, cpu);
-    }
-
-    // ---- the CP/M exercisers, on request ----
-
-    /// Runs a CP/M program (`.COM`) with BDOS functions 2 and 9 on the console: its output and
-    /// the instructions run.
-    fn run_cpm(program: &[u8]) -> (String, u64) {
-        let mut bus = TestBus::new();
-        bus.load(0x0100, program);
-        bus.memory[0x0000] = 0x76; // HLT on exit
-        bus.memory[0x0005] = 0xc9; // BDOS: RET
-        bus.memory[0x0006] = 0x00; // the TPA's top, for the exercisers' stack
-        bus.memory[0x0007] = 0xf0;
-        let mut cpu = Cpu::new();
-        cpu.set_pc(0x0100);
-        cpu.set_sp(0xf000);
-        let mut output = String::new();
-        let mut instructions = 0;
-        while !cpu.halted() {
-            if cpu.pc() == 0x0005 {
-                match cpu.c() {
-                    2 => output.push(char::from(cpu.e())),
-                    9 => {
-                        let mut address = cpu.de();
-                        while bus.memory[usize::from(address)] != b'$' {
-                            output.push(char::from(bus.memory[usize::from(address)]));
-                            address = address.wrapping_add(1);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            cpu.step(&mut bus);
-            instructions += 1;
-        }
-        (output, instructions)
-    }
-
-    /// `I8080_TESTS=dir cargo test --release -p femtochess-retro --lib cpu::i8080 --
-    /// --ignored --nocapture`: the usual 8080 test programs (TST8080.COM, 8080PRE.COM,
-    /// CPUTEST.COM, 8080EXM.COM) from a directory, never from the repository.
-    #[test]
-    #[ignore = "needs the CP/M exercisers (#271)"]
-    fn measure_cpm_exercisers() {
-        let Ok(dir) = std::env::var("I8080_TESTS") else {
-            println!("I8080_TESTS not set");
-            return;
-        };
-        for name in ["TST8080.COM", "8080PRE.COM", "CPUTEST.COM", "8080EXM.COM"] {
-            let path = std::path::Path::new(&dir).join(name);
-            let Ok(program) = std::fs::read(&path) else {
-                println!("{name}: not found");
-                continue;
-            };
-            let start = std::time::Instant::now();
-            let (output, instructions) = run_cpm(&program);
-            println!("{output}");
-            println!(
-                "{name}: {instructions} instructions in {:?}",
-                start.elapsed()
-            );
-            assert!(
-                !output.contains("ERROR") && !output.contains("FAILED"),
-                "{name}"
-            );
-        }
     }
 
     /// Instructions per second on this machine (`--ignored --nocapture`, in release).

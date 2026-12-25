@@ -45,6 +45,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 1 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
 | 1 | `remote`, `lichess` | An engine on another computer; Lichess |
 | 1 | `otree`, `puzzles`, `tablebase` | Files read from the card |
+| 1 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
 | 1 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
 | 1 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
 | 2 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
@@ -99,6 +100,7 @@ What is absent matters most, because nothing in the code points at it.
 | `core` does no I/O, but for `core::reader` | review; #286 moves the reader and adds a lint |
 | `ui-model` knows nothing of Slint | `cargo xtask policy` |
 | Hardware is reached only through `platform`'s traits | review; #286 adds a lint |
+| What the player keeps is written by `storage`, and a file of any release is read | review; `crates/core/tests/released.rs` |
 | Protocol parsers do no I/O: bytes and time are arguments | review |
 | No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
 | The session's rules hold whatever happens (one search at a time, clocks, sides) | `crates/core/tests/session.rs` |

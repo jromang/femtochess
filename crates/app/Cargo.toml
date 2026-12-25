@@ -28,11 +28,13 @@ femtochess-puzzles.workspace = true
 femtochess-remote.workspace = true
 femtochess-retro.workspace = true
 femtochess-sdpack.workspace = true
+femtochess-storage.workspace = true
 femtochess-tablebase.workspace = true
 femtochess-ui = { path = "../ui", default-features = false }
 femtochess-ui-model.workspace = true
 femtochess-update.workspace = true
 femtochess-web.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 femtochess-wifi.workspace = true
 log.workspace = true

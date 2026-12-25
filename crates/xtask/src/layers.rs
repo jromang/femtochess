@@ -27,6 +27,7 @@ const LAYERS: [&[&str]; 6] = [
         "puzzles",
         "remote",
         "retro",
+        "storage",
         "tablebase",
         "update",
         "wifi",

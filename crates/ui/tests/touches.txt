@@ -15,6 +15,22 @@ home-notice
     OpenOpenings: 30
     OpenPuzzles: 36
     OpenSettings: 27
+home-damaged
+    Analyse: 40
+    OpenGames: 36
+    OpenLichess: 40
+    OpenNewGame: 114
+    OpenOpenings: 30
+    OpenPuzzles: 36
+    OpenSettings: 27
+home-damaged-two
+    Analyse: 40
+    OpenGames: 36
+    OpenLichess: 40
+    OpenNewGame: 114
+    OpenOpenings: 30
+    OpenPuzzles: 36
+    OpenSettings: 27
 set-up
     Home: 9
     OpenSetup: 72

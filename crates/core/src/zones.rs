@@ -401,9 +401,9 @@ impl Rule {
             };
             (us(3, 2), us(11, 1))
         } else {
-            p.expect(b',')?;
+            p.take(b',')?;
             let start = p.change()?;
-            p.expect(b',')?;
+            p.take(b',')?;
             let end = p.change()?;
             (start, end)
         };
@@ -503,7 +503,7 @@ impl Parser<'_> {
         self.i == self.s.len()
     }
 
-    fn expect(&mut self, byte: u8) -> Option<()> {
+    fn take(&mut self, byte: u8) -> Option<()> {
         (self.peek() == Some(byte)).then(|| self.i += 1)
     }
 
@@ -517,7 +517,7 @@ impl Parser<'_> {
                 self.i += 1;
             }
             let length = self.i - start - 1;
-            self.expect(b'>')?;
+            self.take(b'>')?;
             return (length >= 3).then_some(());
         }
         while matches!(self.peek(), Some(c) if c.is_ascii_alphabetic()) {
@@ -571,9 +571,9 @@ impl Parser<'_> {
             b'M' => {
                 self.i += 1;
                 let month = u8::try_from(self.number(12)?).ok().filter(|&m| m >= 1)?;
-                self.expect(b'.')?;
+                self.take(b'.')?;
                 let week = u8::try_from(self.number(5)?).ok().filter(|&w| w >= 1)?;
-                self.expect(b'.')?;
+                self.take(b'.')?;
                 let weekday = u8::try_from(self.number(6)?).ok()?;
                 Day::Month {
                     month,

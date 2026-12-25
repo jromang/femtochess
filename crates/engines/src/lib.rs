@@ -118,6 +118,9 @@ pub enum EngineError {
     /// The computer it runs on does not answer.
     #[error("no answer: {0}")]
     Unreachable(String),
+    /// It could not search, on this device.
+    #[error("no search: {0}")]
+    NoSearch(String),
 }
 
 /// A chess engine.
@@ -152,8 +155,7 @@ pub trait Engine: Send {
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult>;
 
     /// Why the last search gave no move, when it is the engine that failed: the game then waits
-    /// for it, where an engine that gives up loses. An engine on this device does not fail (the
-    /// default).
+    /// for it, where an engine that gives up loses. By default, an engine does not fail.
     fn failure(&self) -> Option<EngineError> {
         None
     }

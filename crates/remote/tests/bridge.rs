@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::uci::{info_line, parse_position};
-use femtochess_engines::{Engine, EngineError, Limits, Line, StopFlag};
+use femtochess_engines::{Engine, EngineError, Limits, Line, SearchResult, StopFlag};
 use femtochess_platform::Secrets;
 use femtochess_remote::LineReader;
 use femtochess_remote::client::{Board, RemoteEngine, RemoteError, RemoteOrLocal, pair};
@@ -267,6 +267,41 @@ fn a_computer_out_of_reach_is_a_failure() {
         engine.failure(),
         Some(EngineError::Unreachable(_))
     ));
+}
+
+/// An engine that never can search.
+struct Broken;
+
+impl Engine for Broken {
+    fn name(&self) -> &'static str {
+        "Broken"
+    }
+
+    fn go(&mut self, _: &Chess, _: &[Chess], _: &Limits) -> Option<SearchResult> {
+        None
+    }
+
+    fn failure(&self) -> Option<EngineError> {
+        Some(EngineError::NoSearch("no thread".into()))
+    }
+}
+
+/// The computer off, and the board's own engine failing: its failure, which is no resignation.
+#[test]
+fn the_boards_engine_failing_is_a_failure() {
+    let connect = Box::new(|| {
+        Err(RemoteError::Io(
+            std::io::ErrorKind::ConnectionRefused.into(),
+        ))
+    });
+    let mut engine = RemoteOrLocal::new(connect, Some(Box::new(Broken)));
+    let start = Chess::default();
+    let result = engine.go(&start, std::slice::from_ref(&start), &Limits::default());
+    assert!(result.is_none());
+    assert_eq!(
+        engine.failure(),
+        Some(EngineError::NoSearch("no thread".into()))
+    );
 }
 
 /// The connection cut during a search: the engine says why it has no move.

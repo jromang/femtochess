@@ -732,6 +732,8 @@ impl Pages {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
     #[derive(Clone)]
     struct Pins;

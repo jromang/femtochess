@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Nothing leaves the browser: the page only connects to its own site. Recordings play from blobs. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self';
+  img-src 'self'; media-src blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lend your voice to FemtoChess</title>
 <meta name="description" content="Read some words and chess moves aloud, to help FemtoChess understand spoken commands.">

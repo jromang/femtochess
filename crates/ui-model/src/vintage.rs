@@ -24,7 +24,7 @@ pub enum VintageTab {
 }
 
 /// A text of the screens, in a language.
-type Text = fn(Language) -> String;
+pub(crate) type Text = fn(Language) -> String;
 
 const TABS: [(VintageTab, Text); 3] = [
     (VintageTab::Recent, text::recent),

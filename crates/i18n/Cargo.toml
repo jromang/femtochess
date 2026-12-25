@@ -12,5 +12,8 @@ license.workspace = true
 fluent-bundle = "0.16"
 fluent-syntax = "0.12"
 
+[build-dependencies]
+fluent-syntax = "0.12"
+
 [lints]
 workspace = true

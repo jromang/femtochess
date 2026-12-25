@@ -4,7 +4,8 @@
 //! - **A language** is a [`Language`]: its code (`"en"`), its own name, its file and how it writes
 //!   numbers. Adding one is its file and its line in `LOCALES`, with its variant.
 //! - **A message** is found by its id, kebab-case: [`Language::text`], or [`Language::format`] with
-//!   its variables ([`Arg`]). One missing from a language is taken from English, the reference
+//!   its variables ([`Arg`]); named in the code, by [`message!`], whose identifier and variables
+//!   the compiler checks. One missing from a language is taken from English, the reference
 //!   (the tests fail on any missing message instead).
 //! - **Numbers** given as variables are written in Rust, as the language writes them: the
 //!   thousands of a count split by a no-break space (U+00A0, the screens' fonts have no narrower
@@ -19,12 +20,18 @@
 //!   (the screen's, and the threads that serve the phone's pages): only the languages in use are
 //!   ever parsed.
 
+use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::types::{FluentNumber, FluentNumberOptions};
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use fluent_syntax::ast;
+
+mod checked;
+mod variables;
+
+pub use checked::check_message;
 
 /// A language of the device.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -206,6 +213,13 @@ impl Language {
     /// The ids of the messages of its own file, in their order.
     pub fn ids(self) -> Vec<&'static str> {
         self.messages().map(|m| m.id.name).collect()
+    }
+
+    /// Its file's messages, each with its variables.
+    pub fn variables(self) -> Vec<(&'static str, BTreeSet<&'static str>)> {
+        self.messages()
+            .filter_map(|m| Some((m.id.name, variables::of(m.value.as_ref()?))))
+            .collect()
     }
 
     /// Every piece of text its file's messages write, in every variant: what the screens' fonts

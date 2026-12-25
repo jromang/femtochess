@@ -24,7 +24,7 @@ pub struct WifiView {
 /// The settings list's line.
 pub(crate) fn summary(lang: Language, ui: &crate::Ui) -> String {
     if let Some(ip) = ui.ethernet {
-        return format!("Ethernet · {ip}");
+        return format!("{} · {ip}", text::ETHERNET);
     }
     if !ui.has_radio {
         return text::offline(lang);
@@ -71,7 +71,7 @@ fn view(
 
 pub(crate) fn wifi_view(lang: Language, ui: &crate::Ui) -> WifiView {
     if !ui.has_radio {
-        return view(lang, "Ethernet", summary(lang, ui), Vec::new());
+        return view(lang, text::ETHERNET, summary(lang, ui), Vec::new());
     }
     let mut page = station_view(lang, &ui.wifi);
     if ui.ethernet.is_some() && !matches!(ui.wifi, State::SettingUp(_)) {
@@ -86,78 +86,28 @@ pub(crate) fn web_view(
     code: Option<&str>,
     error: bool,
 ) -> WifiView {
-    let (enable, disable, hint, paired, expired) = match lang {
-        Language::En => (
-            "Enable",
-            "Disable",
-            "Trusted local network only",
-            "Paired",
-            "Restart to pair",
-        ),
-        Language::Fr => (
-            "Activer",
-            "Désactiver",
-            "Réseau local de confiance uniquement",
-            "Associé",
-            "Relancer pour associer",
-        ),
-        Language::De => (
-            "Aktivieren",
-            "Deaktivieren",
-            "Nur im vertrauten lokalen Netz",
-            "Verbunden",
-            "Zum Koppeln neu starten",
-        ),
-        Language::It => (
-            "Attiva",
-            "Disattiva",
-            "Solo su una rete locale fidata",
-            "Associato",
-            "Riavvia per associare",
-        ),
-        Language::Es => (
-            "Activar",
-            "Desactivar",
-            "Solo en una red local de confianza",
-            "Vinculado",
-            "Reinicia para vincular",
-        ),
-        Language::Nl => (
-            "Aan",
-            "Uit",
-            "Alleen op een vertrouwd lokaal netwerk",
-            "Gekoppeld",
-            "Herstart om te koppelen",
-        ),
+    let headline = match (url, code) {
+        (None, _) => text::FEMTOCHESS_WEB.into(),
+        (Some(_), Some("")) => text::web_paired(lang),
+        (Some(_), Some(_)) => text::QR_PIN.into(),
+        (Some(_), None) => text::web_restart(lang),
     };
-    let mut page = view(
-        lang,
-        if url.is_some() {
-            match code {
-                Some("") => paired,
-                Some(_) => "QR / PIN",
-                None => expired,
-            }
-        } else {
-            "FemtoChess Web"
-        },
-        url.map_or_else(
-            || {
-                if error {
-                    text::offline(lang)
-                } else {
-                    hint.into()
-                }
-            },
-            str::to_owned,
-        ),
-        vec![Action::new(
-            if url.is_some() { disable } else { enable },
-            Command::ToggleWeb,
-        )],
-    );
-    page.title = "FemtoChess Web".into();
-    page.problem = error;
+    let words = match url {
+        Some(url) => url.into(),
+        None if error => text::offline(lang),
+        None => text::web_trusted(lang),
+    };
+    let button = if url.is_some() {
+        text::web_disable(lang)
+    } else {
+        text::web_enable(lang)
+    };
+    let actions = vec![Action::new(button, Command::ToggleWeb)];
+    let mut page = WifiView {
+        title: text::FEMTOCHESS_WEB.into(),
+        problem: error,
+        ..view(lang, headline, words, actions)
+    };
     if let (Some(url), Some(pin)) = (url, code)
         && !pin.is_empty()
     {

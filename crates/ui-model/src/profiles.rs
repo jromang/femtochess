@@ -129,7 +129,7 @@ impl Ui {
             return None;
         }
         let mut p = self.current_profile();
-        let base = self.language().text("playing-profile");
+        let base = text::playing_profile(self.language());
         p.name = (1..=MAX_PROFILES)
             .map(|i| format!("{base} {i}"))
             .find(|name| !self.profiles.iter().any(|other| other.name == *name))?;
@@ -157,23 +157,23 @@ impl Ui {
                 );
                 if let Some(missing) = self.profile_missing(p) {
                     row.enabled = false;
-                    row.value = format!("{} · {missing}", lang.text("profile-missing"));
+                    row.value = format!("{} · {missing}", text::profile_missing(lang));
                 }
                 row
             })
             .collect();
         let mut save = SettingsRow::new(
-            lang.text("profile-save"),
+            text::profile_save(lang),
             format!("{} / {MAX_PROFILES}", rows.len()),
             Command::SaveProfile,
         );
         save.enabled = self.profile_to_save().is_some();
         if self.profile_error {
-            save.value = lang.text("profile-failed");
+            save.value = text::profile_failed(lang);
         }
         rows.push(save);
         SettingsView {
-            title: lang.text("playing-profiles"),
+            title: text::playing_profiles(lang),
             rows,
         }
     }

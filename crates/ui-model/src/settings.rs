@@ -275,7 +275,7 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
             )
             .unless(no_network.clone()),
             SettingsRow::new(
-                "FemtoChess Web",
+                text::FEMTOCHESS_WEB,
                 ui.web
                     .as_ref()
                     .map(|w| w.headline.clone())
@@ -305,7 +305,7 @@ pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
                 Command::NextVintageSpeed,
             ),
             SettingsRow::new(
-                lang.text("playing-profiles"),
+                text::playing_profiles(lang),
                 format!("{} / {}", ui.profiles().len(), crate::MAX_PROFILES),
                 Command::OpenProfiles,
             )

@@ -2899,9 +2899,9 @@ fn new_game_view(
                 .iter()
                 .find(|m| m.host == draft.vintage && m.selected(&draft.vintage_module))
             {
-                lang.format("vintage-module", &[("name", m.name.into())])
+                text::vintage_module(lang, m.name)
             } else {
-                lang.text("vintage-no-module")
+                text::vintage_no_module(lang)
             }
         } else {
             String::new()

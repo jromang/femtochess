@@ -425,9 +425,7 @@ fn eval_line(verdict: &Verdict, mover: Color) -> String {
 /// none.
 fn percent(lang: Language, share: f32) -> String {
     let percent = f64::from(share) * 100.0;
-    let written = |value: f64, places: usize| {
-        lang.format("percent", &[("percent", text::Arg::Decimal(value, places))])
-    };
+    let written = |value: f64, places: usize| text::percent_of(lang, value, places);
     if percent > 0.0 && percent < 0.05 {
         format!("<{}", written(0.1, 1))
     } else if percent > 0.0 && percent < 0.95 {

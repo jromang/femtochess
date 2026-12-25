@@ -1,0 +1,39 @@
+//! Lists the messages of the English file, the reference, with their variables: `message!`
+//! checks every use against the list when it is compiled.
+
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt::Write as _;
+use std::path::PathBuf;
+
+use fluent_syntax::ast;
+
+#[path = "src/variables.rs"]
+mod variables;
+
+const ENGLISH: &str = "locales/en.ftl";
+
+fn main() -> Result<(), Box<dyn Error>> {
+    println!("cargo:rerun-if-changed={ENGLISH}");
+    println!("cargo:rerun-if-changed=src/variables.rs");
+    let source = std::fs::read_to_string(ENGLISH)?;
+    let resource = fluent_syntax::parser::parse(source.as_str())
+        .map_err(|(_, errors)| format!("{ENGLISH}: {errors:?}"))?;
+    // In the order of their names: they are looked up by halves.
+    let messages: BTreeMap<&str, _> = resource
+        .body
+        .iter()
+        .filter_map(|entry| match entry {
+            ast::Entry::Message(m) => Some((m.id.name, variables::of(m.value.as_ref()?))),
+            _ => None,
+        })
+        .collect();
+    let mut out = String::from("&[\n");
+    for (id, variables) in messages {
+        writeln!(out, "    ({id:?}, &{:?}),", Vec::from_iter(variables))?;
+    }
+    out.push(']');
+    let path = PathBuf::from(std::env::var_os("OUT_DIR").ok_or("no OUT_DIR")?);
+    std::fs::write(path.join("messages.rs"), out)?;
+    Ok(())
+}

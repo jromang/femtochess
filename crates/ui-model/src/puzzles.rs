@@ -19,7 +19,7 @@ use crate::training::{
     TrainingChoice, TrainingView, facing, fixing_view, position_view, said, show_last, show_move,
     show_piece,
 };
-use crate::vintage::{RowSide, VintageItem, VintageRow};
+use crate::vintage::{RowSide, Text, VintageItem, VintageRow};
 use crate::{
     Action, Applied, Command, GamesView, Opponent, RatingSource, ReplayView, Tone, Ui, View, text,
 };
@@ -31,11 +31,11 @@ pub type SharedPuzzles = Arc<Mutex<Puzzles<Box<dyn femtochess_platform::ReadSeek
 const FEW: u32 = 10;
 /// The rating a player without one starts from.
 const FIRST_GUESS: u32 = 1500;
-/// The themes in groups: the headings' messages, and each one's first theme.
-const GROUPS: [(&str, usize); 3] = [
-    ("puzzle-mates", 0),
-    ("puzzle-tactics", 7),
-    ("puzzle-stages", 27),
+/// The themes in groups: the headings, and each one's first theme.
+const GROUPS: [(Text, usize); 3] = [
+    (text::puzzle_mates, 0),
+    (text::puzzle_tactics, 7),
+    (text::puzzle_stages, 27),
 ];
 
 /// The puzzles' screens, while they are open.
@@ -383,7 +383,7 @@ impl Ui {
         )];
         for (i, theme) in THEMES.iter().enumerate() {
             if let Some((heading, _)) = GROUPS.iter().find(|(_, first)| *first == i) {
-                items.push(VintageItem::Heading(lang.text(heading)));
+                items.push(VintageItem::Heading(heading(lang)));
             }
             items.push(row(
                 text::theme(lang, theme),

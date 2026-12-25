@@ -724,6 +724,14 @@ could-not-join = Impossible de rejoindre « { $ssid } » : { $why }.
 own-network = { $network } · clé { $password }
 page-address = Pas de page ? Ouvrez { $address }
 
+## Settings › FemtoChess Web
+
+web-enable = Activer
+web-disable = Désactiver
+web-trusted = Réseau local de confiance uniquement
+web-paired = Associé
+web-restart = Relancer pour associer
+
 ## Settings › Date and time, the time zones, the time set by hand, the clock at rest
 
 date-and-time = Date et heure

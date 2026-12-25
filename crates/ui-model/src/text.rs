@@ -9,7 +9,7 @@
 use femtochess_core::game::GameEnd;
 use femtochess_core::session::Note;
 use femtochess_core::shakmaty::{CastlingSide, Chess, Color, Move, Position, Role};
-pub use femtochess_i18n::{Arg, Language};
+pub use femtochess_i18n::{Arg, Language, message};
 
 /// Texts without variables: a function of the language for each, named as its message.
 macro_rules! texts {
@@ -17,7 +17,7 @@ macro_rules! texts {
         $(
             $(#[$doc])*
             pub fn $name(lang: Language) -> String {
-                lang.text($id)
+                message!(lang, $id)
             }
         )*
     };
@@ -45,15 +45,12 @@ texts! {
 
 /// The setting just chosen, as a notice: "Clock: 15+10".
 pub fn setting_chosen(lang: Language, name: &str, value: &str) -> String {
-    lang.format(
-        "setting-chosen",
-        &[("name", name.into()), ("value", value.into())],
-    )
+    message!(lang, "setting-chosen", name = name, value = value)
 }
 
 /// "Level 3": a vintage program's level on its own, Lichess AI's.
 pub fn level(lang: Language, level: u8) -> String {
-    lang.format("level", &[("level", level.into())])
+    message!(lang, "level", level = level)
 }
 
 /// A vintage program's level, on its own: "Level 3".
@@ -67,6 +64,12 @@ pub const NAME: &str = "FemtoChess";
 /// The strong opponent's name.
 pub const GAIA: &str = "Gaia";
 pub const LICHESS: &str = "Lichess";
+/// The board's page for the browsers of the network.
+pub const FEMTOCHESS_WEB: &str = "FemtoChess Web";
+/// Its code, for a phone's camera or typed.
+pub const QR_PIN: &str = "QR / PIN";
+/// The network by a cable.
+pub const ETHERNET: &str = "Ethernet";
 /// The endgame tables, and their distance to zeroing (the next capture or pawn move).
 pub const SYZYGY: &str = "Syzygy";
 pub const DTZ: &str = "DTZ";
@@ -138,6 +141,10 @@ texts! {
     puzzle_theme = "puzzle-theme";
     puzzle_any = "puzzle-any";
     puzzle_any_about = "puzzle-any-about";
+    /// The headings of the themes.
+    puzzle_mates = "puzzle-mates";
+    puzzle_tactics = "puzzle-tactics";
+    puzzle_stages = "puzzle-stages";
     puzzle_level = "puzzle-level";
     puzzle_easier = "puzzle-easier";
     puzzle_mine = "puzzle-mine";
@@ -191,38 +198,37 @@ texts! {
 
 /// "31 of 42 lines": those the player knows.
 pub fn repertoire_known(lang: Language, known: u32, all: u32) -> String {
-    lang.format(
+    message!(
+        lang,
         "repertoire-known",
-        &[
-            ("known", Arg::Count(known.into())),
-            ("count", Arg::Count(all.into())),
-        ],
+        known = Arg::Count(known.into()),
+        count = Arg::Count(all.into())
     )
 }
 
 /// The next line starts at this move, from another reply of the opponent.
 pub fn opening_back_reply(lang: Language, number: u32) -> String {
-    lang.format("opening-back-reply", &[("number", number.into())])
+    message!(lang, "opening-back-reply", number = number)
 }
 
 /// Or where the player has another move.
 pub fn opening_back_move(lang: Language, number: u32) -> String {
-    lang.format("opening-back-move", &[("number", number.into())])
+    message!(lang, "opening-back-move", number = number)
 }
 
 /// "2 missed": the moves of a line that took help or a mistake.
 pub fn opening_missed(lang: Language, count: usize) -> String {
-    lang.format("opening-missed", &[("count", Arg::Count(count as u64))])
+    message!(lang, "opening-missed", count = Arg::Count(count as u64))
 }
 
 /// "Rated 1556": a puzzle.
 pub fn puzzle_rated(lang: Language, rating: u32) -> String {
-    lang.format("puzzle-rated", &[("rating", rating.into())])
+    message!(lang, "puzzle-rated", rating = rating)
 }
 
 /// "5 in a row".
 pub fn puzzle_streak(lang: Language, count: u32) -> String {
-    lang.format("puzzle-streak", &[("count", Arg::Count(count.into()))])
+    message!(lang, "puzzle-streak", count = Arg::Count(count.into()))
 }
 
 /// The message of a theme named as Lichess does: "backRankMate" is `theme-back-rank-mate`.
@@ -250,13 +256,12 @@ pub fn theme_about(lang: Language, theme: &str) -> String {
 /// A recorded game's date: "23 Dec 2026".
 pub fn game_date(lang: Language, year: u16, month: u8, day: u8) -> String {
     let month = month_short(lang, month);
-    lang.format(
+    message!(
+        lang,
         "game-date",
-        &[
-            ("day", Arg::Count(day.into())),
-            ("month", Arg::Text(&month)),
-            ("year", year.into()),
-        ],
+        day = Arg::Count(day.into()),
+        month = &month,
+        year = year
     )
 }
 
@@ -285,20 +290,20 @@ texts! {
 
 /// The opponent takes White, the player Black.
 pub fn takes_white(lang: Language, opponent: &str) -> String {
-    lang.format("takes-white", &[("who", opponent.into())])
+    message!(lang, "takes-white", who = opponent)
 }
 
 /// The opponent takes Black, the player White.
 pub fn takes_black(lang: Language, opponent: &str) -> String {
-    lang.format("takes-black", &[("who", opponent.into())])
+    message!(lang, "takes-black", who = opponent)
 }
 
 /// In the saved game, where the sides changed.
 pub fn sides_switched(lang: Language, player: Color) -> String {
-    lang.text(match player {
-        Color::White => "sides-switched-white",
-        Color::Black => "sides-switched-black",
-    })
+    match player {
+        Color::White => message!(lang, "sides-switched-white"),
+        Color::Black => message!(lang, "sides-switched-black"),
+    }
 }
 
 // The set-up screen, and a game a power cut interrupted.
@@ -322,10 +327,7 @@ pub fn interrupted_detail(lang: Language, move_number: u32, human: Color) -> Str
         Color::White => "white",
         Color::Black => "black",
     };
-    lang.format(
-        "interrupted-detail",
-        &[("move", move_number.into()), ("side", side.into())],
-    )
+    message!(lang, "interrupted-detail", move = move_number, side = side)
 }
 
 // The New game screen.
@@ -344,44 +346,36 @@ texts! {
 
 /// Under Maia's Elo on the New game screen: "you 1720", "you 1519?", "you +100".
 pub fn you_rated(lang: Language, elo: &str) -> String {
-    lang.format("you-rated", &[("elo", elo.into())])
+    message!(lang, "you-rated", elo = elo)
 }
 
 /// A vintage program's level: "Level 3 · 20 s a move".
 pub fn vintage_level(lang: Language, n: u8, pace: femtochess_core::preferences::Pace) -> String {
     let pace = vintage_pace(lang, pace);
-    lang.format(
-        "vintage-level",
-        &[("level", n.into()), ("pace", pace.as_str().into())],
-    )
+    message!(lang, "vintage-level", level = n, pace = &pace)
 }
 
 /// How long a vintage program's level thinks: "30 s a move", "40 moves in 2 h".
 pub fn vintage_pace(lang: Language, pace: femtochess_core::preferences::Pace) -> String {
     use femtochess_core::preferences::Pace;
     match pace {
-        Pace::Depth(depth) => lang.format("cadence-depth", &[("depth", depth.into())]),
+        Pace::Depth(depth) => message!(lang, "cadence-depth", depth = depth),
         Pace::Move(s) if s < 60 || s % 60 != 0 => {
-            lang.format("vintage-pace-seconds-a-move", &[("seconds", s.into())])
+            message!(lang, "vintage-pace-seconds-a-move", seconds = s)
         }
-        Pace::Move(s) => lang.format(
-            "vintage-pace-minutes-a-move",
-            &[("minutes", (s / 60).into())],
-        ),
-        Pace::Game(m) => lang.format("vintage-pace-minutes-a-game", &[("minutes", m.into())]),
-        Pace::Moves(moves, minutes) if minutes % 60 == 0 => lang.format(
+        Pace::Move(s) => message!(lang, "vintage-pace-minutes-a-move", minutes = s / 60),
+        Pace::Game(m) => message!(lang, "vintage-pace-minutes-a-game", minutes = m),
+        Pace::Moves(moves, minutes) if minutes % 60 == 0 => message!(
+            lang,
             "vintage-pace-moves-in-hours",
-            &[
-                ("moves", Arg::Count(moves.into())),
-                ("hours", (minutes / 60).into()),
-            ],
+            moves = Arg::Count(moves.into()),
+            hours = minutes / 60
         ),
-        Pace::Moves(moves, minutes) => lang.format(
+        Pace::Moves(moves, minutes) => message!(
+            lang,
             "vintage-pace-moves-in-minutes",
-            &[
-                ("moves", Arg::Count(moves.into())),
-                ("minutes", minutes.into()),
-            ],
+            moves = Arg::Count(moves.into()),
+            minutes = minutes
         ),
     }
 }
@@ -895,8 +889,18 @@ pub fn vintage_about(lang: Language, set: &str) -> String {
     if lang.has(&id) {
         lang.text(&id)
     } else {
-        lang.text("vintage-about-turochamp")
+        message!(lang, "vintage-about-turochamp")
     }
+}
+
+// A machine's cartridges.
+texts! {
+    vintage_no_module = "vintage-no-module";
+}
+
+/// The cartridge in the machine.
+pub fn vintage_module(lang: Language, name: &str) -> String {
+    message!(lang, "vintage-module", name = name)
 }
 
 // The clock screen.
@@ -915,13 +919,12 @@ texts! {
 /// The clock screen's modes, in [`femtochess_core::preferences::CADENCES`]'s order.
 pub fn clock_modes(lang: Language) -> [String; 5] {
     [
-        "clock-mode-game",
-        "clock-mode-tournament",
-        "clock-mode-move",
-        "clock-mode-depth",
-        "clock-mode-nodes",
+        message!(lang, "clock-mode-game"),
+        message!(lang, "clock-mode-tournament"),
+        message!(lang, "clock-mode-move"),
+        message!(lang, "clock-mode-depth"),
+        message!(lang, "clock-mode-nodes"),
     ]
-    .map(|id| lang.text(id))
 }
 
 /// A clock in a line, as its preferences write it ("15+10", "40/90/30+30", "5s"), but for its
@@ -929,8 +932,8 @@ pub fn clock_modes(lang: Language) -> [String; 5] {
 pub fn cadence(lang: Language, cadence: &femtochess_core::clock::Cadence) -> String {
     use femtochess_core::clock::Cadence;
     match *cadence {
-        Cadence::Depth(depth) => lang.format("cadence-depth", &[("depth", depth.into())]),
-        Cadence::Nodes(nodes) => lang.format("cadence-nodes", &[("nodes", nodes.into())]),
+        Cadence::Depth(depth) => message!(lang, "cadence-depth", depth = depth),
+        Cadence::Nodes(nodes) => message!(lang, "cadence-nodes", nodes = nodes),
         _ => cadence.text(),
     }
 }
@@ -954,11 +957,13 @@ texts! {
 /// What a game's clocks give, in words.
 pub fn custom_game(lang: Language, minutes: u32, increment: u32) -> String {
     if increment == 0 {
-        return lang.format("custom-sudden", &[("minutes", minutes.into())]);
+        return message!(lang, "custom-sudden", minutes = minutes);
     }
-    lang.format(
+    message!(
+        lang,
         "custom-game",
-        &[("minutes", minutes.into()), ("increment", increment.into())],
+        minutes = minutes,
+        increment = increment
     )
 }
 
@@ -970,43 +975,47 @@ pub fn custom_tournament(
     then: u32,
     increment: u32,
 ) -> String {
-    let id = if increment == 0 {
-        "custom-tournament"
-    } else {
-        "custom-tournament-increment"
-    };
-    lang.format(
-        id,
-        &[
-            ("moves", Arg::Count(moves.into())),
-            ("minutes", minutes.into()),
-            ("then", then.into()),
-            ("increment", increment.into()),
-        ],
+    let moves = Arg::Count(moves.into());
+    if increment == 0 {
+        return message!(
+            lang,
+            "custom-tournament",
+            moves = moves,
+            minutes = minutes,
+            then = then
+        );
+    }
+    message!(
+        lang,
+        "custom-tournament-increment",
+        moves = moves,
+        minutes = minutes,
+        then = then,
+        increment = increment
     )
 }
 
 /// A time a move the opponent never overruns.
 pub fn custom_exact(lang: Language, seconds: u32) -> String {
-    lang.format("custom-exact", &[("seconds", seconds.into())])
+    message!(lang, "custom-exact", seconds = seconds)
 }
 
 /// Or keeps to on average.
 pub fn custom_average(lang: Language, seconds: u32) -> String {
-    lang.format("custom-average", &[("seconds", seconds.into())])
+    message!(lang, "custom-average", seconds = seconds)
 }
 
 pub fn custom_depth(lang: Language, depth: u32) -> String {
-    lang.format("custom-depth", &[("depth", Arg::Count(depth.into()))])
+    message!(lang, "custom-depth", depth = Arg::Count(depth.into()))
 }
 
 pub fn custom_nodes(lang: Language, nodes: u32) -> String {
-    lang.format("custom-nodes", &[("nodes", Arg::Count(nodes.into()))])
+    message!(lang, "custom-nodes", nodes = Arg::Count(nodes.into()))
 }
 
 /// The button that keeps it and chooses it: "Use 25+10".
 pub fn custom_use(lang: Language, clock: &str) -> String {
-    lang.format("custom-use", &[("clock", clock.into())])
+    message!(lang, "custom-use", clock = clock)
 }
 
 // The vintage machines' picker.
@@ -1029,24 +1038,25 @@ texts! {
 
 /// The picker's title line: "103 on the card", the programs it offers.
 pub fn on_card(lang: Language, programs: usize) -> String {
-    lang.format("on-card", &[("count", Arg::Count(programs as u64))])
+    message!(lang, "on-card", count = Arg::Count(programs as u64))
 }
 
 /// A maker's line: "41 programs · 22 on the card".
 pub fn maker_programs(lang: Language, programs: usize, on_card: usize) -> String {
     format!(
         "{} · {}",
-        lang.format("maker-programs", &[("count", Arg::Count(programs as u64))]),
-        lang.format(
+        message!(lang, "maker-programs", count = Arg::Count(programs as u64)),
+        message!(
+            lang,
             "maker-programs-on-card",
-            &[("count", Arg::Count(on_card as u64))]
+            count = Arg::Count(on_card as u64)
         )
     )
 }
 
 /// The heading of a maker's programs without their ROM: "Not on the card · 19".
 pub fn not_on_card(lang: Language, programs: usize) -> String {
-    lang.format("not-on-card", &[("count", Arg::Count(programs as u64))])
+    message!(lang, "not-on-card", count = Arg::Count(programs as u64))
 }
 
 // The game.
@@ -1069,99 +1079,91 @@ texts! {
 
 /// The player's last move: "You played · move 12".
 pub fn you_played(lang: Language, move_number: u32) -> String {
-    lang.format("you-played", &[("move", move_number.into())])
+    message!(lang, "you-played", move = move_number)
 }
 
 /// The opponent's last move: "Maia 1500 played · move 12".
 pub fn played(lang: Language, who: &str, move_number: u32) -> String {
-    lang.format(
-        "played",
-        &[("who", who.into()), ("move", move_number.into())],
-    )
+    message!(lang, "played", who = who, move = move_number)
 }
 
 pub fn plays(lang: Language, who: &str) -> String {
-    lang.format("plays", &[("who", who.into())])
+    message!(lang, "plays", who = who)
 }
 
 pub fn thinking(lang: Language, who: &str) -> String {
-    lang.format("thinking", &[("who", who.into())])
+    message!(lang, "thinking", who = who)
 }
 
 /// The computer the engine runs on does not answer: the game waits.
 pub fn engine_lost(lang: Language, who: &str) -> String {
-    lang.format("engine-lost", &[("who", who.into())])
+    message!(lang, "engine-lost", who = who)
 }
 
 pub fn note(lang: Language, note: Note) -> String {
     match note {
         Note::NewGame => new_game(lang),
-        Note::TakenBack(n) => lang.format("note-taken-back", &[("count", Arg::Count(n as u64))]),
-        Note::OtherMoveAccepted => lang.text("note-other-move-accepted"),
-        Note::BoardFixed => lang.text("note-board-fixed"),
-        Note::BoardBack => lang.text("note-board-back"),
-        Note::GameResumed => lang.text("note-game-resumed"),
+        Note::TakenBack(n) => message!(lang, "note-taken-back", count = Arg::Count(n as u64)),
+        Note::OtherMoveAccepted => message!(lang, "note-other-move-accepted"),
+        Note::BoardFixed => message!(lang, "note-board-fixed"),
+        Note::BoardBack => message!(lang, "note-board-back"),
+        Note::GameResumed => message!(lang, "note-game-resumed"),
     }
 }
 
 pub fn game_end(lang: Language, end: GameEnd, human: Color) -> String {
     let outcome = match end.winner() {
-        None => "outcome-draw",
-        Some(winner) if winner == human => "outcome-you-win",
-        Some(_) => "outcome-you-lose",
+        None => message!(lang, "outcome-draw"),
+        Some(winner) if winner == human => message!(lang, "outcome-you-win"),
+        Some(_) => message!(lang, "outcome-you-lose"),
     };
     let reason = match end {
-        GameEnd::Checkmate { .. } => "game-end-checkmate",
-        GameEnd::Stalemate => "game-end-stalemate",
-        GameEnd::InsufficientMaterial => "game-end-insufficient-material",
-        GameEnd::Timeout { .. } => "game-end-timeout",
-        GameEnd::Resignation { .. } => "game-end-resignation",
-        GameEnd::Draw => return lang.text("game-end-draw"),
-        GameEnd::Abandoned { .. } => "game-end-abandoned",
-        GameEnd::Aborted => return lang.text("game-end-aborted"),
+        GameEnd::Checkmate { .. } => message!(lang, "game-end-checkmate"),
+        GameEnd::Stalemate => message!(lang, "game-end-stalemate"),
+        GameEnd::InsufficientMaterial => message!(lang, "game-end-insufficient-material"),
+        GameEnd::Timeout { .. } => message!(lang, "game-end-timeout"),
+        GameEnd::Resignation { .. } => message!(lang, "game-end-resignation"),
+        GameEnd::Draw => return message!(lang, "game-end-draw"),
+        GameEnd::Abandoned { .. } => message!(lang, "game-end-abandoned"),
+        GameEnd::Aborted => return message!(lang, "game-end-aborted"),
     };
-    format!("{} · {}", lang.text(reason), lang.text(outcome))
+    format!("{reason} · {outcome}")
 }
 
 /// A piece's name: "Knight".
 fn piece(lang: Language, role: Role) -> String {
-    lang.text(match role {
-        Role::Pawn => "piece-pawn",
-        Role::Knight => "piece-knight",
-        Role::Bishop => "piece-bishop",
-        Role::Rook => "piece-rook",
-        Role::Queen => "piece-queen",
-        Role::King => "piece-king",
-    })
+    match role {
+        Role::Pawn => message!(lang, "piece-pawn"),
+        Role::Knight => message!(lang, "piece-knight"),
+        Role::Bishop => message!(lang, "piece-bishop"),
+        Role::Rook => message!(lang, "piece-rook"),
+        Role::Queen => message!(lang, "piece-queen"),
+        Role::King => message!(lang, "piece-king"),
+    }
 }
 
 /// The move as said aloud: "Knight f6", "d takes e5", "Castles kingside", ", check".
 pub fn spoken(lang: Language, before: &Chess, m: Move) -> String {
     let mut text = match m {
         Move::Castle { .. } => match m.castling_side() {
-            Some(CastlingSide::KingSide) => lang.text("spoken-castles-kingside"),
-            _ => lang.text("spoken-castles-queenside"),
+            Some(CastlingSide::KingSide) => message!(lang, "spoken-castles-kingside"),
+            _ => message!(lang, "spoken-castles-queenside"),
         },
         _ => {
-            let to = m.to().to_string();
-            let square = ("square", Arg::Text(&to));
+            let square = m.to().to_string();
             match (m.role(), m.is_capture(), m.from()) {
                 (Role::Pawn, true, Some(from)) => {
                     let file = from.file().to_string();
-                    lang.format(
-                        "spoken-pawn-takes",
-                        &[("file", file.as_str().into()), square],
-                    )
+                    message!(lang, "spoken-pawn-takes", file = &file, square = &square)
                 }
-                (Role::Pawn, false, _) => to.clone(),
-                (role, capture, _) => {
+                (Role::Pawn, false, _) => square,
+                (role, true, _) => {
                     let piece = piece(lang, role);
-                    let id = if capture {
-                        "spoken-piece-takes"
-                    } else {
-                        "spoken-piece-moves"
-                    };
-                    lang.format(id, &[("piece", piece.as_str().into()), square])
+                    message!(lang, "spoken-piece-takes", piece = &piece, square = &square)
+                }
+                (role, false, _) => {
+                    let piece = piece(lang, role);
+                    message!(lang, "spoken-piece-moves", piece = &piece, square = &square)
                 }
             }
         }
@@ -1173,14 +1175,14 @@ pub fn spoken(lang: Language, before: &Chess, m: Move) -> String {
             Role::Bishop => "bishop",
             _ => "knight",
         };
-        text.push_str(&lang.format("spoken-promotes", &[("piece", key.into())]));
+        text.push_str(&message!(lang, "spoken-promotes", piece = key));
     }
     let mut after = before.clone();
     after.play_unchecked(m);
     if after.is_checkmate() {
-        text.push_str(&lang.text("spoken-checkmate"));
+        text.push_str(&message!(lang, "spoken-checkmate"));
     } else if after.is_check() {
-        text.push_str(&lang.text("spoken-check"));
+        text.push_str(&message!(lang, "spoken-check"));
     }
     text
 }
@@ -1200,24 +1202,23 @@ pub fn position_error(
     kinds: femtochess_core::shakmaty::PositionErrorKinds,
 ) -> String {
     use femtochess_core::shakmaty::PositionErrorKinds as K;
-    let id = if kinds.contains(K::EMPTY_BOARD) {
-        "position-empty-board"
+    if kinds.contains(K::EMPTY_BOARD) {
+        message!(lang, "position-empty-board")
     } else if kinds.contains(K::MISSING_KING) {
-        "position-missing-king"
+        message!(lang, "position-missing-king")
     } else if kinds.contains(K::TOO_MANY_KINGS) {
-        "position-too-many-kings"
+        message!(lang, "position-too-many-kings")
     } else if kinds.contains(K::PAWNS_ON_BACKRANK) {
-        "position-pawns-on-backrank"
+        message!(lang, "position-pawns-on-backrank")
     } else if kinds.contains(K::OPPOSITE_CHECK) {
-        "position-opposite-check"
+        message!(lang, "position-opposite-check")
     } else if kinds.contains(K::IMPOSSIBLE_CHECK) {
-        "position-impossible-check"
+        message!(lang, "position-impossible-check")
     } else if kinds.contains(K::TOO_MUCH_MATERIAL) {
-        "position-too-much-material"
+        message!(lang, "position-too-much-material")
     } else {
-        "position-illegal"
-    };
-    lang.text(id)
+        message!(lang, "position-illegal")
+    }
 }
 
 // A phone app on the board.
@@ -1248,25 +1249,27 @@ texts! {
 
 /// "Hint: ♘f3".
 pub fn hint_move(lang: Language, san: &str) -> String {
-    lang.format("hint-move", &[("move", san.into())])
+    message!(lang, "hint-move", move = san)
 }
 
 /// Gaia's search, after its name: "depth 22".
 pub fn depth_value(lang: Language, depth: u32) -> String {
-    lang.format("depth-value", &[("depth", depth.into())])
+    message!(lang, "depth-value", depth = depth)
 }
 
 /// "12 345 games".
 pub fn games(lang: Language, games: u64) -> String {
-    lang.format("games", &[("count", Arg::Count(games))])
+    message!(lang, "games", count = Arg::Count(games))
 }
 
 /// A share, in percent and rounded: "38%".
 pub fn percent(lang: Language, percent: f32) -> String {
-    lang.format(
-        "percent",
-        &[("percent", Arg::Decimal(f64::from(percent), 0))],
-    )
+    percent_of(lang, f64::from(percent), 0)
+}
+
+/// The same, with `places` decimals.
+pub fn percent_of(lang: Language, percent: f64, places: usize) -> String {
+    message!(lang, "percent", percent = Arg::Decimal(percent, places))
 }
 
 // Lichess.
@@ -1305,28 +1308,28 @@ texts! {
 
 /// "Signed in as jromang".
 pub fn signed_in_as(lang: Language, user: &str) -> String {
-    lang.format("signed-in-as", &[("user", user.into())])
+    message!(lang, "signed-in-as", user = user)
 }
 
 /// "Lichess AI level 3".
 pub fn ai_name(lang: Language, level: u8) -> String {
-    lang.format("lichess-ai-level", &[("level", level.into())])
+    message!(lang, "lichess-ai-level", level = level)
 }
 
 /// The AI on the game screens, where room is short: "AI level 3".
 pub fn ai_short(lang: Language, level: u8) -> String {
-    lang.format("ai-level", &[("level", level.into())])
+    message!(lang, "ai-level", level = level)
 }
 
 /// Lichess's name for a clock's speed, from its estimated length (base + 40 increments).
 pub fn speed(lang: Language, tc: femtochess_core::clock::TimeControl) -> String {
-    lang.text(match tc.base.as_secs() + 40 * tc.increment.as_secs() {
-        0..29 => "speed-ultra-bullet",
-        29..179 => "speed-bullet",
-        179..479 => "speed-blitz",
-        479..1499 => "speed-rapid",
-        _ => "speed-classical",
-    })
+    match tc.base.as_secs() + 40 * tc.increment.as_secs() {
+        0..29 => message!(lang, "speed-ultra-bullet"),
+        29..179 => message!(lang, "speed-bullet"),
+        179..479 => message!(lang, "speed-blitz"),
+        479..1499 => message!(lang, "speed-rapid"),
+        _ => message!(lang, "speed-classical"),
+    }
 }
 
 /// "Casual · Rapid 10+5".
@@ -1345,7 +1348,7 @@ pub fn online_caption(
 
 /// "Your clock: 8:05".
 pub fn your_clock(lang: Language, clock: &str) -> String {
-    lang.format("your-clock", &[("clock", clock.into())])
+    message!(lang, "your-clock", clock = clock)
 }
 
 /// Why Lichess failed: signing in, a request.
@@ -1356,7 +1359,7 @@ pub fn failure(lang: Language, why: &crate::Failure) -> String {
 /// The board's sign-in page, for a computer: "PC: 192.168.1.20:8645/K7QX2M".
 pub fn or_open(lang: Language, address: &str) -> String {
     let short = address.trim_start_matches("http://").trim_end_matches('/');
-    lang.format("or-open", &[("address", short.into())])
+    message!(lang, "or-open", address = short)
 }
 
 // The settings.
@@ -1385,10 +1388,7 @@ pub fn vintage_speed(lang: Language, speed: femtochess_core::preferences::Vintag
 
 /// The settings' row: "Lichess Rapid 1720".
 pub fn rating_lichess(lang: Language, pool: &str, elo: u32) -> String {
-    lang.format(
-        "rating-lichess",
-        &[("pool", pool.into()), ("elo", elo.into())],
-    )
+    message!(lang, "rating-lichess", pool = pool, elo = elo)
 }
 
 // The player's rating: its page, the end of a game, and the guests.
@@ -1420,21 +1420,21 @@ texts! {
 
 /// Under the player's rating: "Your Lichess Rapid rating".
 pub fn rating_from_lichess(lang: Language, pool: &str) -> String {
-    lang.format("rating-from-lichess", &[("pool", pool.into())])
+    message!(lang, "rating-from-lichess", pool = pool)
 }
 
 /// "9 games · still settling".
 pub fn rating_settling(lang: Language, games: u32) -> String {
-    lang.format("rating-settling", &[("games", games.into())])
+    message!(lang, "rating-settling", games = games)
 }
 
 pub fn rating_games(lang: Language, games: u32) -> String {
-    lang.format("rating-games", &[("games", games.into())])
+    message!(lang, "rating-games", games = games)
 }
 
 /// Under a rating set by hand: what the games say.
 pub fn rating_beside(lang: Language, elo: &str) -> String {
-    lang.format("rating-beside", &[("elo", elo.into())])
+    message!(lang, "rating-beside", elo = elo)
 }
 
 /// Why a game over does not count: "Not counted: a hint".
@@ -1449,15 +1449,12 @@ pub fn not_counted(lang: Language, why: femtochess_core::estimate::Uncounted) ->
         Uncounted::FromPosition => "position",
         Uncounted::Short => "short",
     };
-    lang.format("not-counted", &[("why", why.into())])
+    message!(lang, "not-counted", why = why)
 }
 
 /// A choice kept that the device cannot use now: "Study PC · No Wi-Fi on this device".
 pub fn kept_unused(lang: Language, choice: &str, why: &str) -> String {
-    lang.format(
-        "kept-unused",
-        &[("choice", choice.into()), ("why", why.into())],
-    )
+    message!(lang, "kept-unused", choice = choice, why = why)
 }
 
 // The settings: the language.
@@ -1476,29 +1473,29 @@ pub fn language_name(lang: Language, language: Language) -> String {
 /// PicoChess's modes.
 pub fn mode_name(lang: Language, mode: femtochess_core::commands::Mode) -> String {
     use femtochess_core::commands::Mode;
-    lang.text(match mode {
-        Mode::Normal => "mode-normal",
-        Mode::PgnReplay => "mode-pgn-replay",
-        Mode::Analysis => "mode-analysis",
-        Mode::Kibitz => "mode-kibitz",
-        Mode::Observe => "mode-observe",
-        Mode::Ponder => "mode-ponder",
-        Mode::Training => "mode-training",
-        Mode::Remote => "mode-remote",
-        Mode::Brain => "mode-brain",
-    })
+    match mode {
+        Mode::Normal => message!(lang, "mode-normal"),
+        Mode::PgnReplay => message!(lang, "mode-pgn-replay"),
+        Mode::Analysis => message!(lang, "mode-analysis"),
+        Mode::Kibitz => message!(lang, "mode-kibitz"),
+        Mode::Observe => message!(lang, "mode-observe"),
+        Mode::Ponder => message!(lang, "mode-ponder"),
+        Mode::Training => message!(lang, "mode-training"),
+        Mode::Remote => message!(lang, "mode-remote"),
+        Mode::Brain => message!(lang, "mode-brain"),
+    }
 }
 
 /// A mode that does not exist yet.
 pub fn mode_unavailable(lang: Language, mode: femtochess_core::commands::Mode) -> String {
     let mode = mode_name(lang, mode);
-    lang.format("mode-unavailable", &[("mode", mode.as_str().into())])
+    message!(lang, "mode-unavailable", mode = &mode)
 }
 
 /// A mode that needs Gaia, without its network on the card.
 pub fn needs_gaia(lang: Language, mode: femtochess_core::commands::Mode) -> String {
     let mode = mode_name(lang, mode);
-    lang.format("mode-needs-gaia", &[("mode", mode.as_str().into())])
+    message!(lang, "mode-needs-gaia", mode = &mode)
 }
 
 // The tutor (#90): its settings, its screen, its news, its comments in the saved game.
@@ -1517,30 +1514,30 @@ texts! {
 /// A level's name: "Off", "Your mistakes".
 pub fn tutor_level(lang: Language, level: femtochess_core::preferences::TutorLevel) -> String {
     use femtochess_core::preferences::TutorLevel;
-    lang.text(match level {
-        TutorLevel::Off => "tutor-level-off",
-        TutorLevel::Mistakes => "tutor-level-mistakes",
-        TutorLevel::Players => "tutor-level-players",
-    })
+    match level {
+        TutorLevel::Off => message!(lang, "tutor-level-off"),
+        TutorLevel::Mistakes => message!(lang, "tutor-level-mistakes"),
+        TutorLevel::Players => message!(lang, "tutor-level-players"),
+    }
 }
 
 /// What a level does, under its name on the tutor's page.
 pub fn tutor_about(lang: Language, level: femtochess_core::preferences::TutorLevel) -> String {
     use femtochess_core::preferences::TutorLevel;
-    lang.text(match level {
-        TutorLevel::Off => "tutor-about-off",
-        TutorLevel::Mistakes => "tutor-about-mistakes",
-        TutorLevel::Players => "tutor-about-players",
-    })
+    match level {
+        TutorLevel::Off => message!(lang, "tutor-about-off"),
+        TutorLevel::Mistakes => message!(lang, "tutor-about-mistakes"),
+        TutorLevel::Players => message!(lang, "tutor-about-players"),
+    }
 }
 
 /// A bad mark's name: "Blunder", "Mistake", "Dubious move"; the good ones have none.
 pub fn tutor_mark(lang: Language, mark: crate::tutor::Mark) -> String {
     use crate::tutor::Mark;
     match mark {
-        Mark::Blunder => lang.text("tutor-blunder"),
-        Mark::Mistake => lang.text("tutor-mistake"),
-        Mark::Dubious => lang.text("tutor-dubious"),
+        Mark::Blunder => message!(lang, "tutor-blunder"),
+        Mark::Mistake => message!(lang, "tutor-mistake"),
+        Mark::Dubious => message!(lang, "tutor-dubious"),
         Mark::Brilliant | Mark::Good | Mark::Interesting => String::new(),
     }
 }
@@ -1548,64 +1545,63 @@ pub fn tutor_mark(lang: Language, mark: crate::tutor::Mark) -> String {
 /// Why a move is bad: "loses a piece".
 pub fn tutor_reason(lang: Language, reason: crate::tutor::Reason) -> String {
     use crate::tutor::Reason;
-    lang.text(match reason {
-        Reason::AllowsMate => "tutor-allows-mate",
-        Reason::MissesMate => "tutor-misses-mate",
-        Reason::LosesQueen => "tutor-loses-queen",
-        Reason::LosesRook => "tutor-loses-rook",
-        Reason::LosesExchange => "tutor-loses-exchange",
-        Reason::LosesPiece => "tutor-loses-piece",
-        Reason::LosesPawn => "tutor-loses-pawn",
-        Reason::LosesAdvantage => "tutor-loses-advantage",
-        Reason::BetterMove => "tutor-better-move",
-    })
+    match reason {
+        Reason::AllowsMate => message!(lang, "tutor-allows-mate"),
+        Reason::MissesMate => message!(lang, "tutor-misses-mate"),
+        Reason::LosesQueen => message!(lang, "tutor-loses-queen"),
+        Reason::LosesRook => message!(lang, "tutor-loses-rook"),
+        Reason::LosesExchange => message!(lang, "tutor-loses-exchange"),
+        Reason::LosesPiece => message!(lang, "tutor-loses-piece"),
+        Reason::LosesPawn => message!(lang, "tutor-loses-pawn"),
+        Reason::LosesAdvantage => message!(lang, "tutor-loses-advantage"),
+        Reason::BetterMove => message!(lang, "tutor-better-move"),
+    }
 }
 
 /// The opponent's answer to fear: "Threat …♞xe5".
 pub fn tutor_threat(lang: Language, m: &str) -> String {
-    lang.format("tutor-threat", &[("move", m.into())])
+    message!(lang, "tutor-threat", move = m)
 }
 
 /// The better move: "Better ♗b5".
 pub fn tutor_better(lang: Language, m: &str) -> String {
-    lang.format("tutor-better", &[("move", m.into())])
+    message!(lang, "tutor-better", move = m)
 }
 
 /// What players of a rating play: "6% of players at 1500 play it" (`percent` as [`percent`]
 /// writes it, `rating` a rating or a band).
 pub fn tutor_players(lang: Language, percent: &str, rating: &str) -> String {
-    lang.format(
+    message!(
+        lang,
         "tutor-players-share",
-        &[("percent", percent.into()), ("rating", rating.into())],
+        percent = percent,
+        rating = rating
     )
 }
 
 /// The better move in the saved game's comments: "Better: Bb5 (+0.4)".
 pub fn tutor_pgn_better(lang: Language, m: &str, eval: &str) -> String {
-    lang.format(
-        "tutor-pgn-better",
-        &[("move", m.into()), ("eval", eval.into())],
-    )
+    message!(lang, "tutor-pgn-better", move = m, eval = eval)
 }
 
 /// What the tutor lacks, after its level on the settings' row: "no verdict against Maia".
 pub fn tutor_row_missing(lang: Language, why: Option<crate::tutor::Missing>) -> String {
     use crate::tutor::Missing;
-    lang.text(match why {
-        Some(Missing::Gaia) => "tutor-row-no-gaia",
-        Some(Missing::Room) => "tutor-row-no-room",
-        None => "tutor-row-tree-only",
-    })
+    match why {
+        Some(Missing::Gaia) => message!(lang, "tutor-row-no-gaia"),
+        Some(Missing::Room) => message!(lang, "tutor-row-no-room"),
+        None => message!(lang, "tutor-row-tree-only"),
+    }
 }
 
 /// The same, once in a game's news.
 pub fn tutor_missing_notice(lang: Language, why: Option<crate::tutor::Missing>) -> String {
     use crate::tutor::Missing;
-    lang.text(match why {
-        Some(Missing::Gaia) => "tutor-notice-no-gaia",
-        Some(Missing::Room) => "tutor-notice-no-room",
-        None => "tutor-notice-tree-only",
-    })
+    match why {
+        Some(Missing::Gaia) => message!(lang, "tutor-notice-no-gaia"),
+        Some(Missing::Room) => message!(lang, "tutor-notice-no-room"),
+        None => message!(lang, "tutor-notice-tree-only"),
+    }
 }
 
 // The settings: sound and voice.
@@ -1632,6 +1628,26 @@ texts! {
     /// Says a sample move.
     try_voice = "try-voice";
     no_voice = "no-voice";
+}
+
+// The settings: the playing profiles.
+texts! {
+    playing_profiles = "playing-profiles";
+    /// A profile's name, before its number.
+    playing_profile = "playing-profile";
+    /// What a profile needs is not there.
+    profile_missing = "profile-missing";
+    profile_save = "profile-save";
+    profile_failed = "profile-failed";
+}
+
+// The settings: lend your voice (#104).
+texts! {
+    voice_title = "voice-title";
+    voice_summary = "voice-summary";
+    voice_intro = "voice-intro";
+    voice_restarts = "voice-restarts";
+    voice_go_on = "voice-go-on";
 }
 
 // The settings: the opening book.
@@ -1661,28 +1677,40 @@ texts! {
 /// The pairing's code, as the computer shows it too: "Code 123 456".
 pub fn pairing_code(lang: Language, code: &str) -> String {
     let code = femtochess_remote::spaced(code);
-    lang.format("pairing-code", &[("code", code.as_str().into())])
+    message!(lang, "pairing-code", code = &code)
 }
 
 /// Under the code: "Accept it on Study PC", then [`tap_to_cancel`] on a line of its own.
 pub fn accept_on(lang: Language, computer: &str) -> String {
-    lang.format("accept-on", &[("computer", computer.into())])
+    message!(lang, "accept-on", computer = computer)
 }
 
 /// Why a pairing failed: "Not paired: refused on the computer".
 pub fn not_paired(lang: Language, why: &crate::NotPaired) -> String {
     use crate::NotPaired;
     let why = match why {
-        NotPaired::Cancelled => lang.text("pairing-cancelled"),
-        NotPaired::NotInTime => lang.text("pairing-not-in-time"),
-        NotPaired::Refused => lang.text("pairing-refused"),
-        NotPaired::NotFound => lang.text("pairing-not-found"),
-        NotPaired::NotABridge => lang.text("pairing-not-a-bridge"),
-        NotPaired::OldBridge => lang.text("pairing-old-bridge"),
-        NotPaired::OldBoard => lang.text("pairing-old-board"),
+        NotPaired::Cancelled => message!(lang, "pairing-cancelled"),
+        NotPaired::NotInTime => message!(lang, "pairing-not-in-time"),
+        NotPaired::Refused => message!(lang, "pairing-refused"),
+        NotPaired::NotFound => message!(lang, "pairing-not-found"),
+        NotPaired::NotABridge => message!(lang, "pairing-not-a-bridge"),
+        NotPaired::OldBridge => message!(lang, "pairing-old-bridge"),
+        NotPaired::OldBoard => message!(lang, "pairing-old-board"),
         NotPaired::Failed(why) => why.clone(),
     };
-    lang.format("not-paired", &[("why", why.as_str().into())])
+    message!(lang, "not-paired", why = &why)
+}
+
+// The settings: FemtoChess Web.
+texts! {
+    web_enable = "web-enable";
+    web_disable = "web-disable";
+    /// While it is closed.
+    web_trusted = "web-trusted";
+    /// A browser holds the board's code.
+    web_paired = "web-paired";
+    /// The code is no longer known: the board started again gives another.
+    web_restart = "web-restart";
 }
 
 // The settings: Wi-Fi.
@@ -1712,31 +1740,25 @@ texts! {
 
 /// A network that failed, and why: "Home: wrong password".
 pub fn wifi_failed(lang: Language, ssid: &str, why: &str) -> String {
-    lang.format("wifi-failed", &[("ssid", ssid.into()), ("why", why.into())])
+    message!(lang, "wifi-failed", ssid = ssid, why = why)
 }
 
 pub fn connecting_to(lang: Language, ssid: &str) -> String {
-    lang.format("connecting-to", &[("ssid", ssid.into())])
+    message!(lang, "connecting-to", ssid = ssid)
 }
 
 pub fn could_not_join(lang: Language, ssid: &str, why: &str) -> String {
-    lang.format(
-        "could-not-join",
-        &[("ssid", ssid.into()), ("why", why.into())],
-    )
+    message!(lang, "could-not-join", ssid = ssid, why = why)
 }
 
 /// The board's own network, under the QR code.
 pub fn own_network(lang: Language, network: &str, password: &str) -> String {
-    lang.format(
-        "own-network",
-        &[("network", network.into()), ("password", password.into())],
-    )
+    message!(lang, "own-network", network = network, password = password)
 }
 
 /// For a phone whose page did not open by itself.
 pub fn page_address(lang: Language, address: &str) -> String {
-    lang.format("page-address", &[("address", address.into())])
+    message!(lang, "page-address", address = address)
 }
 
 // The date and time (#170).
@@ -1767,13 +1789,12 @@ texts! {
 /// The time set by hand's fields: hour, minute, day, month, year.
 pub fn time_fields(lang: Language) -> [String; 5] {
     [
-        "time-field-hour",
-        "time-field-minute",
-        "time-field-day",
-        "time-field-month",
-        "time-field-year",
+        message!(lang, "time-field-hour"),
+        message!(lang, "time-field-minute"),
+        message!(lang, "time-field-day"),
+        message!(lang, "time-field-month"),
+        message!(lang, "time-field-year"),
     ]
-    .map(|id| lang.text(id))
 }
 
 const WEEKDAYS: [&str; 7] = [
@@ -1802,9 +1823,13 @@ const MONTHS: [&str; 12] = [
 
 /// The day of the week, in full or short: "Wednesday", "Wed".
 fn weekday(lang: Language, t: &femtochess_platform::DateTime, short: bool) -> String {
-    let kind = if short { "weekday-short" } else { "weekday" };
     t.weekday().map_or(String::new(), |d| {
-        lang.text(&format!("{kind}-{}", WEEKDAYS[usize::from(d) % 7]))
+        let day = WEEKDAYS[usize::from(d) % 7];
+        lang.text(&if short {
+            format!("weekday-short-{day}")
+        } else {
+            format!("weekday-{day}")
+        })
     })
 }
 
@@ -1834,52 +1859,54 @@ pub fn time_of_day(
             0 => 12,
             h => h,
         };
-        let suffix = if t.hour < 12 { "time-am" } else { "time-pm" };
-        (format!("{hour}:{:02}", t.minute), lang.text(suffix))
+        let suffix = if t.hour < 12 {
+            message!(lang, "time-am")
+        } else {
+            message!(lang, "time-pm")
+        };
+        (format!("{hour}:{:02}", t.minute), suffix)
     } else {
         (format!("{:02}:{:02}", t.hour, t.minute), String::new())
     }
 }
 
-/// A date's variables: the day of the week, the day, the month.
-fn date(
-    lang: Language,
-    id: &str,
-    t: &femtochess_platform::DateTime,
-    short: bool,
-    year: bool,
-) -> String {
-    let weekday = weekday(lang, t, short);
-    let month = if short {
-        month_short(lang, t.month)
-    } else {
-        month(lang, t.month)
-    };
-    // The day as a count: a language may write the first apart ("1er", "1º").
-    let mut args = vec![
-        ("weekday", Arg::Text(&weekday)),
-        ("day", Arg::Count(t.day.into())),
-        ("month", Arg::Text(&month)),
-    ];
-    if year {
-        args.push(("year", t.year.into()));
-    }
-    lang.format(id, &args)
-}
-
 /// "Wed 16 Dec".
 pub fn short_date(lang: Language, t: &femtochess_platform::DateTime) -> String {
-    date(lang, "date-short", t, true, false)
+    message!(
+        lang,
+        "date-short",
+        weekday = &weekday(lang, t, true),
+        day = day(t),
+        month = &month_short(lang, t.month)
+    )
 }
 
 /// "Wednesday 16 December".
 pub fn long_date(lang: Language, t: &femtochess_platform::DateTime) -> String {
-    date(lang, "date-long", t, false, false)
+    message!(
+        lang,
+        "date-long",
+        weekday = &weekday(lang, t, false),
+        day = day(t),
+        month = &month(lang, t.month)
+    )
 }
 
 /// "Wednesday 16 December 2026".
 pub fn full_date(lang: Language, t: &femtochess_platform::DateTime) -> String {
-    date(lang, "date-full", t, false, true)
+    message!(
+        lang,
+        "date-full",
+        weekday = &weekday(lang, t, false),
+        day = day(t),
+        month = &month(lang, t.month),
+        year = t.year
+    )
+}
+
+/// The day as a count: a language may write the first apart ("1er", "1º").
+fn day(t: &femtochess_platform::DateTime) -> Arg<'static> {
+    Arg::Count(t.day.into())
 }
 
 /// An offset east of UTC, in seconds: "UTC+1", "UTC+5:30", "UTC−3", "UTC+0".
@@ -1895,18 +1922,18 @@ pub fn utc_offset(seconds: i32) -> String {
 /// The format's row: "24-hour · as the language".
 pub fn time_format(lang: Language, format: femtochess_core::preferences::TimeFormat) -> String {
     use femtochess_core::preferences::TimeFormat;
-    lang.text(match format {
+    match format {
         // Every language so far writes 24 hours (#98).
-        TimeFormat::Auto => "time-format-auto",
-        TimeFormat::H24 => "time-format-24",
-        TimeFormat::H12 => "time-format-12",
-    })
+        TimeFormat::Auto => message!(lang, "time-format-auto"),
+        TimeFormat::H24 => message!(lang, "time-format-24"),
+        TimeFormat::H12 => message!(lang, "time-format-12"),
+    }
 }
 
 /// The clock at rest's row: "After 2 min · not in a game", "Never".
 pub fn clock_at_rest_after(lang: Language, minutes: Option<u8>) -> String {
     match minutes {
-        Some(m) => lang.format("clock-at-rest-after", &[("minutes", m.into())]),
+        Some(m) => message!(lang, "clock-at-rest-after", minutes = m),
         None => never(lang),
     }
 }
@@ -1914,24 +1941,28 @@ pub fn clock_at_rest_after(lang: Language, minutes: Option<u8>) -> String {
 /// A region's tab.
 pub fn region(lang: Language, region: femtochess_core::zones::Region) -> String {
     use femtochess_core::zones::Region;
-    lang.text(match region {
-        Region::Europe => "region-europe",
-        Region::Americas => "region-americas",
-        Region::Asia => "region-asia",
-        Region::Other => "region-other",
-    })
+    match region {
+        Region::Europe => message!(lang, "region-europe"),
+        Region::Americas => message!(lang, "region-americas"),
+        Region::Asia => message!(lang, "region-asia"),
+        Region::Other => message!(lang, "region-other"),
+    }
 }
 
 /// A time zone's city, as the language names it: "Paris".
 pub fn city(lang: Language, zone: &femtochess_core::zones::Zone) -> String {
-    let id: String = format!("city-{}", zone.name)
+    lang.text(&city_id(zone))
+}
+
+/// The message of a zone's city: "Europe/Paris" is `city-europe-paris`.
+fn city_id(zone: &femtochess_core::zones::Zone) -> String {
+    format!("city-{}", zone.name)
         .chars()
         .map(|c| match c {
             '/' | '_' => '-',
             c => c.to_ascii_lowercase(),
         })
-        .collect();
-    lang.text(&id)
+        .collect()
 }
 
 /// The clock at rest's line: "Board ready · Maia 1500 · 15+10".
@@ -1941,13 +1972,7 @@ pub fn board_ready(
     cadence: &femtochess_core::clock::Cadence,
 ) -> String {
     let cadence = self::cadence(lang, cadence);
-    lang.format(
-        "board-ready",
-        &[
-            ("opponent", opponent.into()),
-            ("cadence", cadence.as_str().into()),
-        ],
-    )
+    message!(lang, "board-ready", opponent = opponent, cadence = &cadence)
 }
 
 /// What the set-up screen says of the link to the e-board.
@@ -1955,20 +1980,22 @@ pub fn link_status(lang: Language, status: &crate::LinkStatus) -> String {
     use crate::LinkStatus;
     match status {
         LinkStatus::Quiet => String::new(),
-        LinkStatus::WaitingOnDevice { bluetooth: false } => lang.text("link-waiting-on-device"),
-        LinkStatus::WaitingOnDevice { bluetooth: true } => {
-            lang.text("link-waiting-on-device-or-bluetooth")
+        LinkStatus::WaitingOnDevice { bluetooth: false } => {
+            message!(lang, "link-waiting-on-device")
         }
-        LinkStatus::WaitingOn(port) => lang.format("link-waiting-on", &[("port", port.into())]),
-        LinkStatus::Connected(name) => lang.format("link-connected", &[("name", name.into())]),
+        LinkStatus::WaitingOnDevice { bluetooth: true } => {
+            message!(lang, "link-waiting-on-device-or-bluetooth")
+        }
+        LinkStatus::WaitingOn(port) => message!(lang, "link-waiting-on", port = port),
+        LinkStatus::Connected(name) => message!(lang, "link-connected", name = name),
         LinkStatus::Lost(why) => {
             use femtochess_core::reader::Lost;
             match why {
-                Lost::Unplugged => lang.text("link-unplugged"),
-                Lost::Unanswered(_) => lang.text("link-unanswered"),
-                Lost::NotSupported(_) => lang.text("link-not-supported"),
+                Lost::Unplugged => message!(lang, "link-unplugged"),
+                Lost::Unanswered(_) => message!(lang, "link-unanswered"),
+                Lost::NotSupported(_) => message!(lang, "link-not-supported"),
                 Lost::NoLink => part_absent(lang, femtochess_platform::Part::Eboard),
-                Lost::Failed(why) => lang.format("link-lost", &[("why", why.into())]),
+                Lost::Failed(why) => message!(lang, "link-lost", why = why),
             }
         }
     }
@@ -1997,142 +2024,128 @@ texts! {
     updates_after_the_game = "updates-after-the-game";
 }
 
-/// A message about the firmware's version or a release's: `id` with `$name`.
-fn with_version(lang: Language, id: &str, name: &str, version: &str) -> String {
-    lang.format(id, &[(name, version.into())])
-}
-
 /// The row: the firmware's version, never checked: "0.1.0 · not checked".
 pub fn updates_not_checked(lang: Language, version: &str) -> String {
-    with_version(lang, "updates-not-checked", "version", version)
+    message!(lang, "updates-not-checked", version = version)
 }
 
 pub fn updates_checking(lang: Language, version: &str) -> String {
-    with_version(lang, "updates-checking", "version", version)
+    message!(lang, "updates-checking", version = version)
 }
 
 pub fn updates_up_to_date(lang: Language, version: &str) -> String {
-    with_version(lang, "updates-up-to-date", "version", version)
+    message!(lang, "updates-up-to-date", version = version)
 }
 
 /// A newer release: "0.2.0 available" (the row, Home's Settings tile).
 pub fn updates_available(lang: Language, release: &str) -> String {
-    with_version(lang, "updates-available", "release", release)
+    message!(lang, "updates-available", release = release)
 }
 
 /// "Downloading 45 %": `percent` as [`percent`] writes it.
 pub fn updates_downloading(lang: Language, percent: &str) -> String {
-    lang.format("updates-downloading", &[("percent", percent.into())])
+    message!(lang, "updates-downloading", percent = percent)
 }
 
 /// The row: the release's firmware downloaded, to install.
 pub fn updates_ready(lang: Language, release: &str) -> String {
-    with_version(lang, "updates-ready", "release", release)
+    message!(lang, "updates-ready", release = release)
 }
 
 pub fn updates_failed(lang: Language, version: &str) -> String {
-    with_version(lang, "updates-failed", "version", version)
+    message!(lang, "updates-failed", version = version)
 }
 
 /// Home's news of a release found.
 pub fn updates_notice(lang: Language, release: &str) -> String {
-    with_version(lang, "updates-notice", "release", release)
+    message!(lang, "updates-notice", release = release)
 }
 
 /// Home's news after an update: "Updated to FemtoChess 0.2.0".
 pub fn updates_updated(lang: Language, version: &str) -> String {
-    with_version(lang, "updates-updated", "version", version)
+    message!(lang, "updates-updated", version = version)
 }
 
 /// The page's headline: the firmware that runs.
 pub fn updates_firmware(lang: Language, version: &str) -> String {
-    with_version(lang, "updates-firmware", "version", version)
+    message!(lang, "updates-firmware", version = version)
 }
 
 /// The page's headline: a release that changes something.
 pub fn updates_release(lang: Language, release: &str) -> String {
-    with_version(lang, "updates-release", "release", release)
+    message!(lang, "updates-release", release = release)
 }
 
 pub fn updates_text_up_to_date(lang: Language, release: &str) -> String {
-    with_version(lang, "updates-text-up-to-date", "release", release)
+    message!(lang, "updates-text-up-to-date", release = release)
 }
 
 /// Under a release's headline: the firmware that runs, and that nothing changes before the
 /// restart.
 pub fn updates_text_available(lang: Language, version: &str) -> String {
-    with_version(lang, "updates-text-available", "version", version)
+    message!(lang, "updates-text-available", version = version)
 }
 
 /// A release that only offers items.
 pub fn updates_text_offered(lang: Language, release: &str) -> String {
-    with_version(lang, "updates-text-offered", "release", release)
+    message!(lang, "updates-text-offered", release = release)
 }
 
 pub fn updates_downloading_release(lang: Language, release: &str) -> String {
-    with_version(lang, "updates-downloading-release", "release", release)
+    message!(lang, "updates-downloading-release", release = release)
 }
 
 /// "3.1 MB of 14.2 MB".
 pub fn updates_progress(lang: Language, done: &str, total: &str) -> String {
-    lang.format(
-        "updates-progress",
-        &[("done", done.into()), ("total", total.into())],
-    )
+    message!(lang, "updates-progress", done = done, total = total)
 }
 
 pub fn updates_ready_headline(lang: Language, release: &str) -> String {
-    with_version(lang, "updates-ready-headline", "release", release)
+    message!(lang, "updates-ready-headline", release = release)
 }
 
 pub fn updates_installing(lang: Language, release: &str) -> String {
-    with_version(lang, "updates-installing", "release", release)
+    message!(lang, "updates-installing", release = release)
 }
 
 /// A release's firmware, on its line: "Firmware 0.2.0".
 pub fn updates_firmware_row(lang: Language, version: &str) -> String {
-    with_version(lang, "updates-firmware-row", "version", version)
+    message!(lang, "updates-firmware-row", version = version)
 }
 
 /// An item's files to download, when they are several: "3 files".
 pub fn updates_files(lang: Language, count: usize) -> String {
-    lang.format("updates-files", &[("count", count.into())])
+    message!(lang, "updates-files", count = count)
 }
 
 /// The card's files a release withdraws: "2 files go from the card".
 pub fn updates_removed(lang: Language, count: usize) -> String {
-    lang.format("updates-removed", &[("count", count.into())])
+    message!(lang, "updates-removed", count = count)
 }
 
 /// The button: "Download 14.2 MB".
 pub fn updates_download(lang: Language, size: &str) -> String {
-    lang.format("updates-download", &[("size", size.into())])
+    message!(lang, "updates-download", size = size)
 }
 
 /// A size in megabytes, with `places` decimals: "13.9 MB".
 pub fn megabytes(lang: Language, megabytes: f64, places: usize) -> String {
-    lang.format("megabytes", &[("size", Arg::Decimal(megabytes, places))])
+    message!(lang, "megabytes", size = Arg::Decimal(megabytes, places))
 }
 
 /// The releases' server answered with an error.
 pub fn update_failed_server(lang: Language, status: u16) -> String {
-    lang.format(
-        "update-failed-server",
-        &[("status", i64::from(status).into())],
-    )
+    message!(lang, "update-failed-server", status = i64::from(status))
 }
 
 /// Too little room on the card: the sizes needed and free, as [`megabytes`] writes them.
 pub fn update_failed_space(lang: Language, needed: &str, free: &str) -> String {
-    lang.format(
-        "update-failed-space",
-        &[("needed", needed.into()), ("free", free.into())],
-    )
+    message!(lang, "update-failed-space", needed = needed, free = free)
 }
 
 /// A file not the one the release names: its name.
 pub fn update_failed_file(lang: Language, file: &str) -> String {
-    lang.format("update-failed-file", &[("file", file.into())])
+    message!(lang, "update-failed-file", file = file)
 }
 
 // What the board asks on its squares, as notices.
@@ -2145,28 +2158,27 @@ texts! {
 
 /// A book chosen on the board.
 pub fn book_chosen(lang: Language, name: &str, maia: bool) -> String {
-    let id = if maia {
-        "book-chosen-not-for-maia"
+    if maia {
+        message!(lang, "book-chosen-not-for-maia", name = name)
     } else {
-        "book-chosen"
-    };
-    lang.format(id, &[("name", name.into())])
+        message!(lang, "book-chosen", name = name)
+    }
 }
 
 /// Maia's level chosen on the board: "Maia plays at 1500 Elo".
 pub fn maia_level_chosen(lang: Language, elo: u32) -> String {
-    lang.format("maia-level-chosen", &[("elo", elo.into())])
+    message!(lang, "maia-level-chosen", elo = elo)
 }
 
 /// An engine chosen on the board.
 pub fn engine_chosen(lang: Language, name: &str) -> String {
-    lang.format("engine-chosen", &[("name", name.into())])
+    message!(lang, "engine-chosen", name = name)
 }
 
 /// A mode chosen.
 pub fn mode_chosen(lang: Language, mode: femtochess_core::commands::Mode) -> String {
     let mode = mode_name(lang, mode);
-    lang.format("mode-chosen", &[("mode", mode.as_str().into())])
+    message!(lang, "mode-chosen", mode = &mode)
 }
 
 /// The message key of a part of the device.

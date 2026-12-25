@@ -78,8 +78,7 @@ A card opens the picker: *Recent* (the last
 machines and the starred ones), *Strength* (− and + around an Elo, the nearest machines first)
 and *Maker*; one row per program, its versions a level down. − and + choose the level, shown with
 its pace on the original machine ("Level 3 · 30 s a move"), and the clocks follow that pace, as
-on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) starts with it;
-`--vintage-demo DIR` walks through the picker.
+on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) starts with it.
 
 - **The machines**: Mephisto (Hegener + Glaser: the first Mephistos, MM I to MM V, B&P, Rebel,
   Mondial, Polgar, Academy, Milano, Monte Carlo, Europa, Lang's Amsterdam to London on the

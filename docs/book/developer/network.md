@@ -23,5 +23,4 @@ to `update/femtochess.bin`; the card's new and changed files take their places o
 them is checked; the items new in a release are offered, never imposed; the player's own files
 (games, settings, ROMs, endgame tables) are never touched. The card's files are used from the
 next start, and the firmware is installed as the board restarts. The simulator pretends the install: it logs it, and its next run has the new version.
-`--update-base URL --update-test-key` takes releases from a test server, and `--update-demo DIR`
-runs a whole update against a server of its own, on a scratch card.
+`--update-base URL --update-test-key` takes releases from a test server.

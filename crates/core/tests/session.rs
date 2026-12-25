@@ -198,6 +198,34 @@ impl World {
         self.session.on_board(&codes, self.now)
     }
 
+    /// What the board shows after an event on it.
+    fn board(&self, event: &Event) -> Board {
+        let s = &self.session;
+        let mut board = s.expected_board();
+        match *event {
+            Event::BoardAtStart => board = Board::new(),
+            Event::BoardMove(n) => {
+                let mut after = s.game().current().clone();
+                if let Some(m) = nth(&after, n) {
+                    after.play_unchecked(m);
+                    board = after.board().clone();
+                }
+            }
+            Event::BoardLift(n) => {
+                let squares: Vec<Square> = board.occupied().into_iter().collect();
+                board.discard_piece_at(squares[n % squares.len()]);
+            }
+            Event::BoardEarlier(n) => {
+                let positions = s.game().positions();
+                board = positions[positions.len().saturating_sub(n + 1)]
+                    .board()
+                    .clone();
+            }
+            _ => {}
+        }
+        board
+    }
+
     fn happen(&mut self, event: &Event) {
         // Enough for a wrong board to be told, and now and then for a flag to fall.
         self.now += Duration::from_millis(1500);
@@ -210,30 +238,12 @@ impl World {
             self.work = Work::Idle;
         }
         let effects = match *event {
-            Event::BoardAsExpected => {
-                let board = s.expected_board();
-                self.show(&board)
-            }
-            Event::BoardAtStart => self.show(&Board::new()),
-            Event::BoardMove(n) => match nth(&current, n) {
-                Some(m) => {
-                    let mut after = current;
-                    after.play_unchecked(m);
-                    self.show(after.board())
-                }
-                None => Vec::new(),
-            },
-            Event::BoardLift(n) => {
-                let mut board = s.expected_board();
-                let squares: Vec<Square> = board.occupied().into_iter().collect();
-                board.discard_piece_at(squares[n % squares.len()]);
-                self.show(&board)
-            }
-            Event::BoardEarlier(n) => {
-                let positions = s.game().positions();
-                let board = positions[positions.len().saturating_sub(n + 1)]
-                    .board()
-                    .clone();
+            Event::BoardAsExpected
+            | Event::BoardAtStart
+            | Event::BoardMove(_)
+            | Event::BoardLift(_)
+            | Event::BoardEarlier(_) => {
+                let board = self.board(event);
                 self.show(&board)
             }
             Event::BoardLost => s.on_board_lost(now),

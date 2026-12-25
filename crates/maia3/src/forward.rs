@@ -6,7 +6,7 @@ use femtochess_nn::int8::{self as q8, Activations, AttentionScratch, PackedI8, S
 use femtochess_nn::{self as nn, Attention, Matrix};
 
 use crate::encode::{PLANES, POLICY, SQUARES};
-use crate::layers::{Gab, LN_EPS, Quantized, Token};
+use crate::layers::{Block, Gab, Quantized, Token};
 use crate::model::Model;
 
 /// Elo is interpolated between two embeddings over this range.
@@ -104,7 +104,6 @@ impl Model {
     /// some 30 to 40 ms on one of the ESP32-P4's cores at the 0.5 to 0.7 multiply-adds a cycle
     /// its kernel is estimated to reach). Whether it went to its end; if not, `ws` holds nothing
     /// of use.
-    #[expect(clippy::too_many_lines, reason = "to be split by #302")]
     pub fn forward_until(
         &self,
         tokens: &[f32],
@@ -113,19 +112,31 @@ impl Model {
         ws: &mut Workspace,
         stop: &dyn Fn() -> bool,
     ) -> bool {
+        ws.quantized.kernels = q8::kernels();
+        self.embed(tokens, self_elo, oppo_elo, ws);
+        for block in &self.blocks {
+            if !self.block(block, ws, stop) {
+                return false;
+            }
+        }
+        self.final_norm.apply(&mut ws.x);
+        self.policy_head(ws);
+        self.value_head(ws);
+        true
+    }
+
+    /// The squares' tokens, from their planes and the two ratings, into `ws.x`.
+    fn embed(&self, tokens: &[f32], self_elo: f32, oppo_elo: f32, ws: &mut Workspace) {
         let c = &self.cfg;
         let (width, e) = (PLANES * c.history, c.dim_emb);
-        let input_dim = c.input_dim();
         assert_eq!(tokens.len(), SQUARES * width, "the squares' planes");
-        ws.quantized.kernels = q8::kernels();
-
         self.elo_embedding(self_elo, &mut ws.self_emb);
         self.elo_embedding(oppo_elo, &mut ws.oppo_emb);
         match &self.token {
             Token::F32(token) => {
                 for (row, t) in ws
                     .input
-                    .chunks_exact_mut(input_dim)
+                    .chunks_exact_mut(c.input_dim())
                     .zip(tokens.chunks_exact(width))
                 {
                     row[..width].copy_from_slice(t);
@@ -147,70 +158,66 @@ impl Model {
                 }
             }
         }
+    }
 
-        for block in &self.blocks {
-            if stop() {
-                return false;
-            }
-            self.attention_bias(&block.gab, ws);
-            if stop() {
-                return false;
-            }
-            block.q.apply(&ws.x, &mut ws.q, &mut ws.quantized);
-            if stop() {
-                return false;
-            }
-            block.k.apply_again(&ws.x, &mut ws.k, &mut ws.quantized);
-            if stop() {
-                return false;
-            }
-            block.v.apply_again(&ws.x, &mut ws.v, &mut ws.quantized);
-            if stop() {
-                return false;
-            }
-            let heads = Attention {
-                q: Matrix::new(&ws.q, c.dim),
-                k: Matrix::new(&ws.k, c.dim),
-                v: Matrix::new(&ws.v, c.dim),
-                bias: &ws.bias,
-                heads: c.heads,
-            };
-            if self.int8.attention {
-                let q = &mut ws.quantized;
-                q8::attention(&q.kernels, &heads, &mut q.attention, &mut ws.attn);
-            } else {
-                nn::attention(&heads, &mut ws.scores, &mut ws.attn);
-            }
-            block
-                .out_proj
-                .apply(&ws.attn, &mut ws.tmp, &mut ws.quantized);
-            nn::add_assign(&mut ws.x, &ws.tmp);
-            block.norm1.apply(&mut ws.x);
-
-            if stop() {
-                return false;
-            }
-            block.lin1.apply(&ws.x, &mut ws.ff, &mut ws.quantized);
-            nn::gelu(&mut ws.ff);
-            if stop() {
-                return false;
-            }
-            block.lin2.apply(&ws.ff, &mut ws.tmp, &mut ws.quantized);
-            nn::add_assign(&mut ws.x, &ws.tmp);
-            block.norm2.apply(&mut ws.x);
+    /// A block, from `ws.x` to `ws.x`, `stop` asked before each of its seven steps. Whether it
+    /// went to its end.
+    fn block(&self, block: &Block, ws: &mut Workspace, stop: &dyn Fn() -> bool) -> bool {
+        if stop() {
+            return false;
         }
-        nn::layer_norm(&mut ws.x, &self.final_w, &self.final_b, LN_EPS);
+        self.attention_bias(&block.gab, ws);
+        if stop() {
+            return false;
+        }
+        block.q.apply(&ws.x, &mut ws.q, &mut ws.quantized);
+        if stop() {
+            return false;
+        }
+        block.k.apply_again(&ws.x, &mut ws.k, &mut ws.quantized);
+        if stop() {
+            return false;
+        }
+        block.v.apply_again(&ws.x, &mut ws.v, &mut ws.quantized);
+        if stop() {
+            return false;
+        }
+        self.attention(ws);
+        let q = &mut ws.quantized;
+        block.out_proj.apply(&ws.attn, &mut ws.tmp, q);
+        nn::add_assign(&mut ws.x, &ws.tmp);
+        block.norm1.apply(&mut ws.x);
 
-        self.policy_head(ws);
-
-        nn::mean_rows(&ws.x, &mut ws.pooled);
-        nn::layer_norm(&mut ws.pooled, &self.last_w, &self.last_b, LN_EPS);
-        self.value_hid
-            .apply(&ws.pooled, &mut ws.value_hid, &mut ws.quantized);
-        nn::relu(&mut ws.value_hid);
-        self.value
-            .apply(&ws.value_hid, &mut ws.value, &mut ws.quantized);
+        if stop() {
+            return false;
+        }
+        block.lin1.apply(&ws.x, &mut ws.ff, &mut ws.quantized);
+        nn::gelu(&mut ws.ff);
+        if stop() {
+            return false;
+        }
+        block.lin2.apply(&ws.ff, &mut ws.tmp, &mut ws.quantized);
+        nn::add_assign(&mut ws.x, &ws.tmp);
+        block.norm2.apply(&mut ws.x);
         true
+    }
+
+    /// The heads' attention, from the block's queries, keys, values and biases, into `ws.attn`.
+    fn attention(&self, ws: &mut Workspace) {
+        let dim = self.cfg.dim;
+        let input = Attention {
+            q: Matrix::new(&ws.q, dim),
+            k: Matrix::new(&ws.k, dim),
+            v: Matrix::new(&ws.v, dim),
+            bias: &ws.bias,
+            heads: self.cfg.heads,
+        };
+        if self.int8.attention {
+            let q = &mut ws.quantized;
+            q8::attention(&q.kernels, &input, &mut q.attention, &mut ws.attn);
+        } else {
+            nn::attention(&input, &mut ws.scores, &mut ws.attn);
+        }
     }
 
     /// The geometric attention bias of a block, from the block's input `ws.x`, into `ws.bias`.
@@ -227,12 +234,22 @@ impl Model {
             }
         }
         nn::gelu(&mut ws.gab_inter);
-        nn::layer_norm(&mut ws.gab_inter, &gab.ln1_w, &gab.ln1_b, LN_EPS);
+        gab.ln1.apply(&mut ws.gab_inter);
         gab.sm3.apply(&ws.gab_inter, &mut ws.gab_gen, q);
         nn::gelu(&mut ws.gab_gen);
-        nn::layer_norm(&mut ws.gab_gen, &gab.ln2_w, &gab.ln2_b, LN_EPS);
+        gab.ln2.apply(&mut ws.gab_gen);
         // One row of generated values per head, to 64 × 64 biases per head.
         self.gab_shared.apply(&ws.gab_gen, &mut ws.bias, q);
+    }
+
+    /// The game's outcome, from the mean of the squares.
+    fn value_head(&self, ws: &mut Workspace) {
+        nn::mean_rows(&ws.x, &mut ws.pooled);
+        self.last_norm.apply(&mut ws.pooled);
+        let q = &mut ws.quantized;
+        self.value_hid.apply(&ws.pooled, &mut ws.value_hid, q);
+        nn::relu(&mut ws.value_hid);
+        self.value.apply(&ws.value_hid, &mut ws.value, q);
     }
 
     /// Source–destination scores for every pair, then the promotions.

@@ -1965,6 +1965,7 @@ version = "0.2.8"
 dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
+ "femtochess-maia3",
  "femtochess-nn",
  "femtochess-test-support",
  "flate2",

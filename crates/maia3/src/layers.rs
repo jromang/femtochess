@@ -3,10 +3,8 @@
 use femtochess_nn::int8::{Activations, AttentionScratch, Kernels, PackedI8, Sums};
 use femtochess_nn::{self as nn, Matrix, Packed};
 
-use crate::weights::Tensor;
-
 /// Epsilon of PyTorch's `LayerNorm`.
-pub(crate) const LN_EPS: f32 = 1e-5;
+const LN_EPS: f32 = 1e-5;
 /// Epsilon of PyTorch's `RMSNorm(eps=None)` in float32.
 const RMS_EPS: f32 = f32::EPSILON;
 
@@ -37,53 +35,13 @@ impl Layer {
         }
     }
 
-    pub(crate) fn bytes_with_panel(&self, panel: usize) -> usize {
+    /// Bytes taken with f32 panels of `panel` outputs.
+    pub(crate) fn bytes(&self, panel: usize) -> usize {
         match self {
             Layer::F32(layer) => layer.bytes_with_panel(panel),
             Layer::I8(layer) => layer.bytes(),
         }
     }
-
-    pub(crate) fn bytes(&self) -> usize {
-        match self {
-            Layer::F32(layer) => layer.bytes(),
-            Layer::I8(layer) => layer.bytes(),
-        }
-    }
-
-    /// Its weights as a weights file holds them, under `prefix` (`prefix.weight`, its scales
-    /// `prefix.weight_scale` if int8, `prefix.bias`).
-    pub(crate) fn tensors(&self, prefix: &str, out: &mut Vec<(String, Tensor)>) {
-        let bias = match self {
-            Layer::F32(layer) => {
-                let (o, k) = (layer.out(), layer.inputs());
-                let w = (0..o * k).map(|i| layer.weight(i / k, i % k)).collect();
-                out.push((format!("{prefix}.weight"), Tensor::F32(vec![o, k], w)));
-                layer.bias()
-            }
-            Layer::I8(layer) => {
-                int8_tensors(layer, &format!("{prefix}.weight"), out);
-                layer.bias()
-            }
-        };
-        if let Some(b) = bias {
-            out.push((
-                format!("{prefix}.bias"),
-                Tensor::F32(vec![b.len()], b.to_vec()),
-            ));
-        }
-    }
-}
-
-/// An int8 layer's weights and scales, as `name` (`I8`) and `name_scale` (`F32`).
-pub(crate) fn int8_tensors(layer: &PackedI8, name: &str, out: &mut Vec<(String, Tensor)>) {
-    let (o, k) = (layer.out(), layer.inputs());
-    let w = (0..o * k).map(|i| layer.weight(i / k, i % k)).collect();
-    out.push((name.to_string(), Tensor::I8(vec![o, k], w)));
-    out.push((
-        format!("{name}_scale"),
-        Tensor::F32(vec![o], layer.scales().to_vec()),
-    ));
 }
 
 /// The token projection.
@@ -99,7 +57,7 @@ pub(crate) enum Token {
     I8 { planes: PackedI8, elo: PackedI8 },
 }
 
-/// A block's normalisation: RMSNorm (weight) or LayerNorm (weight, bias).
+/// A normalisation: RMSNorm (weight) or LayerNorm (weight, bias).
 #[derive(Debug)]
 pub(crate) struct Norm {
     pub(crate) weight: Vec<f32>,
@@ -113,6 +71,10 @@ impl Norm {
             Some(bias) => nn::layer_norm(x, &self.weight, bias, LN_EPS),
         }
     }
+
+    pub(crate) fn bytes(&self) -> usize {
+        (self.weight.len() + self.bias.as_ref().map_or(0, Vec::len)) * size_of::<f32>()
+    }
 }
 
 /// The attention-bias generator of one block.
@@ -120,11 +82,9 @@ impl Norm {
 pub(crate) struct Gab {
     pub(crate) per_square: Option<Layer>,
     pub(crate) sm2: Layer,
-    pub(crate) ln1_w: Vec<f32>,
-    pub(crate) ln1_b: Vec<f32>,
+    pub(crate) ln1: Norm,
     pub(crate) sm3: Layer,
-    pub(crate) ln2_w: Vec<f32>,
-    pub(crate) ln2_b: Vec<f32>,
+    pub(crate) ln2: Norm,
 }
 
 #[derive(Debug)]

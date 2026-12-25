@@ -206,12 +206,8 @@ impl<const NR: usize> PackedWith<NR> {
         self.bias.as_deref()
     }
 
-    /// Bytes taken (panels padded to a whole number of outputs, and the bias).
-    pub fn bytes(&self) -> usize {
-        (self.panels.len() + self.bias.as_ref().map_or(0, Vec::len)) * std::mem::size_of::<f32>()
-    }
-
-    /// Bytes the same layer takes in panels of `panel` outputs (another target's).
+    /// Bytes the layer takes in panels of `panel` outputs: this target's ([`PANEL`]) or another's
+    /// (the panels padded to a whole number of outputs, and the bias).
     pub fn bytes_with_panel(&self, panel: usize) -> usize {
         let padded = self.out.div_ceil(panel) * panel;
         (padded * self.inputs + self.bias.as_ref().map_or(0, Vec::len)) * std::mem::size_of::<f32>()

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::encode::PLANES;
-use crate::weights::LoadError;
+use crate::safetensors::LoadError;
 
 /// The metadata key of an int8 weights file: its [`Int8`] parts.
 pub(crate) const INT8_KEY: &str = "int8";

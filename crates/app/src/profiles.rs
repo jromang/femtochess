@@ -286,3 +286,6 @@ impl App {
         Some(json!(true))
     }
 }
+
+#[cfg(test)]
+mod tests;

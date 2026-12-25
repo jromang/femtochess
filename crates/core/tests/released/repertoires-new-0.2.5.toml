@@ -1,0 +1,5 @@
+book_side = "white"
+show_moves = false
+turn = 0
+
+[files]

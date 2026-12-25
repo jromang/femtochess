@@ -1,0 +1,16 @@
+book_side = "white"
+file = "Italian [C50] é.pgn"
+show_moves = true
+turn = 3
+
+[files."Italian [C50] é.pgn"]
+done = "56335fad64ddcbe4s3 7bf0aad8e33ab1f1k1 b448aac3fbfe7dd5m2"
+known = 0
+lines = 4
+side = "black"
+
+[files."Other.pgn"]
+done = ""
+known = 0
+lines = 4
+side = "white"

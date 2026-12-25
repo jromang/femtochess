@@ -22,7 +22,7 @@
 use std::io::{self, Read, Seek, Write};
 
 use femtochess_bounded::Source;
-use femtochess_engines::polyglot;
+use femtochess_polyglot as polyglot;
 use femtochess_random::Xorshift64;
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;

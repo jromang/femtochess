@@ -133,7 +133,8 @@ fn puzzles() -> Result<Vec<u8>, Failure> {
 }
 
 fn book() -> Result<Vec<u8>, Failure> {
-    use femtochess_engines::polyglot::{Entry, encode, key};
+    use femtochess_engines::polyglot::Entry;
+    use femtochess_polyglot::{encode, key};
     let mut position = Chess::default();
     let mut entries = Vec::new();
     for m in played("e2e4 e7e5 g1f3")? {

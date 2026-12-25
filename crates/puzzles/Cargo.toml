@@ -9,7 +9,7 @@ license.workspace = true
 
 [dependencies]
 femtochess-bounded.workspace = true
-femtochess-engines.workspace = true
+femtochess-polyglot.workspace = true
 femtochess-random.workspace = true
 shakmaty.workspace = true
 thiserror.workspace = true

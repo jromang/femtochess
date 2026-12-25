@@ -7,9 +7,9 @@
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{Arc, Mutex};
 
+use femtochess_polyglot::{decode, key};
 use femtochess_random::Xorshift64;
-use shakmaty::zobrist::Zobrist64;
-use shakmaty::{Chess, EnPassantMode, Move, Position, Role, Square};
+use shakmaty::{Chess, Move};
 
 use crate::{Engine, EngineError, Limits, SearchResult};
 
@@ -63,47 +63,6 @@ impl Entry {
         out[12..].copy_from_slice(&self.learn.to_be_bytes());
         out
     }
-}
-
-/// The Polyglot key of a position.
-pub fn key(position: &Chess) -> u64 {
-    // Polyglot hashes the en passant file when a pawn could take, legal or not.
-    position
-        .zobrist_hash::<Zobrist64>(EnPassantMode::PseudoLegal)
-        .0
-}
-
-/// The Polyglot encoding of a move: to square, from square, promotion; castling is the king
-/// taking its own rook.
-pub fn encode(m: Move) -> u16 {
-    let from = m.from().map_or(0, |s| s.to_u32() as u16);
-    let to = m.to().to_u32() as u16;
-    let promotion = match m.promotion() {
-        Some(Role::Knight) => 1,
-        Some(Role::Bishop) => 2,
-        Some(Role::Rook) => 3,
-        Some(Role::Queen) => 4,
-        _ => 0,
-    };
-    to | (from << 6) | (promotion << 12)
-}
-
-/// The legal move a book entry stands for in `position`, if any.
-pub fn decode(raw: u16, position: &Chess) -> Option<Move> {
-    let to = Square::new(u32::from(raw & 63));
-    let from = Square::new(u32::from((raw >> 6) & 63));
-    let promotion = match (raw >> 12) & 7 {
-        1 => Some(Role::Knight),
-        2 => Some(Role::Bishop),
-        3 => Some(Role::Rook),
-        4 => Some(Role::Queen),
-        _ => None,
-    };
-    // A castling move's destination in shakmaty is also its rook's square.
-    position
-        .legal_moves()
-        .into_iter()
-        .find(|m| m.from() == Some(from) && m.to() == to && m.promotion() == promotion)
 }
 
 /// A book on any seekable source.
@@ -310,8 +269,10 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use femtochess_polyglot::encode;
     use femtochess_test_support::position;
     use shakmaty::uci::UciMove;
+    use shakmaty::{Position, Role, Square};
     use std::io::Cursor;
 
     fn play(moves: &[&str]) -> Chess {
@@ -325,37 +286,6 @@ mod tests {
             pos.play_unchecked(m);
         }
         pos
-    }
-
-    #[test]
-    fn keys_match_the_format_test_positions() {
-        // From the Polyglot book format description.
-        let cases: [(&[&str], u64); 9] = [
-            (&[], 0x463b96181691fc9c),
-            (&["e2e4"], 0x823c9b50fd114196),
-            (&["e2e4", "d7d5"], 0x0756b94461c50fb0),
-            (&["e2e4", "d7d5", "e4e5"], 0x662fafb965db29d4),
-            (&["e2e4", "d7d5", "e4e5", "f7f5"], 0x22a48b5a8e47ff78),
-            (
-                &["e2e4", "d7d5", "e4e5", "f7f5", "e1e2"],
-                0x652a607ca3f242c1,
-            ),
-            (
-                &["e2e4", "d7d5", "e4e5", "f7f5", "e1e2", "e8f7"],
-                0x00fdd303c946bdd9,
-            ),
-            (
-                &["a2a4", "b7b5", "h2h4", "b5b4", "c2c4"],
-                0x3c8123ea7b067637,
-            ),
-            (
-                &["a2a4", "b7b5", "h2h4", "b5b4", "c2c4", "b4c3", "a1a3"],
-                0x5c3f9b829b279560,
-            ),
-        ];
-        for (moves, expected) in cases {
-            assert_eq!(key(&play(moves)), expected, "after {moves:?}");
-        }
     }
 
     fn book(entries: &mut [Entry]) -> Book<Cursor<Vec<u8>>> {

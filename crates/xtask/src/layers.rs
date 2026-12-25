@@ -7,7 +7,7 @@ use toml::Table;
 
 /// From the bottom up.
 const LAYERS: [&[&str]; 7] = [
-    &["bounded", "random"],
+    &["bounded", "polyglot", "random"],
     &[
         "eboard-proto",
         "engines",

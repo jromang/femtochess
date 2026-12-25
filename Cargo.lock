@@ -1836,6 +1836,7 @@ dependencies = [
  "femtochess-maia3",
  "femtochess-otree",
  "femtochess-platform",
+ "femtochess-polyglot",
  "femtochess-puzzles",
  "femtochess-remote",
  "femtochess-retro",
@@ -1924,6 +1925,7 @@ version = "0.2.9"
 name = "femtochess-engines"
 version = "0.2.9"
 dependencies = [
+ "femtochess-polyglot",
  "femtochess-random",
  "femtochess-test-support",
  "shakmaty",
@@ -2005,7 +2007,7 @@ name = "femtochess-otree"
 version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
- "femtochess-engines",
+ "femtochess-polyglot",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -2015,11 +2017,19 @@ name = "femtochess-platform"
 version = "0.2.9"
 
 [[package]]
+name = "femtochess-polyglot"
+version = "0.2.9"
+dependencies = [
+ "femtochess-test-support",
+ "shakmaty",
+]
+
+[[package]]
 name = "femtochess-puzzles"
 version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
- "femtochess-engines",
+ "femtochess-polyglot",
  "femtochess-random",
  "femtochess-test-support",
  "shakmaty",

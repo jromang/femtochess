@@ -31,7 +31,7 @@ rest: Rest
   a move from the start: Rest → Game
   the board lost: Rest → Home
   a phone app: PhoneApp
-  a phone app, come and gone: Rest → Home
+  a phone app, come and gone: Home
   an hour: Rest → Home
   an online game: Rest → Game
   signed out of Lichess: Rest → Home

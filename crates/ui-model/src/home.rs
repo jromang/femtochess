@@ -16,6 +16,8 @@ use femtochess_core::session::{Effect, Phase, Session};
 use femtochess_core::shakmaty::Chess;
 use femtochess_platform::Part;
 
+use crate::command::RootCommand;
+use crate::navigation::{HomePage, Touch};
 use crate::{Action, Command, Language, StatusBar, Ui, device, text};
 
 /// Where Home was shown: the session's game and its moves then. Home stays the root while they
@@ -92,14 +94,17 @@ impl Ui {
     /// progress and nothing was played or started since Home was shown.
     pub(crate) fn at_home(&self, session: &Session) -> bool {
         !self.game_in_progress(session)
-            && (session.phase() == Phase::WaitingForStart || self.home == Some(HomeAt::of(session)))
+            && (session.phase() == Phase::WaitingForStart
+                || self
+                    .root
+                    .home
+                    .is_some_and(|(at, _)| at == HomeAt::of(session)))
     }
 
     /// Home becomes the root, over the session's game as it is; the set-up screen closes.
     pub(crate) fn enter_home(&mut self, session: &Session) {
-        self.home = Some(HomeAt::of(session));
-        self.set_up = false;
-        self.show_analysis = false;
+        self.root.home = Some((HomeAt::of(session), HomePage::Tiles));
+        self.close_analysis();
     }
 
     /// The board was read (after [`Session::on_board`]). Its first reading, the pieces as they
@@ -108,15 +113,55 @@ impl Ui {
     /// shows.
     pub fn on_board(&mut self, session: &Session) {
         self.games_on_board(session);
-        if std::mem::replace(&mut self.board_read, true) || self.home.is_none() {
+        let first = !std::mem::replace(&mut self.board_read, true);
+        let Some((_, page)) = self.root.home else {
+            return;
+        };
+        if !first {
             return;
         }
         let game = session.game();
         let ready = session.phase() == Phase::WaitingForStart
             || (game.ply_count() == 0 && game.positions()[0] == Chess::default());
         if ready {
-            self.home = Some(HomeAt::of(session));
+            self.root.home = Some((HomeAt::of(session), page));
         }
+    }
+
+    /// Home's page: its set-up screen, or its tiles.
+    pub(crate) fn home_page(&self) -> HomePage {
+        self.root.home.map_or(HomePage::Tiles, |(_, page)| page)
+    }
+
+    /// Home, its set-up screen, and the ways back to the game under the screens.
+    pub(crate) fn root_command(&mut self, command: RootCommand, touch: &mut Touch<'_>) {
+        let (session, now) = (&mut *touch.session, touch.now);
+        touch.applied.effects = match command {
+            RootCommand::Home => {
+                let effects = self.end_analysing_once(session, now);
+                if !self.game_in_progress(session) {
+                    self.enter_home(session);
+                }
+                effects
+            }
+            RootCommand::SetUpPieces => {
+                if self.at_home(session) {
+                    self.root.home = Some((HomeAt::of(session), HomePage::SetUp));
+                }
+                Vec::new()
+            }
+            RootCommand::Analyse if self.offers(Opponent::Strong) => self.analyse(session, now),
+            RootCommand::Analyse => Vec::new(),
+            RootCommand::CloseSetup => {
+                self.stack.setup = None;
+                let mut effects = session.resume(now);
+                // Back on Home from the setup Analyse opened: the mode as it was.
+                if self.at_home(session) {
+                    effects.extend(self.end_analysing_once(session, now));
+                }
+                effects
+            }
+        };
     }
 
     /// After a setting asked on the board at Home: Home stays, over the game the setting started
@@ -126,11 +171,8 @@ impl Ui {
             && session.watching()
             && session.mode() == Mode::Analysis
             && session.phase() == Phase::HumanToMove;
-        self.home = if analysis {
-            None
-        } else {
-            Some(HomeAt::of(session))
-        };
+        let page = self.home_page();
+        self.root.home = (!analysis).then(|| (HomeAt::of(session), page));
     }
 
     /// Home's Analyse: Gaia watches, for once: the session analyses, the preferences keep their
@@ -141,13 +183,15 @@ impl Ui {
         let mut effects = Vec::new();
         if session.mode() != Mode::Analysis {
             self.analysing_once = true;
-            self.show_analysis = false;
+            self.close_analysis();
             effects = session.set_mode(Mode::Analysis, now);
         }
-        self.set_up = false;
         if session.watching() && session.phase() == Phase::HumanToMove {
-            self.home = None;
+            self.show_game();
         } else {
+            if let Some((_, page)) = &mut self.root.home {
+                *page = HomePage::Tiles;
+            }
             effects.extend(self.open_setup(session, now));
         }
         effects

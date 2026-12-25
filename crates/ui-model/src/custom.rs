@@ -6,6 +6,9 @@ use std::time::Duration;
 use femtochess_core::clock::{Cadence, TimeControl};
 
 use crate::cadence::summary;
+use crate::command::CustomCommand;
+use crate::navigation::Touch;
+use crate::new_game::Over;
 use crate::{Choice, Command, Language, Ui, text};
 
 /// The steps of a field: from its least value, each step up to the value beside it.
@@ -86,7 +89,7 @@ fn whole(time: Duration, unit: u64) -> u32 {
 impl Custom {
     /// From the one kept, else the time control chosen if it is of this mode, else a first
     /// guess.
-    fn new(mode: usize, kept: Option<Cadence>, chosen: Cadence) -> Custom {
+    pub(crate) fn new(mode: usize, kept: Option<Cadence>, chosen: Cadence) -> Custom {
         let guess = match mode {
             0 => Cadence::Game(TimeControl::fischer(25, 10)),
             1 => Cadence::tournament(40, 75, 15, 30),
@@ -173,7 +176,7 @@ impl Custom {
         }
     }
 
-    fn view(&self, lang: Language) -> CustomView {
+    pub(crate) fn view(&self, lang: Language) -> CustomView {
         let label = summary(lang, self.cadence).1;
         let of = |labels: Vec<String>, chosen: usize, command: fn(usize) -> Command| {
             let commands = (0..labels.len()).map(command).collect();
@@ -232,31 +235,31 @@ impl Custom {
 }
 
 impl Ui {
-    /// Opens the player's own time control of the mode shown.
-    pub(crate) fn open_custom(&mut self) {
-        if let (Some(mode), Some(draft)) = (self.clock_mode, &self.draft) {
-            let kept = self.prefs.custom_times.get(mode).copied().flatten();
-            self.custom = Some(Custom::new(mode, kept, draft.cadence));
-        }
-    }
-
-    /// Keeps it, and chooses it for the new game: whether there was one.
-    pub(crate) fn use_custom(&mut self) -> bool {
-        let Some(custom) = self.custom.take() else {
-            return false;
+    pub(crate) fn custom_command(&mut self, command: CustomCommand, touch: &mut Touch<'_>) {
+        let Some(new_game) = self.stack.new_game.as_mut() else {
+            return;
         };
-        let cadence = custom.cadence;
-        self.prefs.custom_times[cadence.mode()] = Some(cadence);
-        if let Some(draft) = self.draft.as_mut() {
-            draft.custom_times = self.prefs.custom_times;
-            draft.cadence = cadence;
+        let Over::Custom(custom) = &mut new_game.over else {
+            return;
+        };
+        match command {
+            CustomCommand::CloseCustom => {
+                new_game.over = Over::Clock(custom.cadence.mode());
+            }
+            CustomCommand::CustomField(field) => custom.pick(field),
+            CustomCommand::CustomAverage(average) => custom.average(average),
+            CustomCommand::CustomDown => custom.step(false),
+            CustomCommand::CustomUp => custom.step(true),
+            // Kept, and chosen for the new game.
+            CustomCommand::UseCustom => {
+                let cadence = custom.cadence;
+                self.prefs.custom_times[cadence.mode()] = Some(cadence);
+                new_game.draft.custom_times = self.prefs.custom_times;
+                new_game.draft.cadence = cadence;
+                new_game.over = Over::Nothing;
+                touch.applied.preferences_changed = true;
+            }
         }
-        self.clock_mode = None;
-        true
-    }
-
-    pub(crate) fn custom_view(&self) -> Option<CustomView> {
-        Some(self.custom?.view(self.language()))
     }
 }
 

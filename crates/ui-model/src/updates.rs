@@ -7,11 +7,13 @@
 
 use std::time::Duration;
 
-use femtochess_core::session::Session;
+use femtochess_core::session::{NOTE_DURATION, Session};
 use femtochess_platform::Part;
 use femtochess_update::{Available, Failure, Request, State};
 
-use crate::{Action, Command, Language, Ui, View, text};
+use crate::command::UpdateCommand;
+use crate::navigation::Touch;
+use crate::{Action, Command, Language, Power, Ui, View, text};
 
 /// How long the news of a release, or of an update done, stays on Home.
 const NEWS: Duration = Duration::from_secs(10);
@@ -211,7 +213,143 @@ fn rows(lang: Language, updates: &Updates) -> Vec<UpdateRow> {
     rows
 }
 
+/// The page, as the updates stand.
+fn page(lang: Language, updates: &Updates) -> UpdatesView {
+    let version = updates.version.as_str();
+    let check = Action::new(text::updates_check_now(lang), Command::CheckUpdates);
+    let bytes = updates.bytes();
+    let download = Action::new(
+        text::updates_download(lang, &size(lang, bytes)),
+        Command::DownloadUpdate,
+    );
+    // The release under way; the firmware that runs, when it was not found by this board.
+    let release = updates
+        .found
+        .as_ref()
+        .map_or_else(|| version.to_string(), |found| found.release.to_string());
+    let mut view = UpdatesView {
+        title: text::updates(lang),
+        headline: text::updates_firmware(lang, version),
+        text: String::new(),
+        problem: false,
+        progress: None,
+        // The chosen items remain visible (read only) during the transfer.
+        rows: match updates.state {
+            State::Available(_) | State::Failed(_) | State::Downloading { .. } => {
+                rows(lang, updates)
+            }
+            _ => Vec::new(),
+        },
+        actions: Vec::new(),
+    };
+    match &updates.state {
+        State::Idle => {
+            view.text = text::updates_text_not_checked(lang);
+            view.actions = vec![check];
+        }
+        State::Checking => {
+            view.text = text::updates_text_checking(lang);
+        }
+        State::UpToDate { version: release } => {
+            view.text = text::updates_text_up_to_date(lang, &release.to_string());
+            view.actions = vec![check];
+        }
+        State::Available(found) if found.changes() => {
+            view.headline = text::updates_release(lang, &found.release.to_string());
+            view.text = text::updates_text_available(lang, version);
+            view.actions = vec![download, check];
+        }
+        // Items offered, nothing else: a download once one is taken.
+        State::Available(found) => {
+            view.text = text::updates_text_offered(lang, &found.release.to_string());
+            view.actions = if bytes > 0 {
+                vec![download, check]
+            } else {
+                vec![check]
+            };
+        }
+        State::Downloading { done, total, file } => {
+            view.headline = text::updates_downloading_release(lang, &release);
+            view.text = text::updates_progress(lang, &size(lang, *done), &size(lang, *total));
+            if !file.is_empty() {
+                view.text.push_str(" · ");
+                view.text.push_str(file_name(file));
+            }
+            view.progress = Some(((*done as f64) / (*total).max(1) as f64).min(1.0) as f32);
+            view.actions = vec![Action::new(text::cancel(lang), Command::CancelUpdate)];
+        }
+        State::Ready { firmware: true } => {
+            view.headline = text::updates_ready_headline(lang, &release);
+            view.text = text::updates_text_ready(lang);
+            view.actions = vec![Action::new(
+                text::updates_restart_to_install(lang),
+                Command::RestartToUpdate,
+            )];
+        }
+        State::Ready { firmware: false } => {
+            view.headline = text::updates_ready_files_headline(lang);
+            view.text = text::updates_text_ready_files(lang);
+            view.actions = vec![Action::new(
+                text::updates_restart_to_use(lang),
+                Command::RestartToUpdate,
+            )];
+        }
+        State::Installing => {
+            view.headline = text::updates_installing(lang, &release);
+            view.text = text::updates_text_installing(lang);
+        }
+        State::Failed(failure) => {
+            view.text = failed(lang, failure);
+            view.problem = true;
+            // A download that failed is tried again; else the check.
+            view.actions = if updates.release().is_some() || !updates.taken().is_empty() {
+                vec![
+                    Action::new(text::try_again(lang), Command::DownloadUpdate),
+                    check,
+                ]
+            } else {
+                vec![Action::new(text::try_again(lang), Command::CheckUpdates)]
+            };
+        }
+    }
+    view
+}
+
 impl Ui {
+    pub(crate) fn update_command(&mut self, command: UpdateCommand, touch: &mut Touch<'_>) {
+        let (session, applied) = (&*touch.session, &mut touch.applied);
+        match command {
+            UpdateCommand::CheckUpdates => {
+                if self.update_idle() && !self.game_in_progress(session) {
+                    applied.update.push(Request::Check);
+                }
+            }
+            UpdateCommand::ToggleOffer(at) => self.toggle_offer(at),
+            UpdateCommand::DownloadUpdate => {
+                applied.update.extend(self.download_update(session));
+            }
+            UpdateCommand::CancelUpdate => {
+                if matches!(self.updates.state, State::Downloading { .. }) {
+                    applied.update.push(Request::Cancel);
+                }
+            }
+            UpdateCommand::RestartToUpdate => {
+                if let State::Ready { firmware } = self.updates.state
+                    && !self.game_in_progress(session)
+                {
+                    if firmware {
+                        self.updates.state = State::Installing;
+                        applied.install = true;
+                    } else {
+                        applied.power = Some(Power::Restart);
+                        let notice = text::restarting(self.language());
+                        self.notice = Some((notice, touch.now + NOTE_DURATION));
+                    }
+                }
+            }
+        }
+    }
+
     pub fn update_summary(&self) -> String {
         summary(self.language(), &self.updates)
     }
@@ -353,121 +491,21 @@ impl Ui {
     }
 
     /// Share the device's choices and explanations without changing its language.
-    #[expect(clippy::too_many_lines, reason = "to be split by #287")]
     pub fn updates_view_in(&self, session: &Session, lang: Language) -> UpdatesView {
-        let updates = &self.updates;
-        let version = updates.version.as_str();
-        let in_game = self.game_in_progress(session);
+        let mut view = page(lang, &self.updates);
+        // What the device or the moment does not allow: said in place of the buttons.
         let no_wifi = crate::device::missing(lang, &self.capabilities, Part::Wifi);
         let no_card = crate::device::missing(lang, &self.capabilities, Part::Card);
-        let check = Action::new(text::updates_check_now(lang), Command::CheckUpdates);
-        let bytes = updates.bytes();
-        let download = Action::new(
-            text::updates_download(lang, &size(lang, bytes)),
-            Command::DownloadUpdate,
-        );
-        let firmware_headline = text::updates_firmware(lang, version);
-        let mut view = UpdatesView {
-            title: text::updates(lang),
-            headline: firmware_headline.clone(),
-            text: String::new(),
-            problem: false,
-            progress: None,
-            // The chosen items remain visible (read only) during the transfer.
-            rows: match updates.state {
-                State::Available(_) | State::Failed(_) | State::Downloading { .. } => {
-                    rows(lang, updates)
-                }
-                _ => Vec::new(),
-            },
-            actions: Vec::new(),
-        };
-        match &updates.state {
-            State::Idle => {
-                view.text = text::updates_text_not_checked(lang);
-                view.actions = vec![check];
-            }
-            State::Checking => {
-                view.text = text::updates_text_checking(lang);
-            }
-            State::UpToDate { version: release } => {
-                view.text = text::updates_text_up_to_date(lang, &release.to_string());
-                view.actions = vec![check];
-            }
-            State::Available(found) if found.changes() => {
-                view.headline = text::updates_release(lang, &found.release.to_string());
-                view.text = text::updates_text_available(lang, version);
-                view.actions = vec![download, check];
-            }
-            // Items offered, nothing else: a download once one is taken.
-            State::Available(found) => {
-                view.text = text::updates_text_offered(lang, &found.release.to_string());
-                view.actions = if bytes > 0 {
-                    vec![download, check]
-                } else {
-                    vec![check]
-                };
-            }
-            State::Downloading { done, total, file } => {
-                let release = updates.found.as_ref().map(|f| f.release.to_string());
-                view.headline =
-                    text::updates_downloading_release(lang, release.as_deref().unwrap_or(version));
-                view.text = text::updates_progress(lang, &size(lang, *done), &size(lang, *total));
-                if !file.is_empty() {
-                    view.text.push_str(" · ");
-                    view.text.push_str(file_name(file));
-                }
-                view.progress = Some(((*done as f64) / (*total).max(1) as f64).min(1.0) as f32);
-                view.actions = vec![Action::new(text::cancel(lang), Command::CancelUpdate)];
-            }
-            State::Ready { firmware: true } => {
-                let release = updates.found.as_ref().map(|f| f.release.to_string());
-                view.headline =
-                    text::updates_ready_headline(lang, release.as_deref().unwrap_or(version));
-                view.text = text::updates_text_ready(lang);
-                view.actions = vec![Action::new(
-                    text::updates_restart_to_install(lang),
-                    Command::RestartToUpdate,
-                )];
-            }
-            State::Ready { firmware: false } => {
-                view.headline = text::updates_ready_files_headline(lang);
-                view.text = text::updates_text_ready_files(lang);
-                view.actions = vec![Action::new(
-                    text::updates_restart_to_use(lang),
-                    Command::RestartToUpdate,
-                )];
-            }
-            State::Installing => {
-                let release = updates.found.as_ref().map(|f| f.release.to_string());
-                view.headline =
-                    text::updates_installing(lang, release.as_deref().unwrap_or(version));
-                view.text = text::updates_text_installing(lang);
-            }
-            State::Failed(failure) => {
-                view.text = failed(lang, failure);
-                view.problem = true;
-                // A download that failed is tried again; else the check.
-                view.actions = if updates.release().is_some() || !updates.taken().is_empty() {
-                    vec![
-                        Action::new(text::try_again(lang), Command::DownloadUpdate),
-                        check,
-                    ]
-                } else {
-                    vec![Action::new(text::try_again(lang), Command::CheckUpdates)]
-                };
-            }
-        }
-        // What the device or the moment does not allow: said in place of the buttons.
+        let after_the_game = self
+            .game_in_progress(session)
+            .then(|| text::updates_after_the_game(lang));
         let blocked = |action: &Action| match action.command {
-            Command::CheckUpdates => no_wifi
-                .clone()
-                .or_else(|| in_game.then(|| text::updates_after_the_game(lang))),
+            Command::CheckUpdates => no_wifi.clone().or_else(|| after_the_game.clone()),
             Command::DownloadUpdate => no_wifi
                 .clone()
                 .or_else(|| no_card.clone())
-                .or_else(|| in_game.then(|| text::updates_after_the_game(lang))),
-            Command::RestartToUpdate => in_game.then(|| text::updates_after_the_game(lang)),
+                .or_else(|| after_the_game.clone()),
+            Command::RestartToUpdate => after_the_game.clone(),
             _ => None,
         };
         if let Some(why) = view.actions.iter().find_map(blocked) {

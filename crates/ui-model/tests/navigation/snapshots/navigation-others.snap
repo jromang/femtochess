@@ -375,12 +375,12 @@ clock: Clock
 clock-custom: Custom
   → Ai: OpenAi
   → Books: OpenBooks, BooksPage(0)
-  → Clock: OpenClock
+  → Clock: OpenClock, ClockMode(1)
   → Game [Announce]: Start
   → Games · CloseGames [GamesFiles]: OpenGames
   → Home: CloseNewGame
   → Lichess: OpenLichess, OpenLichessAccount
-  → NewGame: OpenNewGame, CloseClock, PickClock(1)
+  → NewGame: OpenNewGame
   → Rating: OpenRating
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings

@@ -1,13 +1,11 @@
 //! A phone app on the board: the local game waits, and the screen shows what the app asks for.
 
-use std::time::Duration;
-
 use femtochess_core::board::Orientation;
-use femtochess_core::session::{Effect, Session};
+use femtochess_core::session::Session;
 use femtochess_core::shakmaty::{Board, Color, Square};
 
 use crate::board::board_view;
-use crate::{BoardView, Language, Mark, Ui, text};
+use crate::{BoardView, Language, Mark, text};
 
 /// A phone app uses the board: what it asks to show, since the board has no lights.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,44 +49,6 @@ pub(crate) fn phone_view(lang: Language, session: &Session, lights: &[Square]) -
         } else {
             text::phone_lights(lang)
         },
-    }
-}
-
-impl Ui {
-    /// A phone app connected: the local game is suspended while the app uses the board.
-    pub fn phone_connected(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
-        self.draft = None;
-        self.vintage_picker = None;
-        self.setup = None;
-        self.room = None;
-        self.study = None;
-        self.phone = Some(Vec::new());
-        session.suspend(now)
-    }
-
-    /// The app left: the local game goes on.
-    pub fn phone_disconnected(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
-        match self.phone.take() {
-            Some(_) => session.resume(now),
-            None => Vec::new(),
-        }
-    }
-
-    /// The squares the app asks to light (from, then to, for a move); none to clear them.
-    pub fn phone_lights(&mut self, squares: Vec<Square>) {
-        if let Some(lights) = self.phone.as_mut() {
-            *lights = squares;
-        }
-    }
-
-    /// Whether a phone app uses the board.
-    pub fn phone_mode(&self) -> bool {
-        self.phone.is_some()
-    }
-
-    /// The squares a phone app asks to light, while one uses the board.
-    pub fn lit_by_phone(&self) -> Option<&[Square]> {
-        self.phone.as_deref()
     }
 }
 

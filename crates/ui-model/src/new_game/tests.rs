@@ -354,7 +354,8 @@ fn the_strong_opponent_is_gaia_at_full_strength() {
     let t = Duration::ZERO;
     ui.apply(&mut s, Command::OpenNewGame, t);
     ui.apply(&mut s, Command::Opponent(Opponent::Strong), t);
-    let before = ui.draft.clone();
+    let draft = |ui: &Ui| ui.stack.new_game.as_ref().map(|open| open.draft.clone());
+    let before = draft(&ui);
     // Nothing to change: no level, no Elo, no other program.
     for c in [
         Command::Weaker,
@@ -363,7 +364,7 @@ fn the_strong_opponent_is_gaia_at_full_strength() {
     ] {
         ui.apply(&mut s, c, t);
     }
-    assert_eq!(ui.draft, before);
+    assert_eq!(draft(&ui), before);
     let View::NewGame(v) = view(&s, &ui, "Gaia", t) else {
         panic!("new game")
     };

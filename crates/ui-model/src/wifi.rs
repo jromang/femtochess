@@ -23,13 +23,13 @@ pub struct WifiView {
 
 /// The settings list's line.
 pub(crate) fn summary(lang: Language, ui: &Ui) -> String {
-    if let Some(ip) = ui.ethernet {
+    if let Some(ip) = ui.network.ethernet {
         return format!("{} · {ip}", text::ETHERNET);
     }
-    if !ui.has_radio {
+    if !ui.network.has_radio {
         return text::offline(lang);
     }
-    match &ui.wifi {
+    match &ui.network.wifi {
         State::Starting => text::checking_wifi(lang),
         State::NotSetUp => text::not_set_up(lang),
         State::Offline {
@@ -70,22 +70,17 @@ fn view(
 }
 
 pub(crate) fn wifi_view(lang: Language, ui: &Ui) -> WifiView {
-    if !ui.has_radio {
+    if !ui.network.has_radio {
         return view(lang, text::ETHERNET, summary(lang, ui), Vec::new());
     }
-    let mut page = station_view(lang, &ui.wifi);
-    if ui.ethernet.is_some() && !matches!(ui.wifi, State::SettingUp(_)) {
+    let mut page = station_view(lang, &ui.network.wifi);
+    if ui.network.ethernet.is_some() && !matches!(ui.network.wifi, State::SettingUp(_)) {
         page.detail = summary(lang, ui);
     }
     page
 }
 
-pub(crate) fn web_view(
-    lang: Language,
-    url: Option<&str>,
-    code: Option<&str>,
-    error: bool,
-) -> WifiView {
+fn web_view(lang: Language, url: Option<&str>, code: Option<&str>, error: bool) -> WifiView {
     let headline = match (url, code) {
         (None, _) => text::FEMTOCHESS_WEB.into(),
         (Some(_), Some("")) => text::web_paired(lang),
@@ -188,33 +183,60 @@ fn setting_up(lang: Language, setup: &Setup) -> WifiView {
     v
 }
 
+/// The network as the board has it.
+#[derive(Clone, Debug)]
+pub(crate) struct Network {
+    pub(crate) ethernet: Option<std::net::Ipv4Addr>,
+    pub(crate) has_radio: bool,
+    /// Where the board stands with Wi-Fi.
+    pub(crate) wifi: State,
+    /// FemtoChess Web's page.
+    pub(crate) web: Option<WifiView>,
+}
+
+impl Default for Network {
+    fn default() -> Network {
+        Network {
+            ethernet: None,
+            has_radio: true,
+            wifi: State::default(),
+            web: None,
+        }
+    }
+}
+
 impl Ui {
+    pub(crate) fn web_page(&self) -> WifiView {
+        let closed = || web_view(self.language(), None, None, false);
+        self.network.web.clone().unwrap_or_else(closed)
+    }
+
     /// News from the Wi-Fi.
     pub fn on_wifi(&mut self, state: State) {
-        self.wifi = state;
+        self.network.wifi = state;
     }
 
     pub fn on_ethernet(&mut self, ip: Option<std::net::Ipv4Addr>, has_radio: bool) {
-        self.ethernet = ip;
-        self.has_radio = has_radio;
+        self.network.ethernet = ip;
+        self.network.has_radio = has_radio;
     }
 
     pub fn online(&self) -> bool {
-        self.ethernet.is_some() || matches!(self.wifi, State::Connected { .. })
+        self.network.ethernet.is_some() || matches!(self.network.wifi, State::Connected { .. })
     }
 
     pub fn wifi(&self) -> &State {
-        &self.wifi
+        &self.network.wifi
     }
 
     pub fn web_status(&mut self, url: Option<&str>, code: Option<&str>, error: bool) {
-        if let Some(view) = &self.web
+        if let Some(view) = &self.network.web
             && view.qr.is_none()
             && url == Some(view.text.as_str())
         {
             return;
         }
-        self.web = Some(web_view(self.language(), url, code, error));
+        self.network.web = Some(web_view(self.language(), url, code, error));
     }
 
     /// The network has an address but the local server failed to start.
@@ -222,7 +244,7 @@ impl Ui {
         let mut view = web_view(self.language(), None, None, true);
         view.text = error.to_string();
         view.detail = ip.to_string();
-        self.web = Some(view);
+        self.network.web = Some(view);
     }
 }
 

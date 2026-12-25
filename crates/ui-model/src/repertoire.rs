@@ -12,7 +12,6 @@ use std::time::Duration;
 
 use femtochess_core::board::Orientation;
 use femtochess_core::books;
-use femtochess_core::commands::Mode;
 use femtochess_core::exercise::{Exercise, Help, News, Stage};
 use femtochess_core::game::Game;
 use femtochess_core::repertoire::{
@@ -22,13 +21,17 @@ use femtochess_core::session::{Effect, Session};
 use femtochess_core::shakmaty::{Board, Color, Position, Square};
 
 use crate::analysis::line_text;
+use crate::command::OpeningCommand;
 use crate::games::stem;
+use crate::navigation::Touch;
 use crate::training::{
     TrainingChoice, TrainingView, fixing_view, position_view, said, show_last, show_move,
     show_piece,
 };
 use crate::vintage::{RowSide, VintageItem, VintageRow};
-use crate::{Action, Applied, Choice, Command, GamesView, ReplayView, Tone, Ui, View, text};
+use crate::{
+    Action, Applied, Choice, Command, GamesView, Language, ReplayView, Tone, Ui, View, text,
+};
 
 /// The two lists.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -119,7 +122,7 @@ impl Ui {
         let lines = self.repertoires.opened_for(&name, &tree, side);
         self.show_web_game();
         self.repertoires.source = Some(Source::File(name.clone()));
-        self.study = Some(Study {
+        self.stack.openings = Some(Study {
             files: vec![name],
             opened: Some(Opened::File(Arc::new(tree))),
             lines: Arc::new(lines),
@@ -139,7 +142,7 @@ impl Ui {
     fn source_name(&self, source: &Source) -> String {
         match source {
             Source::File(name) => stem(name).to_string(),
-            Source::Book(file) => self.books.name_of(file).to_string(),
+            Source::Book(file) => self.card.books.name_of(file).to_string(),
         }
     }
 
@@ -151,12 +154,12 @@ impl Ui {
 
     /// The line on the board.
     pub fn opening_line(&self) -> Option<&Exercise<Guide>> {
-        self.study.as_ref()?.running.as_ref()
+        self.stack.openings.as_ref()?.running.as_ref()
     }
 
     /// The card's answer to a [`RepertoireRequest`]: what to read next, if anything.
     pub fn on_repertoire(&mut self, news: RepertoireNews) -> Option<RepertoireRequest> {
-        let study = self.study.as_mut()?;
+        let study = self.stack.openings.as_mut()?;
         match news {
             RepertoireNews::Files(mut files) => {
                 files.sort_by_key(|name| name.to_lowercase());
@@ -169,15 +172,15 @@ impl Ui {
                     .take()
                     .filter(|source| match source {
                         Source::File(name) => study.files.contains(name),
-                        Source::Book(file) => self.books.position(file).is_some(),
+                        Source::Book(file) => self.card.books.position(file).is_some(),
                     });
                 let some = |file: &&str| *file != books::EMPTY;
                 self.repertoires.source = kept
                     .or_else(|| study.files.first().cloned().map(Source::File))
                     .or_else(|| {
                         let chosen = self.prefs.book.as_deref().filter(some);
-                        let chosen = chosen.filter(|file| self.books.position(file).is_some());
-                        let mut all = self.books.iter().map(|b| b.file.as_str());
+                        let chosen = chosen.filter(|file| self.card.books.position(file).is_some());
+                        let mut all = self.card.books.iter().map(|b| b.file.as_str());
                         let file = chosen.or_else(|| all.find(some))?;
                         Some(Source::Book(file.to_string()))
                     });
@@ -200,57 +203,31 @@ impl Ui {
         None
     }
 
-    #[expect(clippy::too_many_lines, reason = "to be split by #287")]
-    pub(crate) fn opening_command(
-        &mut self,
-        session: &mut Session,
-        command: Command,
-        now: Duration,
-        applied: &mut Applied,
-    ) {
-        if command == Command::OpenOpenings {
-            self.study = Some(Study::default());
-            applied.repertoire = Some(RepertoireRequest::Files);
-            return;
-        }
-        let Some(study) = self.study.as_mut() else {
+    /// A command of the openings' screens, while they are open.
+    pub(crate) fn opening_command(&mut self, command: OpeningCommand, touch: &mut Touch<'_>) {
+        let (session, now) = (&mut *touch.session, touch.now);
+        let applied = &mut touch.applied;
+        let Some(study) = self.stack.openings.as_mut() else {
             return;
         };
         match command {
-            Command::CloseOpenings => {
+            OpeningCommand::CloseOpenings => {
                 if study.running.take().is_some() {
                     applied.effects = session.leave(self.prefs.mode, now);
                     self.enter_home(session);
                 } else if study.list.take().is_none() || study.opened.is_none() {
-                    self.study = None;
+                    self.stack.openings = None;
                 }
             }
-            Command::ChooseRepertoire => {
+            OpeningCommand::ChooseRepertoire => {
                 study.list = Some(match self.repertoires.source {
                     Some(Source::Book(_)) => RepertoireTab::Books,
                     _ => RepertoireTab::Files,
                 });
             }
-            Command::RepertoireTab(tab) => study.list = Some(tab),
-            Command::PickRepertoire(i) => {
-                let source = match study.list {
-                    Some(RepertoireTab::Files) => study.files.get(i).cloned().map(Source::File),
-                    Some(RepertoireTab::Books) => {
-                        self.books.get(i).map(|b| Source::Book(b.file.clone()))
-                    }
-                    None => None,
-                };
-                if let Some(source) = source {
-                    *study = Study {
-                        files: std::mem::take(&mut study.files),
-                        ..Study::default()
-                    };
-                    self.repertoires.source = Some(source.clone());
-                    applied.repertoires_changed = true;
-                    applied.repertoire = Some(RepertoireRequest::Open(source));
-                }
-            }
-            Command::OpeningSide(side) => {
+            OpeningCommand::RepertoireTab(tab) => study.list = Some(tab),
+            OpeningCommand::PickRepertoire(i) => self.pick_repertoire(i, applied),
+            OpeningCommand::OpeningSide(side) => {
                 let tree = match &study.opened {
                     Some(Opened::File(tree)) => Some(tree.clone()),
                     _ => None,
@@ -262,39 +239,14 @@ impl Ui {
                 }
                 applied.repertoires_changed = true;
             }
-            Command::OpeningShown(shown) => {
+            OpeningCommand::OpeningShown(shown) => {
                 self.repertoires.shown = shown;
                 applied.repertoires_changed = true;
             }
-            Command::NextLine => {
-                let before = study.running.take();
-                let first = before.is_none();
-                match self.line(before.as_ref()) {
-                    Some(line) => {
-                        self.home = None;
-                        self.set_up = false;
-                        applied.effects = session.suspend(now);
-                        if first {
-                            session.turn_to(&line.expected(), line.player());
-                        }
-                        if let Some(study) = self.study.as_mut() {
-                            study.running = Some(line);
-                        }
-                    }
-                    None => {
-                        if let Some(study) = self.study.as_mut() {
-                            study.nothing = true;
-                        }
-                        if !first {
-                            applied.effects = session.leave(self.prefs.mode, now);
-                            self.enter_home(session);
-                        }
-                    }
-                }
-            }
-            Command::OpeningHint | Command::OpeningMove => {
+            OpeningCommand::NextLine => applied.effects = self.next_line(session, now),
+            OpeningCommand::OpeningHint | OpeningCommand::OpeningMove => {
                 if let Some(line) = study.running.as_mut() {
-                    let news = if command == Command::OpeningHint {
+                    let news = if command == OpeningCommand::OpeningHint {
                         line.hint()
                     } else {
                         line.solution()
@@ -302,30 +254,80 @@ impl Ui {
                     (applied.effects, applied.repertoires_changed) = self.opening_news(news);
                 }
             }
-            Command::PlayOn => {
+            OpeningCommand::PlayOn => {
                 if let Some(line) = study.running.as_ref()
                     && line.stage() == Stage::Solved
                     && line.game().end().is_none()
                 {
                     let (game, side) = (line.game().clone(), line.player());
-                    let mode = match self.prefs.mode {
-                        mode if mode.watching() => Mode::Normal,
-                        mode => mode,
-                    };
                     session.set_cadence(self.prefs.game_cadence());
                     let orientation = session.orientation();
-                    applied.effects = session.play_on(&game, side, orientation, mode, now);
-                    self.study = None;
-                    self.home = None;
+                    applied.effects =
+                        session.play_on(&game, side, orientation, self.playing_mode(), now);
+                    self.stack.openings = None;
+                    self.show_game();
                 }
             }
-            _ => {}
+        }
+    }
+
+    /// A row of the list: what it names is trained, once the card has given it.
+    fn pick_repertoire(&mut self, i: usize, applied: &mut Applied) {
+        let Some(study) = self.stack.openings.as_mut() else {
+            return;
+        };
+        let source = match study.list {
+            Some(RepertoireTab::Files) => study.files.get(i).cloned().map(Source::File),
+            Some(RepertoireTab::Books) => {
+                let book = self.card.books.get(i);
+                book.map(|b| Source::Book(b.file.clone()))
+            }
+            None => None,
+        };
+        if let Some(source) = source {
+            *study = Study {
+                files: std::mem::take(&mut study.files),
+                ..Study::default()
+            };
+            self.repertoires.source = Some(source.clone());
+            applied.repertoires_changed = true;
+            applied.repertoire = Some(RepertoireRequest::Open(source));
+        }
+    }
+
+    /// The first line on the board, or the next one: the session is suspended while it lasts.
+    fn next_line(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
+        let study = self.stack.openings.as_mut();
+        let before = study.and_then(|study| study.running.take());
+        let line = self.line(before.as_ref());
+        let Some(study) = self.stack.openings.as_mut() else {
+            return Vec::new();
+        };
+        match line {
+            Some(line) => {
+                let effects = session.suspend(now);
+                if before.is_none() {
+                    session.turn_to(&line.expected(), line.player());
+                }
+                study.running = Some(line);
+                self.show_game();
+                effects
+            }
+            None => {
+                study.nothing = true;
+                if before.is_none() {
+                    return Vec::new();
+                }
+                let effects = session.leave(self.prefs.mode, now);
+                self.enter_home(session);
+                effects
+            }
         }
     }
 
     /// The next line to ask for: the first due, after `before`.
     fn line(&mut self, before: Option<&Exercise<Guide>>) -> Option<Exercise<Guide>> {
-        let study = self.study.as_ref()?;
+        let study = self.stack.openings.as_ref()?;
         let progress = &self.repertoires;
         let (side, shown) = (progress.side(), progress.shown);
         let game: Option<&Game> = before.map(Exercise::game);
@@ -339,10 +341,8 @@ impl Ui {
                 Lines::start(tree.clone(), side, study.lines.clone(), order, game, shown)
             }
             (Opened::Book(book), _) => {
-                self.rng ^= self.rng << 13;
-                self.rng ^= self.rng >> 7;
-                self.rng ^= self.rng << 17;
-                FromBook::start(book.clone(), side, self.rng, game, shown)
+                let draw = crate::draw(&mut self.rng);
+                FromBook::start(book.clone(), side, draw, game, shown)
             }
             _ => None,
         }
@@ -357,7 +357,12 @@ impl Ui {
             return nothing;
         }
         let shown = self.repertoires.shown;
-        let Some(running) = self.study.as_ref().and_then(|s| s.running.as_ref()) else {
+        let Some(running) = self
+            .stack
+            .openings
+            .as_ref()
+            .and_then(|s| s.running.as_ref())
+        else {
             return nothing;
         };
         let restart = match running.stage() {
@@ -375,7 +380,12 @@ impl Ui {
             }
             _ => None,
         };
-        let Some(running) = self.study.as_mut().and_then(|s| s.running.as_mut()) else {
+        let Some(running) = self
+            .stack
+            .openings
+            .as_mut()
+            .and_then(|s| s.running.as_mut())
+        else {
             return nothing;
         };
         if let Some(Some(line)) = restart {
@@ -405,7 +415,7 @@ impl Ui {
     /// The line on the board is `finished`, or missed already: whether there is something to
     /// keep.
     fn line_done(&mut self, finished: bool) -> bool {
-        let Some(study) = &self.study else {
+        let Some(study) = &self.stack.openings else {
             return false;
         };
         let (Some(running), Some(Source::File(name))) =
@@ -437,13 +447,12 @@ impl Ui {
     }
 
     /// The openings' screen, while one is open.
-    pub(crate) fn openings_view(&self, session: &Session) -> Option<View> {
-        let study = self.study.as_ref()?;
-        Some(match (&study.running, study.list) {
+    pub(crate) fn openings_screen(&self, study: &Study, session: &Session) -> View {
+        match (&study.running, study.list) {
             (Some(line), _) => View::Replay(Box::new(self.line_view(session, line))),
             (None, Some(tab)) => View::Games(self.repertoires_view(study, tab)),
             (None, None) => View::Training(self.openings_start(study)),
-        })
+        }
     }
 
     fn openings_start(&self, study: &Study) -> TrainingView {
@@ -551,6 +560,7 @@ impl Ui {
                 })
                 .collect(),
             RepertoireTab::Books => self
+                .card
                 .books
                 .iter()
                 .enumerate()
@@ -589,67 +599,19 @@ impl Ui {
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "to be split by #287")]
     fn line_view(&self, session: &Session, line: &Exercise<Guide>) -> ReplayView {
+        if let Some(view) = self.line_to_fix(session, line) {
+            return view;
+        }
         let lang = self.language();
         let back = Command::CloseOpenings;
         let game = line.game();
         let plies = game.ply_count();
-        let hint = Action::new(text::hint(lang), Command::OpeningHint);
-        let show = Action::new(text::opening_show(lang), Command::OpeningMove);
-        if let Some(mut view) = fixing_view(lang, session, line, back) {
-            match line.stage() {
-                _ if session.board_lost() => {}
-                Stage::SetUp => {
-                    if let Some(Source::File(name)) = &self.repertoires.source
-                        && let Some((_, known, all)) = self.repertoires.of_file(name)
-                    {
-                        view.status = format!("{known} / {all}");
-                    }
-                    let number = game.current().fullmoves().get();
-                    // The opponent's last move is what changes, or the player's next one.
-                    let theirs = line.another_reply();
-                    let (title, note) = if plies == 0 {
-                        (text::opening_set_up(lang), text::opening_from_start(lang))
-                    } else if theirs {
-                        let number = game.positions()[plies - 1].fullmoves().get();
-                        (
-                            text::opening_next_set_up(lang),
-                            text::opening_back_reply(lang, number),
-                        )
-                    } else {
-                        (
-                            text::opening_next_set_up(lang),
-                            text::opening_back_move(lang, number),
-                        )
-                    };
-                    view.title = title;
-                    view.note = note;
-                }
-                Stage::Wrong => {
-                    view.title = text::opening_wrong(lang);
-                    if view.fixes.len() < 3 {
-                        view.text = text::puzzle_wrong_text(lang);
-                    }
-                    view.actions = vec![hint, show];
-                }
-                _ => {}
-            }
-            return view;
-        }
         let mut view = position_view(session, line, back);
-        let opening = self.openings.of_game(game.positions());
+        let opening = self.card.openings.of_game(game.positions());
         let name = opening.map(|o| o.name.clone()).unwrap_or_default();
         let eco = opening.map(|o| o.eco.clone()).unwrap_or_default();
         let leave = Action::new(text::opening_leave(lang), back);
-        // The player's last move, numbered, over its comment.
-        let comment = |view: &mut ReplayView, ply: Option<usize>, text: Option<&str>| {
-            if let (Some(ply), Some(text)) = (ply, text) {
-                view.about = line_text(&game.positions()[ply], &game.moves()[ply..], 1);
-                // The text's font has no arrow.
-                view.text = text.replace('→', "›");
-            }
-        };
         match line.stage() {
             Stage::Reply(m) => {
                 show_move(lang, session, line, &mut view, m);
@@ -659,44 +621,21 @@ impl Ui {
                     text::puzzle_right(lang)
                 };
                 view.status = eco;
-                comment(&mut view, plies.checked_sub(1), line.comment());
+                // The player's last move, numbered, over its comment.
+                if let (Some(last), Some(comment)) = (plies.checked_sub(1), line.comment()) {
+                    view.about = line_text(&game.positions()[last], &game.moves()[last..], 1);
+                    view.text = without_arrows(comment);
+                }
                 view.actions = vec![leave];
             }
-            Stage::Solved => {
-                let (moves, missed) = line.score();
-                view.tone = Tone::Good;
-                view.title = text::opening_done(lang);
-                let last = plies.saturating_sub(1);
-                view.headline = line_text(&game.positions()[last], &game.moves()[last..], 1);
-                view.text = match line.comment() {
-                    Some(comment) => comment.replace('→', "›"),
-                    None => name,
-                };
-                if !line.shown() {
-                    view.status = format!("{} / {moves}", moves - missed);
-                }
-                if missed > 0 {
-                    view.caption = text::opening_missed(lang, missed);
-                    if matches!(line.script(), Guide::File(_)) {
-                        // First: an opening's name can be long, and is cut at the end.
-                        view.text = format!("{} {}", text::opening_again(lang), view.text);
-                    }
-                }
-                if game.end().is_none() {
-                    view.actions
-                        .push(Action::new(text::opening_play_on(lang), Command::PlayOn));
-                }
-                view.main = Some(view.actions.len());
-                view.actions
-                    .push(Action::new(text::opening_next(lang), Command::NextLine));
-            }
+            Stage::Solved => show_finished(lang, line, name, &mut view),
             _ => {
                 view.status = eco;
                 if let (Help::Move, Some(m)) = (line.help(), line.answer()) {
                     show_move(lang, session, line, &mut view, m);
                     view.title = text::replay_play(lang);
                     if let Some(comment) = line.answer_comment() {
-                        view.text = comment.replace('→', "›");
+                        view.text = without_arrows(comment);
                     }
                     view.actions = vec![leave];
                 } else {
@@ -711,12 +650,93 @@ impl Ui {
                         view.about = String::new();
                         show_piece(lang, session, line, &mut view);
                     }
-                    view.actions = vec![hint, show];
+                    view.actions = help(lang);
                 }
             }
         }
         view
     }
+
+    /// The board lost, the line's position to set up, or a move to take back.
+    fn line_to_fix(&self, session: &Session, line: &Exercise<Guide>) -> Option<ReplayView> {
+        let lang = self.language();
+        let mut view = fixing_view(lang, session, line, Command::CloseOpenings)?;
+        match line.stage() {
+            _ if session.board_lost() => {}
+            Stage::SetUp => {
+                if let Some(Source::File(name)) = &self.repertoires.source
+                    && let Some((_, known, all)) = self.repertoires.of_file(name)
+                {
+                    view.status = format!("{known} / {all}");
+                }
+                let game = line.game();
+                // The opponent's last move is what changes, or the player's next one.
+                (view.title, view.note) = match game.ply_count().checked_sub(1) {
+                    None => (text::opening_set_up(lang), text::opening_from_start(lang)),
+                    Some(last) if line.another_reply() => {
+                        let number = game.positions()[last].fullmoves().get();
+                        let note = text::opening_back_reply(lang, number);
+                        (text::opening_next_set_up(lang), note)
+                    }
+                    Some(_) => {
+                        let number = game.current().fullmoves().get();
+                        let note = text::opening_back_move(lang, number);
+                        (text::opening_next_set_up(lang), note)
+                    }
+                };
+            }
+            Stage::Wrong => {
+                view.title = text::opening_wrong(lang);
+                if view.fixes.len() < 3 {
+                    view.text = text::puzzle_wrong_text(lang);
+                }
+                view.actions = help(lang);
+            }
+            _ => {}
+        }
+        Some(view)
+    }
+}
+
+/// The buttons that help with the move to find.
+fn help(lang: Language) -> Vec<Action> {
+    vec![
+        Action::new(text::hint(lang), Command::OpeningHint),
+        Action::new(text::opening_show(lang), Command::OpeningMove),
+    ]
+}
+
+/// The text's font has no arrow.
+fn without_arrows(comment: &str) -> String {
+    comment.replace('→', "›")
+}
+
+/// The line finished: its last move, what it took, and what comes next; `name` its opening's.
+fn show_finished(lang: Language, line: &Exercise<Guide>, name: String, view: &mut ReplayView) {
+    let game = line.game();
+    let (moves, missed) = line.score();
+    view.tone = Tone::Good;
+    view.title = text::opening_done(lang);
+    let last = game.ply_count().saturating_sub(1);
+    view.headline = line_text(&game.positions()[last], &game.moves()[last..], 1);
+    view.text = line.comment().map_or(name, without_arrows);
+    if !line.shown() {
+        view.status = format!("{} / {moves}", moves - missed);
+    }
+    if missed > 0 {
+        view.caption = text::opening_missed(lang, missed);
+        if matches!(line.script(), Guide::File(_)) {
+            // First: an opening's name can be long, and is cut at the end.
+            view.text = format!("{} {}", text::opening_again(lang), view.text);
+        }
+    }
+    if game.end().is_none() {
+        view.actions
+            .push(Action::new(text::opening_play_on(lang), Command::PlayOn));
+    }
+    view.main = Some(view.actions.len());
+    view.actions
+        .push(Action::new(text::opening_next(lang), Command::NextLine));
 }
 
 #[cfg(test)]

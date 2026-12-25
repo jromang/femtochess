@@ -2,14 +2,21 @@
 //! page.
 
 use femtochess_core::preferences::{Preferences, SoundLevel, Speak, TutorLevel};
+use femtochess_core::session::Session;
 use femtochess_lichess::service::Account;
 use femtochess_platform::Part;
 
-use crate::{Choice, Command, Language, Ui, device, text};
+use crate::command::PageCommand;
+use crate::navigation::Touch;
+use crate::time::TimeDraft;
+use crate::{
+    Choice, Command, ComputerRequest, Language, Power, Ui, View, VoiceTouch, WifiRequest,
+    WifiState, books, text, wifi,
+};
 
-/// The settings screens.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SettingsScreen {
+/// The settings' pages.
+#[derive(Clone, Debug)]
+pub(crate) enum SettingsPage {
     List,
     Profiles,
     /// The languages of the screens.
@@ -31,12 +38,152 @@ pub(crate) enum SettingsScreen {
     DateTime,
     /// The time zones, on a region's tab.
     TimeZones(femtochess_core::zones::Region),
-    /// The time set by hand.
-    SetTime,
+    /// The time set by hand, and the page it was opened from (none: the clock at rest's button).
+    SetTime {
+        draft: TimeDraft,
+        from: Option<Box<SettingsPage>>,
+    },
     /// Lend your voice.
     Voice,
     /// The firmware's version and its updates.
     Updates,
+}
+
+impl SettingsPage {
+    /// The page that this one opens from: where Back leads. None leaves the settings.
+    fn parent(&self) -> Option<SettingsPage> {
+        match self {
+            SettingsPage::List => None,
+            SettingsPage::TimeZones(_) => Some(SettingsPage::DateTime),
+            SettingsPage::SetTime { from, .. } => from.as_deref().cloned(),
+            SettingsPage::Profiles
+            | SettingsPage::Languages
+            | SettingsPage::Tutor
+            | SettingsPage::Rating
+            | SettingsPage::Voices
+            | SettingsPage::Sound
+            | SettingsPage::Books(_)
+            | SettingsPage::Wifi
+            | SettingsPage::Web
+            | SettingsPage::Computers
+            | SettingsPage::DateTime
+            | SettingsPage::Voice
+            | SettingsPage::Updates => Some(SettingsPage::List),
+        }
+    }
+
+    /// The part of the device it closes without.
+    pub(crate) fn needs(&self) -> Option<Part> {
+        match self {
+            SettingsPage::Wifi | SettingsPage::Web | SettingsPage::Computers => Some(Part::Wifi),
+            SettingsPage::Sound | SettingsPage::Voices => Some(Part::AudioOut),
+            SettingsPage::List
+            | SettingsPage::Profiles
+            | SettingsPage::Languages
+            | SettingsPage::Tutor
+            | SettingsPage::Rating
+            | SettingsPage::Books(_)
+            | SettingsPage::DateTime
+            | SettingsPage::TimeZones(_)
+            | SettingsPage::SetTime { .. }
+            | SettingsPage::Voice
+            | SettingsPage::Updates => None,
+        }
+    }
+}
+
+impl Ui {
+    /// A command of the page that is open: without one, there is nothing to give it to.
+    pub(crate) fn page_command(&mut self, command: PageCommand, touch: &mut Touch<'_>) {
+        if let Some(page) = self.stack.settings.take() {
+            self.stack.settings = self.on_page(page, command, touch);
+        }
+    }
+
+    /// `page` and the command given to it: the page that shows then.
+    fn on_page(
+        &mut self,
+        page: SettingsPage,
+        command: PageCommand,
+        touch: &mut Touch<'_>,
+    ) -> Option<SettingsPage> {
+        let applied = &mut touch.applied;
+        match (command, &page) {
+            (PageCommand::CloseSettings, _) => {
+                if let (SettingsPage::Wifi, WifiState::SettingUp(_)) = (&page, &self.network.wifi) {
+                    applied.wifi.push(WifiRequest::Cancel);
+                }
+                if let SettingsPage::Computers = page
+                    && self.computers.pairing.take().is_some()
+                {
+                    applied.computers.push(ComputerRequest::CancelPairing);
+                }
+                return page.parent();
+            }
+            (PageCommand::PickProfile(i), SettingsPage::Profiles) => {
+                if !touch.session.remote()
+                    && !self.phone_mode()
+                    && let Some(profile) = self.profiles.kept.get(i).cloned()
+                    && self.preview_profile(&profile)
+                {
+                    return None;
+                }
+            }
+            (PageCommand::PickBook(i), SettingsPage::Books(shown)) => {
+                if let Some(book) = self.card.books.get(shown * books::PER_PAGE + i) {
+                    applied.preferences_changed =
+                        self.prefs.book.as_deref() != Some(book.file.as_str());
+                    self.prefs.book = Some(book.file.clone());
+                    return Some(SettingsPage::List);
+                }
+            }
+            (PageCommand::TimeZoneRegion(region), SettingsPage::TimeZones(_)) => {
+                return Some(SettingsPage::TimeZones(region));
+            }
+            (PageCommand::Voice(VoiceTouch::Back), SettingsPage::Voice) => {
+                return Some(SettingsPage::List);
+            }
+            (PageCommand::Voice(VoiceTouch::Main), SettingsPage::Voice) => {
+                applied.voice_recorder = true;
+                applied.power = Some(Power::Restart);
+            }
+            // The recorder's own touches, and those of another page.
+            (
+                PageCommand::Voice(_)
+                | PageCommand::PickProfile(_)
+                | PageCommand::PickBook(_)
+                | PageCommand::TimeZoneRegion(_),
+                _,
+            ) => {}
+        }
+        Some(page)
+    }
+
+    /// The settings' page on the screen.
+    pub(crate) fn settings_screen(&self, page: &SettingsPage, session: &Session) -> View {
+        let lang = self.language();
+        let (prefs, card) = (&self.prefs, &self.card);
+        match page {
+            SettingsPage::List => View::Settings(list_view(self)),
+            SettingsPage::Profiles => View::Settings(self.profiles_view()),
+            SettingsPage::Languages => View::Settings(languages_view(lang)),
+            SettingsPage::Tutor => View::Settings(tutor_view(lang, prefs)),
+            SettingsPage::Rating => View::Rating(self.rating_view()),
+            SettingsPage::Voice => View::Voice(Box::new(self.voice_view())),
+            SettingsPage::DateTime => View::Settings(self.date_time_view()),
+            SettingsPage::TimeZones(region) => View::TimeZones(self.time_zone_view(*region)),
+            SettingsPage::SetTime { draft, .. } => View::SetTime(self.set_time_view(draft)),
+            SettingsPage::Web => View::Wifi(self.web_page()),
+            SettingsPage::Wifi => View::Wifi(wifi::wifi_view(lang, self)),
+            SettingsPage::Computers => View::Settings(self.computers_view()),
+            SettingsPage::Books(page) => {
+                View::Books(books::books_view(lang, &card.books, prefs, *page))
+            }
+            SettingsPage::Voices => View::Settings(voices_view(lang, prefs, &card.voices)),
+            SettingsPage::Sound => View::Sound(sound_view(lang, prefs)),
+            SettingsPage::Updates => View::Updates(self.updates_view(session)),
+        }
+    }
 }
 
 /// A voice on the card, as its index describes it.
@@ -203,7 +350,7 @@ impl Ui {
     /// language's voice, or none when the card has none). Whether the preferences changed.
     pub fn set_language(&mut self, language: Language) -> bool {
         let code = language.code();
-        let voice = follow_language(&mut self.prefs, language, &self.voices);
+        let voice = follow_language(&mut self.prefs, language, &self.card.voices);
         let changed = voice || self.prefs.language != code;
         self.prefs.language = code.to_string();
         changed
@@ -214,13 +361,29 @@ impl Ui {
 /// and the voice without a loudspeaker; Wi-Fi, Lichess and the computers of the network without
 /// Wi-Fi), and so are the opening books when the card has none; the preferences they show stay
 /// as they are, to be used again on a device that has the part.
-#[expect(clippy::too_many_lines, reason = "to be split by #287")]
-pub(crate) fn list_view(ui: &Ui) -> SettingsView {
-    let (prefs, books, voices) = (&ui.prefs, &ui.books, ui.voices.as_slice());
-    let (rating, date_time) = (ui.rating_row(), ui.date_time_summary());
-    let lang = crate::language_of(prefs);
-    let missing = |part| device::missing(lang, &ui.capabilities, part);
-    let no_network = missing(Part::Wifi);
+fn list_view(ui: &Ui) -> SettingsView {
+    let mut rows = sound_rows(ui);
+    rows.extend(network_rows(ui));
+    rows.extend(play_rows(ui));
+    rows.extend(ui.voice_row());
+    let lang = ui.language();
+    // The last: the firmware's version, and its updates.
+    rows.push(SettingsRow::new(
+        text::updates(lang),
+        crate::updates::summary(lang, &ui.updates),
+        Command::OpenUpdates,
+    ));
+    SettingsView {
+        title: text::settings(lang),
+        rows,
+    }
+}
+
+/// The list's first rows: the language, the sounds, Maia's time and the openings it does not
+/// share.
+fn sound_rows(ui: &Ui) -> Vec<SettingsRow> {
+    let (prefs, books, voices) = (&ui.prefs, &ui.card.books, ui.card.voices.as_slice());
+    let lang = ui.language();
     // The voice: its name; none of the language on the card, that (the voice chosen is not
     // there either: its pack's name, "en-m", would mean nothing), and none says the moves.
     let unheard =
@@ -235,104 +398,110 @@ pub(crate) fn list_view(ui: &Ui) -> SettingsView {
     } else {
         text::no_voice(lang)
     };
-    let lichess = match &ui.lichess {
+    // The books the card has; none without a card.
+    let no_books = books.is_empty().then(|| {
+        ui.missing(Part::Card)
+            .unwrap_or_else(|| text::no_books_on_card(lang))
+    });
+    vec![
+        SettingsRow::new(
+            text::language(lang),
+            lang.name().to_string(),
+            Command::OpenLanguages,
+        ),
+        SettingsRow::new(text::voice(lang), voice, Command::OpenVoices)
+            .unless(ui.missing(Part::AudioOut)),
+        SettingsRow::new(
+            text::sound_and_voice(lang),
+            format!("{} · {said}", sound_name(lang, prefs.sound)),
+            Command::OpenSoundSettings,
+        )
+        .unless(ui.missing(Part::AudioOut)),
+        SettingsRow::new(
+            text::maias_time(lang),
+            if prefs.human_time {
+                text::human_time(lang)
+            } else {
+                text::instant(lang)
+            },
+            Command::ToggleHumanTime,
+        ),
+        SettingsRow::new(
+            text::opening_book(lang),
+            books::summary(lang, books, prefs),
+            Command::OpenBooks,
+        )
+        .unless(no_books),
+    ]
+}
+
+/// Then the network's.
+fn network_rows(ui: &Ui) -> Vec<SettingsRow> {
+    let lang = ui.language();
+    let no_network = ui.missing(Part::Wifi);
+    let lichess = match &ui.lichess.account {
         Account::SignedIn { user } => text::signed_in_as(lang, user),
         Account::Checking => text::checking(lang),
         _ => text::not_signed_in(lang),
     };
-    // The books the card has; none without a card.
-    let no_books = books
-        .is_empty()
-        .then(|| missing(Part::Card).unwrap_or_else(|| text::no_books_on_card(lang)));
+    let web = ui.network.web.as_ref().map(|web| web.headline.clone());
+    vec![
+        SettingsRow::new(text::wifi(lang), wifi::summary(lang, ui), Command::OpenWifi)
+            .unless(no_network.clone()),
+        SettingsRow::new(
+            text::FEMTOCHESS_WEB,
+            web.unwrap_or_default(),
+            Command::OpenWeb,
+        )
+        .unless(no_network.clone()),
+        SettingsRow::new(text::LICHESS, lichess, Command::OpenLichessAccount).unless(no_network),
+    ]
+}
+
+/// Then the time, and how the player plays.
+fn play_rows(ui: &Ui) -> Vec<SettingsRow> {
+    let prefs = &ui.prefs;
+    let lang = ui.language();
     // The computer chosen stays chosen without the network: its name, and why it is not used.
     let computer = prefs.computer.as_ref().map(|c| c.1.as_str());
-    let no_computer = no_network
-        .as_deref()
-        .map(|why| computer.map_or(why.to_string(), |name| text::kept_unused(lang, name, why)));
-    SettingsView {
-        title: text::settings(lang),
-        rows: vec![
-            SettingsRow::new(
-                text::language(lang),
-                lang.name().to_string(),
-                Command::OpenLanguages,
-            ),
-            SettingsRow::new(text::voice(lang), voice, Command::OpenVoices)
-                .unless(missing(Part::AudioOut)),
-            SettingsRow::new(
-                text::sound_and_voice(lang),
-                format!("{} · {said}", sound_name(lang, prefs.sound)),
-                Command::OpenSoundSettings,
-            )
-            .unless(missing(Part::AudioOut)),
-            SettingsRow::new(
-                text::maias_time(lang),
-                if prefs.human_time {
-                    text::human_time(lang)
-                } else {
-                    text::instant(lang)
-                },
-                Command::ToggleHumanTime,
-            ),
-            SettingsRow::new(
-                text::opening_book(lang),
-                crate::books::summary(lang, books, prefs),
-                Command::OpenBooks,
-            )
-            .unless(no_books),
-            SettingsRow::new(
-                text::wifi(lang),
-                crate::wifi::summary(lang, ui),
-                Command::OpenWifi,
-            )
-            .unless(no_network.clone()),
-            SettingsRow::new(
-                text::FEMTOCHESS_WEB,
-                ui.web
-                    .as_ref()
-                    .map(|w| w.headline.clone())
-                    .unwrap_or_default(),
-                Command::OpenWeb,
-            )
-            .unless(no_network.clone()),
-            SettingsRow::new(text::LICHESS, lichess, Command::OpenLichessAccount)
-                .unless(no_network),
-            SettingsRow::new(text::date_and_time(lang), date_time, Command::OpenDateTime),
-            SettingsRow::new(
-                text::mode(lang),
-                text::mode_name(lang, prefs.mode),
-                Command::NextMode,
-            ),
-            SettingsRow::new(text::your_rating(lang), rating, Command::OpenRating),
-            SettingsRow::new(text::tutor(lang), tutor_summary(ui), Command::OpenTutor),
-            SettingsRow::new(
-                text::computer_engine(lang),
-                computer.map_or_else(|| text::board_only(lang), str::to_string),
-                Command::OpenComputers,
-            )
-            .unless(no_computer),
-            SettingsRow::new(
-                text::vintage_time(lang),
-                text::vintage_speed(lang, prefs.vintage_speed),
-                Command::NextVintageSpeed,
-            ),
-            SettingsRow::new(
-                text::playing_profiles(lang),
-                format!("{} / {}", ui.profiles().len(), crate::MAX_PROFILES),
-                Command::OpenProfiles,
-            )
-            .unless(missing(Part::Card)),
-        ]
-        .into_iter()
-        .chain(ui.voice_row())
-        // The last: the firmware's version, and its updates.
-        .chain([SettingsRow::new(
-            text::updates(lang),
-            crate::updates::summary(lang, &ui.updates),
-            Command::OpenUpdates,
-        )])
-        .collect(),
-    }
+    let no_computer = ui
+        .missing(Part::Wifi)
+        .map(|why| computer.map_or(why.clone(), |name| text::kept_unused(lang, name, &why)));
+    vec![
+        SettingsRow::new(
+            text::date_and_time(lang),
+            ui.date_time_summary(),
+            Command::OpenDateTime,
+        ),
+        SettingsRow::new(
+            text::mode(lang),
+            text::mode_name(lang, prefs.mode),
+            Command::NextMode,
+        ),
+        SettingsRow::new(
+            text::your_rating(lang),
+            ui.rating_row(),
+            Command::OpenRating,
+        ),
+        SettingsRow::new(text::tutor(lang), tutor_summary(ui), Command::OpenTutor),
+        SettingsRow::new(
+            text::computer_engine(lang),
+            computer.map_or_else(|| text::board_only(lang), str::to_string),
+            Command::OpenComputers,
+        )
+        .unless(no_computer),
+        SettingsRow::new(
+            text::vintage_time(lang),
+            text::vintage_speed(lang, prefs.vintage_speed),
+            Command::NextVintageSpeed,
+        ),
+        SettingsRow::new(
+            text::playing_profiles(lang),
+            format!("{} / {}", ui.profiles().len(), crate::MAX_PROFILES),
+            Command::OpenProfiles,
+        )
+        .unless(ui.missing(Part::Card)),
+    ]
 }
 
 /// The tutor's level, and what it lacks for the game the preferences make: "Your mistakes · no
@@ -361,7 +530,7 @@ fn tutor_summary(ui: &Ui) -> String {
 }
 
 /// The tutor's levels: under the one in use, that it is; under the others, what they do.
-pub(crate) fn tutor_view(lang: Language, prefs: &Preferences) -> SettingsView {
+fn tutor_view(lang: Language, prefs: &Preferences) -> SettingsView {
     SettingsView {
         title: text::tutor(lang),
         rows: TutorLevel::ALL
@@ -384,7 +553,7 @@ pub(crate) fn tutor_view(lang: Language, prefs: &Preferences) -> SettingsView {
 
 /// The languages of the screens, each by its own name: under the one in use, that it is; under
 /// the others, their names in it.
-pub(crate) fn languages_view(lang: Language) -> SettingsView {
+fn languages_view(lang: Language) -> SettingsView {
     SettingsView {
         title: text::language(lang),
         rows: Language::ALL
@@ -403,11 +572,7 @@ pub(crate) fn languages_view(lang: Language) -> SettingsView {
 
 /// The voices of the language on the card, by their names, and none: under the one chosen,
 /// that it is; under the others, a man's or a woman's.
-pub(crate) fn voices_view(
-    lang: Language,
-    prefs: &Preferences,
-    voices: &[CardVoice],
-) -> SettingsView {
+fn voices_view(lang: Language, prefs: &Preferences, voices: &[CardVoice]) -> SettingsView {
     let chosen = current(prefs, voices).map(|v| v.pack.as_str());
     let off = SettingsRow::new(
         text::voice_off(lang),
@@ -438,7 +603,7 @@ pub(crate) fn voices_view(
     }
 }
 
-pub(crate) fn sound_view(lang: Language, prefs: &Preferences) -> SoundView {
+fn sound_view(lang: Language, prefs: &Preferences) -> SoundView {
     let voiced = prefs.voice.is_some();
     SoundView {
         title: text::sound_and_voice(lang),

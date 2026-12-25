@@ -1,8 +1,10 @@
 //! Playing profiles change the New game draft. Only Start applies it.
-use super::{
-    ColorChoice, Command, Mode, Opponent, SettingsRow, SettingsScreen, SettingsView, TutorLevel,
-    Ui, settings, text,
-};
+use femtochess_core::commands::Mode;
+use femtochess_core::preferences::{ColorChoice, Opponent, TutorLevel};
+
+use crate::new_game::NewGame;
+use crate::settings::SettingsPage;
+use crate::{Command, SettingsRow, SettingsView, Ui, settings, text};
 use femtochess_core::clock::Cadence;
 
 pub const MAX_PROFILES: usize = 12;
@@ -23,28 +25,49 @@ pub struct PlayingProfile {
     pub tutor: TutorLevel,
 }
 
+/// The playing profiles of the card.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Profiles {
+    pub(crate) kept: Vec<PlayingProfile>,
+    /// The last one could not be saved.
+    pub(crate) failed: bool,
+}
+
 impl Ui {
+    /// Their page; none without a card.
+    pub(crate) fn profiles_page(&mut self) -> Option<SettingsPage> {
+        if !self.capabilities.card {
+            return None;
+        }
+        self.profiles.failed = false;
+        Some(SettingsPage::Profiles)
+    }
+
     pub fn profiles(&self) -> &[PlayingProfile] {
-        &self.profiles
+        &self.profiles.kept
     }
 
     pub fn set_profiles(&mut self, profiles: Vec<PlayingProfile>) {
-        self.profiles = profiles;
-        self.profile_error = false;
+        self.profiles.kept = profiles;
+        self.profiles.failed = false;
     }
 
     pub fn profile_save_failed(&mut self) {
-        self.profile_error = true;
+        self.profiles.failed = true;
     }
 
     pub fn voice_packs(&self) -> Vec<&str> {
-        settings::voices_in(&self.voices, self.language().code())
+        settings::voices_in(&self.card.voices, self.language().code())
             .map(|v| v.pack.as_str())
             .collect()
     }
 
     pub fn current_profile(&self) -> PlayingProfile {
-        let p = self.draft.as_ref().unwrap_or(&self.prefs);
+        let p = self
+            .stack
+            .new_game
+            .as_ref()
+            .map_or(&self.prefs, |new_game| &new_game.draft);
         PlayingProfile {
             name: String::new(),
             opponent: p.opponent,
@@ -55,9 +78,12 @@ impl Ui {
             module: p.vintage_module.clone(),
             cadence: p.cadence,
             voice: p.voice.clone().filter(|v| {
-                self.capabilities.audio_out && self.voices.iter().any(|a| a.pack == *v)
+                self.capabilities.audio_out && self.card.voices.iter().any(|a| a.pack == *v)
             }),
-            book: p.book.clone().filter(|b| self.books.position(b).is_some()),
+            book: p
+                .book
+                .clone()
+                .filter(|b| self.card.books.position(b).is_some()),
             tutor: p.tutor,
         }
     }
@@ -74,11 +100,12 @@ impl Ui {
             );
         }
         if p.opponent == Opponent::Vintage {
-            if !self.vintages.contains(&p.vintage) {
+            if !self.card.vintages.contains(&p.vintage) {
                 return Some(p.vintage.clone());
             }
             if !matches!(p.module.as_str(), "none" | "auto")
                 && !self
+                    .card
                     .vintage_modules
                     .iter()
                     .any(|m| m.host == p.vintage && m.set == p.module)
@@ -87,11 +114,13 @@ impl Ui {
             }
         }
         if let Some(pack) = &p.voice
-            && (!self.capabilities.audio_out || !self.voices.iter().any(|v| v.pack == *pack))
+            && (!self.capabilities.audio_out || !self.card.voices.iter().any(|v| v.pack == *pack))
         {
             return Some(pack.clone());
         }
-        p.book.clone().filter(|b| self.books.position(b).is_none())
+        p.book
+            .clone()
+            .filter(|b| self.card.books.position(b).is_none())
     }
 
     /// Use the same draft for the paired browser and the touchscreen.
@@ -116,23 +145,22 @@ impl Ui {
         d.book.clone_from(&p.book);
         d.tutor = p.tutor;
         d.mode = Mode::Normal;
-        self.settings = None;
-        self.clock_mode = None;
-        self.custom = None;
-        self.vintage_picker = None;
-        self.draft = Some(d);
+        self.stack.settings = None;
+        self.stack.new_game = Some(NewGame::new(d));
         true
     }
 
     pub fn profile_to_save(&self) -> Option<PlayingProfile> {
-        if self.settings != Some(SettingsScreen::Profiles) || self.profiles.len() >= MAX_PROFILES {
+        if !matches!(self.stack.settings, Some(SettingsPage::Profiles))
+            || self.profiles.kept.len() >= MAX_PROFILES
+        {
             return None;
         }
         let mut p = self.current_profile();
         let base = text::playing_profile(self.language());
         p.name = (1..=MAX_PROFILES)
             .map(|i| format!("{base} {i}"))
-            .find(|name| !self.profiles.iter().any(|other| other.name == *name))?;
+            .find(|name| !self.profiles.kept.iter().any(|other| other.name == *name))?;
         self.profile_missing(&p).is_none().then_some(p)
     }
 
@@ -140,6 +168,7 @@ impl Ui {
         let lang = self.language();
         let mut rows: Vec<_> = self
             .profiles
+            .kept
             .iter()
             .enumerate()
             .map(|(i, p)| {
@@ -168,7 +197,7 @@ impl Ui {
             Command::SaveProfile,
         );
         save.enabled = self.profile_to_save().is_some();
-        if self.profile_error {
+        if self.profiles.failed {
             save.value = text::profile_failed(lang);
         }
         rows.push(save);

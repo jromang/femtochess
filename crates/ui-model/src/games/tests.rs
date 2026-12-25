@@ -1,5 +1,5 @@
 use super::*;
-use crate::{View, view};
+use crate::view;
 use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::preferences::Preferences;
 use femtochess_core::session::Settings;
@@ -268,7 +268,7 @@ fn set_up_first_and_a_new_game_after() {
     );
     read(&mut s, &mut ui, &Board::new());
     assert!(matches!(view(&s, &ui, "Maia", T), View::Game(_)));
-    assert!(ui.games.is_none());
+    assert!(ui.stack.games.is_none());
 }
 
 /// Analysed from the screen: Gaia's view at once, Home after it with the mode as it was.

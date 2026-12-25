@@ -7,12 +7,16 @@ use femtochess_core::commands::Mode;
 use femtochess_core::interrupted::Interrupted;
 use femtochess_core::movedetect::Correction;
 use femtochess_core::preferences::Opponent;
-use femtochess_core::session::{Phase, Session};
+use femtochess_core::session::{NOTE_DURATION, Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Color, Move, Piece, Position, Role, Square};
 
 use crate::board::{board_view, correction_lines, figure, figurine, squares_of};
+use crate::command::GameCommand;
+use crate::home::HomeAt;
+use crate::navigation::{Asked, GamePage, Touch};
+use crate::online::OnlineGame;
 use crate::{
     Action, BoardView, Command, CorrectionLine, Language, Mark, Told, Ui, WhoView, analysis, home,
     text,
@@ -111,6 +115,76 @@ pub struct FixView {
     pub hint: String,
 }
 
+impl Ui {
+    pub(crate) fn game_command(&mut self, command: GameCommand, touch: &mut Touch<'_>) {
+        let (session, now) = (&mut *touch.session, touch.now);
+        let applied = &mut touch.applied;
+        match command {
+            GameCommand::Undo | GameCommand::SwitchBack if session.can_switch_back() => {
+                applied.effects = session.switch_back(now);
+            }
+            GameCommand::Undo => applied.effects = session.undo(now),
+            // Nothing to come back from, or not what the opponent can do.
+            GameCommand::SwitchBack => {}
+            GameCommand::MoveNow => {
+                if self.moves_now() {
+                    applied.effects = session.move_now();
+                }
+            }
+            GameCommand::SwitchSides => {
+                if self.switches_sides() && session.can_switch_sides() {
+                    applied.effects = session.switch_sides(now);
+                    self.show_game();
+                }
+            }
+            GameCommand::Hint => {
+                if self.offers(Opponent::Strong) {
+                    applied.effects = session.hint();
+                }
+            }
+            GameCommand::ResumeInterrupted => {
+                if session.interrupted_offer().is_some() {
+                    applied.effects = session.resume_interrupted(now);
+                    self.show_game();
+                }
+            }
+            // Home, after the offer.
+            GameCommand::ForgetInterrupted => {
+                if session.interrupted_offer().is_some() {
+                    applied.effects = session.forget_interrupted(now);
+                    self.enter_home(session);
+                }
+            }
+            GameCommand::OpenMore => self.asked = Asked::Menu(HomeAt::of(session)),
+            GameCommand::AskWho => self.ask_who(),
+            // Closed by any touch.
+            GameCommand::CloseMore | GameCommand::CloseWho => {}
+            GameCommand::WhoPlayed(guest) => {
+                applied.estimate_changed = self.who_played(guest);
+                applied.save_again = applied.estimate_changed;
+            }
+            GameCommand::ToggleGuest => {
+                self.rating.guest = !self.rating.guest;
+                // Maia's opponent rating changes.
+                applied.preferences_changed = true;
+            }
+            GameCommand::SetMode(mode) => {
+                let (notice, effects) = self.choose_mode(session, mode, now);
+                self.notice = Some((notice, now + NOTE_DURATION));
+                applied.preferences_changed = true;
+                applied.effects = effects;
+            }
+            GameCommand::ShowAnalysis => {
+                if session.watching() {
+                    self.root.game = GamePage::Analysis;
+                }
+            }
+            GameCommand::CloseAnalysis => self.close_analysis(),
+            GameCommand::KeepMove => self.keep_move(),
+        }
+    }
+}
+
 /// The buttons while Gaia watches: observing, its analysis on request; back to playing.
 pub(crate) fn watch_actions(lang: Language, mode: Mode) -> Vec<Action> {
     let mut actions = vec![
@@ -125,151 +199,142 @@ pub(crate) fn watch_actions(lang: Language, mode: Mode) -> Vec<Action> {
     actions
 }
 
-#[expect(clippy::too_many_lines, reason = "to be split by #287")]
-pub(crate) fn game_view(
+/// Above the move and the move itself: the last one, Gaia's while it ponders, or the player's side.
+fn last_move(lang: Language, session: &Session, ui: &Ui, opponent: &str) -> (String, String) {
+    let human = session.human();
+    let game = session.game();
+    if session.mode() == Mode::Ponder
+        && session.watching()
+        && let Some(watched) = ui.current_analysis(session)
+        && let Some((san, _)) = analysis::best(lang, game.current(), watched)
+    {
+        return (text::best_move(lang), san);
+    }
+    if let (Some(san), Some(number)) = (game.last_san(), game.last_move_number()) {
+        let mover = !game.current().turn();
+        let caption = if mover == human {
+            text::you_played(lang, number)
+        } else {
+            text::played(lang, opponent, number)
+        };
+        return (caption, figurine(&san.to_string(), mover));
+    }
+    let colour = match human {
+        Color::White => text::you_play_white(lang),
+        Color::Black => text::you_play_black(lang),
+    };
+    let pawn = figure(Piece {
+        color: human,
+        role: Role::Pawn,
+    });
+    (colour, pawn.to_string())
+}
+
+/// Whether the opponent of an online game has been gone long enough for the win.
+fn claimable(game: &OnlineGame, now: Duration) -> bool {
+    game.claim_at.is_some_and(|at| now >= at)
+}
+
+/// What an online game in progress has to say.
+fn online_news(lang: Language, ui: &Ui, game: &OnlineGame, now: Duration) -> Option<String> {
+    if ui.lichess.connection_lost {
+        Some(text::reconnecting(lang))
+    } else if claimable(game, now) {
+        Some(text::claim_hint(lang))
+    } else if let Some(problem) = &ui.lichess.problem {
+        Some(text::failure(lang, problem))
+    } else if game.opponent_offers_draw {
+        Some(text::draw_offered(lang))
+    } else if game.opponent_gone {
+        Some(text::opponent_gone(lang))
+    } else if ui.asked == Asked::Resign {
+        Some(text::confirm_resign_hint(lang))
+    } else {
+        None
+    }
+}
+
+/// Below the move: the end, what is wrong, the news, what the engine does, else the opening.
+fn detail(lang: Language, session: &Session, ui: &Ui, opponent: &str, now: Duration) -> String {
+    if let Phase::Over(end) = session.phase() {
+        return text::game_end(lang, end, session.human());
+    }
+    if session.board_lost() {
+        return if session.remote() {
+            text::board_lost_online(lang)
+        } else {
+            text::board_lost(lang)
+        };
+    }
+    let online = ui.online_game(session);
+    if let Some(news) = online.and_then(|game| online_news(lang, ui, game, now)) {
+        return news;
+    }
+    if let Some(notice) = ui.notice(now) {
+        return notice.to_string();
+    }
+    if let Some(note) = session.note(now) {
+        return text::note(lang, note);
+    }
+    if session.engine_lost() {
+        return text::engine_lost(lang, opponent);
+    }
+    if session.phase() == Phase::EngineThinking {
+        return text::thinking(lang, opponent);
+    }
+    // Gaia kibitzing: its evaluation and depth.
+    if session.watching() && session.mode() != Mode::Observe {
+        return match ui.current_analysis(session) {
+            Some(a) if !a.lines.is_empty() => analysis::kibitz(lang, session.game().current(), a),
+            _ => analysis::engine_line(lang, None),
+        };
+    }
+    if let Some(hint) = ui.current_hint(session) {
+        return text::hint_move(lang, hint);
+    }
+    ui.opening(session)
+        .map(|opening| opening.name.clone())
+        .unwrap_or_default()
+}
+
+/// The buttons of an online game in progress.
+fn online_actions(
     lang: Language,
     session: &Session,
     ui: &Ui,
-    opponent: &str,
+    game: &OnlineGame,
     now: Duration,
-) -> GameView {
-    let human = session.human();
-    let clock = session.clock();
-    let game = session.game();
-    let watched = ui.current_analysis(session);
-    let ponder_best = (session.mode() == Mode::Ponder && session.watching())
-        .then(|| watched.and_then(|a| analysis::best(lang, game.current(), a)))
-        .flatten();
-    let (caption, headline) = match (game.last_san(), game.last_move_number()) {
-        _ if ponder_best.is_some() => (
-            text::best_move(lang),
-            ponder_best.clone().map(|(san, _)| san).unwrap_or_default(),
-        ),
-        (Some(san), Some(number)) => {
-            let mover = !game.current().turn();
-            let caption = if mover == human {
-                text::you_played(lang, number)
-            } else {
-                text::played(lang, opponent, number)
-            };
-            (caption, figurine(&san.to_string(), mover))
-        }
-        _ => {
-            let colour = match human {
-                Color::White => text::you_play_white(lang),
-                Color::Black => text::you_play_black(lang),
-            };
-            let pawn = figure(Piece {
-                color: human,
-                role: Role::Pawn,
-            });
-            (colour, pawn.to_string())
-        }
+) -> Vec<Action> {
+    let draw = if game.opponent_offers_draw {
+        text::accept_draw(lang)
+    } else {
+        text::offer_draw(lang)
     };
-    let online = ui.online_game(session);
+    let resign = if ui.asked == Asked::Resign {
+        text::confirm_resign(lang)
+    } else {
+        text::resign(lang)
+    };
+    let mut actions = vec![
+        Action::new(draw, Command::OfferDraw),
+        Action::new(resign, Command::Resign),
+    ];
+    if session.game().ply_count() < 2 {
+        actions.push(Action::new(text::abort(lang), Command::Abort));
+    }
+    if claimable(game, now) {
+        let claim = Action::new(text::claim_victory(lang), Command::ClaimVictory);
+        actions.insert(0, claim);
+        actions.truncate(3);
+    }
+    actions
+}
+
+/// The buttons of the game, "move now" the first when `hurry`.
+fn actions(lang: Language, session: &Session, ui: &Ui, hurry: bool, now: Duration) -> Vec<Action> {
     let over = matches!(session.phase(), Phase::Over(_));
-    let claimable = online.is_some_and(|g| g.claim_at.is_some_and(|at| now >= at)) && !over;
-    let news = online.and_then(|g| {
-        if ui.connection_lost && !over {
-            Some(text::reconnecting(lang))
-        } else if claimable {
-            Some(text::claim_hint(lang))
-        } else if let Some(problem) = ui.problem.as_ref().filter(|_| !over) {
-            Some(text::failure(lang, problem))
-        } else if g.opponent_offers_draw && !over {
-            Some(text::draw_offered(lang))
-        } else if g.opponent_gone && !over {
-            Some(text::opponent_gone(lang))
-        } else if ui.confirm_resign {
-            Some(text::confirm_resign_hint(lang))
-        } else {
-            None
-        }
-    });
-    let detail = match (session.phase(), news) {
-        (Phase::Over(end), _) => text::game_end(lang, end, human),
-        _ if session.board_lost() && session.remote() => text::board_lost_online(lang),
-        _ if session.board_lost() => text::board_lost(lang),
-        (_, Some(news)) => news,
-        _ => match (ui.notice(now), session.note(now)) {
-            (Some(notice), _) => notice.to_string(),
-            (None, Some(note)) => text::note(lang, note),
-            (None, None) if session.engine_lost() => text::engine_lost(lang, opponent),
-            (None, None) if session.phase() == Phase::EngineThinking => {
-                text::thinking(lang, opponent)
-            }
-            // Gaia kibitzing: its evaluation and depth.
-            (None, None) if session.watching() && session.mode() != Mode::Observe => {
-                match watched {
-                    Some(a) if !a.lines.is_empty() => analysis::kibitz(lang, game.current(), a),
-                    _ => analysis::engine_line(lang, None),
-                }
-            }
-            (None, None) if ui.current_hint(session).is_some() => {
-                text::hint_move(lang, ui.current_hint(session).unwrap_or_default())
-            }
-            (None, None) => ui
-                .opening(session)
-                .map(|o| o.name.clone())
-                .unwrap_or_default(),
-        },
-    };
-    let rating = |color: Color| {
-        online
-            .and_then(|g| g.rating(color))
-            .map(|r| r.to_string())
-            .unwrap_or_default()
-    };
-    let to_move = session.phase() == Phase::HumanToMove;
-    // Against the engine, the player's side, which can change: theirs is not always the one in
-    // front of them.
-    let playing = online.is_none() && !session.watching() && !over;
-    let side = match human {
-        _ if !playing => rating(human),
-        Color::White => text::white(lang),
-        Color::Black => text::black(lang),
-    };
-    let you_detail = match (side, to_move) {
-        (side, true) if side.is_empty() => text::to_move(lang),
-        (side, true) => format!("{side} · {}", text::to_move(lang)),
-        (side, false) => side,
-    };
-    let hurry = playing
-        && session.phase() == Phase::EngineThinking
-        && !session.engine_lost()
-        && ui.moves_now();
-    let mut actions = match online {
-        Some(game) if !over => {
-            let mut actions = vec![
-                Action::new(
-                    if game.opponent_offers_draw {
-                        text::accept_draw(lang)
-                    } else {
-                        text::offer_draw(lang)
-                    },
-                    Command::OfferDraw,
-                ),
-                Action::new(
-                    if ui.confirm_resign {
-                        text::confirm_resign(lang)
-                    } else {
-                        text::resign(lang)
-                    },
-                    Command::Resign,
-                ),
-            ];
-            if session.game().ply_count() < 2 {
-                actions.push(Action::new(text::abort(lang), Command::Abort));
-            }
-            if claimable {
-                actions.insert(
-                    0,
-                    Action::new(text::claim_victory(lang), Command::ClaimVictory),
-                );
-                actions.truncate(3);
-            }
-            actions
-        }
+    let mut actions = match ui.online_game(session) {
+        Some(game) if !over => online_actions(lang, session, ui, game, now),
         Some(_) => vec![
             Action::new(text::LICHESS, Command::OpenLichess),
             Action::new(text::new_game(lang), Command::OpenNewGame),
@@ -296,8 +361,46 @@ pub(crate) fn game_view(
     };
     // No game in progress (none played yet, or over): the way Home.
     if !ui.game_in_progress(session) {
-        home::with_home(lang, &mut actions, game.ply_count() == 0);
+        home::with_home(lang, &mut actions, session.game().ply_count() == 0);
     }
+    actions
+}
+
+pub(crate) fn game_view(
+    lang: Language,
+    session: &Session,
+    ui: &Ui,
+    opponent: &str,
+    now: Duration,
+) -> GameView {
+    let human = session.human();
+    let clock = session.clock();
+    let online = ui.online_game(session);
+    let over = matches!(session.phase(), Phase::Over(_));
+    let (caption, headline) = last_move(lang, session, ui, opponent);
+    let rating = |color: Color| {
+        online
+            .and_then(|g| g.rating(color))
+            .map(|r| r.to_string())
+            .unwrap_or_default()
+    };
+    // Against the engine, the player's side, which can change: theirs is not always the one in
+    // front of them.
+    let playing = online.is_none() && !session.watching() && !over;
+    let side = match human {
+        _ if !playing => rating(human),
+        Color::White => text::white(lang),
+        Color::Black => text::black(lang),
+    };
+    let you_detail = match (side, session.phase() == Phase::HumanToMove) {
+        (side, true) if side.is_empty() => text::to_move(lang),
+        (side, true) => format!("{side} · {}", text::to_move(lang)),
+        (side, false) => side,
+    };
+    let hurry = playing
+        && session.phase() == Phase::EngineThinking
+        && !session.engine_lost()
+        && ui.moves_now();
     // Depth and nodes have no clocks.
     let shown = |color: Color| {
         if clock.timed() {
@@ -306,6 +409,7 @@ pub(crate) fn game_view(
             String::new()
         }
     };
+    let actions = actions(lang, session, ui, hurry, now);
     GameView {
         opponent: PlayerLine {
             name: opponent.to_string(),
@@ -325,7 +429,7 @@ pub(crate) fn game_view(
         },
         caption,
         headline,
-        detail,
+        detail: detail(lang, session, ui, opponent, now),
         game_over: over,
         hurry: actions
             .first()

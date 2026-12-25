@@ -3,20 +3,85 @@
 //! answers, and shown only while the session still waits for that one.
 
 use femtochess_core::commands::Mode;
-use femtochess_core::session::Session;
+use femtochess_core::session::{Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::{Move, Position};
-use femtochess_engines::Analysis;
+use femtochess_engines::{Analysis, Score};
 use femtochess_platform::Part;
 
-use crate::{OnlineRequest, Ui, analysis, figurine, tutor};
+use crate::game::watch_actions;
+use crate::home::with_home;
+use crate::navigation::GamePage;
+use crate::{Action, AnalysisView, Command, OnlineRequest, Ui, analysis, figurine, text, tutor};
 
 /// The card's opening tree, read a position at a time.
 pub type SharedTree = std::sync::Arc<
     std::sync::Mutex<femtochess_otree::Tree<Box<dyn femtochess_platform::ReadSeek>>>,
 >;
 
+/// What is known of the position on the board, each with the number of what it answers.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Watched {
+    /// Gaia's latest news.
+    pub(crate) analysis: Option<(u64, Analysis)>,
+    /// The hint, and its move.
+    pub(crate) hint: Option<(u64, String, Move)>,
+    /// Lichess's help to the analysis.
+    pub(crate) help: Option<(u64, femtochess_lichess::analysis::Help)>,
+    /// What the card's opening tree knows.
+    pub(crate) tree_moves: Option<(u64, Vec<femtochess_otree::TreeMove>)>,
+}
+
 impl Ui {
+    /// Gaia's analysis, when it is what the game shows: in the analysis mode, or asked for while
+    /// Gaia observes.
+    pub(crate) fn analysis_screen(&self, session: &Session) -> Option<AnalysisView> {
+        let lang = self.language();
+        let asked = self.root.game == GamePage::Analysis;
+        let shown = session.watching()
+            && session.phase() == Phase::HumanToMove
+            && (session.mode() == Mode::Analysis || asked);
+        if !shown {
+            return None;
+        }
+        let actions = if asked && session.mode() != Mode::Analysis {
+            vec![Action::new(text::close(lang), Command::CloseAnalysis)]
+        } else {
+            let mut actions = watch_actions(lang, session.mode());
+            // Gaia analysing is no game in progress: Home.
+            if !self.game_in_progress(session) {
+                with_home(lang, &mut actions, session.game().ply_count() == 0);
+            }
+            actions
+        };
+        let position = session.game().current();
+        let help = self.current_help(session);
+        // The tables on the card first, then Lichess's (6 and 7 pieces), then Gaia's search.
+        let gaia = self.current_analysis(session);
+        let local_tables = gaia
+            .and_then(|a| a.lines.first())
+            .is_some_and(|l| matches!(l.score, Some(Score::Tablebase { .. })));
+        let online_tables = help
+            .and_then(|h| h.tablebase.as_ref())
+            .and_then(|t| analysis::tablebase_analysis(position, t));
+        let analysed = if local_tables {
+            gaia
+        } else {
+            online_tables.as_ref().or(gaia)
+        };
+        // What players do here: the card's opening tree, else Lichess's explorer or cloud.
+        let rating = self.player_rating().elo;
+        let players = self
+            .current_tree(session)
+            .and_then(|(moves, header)| {
+                analysis::tree_section(lang, position, moves, header, rating)
+            })
+            .or_else(|| help.and_then(|h| analysis::lichess_section(lang, position, h, rating)));
+        Some(analysis::analysis_view(
+            lang, position, analysed, players, actions,
+        ))
+    }
+
     /// Gaia's news of the analysis `id`: kept while it is the session's; in Observe, the
     /// tutor's lines of the position too.
     pub fn on_analysis(&mut self, session: &Session, id: u64, analysis: Analysis) {
@@ -30,7 +95,7 @@ impl Ui {
                     tutor::Lines::Many,
                 );
             }
-            self.analysis = Some((id, analysis));
+            self.gaia.analysis = Some((id, analysis));
         }
     }
 
@@ -43,6 +108,7 @@ impl Ui {
         }
         let position = session.game().current();
         let known = self
+            .card
             .tree
             .as_ref()
             .and_then(|(tree, _)| tree.lock().ok()?.moves(position).ok())
@@ -51,7 +117,7 @@ impl Ui {
         if !known.is_empty() {
             ask.explorer = None;
         }
-        self.tree_moves = Some((id, known));
+        self.gaia.tree_moves = Some((id, known));
         self.missing(Part::Wifi)
             .is_none()
             .then_some(OnlineRequest::Analyse { id, ask })
@@ -59,7 +125,7 @@ impl Ui {
 
     /// A handle for read-only position lookups off the screen thread.
     pub fn opening_tree(&self) -> Option<SharedTree> {
-        self.tree.as_ref().map(|(tree, _)| tree.clone())
+        self.card.tree.as_ref().map(|(tree, _)| tree.clone())
     }
 
     /// The card's opening tree, for the analysis.
@@ -68,7 +134,7 @@ impl Ui {
         tree: femtochess_otree::Tree<Box<dyn femtochess_platform::ReadSeek>>,
     ) {
         let header = tree.header().clone();
-        self.tree = Some((std::sync::Arc::new(std::sync::Mutex::new(tree)), header));
+        self.card.tree = Some((std::sync::Arc::new(std::sync::Mutex::new(tree)), header));
     }
 
     /// What the opening tree knows of the position on the board, with what the tree holds.
@@ -76,8 +142,8 @@ impl Ui {
         &self,
         session: &Session,
     ) -> Option<(&[femtochess_otree::TreeMove], &femtochess_otree::Header)> {
-        let (id, moves) = self.tree_moves.as_ref()?;
-        let (_, header) = self.tree.as_ref()?;
+        let (id, moves) = self.gaia.tree_moves.as_ref()?;
+        let (_, header) = self.card.tree.as_ref()?;
         (session.analysis_id() == Some(*id) && !moves.is_empty())
             .then_some((moves.as_slice(), header))
     }
@@ -90,7 +156,7 @@ impl Ui {
         help: femtochess_lichess::analysis::Help,
     ) {
         if session.analysis_id() == Some(id) {
-            self.lichess_help = Some((id, help));
+            self.gaia.help = Some((id, help));
         }
     }
 
@@ -99,7 +165,8 @@ impl Ui {
         &self,
         session: &Session,
     ) -> Option<&femtochess_lichess::analysis::Help> {
-        self.lichess_help
+        self.gaia
+            .help
             .as_ref()
             .filter(|(id, _)| session.analysis_id() == Some(*id))
             .map(|(_, h)| h)
@@ -110,13 +177,14 @@ impl Ui {
         let position = session.game().current();
         if session.hint_id() == Some(id) && position.is_legal(best) {
             let san = SanPlus::from_move(position.clone(), best).to_string();
-            self.hint = Some((id, figurine(&san, position.turn()), best));
+            self.gaia.hint = Some((id, figurine(&san, position.turn()), best));
         }
     }
 
     /// Gaia's latest news, if they are of the position on the board.
     pub(crate) fn current_analysis(&self, session: &Session) -> Option<&Analysis> {
-        self.analysis
+        self.gaia
+            .analysis
             .as_ref()
             .filter(|(id, _)| session.analysis_id() == Some(*id))
             .map(|(_, a)| a)
@@ -124,7 +192,8 @@ impl Ui {
 
     /// The hint, while it is of the position on the board.
     pub(crate) fn current_hint(&self, session: &Session) -> Option<&str> {
-        self.hint
+        self.gaia
+            .hint
             .as_ref()
             .filter(|(id, ..)| session.hint_id() == Some(*id))
             .map(|(_, h, _)| h.as_str())
@@ -132,7 +201,8 @@ impl Ui {
 
     /// The hint's move, while it is of the position on the board (for the board's lights).
     pub fn hint_move(&self, session: &Session) -> Option<Move> {
-        self.hint
+        self.gaia
+            .hint
             .as_ref()
             .filter(|(id, ..)| session.hint_id() == Some(*id))
             .map(|&(_, _, m)| m)

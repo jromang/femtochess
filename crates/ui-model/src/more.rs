@@ -8,6 +8,7 @@ use femtochess_core::shakmaty::Color;
 use femtochess_core::vintage::{Keys, keys};
 
 use crate::home::HomeAt;
+use crate::navigation::Asked;
 use crate::{Command, MenuIcon, MenuRow, Opponent, Ui, text};
 
 impl Ui {
@@ -26,7 +27,8 @@ impl Ui {
     /// The cartridge in the vintage machine chosen.
     pub(crate) fn vintage_module(&self) -> Option<&crate::VintageModule> {
         let choice = self.prefs.vintage_module.as_str();
-        self.vintage_modules
+        self.card
+            .vintage_modules
             .iter()
             .find(|m| m.host == self.prefs.vintage && m.selected(choice))
     }
@@ -43,7 +45,9 @@ impl Ui {
 
     /// The menu's rows while it is open, `opponent` playing: none once the game has gone on.
     pub(crate) fn menu(&self, session: &Session, opponent: &str) -> Vec<MenuRow> {
-        if self.more != Some(HomeAt::of(session)) || matches!(session.phase(), Phase::Over(_)) {
+        if self.asked != Asked::Menu(HomeAt::of(session))
+            || matches!(session.phase(), Phase::Over(_))
+        {
             return Vec::new();
         }
         let lang = self.language();

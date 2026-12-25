@@ -14,7 +14,9 @@ use femtochess_core::session::{Phase, Session};
 use femtochess_core::zones::{self, Region, ZONES, Zone};
 use femtochess_platform::{DateTime, KNOWN_FROM, Part, TimeSource};
 
-use crate::settings::{SettingsRow, SettingsScreen, SettingsView};
+use crate::command::SetTimeCommand;
+use crate::navigation::{Cover, Touch};
+use crate::settings::{SettingsPage, SettingsRow, SettingsView};
 use crate::{Choice, Command, RowSide, Ui, VintageItem, VintageRow, WifiState, text};
 
 /// A status icon of a top bar.
@@ -111,18 +113,16 @@ impl TimeField {
 /// The years the time can be set to by hand.
 const YEARS: std::ops::RangeInclusive<i32> = 2026..=2099;
 
-/// The time being set by hand: a local date and time, the field changed, and the settings
-/// screen to come back to.
-#[derive(Clone, Debug)]
+/// The time being set by hand: a local date and time, and the field changed.
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct TimeDraft {
     local: DateTime,
     field: TimeField,
-    back: Option<SettingsScreen>,
 }
 
 impl TimeDraft {
     /// From the local time now, else from noon on the first day of 2026; seconds at zero.
-    fn new(now: Option<DateTime>, back: Option<SettingsScreen>) -> TimeDraft {
+    fn new(now: Option<DateTime>) -> TimeDraft {
         let local = now.map_or(
             DateTime {
                 year: *YEARS.start(),
@@ -141,7 +141,6 @@ impl TimeDraft {
         TimeDraft {
             local,
             field: TimeField::Hour,
-            back,
         }
     }
 
@@ -187,9 +186,7 @@ pub(crate) struct TimeState {
     /// UTC, when known.
     utc: Option<u64>,
     source: Option<TimeSource>,
-    pub(crate) draft: Option<TimeDraft>,
-    /// The clock at rest is on the screen.
-    resting: bool,
+    /// The backlight is off.
     screen_off: bool,
     /// The last touch or piece moved.
     active_at: Duration,
@@ -229,8 +226,10 @@ impl Ui {
     /// after the delay.
     pub fn activity(&mut self, now: Duration) {
         self.time.active_at = now;
-        self.time.resting = false;
         self.time.screen_off = false;
+        if self.cover == Cover::Rest {
+            self.cover = Cover::Nothing;
+        }
     }
 
     /// The backlight and the simulator's display should be dark.
@@ -240,7 +239,7 @@ impl Ui {
 
     /// The clock at rest is on the screen.
     pub fn resting(&self) -> bool {
-        self.time.resting
+        self.cover == Cover::Rest
     }
 
     /// Time passes: the clock at rest comes after the delay without a touch or a move, when it
@@ -269,10 +268,10 @@ impl Ui {
             && idle >= delay
         {
             // It wakes to Home (#176).
-            if !self.time.resting {
+            if !self.resting() {
                 self.enter_home(session);
             }
-            self.time.resting = true;
+            self.cover = Cover::Rest;
         }
     }
 
@@ -290,10 +289,10 @@ impl Ui {
             && !analysing
             && !self.puzzle_on_board()
             && !self.opening_on_board()
-            && self.phone.is_none()
-            && self.lichess_screen.is_none()
-            && self.pairing.is_none()
-            && !matches!(self.wifi, WifiState::SettingUp(_))
+            && !self.phone_mode()
+            && self.stack.lichess.is_none()
+            && self.computers.pairing.is_none()
+            && !matches!(self.network.wifi, WifiState::SettingUp(_))
     }
 
     /// The top bar: on Home the time and the date, when the preferences show them; the board's,
@@ -327,7 +326,7 @@ impl Ui {
             } else {
                 Light::Off
             },
-            bluetooth: match (has(Part::Ble), self.phone.is_some()) {
+            bluetooth: match (has(Part::Ble), self.phone_mode()) {
                 (false, _) => Light::Hidden,
                 (true, true) => Light::On,
                 (true, false) => Light::Off,
@@ -518,9 +517,8 @@ impl Ui {
     }
 
     /// Setting the time by hand.
-    pub(crate) fn set_time_view(&self) -> Option<SetTimeView> {
+    pub(crate) fn set_time_view(&self, draft: &TimeDraft) -> SetTimeView {
         let lang = self.language();
-        let draft = self.time.draft.as_ref()?;
         let t = &draft.local;
         let value = match draft.field {
             // "2 PM".
@@ -534,7 +532,7 @@ impl Ui {
             TimeField::Month => text::month_short(lang, t.month),
             TimeField::Year => t.year.to_string(),
         };
-        Some(SetTimeView {
+        SetTimeView {
             title: text::set_the_time(lang),
             time: self.clock_text(t),
             date: text::full_date(lang, t),
@@ -549,43 +547,40 @@ impl Ui {
                 .collect(),
             value,
             save: text::set(lang),
-        })
-    }
-
-    /// Opens the time set by hand, from the settings screen on show (none: the clock at rest's
-    /// button), where it comes back to.
-    pub(crate) fn open_set_time(&mut self) {
-        let back = self.settings;
-        self.time.draft = Some(TimeDraft::new(self.local_now(), back));
-        self.settings = Some(SettingsScreen::SetTime);
-    }
-
-    pub(crate) fn time_field(&mut self, field: TimeField) {
-        if let Some(draft) = self.time.draft.as_mut() {
-            draft.field = field;
         }
     }
 
-    pub(crate) fn time_step(&mut self, up: bool) {
-        if let Some(draft) = self.time.draft.as_mut() {
-            draft.step(up);
+    /// The time set by hand, from the settings' page on show (none: the clock at rest's button),
+    /// where it comes back to.
+    pub(crate) fn set_time_page(&self) -> SettingsPage {
+        let from = match &self.stack.settings {
+            Some(SettingsPage::SetTime { from, .. }) => from.clone(),
+            page => page.clone().map(Box::new),
+        };
+        SettingsPage::SetTime {
+            draft: TimeDraft::new(self.local_now()),
+            from,
         }
     }
 
-    /// The time set by hand: its UTC time, for the wall clock (the screens show it at once), and
-    /// back where it was opened.
-    pub(crate) fn save_time(&mut self) -> Option<u64> {
-        let draft = self.time.draft.take()?;
-        self.settings = draft.back;
-        let utc = self.zone().to_utc(&draft.local)?;
-        self.set_time(Some(utc), Some(TimeSource::Hand));
-        Some(utc)
-    }
-
-    /// Back from the time set by hand, unchanged: where it was opened.
-    pub(crate) fn close_set_time(&mut self) {
-        if let Some(draft) = self.time.draft.take() {
-            self.settings = draft.back;
+    pub(crate) fn set_time_command(&mut self, command: SetTimeCommand, touch: &mut Touch<'_>) {
+        let Some(SettingsPage::SetTime { draft, from }) = &mut self.stack.settings else {
+            return;
+        };
+        match command {
+            SetTimeCommand::TimeField(field) => draft.field = field,
+            SetTimeCommand::TimeDown => draft.step(false),
+            SetTimeCommand::TimeUp => draft.step(true),
+            // For the wall clock; the screens show it at once.
+            SetTimeCommand::SaveTime => {
+                let local = draft.local;
+                self.stack.settings = from.take().map(|page| *page);
+                let utc = self.zone().to_utc(&local);
+                if utc.is_some() {
+                    self.set_time(utc, Some(TimeSource::Hand));
+                }
+                touch.applied.set_clock = utc;
+            }
         }
     }
 
@@ -594,7 +589,7 @@ impl Ui {
         let Some(zone) = ZONES.get(i) else {
             return false;
         };
-        self.settings = Some(SettingsScreen::DateTime);
+        self.stack.settings = Some(SettingsPage::DateTime);
         let changed = self.prefs.time_zone != zone.name;
         self.prefs.time_zone = zone.name.to_string();
         changed

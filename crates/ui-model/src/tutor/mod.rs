@@ -349,7 +349,7 @@ impl Ui {
     /// Reads the opening tree's moves in the position at `ply` once: the card is read once a
     /// position, not at every tick.
     fn read_tree(&mut self, ply: usize, position: &Chess) {
-        let Some((tree, _)) = self.tree.as_ref() else {
+        let Some((tree, _)) = self.card.tree.as_ref() else {
             return;
         };
         if self
@@ -370,7 +370,7 @@ impl Ui {
     /// The games of `rating`'s band the tree has of each of its moves in the position at `ply`
     /// (read before), with the band; none when they are too few.
     fn tree_band(&self, ply: usize, position: &Chess, rating: u32) -> Option<Band> {
-        let (_, header) = self.tree.as_ref()?;
+        let (_, header) = self.card.tree.as_ref()?;
         let moves = self.tutor.seen(ply, position)?.tree.as_ref()?;
         let band = header.band(rating);
         let games: Vec<(Move, u64)> = moves
@@ -399,7 +399,7 @@ impl Ui {
     ) -> Option<(f32, u16, Option<u16>, bool)> {
         let (games, total, band) = self.tree_band(ply, position, rating)?;
         let played = games.iter().find(|g| g.0 == m);
-        let (low, high) = self.tree.as_ref()?.1.band_range(band);
+        let (low, high) = self.card.tree.as_ref()?.1.band_range(band);
         let share = played.map_or(0, |g| g.1) as f32 / total as f32;
         Some((share, low, high, played.is_some()))
     }

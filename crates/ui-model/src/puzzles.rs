@@ -15,6 +15,8 @@ use femtochess_core::shakmaty::{Color, Position, Square};
 use femtochess_puzzles::{Puzzle, Puzzles, THEMES, Wanted, themes};
 
 use crate::analysis::line_text;
+use crate::command::PuzzleCommand;
+use crate::navigation::Touch;
 use crate::training::{
     TrainingChoice, TrainingView, facing, fixing_view, position_view, said, show_last, show_move,
     show_piece,
@@ -83,7 +85,7 @@ impl Ui {
             Some(text) => Progress::from_toml(text, guess),
             None => Progress::new(guess),
         });
-        self.puzzles = Some(Arc::new(Mutex::new(puzzles)));
+        self.card.puzzles = Some(Arc::new(Mutex::new(puzzles)));
     }
 
     /// The player's progress, to keep on the card.
@@ -111,54 +113,50 @@ impl Ui {
     }
 
     fn running(&self) -> Option<&Running> {
-        self.room.as_ref()?.running.as_ref()
+        self.stack.puzzles.as_ref()?.running.as_ref()
     }
 
-    pub(crate) fn puzzle_command(
-        &mut self,
-        session: &mut Session,
-        command: Command,
-        now: Duration,
-        applied: &mut Applied,
-    ) {
+    /// Opens the puzzles, when the card has them.
+    pub(crate) fn open_puzzles(&mut self) {
+        if self.card.puzzles.is_some() {
+            self.stack.puzzles = Some(Room::default());
+        }
+    }
+
+    /// A command of the puzzles' screens, while they are open.
+    pub(crate) fn puzzle_command(&mut self, command: PuzzleCommand, touch: &mut Touch<'_>) {
+        let (session, now) = (&mut *touch.session, touch.now);
+        let applied = &mut touch.applied;
+        let gaia = self.offers(Opponent::Strong);
+        let Some(room) = self.stack.puzzles.as_mut() else {
+            return;
+        };
         match command {
-            Command::OpenPuzzles if self.puzzles.is_some() => {
-                self.room = Some(Room::default());
-            }
-            Command::ClosePuzzles => {
-                let Some(room) = self.room.as_mut() else {
-                    return;
-                };
+            PuzzleCommand::ClosePuzzles => {
                 if room.running.take().is_some() {
                     applied.effects = session.leave(self.prefs.mode, now);
                     self.enter_home(session);
                 } else if !std::mem::take(&mut room.themes) {
-                    self.room = None;
+                    self.stack.puzzles = None;
                 }
             }
-            Command::OpenThemes => {
-                if let Some(room) = self.room.as_mut() {
-                    room.themes = true;
-                }
-            }
-            Command::PickTheme(theme) => {
-                let theme = theme
-                    .and_then(|i| THEMES.get(i))
-                    .map(std::string::ToString::to_string);
+            PuzzleCommand::OpenThemes => room.themes = true,
+            PuzzleCommand::PickTheme(theme) => {
+                let theme = theme.and_then(|i| THEMES.get(i)).map(ToString::to_string);
                 self.puzzle_choice(applied, |progress| progress.theme = theme);
             }
-            Command::PuzzleLevel(i) => {
+            PuzzleCommand::PuzzleLevel(i) => {
                 if let Some(&level) = Level::ALL.get(i) {
                     self.puzzle_choice(applied, |progress| progress.level = level);
                 }
             }
-            Command::PuzzleFew(few) => {
+            PuzzleCommand::PuzzleFew(few) => {
                 self.puzzle_choice(applied, |progress| progress.few = few);
             }
-            Command::NextPuzzle => applied.effects = self.next_puzzle(session, now),
-            Command::PuzzleHint | Command::PuzzleSolution => {
-                if let Some(running) = self.room.as_mut().and_then(|r| r.running.as_mut()) {
-                    let news = if command == Command::PuzzleHint {
+            PuzzleCommand::NextPuzzle => applied.effects = self.next_puzzle(session, now),
+            PuzzleCommand::PuzzleHint | PuzzleCommand::PuzzleSolution => {
+                if let Some(running) = room.running.as_mut() {
+                    let news = if command == PuzzleCommand::PuzzleHint {
                         running.solver.hint()
                     } else {
                         running.solver.solution()
@@ -166,24 +164,24 @@ impl Ui {
                     (applied.effects, applied.puzzles_changed) = self.puzzle_news(news);
                 }
             }
-            Command::AnalysePuzzle => {
-                if self.offers(Opponent::Strong)
-                    && let Some(running) = self.running()
+            PuzzleCommand::AnalysePuzzle => {
+                if gaia
+                    && let Some(running) = &room.running
                     && !running.solver.game().current().legal_moves().is_empty()
                 {
                     let game = running.solver.game().clone();
                     let facing = facing(session);
-                    self.room = None;
+                    self.stack.puzzles = None;
                     applied.effects =
                         self.analyse_game(session, &game, game.ply_count(), facing, now);
                 }
             }
-            _ => {}
         }
     }
 
     fn puzzle_choice(&mut self, applied: &mut Applied, choose: impl FnOnce(&mut Progress)) {
-        if let (Some(room), Some(progress)) = (self.room.as_mut(), self.progress.as_mut()) {
+        if let (Some(room), Some(progress)) = (self.stack.puzzles.as_mut(), self.progress.as_mut())
+        {
             choose(progress);
             room.themes = false;
             room.none = false;
@@ -194,9 +192,11 @@ impl Ui {
     /// The next puzzle: as chosen, the closest to the pieces on the board. The session is
     /// suspended while it lasts.
     fn next_puzzle(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
-        let (Some(room), Some(progress), Some(puzzles)) =
-            (self.room.as_mut(), &self.progress, &self.puzzles)
-        else {
+        let (Some(room), Some(progress), Some(puzzles)) = (
+            self.stack.puzzles.as_mut(),
+            &self.progress,
+            &self.card.puzzles,
+        ) else {
             return Vec::new();
         };
         let wanted = Wanted {
@@ -227,8 +227,7 @@ impl Ui {
         match running {
             Some(running) => {
                 room.running = Some(running);
-                self.home = None;
-                self.set_up = false;
+                self.show_game();
                 session.suspend(now)
             }
             None => {
@@ -253,7 +252,7 @@ impl Ui {
         if session.board_lost() {
             return nothing;
         }
-        let Some(running) = self.room.as_mut().and_then(|r| r.running.as_mut()) else {
+        let Some(running) = self.stack.puzzles.as_mut().and_then(|r| r.running.as_mut()) else {
             return nothing;
         };
         let Some(seen) = session.board_seen(session.orientation()) else {
@@ -263,8 +262,8 @@ impl Ui {
             && board::start_orientation(&board::codes_from_board(&seen, session.orientation()))
                 .is_some()
         {
-            self.room = None;
-            self.home = None;
+            self.stack.puzzles = None;
+            self.show_game();
             return (session.leave(self.prefs.mode, now), false);
         }
         let news = running.solver.follow(&seen, now);
@@ -275,7 +274,7 @@ impl Ui {
         let mut scored = false;
         for news in &news {
             if let News::Scored(solved) = news {
-                let running = self.room.as_ref().and_then(|r| r.running.as_ref());
+                let running = self.stack.puzzles.as_ref().and_then(|r| r.running.as_ref());
                 if let (Some(running), Some(progress)) = (running, self.progress.as_mut()) {
                     progress.score(&running.puzzle.id, running.puzzle.rating, *solved);
                     scored = true;
@@ -293,8 +292,7 @@ impl Ui {
     }
 
     /// The puzzles' screen, while one is open.
-    pub(crate) fn puzzles_view(&self, session: &Session) -> Option<View> {
-        let room = self.room.as_ref()?;
+    pub(crate) fn puzzles_screen(&self, room: &Room, session: &Session) -> Option<View> {
         let progress = self.progress.as_ref()?;
         Some(match &room.running {
             Some(running) => View::Replay(Box::new(self.running_view(session, running, progress))),
@@ -786,6 +784,6 @@ mod tests {
         assert!(!ui.resting(), "thinking");
         ui.phone_connected(&mut s, t(4000));
         ui.phone_disconnected(&mut s, t(5000));
-        assert!(ui.room.is_none() && !s.suspended());
+        assert!(ui.stack.puzzles.is_none() && !s.suspended());
     }
 }

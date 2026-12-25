@@ -133,7 +133,7 @@ fn games_against_the_vintage_machines() {
 fn the_end_of_a_game_tells_it() {
     let mut s = Session::new(Settings::default());
     let mut ui = ui(Preferences::default());
-    ui.prefs.color = crate::ColorChoice::White;
+    ui.prefs.color = femtochess_core::preferences::ColorChoice::White;
     ui.apply(&mut s, Command::OpenNewGame, T);
     ui.apply(&mut s, Command::Start, T);
     let start = femtochess_core::board::codes_from_board(

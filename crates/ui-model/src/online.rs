@@ -16,11 +16,13 @@ use femtochess_lichess::board::{
 };
 use femtochess_lichess::service::{Account, Event, Request};
 
+use crate::lichess::Waiting;
+use crate::navigation::{Asked, Stack};
 use crate::{Applied, Choice, Language, Qr, Ui, text};
 
 /// The Lichess screens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LichessScreen {
+pub(crate) enum LichessPage {
     /// Signing in, or the account.
     Account,
     Lobby,
@@ -225,19 +227,19 @@ fn moves(state: &GameState) -> Vec<UciMove> {
 impl Ui {
     /// The online game in progress, if any.
     pub(crate) fn online_in_progress(&self, session: &Session) -> Option<&OnlineGame> {
-        self.online.as_ref().filter(|_| {
+        self.lichess.online.as_ref().filter(|_| {
             session.remote() && !matches!(session.phase(), Phase::Over(_) | Phase::WaitingForStart)
         })
     }
 
     /// The followed game, while the session plays it (in progress or just over).
     pub(crate) fn online_game(&self, session: &Session) -> Option<&OnlineGame> {
-        self.online.as_ref().filter(|_| session.remote())
+        self.lichess.online.as_ref().filter(|_| session.remote())
     }
 
     /// The player's move, for the server (from [`Effect::SendMove`]).
     pub fn send_move(&self, m: Move) -> Option<Request> {
-        self.online.as_ref().map(|game| Request::Play {
+        self.lichess.online.as_ref().map(|game| Request::Play {
             game: game.id.clone(),
             uci: UciMove::from_standard(m).to_string(),
         })
@@ -269,32 +271,32 @@ impl Ui {
         match event {
             Event::Account(account) => {
                 let signed_in = matches!(account, Account::SignedIn { .. });
-                let was_signed_in = matches!(self.lichess, Account::SignedIn { .. });
-                if signed_in
-                    && !was_signed_in
-                    && self.lichess_screen == Some(LichessScreen::Account)
-                {
+                let was_signed_in = matches!(self.lichess.account, Account::SignedIn { .. });
+                if signed_in && !was_signed_in && self.stack.lichess == Some(LichessPage::Account) {
                     // Just signed in on that screen: on to the lobby.
-                    self.lichess_screen = Some(LichessScreen::Lobby);
+                    self.stack.lichess = Some(LichessPage::Lobby);
                     applied.online.push(Request::Listen(true));
                 }
                 if !signed_in {
-                    if self.lichess_screen.is_some() {
-                        self.lichess_screen = Some(LichessScreen::Account);
+                    if self.stack.lichess.is_some() {
+                        self.stack.lichess = Some(LichessPage::Account);
                     }
-                    self.seeking = false;
-                    self.starting = false;
+                    self.lichess.waiting = None;
                 }
-                self.lichess = account;
+                self.lichess.account = account;
             }
-            Event::Seeking(on) => self.seeking = on,
-            Event::Connection(up) => self.connection_lost = !up,
+            Event::Seeking(false) => self.lichess.no_longer(Waiting::Seek),
+            // A game about to start says so.
+            Event::Seeking(true) => {
+                self.lichess.waiting = self.lichess.waiting.or(Some(Waiting::Seek));
+            }
+            Event::Connection(up) => self.lichess.connection_lost = !up,
             Event::Challenge(challenge) => {
-                if !self.challenges.iter().any(|c| c.id == challenge.id) {
-                    self.challenges.push(challenge);
+                if !self.lichess.challenges.iter().any(|c| c.id == challenge.id) {
+                    self.lichess.challenges.push(challenge);
                 }
             }
-            Event::ChallengeGone(id) => self.challenges.retain(|c| c.id != id),
+            Event::ChallengeGone(id) => self.lichess.challenges.retain(|c| c.id != id),
             Event::Analysis { id, help } => self.on_lichess_help(session, id, help),
             // Maia's opponent rating may change with them.
             Event::Ratings(ratings) => {
@@ -302,15 +304,15 @@ impl Ui {
                 applied.preferences_changed = true;
             }
             Event::Problem(failure) => {
-                self.problem = Some(failure);
-                self.starting = false;
+                self.lichess.problem = Some(failure);
+                self.lichess.no_longer(Waiting::Start);
             }
             Event::Game { id, message } => match message {
                 GameMessage::GameFull(full) => {
                     applied.effects = self.game_full(session, *full, now);
                 }
                 GameMessage::GameState(state)
-                    if self.online.as_ref().is_some_and(|g| g.id == id) =>
+                    if self.lichess.online.as_ref().is_some_and(|g| g.id == id) =>
                 {
                     applied.effects = self.game_state(session, &state, now);
                 }
@@ -318,7 +320,7 @@ impl Ui {
                     gone,
                     claim_win_in_seconds,
                 } => {
-                    if let Some(game) = self.online.as_mut().filter(|g| g.id == id) {
+                    if let Some(game) = self.lichess.online.as_mut().filter(|g| g.id == id) {
                         game.opponent_gone = gone;
                         game.claim_at = claim_win_in_seconds
                             .filter(|_| gone)
@@ -328,7 +330,8 @@ impl Ui {
                 _ => {}
             },
             Event::GameClosed { .. } => {
-                if self.lichess_screen.is_none() && !self.seeking {
+                let seeking = self.lichess.waiting == Some(Waiting::Seek);
+                if self.stack.lichess.is_none() && !seeking {
                     applied.online.push(Request::Listen(false));
                 }
             }
@@ -339,11 +342,17 @@ impl Ui {
     fn game_full(&mut self, session: &mut Session, full: GameFull, now: Duration) -> Vec<Effect> {
         let lang = self.language();
         // Sent again after a reconnection: the same game goes on.
-        if session.remote() && self.online.as_ref().is_some_and(|g| g.id == full.id) {
-            self.connection_lost = false;
+        if session.remote()
+            && self
+                .lichess
+                .online
+                .as_ref()
+                .is_some_and(|g| g.id == full.id)
+        {
+            self.lichess.connection_lost = false;
             return self.game_state(session, &full.state, now);
         }
-        let user = match &self.lichess {
+        let user = match &self.lichess.account {
             Account::SignedIn { user } => user.as_str(),
             _ => "",
         };
@@ -379,7 +388,7 @@ impl Ui {
             Some(level) => text::ai_short(lang, level),
             None => player_name(lang, them),
         };
-        self.online = Some(OnlineGame {
+        self.lichess.online = Some(OnlineGame {
             id: full.id.clone(),
             opponent,
             human,
@@ -394,17 +403,18 @@ impl Ui {
             opponent_gone: false,
             claim_at: None,
         });
-        self.connection_lost = false;
-        self.lichess_screen = None;
-        self.draft = None;
-        self.setup = None;
-        self.games = None;
-        self.room = None;
-        self.study = None;
-        self.seeking = false;
-        self.starting = false;
-        self.problem = None;
-        self.confirm_resign = false;
+        self.lichess.connection_lost = false;
+        self.lichess.waiting = None;
+        self.lichess.problem = None;
+        // The game shows; the settings, over it, stay as they are.
+        let settings = self.stack.settings.take();
+        self.stack = Stack {
+            settings,
+            ..Stack::default()
+        };
+        if self.asked == Asked::Resign {
+            self.asked = Asked::Nothing;
+        }
         let mut effects = session.start_remote(start, &moves(&full.state), human, control, now);
         effects.extend(self.game_state(session, &full.state, now));
         effects
@@ -416,7 +426,7 @@ impl Ui {
         state: &GameState,
         now: Duration,
     ) -> Vec<Effect> {
-        let Some(game) = self.online.as_mut() else {
+        let Some(game) = self.lichess.online.as_mut() else {
             return Vec::new();
         };
         let mut effects = session.on_remote_moves(&moves(state), now);
@@ -433,16 +443,16 @@ impl Ui {
 
     /// Whether the account is signed in.
     pub(crate) fn signed_in(&self) -> bool {
-        matches!(self.lichess, Account::SignedIn { .. })
+        matches!(self.lichess.account, Account::SignedIn { .. })
     }
 
     pub(crate) fn lobby_view(&self) -> LobbyView {
         let lang = self.language();
-        let user = match &self.lichess {
+        let user = match &self.lichess.account {
             Account::SignedIn { user } => user.clone(),
             _ => String::new(),
         };
-        let (note, problem) = match &self.problem {
+        let (note, problem) = match &self.lichess.problem {
             Some(failure) => (text::failure(lang, failure), true),
             None => (text::no_engine_help(lang), false),
         };
@@ -505,21 +515,21 @@ impl Ui {
 
     pub(crate) fn seeking_view(&self) -> SeekingView {
         let lang = self.language();
+        let starting = self.lichess.waiting == Some(Waiting::Start);
         SeekingView {
             title: text::LICHESS.to_string(),
-            headline: if self.starting {
+            headline: if starting {
                 text::starting(lang)
             } else {
                 text::looking(lang)
             },
-            detail: self.seek_label.clone(),
-            cancel: (!self.starting).then(|| text::cancel(lang)),
+            detail: self.lichess.label.clone(),
+            cancel: (!starting).then(|| text::cancel(lang)),
         }
     }
 
-    pub(crate) fn challenge_view(&self) -> ChallengeView {
+    pub(crate) fn challenge_view(&self, challenge: &Challenge) -> ChallengeView {
         let lang = self.language();
-        let challenge = &self.challenges[0];
         let rated = if challenge.rated {
             text::rated(lang)
         } else {
@@ -553,7 +563,7 @@ impl Ui {
 
     /// The clock chosen for a game against the AI.
     pub(crate) fn ai_time(&self) -> TimeControl {
-        ONLINE_TIMES[self.ai_time % ONLINE_TIMES.len()]
+        ONLINE_TIMES[self.lichess.ai_time % ONLINE_TIMES.len()]
     }
 }
 
@@ -612,11 +622,11 @@ pub(crate) fn lichess_view(lang: Language, status: &Account) -> LichessView {
 impl Ui {
     /// The account's ratings, once signed in.
     pub(crate) fn on_lichess_ratings(&mut self, ratings: femtochess_lichess::Ratings) {
-        self.lichess_ratings = ratings;
+        self.lichess.ratings = ratings;
     }
 
     pub fn lichess(&self) -> &Account {
-        &self.lichess
+        &self.lichess.account
     }
 }
 

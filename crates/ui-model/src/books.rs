@@ -5,7 +5,8 @@
 use femtochess_core::books::Books;
 use femtochess_core::preferences::{Opponent, Preferences};
 
-use crate::{Choice, ClockTile, Language, text};
+use crate::settings::SettingsPage;
+use crate::{Choice, ClockTile, Language, Ui, text};
 
 /// Books on a page: two columns of four.
 pub(crate) const PER_PAGE: usize = 8;
@@ -87,10 +88,21 @@ pub(crate) fn summary(lang: Language, books: &Books, prefs: &Preferences) -> Str
     }
 }
 
+impl Ui {
+    /// The books' page, on the chosen book's; none without books.
+    pub(crate) fn books_page(&self) -> Option<SettingsPage> {
+        self.books_page_at(page_of(&self.card.books, &self.prefs))
+    }
+
+    pub(crate) fn books_page_at(&self, page: usize) -> Option<SettingsPage> {
+        (page < pages(&self.card.books)).then_some(SettingsPage::Books(page))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Command, Ui, View, view};
+    use crate::{Command, View, view};
     use femtochess_core::commands::BoardCommand;
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;

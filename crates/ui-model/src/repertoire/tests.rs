@@ -10,7 +10,7 @@ use femtochess_core::shakmaty::san::San;
 use femtochess_core::shakmaty::{Chess, Move};
 use std::sync::Mutex;
 
-const EN: crate::Language = crate::Language::En;
+const EN: Language = Language::En;
 
 const ITALIAN: &str = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 ( 3... Bc5 4. c3 ) \
     4. Ng5 { Attacks f7 a second time. } d5 5. exd5 Na5 ( 5... Nxd5 6. Nxf7 ) 6. Bb5+ *";

@@ -401,17 +401,14 @@ fn the_time_zones() {
 /// The time set by hand turns each field round its range, the day within its month.
 #[test]
 fn steps_the_time_set_by_hand() {
-    let mut draft = TimeDraft::new(
-        Some(DateTime {
-            year: 2028,
-            month: 1,
-            day: 31,
-            hour: 23,
-            minute: 59,
-            second: 30,
-        }),
-        None,
-    );
+    let mut draft = TimeDraft::new(Some(DateTime {
+        year: 2028,
+        month: 1,
+        day: 31,
+        hour: 23,
+        minute: 59,
+        second: 30,
+    }));
     assert_eq!(draft.local.second, 0);
     draft.step(true);
     assert_eq!(draft.local.hour, 0);

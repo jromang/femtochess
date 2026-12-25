@@ -1,18 +1,81 @@
 //! The computers of the network, for their engines: the settings' page that lists them, a pairing
 //! under way, their news.
 
-use crate::{Applied, Command, ComputerEvent, ComputerPairing, NotPaired, Ui, settings, text};
+use crate::command::NetworkCommand;
+use crate::navigation::Touch;
+use crate::settings::SettingsPage;
+use crate::{
+    Applied, Command, Computer, ComputerEvent, ComputerPairing, ComputerRequest, NotPaired, Ui,
+    WifiRequest, WifiState, settings, text,
+};
+
+/// The computers of the network, and the pairing with one.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Computers {
+    /// Those heard last.
+    pub(crate) found: Vec<Computer>,
+    /// A pairing under way: the computer, and its code once known.
+    pub(crate) pairing: Option<(String, Option<String>)>,
+    /// Why the last pairing failed.
+    pub(crate) problem: Option<NotPaired>,
+}
 
 impl Ui {
+    /// The computers' page, which looks for them as it opens.
+    pub(crate) fn computers_page(&mut self, touch: &mut Touch<'_>) -> SettingsPage {
+        self.computers.problem = None;
+        touch.applied.computers.push(ComputerRequest::Find);
+        SettingsPage::Computers
+    }
+
+    pub(crate) fn network_command(&mut self, command: NetworkCommand, touch: &mut Touch<'_>) {
+        let applied = &mut touch.applied;
+        match command {
+            NetworkCommand::WifiSetup => {
+                applied.wifi.push(WifiRequest::Setup(self.language()));
+            }
+            NetworkCommand::WifiCancel => applied.wifi.push(WifiRequest::Cancel),
+            NetworkCommand::WifiForget => {
+                if let WifiState::Connected { ssid, .. } = &self.network.wifi {
+                    applied.wifi.push(WifiRequest::Forget(ssid.clone()));
+                }
+            }
+            NetworkCommand::FindComputers => applied.computers.push(ComputerRequest::Find),
+            NetworkCommand::CancelPairing => {
+                self.computers.pairing = None;
+                applied.computers.push(ComputerRequest::CancelPairing);
+            }
+            NetworkCommand::UseComputer(None) => {
+                self.prefs.computer = None;
+                applied.preferences_changed = true;
+            }
+            NetworkCommand::UseComputer(Some(i)) => {
+                if self.computers.pairing.is_none()
+                    && let Some(c) = self.computers.found.get(i)
+                {
+                    if c.pairing == ComputerPairing::Paired {
+                        self.prefs.computer = Some((c.id.clone(), c.name.clone()));
+                        applied.preferences_changed = true;
+                    } else {
+                        self.computers.pairing = Some((c.id.clone(), None));
+                        self.computers.problem = None;
+                        applied.computers.push(ComputerRequest::Pair(c.id.clone()));
+                    }
+                }
+            }
+        }
+    }
+
     /// The computers of the network, as a list of the settings: the pairing under way, the
     /// board alone, each computer heard, and a new search.
     pub(crate) fn computers_view(&self) -> settings::SettingsView {
         let lang = self.language();
         let chosen = self.prefs.computer.as_ref().map(|c| c.0.as_str());
         let mut rows = Vec::new();
-        if let Some((id, code)) = &self.pairing {
+        if let Some((id, code)) = &self.computers.pairing {
             let name = self
                 .computers
+                .found
                 .iter()
                 .find(|c| c.id == *id)
                 .map_or("", |c| c.name.as_str());
@@ -38,7 +101,7 @@ impl Ui {
             command: Command::UseComputer(None),
             enabled: true,
         });
-        for (i, c) in self.computers.iter().enumerate() {
+        for (i, c) in self.computers.found.iter().enumerate() {
             let state = match c.pairing {
                 ComputerPairing::Paired if chosen == Some(c.id.as_str()) => text::in_use(lang),
                 ComputerPairing::Paired => text::paired(lang),
@@ -54,7 +117,7 @@ impl Ui {
             });
         }
         if let Some((id, name)) = &self.prefs.computer
-            && !self.computers.iter().any(|c| c.id == *id)
+            && !self.computers.found.iter().any(|c| c.id == *id)
         {
             rows.push(settings::SettingsRow {
                 label: name.clone(),
@@ -66,7 +129,7 @@ impl Ui {
         }
         rows.push(settings::SettingsRow {
             label: text::search_again(lang),
-            value: match (&self.pairing_problem, self.computers.is_empty()) {
+            value: match (&self.computers.problem, self.computers.found.is_empty()) {
                 (Some(why), _) => text::not_paired(lang, why),
                 (None, true) => text::no_computer(lang),
                 (None, false) => String::new(),
@@ -85,24 +148,29 @@ impl Ui {
     pub fn on_computers(&mut self, event: ComputerEvent) -> Applied {
         let mut applied = Applied::default();
         match event {
-            ComputerEvent::Found(computers) => self.computers = computers,
+            ComputerEvent::Found(computers) => self.computers.found = computers,
             ComputerEvent::Code { id, code } => {
-                if self.pairing.as_ref().is_some_and(|(p, _)| *p == id) {
-                    self.pairing = Some((id, Some(code)));
+                if self
+                    .computers
+                    .pairing
+                    .as_ref()
+                    .is_some_and(|(p, _)| *p == id)
+                {
+                    self.computers.pairing = Some((id, Some(code)));
                 }
             }
             ComputerEvent::Paired(id) => {
-                self.pairing = None;
-                self.pairing_problem = None;
-                if let Some(c) = self.computers.iter_mut().find(|c| c.id == id) {
+                self.computers.pairing = None;
+                self.computers.problem = None;
+                if let Some(c) = self.computers.found.iter_mut().find(|c| c.id == id) {
                     c.pairing = ComputerPairing::Paired;
                     self.prefs.computer = Some((c.id.clone(), c.name.clone()));
                     applied.preferences_changed = true;
                 }
             }
             ComputerEvent::NotPaired { why, .. } => {
-                self.pairing = None;
-                self.pairing_problem = (why != NotPaired::Cancelled).then_some(why);
+                self.computers.pairing = None;
+                self.computers.problem = (why != NotPaired::Cancelled).then_some(why);
             }
         }
         applied

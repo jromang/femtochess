@@ -8,7 +8,8 @@ use femtochess_core::estimate::{
 use femtochess_core::preferences::{ELO_MAX, ELO_MIN, FARTHEST, Preferences};
 use femtochess_core::session::{FinishedGame, Phase, Session};
 
-use crate::settings::SettingsScreen;
+use crate::command::RatingCommand;
+use crate::navigation::{Asked, Touch};
 use crate::training::TrainingChoice;
 use crate::{Command, Language, Opponent, Ui, text};
 
@@ -66,8 +67,6 @@ pub(crate) struct Over {
     before: Estimate,
     /// Why it does not count.
     why: Option<Uncounted>,
-    /// Who played it is being asked.
-    asking: bool,
 }
 
 impl Over {
@@ -127,21 +126,32 @@ fn of(estimate: &Estimate) -> String {
         .map_or_else(String::new, |elo| shown(elo, estimate.provisional()))
 }
 
+/// The player's rating by their games, and what the game just over did to it.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Rating {
+    pub(crate) estimate: Estimate,
+    pub(crate) over: Option<Over>,
+    /// Someone else plays.
+    pub(crate) guest: bool,
+    /// The last game whose Maia took the player's level.
+    pub(crate) followed: Option<u64>,
+}
+
 impl Ui {
     /// The player's rating by their games, as it was kept (its text).
     pub fn set_estimate(&mut self, kept: &str) {
-        self.estimate = Estimate::from_toml(kept);
+        self.rating.estimate = Estimate::from_toml(kept);
     }
 
     /// To keep on the card.
     pub fn estimate(&self) -> &Estimate {
-        &self.estimate
+        &self.rating.estimate
     }
 
     /// Someone else than the player plays: nothing counts, until told otherwise or the device
     /// starts again.
     pub fn guest(&self) -> bool {
-        self.guest
+        self.rating.guest
     }
 
     /// The player's rating: as set in the settings; else their Lichess rating in the pool of the
@@ -161,10 +171,10 @@ impl Ui {
 
     /// The player's own rating, however doubtful; none for a guest, or before their first game.
     pub(crate) fn own_rating(&self) -> Option<(u32, RatingSource)> {
-        if self.guest {
+        if self.rating.guest {
             return None;
         }
-        self.rating_with(&self.estimate)
+        self.rating_with(&self.rating.estimate)
     }
 
     /// The player's own rating, their games saying `estimate`.
@@ -176,7 +186,7 @@ impl Ui {
         let rated = [pool, "rapid", "classical", "blitz"]
             .into_iter()
             .find_map(|name| {
-                let perf = self.lichess_ratings.get(name)?;
+                let perf = self.lichess.ratings.get(name)?;
                 let rating = perf.rating.filter(|_| perf.games > 0 && !perf.prov)?;
                 Some((name, rating))
             });
@@ -213,7 +223,7 @@ impl Ui {
             return false;
         }
         let game = Some(session.game_id());
-        if std::mem::replace(&mut self.followed, game) == game {
+        if std::mem::replace(&mut self.rating.followed, game) == game {
             return false;
         }
         let level = self.next_level();
@@ -239,7 +249,7 @@ impl Ui {
         match self.own_rating() {
             Some((elo, RatingSource::Lichess(pool))) => text::rating_lichess(lang, &pool, elo),
             Some((elo, source)) => rated(elo, &source),
-            None if self.guest => text::guest_plays(lang),
+            None if self.rating.guest => text::guest_plays(lang),
             None => text::rating_none(lang),
         }
     }
@@ -247,7 +257,7 @@ impl Ui {
     /// The opponent of the preferences, if its strength is known.
     fn rated_opponent(&self) -> Option<(u32, f64)> {
         match self.plays() {
-            Opponent::HumanLike => self.maia.then_some((self.prefs.elo, MAIA_DEVIATION)),
+            Opponent::HumanLike => self.card.maia.then_some((self.prefs.elo, MAIA_DEVIATION)),
             Opponent::Strong => None,
             // A cartridge's program is another one than its machine's.
             Opponent::Vintage if self.vintage_module().is_some() => None,
@@ -260,14 +270,19 @@ impl Ui {
 
     /// A game is over: it counts, or not. Whether the estimate changed: to keep.
     pub fn game_over(&mut self, session: &Session, finished: &FinishedGame) -> bool {
+        // A game over again, or another one: who played is to be asked anew.
+        if let Asked::WhoPlayed(_) = self.asked {
+            self.asked = Asked::Nothing;
+        }
         // Gone on with after its end, then over again: only the last end counts.
         let again = self
+            .rating
             .over
             .take()
             .filter(|over| over.game == finished.id && finished.end.is_some());
         let revised = again.as_ref().is_some_and(|over| over.why.is_none());
         if let Some(over) = again {
-            self.estimate = over.before;
+            self.rating.estimate = over.before;
         }
         self.count_game(session, finished) || revised
     }
@@ -284,7 +299,7 @@ impl Ui {
             return false;
         }
         let vintage = self.plays() == Opponent::Vintage;
-        let why = uncounted(finished, vintage).or(self.guest.then_some(Uncounted::Guest));
+        let why = uncounted(finished, vintage).or(self.rating.guest.then_some(Uncounted::Guest));
         let over = Over {
             game: finished.id,
             result: Result {
@@ -293,21 +308,21 @@ impl Ui {
                 deviation,
                 score: score(end.winner(), finished.human),
             },
-            before: self.estimate.clone(),
+            before: self.rating.estimate.clone(),
             why,
-            asking: false,
         };
         if why.is_none() {
-            self.estimate.count(&over.result);
+            self.rating.estimate.count(&over.result);
         }
-        self.over = Some(over);
+        self.rating.over = Some(over);
         why.is_none()
     }
 
     /// The last game over, while it is the session's.
     fn over(&self, session: &Session) -> Option<&Over> {
         let shown = matches!(session.phase(), Phase::Over(_));
-        self.over
+        self.rating
+            .over
             .as_ref()
             .filter(|over| shown && over.game == session.game_id())
     }
@@ -316,20 +331,21 @@ impl Ui {
     pub(crate) fn guest_plays(&self, session: &Session) -> bool {
         self.over(session)
             .filter(|over| over.open())
-            .map_or(self.guest, |over| over.why.is_some())
+            .map_or(self.rating.guest, |over| over.why.is_some())
     }
 
     /// Who played `game` as its record names them: the player, or a guest; and the player's
     /// rating when they played it, if it is known.
     pub fn signed(&self, game: u64) -> (&'static str, Option<u32>) {
         let over = self
+            .rating
             .over
             .as_ref()
             .filter(|over| over.game == game && over.open());
-        if over.map_or(self.guest, |over| over.why.is_some()) {
+        if over.map_or(self.rating.guest, |over| over.why.is_some()) {
             return (GUEST, None);
         }
-        let estimate = over.map_or(&self.estimate, |over| &over.before);
+        let estimate = over.map_or(&self.rating.estimate, |over| &over.before);
         let elo = self
             .rating_with(estimate)
             .filter(|(_, source)| *source != RatingSource::Games { provisional: true })
@@ -338,26 +354,25 @@ impl Ui {
     }
 
     /// Asks who played the game just over.
-    pub(crate) fn ask_who(&mut self, asking: bool) {
-        if let Some(over) = self.over.as_mut().filter(|over| over.open()) {
-            over.asking = asking;
+    pub(crate) fn ask_who(&mut self) {
+        if let Some(over) = self.rating.over.as_ref().filter(|over| over.open()) {
+            self.asked = Asked::WhoPlayed(over.game);
         }
     }
 
     /// The game just over was a guest's, or the player's after all. Whether the estimate
     /// changed.
     pub(crate) fn who_played(&mut self, guest: bool) -> bool {
-        let Some(over) = self.over.as_mut().filter(|over| over.open()) else {
+        let Some(over) = self.rating.over.as_mut().filter(|over| over.open()) else {
             return false;
         };
-        over.asking = false;
         let why = guest.then_some(Uncounted::Guest);
         if std::mem::replace(&mut over.why, why) == why {
             return false;
         }
-        self.estimate = over.before.clone();
+        self.rating.estimate = over.before.clone();
         if !guest {
-            self.estimate.count(&over.result);
+            self.rating.estimate.count(&over.result);
         }
         true
     }
@@ -369,7 +384,7 @@ impl Ui {
         let text = match over.why {
             Some(why) => text::not_counted(lang, why),
             None => {
-                let now = of(&self.estimate);
+                let now = of(&self.rating.estimate);
                 match over.before.elo() {
                     Some(_) => format!("{} → {now}", of(&over.before)),
                     None => now,
@@ -385,7 +400,10 @@ impl Ui {
 
     pub(crate) fn who_view(&self, session: &Session) -> Option<WhoView> {
         let lang = self.language();
-        self.over(session).filter(|over| over.asking)?;
+        let over = self.over(session)?;
+        if self.asked != Asked::WhoPlayed(over.game) {
+            return None;
+        }
         Some(WhoView {
             title: text::who_played(lang),
             detail: text::who_played_detail(lang),
@@ -394,46 +412,44 @@ impl Ui {
         })
     }
 
-    /// A command of the rating's page, `sure` when Start over was tapped just before: whether
-    /// the preferences changed, and the estimate.
-    pub(crate) fn rating_command(&mut self, command: Command, sure: bool) -> (bool, bool) {
+    /// Changes the player's rating, or what Maia's level takes from it.
+    pub(crate) fn rating_command(&mut self, command: RatingCommand, touch: &mut Touch<'_>) {
         let before = self.prefs.clone();
         match command {
-            Command::OpenRating => self.settings = Some(SettingsScreen::Rating),
-            Command::RatingByHand(true) if self.prefs.player_elo.is_none() => {
-                let elo = self.own_rating().map_or(self.prefs.elo, |own| own.0);
-                self.prefs.player_elo = Some(clamp_elo((elo + 25) / 50 * 50));
+            RatingCommand::RatingByHand(true) => {
+                if self.prefs.player_elo.is_none() {
+                    let elo = self.own_rating().map_or(self.prefs.elo, |own| own.0);
+                    self.prefs.player_elo = Some(clamp_elo((elo + 25) / 50 * 50));
+                }
             }
-            Command::RatingByHand(false) => self.prefs.player_elo = None,
-            Command::RatingDown | Command::RatingUp => {
-                let up = command == Command::RatingUp;
-                self.prefs.player_elo = self
-                    .prefs
-                    .player_elo
-                    .map(|elo| clamp_elo(if up { elo + 50 } else { elo.saturating_sub(50) }));
-            }
-            Command::MaiaFollows(follows) => {
+            RatingCommand::RatingByHand(false) => self.prefs.player_elo = None,
+            RatingCommand::RatingDown => self.step_rating(|elo| elo.saturating_sub(50)),
+            RatingCommand::RatingUp => self.step_rating(|elo| elo + 50),
+            RatingCommand::MaiaFollows(follows) => {
                 if follows != self.prefs.maia_follows.is_some() {
                     self.prefs.maia_follows = follows.then_some(0);
                 }
             }
-            Command::StartRatingOver if self.estimate.games > 0 => {
-                if sure {
-                    self.estimate = Estimate::default();
-                    self.over = None;
-                    return (false, true);
-                }
-                self.sure = true;
+            // Asked for twice.
+            RatingCommand::StartRatingOver if self.rating.estimate.games == 0 => {}
+            RatingCommand::StartRatingOver if touch.asked == Asked::ForgetRating => {
+                self.rating.estimate = Estimate::default();
+                self.rating.over = None;
+                touch.applied.estimate_changed = true;
             }
-            _ => {}
+            RatingCommand::StartRatingOver => self.asked = Asked::ForgetRating,
         }
-        (self.prefs != before, false)
+        touch.applied.preferences_changed = self.prefs != before;
+    }
+
+    fn step_rating(&mut self, step: fn(u32) -> u32) {
+        self.prefs.player_elo = self.prefs.player_elo.map(|elo| clamp_elo(step(elo)));
     }
 
     pub(crate) fn rating_view(&self) -> RatingView {
         let lang = self.language();
         let by_hand = self.prefs.player_elo.is_some();
-        let games = self.estimate.games;
+        let games = self.rating.estimate.games;
         let (headline, detail) = match self.own_rating() {
             Some((elo, RatingSource::Lichess(pool))) => {
                 (elo.to_string(), text::rating_from_lichess(lang, &pool))
@@ -448,16 +464,16 @@ impl Ui {
             ),
             Some((elo, _)) if games > 0 => (
                 elo.to_string(),
-                text::rating_beside(lang, &of(&self.estimate)),
+                text::rating_beside(lang, &of(&self.rating.estimate)),
             ),
             Some((elo, _)) => (elo.to_string(), text::rating_set(lang)),
-            None if self.guest => ("–".into(), text::guest_plays(lang)),
+            None if self.rating.guest => ("–".into(), text::guest_plays(lang)),
             None => ("–".into(), text::rating_none(lang)),
         };
         let follows = self.prefs.maia_follows.is_some();
         RatingView {
             title: text::your_rating(lang),
-            start_over: match (games, self.sure) {
+            start_over: match (games, self.asked == Asked::ForgetRating) {
                 (0, _) => String::new(),
                 (_, false) => text::rating_start_over(lang),
                 (_, true) => text::rating_sure(lang),
@@ -498,6 +514,7 @@ impl Ui {
             ],
             by_hand,
             games: self
+                .rating
                 .estimate
                 .last
                 .iter()

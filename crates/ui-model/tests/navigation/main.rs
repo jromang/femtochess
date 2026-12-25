@@ -2,7 +2,7 @@
 //! names, never by a wording. A change meant: look at the difference, then `INSTA_UPDATE=always
 //! cargo test -p femtochess-ui-model --test navigation`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::time::Duration;
 
@@ -213,6 +213,14 @@ const COMMANDS: &[Command] = {
         C::PlayOn,
     ]
 };
+
+/// None is left out of the list above.
+#[test]
+fn every_command_is_in_the_list() {
+    let listed: BTreeSet<String> = COMMANDS.iter().map(name).collect();
+    let all: BTreeSet<String> = Command::NAMES.iter().map(ToString::to_string).collect();
+    assert_eq!(listed, all);
+}
 
 /// The name of a value: its variant's.
 fn name(value: &impl std::fmt::Debug) -> String {

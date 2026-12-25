@@ -153,15 +153,15 @@ impl Ui {
     /// Whether Maia's weights are there: the human-like opponent is Maia (set by the
     /// application, which reads the card).
     pub fn set_maia(&mut self, there: bool) {
-        self.maia = there;
+        self.card.maia = there;
     }
 
     /// What the device has for the tutor, for the opponent `plays` in `mode`.
     pub(crate) fn have(&self, plays: Opponent, mode: Mode) -> Have {
         Have {
             plays,
-            maia: self.maia,
-            gaia: self.available.contains(&Opponent::Strong),
+            maia: self.card.maia,
+            gaia: self.card.available.contains(&Opponent::Strong),
             computer: self.prefs.computer.is_some() && self.missing(Part::Wifi).is_none(),
             together: self.capabilities.maia_and_gaia,
             watching: mode == Mode::Observe,
@@ -182,7 +182,7 @@ impl Ui {
             return (player, player);
         }
         let opponent = match self.plays() {
-            Opponent::HumanLike if self.maia => self.prefs.elo,
+            Opponent::HumanLike if self.card.maia => self.prefs.elo,
             Opponent::Strong => ELO_MAX,
             Opponent::Vintage => femtochess_core::vintage::PROGRAMS
                 .iter()

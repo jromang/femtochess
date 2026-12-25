@@ -5,9 +5,14 @@ use std::time::Duration;
 
 use femtochess_core::board::Orientation;
 use femtochess_core::session::{Effect, Session};
-use femtochess_core::shakmaty::{Board, Color, Square};
+use femtochess_core::shakmaty::{
+    Bitboard, Board, CastlingMode, Chess, Color, FromSetup, PositionError, PositionErrorKinds,
+    Setup, Square,
+};
 
 use crate::board::board_view;
+use crate::command::SetupCommand;
+use crate::navigation::Touch;
 use crate::{BoardView, Choice, Language, Ui, text};
 
 /// The position setup screen.
@@ -32,15 +37,15 @@ pub struct SetupView {
 /// The setup screen's choices.
 #[derive(Clone, Debug)]
 pub(crate) struct SetupDraft {
-    pub(crate) orientation: Orientation,
-    pub(crate) turn: Color,
+    orientation: Orientation,
+    turn: Color,
     /// Castling rights the player set; `None` follows where king and rooks stand.
-    pub(crate) castling: [Option<bool>; 4],
-    pub(crate) error: Option<String>,
+    castling: [Option<bool>; 4],
+    error: Option<String>,
 }
 
 /// King square and rook square of each castling right, in [`Command::ToggleCastling`] order.
-pub(crate) const CASTLING: [(Square, Square); 4] = [
+const CASTLING: [(Square, Square); 4] = [
     (Square::E1, Square::H1),
     (Square::E1, Square::A1),
     (Square::E8, Square::H8),
@@ -49,7 +54,7 @@ pub(crate) const CASTLING: [(Square, Square); 4] = [
 
 impl SetupDraft {
     /// The castling rights in effect on `board`.
-    pub(crate) fn castling(&self, board: &Board) -> [bool; 4] {
+    fn castling(&self, board: &Board) -> [bool; 4] {
         let mut rights = [false; 4];
         for (i, &(king, rook)) in CASTLING.iter().enumerate() {
             let color = if i < 2 { Color::White } else { Color::Black };
@@ -59,12 +64,76 @@ impl SetupDraft {
         }
         rights
     }
+
+    /// The position to start from: `board` with the choices made; else what is wrong with it.
+    fn position(&self, board: Board) -> Result<Chess, PositionErrorKinds> {
+        let mut rooks = Bitboard::EMPTY;
+        for (on, &(_, rook)) in self.castling(&board).iter().zip(&CASTLING) {
+            if *on {
+                rooks.add(rook);
+            }
+        }
+        let setup = Setup {
+            board,
+            turn: self.turn,
+            castling_rights: rooks,
+            ..Setup::empty()
+        };
+        Chess::from_setup(setup, CastlingMode::Standard)
+            .or_else(PositionError::ignore_invalid_castling_rights)
+            .map_err(|error| error.kinds())
+    }
 }
 
 impl Ui {
+    pub(crate) fn setup_command(&mut self, command: SetupCommand, touch: &mut Touch<'_>) {
+        let lang = self.language();
+        let Some(setup) = self.stack.setup.as_mut() else {
+            return;
+        };
+        let session = &mut *touch.session;
+        let board = session.board_seen(setup.orientation);
+        match command {
+            SetupCommand::SetupTurn(turn) => {
+                setup.turn = turn;
+                setup.error = None;
+            }
+            SetupCommand::ToggleCastling(right) => {
+                if let Some(board) = board
+                    && let Some(&on) = setup.castling(&board).get(right)
+                {
+                    setup.castling[right] = Some(!on);
+                    setup.error = None;
+                }
+            }
+            SetupCommand::FlipBoard => {
+                setup.orientation = match setup.orientation {
+                    Orientation::WhiteBottom => Orientation::BlackBottom,
+                    Orientation::BlackBottom => Orientation::WhiteBottom,
+                };
+                if !session.logical_board() {
+                    setup.castling = [None; 4];
+                }
+                setup.error = None;
+            }
+            SetupCommand::StartFromSetup => {
+                match setup.position(board.unwrap_or_else(Board::empty)) {
+                    Ok(position) => {
+                        let orientation = setup.orientation;
+                        self.stack.setup = None;
+                        self.show_game();
+                        touch.applied.effects =
+                            session.new_game_from(position, orientation, touch.now);
+                    }
+                    Err(wrong) => setup.error = Some(text::position_error(lang, wrong)),
+                }
+            }
+        }
+    }
+
     /// Opens the position setup screen, the board read as it stands: the game is suspended.
     pub(crate) fn open_setup(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
-        self.setup = Some(SetupDraft {
+        self.stack.setup = Some(SetupDraft {
             orientation: session.orientation(),
             turn: Color::White,
             castling: [None; 4],

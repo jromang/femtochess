@@ -4,7 +4,7 @@
 
 use femtochess_platform::Presence;
 
-use crate::settings::SettingsRow;
+use crate::settings::{SettingsPage, SettingsRow};
 use crate::{Choice, Command, Part, Qr, Ui, text};
 
 /// A touch on the recorder's screens.
@@ -78,6 +78,12 @@ pub struct VoiceView {
 }
 
 impl Ui {
+    /// Its page, when its row is not greyed.
+    pub(crate) fn voice_page(&self) -> Option<SettingsPage> {
+        let row = self.voice_row()?;
+        row.enabled.then_some(SettingsPage::Voice)
+    }
+
     /// The settings' row; none on a device without microphones.
     pub(crate) fn voice_row(&self) -> Option<SettingsRow> {
         let lang = self.language();

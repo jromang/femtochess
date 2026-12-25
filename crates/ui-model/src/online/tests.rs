@@ -289,7 +289,7 @@ fn answers_a_friends_challenge() {
     assert_eq!(w.detail, "Friend · 10+5");
     // A cancelled challenge disappears.
     ui.on_lichess(&mut s, Event::ChallengeGone("c1".into()), t(50));
-    assert!(ui.challenges.is_empty());
+    assert!(ui.lichess.challenges.is_empty());
 }
 
 #[test]
@@ -323,7 +323,7 @@ fn survives_the_network_and_claims_a_win() {
             .all(|e| !matches!(e, Effect::GameFinished(_)))
     );
     assert_eq!(s.game().ply_count(), 1, "the same game goes on");
-    assert!(!ui.connection_lost);
+    assert!(!ui.lichess.connection_lost);
 
     // The opponent leaves; the win can be claimed after the delay.
     let gone = GameMessage::OpponentGone {

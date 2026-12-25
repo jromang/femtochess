@@ -100,8 +100,8 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
         ended,
     }));
     let mut device = setup.start();
-    let source = locked(&given)
-        .clone()
+    let mut source = locked(&given)
+        .take()
         .expect("the loudspeaker plays the application's sounds");
     // The board turned round: the player has Black, the engine opens. What the start says is
     // taken before the engine has moved.

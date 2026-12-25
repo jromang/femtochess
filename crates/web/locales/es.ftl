@@ -1,0 +1,304 @@
+### FemtoChess Web's texts in Spanish, one line each. `node tools/web/locales.mjs` makes the
+### page's modules from them, with those it takes from the device's own texts (crates/i18n).
+
+## Words used on many views
+
+back = Atrás
+next = Siguiente
+edit = Editar
+delete = Eliminar
+save = Guardar
+save-a-copy = Guardar una copia
+search = Buscar
+select = Seleccionar
+import = Importar
+download = Descargar
+preview = Vista previa
+unavailable = No disponible
+this-browser = Este navegador
+on-device = En el dispositivo
+changes-saved = Guardado
+try-again = Reintentar
+invalid-request = Archivo o solicitud no válidos
+wins-draws-losses = Victorias / tablas / derrotas
+evaluation-for-white = Evaluación para blancas
+opening = Apertura
+position = Posición
+side = Color
+player = Jugador
+game-over = Partida terminada
+invalid-position = Posición no válida
+board-busy = Espera a que el tablero esté libre
+occupancy-only = Solo se detectan las casillas ocupadas. Comprueba piezas y colores.
+physical-board = Tablero físico
+board-disconnected = Tablero desconectado
+show-solution = Mostrar solución
+no-games = Sin partidas
+random = Aleatorio
+
+## Navigation
+
+games = Partidas
+analyse = Análisis
+train = Entrenamiento
+vintage = Vintage
+results = Resultados
+
+## Pairing and the connection
+
+connect = Conectar
+enter-pin = Introduce el PIN de Ajustes › FemtoChess Web.
+connected = Conectado
+access-ended = El tablero ya no reconoce este navegador. Vuelve a vincularlo.
+wrong-pin = PIN incorrecto o caducado
+board-unreachable = El tablero no responde
+request-refused = El tablero no puede hacerlo ahora
+
+## The live game
+
+live-game = Partida en vivo
+phase-waiting = Coloca las piezas
+phase-turn = Tu turno
+phase-thinking = Pensando
+phase-move = Movimiento
+pause = Pausa
+resume = Reanudar
+take-back = Deshacer
+move-now = Mover ahora
+switch-sides = Cambiar lado
+flip = Girar
+clock = Reloj
+spectator-link = Enlace de espectador
+replay = Reproducir
+replace-game = ¿Sustituir la partida actual?
+
+## A new game
+
+opponent = Rival
+level = Nivel
+module = Módulo
+auto = Auto
+time-control = Ritmo
+tutor = Tutor
+mistakes = Errores
+book = Libro
+off = Desactivado
+start = Empezar
+duplicate = Duplicar
+save-on-device = Guardar en el dispositivo
+profiles = Perfiles
+name-already-used = Nombre en uso
+invalid-profile-name = Nombre no válido (máx. 24 caracteres)
+could-not-save-profile = Error al guardar. Vuelve a abrir y comprueba la tarjeta.
+
+## The library of games
+
+collection = Colección
+tags = Etiquetas
+event = Evento
+date = Fecha
+place = Lugar
+round = Ronda
+main-line = Línea principal
+files = Archivos
+file-not-found = Este archivo ya no está en la tarjeta
+file-too-large = Este archivo está vacío o es demasiado grande
+choose-a-file = Elige un archivo o pega una partida
+
+## Lichess
+
+destination = Destino
+lichess-link = Enlace público a partida, estudio o capítulo
+lichess-link-invalid = Enlace de Lichess no válido
+lichess-private = Privado o no disponible en Lichess
+lichess-too-long = Límite de importación de Lichess superado
+lichess-busy = Lichess está ocupado. Espera antes de volver a intentarlo.
+lichess-unreachable = No se puede conectar a Lichess
+no-moves = Sin jugadas
+games-only = Solo partidas
+not-a-repertoire = Repertorio no compatible. Prueba Partidas.
+chapter = Capítulo
+
+## A replayed game and its analysis
+
+end = Fin
+play-from-here = Jugar desde aquí
+move-time = Tiempo de jugada
+analyse-game = Analizar partida
+cancel-analysis = Cancelar análisis
+resume-analysis = Reanudar análisis
+analysis-stopped = Análisis detenido
+analysis-complete = Análisis completado
+analysing = Analizando…
+turning-points = Momentos clave
+alternative = Alternativa
+analysis-too-long = Análisis limitado a 512 medias jugadas
+add-to-training = Añadir al entrenamiento
+
+## The position editor
+
+setup = Colocar piezas
+live = En vivo
+copy-fen = Copiar FEN
+fen-copied = FEN copiada
+copy-fen-by-hand = Copia la FEN seleccionada.
+import-fen-first = Importa primero la FEN.
+finish-editing = Pulsa Jugar para terminar.
+clear-board = Vaciar tablero
+en-passant = Al paso
+guide-placement = Guiar colocación
+pause-to-set-up = ¿Pausar la partida para colocar las piezas?
+board-matches = Colocación correcta
+explore-variations = Explorar variantes
+save-as-puzzle = Guardar como problema
+analyse-on-device = Analizar en el dispositivo
+
+## Variations
+
+pause-to-explore = ¿Pausar la partida para explorar variantes?
+return-to-game = Volver a la partida
+arrows = Flechas
+clear-arrows = Borrar flechas
+no-analysis-available = Análisis no disponible
+variation-limit-reached = Límite de variantes alcanzado
+compare-moves = Comparar jugadas
+maia-elo = Elo de Maia
+played-games = Partidas jugadas
+all-ratings = Todos los niveles
+same-elo-band = Mismo rango Elo
+move = Jugada
+played = Jugada
+outside-the-selection = Fuera de la selección
+
+## The player's own openings
+
+my-games = Mis partidas
+personal-opening-explorer = Mis aperturas
+opening-tree = Árbol de aperturas
+first-departure = Primera desviación
+small-sample = Muestra pequeña
+top-eight-moves = Las ocho jugadas más frecuentes
+index-limit-reached = Límite de índice alcanzado
+skipped = Omitidas
+leave-exploration = ¿Salir de la exploración y reanudar la partida?
+search-by-player = Buscar por jugador
+
+## The repertoire editor
+
+new-repertoire = Nuevo repertorio
+edit-repertoire = Editar repertorio
+add-a-branch = Juega para añadir una variante
+make-main-line = Hacer línea principal
+missing-replies = Respuestas pendientes
+comment = Comentario
+discard-changes = ¿Descartar cambios?
+update-repertoire = ¿Actualizar este repertorio?
+delete-moves = ¿Eliminar esta jugada y sus continuaciones?
+start-on-board = ¿Entrenar en el tablero?
+follow-the-board = Sigue la pantalla del tablero
+training-refused = Comprueba que el tablero esté libre y vuelve a cargar
+repertoire-changed = No se pudo actualizar. Recarga o guarda una copia.
+unsupported-start = Posición inicial no admitida
+repertoire-too-long = Repertorio demasiado largo
+invalid-comment = Comentario no válido
+play-a-move-first = Juega primero una jugada
+duplicate-variation = Variante duplicada
+
+## Training
+
+new-player = Nuevo jugador
+to-review = Por repasar
+solved = Resueltos
+correct = Correcto
+repeat-missed = Repetir errores
+training-empty = Importa una partida con notas del tutor o añade momentos clave de una partida analizada.
+no-exercises = Sin ejercicios
+exercise-limit-reached = Límite de ejercicios alcanzado
+player-limit-reached = Límite de jugadores alcanzado
+could-not-save-progress = No se pudo guardar el progreso
+on-screen = En pantalla
+check-move = Comprobar jugada
+play-then-check = Haz tu jugada y compruébala.
+reply = Respuesta
+restore-board = Restablece la posición antes de reanudar la partida.
+
+## Puzzles
+
+puzzles = Ejercicios
+puzzle-collections = Colecciones de problemas
+my-puzzles = Mis problemas
+new-puzzle = Nuevo problema
+goal = Objetivo
+find-the-move = Encontrar la jugada
+win = Ganar
+defend = Defender
+endgames = Finales
+solution = Solución
+solution-help = Introduce ambos bandos y termina con tu jugada. Hasta 15 medias jugadas.
+invalid-solution = Solución no válida
+already-in-collection = Ya está en la colección
+delete-puzzle = ¿Eliminar el problema?
+start-session = Iniciar sesión de práctica
+resume-session = Reanudar sesión
+replace-session = ¿Sustituir la sesión guardada?
+discard = Descartar
+discard-session = ¿Descartar la sesión?
+session-length = Número de problemas
+scheduled-start = Inicio previsto
+schedule = Programar
+choose-future-time = Elige una hora futura
+
+## Results
+
+rated-games = Partidas puntuadas
+rating = Puntuación
+provisional = Provisional
+failed = Fallidos
+streak = Racha
+unknown-date = Fecha desconocida
+assistance = Ayudas
+assisted = Con ayuda
+unassisted = Sin ayuda
+unknown = Desconocido
+engine = Motor
+unfinished = Sin terminar
+errors-per-game = Errores señalados por partida
+annotated-games = Partidas anotadas
+
+## The vintage collection
+
+installed = Instalados
+favourites = Favoritos
+share-cid = ¿Compartir CID y ruta con gateway.pinata.cloud?
+rom-link-help = Para verificar el CID o usar WebTorrent usa el instalador HTTPS e importa aquí el ZIP de ROMs.
+rom-link-invalid = Introduce un enlace HTTPS o una dirección IPFS
+download-failed = No se pudo descargar este archivo
+
+## Settings and updates
+
+sound = Sonido
+essential = Esencial
+diagnostics = Diagnóstico
+open-on-device = Abrir en el dispositivo
+confirm-restart = Confirma el reinicio en el dispositivo.
+update-refused = Comprueba la selección actual y vuelve a intentarlo.
+
+## Backup
+
+backup = Copia de seguridad
+backup-contents = Partidas, repertorios, perfiles, etiquetas y cambios de cabeceras.
+include-in-zip = Incluir en el ZIP
+device-settings-and-progress = Ajustes y progreso
+personal-roms = ROM personales
+optional-files = Selecciona los archivos opcionales fuera de una partida.
+zip-is-private = Guarda en privado el ZIP sin cifrar. Usa una red segura.
+download-zip = Descargar ZIP
+restore = Restaurar
+restored = Restaurados
+not-restored = No restaurados
+new-files = Archivos nuevos
+identical = Idénticos
+conflicts = Conflictos
+contents = Contenido
+restore-keeps = Se conservan los archivos y cambios locales existentes.
+invalid-backup = Este ZIP no es una copia de seguridad de FemtoChess

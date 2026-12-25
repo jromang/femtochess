@@ -14,6 +14,8 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ### Fixed
 
+- FemtoChess Web says what went wrong, in place of "Invalid file or request", and no longer translates
+  the names you gave: a collection called "Games" stays "Games" (#294).
 - After a takeback, the clock waits while you put the pieces back, as the screen said (#273).
 - The clock no longer starts again on a game that ended while the board was unplugged, nor on a mode
   changed during a pause (#273).
@@ -47,6 +49,8 @@ plus new ways to study openings and practise puzzles in FemtoChess Web.**
 
 - The installer page runs no script from another site (#309).
 - FemtoChess Web draws its diagrams with the Cburnett pieces (#232).
+- FemtoChess Web shows the live game before it loads the rest, and the browser keeps what it loaded until
+  an update changes it (#294).
 
 ### Fixed
 

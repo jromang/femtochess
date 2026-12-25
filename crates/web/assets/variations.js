@@ -1,6 +1,26 @@
 import { Chess } from "./chess.js";
-import { fullFen } from "./position.js";
+import { fullFen, numbered } from "./position.js";
 
+/** @import { Exploration } from "./api-types.d.ts" */
+/** @typedef {[move: string, color: string]} Arrow */
+/**
+ * A position explored, and the moves tried from it.
+ * @typedef {{
+ *   fen: string,
+ *   children: Tried[],
+ *   arrows: string[],
+ *   uci?: string,
+ *   label?: string,
+ *   parent?: Tried,
+ *   count?: number,
+ * }} Tried
+ */
+/** @typedef {Tried & { count: number }} Tree */
+
+/**
+ * @param {Chess} game
+ * @param {string} uci
+ */
 function play(game, uci) {
   return game.move({
     from: uci.slice(0, 2),
@@ -10,16 +30,19 @@ function play(game, uci) {
 }
 
 // Join by UCI. An omitted candidate is unknown, even when another source ranks it first.
+/** @param {Pick<Exploration, "lines" | "maia" | "moves" | "sample">} data */
 export function comparisonRows({ lines, maia, moves, sample }) {
+  /** @typedef {{ uci: string, score?: string, probability?: number, count?: number, frequency?: number }} Row */
+  /** @type {Map<string, Row>} */
   const rows = new Map();
+  /** @param {string} uci */
   function candidate(uci) {
-    if (!rows.has(uci)) rows.set(uci, { uci });
-    return rows.get(uci);
+    const row = rows.get(uci) ?? { uci };
+    rows.set(uci, row);
+    return row;
   }
-  for (const line of lines)
-    if (line.moves.length) candidate(line.moves[0]).score = line.score;
-  for (const { uci, probability } of maia)
-    candidate(uci).probability = probability;
+  for (const line of lines) if (line.moves.length) candidate(line.moves[0]).score = line.score;
+  for (const { uci, probability } of maia) candidate(uci).probability = probability;
   if (sample?.games)
     for (const { uci, wins, draws, losses } of moves) {
       const row = candidate(uci);
@@ -30,6 +53,10 @@ export function comparisonRows({ lines, maia, moves, sample }) {
 }
 
 // Never trust a remote principal variation past its last legal move.
+/**
+ * @param {string} fen
+ * @param {string[]} moves
+ */
 export function notation(fen, moves) {
   const game = new Chess(fen),
     result = [];
@@ -43,22 +70,31 @@ export function notation(fen, moves) {
   return result.join(" ");
 }
 
+/**
+ * @param {string} fen
+ * @returns {Tree}
+ */
 export function root(fen) {
   return { fen, children: [], arrows: [], count: 1 };
 }
 
+/**
+ * The position after a move, which joins the tree; nothing once the tree is full.
+ * @param {Tree} tree
+ * @param {Tried} parent
+ * @param {string} uci
+ * @returns {Tried | null}
+ */
 export function branch(tree, parent, uci) {
   const known = parent.children.find((n) => n.uci === uci);
   if (known) return known;
   if (tree.count >= 128) return null;
   const game = new Chess(parent.fen);
   const move = play(game, uci);
-  const label =
-    parent.fen.split(" ")[5] + (move.color === "w" ? ". " : "… ") + move.san;
   const child = {
     parent,
     uci,
-    label,
+    label: numbered(parent.fen, move.san),
     fen: fullFen(game, move),
     children: [],
     arrows: [],
@@ -68,6 +104,10 @@ export function branch(tree, parent, uci) {
   return child;
 }
 
+/**
+ * @param {string} square
+ * @param {boolean} flipped
+ */
 export function center(square, flipped) {
   const x = square.charCodeAt(0) - 97 + 0.5,
     y = 8.5 - Number(square[1]);
@@ -75,6 +115,11 @@ export function center(square, flipped) {
 }
 
 // Board and exported diagram use the same coordinates, measured in squares.
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {boolean} flipped
+ * @param {Arrow[]} arrows
+ */
 export function drawArrows(ctx, flipped, arrows) {
   ctx.save();
   const scale = ctx.canvas.width / 8;

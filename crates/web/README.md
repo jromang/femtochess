@@ -8,12 +8,24 @@ The HTTP and WebSocket service, and the pages it serves. The user's guide is in 
 
 The app owns the session and services one bounded request per tick. The HTTP worker uses httparse, Tungstenite and a fixed limit of four live sockets. The socket streams snapshots, including after reconnect. HTTP actions carry the game ID, ply and FEN so a delayed command cannot change another position. File transfers are serial. A large import can delay browser updates. The board and its clock continue on the application thread.
 
-Cargo compresses the static assets at build time with flate2. No JavaScript toolchain or CDN is needed to build or open the local UI. The vendored files include their licences in `assets/`.
+The page's scripts are ES modules, served as they are written. `app.js` starts them: `router.js` opens a view of `views/`, `connection.js` follows the live game, `api.js` is the only one that asks the board for anything, `store.js` keeps what the views share, `dom.js` and `board.js` draw. The other modules hold rules and formats, and touch neither the page nor the board. `index.html` preloads the modules of the live game, so that a slow connection does not discover them one after the other; those of the other views follow once the game is drawn.
+
+`build.rs` compresses the files with flate2 and lists them for the server, which sends each version of a file once (`ETag`). No JavaScript toolchain or CDN is needed to build or open the local UI. The texts are in Fluent files, one per language: `locales/` holds the page's own, and it borrows a few from the device's (`crates/i18n`). `node tools/web/locales.mjs` makes `assets/locale/` from them; the browser loads its language alone. A script names a text by its id, `t("new-game")`, and shows what the player or the board wrote as it is.
+
+The vendored files include their licences in `assets/`; `node tools/web/vendor.mjs` makes them from the packages that `tools/web/package-lock.json` pins.
+
+The scripts are checked and never compiled: TypeScript reads their JSDoc types, with those of the board's answers in `assets/api-types.d.ts`, and Biome their style (`biome.jsonc`). `tools/web/page.test.mjs` opens the page without a browser, on happy-dom, over a simulated board. In `tools/web`, after `npm ci --ignore-scripts`:
+
+```sh
+npm run lint        # npm run fix applies what it can
+npm run types
+npm run generated   # the texts and the third-party files are what their sources give
+```
 
 | Component | Purpose |
 | --- | --- |
 | [Simple.css 2.3.8](https://simplecss.org/) | Typography, forms and controls with local layout overrides |
-| [chess.js 1.4.0](https://github.com/jhlywa/chess.js) | PGN replay, FEN and legal local moves. The local bundle also exports its parser (`os` as `parsePgn`) for move marks and clocks. Preserve that export when updating. |
+| [chess.js 1.4.0](https://github.com/jhlywa/chess.js) | PGN replay, FEN and legal local moves. The local bundle also exports the package's parser, as `parsePgn`, for move marks and clocks. |
 | [@noble/hashes 2.0.1](https://github.com/paulmillr/noble-hashes) | SHA-256 for local HTTP pages where Web Crypto may be unavailable |
 | [Cburnett](https://github.com/jromang/rookstudio/tree/1523887bad7063195d2aa85d8bd71b29eb0b100c/gui/assets/pieces/cburnett) | Black and white SVG pieces by Colin M.L. Burnett (BSD 3-Clause). The board, editor and PNG exports share one sheet with six columns (KQRBNP) and two rows (White, Black). |
 
@@ -22,7 +34,7 @@ From the repository root, with Chromium available to Playwright, run
 ```sh
 cargo test -p femtochess-app -p femtochess-core -p femtochess-web -p femtochess-ui-model -p femtochess-update
 cargo test -p femtochess-retro --lib streamed_set_matches
-node --test tools/installer/test.mjs tools/web/test.mjs
+node --test tools/installer/test.mjs tools/web/test.mjs tools/web/page.test.mjs
 uv run --locked tools/web/smoke.py
 ```
 

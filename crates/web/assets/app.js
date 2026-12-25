@@ -37,6 +37,16 @@ import {
 } from "./training.js";
 import { Chess } from "./chess.js";
 import {
+  puzzle,
+  goals,
+  maxPuzzles,
+  endgames,
+  newSession,
+  restoreSession,
+  currentPuzzle,
+  attempt,
+} from "./puzzles.js";
+import {
   savedGame,
   atPosition,
   repertoireReplies,
@@ -241,9 +251,9 @@ const pieces = "KQRBNPkqrbnp";
 let refreshGuide;
 const glyph = (p) =>
   p === " " ? "" : String.fromCodePoint(0x265a + (pieces.indexOf(p) % 6));
-function draw(fen, click, changes, highlight = []) {
+function draw(fen, click, changes, highlight = [], target = board) {
   const pos = squares(fen);
-  board.replaceChildren();
+  target.replaceChildren();
   for (let i = 0; i < 64; i++) {
     const j = reversed ? 63 - i : i,
       x = j % 8,
@@ -259,7 +269,7 @@ function draw(fen, click, changes, highlight = []) {
     if (click) el.onclick = () => run(() => click(sq));
     if (i % 8 === 0) el.append(node("small", sq[1]));
     if (i > 55) el.append(node("small", sq[0], "file"));
-    board.append(el);
+    target.append(el);
   }
 }
 function clock() {
@@ -2065,6 +2075,9 @@ function explore(game) {
             ),
           "",
         ),
+        button("Save as puzzle", () =>
+          checked((_, value) => puzzleEditor({ fen: value })),
+        ),
         button("Play from here", () => replace("position")),
         button("Analyse on device", () => replace("analyse")),
       ),
@@ -2800,9 +2813,310 @@ function gameText(item, plain = false) {
   game.removeComments();
   return game.pgn();
 }
+// Collections are shared by this browser. Each player keeps an independent
+// session snapshot, so editing a puzzle cannot change an attempt in progress.
+function puzzleLibrary() {
+  const data = stored("puzzles");
+  if (!Array.isArray(data)) return [];
+  return data.slice(0, maxPuzzles).flatMap((entry) => {
+    try {
+      if (
+        typeof entry.name !== "string" ||
+        !entry.name.trim() ||
+        entry.name.length > 40
+      )
+        return [];
+      return [
+        {
+          ...puzzle(entry.fen, entry.line.join(" "), entry.goal),
+          name: entry.name,
+        },
+      ];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function puzzleEditor(initial, index = -1, after) {
+  const items = puzzleLibrary();
+  if (index < 0 && items.length >= maxPuzzles)
+    return notice("Exercise limit reached");
+  const name = input("Collection", initial.name || t("My puzzles"));
+  name.maxLength = 40;
+  const list = node("datalist");
+  list.id = "collectionNames";
+  for (const value of new Set(items.map((i) => i.name)))
+    list.append(new Option(value, value));
+  name.setAttribute("list", list.id);
+  const position = input("FEN", initial.fen);
+  position.maxLength = 128;
+  const solution = input(
+    "Solution",
+    initial.notation?.join(" ") || initial.san || "",
+  );
+  solution.maxLength = 256;
+  const goal = choose(
+    "Goal",
+    goals.map((v) => [v, v]),
+    initial.goal || goals[0],
+  );
+  const error = node("p", "", "corrections");
+  error.setAttribute("role", "alert");
+  const confirmSave = button(
+    "Save",
+    async () => {
+      error.textContent = "";
+      if (!name.value.trim()) return name.focus();
+      const fen = position.value.trim().replace(/\s+/g, " ");
+      confirmSave.disabled = true;
+      try {
+        if (!(await act("validatePosition", fen))) {
+          error.textContent = t("Invalid position");
+          return;
+        }
+        if (
+          !position.isConnected ||
+          !$("modal").open ||
+          position.value.trim().replace(/\s+/g, " ") !== fen
+        )
+          return;
+        let item;
+        try {
+          item = puzzle(fen, solution.value, goal.lastChild.value);
+        } catch {
+          error.textContent = t("Invalid solution");
+          return;
+        }
+        item.name = name.value.trim();
+        if (
+          items.some(
+            (m, i) => i !== index && m.name === item.name && m.key === item.key,
+          )
+        ) {
+          error.textContent = t("Already in collection");
+          return;
+        }
+        items[index < 0 ? items.length : index] = item;
+        save("puzzles", items);
+        $("modal").close();
+        notice("Changes saved");
+        after?.(item.name);
+      } finally {
+        confirmSave.disabled = false;
+      }
+    },
+    "",
+  );
+  modal(
+    title(index < 0 ? "New puzzle" : "Edit"),
+    wrap("label", "", t("Collection"), name, list),
+    wrap("label", "", "FEN", position),
+    goal,
+    wrap("label", "", t("Solution"), solution),
+    node(
+      "small",
+      t("Enter both sides, ending on your move. Up to 15 half-moves.") +
+        " 1. e4 e5 2. Nf3 · c7c8r",
+    ),
+    error,
+    confirmSave,
+  );
+}
+
+function sessionControls(player, back) {
+  const storage = "puzzleSession." + player;
+  const pending = restoreSession(stored(storage));
+  const box = row();
+  function checkpoint(session) {
+    save(storage, session.queue.length ? session : null);
+  }
+  function launch(session) {
+    session.due = 0;
+    checkpoint(session);
+    playExercises(
+      session,
+      player,
+      stored("practice." + player),
+      back,
+      checkpoint,
+    );
+  }
+  if (pending) {
+    const scheduled = pending.due > 0;
+    box.append(
+      node(
+        "small",
+        [
+          scheduled
+            ? new Date(pending.due).toLocaleString(locale)
+            : t("Resume session"),
+          pending.queue.length + " / " + pending.total,
+        ].join(" · "),
+      ),
+      button(
+        scheduled ? "Start session" : "Resume session",
+        () => launch(pending),
+        "",
+      ),
+      button("Discard", () => {
+        if (!confirm(t("Discard session?"))) return;
+        save(storage, null);
+        back();
+      }),
+    );
+  }
+  function start(session) {
+    if (!session) return notice("No exercises");
+    if (pending && !confirm(t("Replace the saved session?"))) return;
+    if (session.due) {
+      checkpoint(session);
+      notice("Changes saved");
+      back();
+    } else launch(session);
+  }
+  return { box, start };
+}
+
+function collectionsPage(player, selected = "") {
+  tab = "Puzzles";
+  refreshGuide = null;
+  page.hidden = false;
+  $("workspace").hidden = true;
+  panel.replaceChildren();
+  const items = puzzleLibrary(),
+    names = [...new Set(items.map((item) => item.name))];
+  if (!names.includes(selected)) selected = "";
+  const history = stored("practice." + player);
+  const back = () => collectionsPage(player, selected);
+  const { box, start } = sessionControls(player, back);
+  const collection = choose(
+    "Collection",
+    [["", "Endgames"], ...names.map((n) => [n, n])],
+    selected,
+    (v) => collectionsPage(player, v),
+  );
+  const size = choose(
+    "Session length",
+    [1, 3, 5, 10, 20].map((n) => [n, String(n)]),
+    5,
+  );
+  const when = input("Scheduled start");
+  when.type = "datetime-local";
+  const list = selected ? items.filter((i) => i.name === selected) : endgames;
+  const cards = node("div");
+  function edit(item) {
+    puzzleEditor(item, items.indexOf(item), (name) =>
+      collectionsPage(player, name),
+    );
+  }
+  function render(goal = "") {
+    const subset = list.filter((item) => !goal || item.goal === goal);
+    function begin(repeat, due = 0) {
+      start(
+        newSession(subset, history, Number(size.lastChild.value), repeat, due),
+      );
+    }
+    const schedule = button("Schedule", () => {
+      const due = new Date(when.value).getTime();
+      if (!Number.isFinite(due) || due <= Date.now())
+        return notice("Choose a future time");
+      begin(false, due);
+    });
+    const retry = button("Repeat missed", () => begin(true));
+    retry.disabled = !subset.some((i) => history[i.key]?.missed);
+    cards.replaceChildren(
+      row(
+        size,
+        button("Start session", () => begin(false), ""),
+        retry,
+      ),
+      row(wrap("label", "", t("Scheduled start"), when), schedule),
+    );
+    if (!subset.length) return cards.append(node("p", t("No exercises")));
+    cards.append(
+      paged(subset, (rows) =>
+        wrap(
+          "div",
+          "grid",
+          ...rows.map((item) => {
+            const score = history[item.key];
+            const preview = node("div", "", "mini-board");
+            preview.setAttribute("role", "img");
+            preview.setAttribute("aria-label", item.fen);
+            draw(item.fen, null, null, [], preview);
+            const card = wrap(
+              "article",
+              "puzzle-card",
+              preview,
+              node(
+                "strong",
+                t(item.goal) +
+                  " · " +
+                  t(item.fen.split(" ")[1] === "w" ? "White" : "Black"),
+              ),
+              node(
+                "small",
+                score
+                  ? t(score.missed ? "To review" : "Solved") +
+                      " · " +
+                      score.correct +
+                      " / " +
+                      score.tries
+                  : "",
+              ),
+              row(
+                button(
+                  "Train",
+                  () => start(newSession([item], history, 1)),
+                  "",
+                ),
+                button(selected ? "Edit" : "Save a copy", () => edit(item)),
+              ),
+            );
+            if (selected)
+              card.lastChild.append(
+                button("Delete", () => {
+                  if (!confirm(t("Delete puzzle?"))) return;
+                  save(
+                    "puzzles",
+                    items.filter((i) => i !== item),
+                  );
+                  back();
+                }),
+              );
+            return card;
+          }),
+        ),
+      ),
+    );
+  }
+  page.replaceChildren(
+    title("Puzzle collections"),
+    row(
+      button("Back", () => navigate("Train")),
+      node(
+        "small",
+        (player === "Player" || player === "Guest" ? t(player) : player) +
+          " · " +
+          t("This browser"),
+      ),
+    ),
+    box,
+    row(
+      collection,
+      choose("Goal", [["", "All"], ...goals.map((v) => [v, v])], "", render),
+      button("New puzzle", () => edit({ name: selected, fen: state.fen })),
+    ),
+    cards,
+  );
+  render();
+}
+
 // A session repeats mistakes at the end of the queue. An exercise gets
 // a single grade, even if the player tries several moves before solving it.
-function playExercises(queue, player, history, back) {
+function playExercises(session, player, history, back, checkpoint) {
+  const { queue } = session;
   tab = "Practice";
   page.hidden = true;
   $("workspace").hidden = false;
@@ -2811,10 +3125,10 @@ function playExercises(queue, player, history, back) {
     player === "Player" || player === "Guest" ? t(player) : player;
   let physical = false;
   function show() {
-    const item = queue.shift(),
-      puzzle = new Chess(item.fen);
+    const item = queue[0];
+    let position = currentPuzzle(session),
+      fen = position.fen();
     let pick,
-      graded = false,
       finished = false,
       armed = false,
       last;
@@ -2822,33 +3136,49 @@ function playExercises(queue, player, history, back) {
     message.setAttribute("role", "status");
     const sensor = node("p", "", "muted");
     const status = node("p", "", "muted");
-    function grade(solved) {
-      if (graded) return;
-      graded = true;
-      history = record(history, item.key, solved);
-      if (!solved) queue.push(item);
+    function submit(lan) {
+      if (finished) return;
+      pick = null;
+      const { right, done, grade } = attempt(session, lan);
+      if (grade !== undefined) history = record(history, item.key, grade);
       try {
-        save("practice." + player, history);
+        if (grade !== undefined) save("practice." + player, history);
+        checkpoint?.(session);
       } catch {
         notice("Could not save progress");
       }
-    }
-    function finish(solved) {
-      if (finished) return;
+      if (!done) {
+        if (right) {
+          position = currentPuzzle(session);
+          fen = position.fen();
+          message.textContent =
+            t("Reply") + " · " + item.notation[session.ply - 1];
+        } else message.textContent = t("Try again");
+        draw(fen, click);
+        armed = false;
+        last = null;
+        refresh();
+        return;
+      }
       finished = true;
-      grade(solved);
-      const move = puzzle.move(item.san);
-      draw(puzzle.fen(), null, null, [move.from, move.to]);
+      const final = new Chess(item.fen);
+      let move;
+      for (const token of item.line) move = final.move(token);
+      draw(final.fen(), null, null, [move.from, move.to]);
       message.textContent =
-        (solved ? t("Correct") : t("Show solution")) + " · " + item.san;
+        (right ? t("Correct") : t("Show solution")) +
+        " · " +
+        item.notation.join(" ");
       const score = history[item.key];
       status.textContent =
         displayName +
-        " · " +
-        score.correct +
-        " / " +
-        score.tries +
-        (score.missed ? " · " + t("To review") : "");
+        (score
+          ? " · " +
+            score.correct +
+            " / " +
+            score.tries +
+            (score.missed ? " · " + t("To review") : "")
+          : "");
       buttons.replaceChildren(
         ...(queue.length ? [button("Next", show, "")] : []),
         button("Back", back),
@@ -2857,26 +3187,16 @@ function playExercises(queue, player, history, back) {
         ? t("Restore the board before resuming play.")
         : "";
     }
-    function submit(lan) {
-      pick = null;
-      if (lan === item.answer) return finish(true);
-      grade(false);
-      message.textContent = t("Try again");
-      draw(item.fen, click);
-      armed = false;
-      last = null;
-      refresh();
-    }
     function click(sq) {
-      if (finished) return;
+      if (finished || physical) return;
       if (!pick) {
         pick = sq;
-        draw(item.fen, click, null, [sq]);
+        draw(fen, click, null, [sq]);
         return;
       }
       const from = pick;
       pick = null;
-      const choices = puzzle
+      const choices = position
         .moves({ square: from, verbose: true })
         .filter((m) => m.to === sq);
       const promotion =
@@ -2884,7 +3204,7 @@ function playExercises(queue, player, history, back) {
       const selected = choices.find((m) => m.promotion === promotion);
       if (selected) submit(selected.lan);
       else {
-        draw(item.fen, click);
+        draw(fen, click);
         if (from !== sq) message.textContent = t("Try again");
       }
     }
@@ -2906,15 +3226,54 @@ function playExercises(queue, player, history, back) {
       }
     });
     const check = button("Check move", () => {
-      if (!physical || !armed || !state.paused || !state.connected) return;
-      const moves = boardMoves(item.fen, state);
+      if (
+        !physical ||
+        !armed ||
+        !state.paused ||
+        !state.connected ||
+        !state.practiceReady
+      )
+        return;
+      const moves = boardMoves(fen, state);
       if (moves.length === 1) return submit(moves[0]);
-      message.textContent = t(
-        moves.length ? "Enter the move on screen" : "Try again",
-      );
+      if (moves.length > 1) {
+        // An occupancy sensor cannot identify the promotion piece or always
+        // distinguish captures. Offer exactly the moves matching the sensors.
+        const snapshot = JSON.stringify(moves);
+        modal(
+          title("Check move"),
+          row(
+            ...moves.map((uci) =>
+              button(notation(fen, [uci]), () => {
+                $("modal").close();
+                if (
+                  !check.isConnected ||
+                  check.disabled ||
+                  !armed ||
+                  !state.practiceReady ||
+                  !state.paused ||
+                  !state.connected ||
+                  JSON.stringify(boardMoves(fen, state)) !== snapshot
+                )
+                  return notice("Try again");
+                submit(uci);
+              }),
+            ),
+          ),
+        );
+      } else message.textContent = t("Try again");
+    });
+    const onScreen = button("On screen", () => {
+      physical = false;
+      armed = false;
+      last = null;
+      sensor.textContent = "";
+      draw(fen, click);
+      refresh();
     });
     const buttons = row(
-      button("Show solution", () => finish(false)),
+      button("Show solution", () => submit(null)),
+      onScreen,
       connect,
       check,
       button("Back", back),
@@ -2934,6 +3293,7 @@ function playExercises(queue, player, history, back) {
       const available = state.connected && (state.actual || state.occupied);
       if (physical && (!available || !state.practiceReady || !state.paused))
         armed = false;
+      onScreen.hidden = !physical;
       connect.hidden = !!physical || !available || !state.practiceReady;
       check.hidden = !physical;
       check.disabled = true;
@@ -2944,7 +3304,7 @@ function playExercises(queue, player, history, back) {
         );
         return;
       }
-      const changes = corrections(item.fen, state);
+      const changes = corrections(fen, state);
       if (!changes.length) armed = true;
       check.disabled = !armed || !changes.length;
       sensor.textContent =
@@ -2952,18 +3312,31 @@ function playExercises(queue, player, history, back) {
           ? t("Occupancy only. Check each piece and colour.") + " "
           : "") +
         (armed ? t("Play your move, then check it.") : correctionText(changes));
-      if (!pick) draw(item.fen, click, armed ? null : changes);
+      if (!pick) draw(fen, click, armed ? null : changes);
     }
     refreshGuide = refresh;
     panel.replaceChildren(
-      node("small", displayName + " · " + t("Train")),
-      title(puzzle.turn() === "w" ? "White" : "Black"),
+      node(
+        "small",
+        [
+          displayName,
+          t("Train"),
+          item.goal && t(item.goal),
+          session.total &&
+            session.total - queue.length + 1 + " / " + session.total,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ),
+      title(position.turn() === "w" ? "White" : "Black"),
       message,
       status,
       sensor,
       buttons,
     );
-    draw(item.fen, click);
+    if (session.ply)
+      message.textContent = t("Reply") + " · " + item.notation[session.ply - 1];
+    draw(fen, click);
     refresh();
   }
   show();
@@ -2984,7 +3357,15 @@ function trainingTools(refresh, collect) {
   names.forEach(option);
   if (names.has(saved.current)) player.value = saved.current;
   let history;
+  const sessions = node("div");
+  function sessionMenu() {
+    sessions.replaceChildren(
+      sessionControls(player.value, () => navigate("Train")).box,
+    );
+  }
+  sessionMenu();
   function select() {
+    sessionMenu();
     history = stored("practice." + player.value);
     refresh();
     save("trainees", { names: [...names], current: player.value });
@@ -3009,7 +3390,12 @@ function trainingTools(refresh, collect) {
   const controls = wrap(
     "div",
     "",
-    row(wrap("label", "", t("Player"), player), add),
+    row(
+      wrap("label", "", t("Player"), player),
+      add,
+      button("Puzzle collections", () => collectionsPage(player.value)),
+    ),
+    sessions,
     row(start, repeat),
     summary,
   );
@@ -3021,7 +3407,17 @@ function trainingTools(refresh, collect) {
     play(queue);
   }
   function play(queue) {
-    playExercises(queue, player.value, history, () => navigate("Train"));
+    const items = queue.map((item) => ({
+      ...item,
+      line: [item.answer],
+      notation: [item.san],
+    }));
+    playExercises(
+      { queue: items, ply: 0, missed: false },
+      player.value,
+      history,
+      () => navigate("Train"),
+    );
   }
   return {
     controls,
@@ -3072,7 +3468,10 @@ function trainingTools(refresh, collect) {
               ),
             ]
           : []),
-        button("Train", () => play([item]), ""),
+        row(
+          button("Train", () => play([item]), ""),
+          button("Save as puzzle", () => puzzleEditor(item)),
+        ),
       );
     },
   };

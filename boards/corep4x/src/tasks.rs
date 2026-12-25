@@ -16,6 +16,7 @@
 //! | `sound` (the samples to the codec, the amplifier, `audio.rs`) | 0 | 7 | 8 KB |
 //! | `radio` (the C6 module, Wi-Fi and Bluetooth LE brought up, `net.rs`, `ble.rs`; ends after) | 0 | 5 | 12 KB |
 //! | `improv` (Improv Serial on the USB console, `improv.rs`) | 0 | 4 | 8 KB |
+//! | `web` (the local browser service, `femtochess_web`) | 0 | 5 | 48 KB, in PSRAM |
 //! | `update` (the releases checked and downloaded, `femtochess_update`) | 0 | 5 | [`UPDATE_STACK`], in PSRAM |
 //!
 //! The sizes are guesses until the board reports its high-water marks ([`report`]: ours by name,
@@ -203,6 +204,7 @@ impl Threads for AppThreads {
         match name {
             VOICE_THREAD => spawn_in_psram(c"voice", Core::Core1, VOICE_PRIORITY, VOICE_STACK, run),
             LOAD_THREAD => spawn_in_psram(c"load", Core::Core1, 2, LOAD_STACK, run),
+            femtochess_platform::WEB_THREAD => spawn_in_psram(c"web", Core::Core0, 5, 48 * 1024, run),
             UPDATE_THREAD => spawn_in_psram(c"update", Core::Core0, 5, UPDATE_STACK, run),
             GAIA_THREAD => spawn_in(
                 c"gaia",

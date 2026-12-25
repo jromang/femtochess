@@ -3358,20 +3358,31 @@ fn web_browser_fixture() {
         server.pairing_code().expect("pin")
     );
     device.web = Some(server);
-    // The browser test can send one physical move after the setup matches.
+    // The browser test can send physical moves and complete setup positions.
     let (tx, physical) = mpsc::sync_channel(1);
     if std::env::var_os("WEB_PRACTICE_FIXTURE").is_some() {
         std::thread::spawn(move || {
-            let mut line = String::new();
-            if std::io::stdin().read_line(&mut line).unwrap() > 0 {
-                tx.send(line).unwrap();
+            for line in std::io::stdin().lines() {
+                if tx.send(line.unwrap()).is_err() {
+                    break;
+                }
             }
         });
     }
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(180) {
-        if let Ok(uci) = physical.try_recv() {
-            play_on_board(&events, &device, uci.trim());
+        if let Ok(line) = physical.try_recv() {
+            if let Some(fen) = line.strip_prefix("fen ") {
+                let position = web::diagram(fen).unwrap();
+                events
+                    .send(BoardEvent::Pieces(codes_from_board(
+                        position.board(),
+                        Orientation::WhiteBottom,
+                    )))
+                    .unwrap();
+            } else {
+                play_on_board(&events, &device, line.trim());
+            }
         }
         device.tick();
         std::thread::sleep(TICK);
@@ -3910,6 +3921,14 @@ fn web_settings_open_pair_and_revoke() {
     };
     assert_eq!(page(&device).actions[0].command, Command::ToggleWeb);
     assert!(page(&device).qr.is_none());
+    device
+        .ui
+        .web_start_error(server.ip, &std::io::Error::other("TCP 8647"));
+    let failure = page(&device);
+    assert!(failure.problem && failure.qr.is_none());
+    assert_eq!(failure.text, "TCP 8647");
+    assert_eq!(failure.detail, server.ip.to_string());
+    assert_eq!(failure.actions[0].command, Command::ToggleWeb);
     device
         .ui
         .web_status(Some(&url), server.pairing_code(), false);

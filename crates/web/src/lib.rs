@@ -85,9 +85,26 @@ impl Server {
             .filter(|r| Instant::now() < r.deadline)
     }
     pub fn start(ip: IpAddr, port: u16, card: Option<PathBuf>) -> io::Result<Self> {
-        let listener = TcpListener::bind((ip, port))?;
-        listener.set_nonblocking(true)?;
-        let addr = listener.local_addr()?;
+        Self::start_with(ip, port, card, |run| {
+            thread::Builder::new()
+                .name("web".into())
+                .stack_size(1024 * 1024)
+                .spawn(run)
+                .map(drop)
+        })
+    }
+
+    /// The host chooses the worker's stack memory and scheduling policy.
+    pub fn start_with(
+        ip: IpAddr,
+        port: u16,
+        card: Option<PathBuf>,
+        spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> io::Result<()>,
+    ) -> io::Result<Self> {
+        let socket_error = |e| io::Error::other(format!("TCP {port} · {e}"));
+        let listener = TcpListener::bind((ip, port)).map_err(socket_error)?;
+        listener.set_nonblocking(true).map_err(socket_error)?;
+        let addr = listener.local_addr().map_err(socket_error)?;
         let (tx, requests) = mpsc::sync_channel(2);
         let stop = Arc::new(AtomicBool::new(false));
         let paired = Arc::new(AtomicBool::new(false));
@@ -107,14 +124,8 @@ impl Server {
             tries: 0,
             clients: vec![],
         };
-        thread::Builder::new()
-            .name("web".into())
-            .stack_size(if cfg!(target_os = "espidf") {
-                48 * 1024
-            } else {
-                1024 * 1024
-            })
-            .spawn(move || worker.run(listener))?;
+        spawn(Box::new(move || worker.run(listener)))
+            .map_err(|e| io::Error::other(format!("Web task · {e}")))?;
         Ok(Self {
             address: format!("http://{addr}/"),
             ip,
@@ -350,6 +361,7 @@ impl Worker {
                 "/stats.js" => asset!("stats.js", "text/javascript"),
                 "/training.js" => asset!("training.js", "text/javascript"),
                 "/review.js" => asset!("review.js", "text/javascript"),
+                "/puzzles.js" => asset!("puzzles.js", "text/javascript"),
                 "/personal.js" => asset!("personal.js", "text/javascript"),
                 "/variations.js" => asset!("variations.js", "text/javascript"),
                 "/position.js" => asset!("position.js", "text/javascript"),
@@ -578,6 +590,21 @@ mod tests {
         s.read_to_string(&mut reply).expect("reply");
         reply
     }
+    #[test]
+    fn reports_socket_and_worker_start_failures_separately() {
+        let ip = IpAddr::from([127, 0, 0, 1]);
+        let listener = TcpListener::bind((ip, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let err = Server::start_with(ip, port, None, |_| panic!("no worker on bind failure"))
+            .unwrap_err();
+        assert!(err.to_string().contains(&format!("TCP {port}")));
+        drop(listener);
+        let err =
+            Server::start_with(ip, port, None, |_| Err(io::Error::other("no stack"))).unwrap_err();
+        assert!(err.to_string().contains("Web task"));
+        let _retry = Server::start(ip, port, None).unwrap();
+    }
+
     #[test]
     fn pair_once_and_protect_games() {
         let server = Server::start([127, 0, 0, 1].into(), 0, None).expect("server");

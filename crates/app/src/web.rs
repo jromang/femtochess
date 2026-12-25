@@ -45,15 +45,27 @@ impl App {
                         .or(Some(std::net::Ipv4Addr::LOCALHOST.into()))
                 }
             });
-        let server = ip.and_then(|ip| {
-            Server::start(ip, PORT, self.card.then(|| self.files.root().to_path_buf())).ok()
-        });
-        self.ui.web_status(
-            server.as_ref().map(|s| s.address.as_str()),
-            server.as_ref().and_then(Server::pairing_code),
-            server.is_none(),
-        );
-        self.web = server;
+        let Some(ip) = ip else {
+            log::warn!("web: no local IP address");
+            self.ui.web_status(None, None, true);
+            return;
+        };
+        let card = self.card.then(|| self.files.root().to_path_buf());
+        match Server::start_with(ip, PORT, card, |run| {
+            self.threads
+                .spawn(femtochess_platform::WEB_THREAD, run)
+                .map(drop)
+        }) {
+            Ok(server) => {
+                self.ui
+                    .web_status(Some(&server.address), server.pairing_code(), false);
+                self.web = Some(server);
+            }
+            Err(error) => {
+                log::warn!("web: start on {ip}: {error}");
+                self.ui.web_start_error(ip, &error);
+            }
+        }
     }
 
     pub(super) fn poll_web(&mut self) {

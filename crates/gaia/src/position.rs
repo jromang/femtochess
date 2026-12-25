@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use femtochess_engines::Limits;
+use femtochess_engines::uci::move_between;
 use gaiachess::movegen::generate_legal_moves;
 use gaiachess::position::Position as GaiaPosition;
 use gaiachess::timeman::SearchLimits;
@@ -21,11 +22,7 @@ pub(crate) fn gaia_position(position: &Chess, history: &[Chess]) -> Option<GaiaP
     };
     let mut gaia = GaiaPosition::from_fen(&fen(first)).ok()?;
     for pair in history.windows(2) {
-        let m = pair[0].legal_moves().into_iter().find(|&m| {
-            let mut after = pair[0].clone();
-            after.play_unchecked(m);
-            after == pair[1]
-        })?;
+        let m = move_between(&pair[0], &pair[1])?;
         let uci = UciMove::from_standard(m).to_string();
         gaia.make_move(gaia_move(&gaia, &uci)?);
         gaia.rebase_history();
@@ -50,7 +47,7 @@ pub(crate) fn search_limits(position: &Chess, limits: &Limits) -> SearchLimits {
         };
     }
     let mut gaia = SearchLimits {
-        depth: limits.depth.map(|d| d as i32),
+        depth: limits.depth.map(|d| i32::try_from(d).unwrap_or(i32::MAX)),
         nodes: limits.nodes,
         movetime: limits.movetime.map(ms),
         ..SearchLimits::default()

@@ -75,7 +75,9 @@ impl Default for Makers {
                 read_maia(weights, elo, seed, stop).map(|maia| Box::new(maia) as Box<dyn Engine>)
             }),
             gaia: Arc::new(|path| {
-                femtochess_gaia::Gaia::new(path).map(|gaia| Box::new(gaia) as Box<dyn Engine>)
+                femtochess_gaia::Gaia::new(path)
+                    .map(|gaia| Box::new(gaia) as Box<dyn Engine>)
+                    .map_err(|e| e.to_string())
             }),
             is_network: Arc::new(femtochess_gaia::is_network),
         }

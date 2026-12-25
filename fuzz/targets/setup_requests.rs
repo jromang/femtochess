@@ -4,6 +4,7 @@
 
 use std::net::Ipv4Addr;
 
+use femtochess_http_server::fields;
 use femtochess_lichess::signin;
 use femtochess_wifi::dns;
 use femtochess_wifi::improv::{DeviceInfo, Improv};
@@ -23,7 +24,7 @@ fuzz_target!(|data: &[u8]| {
         }
         b'1' => {
             if let Ok((target, _)) = signin::request_target(data) {
-                signin::parse_query(&target);
+                fields(target.as_bytes());
             }
         }
         b'2' => {

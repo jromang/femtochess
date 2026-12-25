@@ -8,6 +8,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+femtochess-http-server.workspace = true
 femtochess-i18n.workspace = true
 femtochess-platform.workspace = true
 femtochess-random = { workspace = true, features = ["secret"] }

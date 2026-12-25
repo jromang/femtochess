@@ -24,6 +24,7 @@ femtochess-eboard-proto = { path = "crates/eboard-proto" }
 m68k = { package = "femtochess-m68k", path = "crates/m68k" }
 femtochess-engines = { path = "crates/engines" }
 femtochess-gaia = { path = "crates/gaia" }
+femtochess-http-server = { path = "crates/http-server" }
 femtochess-i18n = { path = "crates/i18n" }
 femtochess-lichess = { path = "crates/lichess" }
 femtochess-maia3 = { path = "crates/maia3" }

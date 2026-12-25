@@ -285,6 +285,7 @@ dependencies = [
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",
+ "femtochess-http-server",
  "femtochess-lichess",
  "femtochess-maia3",
  "femtochess-otree",
@@ -308,6 +309,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-http-server"
+version = "0.2.9"
+dependencies = [
+ "form_urlencoded",
+ "httparse",
+]
+
+[[package]]
 name = "femtochess-i18n"
 version = "0.2.9"
 dependencies = [
@@ -320,6 +329,7 @@ name = "femtochess-lichess"
 version = "0.2.9"
 dependencies = [
  "data-encoding",
+ "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",
  "femtochess-random",
@@ -525,6 +535,7 @@ dependencies = [
 name = "femtochess-wifi"
 version = "0.2.9"
 dependencies = [
+ "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",
  "femtochess-random",
@@ -589,6 +600,15 @@ checksum = "54f0d287c53ffd184d04d8677f590f4ac5379785529e5e08b1c8083acdd5c198"
 dependencies = [
  "memchr",
  "thiserror",
+]
+
+[[package]]
+name = "form_urlencoded"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
+dependencies = [
+ "percent-encoding",
 ]
 
 [[package]]

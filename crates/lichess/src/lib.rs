@@ -157,26 +157,6 @@ pub(crate) fn form(pairs: &[(&str, &str)]) -> String {
         .join("&")
 }
 
-/// Decodes a query-string value (`+` is a space); `None` if it is not UTF-8.
-pub(crate) fn percent_decode(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'+' => out.push(b' '),
-            b'%' if i + 2 < bytes.len() => {
-                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok()?;
-                out.push(u8::from_str_radix(hex, 16).ok()?);
-                i += 2;
-            }
-            b => out.push(b),
-        }
-        i += 1;
-    }
-    String::from_utf8(out).ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,14 +178,11 @@ mod tests {
     }
 
     #[test]
-    fn encodes_and_decodes_urls() {
+    fn encodes_urls() {
         assert_eq!(
             form(&[("scope", "board:play x"), ("redirect_uri", "http://h:1/cb")]),
             "scope=board%3Aplay%20x&redirect_uri=http%3A%2F%2Fh%3A1%2Fcb"
         );
-        assert_eq!(percent_decode("a%2Fb+c").as_deref(), Some("a/b c"));
-        assert_eq!(percent_decode("bad%2").as_deref(), Some("bad%2"));
-        assert_eq!(percent_decode("%ff"), None);
     }
 
     #[test]

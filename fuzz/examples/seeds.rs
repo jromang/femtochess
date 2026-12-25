@@ -33,7 +33,7 @@ type Failure = Box<dyn std::error::Error>;
 type Inputs = Vec<(&'static str, Vec<u8>)>;
 
 fn main() -> Result<(), Failure> {
-    let seeds: [(&str, Inputs); 16] = [
+    let seeds: [(&str, Inputs); 17] = [
         ("opening_tree", vec![("tree", opening_tree()?)]),
         ("puzzles", vec![("puzzles", puzzles()?)]),
         ("polyglot_book", vec![("book", book()?)]),
@@ -46,6 +46,7 @@ fn main() -> Result<(), Failure> {
         ("eboards", eboards()),
         ("web_request", texts(&WEB)),
         ("setup_requests", setup()),
+        ("request_head", heads()),
         ("lichess_stream", texts(&LICHESS)),
         ("engine_lines", texts(&ENGINE)),
         ("voice_pack", vec![("voice", voice()?)]),
@@ -400,6 +401,12 @@ fn eboards() -> Inputs {
             ),
         ),
     ]
+}
+
+/// The requests of [`WEB`], the second read from the fortieth byte on.
+fn heads() -> Inputs {
+    let cut = |(name, text): (&'static str, &str)| (name, format!("({text}").into_bytes());
+    WEB.map(cut).into()
 }
 
 fn setup() -> Inputs {

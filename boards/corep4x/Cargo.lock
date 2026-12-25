@@ -1660,6 +1660,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-http-server"
+version = "0.2.9"
+dependencies = [
+ "form_urlencoded",
+ "httparse",
+]
+
+[[package]]
 name = "femtochess-i18n"
 version = "0.2.9"
 dependencies = [
@@ -1672,6 +1680,7 @@ name = "femtochess-lichess"
 version = "0.2.9"
 dependencies = [
  "data-encoding",
+ "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",
  "femtochess-random",
@@ -1878,6 +1887,7 @@ dependencies = [
 name = "femtochess-wifi"
 version = "0.2.9"
 dependencies = [
+ "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",
  "femtochess-random",

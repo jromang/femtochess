@@ -73,6 +73,7 @@ femtochess-audio = { path = "../crates/audio" }
 femtochess-core = { path = "../crates/core" }
 femtochess-eboard-proto = { path = "../crates/eboard-proto" }
 femtochess-engines = { path = "../crates/engines" }
+femtochess-http-server = { path = "../crates/http-server" }
 femtochess-lichess = { path = "../crates/lichess" }
 femtochess-maia3 = { path = "../crates/maia3" }
 femtochess-otree = { path = "../crates/otree" }
@@ -184,6 +185,13 @@ bench = false
 [[bin]]
 name = "puzzles"
 path = "targets/puzzles.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "request_head"
+path = "targets/request_head.rs"
 test = false
 doc = false
 bench = false

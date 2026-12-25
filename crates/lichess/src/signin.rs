@@ -9,13 +9,13 @@
 //! network (its page then warns "Does not use a secure connection"). The phone must be on the
 //! same network as the board.
 
-use std::collections::HashMap;
 use std::fmt;
-use std::io::{self, BufRead, BufReader, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream, UdpSocket};
+use std::io::{self, Read};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
 
 use data_encoding::BASE64URL_NOPAD;
+use femtochess_http_server::{self as http, Status};
 use femtochess_i18n::Language;
 use femtochess_random::secret;
 use log::debug;
@@ -24,7 +24,7 @@ use sha2::{Digest, Sha256};
 
 use crate::client::{Call, Client};
 use crate::service::Failure;
-use crate::{Account, CLIENT_ID, Error, HOST, SCOPES, account, form, percent_decode};
+use crate::{Account, CLIENT_ID, Error, HOST, SCOPES, account, form};
 
 /// The port the board listens on while a sign-in is open.
 pub const PORT: u16 = 8645;
@@ -138,20 +138,11 @@ impl SignIn {
     /// at `ip`, and reads its pages in its browser's language when the device has it, else in
     /// `language` (the device's).
     pub fn start(ip: IpAddr, port: u16, language: Language) -> io::Result<SignIn> {
-        let any = match ip {
-            IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
-            IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
-        };
-        let listener = TcpListener::bind((any, port))?;
-        listener.set_nonblocking(true)?;
-        let port = listener.local_addr()?.port();
-        let host = match ip {
-            IpAddr::V4(v4) => v4.to_string(),
-            IpAddr::V6(v6) => format!("[{v6}]"),
-        };
+        let listener = http::listen(ip, port)?;
+        let address = SocketAddr::new(ip, listener.local_addr()?.port());
         Ok(SignIn {
             listener,
-            base: format!("http://{host}:{port}"),
+            base: format!("http://{address}"),
             code: screen_code()?,
             pkce: Pkce::random()?,
             state: random_text::<16>()?,
@@ -193,28 +184,16 @@ impl SignIn {
     /// the token and account, or why not; `None` if nothing decisive happened yet.
     pub fn serve(&mut self, client: &Client, wait: Duration) -> Option<Result<Signed, Error>> {
         let deadline = Instant::now() + wait;
-        loop {
-            match self.listener.accept() {
-                Ok((stream, _)) => {
-                    if let Some(done) = self.answer(stream, client) {
-                        return Some(done);
-                    }
-                }
-                // Would block, or a connection that failed before it was accepted.
-                Err(_) => {
-                    if Instant::now() >= deadline {
-                        return None;
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
+        while let Some(stream) = http::accept(&self.listener, deadline) {
+            if let Some(done) = self.answer(stream, client) {
+                return Some(done);
             }
         }
+        None
     }
 
     fn answer(&self, mut stream: TcpStream, client: &Client) -> Option<Result<Signed, Error>> {
-        let (target, asked) = patient(&stream)
-            .and_then(|()| request_target(&stream))
-            .ok()?;
+        let (target, asked) = request_target(&stream).ok()?;
         // The phone's language, when the device has it; else the device's.
         let lang = asked.unwrap_or(self.language);
         let words = |id: &str| lang.text(id);
@@ -225,20 +204,26 @@ impl SignIn {
                 .strip_prefix('/')
                 .is_some_and(|code| code.eq_ignore_ascii_case(&self.code)) =>
             {
-                let _ = redirect(&mut stream, &self.authorize_url());
+                let _ = http::redirect(&mut stream, &self.authorize_url());
                 None
             }
             "/callback" => {
-                let params = parse_query(query);
+                let params = http::fields(query.as_bytes());
                 if params.get("state") != Some(&self.state) {
-                    let _ = page(&mut stream, lang, 400, &words(OUTDATED), &words(SCAN_AGAIN));
+                    let _ = page(
+                        &mut stream,
+                        lang,
+                        Status::BadRequest,
+                        &words(OUTDATED),
+                        &words(SCAN_AGAIN),
+                    );
                     return None;
                 }
                 if let Some(error) = params.get("error") {
                     let _ = page(
                         &mut stream,
                         lang,
-                        200,
+                        Status::Ok,
                         &words(CANCELLED),
                         &words(SCAN_AGAIN),
                     );
@@ -251,7 +236,13 @@ impl SignIn {
                     }));
                 }
                 let Some(code) = params.get("code") else {
-                    let _ = page(&mut stream, lang, 400, &words(OUTDATED), &words(SCAN_AGAIN));
+                    let _ = page(
+                        &mut stream,
+                        lang,
+                        Status::BadRequest,
+                        &words(OUTDATED),
+                        &words(SCAN_AGAIN),
+                    );
                     return None;
                 };
                 let result = self.exchange(client, code).and_then(|token| {
@@ -264,7 +255,7 @@ impl SignIn {
                     Ok(signed) => page(
                         &mut stream,
                         lang,
-                        200,
+                        Status::Ok,
                         &lang.format(
                             "signin-page-signed-in-as",
                             &[("user", signed.account.username.as_str().into())],
@@ -274,7 +265,7 @@ impl SignIn {
                     Err(e) => page(
                         &mut stream,
                         lang,
-                        502,
+                        Status::BadGateway,
                         &words(FAILED),
                         &Failure::from(e).text(lang),
                     ),
@@ -285,7 +276,7 @@ impl SignIn {
                 let _ = page(
                     &mut stream,
                     lang,
-                    404,
+                    Status::NotFound,
                     &words(NOT_FOUND),
                     &words(SCAN_AGAIN),
                 );
@@ -324,103 +315,41 @@ const SCAN_AGAIN: &str = "signin-page-scan-again";
 const DONE: &str = "signin-page-done";
 const NOT_FOUND: &str = "signin-page-not-found";
 
-/// Waits for the phone, but no more than two seconds at a time.
-fn patient(stream: &TcpStream) -> io::Result<()> {
-    stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(2)))
-}
-
 /// The target of an HTTP request (`/callback?code=…`), and the language its `Accept-Language`
-/// asks for when the device has it; the rest of its head is read and ignored, up to 16 KB.
-pub fn request_target(stream: impl io::Read) -> io::Result<(String, Option<Language>)> {
-    let mut reader = BufReader::new(stream.take(16 * 1024));
-    let mut line = String::new();
-    reader.read_line(&mut line)?;
-    let target = line
-        .split_whitespace()
-        .nth(1)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "not an HTTP request"))?
-        .to_string();
-    let mut language = None;
-    loop {
-        let mut header = String::new();
-        if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
-            break;
-        }
-        if let Some((name, value)) = header.split_once(':')
-            && name.trim().eq_ignore_ascii_case("accept-language")
-        {
-            language = Language::from_accept_language(value);
-        }
-    }
-    Ok((target, language))
-}
-
-/// The parameters of a target's query; those that are not UTF-8 are left out.
-pub fn parse_query(query: &str) -> HashMap<String, String> {
-    query
-        .split('&')
-        .filter_map(|pair| {
-            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-            Some((percent_decode(k)?, percent_decode(v)?))
-        })
-        .collect()
-}
-
-fn redirect(stream: &mut TcpStream, location: &str) -> io::Result<()> {
-    write!(
-        stream,
-        "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\n\
-         Cache-Control: no-store\r\nConnection: close\r\n\r\n"
-    )
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
+/// asks for when the device has it.
+pub fn request_target(mut stream: impl Read) -> io::Result<(String, Option<Language>)> {
+    let received = http::receive(&mut stream)?;
+    let head = received.head()?;
+    let language = Language::from_accept_language(head.get("accept-language"));
+    Ok((head.path.to_string(), language))
 }
 
 /// A small page for the phone, in `language`.
 fn page(
     stream: &mut TcpStream,
     language: Language,
-    status: u16,
+    status: Status,
     title: &str,
     text: &str,
 ) -> io::Result<()> {
-    let reason = match status {
-        200 => "OK",
-        400 => "Bad Request",
-        404 => "Not Found",
-        _ => "Bad Gateway",
-    };
-    let body = format!(
+    let html = format!(
         "<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
          <title>FemtoChess</title></head>\
          <body style=\"font-family: system-ui, sans-serif; max-width: 32em; margin: 3em auto; \
          padding: 0 1em; line-height: 1.5\"><h1>{}</h1><p>{}</p></body></html>",
         language.code(),
-        escape(title),
-        escape(text)
+        http::escape(title),
+        http::escape(text)
     );
-    write!(
-        stream,
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: text/html; charset=utf-8\r\n\
-         Content-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
+    http::page(stream, status, &html)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fakes::{Answer, FakeLichess};
-    use std::io::Read;
-    use std::net::SocketAddr;
+    use std::io::Write;
 
     #[test]
     fn the_challenge_follows_rfc_7636() {
@@ -591,6 +520,6 @@ mod tests {
             panic!("{result:?}")
         };
         let page = phone.join().expect("phone");
-        assert!(page.contains(&escape(&Failure::from(&error).text(Language::Fr))));
+        assert!(page.contains(&http::escape(&Failure::from(&error).text(Language::Fr))));
     }
 }

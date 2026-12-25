@@ -109,6 +109,8 @@ page prepares the microSD card. [Step by step](docs/book/user/install.md).
 
 ## The book
 
+**[Read it online](https://jromang.github.io/femtochess/docs/)**, or here:
+
 | | |
 |---|---|
 | **User's guide** | [Opponents](docs/book/user/opponents.md) · [At the board](docs/book/user/at-the-board.md) · [Study](docs/book/user/study.md) · [Lichess, phone, PC](docs/book/user/connect.md) · [FemtoChess Web](docs/book/user/web.md) · [Chessboards](docs/book/user/boards.md) · [On a PC](docs/book/user/simulator.md) · [Troubleshooting](docs/book/user/troubleshooting.md) |
@@ -126,7 +128,8 @@ any later version, like PicoChess: see [LICENSE](LICENSE).
 The Maia-3 port (`crates/maia3`) follows its reference implementation, CSSLab/maia3, under the
 GNU Affero General Public License 3.0 or later ([its LICENSE](crates/maia3/LICENSE)). The
 programs that include it, the simulator and the firmware, are therefore distributed under the
-AGPL's terms as a whole, which section 13 of both licences allows.
+AGPL's terms as a whole, which section 13 of both licences allows. The rest of their source is
+FemtoChess's own, under the GPL.
 
 ### Third-party credits and licences
 

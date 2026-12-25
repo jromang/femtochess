@@ -230,6 +230,11 @@ impl Service {
     pub fn poll(&self) -> Option<Event> {
         self.events.try_recv().ok()
     }
+
+    /// The next event, waiting for it at most `timeout` (for the tests and the scripted runs).
+    pub fn wait(&self, timeout: Duration) -> Option<Event> {
+        self.events.recv_timeout(timeout).ok()
+    }
 }
 
 impl Drop for Service {

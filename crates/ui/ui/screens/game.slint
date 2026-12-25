@@ -1,0 +1,169 @@
+// The glance view of a game: the opponent, the last move, the player, the buttons.
+
+import { Theme, TextSize, Space } from "../theme.slint";
+import { ActionData } from "../types.slint";
+import { ActionBar, Rule } from "../components/bars.slint";
+
+export struct PlayerData {
+    name: string,
+    detail: string,
+    running: bool,
+}
+
+export struct GameData {
+    // Above the move: who played it.
+    caption: string,
+    headline: string,
+    // Below the move: the news.
+    detail: string,
+    over: bool,
+    // The game over: the player's rating before and after when it is `counted`, else why it is not.
+    rated: bool,
+    rating: string,
+    counted: bool,
+    // A touch asks who played.
+    asks-who: bool,
+}
+
+export global GameTouches {
+    callback pick-action(int);
+    callback ask-who();
+}
+
+/// The clocks are not in the structs: a second draws its figures again, not the whole screen.
+export component GameScreen inherits VerticalLayout {
+    in property <GameData> game;
+    in property <PlayerData> opponent;
+    in property <PlayerData> you;
+    in property <string> opponent-clock;
+    in property <string> your-clock;
+    in property <[ActionData]> actions;
+    Rectangle {
+        height: 80px;
+        HorizontalLayout {
+            padding-left: Space.wide;
+            padding-right: Space.wide;
+            spacing: Space.medium;
+            Text {
+                text: root.opponent.name;
+                font-size: TextSize.title;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: root.opponent.detail;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.opponent-clock;
+                font-family: Theme.mono;
+                font-size: TextSize.figure;
+                color: root.opponent.running ? Theme.text : Theme.muted;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        Rule {
+            y: parent.height - self.height;
+        }
+    }
+    VerticalLayout {
+        height: 215px;
+        alignment: center;
+        spacing: Space.close;
+        // Who played the last move: a long name (a vintage machine's) elided, as the news
+        // below.
+        HorizontalLayout {
+            padding-left: Space.large;
+            padding-right: Space.large;
+            Text {
+                text: root.game.caption;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: root.game.headline;
+            font-family: Theme.mono;
+            font-size: TextSize.move;
+            font-weight: 700;
+            color: Theme.text;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            padding-left: Space.large;
+            padding-right: Space.large;
+            Text {
+                text: root.game.detail;
+                font-size: TextSize.body;
+                color: root.game.over ? Theme.amber : Theme.muted;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    Rectangle {
+        height: 97px;
+        background: root.you.running ? Theme.strip : transparent;
+        Rectangle {
+            x: 0;
+            width: 6px;
+            background: root.you.running ? Theme.blue : transparent;
+        }
+        HorizontalLayout {
+            padding-left: Space.wide;
+            padding-right: Space.wide;
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: root.you.name;
+                    font-size: TextSize.title;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                if !root.game.rated: Text {
+                    text: root.you.detail;
+                    font-size: TextSize.body;
+                    color: Theme.blue;
+                }
+                // The game over: the player's rating before and after, or why it is as it was.
+                if root.game.rated: Text {
+                    text: root.game.rating;
+                    font-family: root.game.counted ? Theme.mono : Theme.sans;
+                    font-size: TextSize.body;
+                    font-weight: root.game.counted ? 700 : 400;
+                    color: root.game.counted ? Theme.blue-text : Theme.muted;
+                    overflow: elide;
+                }
+            }
+            Text {
+                text: root.your-clock;
+                font-family: Theme.mono;
+                font-size: !root.game.rated ? TextSize.clock : TextSize.value;
+                font-weight: 700;
+                color: Theme.text;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        // Who played it, asked.
+        if root.game.asks-who: TouchArea {
+            clicked => {
+                GameTouches.ask-who();
+            }
+        }
+    }
+    ActionBar {
+        actions: root.actions;
+        picked(i) => {
+            GameTouches.pick-action(i);
+        }
+    }
+}

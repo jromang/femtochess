@@ -268,7 +268,7 @@ fn records() -> Result<Inputs, Failure> {
         moves = \"e2e4 e7e5\"\nhuman = \"white\"\nbottom = \"white\"\ncadence = \"40/90/30+30\"\n\
         mode = \"normal\"\nwhite_ms = 900000\nwhite_moves = 1\nblack_ms = 890000\nblack_moves = 1\n\
         engine_move = \"g1f3\"\n";
-    let interrupted = Interrupted::parse(interrupted).ok_or("a game in progress")?;
+    let interrupted = Interrupted::parse(interrupted)?;
     let openings = "eco\tname\tpgn\nC20\tKing's Pawn Game\t1. e4 e5\nA00\tNone\t1. e4 e4\n";
     let books = "; books\n[a.bin]\nsmall = a_b\nlarge = A book\n[b.bin]\n";
     Ok([

@@ -24,7 +24,7 @@ use std::time::Duration;
 use ed25519_dalek::{Signer as _, SigningKey};
 use femtochess_app::App;
 use femtochess_sdpack::{CARD_RECORD, CardRecord, File, Firmware, Item, Join, Manifest, Version};
-use femtochess_ui::DeviceWindow;
+use femtochess_ui::{DeviceWindow, NewGameTouches, ScreenId, SettingsTouches, UpdatesTouches};
 use femtochess_ui_model::{UpdateState, WifiRequest};
 use sha2::{Digest, Sha256};
 use slint::platform::WindowEvent;
@@ -35,10 +35,10 @@ use crate::demo::snapshot;
 /// How long a step waits before the run gives up.
 const STALL: Duration = Duration::from_secs(60);
 
-/// The screens' numbers in `device.slint`.
-const SETTINGS: i32 = 12;
-const HOME: i32 = 25;
-const UPDATES: i32 = 27;
+/// The screens waited for.
+const SETTINGS: ScreenId = ScreenId::Settings;
+const HOME: ScreenId = ScreenId::Home;
+const UPDATES: ScreenId = ScreenId::Updates;
 
 /// The page's row of Gaia's network: after the firmware, the opening names and the book
 /// withdrawn.
@@ -410,7 +410,7 @@ impl UpdateDemo {
         let screen = device.get_screen();
         if waited > STALL {
             eprintln!(
-                "update demo: step {} waited {} s on screen {screen}: stopped",
+                "update demo: step {} waited {} s on screen {screen:?}: stopped",
                 self.step,
                 waited.as_secs()
             );
@@ -421,7 +421,9 @@ impl UpdateDemo {
         let next = match self.step {
             // Home: the settings, to their end.
             0 if screen == HOME && waited > Duration::from_millis(1500) => {
-                invoke(device, |d| d.invoke_open_settings());
+                invoke(device, |d| {
+                    d.global::<NewGameTouches>().invoke_open_settings();
+                });
                 true
             }
             1 if screen == SETTINGS && settled => {
@@ -431,16 +433,17 @@ impl UpdateDemo {
             2 if settled => {
                 self.save(device, "00-settings-not-checked");
                 invoke(device, |d| {
-                    let last = d.get_st_rows().row_count().saturating_sub(1);
-                    d.invoke_settings_row(i32::try_from(last).unwrap_or_default());
+                    let last = d.get_settings().rows.row_count().saturating_sub(1);
+                    d.global::<SettingsTouches>()
+                        .invoke_pick_row(i32::try_from(last).unwrap_or_default());
                 });
                 true
             }
             3 if screen == UPDATES && settled => {
                 self.save(device, "01-page-not-checked");
                 invoke(device, |d| {
-                    d.invoke_close_settings();
-                    d.invoke_close_settings();
+                    d.global::<SettingsTouches>().invoke_back();
+                    d.global::<SettingsTouches>().invoke_back();
                 });
                 true
             }
@@ -456,7 +459,9 @@ impl UpdateDemo {
             }
             5 if matches!(state, UpdateState::Available(_)) && screen == HOME && settled => {
                 self.save(device, "02-home-news");
-                invoke(device, |d| d.invoke_open_settings());
+                invoke(device, |d| {
+                    d.global::<NewGameTouches>().invoke_open_settings();
+                });
                 true
             }
             6 if screen == SETTINGS && settled => {
@@ -466,21 +471,26 @@ impl UpdateDemo {
             7 if settled => {
                 self.save(device, "03-settings-available");
                 invoke(device, |d| {
-                    let last = d.get_st_rows().row_count().saturating_sub(1);
-                    d.invoke_settings_row(i32::try_from(last).unwrap_or_default());
+                    let last = d.get_settings().rows.row_count().saturating_sub(1);
+                    d.global::<SettingsTouches>()
+                        .invoke_pick_row(i32::try_from(last).unwrap_or_default());
                 });
                 true
             }
             8 if screen == UPDATES && settled => {
                 self.save(device, "04-page-available");
-                invoke(device, |d| d.invoke_update_row(GAIA_ROW));
+                invoke(device, |d| {
+                    d.global::<UpdatesTouches>().invoke_pick_row(GAIA_ROW);
+                });
                 scroll(device, 360.0, -600.0);
                 true
             }
             // Gaia's network ticked, at the end of the list.
             9 if settled => {
                 self.save(device, "05-page-gaia-ticked");
-                invoke(device, |d| d.invoke_update_action(0));
+                invoke(device, |d| {
+                    d.global::<UpdatesTouches>().invoke_pick_action(0);
+                });
                 true
             }
             // Held at the firmware's start: its frame, then the rest.
@@ -495,7 +505,9 @@ impl UpdateDemo {
             }
             11 if *state == (UpdateState::Ready { firmware: true }) && settled => {
                 self.save(device, "07-ready");
-                invoke(device, |d| d.invoke_update_action(0));
+                invoke(device, |d| {
+                    d.global::<UpdatesTouches>().invoke_pick_action(0);
+                });
                 true
             }
             12 if *state == UpdateState::Installing && settled => {

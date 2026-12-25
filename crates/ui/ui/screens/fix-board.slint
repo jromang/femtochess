@@ -1,0 +1,54 @@
+// The board does not match the game: what to change on it.
+
+import { Theme, TextSize, Space } from "../theme.slint";
+import { BoardData, FixLine } from "../types.slint";
+import { Banner, FootNote } from "../components/bars.slint";
+import { Board } from "../components/board.slint";
+
+export struct FixBoardData {
+    title: string,
+    status: string,
+    board: BoardData,
+    lines: [FixLine],
+    hint: string,
+}
+
+export component FixBoardScreen inherits VerticalLayout {
+    in property <FixBoardData> fix;
+    Banner {
+        title: root.fix.title;
+        status: root.fix.status;
+        ink: Theme.coral;
+        ground: Theme.coral-ground;
+    }
+    HorizontalLayout {
+        height: 320px;
+        padding: Space.large;
+        spacing: Space.large;
+        Board {
+            size: 288px;
+            board: root.fix.board;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: Space.large;
+            for line in root.fix.lines: VerticalLayout {
+                Text {
+                    text: line.verb;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                }
+                Text {
+                    text: line.target;
+                    font-family: Theme.mono;
+                    font-size: TextSize.figure;
+                    font-weight: 700;
+                    color: Theme.text;
+                }
+            }
+        }
+    }
+    FootNote {
+        text: root.fix.hint;
+    }
+}

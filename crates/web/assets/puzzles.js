@@ -1,19 +1,37 @@
 import { Chess } from "./chess.js";
 import { practiceOrder } from "./training.js";
 
-export const goals = ["Find the move", "Win", "Defend"];
+/** @import { MessageId } from "./locale.js" */
+/** @import { Scores } from "./training.js" */
+/** @typedef {"Find the move" | "Win" | "Defend"} Goal */
+/** @typedef {{ fen: string, line: string[], notation: string[], goal?: Goal, key: string }} Task */
+/** @typedef {Task & { goal: Goal, name?: string }} Puzzle */
+/** @typedef {{ queue: Task[], ply: number, missed: boolean, total?: number, due?: number }} Session */
+/** @typedef {Session & { total: number, due: number }} KeptSession */
+
+// The goals, as the puzzles that the browser keeps name them, and what the player reads.
+/** @type {Record<Goal, MessageId>} */
+export const goalTexts = { "Find the move": "find-the-move", Win: "win", Defend: "defend" };
+export const goals = /** @type {Goal[]} */ (Object.keys(goalTexts));
 export const maxPuzzles = 128;
 export const maxSession = 20;
 
 // A line starts and ends with the trainee. Store explicit promotion pieces,
 // even for queens. Keep a distinct history for different lines from one FEN.
-export function puzzle(fen, solution, goal = goals[0]) {
+/**
+ * @param {unknown} fen
+ * @param {unknown} solution
+ * @param {unknown} [wanted] The goal.
+ * @returns {Puzzle}
+ */
+export function puzzle(fen, solution, wanted = goals[0]) {
+  const goal = goals.find((known) => known === wanted);
   if (
     typeof fen !== "string" ||
     fen.length > 128 ||
     typeof solution !== "string" ||
     solution.length > 256 ||
-    !goals.includes(goal)
+    !goal
   )
     throw Error("Invalid puzzle");
   const game = new Chess(fen);
@@ -21,8 +39,7 @@ export function puzzle(fen, solution, goal = goals[0]) {
     .replace(/\d+\.(?:\.\.)?/g, " ")
     .trim()
     .split(/\s+/);
-  if (!tokens.length || tokens.length > 15 || !(tokens.length % 2))
-    throw Error("Invalid solution");
+  if (!tokens.length || tokens.length > 15 || !(tokens.length % 2)) throw Error("Invalid solution");
   const key = game.fen().split(" ").slice(0, 4).join(" ");
   const line = [],
     notation = [];
@@ -33,8 +50,7 @@ export function puzzle(fen, solution, goal = goals[0]) {
       .find(
         (m) =>
           m.lan === token ||
-          m.san.replace(/[+#]$/, "") ===
-            token.replace(/0/g, "O").replace(/[+#]$/, ""),
+          m.san.replace(/[+#]$/, "") === token.replace(/0/g, "O").replace(/[+#]$/, ""),
       );
     if (!move) throw Error("Invalid solution");
     game.move(move);
@@ -42,7 +58,7 @@ export function puzzle(fen, solution, goal = goals[0]) {
     notation.push(move.san);
   }
   if (goal === "Win" && game.isDraw()) throw Error("Invalid solution");
-  return { fen, line, notation, goal, key: key + " " + line.join(" ") };
+  return { fen, line, notation, goal, key: `${key} ${line.join(" ")}` };
 }
 
 export const endgames = [
@@ -51,13 +67,14 @@ export const endgames = [
   puzzle("8/k1P5/2K5/8/8/8/8/8 w - - 0 1", "c8=R Ka6 Ra8#", "Win"),
 ];
 
+/**
+ * @param {Task[]} items
+ * @param {Scores} history
+ * @param {number} size
+ * @returns {KeptSession | null}
+ */
 export function newSession(items, history, size, missedOnly = false, due = 0) {
-  if (
-    !Number.isInteger(size) ||
-    size < 1 ||
-    size > maxSession ||
-    !Number.isFinite(due)
-  )
+  if (!Number.isInteger(size) || size < 1 || size > maxSession || !Number.isFinite(due))
     throw Error("Invalid session");
   const queue = practiceOrder(items, history, missedOnly).slice(0, size);
   if (!queue.length) return null;
@@ -66,6 +83,10 @@ export function newSession(items, history, size, missedOnly = false, due = 0) {
 
 // Browser storage can outlive a change of collection. Resume a self-contained
 // copy and reconstruct all legal moves instead of trusting stored grades or SAN.
+/**
+ * @param {any} value
+ * @returns {KeptSession | null}
+ */
 export function restoreSession(value) {
   try {
     const { queue, total, ply, missed, due } = value;
@@ -82,9 +103,7 @@ export function restoreSession(value) {
       !Number.isFinite(due)
     )
       return null;
-    const items = queue.map(({ fen, line, goal }) =>
-      puzzle(fen, line.join(" "), goal),
-    );
+    const items = queue.map(({ fen, line, goal }) => puzzle(fen, line.join(" "), goal));
     if (ply >= items[0].line.length) return null;
     return { queue: items, total, ply, missed, due };
   } catch {
@@ -92,6 +111,7 @@ export function restoreSession(value) {
   }
 }
 
+/** @param {Session} session */
 export function currentPuzzle(session) {
   const item = session.queue[0],
     game = new Chess(item.fen);
@@ -101,6 +121,11 @@ export function currentPuzzle(session) {
 
 // One grade per attempt. A wrong answer stays on screen. Only when the
 // exercise ends is it queued for another attempt, keeping the queue bounded.
+/**
+ * @param {Session} session
+ * @param {string | null} lan Nothing to see the solution.
+ * @returns {{ right: boolean, done: boolean, grade?: boolean }}
+ */
 export function attempt(session, lan) {
   const { queue, ply, missed } = session;
   const item = queue[0];

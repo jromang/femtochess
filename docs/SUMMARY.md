@@ -54,6 +54,7 @@
   - [The local network in clear](adr/0003-local-network-in-clear.md)
   - [Local merges, a CI that reports](adr/0004-ci-reports.md)
   - [ROM tests run locally](adr/0005-rom-tests-run-locally.md)
+  - [exFAT stays on](adr/0006-exfat.md)
 
 ---
 

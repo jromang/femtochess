@@ -15,7 +15,9 @@ subtle.workspace = true
 httparse = "1.10"
 tungstenite = "0.30"
 femtochess-core.workspace = true
+femtochess-platform.workspace = true
 femtochess-retro.workspace = true
+femtochess-storage.workspace = true
 
 [build-dependencies]
 flate2.workspace = true

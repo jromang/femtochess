@@ -355,8 +355,17 @@ pub(crate) trait Emitter {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    #[cfg(feature = "jit-check")]
+    mod games;
+    #[cfg(feature = "jit-check")]
+    pub(crate) mod host;
+    #[cfg(feature = "jit-check")]
+    mod programs;
+    #[cfg(feature = "jit-check")]
+    mod sweeps;
 
     #[test]
     fn checks_entry_and_every_borrowed_bank_before_dispatch() {

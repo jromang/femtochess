@@ -273,7 +273,8 @@ impl<T: std::io::Read + std::io::Seek + Send> ReadSeek for T {}
 /// Files on the SD card (a folder on the PC). Paths are relative to the card's root and use
 /// `/` (`games/2026-12-12-1830.pgn`); a path that leaves the card is refused.
 pub trait Files: Send {
-    /// Writes a whole file, creating its folders.
+    /// Writes a whole file, creating its folders: on the card once it returns. A power cut
+    /// meanwhile may leave half of it (`femtochess_storage` writes what the player would miss).
     fn write(&mut self, path: &str, data: &[u8]) -> std::io::Result<()>;
 
     /// Reads a whole file, a small one: what may be long is opened.
@@ -647,6 +648,20 @@ pub trait WallClock: Send {
     /// Sets the time by hand, `seconds` since 1970 (UTC): the RTC and the system's time on a
     /// board; on the PC an offset over its clock, which is left as it is.
     fn set(&mut self, seconds: u64) -> std::io::Result<()>;
+}
+
+/// The monotonic clock: the time since the device started, which only goes forward. The game
+/// clocks, the notices and the delays before the screens rest read it, whatever happens to the
+/// wall clock.
+pub trait Uptime: Send {
+    fn elapsed(&self) -> Duration;
+}
+
+/// The system's own, from that instant on.
+impl Uptime for std::time::Instant {
+    fn elapsed(&self) -> Duration {
+        std::time::Instant::elapsed(self)
+    }
 }
 
 /// A calendar date and time: UTC from the board's RTC or the PC's clock, or the local time of a

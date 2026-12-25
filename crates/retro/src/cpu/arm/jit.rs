@@ -5,6 +5,13 @@ use super::*;
 use crate::rv32::exits::{Guard, SideExits};
 use crate::rv32::{Bounds, Emitter, Image, Linked, compact, jal};
 
+#[cfg(feature = "arm-jit-check")]
+mod check;
+#[cfg(feature = "arm-jit-check")]
+pub use check::check_blocks;
+#[cfg(all(test, feature = "jit-check"))]
+pub(crate) use check::check_bounds;
+
 // Mixed pages (interrupt vectors alongside changing clock data) would
 // otherwise trigger publication on every tick. Interpret only that page.
 const MIXED: u8 = 3;
@@ -999,75 +1006,6 @@ impl<'a> Compiler<'a> {
         }
         Some(cost)
     }
-}
-
-/// Enter every suffix of a linked block on RV32, including with a
-/// one-clock budget and on both sides of the aligned RAM guard.
-#[cfg(feature = "arm-jit-check")]
-pub fn check_blocks() -> usize {
-    #[derive(Clone)]
-    struct Pins;
-    impl Port for Pins {
-        fn read(&mut self, _: u32) -> u32 {
-            0
-        }
-        fn write(&mut self, _: u32, _: u32, _: u32) {}
-    }
-    let mut cpu = Core::new(Board::Saitek, Arc::from([]), Pins);
-    cpu.overlay = false;
-    let code = [
-        0xe250_1001, // SUBS r1,r0,#1
-        0x2281_2001, // ADDCS r2,r1,#1
-        0xe313_0101, // TST r3,#0x40000000
-        0xe584_1000, // STR r1,[r4]
-        0xe594_5000, // LDR r5,[r4]
-        0xe355_0000, // CMP r5,#0
-        0x1285_5001, // ADDNE r5,r5,#1
-        0xe290_6001, // ADDS r6,r0,#1
-        0xef00_0000, // SWI exits to the interpreter
-    ];
-    for (i, w) in code.into_iter().enumerate() {
-        cpu.write(i as u32 * 4, w, false)
-    }
-    // Force publication on the first entry without a ROM warmup.
-    let region = &mut cpu.cache.regions[0];
-    region.pages = vec![1];
-    region.precise = vec![false];
-    region.countdown = 1;
-    cpu.cache.protected.resize(cpu.ram.len() >> PAGE, 0);
-    cpu.native(256);
-    assert!(cpu.cache.regions[0].native.is_some());
-    let mut cases = 0;
-    for r0 in [0, 1, N - 1, N, u32::MAX] {
-        for addr in [0x100, 0x101, 0x80] {
-            for i in 0..code.len() - 1 {
-                for budget in 1..=16 {
-                    cpu.regs = Registers::default();
-                    cpu.regs.pc = i as u32 * 4;
-                    cpu.regs.r[0] = r0;
-                    cpu.regs.r[3] = r0;
-                    cpu.regs.r[4] = addr;
-                    cpu.regs.r[15] = C | V;
-                    cpu.write(0x100, 0x1122_3344, false);
-                    let mut reference = cpu.clone();
-                    let spent = cpu.native(budget);
-                    let mut clocks = 0;
-                    while clocks < spent {
-                        assert!(clocks < budget);
-                        clocks += reference.step().expect("reference ARM step");
-                    }
-                    assert_eq!(spent, clocks);
-                    assert_eq!(cpu.regs, reference.regs);
-                    assert!(cpu.ram == reference.ram);
-                    if addr == 0x100 && budget == 16 {
-                        assert_eq!(cpu.regs.pc, 32);
-                    }
-                    cases += 1;
-                }
-            }
-        }
-    }
-    cases
 }
 
 #[cfg(test)]

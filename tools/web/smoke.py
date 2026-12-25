@@ -24,60 +24,46 @@ from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_play
 
 @cache
 def binary() -> str:
+    """The device that serves the pages: `crates/app/examples/web_fixture.rs`."""
     if path := os.environ.get("WEB_FIXTURE_BINARY"):
         return path
     built = subprocess.check_output(
         [
             "cargo",
-            "test",
+            "build",
             "-p",
             "femtochess-app",
-            "--lib",
-            "--no-run",
+            "--example",
+            "web_fixture",
             "--message-format=json-render-diagnostics",
         ],
         text=True,
     )
     for line in built.splitlines():
         obj = json.loads(line)
-        if obj.get("executable") and obj["target"]["name"] == "femtochess_app":
+        if obj.get("executable") and obj["target"]["name"] == "web_fixture":
             return obj["executable"]
-    raise RuntimeError("Missing femtochess-app test binary")
+    raise RuntimeError("Missing the web_fixture example")
 
 
 @contextmanager
-def fixture(
-    personal: bool = False,
-    updates: bool = False,
-    occupancy: bool = False,
-    variation: bool = False,
-    practice: bool = False,
-    progress: bool = False,
-) -> Generator[Any]:
+def fixture(scenario: str | None = None) -> Generator[Any]:
+    """The address of a device in this scenario, with its board's input in "practice"."""
+    practice = scenario == "practice"
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
-            [binary(), "web_browser_fixture", "--ignored", "--nocapture"],
+            [binary(), str(Path(temp) / "card"), *([scenario] if scenario else [])],
             stdout=subprocess.PIPE,
             stdin=subprocess.PIPE if practice else None,
             text=True,
-            env={
-                **os.environ,
-                "TMPDIR": temp,
-                **({"WEB_PROGRESS_FIXTURE": "1"} if progress else {}),
-                **({"WEB_PRACTICE_FIXTURE": "1"} if practice else {}),
-                **({"WEB_VARIATION_FIXTURE": "1"} if variation else {}),
-                **({"WEB_PERSONAL_FIXTURE": "1"} if personal else {}),
-                **({"WEB_UPDATES_FIXTURE": "1"} if updates else {}),
-                **({"WEB_OCCUPANCY_FIXTURE": "1"} if occupancy else {}),
-            },
         )
         try:
             for line in proc.stdout or ():
-                if "WEB_FIXTURE " in line:
-                    url = line.split("WEB_FIXTURE ")[1].strip()
+                if line.startswith("WEB_FIXTURE "):
+                    url = line.split()[1]
                     yield (url, proc.stdin) if practice else url
                     return
-            raise RuntimeError("The test server did not start")
+            raise RuntimeError("The device did not start")
         finally:
             if proc.poll() is None:
                 proc.terminate()
@@ -546,7 +532,7 @@ def repertoire(browser: Browser) -> None:
 
 
 def statistics(browser: Browser) -> None:
-    with fixture(progress=True) as address:
+    with fixture("progress") as address:
         page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 810})
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -607,7 +593,7 @@ def statistics(browser: Browser) -> None:
 
 
 def puzzle_sessions(browser: Browser) -> None:
-    with fixture(practice=True) as (address, moves):
+    with fixture("practice") as (address, moves):
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
         page.on("dialog", lambda d: d.accept("R") if d.type == "prompt" else d.accept())
@@ -702,7 +688,7 @@ def puzzle_sessions(browser: Browser) -> None:
 
 
 def practice(browser: Browser) -> None:
-    with fixture(practice=True) as (address, moves):
+    with fixture("practice") as (address, moves):
         page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 800})
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -773,7 +759,7 @@ def game_analysis(browser: Browser) -> None:
         "1. f3 {First note} e5 (1... d5) 2. g4 $2 Qh4# 0-1"
     )
     for engine in (False, True):
-        with fixture(variation=engine) as address:
+        with fixture("variation" if engine else None) as address:
             page = browser.new_page(
                 locale="en-US" if engine else "fr-FR", viewport={"width": 390, "height": 844}
             )
@@ -841,7 +827,7 @@ def game_analysis(browser: Browser) -> None:
 
 
 def personal_openings(browser: Browser) -> None:
-    with fixture(variation=True) as address:
+    with fixture("variation") as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
         page.on("dialog", lambda dialog: dialog.accept())
@@ -918,7 +904,7 @@ def personal_openings(browser: Browser) -> None:
 
 
 def variations(browser: Browser) -> None:
-    with fixture(variation=True) as address:
+    with fixture("variation") as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
         page.on("dialog", lambda dialog: dialog.accept())
@@ -1014,7 +1000,7 @@ def variations(browser: Browser) -> None:
 def diagrams(browser: Browser) -> None:
     """Edit a draft, check the board both ways and explicitly accept a new game."""
     for occupancy in (False, True):
-        with fixture(occupancy=occupancy) as address:
+        with fixture("occupancy" if occupancy else None) as address:
             page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
             page.set_default_timeout(12000)
             errors = []
@@ -1105,7 +1091,7 @@ def diagrams(browser: Browser) -> None:
 
 def updates(browser: Browser) -> None:
     """Use a signed local release, shared choices and an explicit device handoff."""
-    with fixture(updates=True) as address:
+    with fixture("updates") as address:
         page = browser.new_page(locale="fr-FR", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
         dialog = page.locator("dialog")
@@ -1225,7 +1211,7 @@ def personal_transfer(browser: Browser) -> None:
     with TemporaryDirectory() as folder:
         backup = Path(folder) / "personal.zip"
         for source in [True, False]:
-            with fixture(personal=source) as address:
+            with fixture("personal" if source else None) as address:
                 page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
                 try:
                     page.set_default_timeout(12000)

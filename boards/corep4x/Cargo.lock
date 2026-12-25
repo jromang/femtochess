@@ -1529,7 +1529,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-app"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-audio",
  "femtochess-bounded",
@@ -1545,6 +1545,7 @@ dependencies = [
  "femtochess-remote",
  "femtochess-retro",
  "femtochess-sdpack",
+ "femtochess-storage",
  "femtochess-tablebase",
  "femtochess-ui",
  "femtochess-ui-model",
@@ -1552,12 +1553,13 @@ dependencies = [
  "femtochess-web",
  "femtochess-wifi",
  "log",
+ "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "femtochess-audio"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
  "femtochess-core",
@@ -1571,32 +1573,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-board-logic"
+version = "0.2.9"
+dependencies = [
+ "femtochess-platform",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "femtochess-bounded"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "femtochess-core"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
  "pgn-reader",
+ "serde",
  "shakmaty",
  "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
 name = "femtochess-corep4x"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "crc32fast",
  "embuild",
  "esp-idf-svc",
  "femtochess-app",
  "femtochess-audio",
+ "femtochess-board-logic",
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",
@@ -1622,11 +1634,11 @@ dependencies = [
 
 [[package]]
 name = "femtochess-eboard-proto"
-version = "0.2.8"
+version = "0.2.9"
 
 [[package]]
 name = "femtochess-engines"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "shakmaty",
  "thiserror 2.0.21",
@@ -1634,7 +1646,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-gaia"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "gaiachess",
@@ -1643,7 +1655,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-i18n"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -1651,7 +1663,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-lichess"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
@@ -1669,7 +1681,7 @@ version = "0.4.2"
 
 [[package]]
 name = "femtochess-maia3"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
@@ -1681,14 +1693,14 @@ dependencies = [
 
 [[package]]
 name = "femtochess-nn"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "femtochess-otree"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
@@ -1698,11 +1710,11 @@ dependencies = [
 
 [[package]]
 name = "femtochess-platform"
-version = "0.2.8"
+version = "0.2.9"
 
 [[package]]
 name = "femtochess-puzzles"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
@@ -1712,7 +1724,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-remote"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "femtochess-platform",
@@ -1728,7 +1740,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-retro"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "bytemuck",
  "femtochess-bounded",
@@ -1741,7 +1753,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-sdpack"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "digest",
  "ed25519-dalek",
@@ -1751,8 +1763,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-storage"
+version = "0.2.9"
+dependencies = [
+ "femtochess-bounded",
+ "femtochess-platform",
+ "log",
+]
+
+[[package]]
 name = "femtochess-tablebase"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "shakmaty",
@@ -1761,18 +1782,18 @@ dependencies = [
 
 [[package]]
 name = "femtochess-ui"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-core",
  "femtochess-ui-model",
- "skrifa 0.49.0",
+ "skrifa 0.50.0",
  "slint",
  "slint-build",
 ]
 
 [[package]]
 name = "femtochess-ui-model"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-core",
  "femtochess-engines",
@@ -1789,7 +1810,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-update"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-platform",
  "femtochess-sdpack",
@@ -1799,7 +1820,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-voice-recorder"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "crc32fast",
  "femtochess-audio",
@@ -1812,10 +1833,12 @@ dependencies = [
 
 [[package]]
 name = "femtochess-web"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-core",
+ "femtochess-platform",
  "femtochess-retro",
+ "femtochess-storage",
  "flate2",
  "getrandom",
  "httparse",
@@ -1827,11 +1850,12 @@ dependencies = [
 
 [[package]]
 name = "femtochess-wifi"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
  "getrandom",
+ "log",
  "serde",
  "serde_json",
 ]
@@ -4587,20 +4611,6 @@ dependencies = [
 
 [[package]]
 name = "read-fonts"
-version = "0.46.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bdaa4fffe9ff3ca2c353fa9729792805b9b3e324695ff5a081f860612e81b330"
-dependencies = [
- "bytemuck",
- "foldhash",
- "font-types",
- "once_cell",
- "smallvec",
- "yoke",
-]
-
-[[package]]
-name = "read-fonts"
 version = "0.47.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897"
@@ -5102,19 +5112,6 @@ checksum = "819ab7d62b1d3e72d9d9dea5650bac30424f9111364bb94928dbf5ecad1baa68"
 dependencies = [
  "bytemuck",
  "read-fonts 0.41.0",
-]
-
-[[package]]
-name = "skrifa"
-version = "0.49.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7459fb60888ad9a5f367dd293fa2fb9df142cb451aa6bfd6cd66a7d6a9b739d"
-dependencies = [
- "bytemuck",
- "once_cell",
- "read-fonts 0.46.0",
- "smallvec",
- "yoke",
 ]
 
 [[package]]

@@ -28,7 +28,10 @@ use femtochess_core::session::{Phase, Session};
 use femtochess_core::shakmaty::fen::Fen;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, CastlingMode, Chess, Position};
-use femtochess_ui::DeviceWindow;
+use femtochess_ui::{
+    DeviceWindow, HomeTouches, NewGameTouches, PositionSetupTouches, ScreenId, SetUpTouches,
+    SettingsTouches, TutorTouches,
+};
 use femtochess_ui_model::text;
 use femtochess_ui_model::tutor::Judge;
 use slint::ComponentHandle;
@@ -40,15 +43,15 @@ const STALL: Duration = Duration::from_secs(60);
 /// The seed of this run: Maia's moves the same each time.
 pub(crate) const SEED: u64 = 90;
 
-/// The screens' numbers in `device.slint`.
-const SET_UP: i32 = 0;
-const GAME: i32 = 1;
-const ENGINE_MOVE: i32 = 2;
-const FIX: i32 = 3;
-const SETUP: i32 = 5;
-const SETTINGS: i32 = 12;
-const HOME: i32 = 25;
-const TUTOR: i32 = 26;
+/// The screens waited for.
+const SET_UP: ScreenId = ScreenId::SetUpPieces;
+const GAME: ScreenId = ScreenId::Game;
+const ENGINE_MOVE: ScreenId = ScreenId::EngineMove;
+const FIX: ScreenId = ScreenId::FixBoard;
+const SETUP: ScreenId = ScreenId::PositionSetup;
+const SETTINGS: ScreenId = ScreenId::Settings;
+const HOME: ScreenId = ScreenId::Home;
+const TUTOR: ScreenId = ScreenId::Tutor;
 
 /// The settings list's Tutor row, and its page's "Mistakes and players".
 const TUTOR_ROW: i32 = 10;
@@ -92,7 +95,7 @@ impl TutorDemo {
         let screen = device.get_screen();
         if waited > STALL {
             eprintln!(
-                "tutor demo: step {} waited {} s on screen {screen}: stopped",
+                "tutor demo: step {} waited {} s on screen {screen:?}: stopped",
                 self.step,
                 waited.as_secs()
             );
@@ -118,42 +121,52 @@ impl TutorDemo {
             // starts on this position, the same each time).
             1 if screen == HOME && settled => {
                 self.show(ruy().board());
-                invoke(device, |d| d.invoke_set_up_pieces());
+                invoke(device, |d| d.global::<HomeTouches>().invoke_set_up_pieces());
                 true
             }
             2 if screen == SET_UP && settled => {
-                invoke(device, |d| d.invoke_open_setup());
+                invoke(device, |d| d.global::<SetUpTouches>().invoke_open_setup());
                 true
             }
             3 if screen == SETUP && settled => {
                 self.save(device, "01-setup-ruy");
-                invoke(device, |d| d.invoke_start_setup());
+                invoke(device, |d| {
+                    d.global::<PositionSetupTouches>().invoke_start();
+                });
                 true
             }
             // Settings › Tutor: its page; "Mistakes and players".
             4 if screen == GAME && settled => {
-                invoke(device, |d| d.invoke_open_settings());
+                invoke(device, |d| {
+                    d.global::<NewGameTouches>().invoke_open_settings();
+                });
                 true
             }
             5 if screen == SETTINGS && settled => {
-                invoke(device, |d| d.invoke_settings_row(TUTOR_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(TUTOR_ROW);
+                });
                 true
             }
             6 if screen == SETTINGS && settled => {
                 self.save(device, "02-tutor-page");
-                invoke(device, |d| d.invoke_settings_row(PLAYERS_LEVEL));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(PLAYERS_LEVEL);
+                });
                 true
             }
             // Back on the list: the page again, the level chosen in use.
             7 if screen == SETTINGS && settled => {
-                invoke(device, |d| d.invoke_settings_row(TUTOR_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(TUTOR_ROW);
+                });
                 true
             }
             8 if screen == SETTINGS && settled => {
                 self.save(device, "03-tutor-chosen-page");
                 invoke(device, |d| {
-                    d.invoke_close_settings();
-                    d.invoke_close_settings();
+                    d.global::<SettingsTouches>().invoke_back();
+                    d.global::<SettingsTouches>().invoke_back();
                 });
                 true
             }
@@ -176,7 +189,7 @@ impl TutorDemo {
             // The judge's work done before each touch: the same verdicts from one run to the next.
             10 if screen == TUTOR && settled && judged() => {
                 self.save(device, "05-blunder");
-                invoke(device, |d| d.invoke_tutor_action(0));
+                invoke(device, |d| d.global::<TutorTouches>().invoke_pick_action(0));
                 true
             }
             // Taken back: the board to set back.
@@ -192,7 +205,7 @@ impl TutorDemo {
             }
             13 if screen == TUTOR && settled && judged() => {
                 self.save(device, "07-mistake");
-                invoke(device, |d| d.invoke_tutor_action(1));
+                invoke(device, |d| d.global::<TutorTouches>().invoke_pick_action(1));
                 true
             }
             // Kept: the opponent's move to play; played, then the player's next move, its

@@ -1,11 +1,12 @@
 //! User PGNs only. Stage uploads beside the destination so a short write never
 //! exposes a partial game. The worker serialises transfers and never replaces a game.
 use super::{
-    AtomicBool, Duration, Instant, Ordering, PathBuf, Read, TcpStream, Value, Write, deny, head,
-    invalid, io, json, key,
+    AtomicBool, Duration, Instant, Ordering, PRIVATE, PathBuf, Read, TcpStream, Value, Write, deny,
+    head, invalid, io, json, key,
 };
 use femtochess_core::record::{Record, next_game};
 use femtochess_core::repertoire::{self, Tree};
+use femtochess_storage::{FolderFiles, Storage as _};
 use sha2::{Digest, Sha256};
 use std::io::Seek;
 use std::{fs, io::BufReader, path::Path};
@@ -24,14 +25,15 @@ pub(crate) enum Collection {
     Repertoires,
 }
 impl Collection {
+    fn folder(self) -> &'static str {
+        match self {
+            Self::Games => "games",
+            Self::Repertoires => "repertoires",
+        }
+    }
+
     fn dir(self, root: Option<&Path>) -> io::Result<PathBuf> {
-        directory(
-            root,
-            match self {
-                Self::Games => "games",
-                Self::Repertoires => "repertoires",
-            },
-        )
+        directory(root, self.folder())
     }
 }
 
@@ -103,7 +105,7 @@ pub(crate) fn download(
     }
     let mut file = fs::File::open(path)?;
     let length = file.metadata()?.len();
-    s.write_all(&head("200 OK", "application/x-chess-pgn", length, false))?;
+    s.write_all(&head("200 OK", "application/x-chess-pgn", length, PRIVATE))?;
     io::copy(&mut file, s)?;
     Ok(())
 }
@@ -165,27 +167,6 @@ pub(super) fn opening(root: Option<&Path>, action: &Value) -> io::Result<Tree> {
     )?)
 }
 
-fn replace(temp: &Path, dest: &Path) -> io::Result<()> {
-    // FatFs cannot rename over an existing entry. Keep the old PGN
-    // beside the staged file until the new name is in place.
-    #[cfg(target_os = "espidf")]
-    {
-        let backup = dest.with_extension("pgn.bak");
-        if backup.try_exists()? {
-            return Err(invalid());
-        }
-        fs::rename(dest, &backup)?;
-        if let Err(e) = fs::rename(temp, dest) {
-            fs::rename(backup, dest)?;
-            return Err(e);
-        }
-        let _ = fs::remove_file(backup);
-        Ok(())
-    }
-    #[cfg(not(target_os = "espidf"))]
-    fs::rename(temp, dest)
-}
-
 pub(crate) fn upload(
     root: Option<&Path>,
     collection: Collection,
@@ -243,7 +224,7 @@ pub(crate) fn upload(
             file.write_all(&block[..n])?;
             left -= n;
         }
-        file.flush()?;
+        file.sync_all()?;
         drop(file);
         let mut reader = BufReader::new(fs::File::open(&temp)?);
         let mut count = 0;
@@ -266,13 +247,12 @@ pub(crate) fn upload(
             if stop.load(Ordering::Acquire) {
                 return Err(invalid());
             }
-            replace(&temp, &dest)?;
-        } else {
-            if dest.try_exists()? {
-                return Err(invalid());
-            }
-            fs::rename(&temp, dest)?;
+        } else if dest.try_exists()? {
+            return Err(invalid());
         }
+        let folder = collection.folder();
+        let mut card = FolderFiles::new(root.ok_or_else(invalid)?.to_path_buf());
+        card.put_in_place(&format!("{folder}/.{id}.part"), &format!("{folder}/{name}"))?;
         Ok(json!({"name":name,"games":count}))
     };
     let res = install();

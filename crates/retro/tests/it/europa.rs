@@ -1,10 +1,11 @@
 //! Frans Morsch's single-chip program (Mephisto Europa, Sphinx Chess Professor, Yeno 416 XL).
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{game, takeback};
 use crate::support::roms;
 use femtochess_retro::europa::{self, Key, Machine, Model, Morsch};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Position, Square};
+use shakmaty::{Chess, Position, Square};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(model: Model) -> &'static [&'static str] {
@@ -21,31 +22,6 @@ fn minute_level(model: Model) -> &'static str {
         Model::Europa => "a5",
         _ => "a8",
     }
-}
-
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut Morsch, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
 }
 
 /// Each machine plays both sides, at its quickest level (5 s a move).
@@ -91,20 +67,7 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let mut machine = Morsch::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        takeback(&mut machine);
     }
 }
 

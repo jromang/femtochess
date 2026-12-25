@@ -7,6 +7,32 @@
     <link rel="icon" href="/icon.svg" />
     <link rel="stylesheet" href="/simple.min.css" />
     <link rel="stylesheet" href="/theme.css" />
+    <!-- Every module that app.js imports, at any depth: fetched together, not one after the other. -->
+    <link rel="modulepreload" href="/api.js" />
+    <link rel="modulepreload" href="/board.js" />
+    <link rel="modulepreload" href="/chess.js" />
+    <link rel="modulepreload" href="/connection.js" />
+    <link rel="modulepreload" href="/dom.js" />
+    <link rel="modulepreload" href="/errors.js" />
+    <link rel="modulepreload" href="/locale.js" />
+    <link rel="modulepreload" href="/personal.js" />
+    <link rel="modulepreload" href="/pgn.js" />
+    <link rel="modulepreload" href="/position.js" />
+    <link rel="modulepreload" href="/repertoire.js" />
+    <link rel="modulepreload" href="/review.js" />
+    <link rel="modulepreload" href="/router.js" />
+    <link rel="modulepreload" href="/stats.js" />
+    <link rel="modulepreload" href="/store.js" />
+    <link rel="modulepreload" href="/training.js" />
+    <link rel="modulepreload" href="/variations.js" />
+    <link rel="modulepreload" href="/views/analysis.js" />
+    <link rel="modulepreload" href="/views/explorer.js" />
+    <link rel="modulepreload" href="/views/play.js" />
+    <link rel="modulepreload" href="/views/replay.js" />
+    <link rel="modulepreload" href="/views/setup.js" />
+    <link rel="modulepreload" href="/views/variations.js" />
+    <!-- Asks for the language's texts, which no preload can name. -->
+    <script type="module" src="/locale.js"></script>
     <script type="module" src="/app.js"></script>
   </head>
   <body>

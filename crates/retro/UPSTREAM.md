@@ -38,6 +38,9 @@ header, and gets its line here.
 | `cpu/hmcs400.rs` | `devices/cpu/hmcs400/hmcs400.cpp` b76d72b20c, `hmcs400op.cpp` 10a4b1a6ce | hap |
 | `cpu/z8.rs` | `devices/cpu/z8/z8.cpp` 8089ec90d3, `z8ops.hxx` c91b3755d7 | Curt Coder, AJR |
 
+`cpu/arm.rs` was written from ARM's public documentation, says the owner of this project; it follows
+no MAME file.
+
 The translators (`arm/jit.rs`, `avr8/jit*`, `h8/jit*`, `h8_jit*`, `h8s/jit.rs`, `sparclite/jit*`,
 and in `src/`, `jit68k*` and `rv32*`) name no upstream source. MAME's own recompilers target other
 hosts and were not compared.

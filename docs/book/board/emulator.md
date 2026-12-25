@@ -9,17 +9,20 @@ included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 
 tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0, checked against its hash, once
 rustup target add wasm32-unknown-unknown
 tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio] \
-    [--scenario tutor|game|update|release] [--release DIR] [--no-int8]
+    [--scenario tutor|game|short|update|release] [--release DIR] [--no-int8]
 ```
 
 It builds the firmware with its `emu` feature (below; with `pie-check` too for `--pie-check`),
 the parts, the e-board and the C6's firmware, makes the card image, starts everything, and leaves
-in `target/esp-emu/run/`: `summary.txt` (each step of the checklist, then the checks below),
+in `target/esp-emu/run/`: `summary.txt` (each step of the checklist, then the checks below, `ok` or
+`NO`: **a check that fails, or a scenario that does not finish, makes the command fail**),
 `p4.log` (the firmware's console), `c6.log`, `ble.log`, `eboard.log`, `frames/` (the screen),
 `sound.wav` and `sound-heard.wav` (its non-silent parts), `games/` (the PGN files the firmware
 saved on the card), `tutor-frames/` (the tutor's screens, picked by the summary), `card.img`. Its
 scenario: `tutor` by default (below), `game` (Play, Start, a game against Maia with a takeback
-by hand, the kings in the centre), `update` (the board's own updates, below: "The updates'
+by hand, the kings in the centre), `short` (Play, Start, one move, its screen and the engine's
+answer, on a card without any engine: a minute or two after the builds; CI runs it each week, with
+`--no-radio`), `update` (the board's own updates, below: "The updates'
 run"), or `release` (a real release installed before it is published, below: "The release's
 run"); `--no-int8` leaves Maia's int8 file off the card. A run takes
 some 8 to 15 minutes with the builds. Needs, besides the firmware's toolchain: mtools and
@@ -30,7 +33,8 @@ What `tools/esp-emu/` holds:
 
 | File | What |
 |---|---|
-| `run.py` | the run: two emulators, the parts, the devices on the co-simulation socket, the e-board, the phone, the script, the summary |
+| `run.py` | the command, and what each scenario does |
+| `harness/` | the run: two emulators, the parts, the devices on the co-simulation socket, the e-board, the phone, the script, the summary; a module by topic (`processes`, `emulators`, `builds`, `user`, `game`, `tutor`, `play`, `update_run` and `updates`, `release_run` and `release`, `network`, `checks` and the `*_checks` of each scenario, tested by `uv run pytest`, `command`) |
 | `make-card.py` | the SD card image: FAT32, 128 MiB (sparse, some 71 MB used): Maia in int8 and in f32 (`--no-int8`: f32 only), Gaia's network, the opening tree (40 MB), the English voice, the default book and `books.ini`, the openings' names, preferences with Maia answering at once (`--tutor`: and the tutor at "Mistakes and players", 10 s a move); the files pinned and checked by SHA-256; `--update PACK.json`: a small card for the updates' scenario instead (the book, the openings' names, PACK.json's files and its record `femtochess/pack.json`, no clock at rest) |
 | `parts/` | the board's I2C chips as esp-emu's virtual parts, in Rust (Espressif's `esp-part`, built to WebAssembly): `corep4x-chips` (the M5IOE1 with its revision and its pins' state, the M5PM1 at 5 V, the RX8130CE keeping the time from the PC's, the ES8311's identity, the ES7210, the IMU) and `cst3530`, the touch panel, which `run.py` taps (`part touch input tap:X,Y` on the control channel, in the chip's coordinates: the window's pixel plus one) |
 | `frames.py` | the MIPI-DSI panel on the co-simulation socket (Espressif's `dsi-view`), a PNG for each frame that changed |
@@ -208,7 +212,7 @@ release's items with older files (Gaia's network and the French voice's index), 
 below the factory partition at the point of no return and at the new firmware's first line, the
 factory partition after the install, `card-files/`.
 - v1 finds 0.2.0 by itself (the signature checked: the release key, or the test key for a dry
-  run, which the summary then marks), Settings › Updates, Download 17.9 MB: Gaia's network
+  run, which the summary then marks: the command fails), Settings › Updates, Download 17.9 MB: Gaia's network
   (3.2 MB) and the French voice's pack from Hugging Face's CDN over HTTPS (`https: 302 from
   huggingface.co: on to us.aws.cdn.hf.co`), the voice's index through Hugging Face's cache (`https:
   307 from huggingface.co: on to huggingface.co`, the relative redirect ESP-IDF's client refused),

@@ -14,7 +14,9 @@ use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{Board, Position};
-use femtochess_ui::DeviceWindow;
+use femtochess_ui::{
+    ClockTouches, DeviceWindow, HomeTouches, NewGameTouches, ScreenId, SetValueTouches,
+};
 use slint::ComponentHandle;
 
 use crate::demo::snapshot;
@@ -24,11 +26,11 @@ const STALL: Duration = Duration::from_secs(60);
 /// The moves the opponent plays.
 const MOVES: usize = 15;
 
-/// The screens' numbers in `device.slint`.
-const HOME: i32 = 25;
-const NEW_GAME: i32 = 4;
-const CLOCK: i32 = 14;
-const CUSTOM: i32 = 24;
+/// The screens waited for.
+const HOME: ScreenId = ScreenId::Home;
+const NEW_GAME: ScreenId = ScreenId::NewGame;
+const CLOCK: ScreenId = ScreenId::Clock;
+const CUSTOM: ScreenId = ScreenId::SetValue;
 
 #[derive(Debug)]
 pub(crate) struct ClockDemo {
@@ -67,7 +69,7 @@ impl ClockDemo {
         let screen = device.get_screen();
         if waited > STALL {
             eprintln!(
-                "clock demo: step {} waited {} s on screen {screen}: stopped",
+                "clock demo: step {} waited {} s on screen {screen:?}: stopped",
                 self.step,
                 waited.as_secs()
             );
@@ -86,26 +88,26 @@ impl ClockDemo {
                 true
             }
             1 if screen == HOME && settled => {
-                invoke(device, |d| d.invoke_open_new_game());
+                invoke(device, |d| d.global::<HomeTouches>().invoke_play());
                 true
             }
             2 | 12 if screen == NEW_GAME && settled => {
-                invoke(device, |d| d.invoke_open_clock());
+                invoke(device, |d| d.global::<NewGameTouches>().invoke_open_clock());
                 true
             }
             3 if screen == CLOCK && settled => {
-                invoke(device, |d| d.invoke_clock_mode(0));
+                invoke(device, |d| d.global::<ClockTouches>().invoke_pick_mode(0));
                 true
             }
             4 if settled => {
                 self.save(device, "01-clock");
-                invoke(device, |d| d.invoke_open_custom());
+                invoke(device, |d| d.global::<ClockTouches>().invoke_open_custom());
                 true
             }
             5 if screen == CUSTOM && settled => {
                 invoke(device, |d| {
                     for _ in 0..10 {
-                        d.invoke_time_up();
+                        d.global::<SetValueTouches>().invoke_up();
                     }
                 });
                 true
@@ -113,38 +115,40 @@ impl ClockDemo {
             6 if settled => {
                 self.save(device, "02-a-game");
                 invoke(device, |d| {
-                    d.invoke_save_time();
-                    d.invoke_open_clock();
+                    d.global::<SetValueTouches>().invoke_save();
+                    d.global::<NewGameTouches>().invoke_open_clock();
                 });
                 true
             }
             7 if screen == CLOCK && settled => {
                 self.save(device, "03-kept");
                 invoke(device, |d| {
-                    d.invoke_clock_mode(1);
-                    d.invoke_open_custom();
+                    d.global::<ClockTouches>().invoke_pick_mode(1);
+                    d.global::<ClockTouches>().invoke_open_custom();
                 });
                 true
             }
             8 if screen == CUSTOM && settled => {
-                invoke(device, |d| d.invoke_time_field(1));
+                invoke(device, |d| {
+                    d.global::<SetValueTouches>().invoke_pick_field(1);
+                });
                 true
             }
             9 if screen == CUSTOM && settled => {
                 self.save(device, "04-a-tournament");
                 invoke(device, |d| {
-                    d.invoke_set_back();
-                    d.invoke_clock_mode(4);
-                    d.invoke_open_custom();
+                    d.global::<SetValueTouches>().invoke_back();
+                    d.global::<ClockTouches>().invoke_pick_mode(4);
+                    d.global::<ClockTouches>().invoke_open_custom();
                 });
                 true
             }
             10 if screen == CUSTOM && settled => {
                 self.save(device, "05-nodes");
                 invoke(device, |d| {
-                    d.invoke_set_back();
-                    d.invoke_clock_mode(2);
-                    d.invoke_open_custom();
+                    d.global::<SetValueTouches>().invoke_back();
+                    d.global::<ClockTouches>().invoke_pick_mode(2);
+                    d.global::<ClockTouches>().invoke_open_custom();
                 });
                 true
             }
@@ -152,17 +156,17 @@ impl ClockDemo {
                 self.save(device, "06-a-move");
                 invoke(device, |d| {
                     for _ in 0..17 {
-                        d.invoke_time_down();
+                        d.global::<SetValueTouches>().invoke_down();
                     }
-                    d.invoke_save_time();
+                    d.global::<SetValueTouches>().invoke_save();
                 });
                 true
             }
             13 if screen == CLOCK && settled => {
                 self.save(device, "07-a-move-kept");
                 invoke(device, |d| {
-                    d.invoke_close_clock();
-                    d.invoke_start();
+                    d.global::<ClockTouches>().invoke_back();
+                    d.global::<NewGameTouches>().invoke_start();
                 });
                 true
             }

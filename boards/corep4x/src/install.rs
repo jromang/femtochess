@@ -214,7 +214,6 @@ pub(crate) fn run(early: &Early, board: &mut Board, store: &mut NvsStore) {
 enum Never {}
 
 /// The install, up to the flasher; why not, when it stops before.
-#[expect(clippy::too_many_lines, reason = "to be split by #304")]
 fn install(
     source: Source,
     failed_starts: u32,
@@ -317,10 +316,10 @@ fn install(
             .map_or(std::ptr::null(), |s| s.full.as_ptr().cast()),
         width: screen.as_ref().map_or(0, |s| s.width),
         height: screen.as_ref().map_or(0, |s| s.height),
-        bar_x0: screen.as_ref().map_or(0, |s| s.bar.0),
-        bar_x1: screen.as_ref().map_or(0, |s| s.bar.1),
-        bar_y0: screen.as_ref().map_or(0, |s| s.bar.2),
-        bar_y1: screen.as_ref().map_or(0, |s| s.bar.3),
+        bar_x0: screen.as_ref().map_or(0, |s| s.bar.columns.start),
+        bar_x1: screen.as_ref().map_or(0, |s| s.bar.columns.end),
+        bar_y0: screen.as_ref().map_or(0, |s| s.bar.rows.start),
+        bar_y1: screen.as_ref().map_or(0, |s| s.bar.rows.end),
         bar_reversed: display::UPSIDE_DOWN,
     };
     // The console's last lines out before the interrupts go.

@@ -1,0 +1,330 @@
+// What the screens of "Lend your voice" show between their bars.
+
+import { Theme, TextSize, Space, Radius, Line } from "../theme.slint";
+import { ChoiceRowData, QrData } from "../types.slint";
+import { FlatButton, MainButton, SegmentButton, Switch } from "../components/buttons.slint";
+import { QrCode } from "../components/icons.slint";
+
+export struct ReadingData {
+    line: string,
+    // How it is said.
+    said: string,
+    // A whole text, in place of the line.
+    talk: string,
+    // The voice's level is drawn.
+    listening: bool,
+}
+
+/// Not heard yet, heard, it sounds, something seems wrong with it.
+export enum HeardState { unheard, heard, sounding, bad }
+
+export struct HeardLineData {
+    text: string,
+    mark: HeardState,
+    why: string,
+}
+
+export struct ReviewData {
+    lines: [HeardLineData],
+    // The one to have in sight.
+    at: int,
+}
+
+export struct VoicePageData {
+    headline: string,
+    text: string,
+    // Greyed, or in red what went wrong.
+    note: string,
+    problem: bool,
+    choices: [ChoiceRowData],
+    has-switch: bool,
+    switch: string,
+    switch-on: bool,
+    // The last lines, to hear again, and the word that does.
+    recordings: [string],
+    listen: string,
+    has-file: bool,
+    file: string,
+    file-detail: string,
+    qr: QrData,
+    // Beside the QR code.
+    said: string,
+    main: string,
+}
+
+export global VoiceTouches {
+    callback back();
+    // The blue button.
+    callback go-on();
+    callback choose(int, int);
+    callback toggle();
+    callback listen(int);
+    callback pick-action(int);
+}
+
+/// The line to read, how it is said and the voice's level; or a whole text, which a touch pauses.
+export component VoiceReading inherits Rectangle {
+    in property <ReadingData> reading;
+    // The voice's, 0 to 1.
+    in property <float> level;
+    VerticalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        alignment: center;
+        spacing: Space.snug;
+        if root.reading.line != "": Text {
+            text: root.reading.line;
+            font-size: TextSize.reading;
+            font-weight: 700;
+            color: Theme.text;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.reading.said != "": Text {
+            text: root.reading.said;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.reading.talk != "": Text {
+            text: root.reading.talk;
+            font-size: TextSize.note;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        if root.reading.listening: HorizontalLayout {
+            height: 64px;
+            alignment: center;
+            spacing: Space.tight;
+            for shape in [0.2, 0.35, 0.5, 0.7, 0.55, 0.8, 1.0, 0.75, 0.9, 0.6, 0.7, 0.45, 0.3, 0.2]: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 6px;
+                    height: 6px + 56px * shape * root.level;
+                    border-radius: Radius.bar;
+                    background: Theme.blue;
+                }
+            }
+        }
+    }
+    if root.reading.talk != "": TouchArea {
+        clicked => {
+            VoiceTouches.pick-action(1);
+        }
+    }
+}
+
+/// A part heard again: a touch on a line reads it again.
+export component VoiceReview inherits Rectangle {
+    in property <ReviewData> review;
+    property <int> at: root.review.at;
+    property <length> top: max(0px, min(heard.content-height - heard.height, (root.at - 2) * 50px));
+    changed at => {
+        heard.content-y = -root.top;
+    }
+    init => {
+        heard.content-y = -root.top;
+    }
+    heard := Flickable {
+        content-height: root.review.lines.length * 50px;
+        for line[i] in root.review.lines: Rectangle {
+            y: i * 50px;
+            width: heard.width;
+            height: 50px;
+            background: line.mark == HeardState.sounding ? Theme.chosen : (heard-touch.pressed ? Theme.surface-pressed : transparent);
+            HorizontalLayout {
+                padding-left: Space.large;
+                padding-right: Space.large;
+                spacing: Space.medium;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 22px;
+                        height: 22px;
+                        if line.mark != HeardState.unheard: Path {
+                            width: 22px;
+                            height: 22px;
+                            viewbox-width: 24;
+                            viewbox-height: 24;
+                            commands: line.mark == HeardState.heard ? "M5 12.5 L9.5 17 L19 7.5" : (line.mark == HeardState.sounding ? "M7 5 L19 12 L7 19 Z" : "M12 4 L12 14 M12 18 L12 19.5");
+                            stroke: line.mark == HeardState.heard ? Theme.green : (line.mark == HeardState.sounding ? Theme.blue : Theme.coral);
+                            stroke-width: Line.strong;
+                        }
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: line.text;
+                    font-size: TextSize.body;
+                    font-weight: line.mark == HeardState.sounding ? 600 : 400;
+                    color: line.mark == HeardState.sounding || line.mark == HeardState.bad ? Theme.text : Theme.muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if line.why != "": Text {
+                    text: line.why;
+                    font-size: TextSize.note;
+                    color: Theme.coral;
+                    vertical-alignment: center;
+                }
+            }
+            heard-touch := TouchArea {
+                clicked => {
+                    VoiceTouches.listen(i);
+                }
+            }
+        }
+    }
+}
+
+/// A page to read and answer: what is empty is not there.
+export component VoicePage inherits VerticalLayout {
+    in property <VoicePageData> page;
+    padding: Space.large;
+    padding-top: Space.medium;
+    spacing: Space.snug;
+    if root.page.headline != "": Text {
+        text: root.page.headline;
+        font-size: TextSize.title;
+        font-weight: 600;
+        color: Theme.text;
+        wrap: word-wrap;
+    }
+    if root.page.text != "": Text {
+        text: root.page.text;
+        font-size: TextSize.body;
+        color: Theme.text;
+        wrap: word-wrap;
+    }
+    if root.page.note != "": Text {
+        text: root.page.note;
+        font-size: TextSize.body;
+        color: root.page.problem ? Theme.coral : Theme.muted;
+        wrap: word-wrap;
+    }
+    for row[r] in root.page.choices: VerticalLayout {
+        spacing: Space.thin;
+        Text {
+            height: 30px;
+            text: row.label;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            height: 52px;
+            spacing: Space.small;
+            for option[i] in row.options: SegmentButton {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                text: option.label;
+                selected: option.selected;
+                clicked => {
+                    VoiceTouches.choose(r, i);
+                }
+            }
+        }
+    }
+    if root.page.has-switch: Rectangle {
+        border-radius: Radius.control;
+        background: switch-touch.pressed ? Theme.surface-pressed : Theme.surface;
+        HorizontalLayout {
+            padding: Space.medium;
+            padding-left: Space.large;
+            spacing: Space.large;
+            Text {
+                horizontal-stretch: 1;
+                text: root.page.switch;
+                font-size: TextSize.body;
+                color: Theme.text;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                Switch {
+                    on: root.page.switch-on;
+                }
+            }
+        }
+        switch-touch := TouchArea {
+            clicked => {
+                VoiceTouches.toggle();
+            }
+        }
+    }
+    for name[i] in root.page.recordings: HorizontalLayout {
+        height: 52px;
+        spacing: Space.medium;
+        Text {
+            horizontal-stretch: 1;
+            text: name;
+            font-size: TextSize.body;
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        FlatButton {
+            width: 130px;
+            border-radius: Radius.control;
+            ink: Theme.blue;
+            text: root.page.listen;
+            clicked => {
+                VoiceTouches.listen(i);
+            }
+        }
+    }
+    if root.page.has-file: Rectangle {
+        height: 78px;
+        border-radius: Radius.control;
+        background: Theme.surface;
+        VerticalLayout {
+            padding-left: Space.large;
+            padding-right: Space.large;
+            alignment: center;
+            Text {
+                text: root.page.file;
+                font-family: Theme.mono;
+                font-size: TextSize.note;
+                font-weight: 700;
+                color: Theme.text;
+                overflow: elide;
+            }
+            Text {
+                text: root.page.file-detail;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                overflow: elide;
+            }
+        }
+    }
+    if root.page.qr.shown: HorizontalLayout {
+        spacing: Space.large;
+        VerticalLayout {
+            alignment: center;
+            QrCode {
+                source: root.page.qr.code;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.page.said;
+            font-size: TextSize.note;
+            color: Theme.text;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+    }
+    if root.page.main != "": MainButton {
+        height: 76px;
+        text: root.page.main;
+        clicked => {
+            VoiceTouches.go-on();
+        }
+    }
+}

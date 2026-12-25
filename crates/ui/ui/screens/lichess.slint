@@ -1,0 +1,81 @@
+// Lichess: signing in by QR code, then the account.
+
+import { Theme, TextSize, Space, Bar } from "../theme.slint";
+import { QrData } from "../types.slint";
+import { TitleBar } from "../components/bars.slint";
+import { FlatButton } from "../components/buttons.slint";
+import { QrCode } from "../components/icons.slint";
+
+export struct LichessData {
+    title: string,
+    status: string,
+    qr: QrData,
+    headline: string,
+    text: string,
+    // The sign-in page's, for a computer.
+    address: string,
+    has-action: bool,
+    action: string,
+}
+
+export global LichessTouches {
+    callback back();
+    callback act();
+}
+
+export component LichessScreen inherits VerticalLayout {
+    in property <LichessData> lichess;
+    TitleBar {
+        title: root.lichess.title;
+        status: root.lichess.status;
+        status-color: Theme.blue;
+        back-lights: false;
+        back => {
+            LichessTouches.back();
+        }
+    }
+    VerticalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.medium;
+        padding-bottom: Space.medium;
+        spacing: Space.snug;
+        alignment: center;
+        vertical-stretch: 1;
+        if root.lichess.qr.shown: HorizontalLayout {
+            alignment: center;
+            QrCode {
+                source: root.lichess.qr.code;
+            }
+        }
+        Text {
+            text: root.lichess.headline;
+            font-size: TextSize.title;
+            font-weight: 600;
+            color: Theme.text;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.lichess.text != "": Text {
+            text: root.lichess.text;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.lichess.address != "": Text {
+            text: root.lichess.address;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    if root.lichess.has-action: FlatButton {
+        height: Bar.actions;
+        text: root.lichess.action;
+        clicked => {
+            LichessTouches.act();
+        }
+    }
+}

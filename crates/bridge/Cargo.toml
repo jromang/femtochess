@@ -22,7 +22,6 @@ toml.workspace = true
 # The board's side, to visit the bridge.
 femtochess-remote = { path = "../remote", features = ["board"] }
 femtochess-engines.workspace = true
-shakmaty.workspace = true
 
 [lints]
 workspace = true

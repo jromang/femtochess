@@ -10,7 +10,8 @@ Rust comes from `rust-toolchain.toml`. The checks also use:
 ```sh
 cargo install --locked cargo-nextest cargo-hack cargo-deny cargo-shear mdbook lychee   # or prebuilt
 cargo install --locked cargo-fuzz   # for `cargo xtask fuzz`, with the nightly of boards/corep4x
-# Node 24 or later, and uv (https://docs.astral.sh/uv), which fetches the Python tools
+# Node 24 or later with npm, which fetches what checks the Web page, and uv
+# (https://docs.astral.sh/uv), which fetches the Python tools
 sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev   # on Debian and Ubuntu
 ```
 
@@ -48,6 +49,9 @@ FEMTOCHESS_BLESS=1 cargo test -p femtochess-ui --test screens
 ```
 
 CI runs on every push to `main` and on pull requests. It reports and does not block.
+
+The firmware needs ESP-IDF and takes long to build: it is linted, then started in Espressif's emulator
+for one move, each week and by hand (`.github/workflows/firmware.yml`).
 
 ## Python tools
 

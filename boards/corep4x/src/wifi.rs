@@ -26,6 +26,7 @@ use esp_idf_svc::ipv4;
 use esp_idf_svc::netif::{EspNetif, IpEvent, NetifConfiguration};
 use esp_idf_svc::sys::{self, EspError, esp, wifi_config_t};
 use esp_idf_svc::wifi::{EspWifi, WifiDriver, WifiEvent};
+use femtochess_board_logic::wifi::{failure, reason};
 use femtochess_platform::{Wifi, WifiFailure, WifiNetwork};
 use log::{info, warn};
 
@@ -363,25 +364,31 @@ fn on_ip_event(event: &IpEvent<'_>, tx: &mpsc::Sender<Event>) {
     }
 }
 
-/// Why the module gave up joining, as the application says it (ESP-IDF's `wifi_err_reason_t`).
-fn failure(reason: u16) -> WifiFailure {
-    let reason = u32::from(reason);
-    match reason {
-        sys::wifi_err_reason_t_WIFI_REASON_NO_AP_FOUND
-        | sys::wifi_err_reason_t_WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD => WifiFailure::NotFound,
-        sys::wifi_err_reason_t_WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT
-        | sys::wifi_err_reason_t_WIFI_REASON_HANDSHAKE_TIMEOUT
-        | sys::wifi_err_reason_t_WIFI_REASON_AUTH_FAIL
-        | sys::wifi_err_reason_t_WIFI_REASON_MIC_FAILURE => WifiFailure::WrongPassword,
-        sys::wifi_err_reason_t_WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY
-        | sys::wifi_err_reason_t_WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD => {
-            WifiFailure::Other(
-                "incompatible Wi-Fi security (use WPA, WPA2 or WPA3 Personal)".into(),
-            )
-        }
-        _ => WifiFailure::Other(format!("the network refused the board (reason {reason})")),
-    }
-}
+/// The reasons that `femtochess_board_logic` names are ESP-IDF's.
+const _: () = {
+    assert!(reason::MIC_FAILURE as u32 == sys::wifi_err_reason_t_WIFI_REASON_MIC_FAILURE);
+    assert!(
+        reason::FOUR_WAY_HANDSHAKE_TIMEOUT as u32
+            == sys::wifi_err_reason_t_WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT
+    );
+    assert!(reason::NO_AP_FOUND as u32 == sys::wifi_err_reason_t_WIFI_REASON_NO_AP_FOUND);
+    assert!(reason::AUTH_FAIL as u32 == sys::wifi_err_reason_t_WIFI_REASON_AUTH_FAIL);
+    assert!(
+        reason::HANDSHAKE_TIMEOUT as u32 == sys::wifi_err_reason_t_WIFI_REASON_HANDSHAKE_TIMEOUT
+    );
+    assert!(
+        reason::NO_AP_FOUND_W_COMPATIBLE_SECURITY as u32
+            == sys::wifi_err_reason_t_WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY
+    );
+    assert!(
+        reason::NO_AP_FOUND_IN_AUTHMODE_THRESHOLD as u32
+            == sys::wifi_err_reason_t_WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD
+    );
+    assert!(
+        reason::NO_AP_FOUND_IN_RSSI_THRESHOLD as u32
+            == sys::wifi_err_reason_t_WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD
+    );
+};
 
 /// An access point's configuration: WPA2 (AES), `password` of 8 to 64 characters, at most
 /// [`AP_MAX_STATIONS`] phones; `None` when the name or the password does not fit.

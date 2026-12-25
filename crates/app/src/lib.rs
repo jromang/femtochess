@@ -27,15 +27,20 @@
 //!
 //! The simulator calls it from Slint's event loop, a board from its own.
 
-mod card;
 mod engines;
 mod games;
+mod journal;
+mod kept;
+mod makers;
+mod news;
 mod profiles;
 mod repertoires;
+mod replies;
 mod rom_cache;
 mod secrets;
 mod tutor;
 mod variations;
+mod view;
 mod web;
 
 pub use femtochess_tablebase::{ListFolder, Listed};
@@ -53,7 +58,7 @@ use femtochess_audio::player::{Player, Voice};
 use femtochess_audio::voice;
 use femtochess_audio::{Cue, Level};
 use femtochess_core::books::{self, Books};
-use femtochess_core::estimate;
+use femtochess_core::estimate::{self, Estimate};
 use femtochess_core::game::GameEnd;
 use femtochess_core::interrupted::{self, Interrupted};
 use femtochess_core::movedetect::Correction;
@@ -76,7 +81,7 @@ use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
     AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
-    LOAD_THREAD, LocalNetwork, Part, Secrets, Store, Threads, Update, WallClock, Wifi,
+    LOAD_THREAD, LocalNetwork, Part, Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
@@ -85,14 +90,19 @@ use femtochess_ui_model::{
 };
 use log::{info, warn};
 
-pub use card::{FolderFiles, FreeSpace};
 pub use engines::engine_limits;
 use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
+pub use femtochess_storage::{FolderFiles, FreeSpace};
+use journal::{log_announcement, placement};
+use kept::Reading;
+pub use makers::{MaiaWeights, MakeGaia, MakeMaia, Makers};
+pub use news::NewsFrom;
 pub use secrets::MemorySecrets;
 
 /// How often the host feeds the session and redraws the screen.
 pub const TICK: Duration = Duration::from_millis(50);
-/// The provisional engine answers at once; make it look like it thinks.
+/// The least time between the opponent's search and its answer: an engine that answers at once
+/// looks like it thinks.
 pub const MIN_THINKING: Duration = Duration::from_millis(800);
 /// How long the switch-off or restart notice stays before the board does it.
 pub const POWER_DELAY: Duration = Duration::from_millis(1500);
@@ -134,8 +144,12 @@ pub struct Config {
     pub rom_directory: Option<fn() -> Option<RomDirectory>>,
     /// The same for any folder: the endgame tables' ([`ListFolder`]).
     pub list_folder: Option<ListFolder>,
+    /// What builds Maia and Gaia.
+    pub makers: Makers,
     pub overrides: Overrides,
     pub updates: Updates,
+    /// The port FemtoChess Web listens on: none, [`femtochess_web::PORT`]; 0, any free one.
+    pub web_port: Option<u16>,
 }
 
 /// Where the releases come from, and whether the application looks for them by itself.
@@ -193,6 +207,8 @@ pub struct Parts {
     pub store: Box<dyn Store>,
     /// The wall clock (UTC): the RTC and the system's time on a board.
     pub clock: Box<dyn WallClock>,
+    /// The monotonic clock, which the games and the screens go by.
+    pub uptime: Box<dyn Uptime>,
     /// Opens the secrets (each service holds its own).
     pub secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     /// Starts the engines' threads.
@@ -280,6 +296,9 @@ pub struct App {
     store: Box<dyn Store>,
     /// The wall clock, for the time shown and the games' dates.
     clock: Box<dyn WallClock>,
+    /// The monotonic clock, and what it said once the application was ready.
+    uptime: Box<dyn Uptime>,
+    started: Duration,
     secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     threads: Arc<dyn Threads>,
     /// The file of each game already saved, by the session's game id.
@@ -342,9 +361,11 @@ pub struct App {
     policies: Receiver<Policy>,
     /// The engine's opening book (none for Maia, which plays its own openings).
     book: Option<EngineBook>,
-    started: Instant,
     board_events: Receiver<BoardEvent>,
     replies: Receiver<Reply>,
+    /// The opponent's answer, given to the game from this time on ([`MIN_THINKING`]).
+    answer: Option<Reply>,
+    answer_from: Duration,
     link_status: LinkStatus,
     /// Lichess: the account and the games, off the screen's thread.
     lichess: Option<Service>,
@@ -354,6 +375,7 @@ pub struct App {
     computers: Option<femtochess_remote::service::Service>,
     /// Optional local companion, disabled at boot. Its LED test expires even after disconnect.
     web: Option<femtochess_web::Server>,
+    web_port: u16,
     web_lights: Duration,
     variations: variations::Explorer,
     profile_revision: Option<u64>,
@@ -428,14 +450,17 @@ impl App {
             maia_int8,
             rom_directory,
             list_folder,
+            makers,
             overrides,
             updates: update_config,
+            web_port,
         } = config;
         let Parts {
             mut capabilities,
             card: sd,
             store,
             clock,
+            uptime,
             secrets,
             threads,
             board,
@@ -456,16 +481,10 @@ impl App {
             language,
         } = overrides;
         let files = FolderFiles::with_free_space(sd.clone(), free_space);
-        let mut prefs = match files.read(preferences::PATH) {
-            Ok(bytes) => {
-                let (prefs, problems) = Preferences::from_toml(&String::from_utf8_lossy(&bytes));
-                for problem in &problems {
-                    warn!("{problem}");
-                }
-                prefs
-            }
-            Err(_) => Preferences::default(),
-        };
+        let mut player_files = Reading::new(files.clone(), scripted);
+        let mut prefs = player_files
+            .read(preferences::PATH, Preferences::from_toml)
+            .unwrap_or_default();
         if let Some(elo) = elo {
             prefs.elo = elo.clamp(preferences::ELO_MIN, preferences::ELO_MAX);
         }
@@ -608,7 +627,7 @@ impl App {
             seed,
             computer,
             remote,
-            makers: engines::Makers::default(),
+            makers,
         };
         // Gaia when its network is on the card, or a computer's engine in its place; else the
         // human-like opponent stands in.
@@ -652,7 +671,7 @@ impl App {
             Some(_) => or_provisional(plan.ready, seed),
             None => plan.ready,
         };
-        let mut engine = launch(threads.as_ref(), ready, reply_tx.clone(), MIN_THINKING)?;
+        let mut engine = launch(threads.as_ref(), ready, reply_tx.clone())?;
         let opponent = match known {
             Some(name) => name,
             None => engine.wait_built()?.to_string(),
@@ -708,8 +727,8 @@ impl App {
             Err(e) => warn!("{e}"),
         }
         // The player's rating by their games.
-        if let Ok(kept) = files.read(estimate::PATH) {
-            ui.set_estimate(&String::from_utf8_lossy(&kept));
+        if let Some(rating) = player_files.read(estimate::PATH, Estimate::from_toml) {
+            ui.restore_rating(rating);
         }
         // The puzzles, and the player's progress in them.
         match files
@@ -719,18 +738,19 @@ impl App {
         {
             Ok(puzzles) => {
                 info!("puzzles: {} ({})", puzzles.len(), puzzles.source());
-                let kept = files
-                    .read(puzzle::PATH)
-                    .ok()
-                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-                ui.set_puzzles(puzzles, kept.as_deref());
+                ui.set_puzzles(puzzles, |guess| {
+                    player_files.read(puzzle::PATH, |text| {
+                        puzzle::Progress::from_toml(text, guess)
+                    })
+                });
             }
             Err(e) if e.is_missing() => {}
             Err(e) => warn!("{e}"),
         }
         // What the player knows of their openings.
-        if let Ok(kept) = files.read(repertoire::PATH) {
-            ui.set_repertoires(Some(&String::from_utf8_lossy(&kept)));
+        if let Some(openings) = player_files.read(repertoire::PATH, repertoire::Progress::from_toml)
+        {
+            ui.restore_openings(openings);
         }
         let books = files
             .read(books::INI)
@@ -848,6 +868,8 @@ impl App {
             files,
             store,
             clock,
+            started: uptime.elapsed(),
+            uptime,
             secrets,
             threads,
             saved: HashMap::new(),
@@ -855,14 +877,16 @@ impl App {
             speaker,
             level,
             engine: Some(engine),
-            started: Instant::now(),
             board_events,
             replies,
+            answer: None,
+            answer_from: Duration::ZERO,
             link_status,
             lichess,
             computers,
             wifi,
             web: None,
+            web_port: web_port.unwrap_or(femtochess_web::PORT),
             web_lights: Duration::ZERO,
             variations: variations::Explorer::default(),
             profile_revision: None,
@@ -887,28 +911,24 @@ impl App {
         app.apply_preferences();
         // A game a power cut interrupted, offered before the board is read (not in the scripted
         // runs).
-        if !scripted {
-            let kept = app
-                .store
-                .get(interrupted::KEY)
-                .and_then(|bytes| String::from_utf8(bytes).ok())
-                .and_then(|text| Interrupted::parse(&text));
-            if let Some(kept) = kept {
-                info!("an interrupted game: {} moves", kept.game.ply_count());
-                app.session.offer_interrupted(kept);
-            }
+        if !scripted && let Some(kept) = player_files.interrupted(app.store.as_mut(), app.card) {
+            info!("an interrupted game: {} moves", kept.game.ply_count());
+            app.session.offer_interrupted(kept);
         }
         app.timings = Timings {
             engine: engine_time,
             start: begun.elapsed(),
         };
-        app.load_profiles();
+        app.load_profiles(&mut player_files);
+        if !player_files.kept_aside.is_empty() {
+            app.ui.kept_aside(&player_files.kept_aside, Duration::ZERO);
+        }
         Ok(app)
     }
 
     /// The time since the application started, the session's clock.
     pub fn now(&self) -> Duration {
-        self.started.elapsed()
+        self.uptime.elapsed().saturating_sub(self.started)
     }
 
     pub fn session(&self) -> &Session {
@@ -1063,7 +1083,6 @@ impl App {
                 self.threads.as_ref(),
                 self.engines.analyst(),
                 self.reply_tx.clone(),
-                Duration::ZERO,
             ) {
                 Ok(worker) => self.analyst = Some(worker),
                 Err(e) => {
@@ -1104,7 +1123,7 @@ impl App {
     }
 
     /// The opponent, brought back if it was put away.
-    fn opponent(&mut self) -> Option<&mut EngineWorker> {
+    fn opponents_engine(&mut self) -> Option<&mut EngineWorker> {
         self.bring_back();
         self.engine.as_mut()
     }
@@ -1123,12 +1142,7 @@ impl App {
         let elo = self.ui.preferences().elo;
         let plan = self.engines.build(kind, &vintage, level, &module, elo);
         let ready = or_provisional(plan.ready, self.engines.seed);
-        match launch(
-            self.threads.as_ref(),
-            ready,
-            self.reply_tx.clone(),
-            MIN_THINKING,
-        ) {
+        match launch(self.threads.as_ref(), ready, self.reply_tx.clone()) {
             Ok(worker) => {
                 info!("engine: {} comes back", self.opponent);
                 self.engine = Some(worker);
@@ -1184,13 +1198,8 @@ impl App {
     /// Starts the opponent of `plan`, waiting for it to be built.
     fn start_opponent(&mut self, plan: Plan) -> Result<(), String> {
         let Plan { ready, elo, book } = plan;
-        let mut worker = launch(
-            self.threads.as_ref(),
-            ready,
-            self.reply_tx.clone(),
-            MIN_THINKING,
-        )
-        .map_err(|e| e.to_string())?;
+        let mut worker = launch(self.threads.as_ref(), ready, self.reply_tx.clone())
+            .map_err(|e| e.to_string())?;
         self.opponent = worker.wait_built()?.to_string();
         self.opponent_elo = elo;
         self.maia = elo.is_some();
@@ -1217,7 +1226,8 @@ impl App {
                         self.tutor.hear(id, ply, position.clone());
                     }
                     let infos = self.infos_tx.clone();
-                    if let Some(engine) = self.opponent() {
+                    self.answer_from = self.now() + MIN_THINKING;
+                    if let Some(engine) = self.opponents_engine() {
                         let limits = engine_limits(limits);
                         if heard {
                             engine.search_reporting(id, position, history, limits, infos);
@@ -1230,6 +1240,7 @@ impl App {
                     if let Some(engine) = &self.engine {
                         info!("game: the engine is to play now");
                         engine.move_now();
+                        self.answer_from = self.now();
                     }
                 }
                 Effect::CancelSearch => {
@@ -1390,10 +1401,7 @@ impl App {
         let now = self.now();
         self.ui.tutor_follow(&self.session, now);
         let text = self.pgn(finished);
-        match self.files.write(&path, text.as_bytes()) {
-            Ok(()) => info!("saved {path}"),
-            Err(e) => warn!("could not save {path}: {e}"),
-        }
+        self.keep(&path, &text);
     }
 
     /// The game on the board as PGN text, with the tutor's marks and comments, as it would be
@@ -1494,14 +1502,8 @@ impl App {
     /// The preferences changed: applied, and kept.
     fn preferences_changed(&mut self) {
         self.apply_preferences();
-        // The scripted demos leave the card as they found it.
-        if !self.scripted && self.card {
-            let text = self.ui.preferences().to_toml();
-            match self.files.write(preferences::PATH, text.as_bytes()) {
-                Ok(()) => info!("saved {}", preferences::PATH),
-                Err(e) => warn!("could not save {}: {e}", preferences::PATH),
-            }
-        }
+        let text = self.ui.preferences().to_toml();
+        self.keep(preferences::PATH, &text);
     }
 
     /// What a command or a board command changed.
@@ -1556,13 +1558,13 @@ impl App {
         // The card's games, a few files at a time.
         let mut request = applied.games.filter(|_| self.card);
         while let Some(asked) = request {
-            let news = games::answer(&self.files, asked);
+            let news = games::answer(&mut self.files, asked);
             request = self.ui.on_games(news);
         }
         // Their openings: a file is read whole.
         let mut request = applied.repertoire.filter(|_| self.card);
         while let Some(asked) = request {
-            let news = repertoires::answer(&self.files, asked);
+            let news = repertoires::answer(&mut self.files, asked);
             request = self.ui.on_repertoire(news);
         }
         if applied.repertoires_changed {
@@ -1582,37 +1584,20 @@ impl App {
     fn save_puzzles(&mut self) {
         if let Some(progress) = self.ui.puzzle_progress() {
             let text = progress.to_toml();
-            self.save_progress(puzzle::PATH, &text);
+            self.keep(puzzle::PATH, &text);
         }
     }
 
     /// And in their openings.
     fn save_repertoires(&mut self) {
         let text = self.ui.repertoires().to_toml();
-        self.save_progress(repertoire::PATH, &text);
+        self.keep(repertoire::PATH, &text);
     }
 
     /// And their rating by their games.
     fn save_estimate(&mut self) {
         let text = self.ui.estimate().to_toml();
-        self.save_progress(estimate::PATH, &text);
-    }
-
-    /// Keeps a progress, written beside the old one before it takes its place: a power cut loses
-    /// the last puzzle or line at most.
-    fn save_progress(&mut self, path: &str, text: &str) {
-        // The scripted demos leave the card as they found it.
-        if self.scripted || !self.card {
-            return;
-        }
-        let part = format!("{path}.part");
-        let done = self
-            .files
-            .write(&part, text.as_bytes())
-            .and_then(|()| self.files.rename(&part, path));
-        if let Err(e) = done {
-            warn!("could not save {path}: {e}");
-        }
+        self.keep(estimate::PATH, &text);
     }
 
     /// Engine, level and sounds from the preferences.
@@ -1830,54 +1815,7 @@ impl App {
         while let Ok(policy) = self.policies.try_recv() {
             self.tutor_policy(policy);
         }
-        while let Ok(reply) = self.replies.try_recv() {
-            let now = self.now();
-            // The tutor's own searches answer nobody.
-            if self.tutor.owns(reply.id) {
-                self.tutor_searched(reply.id);
-                continue;
-            }
-            if self.hinting == Some(reply.id) {
-                self.hinting = None;
-            }
-            // A hint, not a move of the game.
-            if self.session.hint_id() == Some(reply.id) {
-                if let Err(e) = &reply.result {
-                    warn!("hint: {e}");
-                }
-                if let Ok(Some(result)) = reply.result {
-                    let position = self.session.game().current();
-                    if position.is_legal(result.best) {
-                        info!(
-                            "game: the hint, {} ({})",
-                            SanPlus::from_move(position.clone(), result.best),
-                            result.best.to_uci(CastlingMode::Standard)
-                        );
-                    }
-                    self.ui.on_hint(&self.session, reply.id, result.best);
-                }
-                // The hint given: Maia, put away for it, comes back while the player thinks.
-                if !self.session.watching() {
-                    self.bring_back();
-                }
-                continue;
-            }
-            self.show_who_answers(reply.engine);
-            let effects = match reply.result {
-                Ok(Some(result)) => self.session.on_engine_move(reply.id, result.best, now),
-                // No move in a position that has some: the engine gives up.
-                Ok(None) => self.session.on_engine_gave_up(reply.id, now),
-                // The computer it runs on does not answer: the game waits for it.
-                Err(e) => {
-                    warn!("engine: {e}");
-                    if self.session.on_engine_failed(reply.id, now) {
-                        self.ask_again = Some(now + ASK_AGAIN);
-                    }
-                    continue;
-                }
-            };
-            self.run(effects);
-        }
+        self.follow_replies();
         let now = self.now();
         if self.ask_again.is_some_and(|at| now >= at) {
             self.ask_again = None;
@@ -1920,12 +1858,7 @@ impl App {
             .as_ref()
             .and_then(femtochess_lichess::service::Service::poll)
         {
-            let now = self.now();
-            let applied = self.ui.on_lichess(&mut self.session, event, now);
-            self.run(applied.effects);
-            for request in applied.online {
-                self.online(request);
-            }
+            self.follow_lichess(event);
         }
         let effects = self.session.on_tick(self.now());
         self.run(effects);
@@ -2229,52 +2162,6 @@ impl App {
             speaker.cue(cue);
         }
     }
-
-    /// Shows the view on the device's screen (it is drawn again only where it changed).
-    pub fn draw(&self, screen: &Screen) {
-        screen.window().set_screen_off(self.ui.screen_off());
-        if self.ui.screen_off() {
-            return;
-        }
-        screen.show(ui_model::view(
-            &self.session,
-            &self.ui,
-            &self.opponent,
-            self.now(),
-        ));
-        screen.window().set_link_status(
-            ui_model::text::link_status(self.ui.language(), &self.link_status).into(),
-        );
-    }
-}
-
-/// A board snapshot as a FEN placement, its eighth rank first as the board sends it (`?` for a
-/// code that is no piece), for the log.
-fn placement(codes: &[PieceCode; 64]) -> String {
-    let ranks: Vec<String> = codes
-        .chunks(8)
-        .map(|rank| {
-            let mut row = String::new();
-            let mut empty = 0;
-            for &code in rank {
-                match code {
-                    PieceCode::Empty => empty += 1,
-                    code => {
-                        if empty > 0 {
-                            row.push_str(&empty.to_string());
-                            empty = 0;
-                        }
-                        row.push(code.fen_char().unwrap_or('?'));
-                    }
-                }
-            }
-            if empty > 0 {
-                row.push_str(&empty.to_string());
-            }
-            row
-        })
-        .collect();
-    ranks.join("/")
 }
 
 /// A move's squares, from then to (the king's for castling, as UCI writes it).
@@ -2282,40 +2169,6 @@ fn move_squares(m: Move) -> Vec<Square> {
     match m.to_uci(CastlingMode::Standard) {
         UciMove::Normal { from, to, .. } => vec![from, to],
         _ => Vec::new(),
-    }
-}
-
-/// Logs what happened to the game: the moves (their SAN, and their squares as UCI writes them,
-/// the engine's to be played on the board), takebacks, the end, the board's commands; the log
-/// is what a board under test or a scripted run has to go by.
-fn log_announcement(announcement: &Announcement) {
-    let uci = |m: Move| m.to_uci(CastlingMode::Standard).to_string();
-    match announcement {
-        Announcement::NewGame => info!("game: a new game"),
-        Announcement::Moved(played) => info!(
-            "game: {} ({}) on the board, by {}",
-            played.san,
-            uci(played.m),
-            if played.by_engine {
-                "the engine"
-            } else {
-                "the player"
-            }
-        ),
-        Announcement::EngineMove(played) => info!(
-            "game: the engine plays {} ({}), to be played on the board",
-            played.san,
-            uci(played.m)
-        ),
-        Announcement::BoardWrong => info!("game: the board shows another position"),
-        Announcement::BoardFixed => info!("game: the board is right again"),
-        Announcement::BoardLost => info!("game: the board's link lost"),
-        Announcement::BoardBack => info!("game: the board's link back"),
-        Announcement::GameResumed => info!("game: resumed"),
-        Announcement::TakenBack(moves) => info!("game: {moves} move(s) taken back"),
-        Announcement::GameOver(end) => info!("game: over, {end:?}"),
-        Announcement::Command(command) => info!("game: the board's command {command:?}"),
-        Announcement::TrainingDone => info!("training: done"),
     }
 }
 
@@ -2390,14 +2243,13 @@ fn launch(
     threads: &dyn Threads,
     ready: Ready,
     replies: Sender<Reply>,
-    min_time: Duration,
 ) -> std::io::Result<EngineWorker> {
     match ready {
-        Ready::Built(engine) => EngineWorker::spawn_on(engine, replies, min_time, |run| {
-            threads.spawn(ENGINE_THREAD, run)
-        }),
+        Ready::Built(engine) => {
+            EngineWorker::spawn_on(engine, replies, |run| threads.spawn(ENGINE_THREAD, run))
+        }
         Ready::Make { thread, make } => {
-            EngineWorker::build_on(make, replies, min_time, |run| threads.spawn(thread, run))
+            EngineWorker::build_on(make, replies, |run| threads.spawn(thread, run))
         }
     }
 }
@@ -2477,6 +2329,3 @@ fn sound_level(level: SoundLevel) -> Level {
         SoundLevel::All => Level::All,
     }
 }
-
-#[cfg(test)]
-mod tests;

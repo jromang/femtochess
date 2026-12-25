@@ -1,0 +1,102 @@
+// The settings, and the lists they open.
+
+import { Theme, TextSize, Space } from "../theme.slint";
+import { Rule, TitleBar } from "../components/bars.slint";
+import { ScrollBar } from "../components/lists.slint";
+
+/// A row. Not `enabled`: greyed, `value` saying why, and no touch. A `hint`: a third line, what a
+/// touch does.
+export struct RowData {
+    label: string,
+    value: string,
+    hint: string,
+    enabled: bool,
+}
+
+export struct SettingsData {
+    title: string,
+    rows: [RowData],
+}
+
+export global SettingsTouches {
+    callback back();
+    callback pick-row(int);
+}
+
+export component SettingsScreen inherits VerticalLayout {
+    in property <SettingsData> settings;
+    TitleBar {
+        title: root.settings.title;
+        back-lights: false;
+        back => {
+            SettingsTouches.back();
+        }
+    }
+    // More rows than the screen holds: they scroll by finger, a thin bar for the position.
+    Rectangle {
+        vertical-stretch: 1;
+        // Another list (Date and time's, the computers'): from its top.
+        property <string> list-key: root.settings.title;
+        changed list-key => {
+            settings-list.content-y = 0;
+        }
+        settings-list := Flickable {
+            content-height: settings-column.preferred-height;
+            settings-column := VerticalLayout {
+                width: settings-list.width;
+                // A row greyed: what it needs, the device lacks; its value says why.
+                for row[i] in root.settings.rows: Rectangle {
+                    height: row.hint == "" ? 80px : 112px;
+                    background: row-touch.pressed ? Theme.surface-pressed : transparent;
+                    HorizontalLayout {
+                        padding-left: Space.wide;
+                        padding-right: Space.large;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: row.label;
+                                font-size: TextSize.title;
+                                color: row.enabled ? Theme.text : Theme.dim;
+                            }
+                            // No value: the label alone, in the middle of its row.
+                            if row.value != "": Text {
+                                text: row.value;
+                                font-size: TextSize.body;
+                                color: row.enabled ? Theme.muted : Theme.dim;
+                                overflow: elide;
+                            }
+                            if row.hint != "": Text {
+                                text: row.hint;
+                                font-size: TextSize.body;
+                                color: Theme.blue;
+                                overflow: elide;
+                            }
+                        }
+                        Text {
+                            text: "›";
+                            font-size: TextSize.value;
+                            color: row.enabled ? Theme.dim : transparent;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rule {
+                        y: parent.height - self.height;
+                    }
+                    row-touch := TouchArea {
+                        enabled: row.enabled;
+                        clicked => {
+                            SettingsTouches.pick-row(i);
+                        }
+                    }
+                }
+            }
+        }
+        if settings-list.content-height > settings-list.height: ScrollBar {
+            x: parent.width - 8px;
+            shown: settings-list.height;
+            content: settings-list.content-height;
+            offset: -settings-list.content-y;
+        }
+    }
+}

@@ -3,6 +3,10 @@
 //! draws it into memory with Slint's software renderer ([`platform`]), and a board's touch panel
 //! read on a thread of its own ([`touch`]).
 //!
+//! `ui/device.slint` is the window, each file of `ui/screens/` one of its screens: the struct it
+//! draws, which `render` makes from a view, and the global its touches go through, which `touches`
+//! connects. Their look is `ui/theme.slint`'s.
+//!
 //! `ui/eboard.slint`, the simulator's emulated e-board, is compiled here too, so that both windows
 //! share their types (`SquareData`…); a board never creates it, and the linker leaves it out.
 //!
@@ -56,6 +60,7 @@ mod render;
 pub mod sample;
 mod screen;
 pub mod touch;
+mod touches;
 
 pub use boot::BootStage;
 pub use generated::*;

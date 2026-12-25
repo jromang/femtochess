@@ -1,0 +1,145 @@
+// The tutor's verdict on a ? or ?? (mockup "Tutor").
+
+import { Theme, TextSize, Space, Radius, Line, Bar } from "../theme.slint";
+import { ActionData, BoardData } from "../types.slint";
+import { Rule } from "../components/bars.slint";
+import { Board } from "../components/board.slint";
+
+export struct TutorData {
+    mark: string,
+    name: string,
+    // The evaluation before and after.
+    eval: string,
+    board: BoardData,
+    // `line` and the board's arrow are the threat, else the better move.
+    threat: bool,
+    san: string,
+    reason: string,
+    line: string,
+    // What players of the player's rating play.
+    players: string,
+    actions: [ActionData],
+}
+
+export global TutorTouches {
+    callback pick-action(int);
+}
+
+export component TutorScreen inherits VerticalLayout {
+    in property <TutorData> verdict;
+    Rectangle {
+        height: Bar.title;
+        background: Theme.coral-ground;
+        HorizontalLayout {
+            padding-left: Space.large;
+            padding-right: Space.large;
+            spacing: Space.medium;
+            Text {
+                text: root.verdict.mark;
+                font-family: Theme.mono;
+                font-size: TextSize.figure;
+                font-weight: 700;
+                color: Theme.coral;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.verdict.name;
+                font-size: TextSize.title;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            Text {
+                text: root.verdict.eval;
+                font-family: Theme.mono;
+                font-size: TextSize.body;
+                color: Theme.soft;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        Rule {
+            y: parent.height - self.height;
+            height: Line.border;
+            background: Theme.coral;
+        }
+    }
+    HorizontalLayout {
+        height: 304px;
+        padding: Space.large;
+        spacing: Space.large;
+        alignment: start;
+        Board {
+            size: 216px;
+            board: root.verdict.board;
+            arrow-color: root.verdict.threat ? Theme.coral : Theme.amber;
+        }
+        VerticalLayout {
+            alignment: start;
+            spacing: Space.medium;
+            horizontal-stretch: 1;
+            VerticalLayout {
+                Text {
+                    text: root.verdict.san;
+                    font-family: Theme.mono;
+                    font-size: TextSize.figure;
+                    font-weight: 700;
+                    color: Theme.text;
+                }
+                Text {
+                    text: root.verdict.reason;
+                    font-size: TextSize.body;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+            }
+            if root.verdict.line != "": Text {
+                text: root.verdict.line;
+                font-size: TextSize.body;
+                color: root.verdict.threat ? Theme.coral : Theme.amber;
+                wrap: word-wrap;
+            }
+            if root.verdict.players != "": Text {
+                text: root.verdict.players;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
+        }
+    }
+    HorizontalLayout {
+        height: 104px;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-bottom: Space.large;
+        spacing: Space.large;
+        // Two buttons of the same width, whatever their labels.
+        for action[i] in root.verdict.actions: Rectangle {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            min-width: 0px;
+            border-radius: Radius.control;
+            background: action.main ? (touch.pressed ? Theme.blue-pressed : Theme.blue) : (touch.pressed ? Theme.surface-pressed : transparent);
+            border-width: action.main ? Line.none : Line.border;
+            border-color: Theme.outline;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: action.label;
+                font-size: TextSize.title;
+                font-weight: action.main ? 700 : 600;
+                color: action.main ? Theme.ground : Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            touch := TouchArea {
+                clicked => {
+                    TutorTouches.pick-action(i);
+                }
+            }
+        }
+    }
+}

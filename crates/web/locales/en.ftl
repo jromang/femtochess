@@ -1,0 +1,304 @@
+### FemtoChess Web's texts in English, the reference, one line each. `node tools/web/locales.mjs` makes the
+### page's modules from them, with those it takes from the device's own texts (crates/i18n).
+
+## Words used on many views
+
+back = Back
+next = Next
+edit = Edit
+delete = Delete
+save = Save
+save-a-copy = Save a copy
+search = Search
+select = Select
+import = Import
+download = Download
+preview = Preview
+unavailable = Unavailable
+this-browser = This browser
+on-device = On device
+changes-saved = Changes saved
+try-again = Try again
+invalid-request = Invalid file or request
+wins-draws-losses = Wins / draws / losses
+evaluation-for-white = Evaluation for White
+opening = Opening
+position = Position
+side = Side
+player = Player
+game-over = Game over
+invalid-position = Invalid position
+board-busy = Wait until the board is idle
+occupancy-only = Occupancy only. Check each piece and colour.
+physical-board = Physical board
+board-disconnected = Board disconnected
+show-solution = Show solution
+no-games = No games
+random = Random
+
+## Navigation
+
+games = Games
+analyse = Analyse
+train = Train
+vintage = Vintage
+results = Results
+
+## Pairing and the connection
+
+connect = Connect
+enter-pin = Enter the PIN shown in Settings › FemtoChess Web.
+connected = Connected
+access-ended = The board no longer knows this browser. Pair it again.
+wrong-pin = Wrong or expired PIN
+board-unreachable = The board does not answer
+request-refused = The board cannot do this now
+
+## The live game
+
+live-game = Live game
+phase-waiting = Set up the pieces
+phase-turn = Your move
+phase-thinking = Thinking…
+phase-move = Play this move
+pause = Pause
+resume = Resume
+take-back = Take back
+move-now = Move now
+switch-sides = Switch sides
+flip = Flip
+clock = Clock
+spectator-link = Spectator link
+replay = Replay
+replace-game = Replace the current game?
+
+## A new game
+
+opponent = Opponent
+level = Level
+module = Module
+auto = Auto
+time-control = Time control
+tutor = Tutor
+mistakes = Mistakes
+book = Book
+off = Off
+start = Start
+duplicate = Duplicate
+save-on-device = Save on device
+profiles = Profiles
+name-already-used = Name already used
+invalid-profile-name = Invalid profile name
+could-not-save-profile = Could not save profile
+
+## The library of games
+
+collection = Collection
+tags = Tags
+event = Event
+date = Date
+place = Site
+round = Round
+main-line = Main line
+files = Files
+file-not-found = This file is no longer on the card
+file-too-large = This file is empty or too large
+choose-a-file = Choose a file or paste a game
+
+## Lichess
+
+destination = Destination
+lichess-link = Public game, study or chapter link
+lichess-link-invalid = Invalid Lichess link
+lichess-private = Private or unavailable on Lichess
+lichess-too-long = Lichess import limit exceeded
+lichess-busy = Lichess is busy. Wait before trying again.
+lichess-unreachable = Cannot reach Lichess
+no-moves = No moves
+games-only = Games only
+not-a-repertoire = Cannot use as repertoire. Try Games.
+chapter = Chapter
+
+## A replayed game and its analysis
+
+end = End
+play-from-here = Play from here
+move-time = Move time
+analyse-game = Analyse game
+cancel-analysis = Cancel analysis
+resume-analysis = Resume analysis
+analysis-stopped = Analysis stopped
+analysis-complete = Analysis complete
+analysing = Analysing…
+turning-points = Turning points
+alternative = Alternative
+analysis-too-long = Analysis limited to 512 half-moves
+add-to-training = Add to training
+
+## The position editor
+
+setup = Setup
+live = Live
+copy-fen = Copy FEN
+fen-copied = FEN copied
+copy-fen-by-hand = Copy the selected FEN.
+import-fen-first = Import the FEN first.
+finish-editing = Select Play to finish editing.
+clear-board = Clear board
+en-passant = En passant
+guide-placement = Guide placement
+pause-to-set-up = Pause the game to set up the board?
+board-matches = Board matches
+explore-variations = Explore variations
+save-as-puzzle = Save as puzzle
+analyse-on-device = Analyse on device
+
+## Variations
+
+pause-to-explore = Pause the game to explore variations?
+return-to-game = Return to game
+arrows = Arrows
+clear-arrows = Clear arrows
+no-analysis-available = No analysis available
+variation-limit-reached = Variation limit reached
+compare-moves = Compare moves
+maia-elo = Maia Elo
+played-games = Played games
+all-ratings = All ratings
+same-elo-band = Same Elo band
+move = Move
+played = Played
+outside-the-selection = Outside the selection
+
+## The player's own openings
+
+my-games = My games
+personal-opening-explorer = Personal opening explorer
+opening-tree = Opening tree
+first-departure = First departure
+small-sample = Small sample
+top-eight-moves = Top eight moves
+index-limit-reached = Index limit reached
+skipped = Skipped
+leave-exploration = Leave exploration and resume the game?
+search-by-player = Search by player
+
+## The repertoire editor
+
+new-repertoire = New repertoire
+edit-repertoire = Edit repertoire
+add-a-branch = Play a move to add a branch
+make-main-line = Make main line
+missing-replies = Missing replies
+comment = Comment
+discard-changes = Discard changes?
+update-repertoire = Update this repertoire?
+delete-moves = Delete this move and its continuations?
+start-on-board = Start training on the board?
+follow-the-board = Follow the board display
+training-refused = Check the board is idle and reload the repertoire
+repertoire-changed = Could not update. Reload or save a copy.
+unsupported-start = Unsupported starting position
+repertoire-too-long = Repertoire limit exceeded
+invalid-comment = Invalid comment
+play-a-move-first = Play a move first
+duplicate-variation = Duplicate variation
+
+## Training
+
+new-player = New player
+to-review = To review
+solved = Solved
+correct = Correct
+repeat-missed = Repeat missed
+training-empty = Import a game with tutor notes or add turning points from a replay.
+no-exercises = No exercises
+exercise-limit-reached = Exercise limit reached
+player-limit-reached = Player limit reached
+could-not-save-progress = Could not save progress
+on-screen = On screen
+check-move = Check move
+play-then-check = Play your move, then check it.
+reply = Reply
+restore-board = Restore the board before resuming play.
+
+## Puzzles
+
+puzzles = Puzzles
+puzzle-collections = Puzzle collections
+my-puzzles = My puzzles
+new-puzzle = New puzzle
+goal = Goal
+find-the-move = Find the move
+win = Win
+defend = Defend
+endgames = Endgames
+solution = Solution
+solution-help = Enter both sides, ending on your move. Up to 15 half-moves.
+invalid-solution = Invalid solution
+already-in-collection = Already in collection
+delete-puzzle = Delete puzzle?
+start-session = Start session
+resume-session = Resume session
+replace-session = Replace the saved session?
+discard = Discard
+discard-session = Discard session?
+session-length = Session length
+scheduled-start = Scheduled start
+schedule = Schedule
+choose-future-time = Choose a future time
+
+## Results
+
+rated-games = Rated games
+rating = Rating
+provisional = Provisional
+failed = Failed
+streak = Streak
+unknown-date = Unknown date
+assistance = Assistance
+assisted = Assisted
+unassisted = Unassisted
+unknown = Unknown
+engine = Engine
+unfinished = Unfinished
+errors-per-game = Marked errors per game
+annotated-games = Annotated games
+
+## The vintage collection
+
+installed = Installed
+favourites = Favourites
+share-cid = Share this CID and path with gateway.pinata.cloud?
+rom-link-help = For CID verification or WebTorrent, use the HTTPS installer and import its ROM ZIP here.
+rom-link-invalid = Enter an HTTPS link or an IPFS address
+download-failed = This file could not be downloaded
+
+## Settings and updates
+
+sound = Sound
+essential = Essential
+diagnostics = Diagnostics
+open-on-device = Open on device
+confirm-restart = Confirm the restart on the device.
+update-refused = Check the current selection and try again.
+
+## Backup
+
+backup = Backup
+backup-contents = Games, repertoires, profiles, tags and header edits.
+include-in-zip = Include in ZIP
+device-settings-and-progress = Device settings and progress
+personal-roms = Personal ROMs
+optional-files = Select optional files while the board is idle.
+zip-is-private = Keep this unencrypted ZIP private. Use a trusted network.
+download-zip = Download ZIP
+restore = Restore
+restored = Restored
+not-restored = Not restored
+new-files = New files
+identical = Identical
+conflicts = Conflicts
+contents = Contents
+restore-keeps = Existing files and browser edits are kept.
+invalid-backup = This ZIP is not a FemtoChess backup

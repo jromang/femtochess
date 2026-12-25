@@ -1,0 +1,48 @@
+// Lists: the recorded games (mockup "Games"), a file's games, the puzzles' themes, the
+// repertoires.
+
+import { ChoiceData, ItemData } from "../types.slint";
+import { TitleBar } from "../components/bars.slint";
+import { TabBar } from "../components/choices.slint";
+import { ItemList } from "../components/lists.slint";
+
+export struct GamesData {
+    title: string,
+    tabs: [ChoiceData],
+    items: [ItemData],
+    // Another list when it changes: shown from its top.
+    key: string,
+}
+
+export global GamesTouches {
+    callback back();
+    callback pick-tab(int);
+    callback pick-row(int);
+}
+
+export component GamesScreen inherits VerticalLayout {
+    in property <GamesData> games;
+    property <string> list-key: root.games.key;
+    changed list-key => {
+        games-list.to-top();
+    }
+    TitleBar {
+        title: root.games.title;
+        back => {
+            GamesTouches.back();
+        }
+    }
+    if root.games.tabs.length > 0: TabBar {
+        tabs: root.games.tabs;
+        picked(i) => {
+            GamesTouches.pick-tab(i);
+        }
+    }
+    games-list := ItemList {
+        vertical-stretch: 1;
+        items: root.games.items;
+        row-clicked(i) => {
+            GamesTouches.pick-row(i);
+        }
+    }
+}

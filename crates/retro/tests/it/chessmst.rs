@@ -1,10 +1,11 @@
 //! The Chess-Master and Chess-Master Diamond.
 
-use crate::support::keyed::{NEVER, uci};
+use crate::support::keyed::{NEVER, player_move_to_a_queen, uci};
+use crate::support::play::{game, replay, takeback};
 use crate::support::roms;
 use femtochess_retro::chessmst::{ChessMaster, Key, Machine, Model};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position, Role};
+use shakmaty::{Chess, Color, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first (the
 /// analysis levels left out).
@@ -13,43 +14,6 @@ fn levels(model: Model) -> &'static [&'static str] {
         Model::Diamond => &["1", "2", "3", "4", "5", "6", "7", "8"],
         _ => &["0", "1", "2", "3", "4", "5"],
     }
-}
-
-/// The player's move: the first legal one in UCI order, shifted by the ply; never an
-/// underpromotion, which the Chess-Master cannot be given.
-fn player_move(position: &Chess, ply: usize) -> Move {
-    let mut moves: Vec<Move> = position
-        .legal_moves()
-        .into_iter()
-        .filter(|m| m.promotion().is_none_or(|r| r == Role::Queen))
-        .collect();
-    moves.sort_by_key(|m| uci(*m));
-    moves[(ply * 5) % moves.len()]
-}
-
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut ChessMaster, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
 }
 
 /// Every machine plays both sides, at its quickest level.
@@ -88,20 +52,7 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::ChessMaster, Model::Diamond] {
         let set = roms::load(model.set());
         let mut machine = ChessMaster::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        takeback(&mut machine);
     }
 }
 
@@ -166,7 +117,7 @@ fn the_players_castling_is_followed() {
                             .to_move(&position)
                             .ok()
                     })
-                    .unwrap_or_else(|| player_move(&position, ply))
+                    .unwrap_or_else(|| player_move_to_a_queen(&position, ply))
             };
             moves.push(uci(m));
             position.play_unchecked(m);
@@ -183,29 +134,6 @@ fn the_players_castling_is_followed() {
     }
 }
 
-/// Plays the game `moves` (UCI) with the machine as Black: its moves must be the game's.
-fn replay(machine: &mut ChessMaster, moves: &str) -> (Chess, Vec<Chess>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    for (ply, expected) in moves.split_whitespace().enumerate() {
-        let m = if ply % 2 == 1 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (position, history)
-}
-
 /// The Diamond's own promotion, its piece read on the first digit, the pawn swapped for it with
 /// Enter (Ronco's interface): the pawn takes on h1 and becomes a queen; the game goes on.
 #[test]
@@ -214,8 +142,11 @@ fn the_machines_promotion_is_read() {
     let model = Model::Diamond;
     let set = roms::load(model.set());
     let mut machine = ChessMaster::new(model, &set, "1");
-    let (mut position, mut history) =
-        replay(&mut machine, "a2a3 d7d5 e2e4 d5e4 f2f4 e4f3 c2c3 f3g2 d2d4");
+    let (mut position, mut history) = replay(
+        &mut machine,
+        false,
+        "a2a3 d7d5 e2e4 d5e4 f2f4 e4f3 c2c3 f3g2 d2d4",
+    );
     let promotion = machine
         .find(&position, &history, &NEVER)
         .expect("the machine's promotion");

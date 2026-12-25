@@ -60,7 +60,5 @@ and backed exFAT in the Linux kernel; that commitment is about Linux, not about 
 implementations such as FatFs. This is why ESP-IDF ships with exFAT off and asks each project to
 [review the question](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32p4/api-reference/storage/fatfs.html).
 
-What follows for FemtoChess is the owner's decision, not a fact that this page can settle: a free
-firmware that each player installs is not in the position of a company that sells devices. Leaving
-the four lines of 0004 out gives a firmware that reads FAT32 only; the players' 64 GB cards would
-then have to be formatted first.
+FemtoChess keeps it: [the decision](../../../docs/adr/0006-exfat.md). Leaving 0004 out gives a
+firmware that reads FAT32 only.

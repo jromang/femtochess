@@ -1487,9 +1487,9 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "ecolor"
-version = "0.38.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa37fe156f296ffe69bb2a132b513cbe06075b3f8f8157179c06f9ea7b274c05"
+checksum = "ad0cd7b06ea90f9f9dc0170e86e3965fbef8361954f934dd1eefb0d966e75da5"
 dependencies = [
  "bytemuck",
  "emath",
@@ -1519,9 +1519,9 @@ dependencies = [
 
 [[package]]
 name = "eframe"
-version = "0.38.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b97e2e4b2c3b6322927d71869d13046eccaf0e7c8dd6f41da503a4d5aca5278"
+checksum = "a824764eaf4d7d9752c4642a54c105f0cbe35068823520b0120604b1b15f03fe"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -1554,9 +1554,9 @@ dependencies = [
 
 [[package]]
 name = "egui"
-version = "0.38.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e31ec8afef9124ff0d878187fc02023e61af8823e328bbefd4a4c2b112ca438b"
+checksum = "45edb9465240e7d8b3837bacfeb690bce8bf9d8a63a02de7e6c1f8ae7285db26"
 dependencies = [
  "accesskit",
  "ahash",
@@ -1574,9 +1574,9 @@ dependencies = [
 
 [[package]]
 name = "egui-wgpu"
-version = "0.38.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa5855839e41b3c9728fe509daa35e0c4f765216d60f93eef9c5b48290eaf63e"
+checksum = "e82e660b4546ed85f3130a3aed566861d59fa3b01ed2dc61c42b63224c64088e"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -1594,9 +1594,9 @@ dependencies = [
 
 [[package]]
 name = "egui-winit"
-version = "0.38.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "716ad746afba4b2d6ce5983692f33289f0b2d262fcf9a6ba08f10a420c0aa8bf"
+checksum = "a9521a24eb1fa605e4243e1275f9eaeb82759bef4b6ce9da0eecd371e5bd9390"
 dependencies = [
  "arboard",
  "block2 0.6.2",
@@ -1617,9 +1617,9 @@ dependencies = [
 
 [[package]]
 name = "egui_glow"
-version = "0.38.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9a5431dcfd4e6df7a1fe48c2f00ecb7b82c330eb13ce38f0acc1f00bf53b696"
+checksum = "2a0b25f3049f3c6a8dd5b5ed60276e3e8d2f0b36835bdecd5d68c1ed0fa245e7"
 dependencies = [
  "bytemuck",
  "egui",
@@ -1637,9 +1637,9 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "emath"
-version = "0.38.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38818ee44b05cd130535c99758d0c991286c052ffaccf4104d2a096698c7c906"
+checksum = "81529a8267210f2d5956e1b248113915992b98046a2815a1e3e9989bf30e2c75"
 dependencies = [
  "bytemuck",
 ]
@@ -1679,9 +1679,9 @@ dependencies = [
 
 [[package]]
 name = "epaint"
-version = "0.38.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "21e2d10b3623c6d8f717d1aade61137eda2a4c40d99d4ddb06395712d3a560ac"
+checksum = "7e3c896059bf64a121101c8f6c2f45d067f95a8856e197f31a1b362c3e7380ba"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -1705,9 +1705,9 @@ dependencies = [
 
 [[package]]
 name = "epaint_default_fonts"
-version = "0.38.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d0ae6efb3ef44405ea764cb736c6886414b9b9dc4cc0ffb6fb0fb68dbc42da64"
+checksum = "ce0a6abdf4287d0cf22a9f1e0e7397e1a8cf7ac7210c5161e82db904e7fdafe4"
 
 [[package]]
 name = "equivalent"
@@ -1823,7 +1823,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-app"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "ed25519-dalek",
  "femtochess-audio",
@@ -1840,6 +1840,7 @@ dependencies = [
  "femtochess-remote",
  "femtochess-retro",
  "femtochess-sdpack",
+ "femtochess-storage",
  "femtochess-tablebase",
  "femtochess-test-support",
  "femtochess-ui",
@@ -1848,13 +1849,14 @@ dependencies = [
  "femtochess-web",
  "femtochess-wifi",
  "log",
+ "serde",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
 name = "femtochess-audio"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "allocation-counter",
  "crc32fast",
@@ -1871,15 +1873,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-board-logic"
+version = "0.2.9"
+dependencies = [
+ "femtochess-platform",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "femtochess-bounded"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "femtochess-bridge"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "eframe",
  "femtochess-engines",
@@ -1887,29 +1897,29 @@ dependencies = [
  "mdns-sd",
  "png",
  "serde",
- "shakmaty",
  "toml",
 ]
 
 [[package]]
 name = "femtochess-core"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
  "pgn-reader",
  "proptest",
+ "serde",
  "shakmaty",
  "toml",
 ]
 
 [[package]]
 name = "femtochess-eboard-proto"
-version = "0.2.8"
+version = "0.2.9"
 
 [[package]]
 name = "femtochess-engines"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "shakmaty",
  "thiserror 2.0.21",
@@ -1917,7 +1927,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-gaia"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "femtochess-test-support",
@@ -1927,7 +1937,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-i18n"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -1935,7 +1945,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-lichess"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
@@ -1961,7 +1971,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-maia3"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
@@ -1975,14 +1985,14 @@ dependencies = [
 
 [[package]]
 name = "femtochess-nn"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "femtochess-otree"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
@@ -1992,11 +2002,11 @@ dependencies = [
 
 [[package]]
 name = "femtochess-platform"
-version = "0.2.8"
+version = "0.2.9"
 
 [[package]]
 name = "femtochess-puzzles"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
@@ -2006,17 +2016,19 @@ dependencies = [
 
 [[package]]
 name = "femtochess-release-tool"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "ed25519-dalek",
  "femtochess-sdpack",
+ "femtochess-test-support",
+ "femtochess-update",
  "getrandom 0.4.4",
  "sha2",
 ]
 
 [[package]]
 name = "femtochess-remote"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "femtochess-platform",
@@ -2032,7 +2044,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-retro"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "bytemuck",
  "femtochess-bounded",
@@ -2040,6 +2052,7 @@ dependencies = [
  "femtochess-eboard-proto",
  "femtochess-engines",
  "femtochess-m68k",
+ "femtochess-rv32-sim",
  "femtochess-test-support",
  "flate2",
  "mos6502",
@@ -2049,8 +2062,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-rv32-sim"
+version = "0.2.9"
+dependencies = [
+ "femtochess-test-support",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "femtochess-sdpack"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "curve25519-dalek",
  "digest",
@@ -2062,7 +2083,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-sim"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "bluer",
  "cpal",
@@ -2105,8 +2126,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-storage"
+version = "0.2.9"
+dependencies = [
+ "femtochess-bounded",
+ "femtochess-platform",
+ "log",
+]
+
+[[package]]
 name = "femtochess-tablebase"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "femtochess-test-support",
@@ -2116,26 +2146,27 @@ dependencies = [
 
 [[package]]
 name = "femtochess-test-support"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
 name = "femtochess-ui"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-core",
  "femtochess-ui-model",
  "png",
- "skrifa 0.49.0",
+ "skrifa 0.50.0",
  "slint",
  "slint-build",
 ]
 
 [[package]]
 name = "femtochess-ui-model"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-core",
  "femtochess-engines",
@@ -2155,11 +2186,12 @@ dependencies = [
 
 [[package]]
 name = "femtochess-update"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "ed25519-dalek",
  "femtochess-platform",
  "femtochess-sdpack",
+ "femtochess-test-support",
  "log",
  "sha2",
  "thiserror 2.0.21",
@@ -2167,7 +2199,7 @@ dependencies = [
 
 [[package]]
 name = "femtochess-voice-recorder"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "crc32fast",
  "femtochess-audio",
@@ -2181,10 +2213,12 @@ dependencies = [
 
 [[package]]
 name = "femtochess-web"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-core",
+ "femtochess-platform",
  "femtochess-retro",
+ "femtochess-storage",
  "flate2",
  "getrandom 0.4.4",
  "httparse",
@@ -2196,18 +2230,19 @@ dependencies = [
 
 [[package]]
 name = "femtochess-wifi"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
  "getrandom 0.4.4",
+ "log",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "femtochess-xtask"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -4059,9 +4094,9 @@ dependencies = [
 
 [[package]]
 name = "mdns-sd"
-version = "0.23.0"
+version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "62552fe208f2f580a1912a735a1db6e8ae1b92e1336e66b414985024f9688e66"
+checksum = "8f8b7c8adf0f20ef79dcd97e3d53ef9b733ed47496611a9abbccd2f8fd4eeaef"
 dependencies = [
  "fastrand",
  "flume",
@@ -5410,6 +5445,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "read-fonts"
+version = "0.47.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897"
+dependencies = [
+ "bytemuck",
+ "foldhash 0.2.0",
+ "font-types",
+ "once_cell",
+ "smallvec",
+ "yoke",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5974,6 +6023,19 @@ dependencies = [
  "bytemuck",
  "once_cell",
  "read-fonts 0.46.0",
+ "smallvec",
+ "yoke",
+]
+
+[[package]]
+name = "skrifa"
+version = "0.50.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe"
+dependencies = [
+ "bytemuck",
+ "once_cell",
+ "read-fonts 0.47.0",
  "smallvec",
  "yoke",
 ]

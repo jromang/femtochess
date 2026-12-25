@@ -1,7 +1,7 @@
 # Third-party code and data
 
-FemtoChess is under the GNU GPL, version 3 or later, and some of its programs under the AGPL (see
-the [README](README.md#license)). This file records what comes from elsewhere: where from, at which
+FemtoChess's own code is under the GNU GPL, version 3 or later. The programs that include Maia-3 are
+handed out under the AGPL as a whole (see the [README](README.md#license)). This file records what comes from elsewhere: where from, at which
 revision, under which licence, and what was changed.
 
 - [LICENSES/](LICENSES) holds the text of every licence that applies to a file of this repository,
@@ -74,12 +74,14 @@ each is used.
 
 | What | From, and revision | Licence and holders | Changes |
 |---|---|---|---|
-| `chess.js` | [jhlywa/chess.js](https://github.com/jhlywa/chess.js) 1.4.0 | [BSD-2-Clause](crates/web/assets/chess.LICENSE), Jeff Hlywa | Bundled and minified; its parser is exported too, as `parsePgn` |
-| `hash.min.js` | [@noble/hashes](https://github.com/paulmillr/noble-hashes) 2.0.1 | [MIT](crates/web/assets/hash.LICENSE), Paul Miller | Bundled and minified, SHA-256 only |
+| `chess.js` | [jhlywa/chess.js](https://github.com/jhlywa/chess.js) 1.4.0 | [BSD-2-Clause](crates/web/assets/chess.LICENSE), Jeff Hlywa | Bundled and minified; exports `Chess`, and the package's PGN parser as `parsePgn` |
+| `hash.min.js` | [@noble/hashes](https://github.com/paulmillr/noble-hashes) 2.5.1 | [MIT](crates/web/assets/hash.LICENSE), Paul Miller | Bundled and minified, SHA-256 only |
 | `simple.min.css` | [Simple.css](https://github.com/kevquirk/simple.css) 2.3.8 (npm `simpledotcss`) | [MIT](crates/web/assets/simple.LICENSE), Kev Quirk | None |
 | `pieces.svg` | [Cburnett's pieces](https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces), optimised by Lichess, through [RookStudio](https://github.com/jromang/rookstudio/tree/1523887bad7063195d2aa85d8bd71b29eb0b100c/gui/assets/pieces/cburnett) at `1523887b` | [BSD-3-Clause](crates/web/assets/pieces.LICENSE), Colin M.L. Burnett | The twelve drawings in one file, scaled to 96 %, centred, highlights white |
 
-The commands that bundled `chess.js` and `hash.min.js` were not recorded.
+`tools/web/package-lock.json` pins the first three. `node tools/web/vendor.mjs` makes the files from the
+packages, and `cargo xtask scripts` checks that they are what it makes. The licences' files are
+served beside them.
 
 ### The fonts (`crates/ui/ui/fonts`)
 
@@ -95,8 +97,8 @@ The commands that bundled `chess.js` and `hash.min.js` were not recorded.
 
 | What | From | Licence |
 |---|---|---|
-| `docs/hardware/corep4x.jpg` | M5Stack's photograph of the CoreP4X | © M5Stack. No permission or licence is recorded here |
-| The icons of the screens (`crates/ui/ui/icons`) | Not recorded. The outline of `bluetooth.svg` is the one of [Lucide](https://github.com/lucide-icons/lucide)'s `bluetooth` icon (ISC), and `wifi.svg` has the arcs of its `wifi` icon with rounded coordinates | |
+| `docs/hardware/corep4x.jpg` | M5Stack's photograph of the CoreP4X | © M5Stack, used with its permission, which the owner of this project holds. The project's licences do not cover it |
+| The icons of the screens (`crates/ui/ui/icons`) | Drawn for FemtoChess, says its owner. `bluetooth.svg` has the outline of [Lucide](https://github.com/lucide-icons/lucide)'s `bluetooth`, and `wifi.svg` the arcs of its `wifi`: Lucide's notice is kept for these two | GPL-3.0-or-later; ISC, Lucide Icons and Contributors |
 | The photographs of the vintage machines on the website | Wikimedia Commons: [photos.json](tools/installer/vintage/photos.json) gives each one's author, licence and address. The site's build fetches them; none is in this repository | CC BY and CC BY-SA |
 
 The sounds of the game are synthesised in code (`crates/audio`). No recording of a voice is in this
@@ -121,6 +123,7 @@ repository, nor used by its tests.
 | The Rust crates, among them Slint (the screens, SixtyFPS GmbH, GPL-3.0) and Project Fluent's (the translations, Apache-2.0 OR MIT) | crates.io; Gaia from [jromang/gaiachess](https://github.com/jromang/gaiachess) (GPL-3.0-or-later) | `Cargo.lock`, `boards/corep4x/Cargo.lock` | Those `deny.toml` allows; `cargo xtask deps` checks them |
 | Espressif's components: codec, Ethernet, touch, USB host and its class drivers, I2C bus, ESP-Hosted, Wi-Fi remote, mDNS | Espressif's component registry | `boards/corep4x/components_esp32p4.lock` | Apache-2.0 |
 | ESP-IDF, with Apache Mynewt NimBLE for Bluetooth | Espressif | `boards/corep4x/components_esp32p4.lock` (`idf`) | Apache-2.0; parts of NimBLE under the 3-clause BSD licence (its `NOTICE`) |
+| The tools that check FemtoChess Web's scripts: Biome, TypeScript, esbuild, happy-dom, Fluent's parser | npm | `tools/web/package-lock.json` | Each package's own |
 | Python tools | PyPI, and CSSLab/maia3 | `tools/*/uv.lock`, and the header of each script | Each package's own |
 | The libraries of the installer's page | Their publishers | The manifest in `tools/installer/vendor/` (#309) | In that manifest |
 

@@ -152,6 +152,13 @@ path = "exercisers/8080EXM.COM"
 url = "https://raw.githubusercontent.com/superzazu/8080/274ffd700b81baabea99b0963bc1260b67132185/cpu_tests/8080EXM.COM"
 sha256 = "6e3286e11bb1a8f47b8ee1280b4a067be813193363e3223c99b0d21912f44aeb"
 
+# The official riscv-tests (BSD-3-Clause), built: only their sources are published by their authors
+# (riscv-software-src/riscv-tests). This processor's repository (MIT) keeps the files it runs.
+[[git]]
+path = "riscv/bonsai"
+url = "https://github.com/wipeseals/bonsai.git"
+commit = "6bb496ed2f0349ab830f1e9aa7c0643af1d18332"
+
 # The three-piece Syzygy tables.
 [[file]]
 path = "tablebases/syzygy/KBvK.rtbw"

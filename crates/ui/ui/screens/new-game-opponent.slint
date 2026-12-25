@@ -1,0 +1,215 @@
+// New game's middle: the opponent chosen, and how strong it plays.
+
+import { Theme, TextSize, Space, Radius } from "../theme.slint";
+import { ItemData } from "../types.slint";
+import { ProgressBar } from "../components/bars.slint";
+import { FlatButton } from "../components/buttons.slint";
+import { ItemRow } from "../components/lists.slint";
+
+export struct ProgramData {
+    name: string,
+    detail: string,
+}
+
+export struct MachineData {
+    item: ItemData,
+    // Empty for a program without levels, which has a note.
+    level: string,
+    pace: string,
+    module: string,
+    note: string,
+    // Its ROM is not on the card.
+    missing: bool,
+}
+
+export struct MaiaLevelData {
+    elo: string,
+    unit: string,
+    // The player's rating, when it is not Maia's level: "you 1720".
+    player: string,
+    // The Elo's place on the slider, 0 to 1.
+    fraction: float,
+}
+
+export global OpponentTouches {
+    callback weaker();
+    callback stronger();
+    // The slider's place, 0 to 1.
+    callback set-elo-fraction(float);
+    callback open-picker();
+    callback next-module();
+}
+
+/// Gaia: its name and what it is.
+export component ProgramCard inherits VerticalLayout {
+    in property <ProgramData> program;
+    height: 116px;
+    spacing: Space.tight;
+    Text {
+        height: 48px;
+        text: root.program.name;
+        font-size: TextSize.program;
+        font-weight: 700;
+        color: Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.program.detail;
+        font-size: TextSize.fine;
+        color: Theme.muted;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+}
+
+/// A machine (mockup "New game · Vintage"): its card opens the picker; its level, quicker or
+/// slower, is its clock.
+export component MachineSettings inherits VerticalLayout {
+    in property <MachineData> machine;
+    spacing: root.machine.module != "" ? Space.squeezed : Space.medium;
+    ItemRow {
+        card: true;
+        item: root.machine.item;
+        clicked => {
+            OpponentTouches.open-picker();
+        }
+    }
+    if root.machine.level != "": HorizontalLayout {
+        height: 80px;
+        spacing: Space.medium;
+        FlatButton {
+            width: 80px;
+            border-radius: Radius.control;
+            text: "−";
+            font-size: TextSize.figure;
+            clicked => {
+                OpponentTouches.weaker();
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.machine.level;
+                font-size: TextSize.title;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.machine.pace;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+        FlatButton {
+            width: 80px;
+            border-radius: Radius.control;
+            text: "+";
+            font-size: TextSize.figure;
+            clicked => {
+                OpponentTouches.stronger();
+            }
+        }
+    }
+    if root.machine.module != "": FlatButton {
+        height: 48px;
+        border-radius: Radius.control;
+        text: root.machine.module + "  ›";
+        font-size: TextSize.note;
+        clicked => { OpponentTouches.next-module(); }
+    }
+    // No levels (Turochamp), or no ROM: what it is, or how to add it, in the room
+    // left (three lines), cut if longer.
+    if root.machine.level == "": Text {
+        height: 112px;
+        text: root.machine.note;
+        font-size: TextSize.body;
+        color: root.machine.missing ? Theme.coral : Theme.muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+}
+
+/// Maia's level: its Elo, with − and + or on a slider.
+export component MaiaLevel inherits VerticalLayout {
+    in property <MaiaLevelData> level;
+    height: 116px;
+    spacing: Space.medium;
+    HorizontalLayout {
+        height: 80px;
+        spacing: Space.medium;
+        FlatButton {
+            width: 80px;
+            border-radius: Radius.control;
+            text: "−";
+            font-size: TextSize.figure;
+            clicked => {
+                OpponentTouches.weaker();
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: Space.snug;
+            Text {
+                text: root.level.elo;
+                font-family: Theme.mono;
+                font-size: TextSize.clock;
+                font-weight: 700;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: root.level.unit;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                }
+                if root.level.player != "": Text {
+                    text: root.level.player;
+                    font-size: TextSize.fine;
+                    color: Theme.blue;
+                }
+            }
+        }
+        FlatButton {
+            width: 80px;
+            border-radius: Radius.control;
+            text: "+";
+            font-size: TextSize.figure;
+            clicked => {
+                OpponentTouches.stronger();
+            }
+        }
+    }
+    Rectangle {
+        height: 24px;
+        ProgressBar {
+            y: 9px;
+            value: root.level.fraction;
+        }
+        Rectangle {
+            x: parent.width * root.level.fraction - 12px;
+            width: 24px;
+            height: 24px;
+            border-radius: self.height / 2;
+            background: Theme.text;
+        }
+        slider := TouchArea {
+            clicked => {
+                OpponentTouches.set-elo-fraction(self.mouse-x / self.width);
+            }
+            moved => {
+                if self.pressed {
+                    OpponentTouches.set-elo-fraction(self.mouse-x / self.width);
+                }
+            }
+        }
+    }
+}

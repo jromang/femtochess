@@ -8,6 +8,7 @@
 //! - [`clock`]: a chess clock driven by explicit timestamps.
 //! - [`openings`]: opening names (ECO), found by position.
 //! - [`pgn`]: games as PGN text.
+//! - [`personal`]: the player's files, records in TOML with a version, read leniently.
 //! - [`preferences`]: the player's choices, in `config/settings.toml`.
 //! - [`estimate`]: the player's rating, by their games.
 //! - [`exercise`]: moves to find on the board, whatever says which are right.
@@ -33,6 +34,7 @@ pub mod game;
 pub mod interrupted;
 pub mod movedetect;
 pub mod openings;
+pub mod personal;
 pub mod pgn;
 pub mod preferences;
 pub mod puzzle;

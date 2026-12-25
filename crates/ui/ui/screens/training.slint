@@ -1,0 +1,118 @@
+// What to train: the puzzles (mockup "Puzzles"), the openings (mockup "Openings").
+
+import { Theme, TextSize, Space, Radius } from "../theme.slint";
+import { ChoiceRowData } from "../types.slint";
+import { TitleBar } from "../components/bars.slint";
+import { MainButton } from "../components/buttons.slint";
+import { ChoiceRow } from "../components/choices.slint";
+import { Chevron } from "../components/icons.slint";
+
+export struct TrainingData {
+    title: string,
+    status: string,
+    // What to train, chosen from a list.
+    subject-label: string,
+    subject: string,
+    first: ChoiceRowData,
+    second: ChoiceRowData,
+    start: string,
+    // In Start's place: why there is nothing to train.
+    note: string,
+}
+
+export global TrainingTouches {
+    callback back();
+    callback choose();
+    callback pick-first(int);
+    callback pick-second(int);
+    callback start();
+}
+
+export component TrainingScreen inherits VerticalLayout {
+    in property <TrainingData> training;
+    TitleBar {
+        title: root.training.title;
+        status: root.training.status;
+        back => {
+            TrainingTouches.back();
+        }
+    }
+    VerticalLayout {
+        vertical-stretch: 1;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.medium;
+        padding-bottom: Space.large;
+        spacing: Space.medium;
+        Rectangle {
+            height: 80px;
+            border-radius: Radius.control;
+            background: subject-touch.pressed ? Theme.surface-pressed : Theme.card;
+            subject-touch := TouchArea {
+                clicked => {
+                    TrainingTouches.choose();
+                }
+            }
+            HorizontalLayout {
+                padding-left: Space.large;
+                padding-right: Space.large;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: root.training.subject-label;
+                        font-size: TextSize.body;
+                        color: Theme.muted;
+                        height: 30px;
+                    }
+                    Text {
+                        text: root.training.subject;
+                        font-size: TextSize.lead;
+                        font-weight: 600;
+                        color: Theme.text;
+                        overflow: elide;
+                        height: 38px;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Chevron {
+                        width: 28px;
+                        height: 28px;
+                    }
+                }
+            }
+        }
+        ChoiceRow {
+            choice: root.training.first;
+            row-height: 56px;
+            picked(i) => {
+                TrainingTouches.pick-first(i);
+            }
+        }
+        ChoiceRow {
+            choice: root.training.second;
+            row-height: 56px;
+            picked(i) => {
+                TrainingTouches.pick-second(i);
+            }
+        }
+        if root.training.note == "": MainButton {
+            vertical-stretch: 1;
+            min-height: 72px;
+            text: root.training.start;
+            clicked => {
+                TrainingTouches.start();
+            }
+        }
+        // Nothing to train: said there until another choice.
+        if root.training.note != "": Text {
+            vertical-stretch: 1;
+            text: root.training.note;
+            font-size: TextSize.body;
+            color: Theme.coral;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
+}

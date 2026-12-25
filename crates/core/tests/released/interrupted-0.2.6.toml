@@ -1,0 +1,13 @@
+aids = "hint now"
+black_moves = 3
+black_ms = 5371000
+bottom = "white"
+cadence = "40/90/30+30"
+engine_move = "f8c5"
+human = "white"
+mode = "brain"
+moves = "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1"
+start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+version = 1
+white_moves = 4
+white_ms = 5398500

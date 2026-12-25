@@ -1,0 +1,57 @@
+// Waiting for a game on Lichess.
+
+import { Theme, TextSize, Space, Bar } from "../theme.slint";
+import { TitleBar } from "../components/bars.slint";
+import { FlatButton } from "../components/buttons.slint";
+
+export struct SeekingData {
+    title: string,
+    headline: string,
+    detail: string,
+    // None once a challenge is sent.
+    has-cancel: bool,
+    cancel: string,
+}
+
+export global SeekingTouches {
+    callback cancel();
+}
+
+export component SeekingScreen inherits VerticalLayout {
+    in property <SeekingData> seeking;
+    TitleBar {
+        title: root.seeking.title;
+        back-lights: false;
+        back => {
+            SeekingTouches.cancel();
+        }
+    }
+    VerticalLayout {
+        padding: Space.large;
+        spacing: Space.medium;
+        alignment: center;
+        vertical-stretch: 1;
+        Text {
+            text: root.seeking.headline;
+            font-size: TextSize.title;
+            font-weight: 600;
+            color: Theme.text;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.seeking.detail;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    if root.seeking.has-cancel: FlatButton {
+        height: Bar.actions;
+        text: root.seeking.cancel;
+        clicked => {
+            SeekingTouches.cancel();
+        }
+    }
+}

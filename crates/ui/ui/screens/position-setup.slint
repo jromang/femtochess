@@ -1,0 +1,145 @@
+// A position set up on the board, to play from.
+
+import { Theme, TextSize, Space, Radius, Bar } from "../theme.slint";
+import { BoardData, ChoiceData } from "../types.slint";
+import { TitleBar } from "../components/bars.slint";
+import { Board } from "../components/board.slint";
+import { FlatButton, MainButton, SegmentButton } from "../components/buttons.slint";
+import { Segments } from "../components/choices.slint";
+
+export struct PositionSetupData {
+    title: string,
+    board: BoardData,
+    turn-label: string,
+    // White, Black.
+    turns: [ChoiceData],
+    castling-label: string,
+    // O-O, O-O-O, for each side.
+    castle-white: [ChoiceData],
+    castle-black: [ChoiceData],
+    flip: string,
+    start: string,
+    // A hint, or what is wrong with the position.
+    message: string,
+    error: bool,
+}
+
+export global PositionSetupTouches {
+    callback back();
+    callback pick-turn(int);
+    // White's O-O and O-O-O, then Black's.
+    callback toggle-castling(int);
+    callback flip();
+    callback start();
+}
+
+export component PositionSetupScreen inherits VerticalLayout {
+    in property <PositionSetupData> setup;
+    TitleBar {
+        height: Bar.banner;
+        title: root.setup.title;
+        back-lights: false;
+        back => {
+            PositionSetupTouches.back();
+        }
+    }
+    HorizontalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.medium;
+        spacing: Space.large;
+        VerticalLayout {
+            width: 216px;
+            spacing: Space.small;
+            Board {
+                size: 216px;
+                board: root.setup.board;
+            }
+            Text {
+                text: root.setup.message;
+                font-size: TextSize.body;
+                color: root.setup.error ? Theme.coral : Theme.muted;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            spacing: Space.small;
+            alignment: start;
+            Text {
+                text: root.setup.turn-label;
+                font-size: TextSize.body;
+                color: Theme.muted;
+            }
+            Segments {
+                height: 56px;
+                choices: root.setup.turns;
+                picked(i) => {
+                    PositionSetupTouches.pick-turn(i);
+                }
+            }
+            Text {
+                text: root.setup.castling-label;
+                font-size: TextSize.body;
+                color: Theme.muted;
+            }
+            HorizontalLayout {
+                height: 52px;
+                spacing: Space.small;
+                Text {
+                    width: 24px;
+                    text: "♔";
+                    font-family: Theme.pieces;
+                    font-size: TextSize.body;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                for choice[i] in root.setup.castle-white: SegmentButton {
+                    text: choice.label;
+                    selected: choice.selected;
+                    clicked => {
+                        PositionSetupTouches.toggle-castling(i);
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: 52px;
+                spacing: Space.small;
+                Text {
+                    width: 24px;
+                    text: "♚";
+                    font-family: Theme.pieces;
+                    font-size: TextSize.body;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                for choice[i] in root.setup.castle-black: SegmentButton {
+                    text: choice.label;
+                    selected: choice.selected;
+                    clicked => {
+                        PositionSetupTouches.toggle-castling(i + 2);
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        height: Bar.foot;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-bottom: Space.large;
+        spacing: Space.large;
+        FlatButton {
+            border-radius: Radius.control;
+            text: root.setup.flip;
+            clicked => {
+                PositionSetupTouches.flip();
+            }
+        }
+        MainButton {
+            text: root.setup.start;
+            clicked => {
+                PositionSetupTouches.start();
+            }
+        }
+    }
+}

@@ -85,14 +85,9 @@ pub struct EngineWorker {
 }
 
 impl EngineWorker {
-    /// Starts the thread. Replies go to `replies`; none comes back sooner than `min_time`
-    /// after the request, so that an instant engine still looks like it thinks.
-    pub fn spawn(
-        engine: Box<dyn Engine>,
-        replies: Sender<Reply>,
-        min_time: Duration,
-    ) -> std::io::Result<EngineWorker> {
-        EngineWorker::spawn_on(engine, replies, min_time, |run| {
+    /// Starts the thread. Replies go to `replies`.
+    pub fn spawn(engine: Box<dyn Engine>, replies: Sender<Reply>) -> std::io::Result<EngineWorker> {
+        EngineWorker::spawn_on(engine, replies, |run| {
             thread::Builder::new().name("engine".into()).spawn(run)
         })
     }
@@ -102,13 +97,12 @@ impl EngineWorker {
     pub fn spawn_on(
         mut engine: Box<dyn Engine>,
         replies: Sender<Reply>,
-        min_time: Duration,
         start: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>>,
     ) -> std::io::Result<EngineWorker> {
         let name = engine.name().to_string();
         let (requests, inbox) = mpsc::channel();
         let thread = start(Box::new(move || {
-            serve(engine.as_mut(), &inbox, &replies, min_time);
+            serve(engine.as_mut(), &inbox, &replies);
         }))?;
         Ok(EngineWorker {
             requests,
@@ -129,7 +123,6 @@ impl EngineWorker {
     pub fn build_on(
         make: Make,
         replies: Sender<Reply>,
-        min_time: Duration,
         start: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>>,
     ) -> std::io::Result<EngineWorker> {
         let (requests, inbox) = mpsc::channel();
@@ -141,7 +134,7 @@ impl EngineWorker {
             match make(&given_up) {
                 Ok(mut engine) => {
                     let _ = told.send(Ok((engine.name().to_string(), started.elapsed())));
-                    serve(engine.as_mut(), &inbox, &replies, min_time);
+                    serve(engine.as_mut(), &inbox, &replies);
                 }
                 Err(e) => {
                     let _ = told.send(Err(e));
@@ -343,12 +336,7 @@ impl Drop for EngineWorker {
 
 /// Answers the requests until the worker is dropped; between two, the engine works in the
 /// background as long as it wants to ([`Engine::idle`]).
-fn serve(
-    engine: &mut dyn Engine,
-    inbox: &Receiver<Request>,
-    replies: &Sender<Reply>,
-    min_time: Duration,
-) {
+fn serve(engine: &mut dyn Engine, inbox: &Receiver<Request>, replies: &Sender<Reply>) {
     let mut idle = engine.idle();
     loop {
         let request = match idle {
@@ -405,7 +393,6 @@ fn serve(
                     limits,
                     hurry,
                 } = *search;
-                let started = Instant::now();
                 let stop = limits.stop.clone();
                 let mut report = infos.map(|infos| {
                     let stop = stop.clone();
@@ -431,9 +418,6 @@ fn serve(
                 if result.is_none() && hurry.is_stopped() && !stop.is_stopped() {
                     engine.hurried_by(&StopFlag::default());
                     result = find(engine, &limits);
-                }
-                while started.elapsed() < min_time && !stop.is_stopped() && !hurry.is_stopped() {
-                    thread::sleep(Duration::from_millis(10));
                 }
                 if !stop.is_stopped() {
                     let result = match (result, engine.failure()) {
@@ -462,8 +446,7 @@ mod tests {
     #[test]
     fn replies_with_the_request_id() {
         let (tx, rx) = mpsc::channel();
-        let mut worker =
-            EngineWorker::spawn(Box::new(Provisional::new(3)), tx, Duration::ZERO).expect("thread");
+        let mut worker = EngineWorker::spawn(Box::new(Provisional::new(3)), tx).expect("thread");
         worker.search(
             42,
             Chess::default(),
@@ -538,9 +521,8 @@ mod tests {
         }
     }
 
-    /// "Move now": the move found so far comes at once, sooner than the least time; from an
-    /// engine that has its own way too; one that has found nothing searches again. A cancelled
-    /// search still gives none.
+    /// "Move now": the move found so far comes at once; from an engine that has its own way too;
+    /// one that has found nothing searches again. A cancelled search still gives none.
     #[test]
     fn move_now() {
         for (empty, presses, searches) in [(false, false, 1), (false, true, 1), (true, false, 2)] {
@@ -551,8 +533,7 @@ mod tests {
                 presses: presses.then(StopFlag::default),
                 searches: count.clone(),
             };
-            let mut worker =
-                EngineWorker::spawn(Box::new(engine), tx, Duration::from_secs(20)).expect("thread");
+            let mut worker = EngineWorker::spawn(Box::new(engine), tx).expect("thread");
             worker.move_now();
             let ask = |worker: &mut EngineWorker, id| {
                 let start = Chess::default();
@@ -581,7 +562,7 @@ mod tests {
             engine: Provisional::new(3),
             thread: thread.clone(),
         };
-        let mut worker = EngineWorker::spawn_on(Box::new(engine), tx, Duration::ZERO, |run| {
+        let mut worker = EngineWorker::spawn_on(Box::new(engine), tx, |run| {
             thread::Builder::new()
                 .name("second core".into())
                 .stack_size(64 * 1024)
@@ -656,7 +637,7 @@ mod tests {
             idled: idled.clone(),
             dropped: dropped.clone(),
         };
-        let mut worker = EngineWorker::spawn(Box::new(busy), tx, Duration::ZERO).expect("thread");
+        let mut worker = EngineWorker::spawn(Box::new(busy), tx).expect("thread");
         assert!(soon(|| idled.load(Ordering::Relaxed) > 10));
         // A request still answered at once, and the engine back to its own work after it.
         worker.search(
@@ -693,7 +674,7 @@ mod tests {
                 dropped: gone,
             }))
         });
-        let mut worker = EngineWorker::build_on(make, tx, Duration::ZERO, |run| {
+        let mut worker = EngineWorker::build_on(make, tx, |run| {
             thread::Builder::new()
                 .name("big engine".into())
                 .stack_size(256 * 1024)
@@ -782,8 +763,7 @@ mod tests {
     fn a_policy_and_a_search_that_reports() {
         let (tx, rx) = mpsc::channel();
         let mut worker =
-            EngineWorker::spawn(Box::new(Human(Provisional::new(3))), tx, Duration::ZERO)
-                .expect("thread");
+            EngineWorker::spawn(Box::new(Human(Provisional::new(3))), tx).expect("thread");
         let (policies, policy_rx) = mpsc::channel();
         worker.policy(
             5,
@@ -828,16 +808,14 @@ mod tests {
     fn an_engine_not_built_says_why_or_gives_up() {
         let (tx, _rx) = mpsc::channel();
         let make: Make = Box::new(|_| Err("no weights".to_string()));
-        let mut worker = EngineWorker::build_on(make, tx.clone(), Duration::ZERO, |run| {
-            thread::Builder::new().spawn(run)
-        })
-        .expect("thread");
+        let mut worker =
+            EngineWorker::build_on(make, tx.clone(), |run| thread::Builder::new().spawn(run))
+                .expect("thread");
         assert_eq!(worker.wait_built(), Err("no weights".to_string()));
         let make: Make = Box::new(|_| Err("no network".to_string()));
-        let mut worker = EngineWorker::build_on(make, tx.clone(), Duration::ZERO, |run| {
-            thread::Builder::new().spawn(run)
-        })
-        .expect("thread");
+        let mut worker =
+            EngineWorker::build_on(make, tx.clone(), |run| thread::Builder::new().spawn(run))
+                .expect("thread");
         let mut outcome = None;
         assert!(soon(|| {
             outcome = worker.try_built();
@@ -853,10 +831,8 @@ mod tests {
             }
             Err("given up".to_string())
         });
-        let worker = EngineWorker::build_on(make, tx, Duration::ZERO, |run| {
-            thread::Builder::new().spawn(run)
-        })
-        .expect("thread");
+        let worker = EngineWorker::build_on(make, tx, |run| thread::Builder::new().spawn(run))
+            .expect("thread");
         let closing = Instant::now();
         worker.close();
         assert!(closing.elapsed() < Duration::from_secs(5));

@@ -8,7 +8,7 @@ use crate::{
     follow::{Clocked, Halt, Hands, Shown},
     leds::Matrix,
     opponent::{self, Program},
-    pressure::{self, PressureBoard},
+    pressure::{self, PAUSE, PressureBoard},
 };
 use Model::{Academy, Legend, Prisma};
 use shakmaty::{Bitboard, Chess, Move, Role, Square};
@@ -190,10 +190,27 @@ pub(crate) fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn femtochess_engines
 
 impl Machine {
     fn key(&mut self, row: usize, bit: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        // The Legend loses a third of its levels at a quarter of a second, a press falling now
+        // and then where it does not look at its keys; from half a second it repeats the key.
+        let time = if self.core.board.model == Legend {
+            0.3
+        } else {
+            0.25
+        };
         self.core.board.keys[row] = bit;
-        self.core.run(0.25, stop)?;
+        self.core.run(time, stop)?;
         self.core.board.keys[row] = 0;
-        self.core.run(0.25, stop)
+        self.core.run(time, stop)
+    }
+    /// Presses the key of a piece.
+    fn piece(&mut self, r: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let idx = r as usize - 2;
+        let (row, bit) = match self.core.board.model {
+            Legend => [(0, 1), (1, 64), (0, 64), (0, 2)],
+            Prisma => [(1, 4), (0, 8), (2, 8), (2, 4)],
+            Academy => [(1, 32), (1, 64), (0, 64), (1, 128)],
+        }[idx];
+        self.key(row, bit, stop)
     }
     fn lights(&mut self) -> (Bitboard, Option<Role>) {
         let now = self.core.cycles();
@@ -307,23 +324,56 @@ impl PressureBoard for Machine {
         self.core.seconds()
     }
     fn press_square(&mut self, s: Square, t: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core
-            .board
-            .buttons
-            .press(s, self.core.cycles(), u64::from(self.hz) * 15 / 100);
+        // The Legend misses a finger of a quarter of a second now and then, and takes one of
+        // nearly half a second for two.
+        let hundredths = if self.core.board.model == Legend {
+            37
+        } else {
+            15
+        };
+        let touch = u64::from(self.hz) * hundredths / 100;
+        self.core.board.buttons.press(s, self.core.cycles(), touch);
         self.core.run(t, stop)
     }
     fn press_promotion(&mut self, r: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let idx = r as usize - 2;
-        let (row, bit) = match self.core.board.model {
-            Legend => [(0, 1), (1, 64), (0, 64), (0, 2)],
-            Prisma => [(1, 4), (0, 8), (2, 8), (2, 4)],
-            Academy => [(1, 32), (1, 64), (0, 64), (1, 128)],
-        }[idx];
         if self.core.board.model == Legend && r != Role::Queen {
-            self.key(row, bit, stop)?;
+            self.piece(r, stop)?;
         }
-        self.key(row, bit, stop)
+        self.piece(r, stop)
+    }
+    /// The Legend names the piece on its display, and waits for its key. A copy of the machine
+    /// tries the four: once it has the right one it can take the move back, and shows it.
+    fn promotion_after(
+        &mut self,
+        _to: Square,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Option<Role>, Halt> {
+        if self.core.board.model != Legend {
+            return Ok(None);
+        }
+        for role in [Role::Queen, Role::Rook, Role::Knight, Role::Bishop] {
+            let mut trial = self.clone();
+            trial.own_promotion(Square::A1, role, stop)?;
+            trial.lights();
+            trial.key(1, 16, stop)?;
+            if !trial.lights().0.is_empty() {
+                return Ok(Some(role));
+            }
+        }
+        Ok(None)
+    }
+    fn own_promotion(
+        &mut self,
+        _to: Square,
+        role: Role,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        if self.core.board.model != Legend {
+            return Ok(());
+        }
+        self.core.run(PAUSE, stop)?;
+        self.piece(role, stop)?;
+        self.core.run(PAUSE, stop)
     }
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let (b, p) = self.lights();

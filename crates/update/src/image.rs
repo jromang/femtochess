@@ -1,6 +1,9 @@
 //! The board's application image, as ESP-IDF's build makes it (`esp_image_format.h`): a header, up
 //! to 16 segments, a checksum that ends on 16 bytes, then the SHA-256 of all that. The board looks
-//! at it before it writes one over the firmware, and to know the length of the one that runs.
+//! at it before it writes one over the firmware, and to know the length of the one that runs; the
+//! release tool, before it is published.
+
+use std::ops::Range;
 
 use femtochess_sdpack::hash::Sha256;
 
@@ -12,6 +15,10 @@ const MOST_SEGMENTS: u8 = 16;
 /// The first word of the application's description, which starts the first segment.
 const DESCRIPTION: [u8; 4] = 0xABCD_5432u32.to_le_bytes();
 const DIGEST: usize = 32;
+/// What the checksum starts from.
+const CHECKSUM_SEED: u8 = 0xEF;
+/// A full revision that says "any" (`max_chip_rev_full`, `max_efuse_blk_rev_full`).
+pub const ANY_REVISION: u16 = 0xFFFF;
 
 /// What went wrong in reading the flash or the file.
 type Unread = Box<dyn std::error::Error + Send + Sync>;
@@ -35,15 +42,51 @@ pub enum Error {
     Longer { said: usize, held: usize },
     #[error("the image's own SHA-256 does not match its content")]
     Digest,
+    #[error("the image's checksum is not its segments'")]
+    Checksum,
     #[error("no application description in the first segment")]
     Description,
     #[error(transparent)]
     Unread(#[from] Unread),
 }
 
-/// Whether the build appended the image's SHA-256.
-fn has_digest(header: &[u8; HEADER]) -> bool {
-    header[23] == 1
+/// What the header of an ESP-IDF image says, an application's or a bootloader's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Header {
+    /// The chip it is for (`esp_chip_id_t`).
+    pub chip: u16,
+    /// The full revisions of the chip it runs on, major × 100 + minor; the highest may be
+    /// [`ANY_REVISION`].
+    pub min_revision: u16,
+    pub max_revision: u16,
+    pub segments: u8,
+    /// Whether the build appended the image's SHA-256.
+    pub has_digest: bool,
+}
+
+impl Header {
+    /// The header of `image`, whatever its chip and what follows.
+    pub fn read(image: &[u8]) -> Result<Header, Error> {
+        Header::parse(image.first_chunk().ok_or(Error::CutShort)?)
+    }
+
+    fn parse(bytes: &[u8; HEADER]) -> Result<Header, Error> {
+        if bytes[0] != MAGIC {
+            return Err(Error::Magic(bytes[0]));
+        }
+        let segments = bytes[1];
+        if !(1..=MOST_SEGMENTS).contains(&segments) {
+            return Err(Error::Segments(segments));
+        }
+        let word = |low: usize| u16::from_le_bytes([bytes[low], bytes[low + 1]]);
+        Ok(Header {
+            chip: word(12),
+            min_revision: word(15),
+            max_revision: word(17),
+            segments,
+            has_digest: bytes[23] == 1,
+        })
+    }
 }
 
 /// An image's length from its header and its segments', which `read` gives: it fills a buffer from
@@ -53,21 +96,14 @@ pub fn length(
 ) -> Result<usize, Error> {
     let mut header = [0u8; HEADER];
     read(0, &mut header)?;
-    if header[0] != MAGIC {
-        return Err(Error::Magic(header[0]));
-    }
-    let chip = u16::from_le_bytes([header[12], header[13]]);
-    if chip != CHIP_ESP32P4 {
-        return Err(Error::Chip(chip));
-    }
-    let segments = header[1];
-    if !(1..=MOST_SEGMENTS).contains(&segments) {
-        return Err(Error::Segments(segments));
+    let header = Header::parse(&header)?;
+    if header.chip != CHIP_ESP32P4 {
+        return Err(Error::Chip(header.chip));
     }
     // Sixteen lengths of 32 bits: their sum needs more than the board's `usize`.
     let place = |at: u64| usize::try_from(at).map_err(|_| Error::SegmentLength);
     let mut at = HEADER as u64;
-    for _ in 0..segments {
+    for _ in 0..header.segments {
         let mut segment = [0u8; SEGMENT_HEADER];
         read(place(at)?, &mut segment)?;
         let [_, _, _, _, length @ ..] = segment;
@@ -75,7 +111,7 @@ pub fn length(
     }
     // The checksum's byte is the last of 16.
     let end = (at + 1).next_multiple_of(16);
-    let digest = if has_digest(&header) { DIGEST } else { 0 };
+    let digest = if header.has_digest { DIGEST } else { 0 };
     place(end + digest as u64)
 }
 
@@ -90,18 +126,14 @@ pub fn check(image: &[u8]) -> Result<usize, Error> {
         into.copy_from_slice(part);
         Ok(())
     })?;
-    let (Some((header, _)), Some((content, padding))) =
-        (image.split_first_chunk(), image.split_at_checked(length))
-    else {
-        return Err(Error::CutShort);
-    };
+    let (content, padding) = image.split_at_checked(length).ok_or(Error::CutShort)?;
     if padding.iter().any(|&b| b != 0xFF && b != 0) {
         return Err(Error::Longer {
             said: length,
             held: image.len(),
         });
     }
-    if has_digest(header) {
+    if Header::read(image)?.has_digest {
         let (hashed, digest) = content
             .split_last_chunk::<DIGEST>()
             .ok_or(Error::CutShort)?;
@@ -109,16 +141,84 @@ pub fn check(image: &[u8]) -> Result<usize, Error> {
             return Err(Error::Digest);
         }
     }
-    let first = content.get(HEADER + SEGMENT_HEADER..);
-    if first.is_none_or(|segment| !segment.starts_with(&DESCRIPTION)) {
-        return Err(Error::Description);
-    }
+    description(content)?;
     Ok(length)
+}
+
+/// Checks the checksum that ends the segments of an image held whole. The board leaves it to its
+/// bootloader: the SHA-256 covers more.
+pub fn check_checksum(image: &[u8]) -> Result<(), Error> {
+    let header = Header::read(image)?;
+    let mut rest = image.get(HEADER..).ok_or(Error::CutShort)?;
+    let mut sum = CHECKSUM_SEED;
+    for _ in 0..header.segments {
+        let (segment, after) = rest
+            .split_first_chunk::<SEGMENT_HEADER>()
+            .ok_or(Error::CutShort)?;
+        let [_, _, _, _, length @ ..] = *segment;
+        let (data, after) = usize::try_from(u32::from_le_bytes(length))
+            .ok()
+            .and_then(|length| after.split_at_checked(length))
+            .ok_or(Error::CutShort)?;
+        sum = data.iter().fold(sum, |sum, byte| sum ^ byte);
+        rest = after;
+    }
+    // The checksum's byte is the last of 16.
+    let end = (image.len() - rest.len() + 1).next_multiple_of(16);
+    if image.get(end - 1) == Some(&sum) {
+        Ok(())
+    } else {
+        Err(Error::Checksum)
+    }
+}
+
+/// The application's description, at the start of the first segment, and what follows it.
+fn description(image: &[u8]) -> Result<&[u8], Error> {
+    image
+        .get(HEADER + SEGMENT_HEADER..)
+        .filter(|segment| segment.starts_with(&DESCRIPTION))
+        .ok_or(Error::Description)
+}
+
+/// What an application's description says (`esp_app_desc.h`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Description {
+    pub version: String,
+    pub project: String,
+    /// Its build's date and time.
+    pub built: String,
+    /// ESP-IDF's version.
+    pub idf: String,
+    /// The full revisions of the eFuse blocks it accepts, the lowest and the highest.
+    pub min_efuse_blocks: u16,
+    pub max_efuse_blocks: u16,
+}
+
+impl Description {
+    pub fn read(image: &[u8]) -> Result<Description, Error> {
+        let bytes: &[u8; 180] = description(image)?.first_chunk().ok_or(Error::CutShort)?;
+        // Zero-ended, or as long as its field.
+        let text = |field: Range<usize>| {
+            let field = &bytes[field];
+            let end = field.iter().position(|&b| b == 0).unwrap_or(field.len());
+            String::from_utf8_lossy(&field[..end]).into_owned()
+        };
+        let word = |low: usize| u16::from_le_bytes([bytes[low], bytes[low + 1]]);
+        Ok(Description {
+            version: text(16..48),
+            project: text(48..80),
+            built: format!("{} {}", text(96..112), text(80..96)),
+            idf: text(112..144),
+            min_efuse_blocks: word(176),
+            max_efuse_blocks: word(178),
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use femtochess_test_support::esp_image::{self, app_image};
 
     /// An image of these segments' lengths, its SHA-256 appended.
     fn image(segments: &[u32]) -> Vec<u8> {
@@ -187,6 +287,59 @@ mod tests {
         } else {
             assert!(said.is_ok_and(|length| length as u64 > 15 << 32));
         }
+    }
+
+    #[test]
+    fn a_cut_anywhere() {
+        let image = app_image(300, 399, &[b"code", b"data"]);
+        assert_eq!(check(&image).expect("an image"), image.len());
+        for length in 0..image.len() {
+            assert!(check(&image[..length]).is_err(), "{length} bytes");
+        }
+    }
+
+    #[test]
+    fn the_header_tells_the_chips_that_start_it() {
+        let header = Header::read(&app_image(300, 399, &[b"code"])).expect("a header");
+        assert_eq!((header.min_revision, header.max_revision), (300, 399));
+        assert_eq!(header.chip, CHIP_ESP32P4);
+        // A bootloader's, for another chip.
+        let other = Header::read(&esp_image::header(5, 0, ANY_REVISION)).expect("a header");
+        assert_eq!((other.chip, other.max_revision), (5, ANY_REVISION));
+        assert!(matches!(Header::read(&[MAGIC; 23]), Err(Error::CutShort)));
+    }
+
+    #[test]
+    fn the_checksum_is_the_segments() {
+        let good = app_image(300, 399, &[b"code", &[7; 1000]]);
+        assert!(check_checksum(&good).is_ok());
+        let mut changed = good.clone();
+        changed[esp_image::DESCRIPTION + 200] ^= 1;
+        assert!(matches!(check_checksum(&changed), Err(Error::Checksum)));
+        let mut long = good.clone();
+        long[HEADER + 4..HEADER + 8].fill(0xFF);
+        assert!(matches!(check_checksum(&long), Err(Error::CutShort)));
+        assert!(check_checksum(&good[..good.len() - DIGEST - 1]).is_err());
+    }
+
+    #[test]
+    fn the_description_tells_the_build() {
+        let image = app_image(300, 399, &[b"code"]);
+        let found = Description::read(&image).expect("a description");
+        assert_eq!(found.version, "0.2.0");
+        assert_eq!(found.project, "femtochess");
+        assert_eq!(found.built, "Dec 18 2026 15:00:00");
+        assert_eq!(found.idf, "v6.1.1");
+        assert_eq!((found.min_efuse_blocks, found.max_efuse_blocks), (0, 99));
+
+        // A field without an end is taken whole, and no further.
+        let mut full = image.clone();
+        full[esp_image::DESCRIPTION..][16..48].fill(b'x');
+        let found = Description::read(&full).expect("a description");
+        assert_eq!(found.version, "x".repeat(32));
+
+        let cut = Description::read(&image[..esp_image::DESCRIPTION + 20]);
+        assert!(matches!(cut, Err(Error::CutShort)));
     }
 
     #[test]

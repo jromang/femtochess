@@ -1,0 +1,161 @@
+import { act, pgn as readPgn, spectatorToken } from "../api.js";
+import { correctionText, draw, moveList } from "../board.js";
+import { Chess } from "../chess.js";
+import { $, button, download, input, joined, modal, node, panel, row, title } from "../dom.js";
+import { t } from "../locale.js";
+import { corrections } from "../position.js";
+import { underway } from "../router.js";
+import { game, store } from "../store.js";
+import { startReview } from "./replay.js";
+import { setup } from "./setup.js";
+import { exploreVariations } from "./variations.js";
+
+/** @import { Actions, State } from "../api-types.d.ts" */
+/** @import { MessageId } from "../locale.js" */
+
+/** @type {Record<Exclude<State["phase"], "end">, MessageId>} */
+const phases = {
+  waiting: "phase-waiting",
+  turn: "phase-turn",
+  thinking: "phase-thinking",
+  move: "phase-move",
+};
+
+/** The last drawing of the live game, so that nothing moves while nothing changes. */
+let drawn = { key: "" };
+
+/** The live game, which follows the board. */
+export function play() {
+  drawn = { key: "" };
+  underway.refresh = live;
+  return live();
+}
+
+/** The clocks run on between two messages of the board. */
+function clock() {
+  const { state, receivedAt } = store;
+  if (!state || store.tab !== "Play" || receivedAt === null) return;
+  for (const [i, left] of state.clock.entries()) {
+    const el = $(i === Number(store.reversed) ? "bottomSide" : "topSide");
+    const [name, time] = /** @type {Iterable<HTMLElement>} */ (el.children);
+    const running = i === state.running;
+    const elapsed = running ? performance.now() - receivedAt : 0;
+    const seconds = Math.max(0, Math.ceil((left - elapsed) / 1000));
+    el.classList.toggle("running", running);
+    time.textContent = state.timed
+      ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+      : "—";
+    name.textContent = joined(
+      t(i ? "black" : "white"),
+      i !== state.human && !state.online && state.opponent,
+    );
+  }
+}
+setInterval(clock, 200);
+
+/** Leaves the clocks' full screen. */
+function exitClock() {
+  document.body.classList.remove("clock");
+  if (document.fullscreenElement) document.exitFullscreen();
+}
+$("table").addEventListener("click", () => {
+  if (document.body.classList.contains("clock")) exitClock();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") exitClock();
+});
+
+/** @param {State} s */
+function position(s) {
+  const placement = s.expected || s.fen;
+  const changes = corrections(placement, s);
+  draw(placement, null, { changes, marked: s.highlight });
+  const heading = s.paused ? t("pause") : s.phase === "end" ? s.result : t(phases[s.phase]);
+  panel.replaceChildren(node("small", t("live-game")), title(heading));
+  panel.append(node("p", joined(s.last, s.opening)));
+  if (changes.length) panel.append(node("p", correctionText(changes), "corrections"));
+  if (s.occupied) panel.append(node("p", t("occupancy-only"), "muted"));
+  if (s.pending) panel.append(title(s.pending));
+  if (s.connected === false) panel.append(node("p", t("board-disconnected")));
+  panel.append(
+    row(
+      button(t("flip"), () => {
+        store.reversed = !store.reversed;
+        return live();
+      }),
+      button(t("clock"), () => {
+        document.body.classList.add("clock");
+        // Without full screen, which a browser may refuse, the clocks still fill the page.
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      }),
+    ),
+  );
+}
+
+/** What the player may ask of the game. @param {State} s */
+function commands(s) {
+  const controls = row();
+  /** @type {(id: MessageId, op: keyof Actions) => HTMLButtonElement} */
+  const command = (id, op) => button(t(id), () => act(op));
+  if (s.paused) controls.append(command("resume", "resume"));
+  else {
+    controls.append(button(t("new-game"), () => setup(), ""));
+    if (s.connected && s.phase !== "end") controls.append(command("pause", "pause"));
+    if (s.ply) controls.append(command("take-back", "undo"));
+    if (s.moveNow) controls.append(command("move-now", "now"));
+    if (s.switchSides) controls.append(command("switch-sides", "switch"));
+  }
+  controls.append(button(t("explore-variations"), () => exploreVariations(s.fen)));
+  return controls;
+}
+
+async function showSpectatorLink() {
+  const link = input(t("spectator-link"), `${location.origin}/#watch=${await spectatorToken()}`);
+  link.readOnly = true;
+  modal(title(t("spectator-link")), link);
+  link.select();
+}
+
+async function live() {
+  clock();
+  const s = game();
+  const key = JSON.stringify([
+    s.id,
+    s.fen,
+    s.expected,
+    s.actual,
+    s.occupied,
+    s.pending,
+    s.phase,
+    s.paused,
+    s.connected,
+    s.lines,
+    s.opening,
+    s.opponent,
+    store.reversed,
+  ]);
+  if (drawn.key === key) return;
+  const drawing = { key };
+  drawn = drawing;
+  position(s);
+  if (s.guest || s.online) return;
+  const controls = commands(s);
+  panel.append(controls);
+  for (const line of s.lines || []) panel.append(node("p", line));
+  const pgn = await readPgn();
+  if (drawn !== drawing || store.tab !== "Play") return;
+  if (s.ply) {
+    const played = new Chess();
+    played.loadPgn(pgn);
+    if (s.phase === "end") controls.append(button(t("replay"), () => startReview(pgn)));
+    const list = moveList(played, (i) => startReview(pgn, i), s.ply);
+    panel.append(list);
+    list.scrollTop = list.scrollHeight;
+  }
+  panel.append(
+    row(
+      button("PGN", () => download("FemtoChess.pgn", pgn)),
+      button(t("spectator-link"), showSpectatorLink),
+    ),
+  );
+}

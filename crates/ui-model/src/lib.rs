@@ -24,7 +24,7 @@ use femtochess_core::shakmaty::{
     PositionError, Rank, Role, Setup, Square,
 };
 use femtochess_engines::Analysis;
-use femtochess_lichess::board::{AiChallenge, Seek};
+use femtochess_lichess::board::{AiChallenge, ColorWish, Seek};
 use femtochess_platform::{Capabilities, Part};
 
 pub mod text;
@@ -1785,9 +1785,9 @@ impl Ui {
                         minutes: (tc.base.as_secs() / 60) as u32,
                         increment: tc.increment.as_secs() as u32,
                         color: match self.prefs.color {
-                            ColorChoice::White => "white",
-                            ColorChoice::Black => "black",
-                            ColorChoice::Random => "random",
+                            ColorChoice::White => ColorWish::White,
+                            ColorChoice::Black => ColorWish::Black,
+                            ColorChoice::Random => ColorWish::Random,
                         },
                     }));
                     self.starting = true;

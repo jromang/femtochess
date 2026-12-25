@@ -11,7 +11,8 @@ use femtochess_core::shakmaty::fen::Fen;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move};
 use femtochess_lichess::board::{
-    Challenge, ChallengeClock, GameFull, GameMessage, GameState, Player,
+    Challenge, ChallengeClock, ColorWish, GameFull, GameMessage, GameState, GameStatus, Player,
+    Side,
 };
 use femtochess_lichess::service::{Account, Event, Request};
 
@@ -161,23 +162,25 @@ fn player_name(lang: Language, player: &Player) -> String {
 
 /// How Lichess says a game ended.
 pub(crate) fn game_end(state: &GameState) -> Option<GameEnd> {
-    let winner = match state.winner.as_deref() {
-        Some("white") => Some(Color::White),
-        Some("black") => Some(Color::Black),
-        _ => None,
-    };
+    let winner = state.winner.map(|side| match side {
+        Side::White => Color::White,
+        Side::Black => Color::Black,
+    });
     let lost = |make: fn(Color) -> GameEnd| winner.map_or(GameEnd::Draw, |w| make(!w));
-    Some(match state.status.as_str() {
-        "created" | "started" => return None,
-        "mate" => winner.map_or(GameEnd::Draw, |winner| GameEnd::Checkmate { winner }),
-        "resign" => lost(|loser| GameEnd::Resignation { loser }),
-        "stalemate" => GameEnd::Stalemate,
-        "outoftime" => lost(|loser| GameEnd::Timeout { loser }),
-        "draw" => GameEnd::Draw,
-        "insufficientMaterialClaim" => GameEnd::InsufficientMaterial,
-        "aborted" | "noStart" => GameEnd::Aborted,
-        // "timeout" (a side left), "cheat", and anything newer.
-        _ => lost(|loser| GameEnd::Abandoned { loser }),
+    Some(match state.status {
+        GameStatus::Created | GameStatus::Started => return None,
+        GameStatus::Mate => winner.map_or(GameEnd::Draw, |winner| GameEnd::Checkmate { winner }),
+        GameStatus::Resign => lost(|loser| GameEnd::Resignation { loser }),
+        GameStatus::Stalemate => GameEnd::Stalemate,
+        GameStatus::OutOfTime => lost(|loser| GameEnd::Timeout { loser }),
+        GameStatus::Draw => GameEnd::Draw,
+        GameStatus::InsufficientMaterialClaim => GameEnd::InsufficientMaterial,
+        GameStatus::Aborted | GameStatus::NoStart => GameEnd::Aborted,
+        GameStatus::Timeout
+        | GameStatus::Cheat
+        | GameStatus::UnknownFinish
+        | GameStatus::VariantEnd
+        | GameStatus::Other(_) => lost(|loser| GameEnd::Abandoned { loser }),
     })
 }
 
@@ -507,10 +510,10 @@ impl Ui {
                 .map(|r| r.to_string())
                 .unwrap_or_default(),
             detail,
-            color: match challenge.color.as_str() {
-                "white" => text::you_play_black(lang),
-                "black" => text::you_play_white(lang),
-                _ => text::random_colours(lang),
+            color: match challenge.color {
+                ColorWish::White => text::you_play_black(lang),
+                ColorWish::Black => text::you_play_white(lang),
+                ColorWish::Random => text::random_colours(lang),
             },
             accept: text::accept(lang),
             decline: text::decline(lang),
@@ -656,7 +659,7 @@ mod tests {
                 level: 2,
                 minutes: 15,
                 increment: 10,
-                color: "black"
+                color: ColorWish::Black
             })]
         );
         let View::Seeking(seeking) = view(&s, &ui, "Maia", t(43)) else {

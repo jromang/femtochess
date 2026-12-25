@@ -3,16 +3,24 @@
 //! The screen sends [`Request`]s and polls [`Event`]s, and never waits on the network.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use femtochess_i18n::Language;
 use femtochess_platform::{Http, LocalNetwork, Secrets};
+use log::{debug, error, info, warn};
 
 use crate::board::{self, AiChallenge, Challenge, GameInfo, GameMessage, Seek};
+use crate::client::Client;
+use crate::clock::{Clock, SystemClock};
 use crate::signin::{self, SignIn};
 use crate::{Error, TOKEN_KEY};
+
+mod outbox;
+mod streams;
+
+use outbox::{Action, Outbox, Sent};
+use streams::{Link, Stop};
 
 /// What the screen asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,8 +65,10 @@ pub enum Failure {
     Denied,
     /// The board is on no network.
     NoNetwork,
-    /// Lichess could not be reached.
+    /// Lichess could not be reached, or is out of order.
     Unreachable,
+    /// Too many requests: Lichess takes none for this long.
+    Limited(Duration),
     /// The sign-in kept is no longer valid: sign in again.
     Expired,
     /// The board could not open its sign-in page, and why (the system's words).
@@ -67,15 +77,40 @@ pub enum Failure {
     NotKept(String),
     /// Lichess refused, and why (in English, from Lichess).
     Refused(String),
+    /// Lichess's answer makes no sense to the board.
+    Unexpected,
 }
 
-impl From<Error> for Failure {
-    fn from(e: Error) -> Failure {
+impl From<&Error> for Failure {
+    fn from(e: &Error) -> Failure {
         match e {
-            Error::Io(_) => Failure::Unreachable,
+            Error::Io(_) | Error::Server { .. } => Failure::Unreachable,
+            Error::Limited { wait } => Failure::Limited(*wait),
             Error::Denied => Failure::Denied,
             Error::Unauthorized => Failure::Expired,
-            Error::Lichess { message, .. } => Failure::Refused(message),
+            Error::Refused { message, .. } => Failure::Refused(message.clone()),
+            Error::Unreadable(_) | Error::TooLong => Failure::Unexpected,
+        }
+    }
+}
+
+impl Failure {
+    /// What the player reads, on the screen or on the phone.
+    pub fn text(&self, lang: Language) -> String {
+        let with = |id: &str, detail: &String| lang.format(id, &[("detail", detail.into())]);
+        match self {
+            Failure::Denied => lang.text("lichess-denied"),
+            Failure::NoNetwork => lang.text("lichess-no-network"),
+            Failure::Unreachable => lang.text("lichess-unreachable"),
+            Failure::Limited(wait) => {
+                let minutes = u32::try_from(wait.as_secs().div_ceil(60)).unwrap_or(u32::MAX);
+                lang.format("lichess-limited", &[("minutes", minutes.into())])
+            }
+            Failure::Expired => lang.text("lichess-expired"),
+            Failure::NoSignInPage(detail) => with("lichess-no-page", detail),
+            Failure::NotKept(detail) => with("lichess-not-kept", detail),
+            Failure::Refused(detail) => with("lichess-refused", detail),
+            Failure::Unexpected => lang.text("lichess-unexpected"),
         }
     }
 }
@@ -113,7 +148,8 @@ pub enum Event {
     GameClosed {
         id: String,
     },
-    /// The game's connection dropped (`false`, reconnecting), or is back (`true`).
+    /// The game's connection dropped (`false`: its stream, or a move that did not get through and
+    /// is sent again), or is back (`true`).
     Connection(bool),
     /// A challenge the board can play, sent to the account.
     Challenge(Challenge),
@@ -139,13 +175,19 @@ pub struct Service {
 
 impl Service {
     /// Starts the thread; it first checks a saved sign-in. `port`: where the sign-in page
-    /// listens.
-    pub fn start(http: Arc<dyn Http>, secrets: Box<dyn Secrets>, port: u16) -> Service {
-        Self::start_with_network(http, secrets, port, None)
+    /// listens; `local` tells the board's address at sign-in time, including after failover.
+    pub fn start_with_network(
+        http: Arc<dyn Http>,
+        secrets: Box<dyn Secrets>,
+        port: u16,
+        local: Option<Arc<dyn LocalNetwork>>,
+    ) -> Service {
+        Service::start_on(Arc::new(SystemClock::new()), http, secrets, port, local)
     }
 
-    /// Query the current default route at sign-in time, including after failover.
-    pub fn start_with_network(
+    /// The same, on a clock of the caller's.
+    fn start_on(
+        clock: Arc<dyn Clock>,
         http: Arc<dyn Http>,
         secrets: Box<dyn Secrets>,
         port: u16,
@@ -155,7 +197,7 @@ impl Service {
         let (out, events) = mpsc::channel();
         let worker = Worker {
             local,
-            http,
+            client: Arc::new(Client::new(http, clock)),
             secrets,
             port,
             out,
@@ -167,18 +209,21 @@ impl Service {
             seeking: None,
             game: None,
             refuse_until: None,
+            outbox: Outbox::default(),
         };
         if let Err(e) = std::thread::Builder::new()
             .name("lichess".into())
             .spawn(move || worker.run(input))
         {
-            eprintln!("Lichess: no thread: {e}");
+            error!("Lichess: no thread: {e}");
         }
         Service { inbox, events }
     }
 
     pub fn send(&self, request: Request) {
-        let _ = self.inbox.send(Input::Request(request));
+        if self.inbox.send(Input::Request(request)).is_err() {
+            warn!("Lichess: its thread is gone: a request is lost");
+        }
     }
 
     /// The next event, if any; never blocks.
@@ -187,49 +232,28 @@ impl Service {
     }
 }
 
+impl Drop for Service {
+    fn drop(&mut self) {
+        // Fails when the thread is already gone.
+        let _ = self.inbox.send(Input::Closed);
+    }
+}
+
 /// The worker's inbox: the screen's requests, and news from the stream threads.
 enum Input {
     Request(Request),
     Event(Box<board::Event>),
-    EventsEnded(Arc<AtomicBool>),
-    SeekEnded(Arc<AtomicBool>),
+    EventsEnded(Stop),
+    SeekEnded(Stop),
     GameEnded(String),
     /// A stream was refused the token.
     Unauthorized,
+    /// The screen's side is gone: everything stops.
+    Closed,
 }
 
-/// Waits before reopening a stream: from the first to the last, doubling.
-const FIRST_RETRY: Duration = Duration::from_secs(1);
-const LAST_RETRY: Duration = Duration::from_secs(30);
-
-/// Waits `delay`, or less if `stop` is raised; whether it was.
-fn pause(delay: Duration, stop: &AtomicBool) -> bool {
-    let until = Instant::now() + delay;
-    while Instant::now() < until {
-        if stop.load(Ordering::Relaxed) {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    stop.load(Ordering::Relaxed)
-}
-
-/// The least wait after an error: a minute when Lichess asks to slow down (429).
-fn retry_after(e: &Error) -> Duration {
-    match e {
-        Error::Lichess { status: 429, .. } => Duration::from_secs(60),
-        _ => FIRST_RETRY,
-    }
-}
-
-/// Whether a game message says the game is over.
-fn ends(message: &GameMessage) -> bool {
-    match message {
-        GameMessage::GameFull(full) => !full.state.ongoing(),
-        GameMessage::GameState(state) => !state.ongoing(),
-        _ => false,
-    }
-}
+/// How often a thread that waits looks for something else to do.
+const STEP: Duration = Duration::from_millis(50);
 
 /// How long after a cancelled seek a game that starts anyway is aborted: the seek lasts until
 /// its stream notices the cancel, at its next keep-alive.
@@ -237,7 +261,7 @@ const CANCELLED_SEEK: Duration = Duration::from_secs(20);
 
 struct Worker {
     local: Option<Arc<dyn LocalNetwork>>,
-    http: Arc<dyn Http>,
+    client: Arc<Client>,
     secrets: Box<dyn Secrets>,
     port: u16,
     out: Sender<Event>,
@@ -246,18 +270,26 @@ struct Worker {
     /// The account's id, for the challenges sent to it.
     user_id: Option<String>,
     sign_in: Option<SignIn>,
-    /// The stop flag of the event stream, while it runs.
-    listening: Option<Arc<AtomicBool>>,
-    seeking: Option<Arc<AtomicBool>>,
-    /// The followed game and its stream's stop flag.
-    game: Option<(String, Arc<AtomicBool>)>,
+    /// The event stream, while it runs.
+    listening: Option<Stop>,
+    seeking: Option<Stop>,
+    /// The followed game and its stream.
+    game: Option<(String, Stop)>,
     /// A seek was cancelled: games starting before then are aborted.
-    refuse_until: Option<Instant>,
+    refuse_until: Option<Duration>,
+    /// The actions of the game on their way to Lichess.
+    outbox: Outbox,
 }
 
 impl Worker {
     fn say(&self, event: Event) {
-        let _ = self.out.send(event);
+        if self.out.send(event).is_err() {
+            debug!("Lichess: the screen's side is gone");
+        }
+    }
+
+    fn now(&self) -> Duration {
+        self.client.clock().now()
     }
 
     fn run(mut self, input: Receiver<Input>) {
@@ -265,8 +297,9 @@ impl Worker {
             self.say(Event::Account(Account::SignedOut));
         }
         loop {
-            // While a sign-in is open, the phone's browser is served between inputs.
-            let next = if self.sign_in.is_some() {
+            // While a sign-in is open, the phone's browser is served between inputs; while an
+            // action waits for its next try, the inputs still come.
+            let next = if self.sign_in.is_some() || !self.outbox.is_empty() {
                 match input.try_recv() {
                     Ok(i) => Some(i),
                     Err(TryRecvError::Empty) => None,
@@ -278,36 +311,81 @@ impl Worker {
                     Err(_) => break,
                 }
             };
+            let idle = next.is_none();
             match next {
-                Some(Input::Request(r)) => self.handle(r),
-                Some(Input::Event(e)) => self.on_event(*e),
-                Some(Input::EventsEnded(flag)) => {
-                    if self
-                        .listening
-                        .as_ref()
-                        .is_some_and(|f| Arc::ptr_eq(f, &flag))
-                    {
-                        self.listening = None;
-                    }
-                }
-                Some(Input::SeekEnded(flag)) => {
-                    if self.seeking.as_ref().is_some_and(|f| Arc::ptr_eq(f, &flag)) {
-                        self.seeking = None;
-                        self.say(Event::Seeking(false));
-                    }
-                }
-                Some(Input::GameEnded(id)) => {
-                    if self.game.as_ref().is_some_and(|(g, _)| *g == id) {
-                        self.game = None;
-                    }
-                    self.say(Event::GameClosed { id });
-                }
-                Some(Input::Unauthorized) => self.failed(Error::Unauthorized),
+                Some(Input::Closed) => break,
+                Some(input) => self.take(input),
                 None => {}
             }
             self.serve_sign_in();
+            let sent = self.send_action();
+            if idle && !sent && self.sign_in.is_none() {
+                self.client.clock().sleep(STEP);
+            }
         }
         self.stop_all();
+    }
+
+    fn take(&mut self, input: Input) {
+        match input {
+            Input::Request(r) => self.handle(r),
+            Input::Event(e) => self.on_event(*e),
+            Input::EventsEnded(stop) => {
+                if self.listening.as_ref() == Some(&stop) {
+                    self.listening = None;
+                }
+            }
+            Input::SeekEnded(stop) => {
+                if self.seeking.as_ref() == Some(&stop) {
+                    self.seeking = None;
+                    self.say(Event::Seeking(false));
+                }
+            }
+            Input::GameEnded(id) => {
+                if self.game.as_ref().is_some_and(|(g, _)| *g == id) {
+                    self.game = None;
+                }
+                // What it still had to say comes too late.
+                self.outbox.forget(&id);
+                self.say(Event::GameClosed { id });
+            }
+            Input::Unauthorized => self.failed(&Error::Unauthorized),
+            Input::Closed => {}
+        }
+    }
+
+    /// Tries the first action of the outbox, if its time has come; whether it was tried.
+    fn send_action(&mut self) -> bool {
+        let Some(token) = self.token.as_deref() else {
+            self.outbox.clear();
+            return false;
+        };
+        let Some(sent) = self.outbox.send_first(&self.client, token) else {
+            return false;
+        };
+        match sent {
+            Sent::Through { after_failures } => {
+                if after_failures {
+                    self.say(Event::Connection(true));
+                }
+            }
+            Sent::Waits { first } => {
+                if first {
+                    self.say(Event::Connection(false));
+                }
+            }
+            Sent::Failed {
+                error,
+                after_failures,
+            } => {
+                // The screen says why in place of "reconnecting".
+                if after_failures {
+                    self.say(Event::Connection(true));
+                }
+                self.failed(&error);
+            }
+        }
+        true
     }
 
     /// Checks the saved token with Lichess; `true` if it says where things stand (signed in,
@@ -317,7 +395,7 @@ impl Worker {
             return false;
         };
         self.say(Event::Account(Account::Checking));
-        match crate::account(self.http.as_ref(), &token) {
+        match crate::account(&self.client, &token) {
             Ok(account) => {
                 self.token = Some(token);
                 self.user_id = Some(account.id);
@@ -328,15 +406,15 @@ impl Worker {
                 true
             }
             Err(Error::Unauthorized) => {
-                eprintln!("Lichess: the saved sign-in is no longer valid");
+                info!("Lichess: the saved sign-in is no longer valid");
                 self.forget_token();
                 false
             }
             Err(e) => {
-                eprintln!("Lichess: {e}");
+                warn!("Lichess: the saved sign-in is not checked: {e}");
                 // Kept: the network may come back.
                 self.token = Some(token);
-                self.say(Event::Account(Account::Failed(Failure::Unreachable)));
+                self.say(Event::Account(Account::Failed(Failure::from(&e))));
                 true
             }
         }
@@ -346,19 +424,19 @@ impl Worker {
         self.token = None;
         self.user_id = None;
         if let Err(e) = self.secrets.remove(TOKEN_KEY) {
-            eprintln!("Lichess: could not forget the token: {e}");
+            warn!("Lichess: could not forget the token: {e}");
         }
     }
 
     /// A request failed: says why; a refused token signs out.
-    fn failed(&mut self, e: Error) {
-        eprintln!("Lichess: {e}");
+    fn failed(&mut self, e: &Error) {
+        warn!("Lichess: {e}");
         if let Error::Unauthorized = e {
             self.stop_all();
             self.forget_token();
             self.say(Event::Account(Account::SignedOut));
         } else {
-            self.say(Event::Problem(e.into()));
+            self.say(Event::Problem(Failure::from(e)));
         }
     }
 
@@ -373,28 +451,28 @@ impl Worker {
             Request::SignOut => {
                 self.stop_all();
                 if let Some(token) = self.token.clone() {
-                    if let Err(e) = crate::revoke(self.http.as_ref(), &token) {
-                        eprintln!("Lichess: could not revoke the token: {e}");
+                    if let Err(e) = crate::revoke(&self.client, &token) {
+                        warn!("Lichess: could not revoke the token: {e}");
                     }
                     self.forget_token();
                 }
-                eprintln!("Lichess: signed out");
+                info!("Lichess: signed out");
                 self.say(Event::Account(Account::SignedOut));
             }
             Request::Listen(true) => self.listen(),
             Request::Listen(false) => {
                 if self.game.is_none()
                     && self.seeking.is_none()
-                    && let Some(flag) = self.listening.take()
+                    && let Some(stop) = self.listening.take()
                 {
-                    flag.store(true, Ordering::Relaxed);
+                    stop.raise();
                 }
             }
             Request::Seek(seek) => self.seek(seek),
             Request::CancelSeek => {
-                if let Some(flag) = self.seeking.take() {
-                    flag.store(true, Ordering::Relaxed);
-                    self.refuse_until = Some(Instant::now() + CANCELLED_SEEK);
+                if let Some(stop) = self.seeking.take() {
+                    stop.raise();
+                    self.refuse_until = Some(self.now() + CANCELLED_SEEK);
                     self.say(Event::Seeking(false));
                 }
             }
@@ -403,75 +481,51 @@ impl Worker {
                     return;
                 };
                 self.listen();
-                match board::challenge_ai(self.http.as_ref(), &token, challenge) {
+                match board::challenge_ai(&self.client, &token, challenge) {
                     Ok(id) => self.follow(id),
-                    Err(e) => self.failed(e),
+                    Err(e) => self.failed(&e),
                 }
             }
-            Request::Play { game, uci } => self.play(&game, &uci),
-            Request::ClaimVictory(game) => {
-                self.act(|http, token| board::claim_victory(http, token, &game));
-            }
+            Request::Play { game, uci } => self.outbox.push(game, Action::Play(uci)),
+            Request::ClaimVictory(game) => self.outbox.push(game, Action::ClaimVictory),
             Request::AcceptChallenge(id) => {
                 self.listen();
-                self.act(|http, token| board::accept_challenge(http, token, &id));
+                self.act(|client, token| board::accept_challenge(client, token, &id));
                 self.say(Event::ChallengeGone(id));
             }
             Request::DeclineChallenge(id) => {
-                self.act(|http, token| board::decline_challenge(http, token, &id));
+                self.act(|client, token| board::decline_challenge(client, token, &id));
                 self.say(Event::ChallengeGone(id));
             }
             // On its own thread: a few requests, which must not hold up a game's stream.
             Request::Analyse { id, ask } => {
-                let (http, token, out) = (self.http.clone(), self.token.clone(), self.out.clone());
+                let (client, token, out) =
+                    (self.client.clone(), self.token.clone(), self.out.clone());
                 let spawned = std::thread::Builder::new()
                     .name("lichess-analysis".into())
                     .spawn(move || {
-                        let help = crate::analysis::help(http.as_ref(), token.as_deref(), &ask);
-                        let _ = out.send(Event::Analysis { id, help });
+                        let help = crate::analysis::help(&client, token.as_deref(), &ask);
+                        if out.send(Event::Analysis { id, help }).is_err() {
+                            debug!("Lichess: the screen's side is gone");
+                        }
                     });
                 if let Err(e) = spawned {
-                    eprintln!("Lichess: no analysis thread: {e}");
+                    error!("Lichess: no analysis thread: {e}");
                 }
             }
-            Request::Resign(game) => self.act(|http, token| board::resign(http, token, &game)),
-            Request::Abort(game) => self.act(|http, token| board::abort(http, token, &game)),
-            Request::Draw { game, accept } => {
-                self.act(|http, token| board::draw(http, token, &game, accept));
-            }
+            Request::Resign(game) => self.outbox.push(game, Action::Resign),
+            Request::Abort(game) => self.outbox.push(game, Action::Abort),
+            Request::Draw { game, accept } => self.outbox.push(game, Action::Draw { accept }),
         }
     }
 
-    /// Sends a move, again if the network failed (3 tries).
-    fn play(&mut self, game: &str, uci: &str) {
+    /// A short request with the token, tried once: the player sees it fail, and may ask again.
+    fn act(&mut self, request: impl FnOnce(&Client, &str) -> Result<(), Error>) {
         let Some(token) = self.token.clone() else {
             return;
         };
-        for attempt in 0..3 {
-            match board::play(self.http.as_ref(), &token, game, uci) {
-                Ok(()) => return,
-                Err(Error::Io(e)) if attempt < 2 => {
-                    eprintln!("Lichess: move {uci} not sent ({e}), sending it again");
-                    std::thread::sleep(Duration::from_secs(1));
-                }
-                // The try that failed on the network may have reached Lichess: the game's state
-                // will tell.
-                Err(Error::Lichess { .. }) if attempt > 0 => return,
-                Err(e) => {
-                    self.failed(e);
-                    return;
-                }
-            }
-        }
-    }
-
-    /// A short request with the token.
-    fn act(&mut self, request: impl FnOnce(&dyn Http, &str) -> Result<(), Error>) {
-        let Some(token) = self.token.clone() else {
-            return;
-        };
-        if let Err(e) = request(self.http.as_ref(), &token) {
-            self.failed(e);
+        if let Err(e) = request(&self.client, &token) {
+            self.failed(&e);
         }
     }
 
@@ -490,7 +544,7 @@ impl Worker {
         };
         match SignIn::start(ip, self.port, language) {
             Ok(sign_in) => {
-                eprintln!(
+                info!(
                     "Lichess: scan the code on the screen, or open {}",
                     sign_in.address()
                 );
@@ -511,7 +565,7 @@ impl Worker {
         let Some(sign_in) = self.sign_in.as_mut() else {
             return;
         };
-        let Some(result) = sign_in.serve(self.http.as_ref(), Duration::from_millis(200)) else {
+        let Some(result) = sign_in.serve(&self.client, Duration::from_millis(200)) else {
             return;
         };
         self.sign_in = None;
@@ -519,7 +573,7 @@ impl Worker {
         let account = match result {
             Ok(signed) => match self.secrets.set(TOKEN_KEY, &signed.token) {
                 Ok(()) => {
-                    eprintln!("Lichess: signed in as {}", signed.account.username);
+                    info!("Lichess: signed in as {}", signed.account.username);
                     self.token = Some(signed.token);
                     self.user_id = Some(signed.account.id);
                     ratings = Some(signed.account.perfs);
@@ -530,8 +584,8 @@ impl Worker {
                 Err(e) => Account::Failed(Failure::NotKept(e.to_string())),
             },
             Err(e) => {
-                eprintln!("Lichess: {e}");
-                Account::Failed(e.into())
+                warn!("Lichess: not signed in: {e}");
+                Account::Failed(Failure::from(&e))
             }
         };
         self.say(Event::Account(account));
@@ -540,107 +594,53 @@ impl Worker {
         }
     }
 
+    /// Starts the thread of a stream; how to stop it, or none without a token or a thread.
+    fn start_stream(
+        &self,
+        name: &str,
+        run: impl FnOnce(Link, String) + Send + 'static,
+    ) -> Option<Stop> {
+        let token = self.token.clone()?;
+        let stop = Stop::default();
+        let link = Link {
+            client: self.client.clone(),
+            stop: stop.clone(),
+            inbox: self.inbox.clone(),
+            out: self.out.clone(),
+        };
+        let spawned = std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || run(link, token));
+        match spawned {
+            Ok(_) => Some(stop),
+            Err(e) => {
+                error!("Lichess: no thread for {name}: {e}");
+                None
+            }
+        }
+    }
+
     /// Opens the account's event stream, if it is not open.
     fn listen(&mut self) {
-        if self.listening.is_some() {
-            return;
-        }
-        let Some(token) = self.token.clone() else {
-            return;
-        };
-        let stop = Arc::new(AtomicBool::new(false));
-        let (http, inbox, flag) = (self.http.clone(), self.inbox.clone(), stop.clone());
-        let spawned = std::thread::Builder::new()
-            .name("lichess-events".into())
-            .spawn(move || {
-                // Reopened while wanted: a silent, closed or failed stream is retried.
-                let mut delay = FIRST_RETRY;
-                while !flag.load(Ordering::Relaxed) {
-                    match board::stream_events(http.as_ref(), &token) {
-                        Ok(mut stream) => {
-                            delay = FIRST_RETRY;
-                            while !flag.load(Ordering::Relaxed) {
-                                match stream.next_line() {
-                                    Ok(Some(line)) if line.is_empty() => {}
-                                    Ok(Some(line)) => {
-                                        if let Ok(event) = serde_json::from_str(&line) {
-                                            let _ = inbox.send(Input::Event(Box::new(event)));
-                                        }
-                                    }
-                                    Ok(None) => break,
-                                    Err(e) => {
-                                        eprintln!("Lichess: event stream lost: {e}");
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        Err(Error::Unauthorized) => {
-                            let _ = inbox.send(Input::Unauthorized);
-                            break;
-                        }
-                        Err(e) => {
-                            eprintln!("Lichess: no event stream: {e}");
-                            delay = delay.max(retry_after(&e));
-                        }
-                    }
-                    if pause(delay, &flag) {
-                        break;
-                    }
-                    delay = (delay * 2).min(LAST_RETRY);
-                }
-                let _ = inbox.send(Input::EventsEnded(flag));
+        if self.listening.is_none() {
+            self.listening = self.start_stream("lichess-events", |link, token| {
+                streams::follow_events(&link, &token);
             });
-        match spawned {
-            Ok(_) => self.listening = Some(stop),
-            Err(e) => eprintln!("Lichess: no thread: {e}"),
         }
     }
 
     fn seek(&mut self, seek: Seek) {
-        if self.seeking.is_some() || self.game.is_some() {
+        if self.seeking.is_some() || self.game.is_some() || self.token.is_none() {
             return;
         }
-        let Some(token) = self.token.clone() else {
-            return;
-        };
         // The game starts on the event stream: it opens first.
         self.listen();
         self.refuse_until = None;
-        let stop = Arc::new(AtomicBool::new(false));
-        let (http, inbox, out, flag) = (
-            self.http.clone(),
-            self.inbox.clone(),
-            self.out.clone(),
-            stop.clone(),
-        );
-        let spawned = std::thread::Builder::new()
-            .name("lichess-seek".into())
-            .spawn(move || {
-                match board::seek(http.as_ref(), &token, seek) {
-                    // Empty lines until paired, then the server closes the stream; dropping
-                    // it cancels the seek.
-                    Ok(mut stream) => {
-                        while !flag.load(Ordering::Relaxed) {
-                            match stream.next_line() {
-                                Ok(Some(_)) => {}
-                                Ok(None) | Err(_) => break,
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        eprintln!("Lichess: seek refused: {e}");
-                        let _ = out.send(Event::Problem(e.into()));
-                    }
-                }
-                let _ = inbox.send(Input::SeekEnded(flag));
-            });
-        match spawned {
-            Ok(_) => {
-                self.seeking = Some(stop);
-                self.say(Event::Seeking(true));
-            }
-            Err(e) => eprintln!("Lichess: no thread: {e}"),
+        self.seeking = self.start_stream("lichess-seek", move |link, token| {
+            streams::hold_seek(&link, &token, seek);
+        });
+        if self.seeking.is_some() {
+            self.say(Event::Seeking(true));
         }
     }
 
@@ -673,19 +673,18 @@ impl Worker {
         {
             return;
         }
-        if self.refuse_until.is_some_and(|t| Instant::now() < t) && self.seeking.is_none() {
+        if self.refuse_until.is_some_and(|t| self.now() < t) && self.seeking.is_none() {
             // Paired after the player cancelled the seek: not a game they want.
-            eprintln!(
+            info!(
                 "Lichess: aborting {}, paired after the seek was cancelled",
                 game.game_id
             );
-            let id = game.game_id;
-            self.act(|http, token| board::abort(http, token, &id));
+            self.outbox.push(game.game_id, Action::Abort);
             return;
         }
         if self.game.is_none() {
-            if let Some(flag) = self.seeking.take() {
-                flag.store(true, Ordering::Relaxed);
+            if let Some(stop) = self.seeking.take() {
+                stop.raise();
                 self.say(Event::Seeking(false));
             }
             self.follow(game.game_id);
@@ -697,97 +696,26 @@ impl Worker {
         if self.game.as_ref().is_some_and(|(g, _)| *g == id) {
             return;
         }
-        if let Some((_, flag)) = self.game.take() {
-            flag.store(true, Ordering::Relaxed);
+        if let Some((_, stop)) = self.game.take() {
+            stop.raise();
         }
-        let Some(token) = self.token.clone() else {
-            return;
-        };
-        let stop = Arc::new(AtomicBool::new(false));
-        let (http, inbox, out, flag, game) = (
-            self.http.clone(),
-            self.inbox.clone(),
-            self.out.clone(),
-            stop.clone(),
-            id.clone(),
-        );
-        let spawned = std::thread::Builder::new()
-            .name("lichess-game".into())
-            .spawn(move || {
-                // Reopened until the game is over: the full game sent again resynchronises it.
-                let (mut delay, mut over, mut lost) = (FIRST_RETRY, false, false);
-                while !flag.load(Ordering::Relaxed) && !over {
-                    match board::stream_game(http.as_ref(), &token, &game) {
-                        Ok(mut stream) => {
-                            delay = FIRST_RETRY;
-                            if lost {
-                                lost = false;
-                                let _ = out.send(Event::Connection(true));
-                            }
-                            while !flag.load(Ordering::Relaxed) {
-                                match stream.next_line() {
-                                    Ok(Some(line)) if line.is_empty() => {}
-                                    Ok(Some(line)) => match serde_json::from_str(&line) {
-                                        Ok(message) => {
-                                            over |= ends(&message);
-                                            let _ = out.send(Event::Game {
-                                                id: game.clone(),
-                                                message,
-                                            });
-                                        }
-                                        Err(e) => {
-                                            eprintln!("Lichess: unreadable game message: {e}");
-                                        }
-                                    },
-                                    Ok(None) => break,
-                                    Err(e) => {
-                                        eprintln!("Lichess: game stream lost: {e}");
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        Err(Error::Unauthorized) => {
-                            let _ = inbox.send(Input::Unauthorized);
-                            break;
-                        }
-                        Err(Error::Lichess { status: 404, .. }) => {
-                            eprintln!("Lichess: no game {game}");
-                            break;
-                        }
-                        Err(e) => {
-                            eprintln!("Lichess: no game stream: {e}");
-                            delay = delay.max(retry_after(&e));
-                        }
-                    }
-                    if over || flag.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    if !lost {
-                        lost = true;
-                        let _ = out.send(Event::Connection(false));
-                    }
-                    if pause(delay, &flag) {
-                        break;
-                    }
-                    delay = (delay * 2).min(LAST_RETRY);
-                }
-                let _ = inbox.send(Input::GameEnded(game));
-            });
-        match spawned {
-            Ok(_) => self.game = Some((id, stop)),
-            Err(e) => eprintln!("Lichess: no thread: {e}"),
-        }
+        let game = id.clone();
+        self.game = self
+            .start_stream("lichess-game", move |link, token| {
+                streams::follow_game(&link, &token, game);
+            })
+            .map(|stop| (id, stop));
     }
 
-    /// Lets every stream close.
+    /// Lets every stream close, and forgets what was still to be sent.
     fn stop_all(&mut self) {
-        for flag in [self.listening.take(), self.seeking.take()]
+        self.outbox.clear();
+        for stop in [self.listening.take(), self.seeking.take()]
             .into_iter()
             .flatten()
-            .chain(self.game.take().map(|(_, f)| f))
+            .chain(self.game.take().map(|(_, stop)| stop))
         {
-            flag.store(true, Ordering::Relaxed);
+            stop.raise();
         }
     }
 }

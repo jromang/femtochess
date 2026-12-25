@@ -37,6 +37,9 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 - The clock no longer starts again on a game that ended while the board was unplugged, nor on a mode
   changed during a pause (#273).
 - FemtoChess Web accepts file and profile names with brackets, such as `Najdorf [B90].pgn` (#277).
+- When Lichess asks for fewer requests, the board leaves it alone as long as it asks, and says for how
+  long. A move held up by this or by the network is sent again; it used to be lost after a 429 (#295).
+- A connection to Lichess that died in silence no longer keeps a thread and its memory (#295).
 - On the CoreP4X, FemtoChess Web's server runs in the large memory, and a failure to start says why
   instead of blaming a missing network address (#92).
 

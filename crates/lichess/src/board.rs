@@ -3,25 +3,12 @@
 //! Lichess streams events and game states as NDJSON (one JSON object per line, empty lines to
 //! keep the connection alive); moves and actions are short POST requests.
 
-use std::io::{self, BufRead, BufReader, Read};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
 
-use femtochess_platform::{Http, HttpRequest, HttpResponse, Method};
 use serde::Deserialize;
 
-use crate::{Error, HOST, error_message, form, json, text};
-
-/// An endless answer, read line by line.
-pub struct Stream {
-    reader: BufReader<Box<dyn Read + Send>>,
-}
-
-impl std::fmt::Debug for Stream {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Stream").finish_non_exhaustive()
-    }
-}
+use crate::client::{Call, Client, Stream};
+use crate::{Error, form};
 
 /// How long a stream may stay silent: Lichess sends an empty line every 7 s on the event and
 /// game streams, so 20 s of silence means the connection is gone.
@@ -30,98 +17,48 @@ pub const IDLE: Duration = Duration::from_secs(20);
 /// A seek's keep-alives are not documented: a longer patience.
 pub const SEEK_IDLE: Duration = Duration::from_secs(60);
 
-impl Stream {
-    pub fn new(body: Box<dyn Read + Send>) -> Stream {
-        Stream {
-            reader: BufReader::new(body),
-        }
-    }
+/// A side of the board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Side {
+    White,
+    Black,
+}
 
-    /// A stream that fails with [`io::ErrorKind::TimedOut`] after `idle` without data. The
-    /// body is read on a helper thread, so that a dead connection cannot block the caller.
-    pub fn watched(body: Box<dyn Read + Send>, idle: Duration) -> io::Result<Stream> {
-        Ok(Stream::new(Box::new(Watched::new(body, idle)?)))
-    }
+/// The colour a challenger asks for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ColorWish {
+    White,
+    Black,
+    #[default]
+    Random,
+}
 
-    /// The next line, empty for a keep-alive; `None` once the server closed the stream.
-    pub fn next_line(&mut self) -> io::Result<Option<String>> {
-        let mut line = String::new();
-        if self.reader.read_line(&mut line)? == 0 {
-            return Ok(None);
+impl ColorWish {
+    /// Its name in Lichess's API.
+    fn name(self) -> &'static str {
+        match self {
+            ColorWish::White => "white",
+            ColorWish::Black => "black",
+            ColorWish::Random => "random",
         }
-        Ok(Some(line.trim().to_string()))
     }
 }
 
-/// A body read on its own thread, with a limit on silence.
-struct Watched {
-    chunks: Receiver<io::Result<Vec<u8>>>,
-    buffer: Vec<u8>,
-    at: usize,
-    idle: Duration,
-}
-
-impl Watched {
-    fn new(mut body: Box<dyn Read + Send>, idle: Duration) -> io::Result<Watched> {
-        let (tx, chunks) = mpsc::sync_channel(8);
-        std::thread::Builder::new()
-            .name("lichess-read".into())
-            .spawn(move || {
-                let mut buf = vec![0u8; 4096];
-                loop {
-                    match body.read(&mut buf) {
-                        Ok(0) => {
-                            let _ = tx.send(Ok(Vec::new()));
-                            break;
-                        }
-                        // The reader is gone: stop (a dead socket keeps this thread until the
-                        // system gives up on it).
-                        Ok(n) => {
-                            if tx.send(Ok(buf[..n].to_vec())).is_err() {
-                                break;
-                            }
-                        }
-                        Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                        Err(e) => {
-                            let _ = tx.send(Err(e));
-                            break;
-                        }
-                    }
-                }
-            })?;
-        Ok(Watched {
-            chunks,
-            buffer: Vec::new(),
-            at: 0,
-            idle,
-        })
-    }
-}
-
-impl Read for Watched {
-    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-        if self.at == self.buffer.len() {
-            match self.chunks.recv_timeout(self.idle) {
-                Ok(Ok(chunk)) if chunk.is_empty() => return Ok(0),
-                Ok(Ok(chunk)) => {
-                    self.buffer = chunk;
-                    self.at = 0;
-                }
-                Ok(Err(e)) => return Err(e),
-                Err(RecvTimeoutError::Timeout) => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        "Lichess sent nothing for too long",
-                    ));
-                }
-                Err(RecvTimeoutError::Disconnected) => return Ok(0),
-            }
-        }
-        let n = out.len().min(self.buffer.len() - self.at);
-        out[..n].copy_from_slice(&self.buffer[self.at..self.at + n]);
-        self.at += n;
-        Ok(n)
-    }
+/// How fast a game is, by Lichess's names.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Speed {
+    UltraBullet,
+    Bullet,
+    Blitz,
+    Rapid,
+    Classical,
+    Correspondence,
+    /// Anything newer.
+    #[serde(untagged)]
+    Other(String),
 }
 
 /// An event of the account's stream.
@@ -161,11 +98,11 @@ pub struct Challenge {
     #[serde(default)]
     pub rated: bool,
     #[serde(default)]
-    pub speed: String,
+    pub speed: Option<Speed>,
     pub time_control: ChallengeClock,
-    /// The challenger's colour: "white", "black" or "random".
+    /// The challenger's colour.
     #[serde(default)]
-    pub color: String,
+    pub color: ColorWish,
     #[serde(default)]
     pub initial_fen: Option<String>,
 }
@@ -217,12 +154,11 @@ impl Challenge {
 #[serde(rename_all = "camelCase")]
 pub struct GameInfo {
     pub game_id: String,
-    /// "white" or "black": the side the account plays.
+    /// The side the account plays.
     #[serde(default)]
-    pub color: Option<String>,
-    /// "bullet", "blitz", "rapid", "classical", "correspondence"…
+    pub color: Option<Side>,
     #[serde(default)]
-    pub speed: Option<String>,
+    pub speed: Option<Speed>,
     #[serde(default)]
     pub rated: bool,
     #[serde(default)]
@@ -233,8 +169,7 @@ impl GameInfo {
     /// A game the board can play now: the Board API allows it, and it is not by
     /// correspondence.
     pub fn playable(&self) -> bool {
-        self.compat.as_ref().is_some_and(|c| c.board)
-            && self.speed.as_deref() != Some("correspondence")
+        self.compat.as_ref().is_some_and(|c| c.board) && self.speed != Some(Speed::Correspondence)
     }
 }
 
@@ -270,7 +205,7 @@ pub struct GameFull {
     #[serde(default)]
     pub rated: bool,
     #[serde(default)]
-    pub speed: String,
+    pub speed: Option<Speed>,
     pub white: Player,
     pub black: Player,
     /// "startpos", or a FEN.
@@ -305,6 +240,32 @@ pub struct ClockSetting {
     pub increment: u64,
 }
 
+/// Where a game stands, by Lichess's names.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GameStatus {
+    Created,
+    Started,
+    Aborted,
+    Mate,
+    Resign,
+    Stalemate,
+    /// A side left the game.
+    Timeout,
+    Draw,
+    /// A side's clock ran out.
+    #[serde(rename = "outoftime")]
+    OutOfTime,
+    Cheat,
+    NoStart,
+    UnknownFinish,
+    InsufficientMaterialClaim,
+    VariantEnd,
+    /// Anything newer: an end, as only the first two are not.
+    #[serde(untagged)]
+    Other(String),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct GameState {
     /// The moves since the start, in UCI, separated by spaces.
@@ -317,11 +278,9 @@ pub struct GameState {
     pub winc: u64,
     #[serde(default)]
     pub binc: u64,
-    /// "started", "mate", "resign", "outoftime", "draw", "aborted"…
-    pub status: String,
-    /// "white" or "black".
+    pub status: GameStatus,
     #[serde(default)]
-    pub winner: Option<String>,
+    pub winner: Option<Side>,
     #[serde(default)]
     pub wdraw: bool,
     #[serde(default)]
@@ -335,7 +294,7 @@ impl GameState {
 
     /// Whether the game goes on.
     pub fn ongoing(&self) -> bool {
-        matches!(self.status.as_str(), "created" | "started")
+        matches!(self.status, GameStatus::Created | GameStatus::Started)
     }
 }
 
@@ -354,87 +313,35 @@ pub struct AiChallenge {
     pub level: u8,
     pub minutes: u32,
     pub increment: u32,
-    /// "white", "black" or "random".
-    pub color: &'static str,
-}
-
-fn request(
-    http: &dyn Http,
-    token: &str,
-    method: Method,
-    path: &str,
-    body: &str,
-) -> Result<HttpResponse, Error> {
-    let auth = format!("Bearer {token}");
-    let url = format!("{HOST}{path}");
-    let mut headers = vec![("Authorization", auth.as_str())];
-    if method == Method::Post {
-        headers.push(("Content-Type", "application/x-www-form-urlencoded"));
-    }
-    Ok(http.send(&HttpRequest {
-        method,
-        url: &url,
-        headers: &headers,
-        body: body.as_bytes(),
-        silence: None,
-    })?)
-}
-
-/// A streamed answer, or the error Lichess gave.
-fn stream(response: HttpResponse, idle: Duration) -> Result<Stream, Error> {
-    match response.status {
-        200..=299 => Ok(Stream::watched(response.body, idle)?),
-        401 => Err(Error::Unauthorized),
-        status => Err(Error::Lichess {
-            status,
-            message: error_message(&text(response)?),
-        }),
-    }
-}
-
-/// A short answer that only says whether it worked.
-fn done(response: HttpResponse) -> Result<(), Error> {
-    match response.status {
-        200..=299 => Ok(()),
-        401 => Err(Error::Unauthorized),
-        status => Err(Error::Lichess {
-            status,
-            message: error_message(&text(response)?),
-        }),
-    }
+    /// The player's.
+    pub color: ColorWish,
 }
 
 /// The account's events: games starting and finishing (the running ones first).
-pub fn stream_events(http: &dyn Http, token: &str) -> Result<Stream, Error> {
-    stream(
-        request(http, token, Method::Get, "/api/stream/event", "")?,
-        IDLE,
-    )
+pub fn stream_events(client: &Client, token: &str) -> Result<Stream, Error> {
+    client.open(Call::get(token, "/api/stream/event"), IDLE)
 }
 
 /// A game's states, from the full game first; it ends with the game.
-pub fn stream_game(http: &dyn Http, token: &str, game: &str) -> Result<Stream, Error> {
+pub fn stream_game(client: &Client, token: &str, game: &str) -> Result<Stream, Error> {
     let path = format!("/api/board/game/stream/{game}");
-    stream(request(http, token, Method::Get, &path, "")?, IDLE)
+    client.open(Call::get(token, &path), IDLE)
 }
 
 /// Seeks a random opponent: the seek lasts while the stream is open, and the server closes it
 /// once paired (the game then starts on the event stream).
-pub fn seek(http: &dyn Http, token: &str, seek: Seek) -> Result<Stream, Error> {
+pub fn seek(client: &Client, token: &str, seek: Seek) -> Result<Stream, Error> {
     let body = form(&[
         ("rated", if seek.rated { "true" } else { "false" }),
         ("time", &seek.minutes.to_string()),
         ("increment", &seek.increment.to_string()),
         ("variant", "standard"),
     ]);
-    stream(
-        request(http, token, Method::Post, "/api/board/seek", &body)?,
-        SEEK_IDLE,
-    )
+    client.open(Call::post(token, "/api/board/seek", &body), SEEK_IDLE)
 }
 
 /// Starts a game against the Lichess AI; its id.
-pub fn challenge_ai(http: &dyn Http, token: &str, challenge: AiChallenge) -> Result<String, Error> {
+pub fn challenge_ai(client: &Client, token: &str, challenge: AiChallenge) -> Result<String, Error> {
     #[derive(Deserialize)]
     struct Created {
         id: String,
@@ -443,65 +350,66 @@ pub fn challenge_ai(http: &dyn Http, token: &str, challenge: AiChallenge) -> Res
         ("level", &challenge.level.to_string()),
         ("clock.limit", &(challenge.minutes * 60).to_string()),
         ("clock.increment", &challenge.increment.to_string()),
-        ("color", challenge.color),
+        ("color", challenge.color.name()),
         ("variant", "standard"),
     ]);
-    let created: Created = json(request(
-        http,
-        token,
-        Method::Post,
-        "/api/challenge/ai",
-        &body,
-    )?)?;
+    let created: Created = client.ask_json(Call::post(token, "/api/challenge/ai", &body))?;
     Ok(created.id)
 }
 
-/// Plays a move (UCI, castling as the king's two-square move).
-pub fn play(http: &dyn Http, token: &str, game: &str, uci: &str) -> Result<(), Error> {
-    let path = format!("/api/board/game/{game}/move/{uci}");
-    done(request(http, token, Method::Post, &path, "")?)
+/// A short request whose answer only says whether it worked.
+fn act(client: &Client, token: &str, path: &str, form: &str) -> Result<(), Error> {
+    client.ask(Call::post(token, path, form)).map(drop)
 }
 
-pub fn resign(http: &dyn Http, token: &str, game: &str) -> Result<(), Error> {
-    let path = format!("/api/board/game/{game}/resign");
-    done(request(http, token, Method::Post, &path, "")?)
+/// Plays a move (UCI, castling as the king's two-square move).
+pub fn play(client: &Client, token: &str, game: &str, uci: &str) -> Result<(), Error> {
+    let path = format!("/api/board/game/{game}/move/{uci}");
+    act(client, token, &path, "")
+}
+
+pub fn resign(client: &Client, token: &str, game: &str) -> Result<(), Error> {
+    act(client, token, &format!("/api/board/game/{game}/resign"), "")
 }
 
 /// Aborts a game that has not really started (before both sides moved).
-pub fn abort(http: &dyn Http, token: &str, game: &str) -> Result<(), Error> {
-    let path = format!("/api/board/game/{game}/abort");
-    done(request(http, token, Method::Post, &path, "")?)
+pub fn abort(client: &Client, token: &str, game: &str) -> Result<(), Error> {
+    act(client, token, &format!("/api/board/game/{game}/abort"), "")
 }
 
 /// Claims the win when the opponent has been gone long enough.
-pub fn claim_victory(http: &dyn Http, token: &str, game: &str) -> Result<(), Error> {
+pub fn claim_victory(client: &Client, token: &str, game: &str) -> Result<(), Error> {
     let path = format!("/api/board/game/{game}/claim-victory");
-    done(request(http, token, Method::Post, &path, "")?)
+    act(client, token, &path, "")
 }
 
 /// Accepts a challenge: the game then starts on the event stream.
-pub fn accept_challenge(http: &dyn Http, token: &str, challenge: &str) -> Result<(), Error> {
-    let path = format!("/api/challenge/{challenge}/accept");
-    done(request(http, token, Method::Post, &path, "")?)
+pub fn accept_challenge(client: &Client, token: &str, challenge: &str) -> Result<(), Error> {
+    act(
+        client,
+        token,
+        &format!("/api/challenge/{challenge}/accept"),
+        "",
+    )
 }
 
 /// Declines a challenge ("not now").
-pub fn decline_challenge(http: &dyn Http, token: &str, challenge: &str) -> Result<(), Error> {
+pub fn decline_challenge(client: &Client, token: &str, challenge: &str) -> Result<(), Error> {
     let path = format!("/api/challenge/{challenge}/decline");
-    done(request(http, token, Method::Post, &path, "reason=later")?)
+    act(client, token, &path, "reason=later")
 }
 
 /// Offers or accepts a draw (`accept`), or declines the opponent's offer.
-pub fn draw(http: &dyn Http, token: &str, game: &str, accept: bool) -> Result<(), Error> {
+pub fn draw(client: &Client, token: &str, game: &str, accept: bool) -> Result<(), Error> {
     let answer = if accept { "yes" } else { "no" };
     let path = format!("/api/board/game/{game}/draw/{answer}");
-    done(request(http, token, Method::Post, &path, "")?)
+    act(client, token, &path, "")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::FakeHttp;
+    use crate::fakes::FakeLichess;
 
     /// From Lichess's API documentation.
     const GAME_FULL: &str = r#"{"id":"umaa1cYl","variant":{"key":"standard","name":"Standard","short":"Std"},"speed":"blitz","perf":{"name":"Blitz"},"rated":false,"createdAt":1796185037532,"white":{"id":"kenneth","name":"Kenneth","title":null,"rating":716},"black":{"id":"salma","name":"Salma","title":null,"rating":752,"provisional":true},"initialFen":"startpos","clock":{"initial":300000,"increment":0},"type":"gameFull","state":{"type":"gameState","moves":"","wtime":300000,"btime":300000,"winc":0,"binc":0,"status":"started"}}"#;
@@ -535,7 +443,8 @@ mod tests {
         };
         assert_eq!(state.moves().collect::<Vec<_>>(), ["e2e4", "e7e5"]);
         assert!(!state.ongoing() && state.bdraw && !state.wdraw);
-        assert_eq!(state.winner.as_deref(), Some("black"));
+        assert_eq!(state.winner, Some(Side::Black));
+        assert_eq!(state.status, GameStatus::Resign);
 
         let gone: GameMessage =
             serde_json::from_str(r#"{"type":"opponentGone","gone":true,"claimWinInSeconds":50}"#)
@@ -557,7 +466,7 @@ mod tests {
             panic!("gameStart")
         };
         assert_eq!(game.game_id, "iCy8DD3K");
-        assert_eq!(game.color.as_deref(), Some("white"));
+        assert_eq!(game.color, Some(Side::White));
         assert!(game.playable());
         let ai: GameMessage = serde_json::from_str(&GAME_FULL.replace(
             r#"{"id":"salma","name":"Salma","title":null,"rating":752,"provisional":true}"#,
@@ -597,7 +506,7 @@ mod tests {
 
     #[test]
     fn sends_requests_the_api_expects() {
-        let http = FakeHttp::new(&[
+        let lichess = FakeLichess::new(&[
             (
                 "Post https://lichess.org/api/challenge/ai",
                 201,
@@ -629,14 +538,15 @@ mod tests {
             level: 2,
             minutes: 10,
             increment: 5,
-            color: "random",
+            color: ColorWish::Random,
         };
+        let http = lichess.client();
         assert_eq!(challenge_ai(&http, "tok", ai).expect("game"), "abcdefgh");
         play(&http, "tok", "abcdefgh", "e2e4").expect("move");
         draw(&http, "tok", "abcdefgh", true).expect("draw");
         assert!(matches!(
             resign(&http, "tok", "abcdefgh"),
-            Err(Error::Lichess { status: 400, message }) if message.starts_with("Not your turn")
+            Err(Error::Refused { status: 400, message }) if message.starts_with("Not your turn")
         ));
         let mut seeking = seek(
             &http,
@@ -658,12 +568,12 @@ mod tests {
         ));
         assert_eq!(events.next_line().expect("end"), None);
 
-        let asked = http.asked.lock().expect("lock");
+        let asked = lichess.asked();
         let body = |url: &str| {
             asked
                 .iter()
-                .find(|(_, u, _, _)| u.ends_with(url))
-                .map(|(_, _, _, b)| b.clone())
+                .find(|a| a.url.ends_with(url))
+                .map(|a| a.body.clone())
                 .expect("asked")
         };
         assert_eq!(
@@ -676,25 +586,24 @@ mod tests {
         );
     }
 
+    /// Every status of Lichess's documentation, and one it may add: the message is still read.
     #[test]
-    fn a_silent_stream_times_out() {
-        /// Data, then silence.
-        struct Silent(bool);
-        impl Read for Silent {
-            fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-                if self.0 {
-                    std::thread::sleep(Duration::from_secs(5));
-                    return Ok(0);
-                }
-                self.0 = true;
-                out[..3].copy_from_slice(b"{}\n");
-                Ok(3)
-            }
-        }
-        let mut stream =
-            Stream::watched(Box::new(Silent(false)), Duration::from_millis(100)).expect("stream");
-        assert_eq!(stream.next_line().expect("line").as_deref(), Some("{}"));
-        let error = stream.next_line().expect_err("silence");
-        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    fn a_status_unknown_here_is_an_end() {
+        let state = |status: &str| -> GameState {
+            serde_json::from_str(&format!(
+                r#"{{"moves":"","wtime":1,"btime":1,"status":"{status}"}}"#
+            ))
+            .expect("a state")
+        };
+        assert_eq!(state("outoftime").status, GameStatus::OutOfTime);
+        assert_eq!(state("noStart").status, GameStatus::NoStart);
+        assert_eq!(
+            state("insufficientMaterialClaim").status,
+            GameStatus::InsufficientMaterialClaim
+        );
+        let newer = state("abducted");
+        assert_eq!(newer.status, GameStatus::Other("abducted".into()));
+        assert!(!newer.ongoing());
+        assert!(state("created").ongoing());
     }
 }

@@ -6,7 +6,7 @@
 Turing and Champernowne's program (mdoege/PyTuroChamp, public domain) at its defaults.
 
     git clone https://github.com/mdoege/PyTuroChamp /tmp/ptc   # commit 8a605e3
-    uv run tools/turochamp/golden.py /tmp/ptc > crates/retro/tests/turochamp.tsv
+    uv run tools/turochamp/golden.py /tmp/ptc > crates/retro/tests/it/turochamp.tsv
 
 Each line: a FEN (no game history), the move PyTuroChamp plays, and its value (the
 positional value plus the searched material value, Python's repr).

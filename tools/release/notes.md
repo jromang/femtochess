@@ -53,5 +53,5 @@ Slint (GPL-3.0), plays with Maia-3 (CSSLab, University of Toronto) and Gaia
 ([gaiachess](https://github.com/jromang/gaiachess), GPL-3.0), runs M5Stack's drivers for the
 CoreP4X (MIT, Apache-2.0), reads the e-boards' protocols ported from
 [PicoChess](https://github.com/JohanSjoblom/picochess) (GPL-3.0), and emulates the vintage chess
-computers after MAME's drivers (BSD-3-Clause). Each keeps its own terms; the repository's README
-lists them all.
+computers after MAME's drivers (BSD-3-Clause). Each keeps its own terms; the repository's
+[THIRD_PARTY.md](https://github.com/jromang/femtochess/blob/{{commit}}/THIRD_PARTY.md) lists them all.

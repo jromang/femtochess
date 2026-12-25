@@ -1,5 +1,6 @@
-//! The CPU cores of the vintage machines, but the 68000 family (the `rc-m68k` crate's). Each
-//! follows MAME's core (BSD-3-Clause) and is tested on its own.
+//! The CPU cores of the vintage machines, but the 68000 family (the `rc-m68k` crate's). Each is
+//! tested on its own. Most follow MAME's cores (BSD-3-Clause); `crates/retro/UPSTREAM.md` says
+//! which, how closely, and what is known of the others (`arm`, `sparclite`, `z8`).
 
 pub(crate) mod arm;
 #[cfg(feature = "arm-jit-check")]

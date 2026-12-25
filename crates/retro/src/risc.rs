@@ -1,5 +1,5 @@
 //! Saitek RISC 2500, Mephisto Montreux and Tasc R30/R40. Hardware references:
-//! MAME saitek/risc2500.cpp, tasc/tasc.cpp and machine/smartboard.cpp
+//! MAME saitek/risc2500.cpp, chess/tasc.cpp and machine/smartboard.cpp
 //! (BSD-3-Clause, Sandro Ronco and hap). All engines run from user ROMs.
 use crate::{
     cpu::arm::{Board, Core, Port},

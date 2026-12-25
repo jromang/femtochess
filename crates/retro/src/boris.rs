@@ -1,6 +1,6 @@
 //! Applied Concepts' Boris (1978) and Boris Diplomat (1979), on a Fairchild F8, played by their
 //! keys alone. The hardware follows MAME's drivers (`src/mame/appliedconcepts/boris.cpp` and
-//! `borisdpl.cpp`, BSD-3-Clause, copyright hap, thanks to Sean Riddle):
+//! `borisdpl.cpp`, BSD-3-Clause, copyright Sandro Ronco, hap, thanks to Sean Riddle):
 //!
 //! - Boris: a 3850 CPU at 2 MHz and a 3853 memory interface (its timer interrupts), the 3 KB of
 //!   ROM at 0, 256 bytes of RAM at `$0C00`; port 0 selects a digit or a row of keys (a 4028

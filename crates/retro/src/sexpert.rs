@@ -227,8 +227,9 @@ impl Key {
     }
 }
 
-/// The HD44780 LCD controller, as far as its display RAM goes (MAME's `hd44780.cpp`): what the
-/// program writes, where its address counter puts it.
+/// The HD44780 LCD controller, as far as its display RAM goes (after MAME's
+/// `src/devices/video/hd44780.cpp`, BSD-3-Clause, copyright Sandro Ronco): what the program
+/// writes, where its address counter puts it.
 #[derive(Clone, Debug)]
 struct Hd44780 {
     ddram: [u8; 0x80],

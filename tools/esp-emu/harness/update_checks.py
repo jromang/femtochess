@@ -189,7 +189,9 @@ def cut_short(data: bytes, new: bytes, old: bytes) -> Check:
     same = next((i for i, (a, b) in enumerate(zip(data, new)) if a != b), len(data))
     block = same // BLOCK
     rest = (block + 1) * BLOCK
-    kept = 0 < same < len(data) and data[rest:] == old[rest : len(data)]
+    # The new image may be the longer: past the old one's end, the partition held anything.
+    end = min(len(data), len(old))
+    kept = 0 < same < len(data) and rest < end and data[rest:end] == old[rest:end]
     return Check(
         "factory partition after-cut",
         kept,

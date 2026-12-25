@@ -181,7 +181,7 @@ It cannot show that the real low-power memory keeps its bytes across each kind o
 builds): v1 (0.1.0), v2 (0.1.1) and v3 (0.1.2, which panics at every start), each built with `emu`
 and `pie-check`, served from the PC as releases signed by the test key, each with a new version of
 a card file (`books/emu-card.txt`). In `target/esp-emu/update-run/`: `summary.txt`, `p4.log` (the
-four sessions' consoles one after the other; `p4-sN.log` each), `frames-sN/`, `boot-after-cut.log`,
+sessions' consoles one after the other; `p4-sN.log` each), `frames-sN/`, `boot-after-cut.log`,
 the flash below the factory partition at each point of no return and at the next start's first
 line (`flash-below-factory-NN.bin`), the factory partition after each install (`factory-*.bin`).
 - **Session 1**: v1 finds 0.1.1 by itself, Settings › Updates, Download, Restart to install. Its
@@ -200,8 +200,12 @@ line (`flash-below-factory-NN.bin`), the factory partition after each install (`
   panics at each start: `last reset Crash(Error), 1`, then `2` (the card's content left out from
   then on, #278), then `3 failed start(s) in a row`; at the third, the rescue: `update/previous.bin` read, checked against its record, written. v2 starts,
   says "0.1.2 failed to start 3 times in a row: back to 0.1.1", and confirms after 30 s.
-- **Session 4**: 0.1.2 once more, and the power cut (`reset` on the control channel) after 16 of
-  its 126 blocks: the factory partition holds v3's first 1,048,576 bytes (16 blocks), then v2's. The
+- **Sessions 4 and 5** (#312, run of 2026-12-26, over Ethernet with `--no-radio`): 0.1.2 downloaded
+  once more, and the board switched off as soon as its install is asked for. On the card, release
+  0.1.0 then takes its place, signed by the same key. v2 starts, refuses it before it writes anything
+  (`the card has firmware 0.1.0 …, not 0.1.2 … that was asked for`), starts again and says so.
+- **Session 6**: 0.1.2 once more, and the power cut (`reset` on the control channel) after 16 of
+  its 126 blocks (193 in the last run): the factory partition holds v3's first 1,048,576 bytes (16 blocks), then v2's. The
   bootloader, at each start: `Segment 1 0xfffff060-0xfffff0c0 invalid: bad load address range`,
   `Factory app partition is not bootable`, `No bootable app partitions in the partition table`,
   and again (in the same emulator, then in a new one, `boot-after-cut.log`). **The board no longer

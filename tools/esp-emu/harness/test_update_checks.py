@@ -138,6 +138,7 @@ def test_a_power_cut_leaves_the_new_image_then_the_old_one() -> None:
     cut = new[: 2 * BLOCK] + b"\xff" * BLOCK + old[3 * BLOCK :]
     assert cut_short(cut, new, old).passed
     assert "first 131072 bytes (block 2" in cut_short(cut, new, old).detail
+    assert cut_short(cut, new, old[:-32]).passed, "a shorter old image"
     assert not cut_short(new, new, old).passed, "written whole"
     assert not cut_short(old, new, old).passed, "not written at all"
     assert not cut_short(cut[:-1] + b"x", new, old).passed

@@ -1,0 +1,15 @@
+[package]
+name = "femtochess-storage"
+description = "What the player keeps on the card: files replaced whole or not at all, damaged ones kept aside"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+femtochess-bounded.workspace = true
+femtochess-platform.workspace = true
+
+[lints]
+workspace = true

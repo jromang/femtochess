@@ -1840,6 +1840,7 @@ dependencies = [
  "femtochess-remote",
  "femtochess-retro",
  "femtochess-sdpack",
+ "femtochess-storage",
  "femtochess-tablebase",
  "femtochess-test-support",
  "femtochess-ui",
@@ -2120,6 +2121,14 @@ dependencies = [
  "tokio",
  "toml",
  "ureq",
+]
+
+[[package]]
+name = "femtochess-storage"
+version = "0.2.9"
+dependencies = [
+ "femtochess-bounded",
+ "femtochess-platform",
 ]
 
 [[package]]

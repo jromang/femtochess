@@ -45,6 +45,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 1 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
 | 1 | `remote`, `lichess` | An engine on another computer; Lichess |
 | 1 | `otree`, `puzzles`, `tablebase` | Files read from the card |
+| 1 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
 | 1 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
 | 1 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
 | 2 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |

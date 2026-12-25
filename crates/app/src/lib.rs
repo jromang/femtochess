@@ -27,7 +27,6 @@
 //!
 //! The simulator calls it from Slint's event loop, a board from its own.
 
-mod card;
 mod engines;
 mod games;
 mod journal;
@@ -83,6 +82,7 @@ use femtochess_platform::{
     AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
     LOAD_THREAD, LocalNetwork, Part, Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
 };
+pub use femtochess_storage::{FolderFiles, FreeSpace};
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
     self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui, UpdateFailure,
@@ -90,7 +90,6 @@ use femtochess_ui_model::{
 };
 use log::{info, warn};
 
-pub use card::{FolderFiles, FreeSpace};
 pub use engines::engine_limits;
 use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
 use journal::{log_announcement, placement};

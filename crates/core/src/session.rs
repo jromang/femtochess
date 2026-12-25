@@ -533,8 +533,10 @@ impl Session {
                 m.shown = true;
                 self.announce(Announcement::BoardWrong);
             }
-            if !self.remote && self.paused.is_none() {
-                self.paused = self.clock.running();
+            if !self.remote
+                && let Some(color) = self.clock.running()
+            {
+                self.paused = Some(color);
                 self.clock.stop(now);
             }
         }
@@ -805,13 +807,8 @@ impl Session {
         {
             return Vec::new();
         }
-        self.clock.stop(now);
-        let end = GameEnd::Resignation {
-            loser: self.game.current().turn(),
-        };
-        self.phase = Phase::Over(end);
-        self.announce(Announcement::GameOver(end));
-        let effects = vec![self.finished(Some(end))];
+        let loser = self.game.current().turn();
+        let effects = self.game_over(GameEnd::Resignation { loser }, now);
         self.flush(effects)
     }
 
@@ -823,6 +820,9 @@ impl Session {
             return false;
         }
         self.clock.stop(now);
+        self.paused = None;
+        // Whatever it might still say no longer counts.
+        self.search_id += 1;
         self.engine_lost = true;
         true
     }
@@ -862,14 +862,7 @@ impl Session {
             self.announce(Announcement::BoardWrong);
         }
         if let Some(loser) = self.clock.flagged(now).filter(|_| !self.remote) {
-            let mut effects = self.cancel_search();
-            self.clock.stop(now);
-            effects.extend(self.stop_analysis());
-            let end = GameEnd::Timeout { loser };
-            self.phase = Phase::Over(end);
-            self.announce(Announcement::GameOver(end));
-            effects.push(self.finished(Some(end)));
-            return effects;
+            return self.game_over(GameEnd::Timeout { loser }, now);
         }
         Vec::new()
     }
@@ -1074,14 +1067,7 @@ impl Session {
         self.setting_up = false;
         self.actual = self.board_seen(self.orientation);
         let mut effects = match self.phase {
-            Phase::EngineThinking => self.continue_play(now),
-            // A watching engine may have been used for temporary analysis.
-            // Restart it on the live position, with the original clock mode.
-            Phase::HumanToMove if self.watching() => self.continue_play(now),
-            Phase::HumanToMove => {
-                self.start_clock(self.human, now);
-                Vec::new()
-            }
+            Phase::EngineThinking | Phase::HumanToMove => self.continue_play(now),
             _ => Vec::new(),
         };
         effects.extend(self.recheck(now));
@@ -1120,6 +1106,7 @@ impl Session {
         now: Duration,
     ) -> Vec<Effect> {
         let mut effects = self.cancel_search();
+        effects.extend(self.stop_analysis());
         effects.extend(self.leave_interrupted());
         if self.unsaved() {
             effects.push(self.finished(None));
@@ -1375,15 +1362,26 @@ impl Session {
 
     /// The player declared the result on the board: `Some(winner)`, or a draw.
     fn declare(&mut self, winner: Option<Color>, now: Duration) -> Vec<Effect> {
-        let mut effects = self.cancel_search();
-        effects.extend(self.stop_analysis());
-        self.clock.stop(now);
         let end = match winner {
             Some(winner) => GameEnd::Resignation { loser: !winner },
             None => GameEnd::Draw,
         };
         self.mismatch = None;
+        self.game_over(end, now)
+    }
+
+    /// The game ends: the engine and the clock stop for good, and the game is saved.
+    fn game_over(&mut self, end: GameEnd, now: Duration) -> Vec<Effect> {
+        // Online, no engine works: the opponent is the server's.
+        let mut effects = if self.remote {
+            Vec::new()
+        } else {
+            self.cancel_search()
+        };
+        effects.extend(self.stop_analysis());
+        self.clock.stop(now);
         self.paused = None;
+        self.engine_lost = false;
         self.phase = Phase::Over(end);
         self.announce(Announcement::GameOver(end));
         effects.push(self.finished(Some(end)));
@@ -1402,10 +1400,7 @@ impl Session {
         if !self.remote || matches!(self.phase, Phase::Over(_) | Phase::WaitingForStart) {
             return Vec::new();
         }
-        self.clock.stop(now);
-        self.phase = Phase::Over(end);
-        self.announce(Announcement::GameOver(end));
-        let effects = vec![self.finished(Some(end))];
+        let effects = self.game_over(end, now);
         self.flush(effects)
     }
 
@@ -1516,7 +1511,9 @@ impl Session {
 
     fn start_from(&mut self, start: Chess, human: Color, now: Duration) -> Vec<Effect> {
         let mut effects = self.cancel_search();
+        effects.extend(self.stop_analysis());
         effects.extend(self.leave_interrupted());
+        self.setting_up = false;
         self.remote = false;
         if self.unsaved() {
             effects.push(self.finished(None));
@@ -1572,12 +1569,7 @@ impl Session {
                 return Vec::new();
             } else {
                 self.track_mismatch(movedetect::corrections(&expected, actual), now);
-                if let Some(m) = &mut self.mismatch
-                    && !m.shown
-                {
-                    m.shown = true;
-                    self.announce(Announcement::BoardWrong);
-                }
+                self.wrong_at_once(now);
                 return Vec::new();
             }
         }
@@ -1709,13 +1701,7 @@ impl Session {
             return self.continue_play(now);
         }
         if let Some(end) = self.game.end() {
-            self.clock.stop(now);
-            let mut effects = self.cancel_search();
-            effects.extend(self.stop_analysis());
-            self.phase = Phase::Over(end);
-            self.announce(Announcement::GameOver(end));
-            effects.push(self.finished(Some(end)));
-            return effects;
+            return self.game_over(end, now);
         }
         self.continue_play(now)
     }
@@ -1733,6 +1719,16 @@ impl Session {
                 None => Phase::Replayed,
             };
             self.announce_replayed();
+            return Vec::new();
+        }
+        if self.setting_up {
+            // The engine and the clock wait for [`Session::resume`].
+            self.clock.stop(now);
+            self.phase = if self.watching() || turn == self.human {
+                Phase::HumanToMove
+            } else {
+                Phase::EngineThinking
+            };
             return Vec::new();
         }
         if self.timed_play() {
@@ -1933,11 +1929,12 @@ impl Session {
 
     /// Starts `color`'s clock once a move is played: a game made ready (the pieces set up, a new
     /// game) waits for its first move, whoever plays it; online, the server's clocks run as it
-    /// says. While the board is lost (not online), once it is back.
+    /// says. While the board is lost or shown wrong (not online), once it is right.
     fn start_clock(&mut self, color: Color, now: Duration) {
         if !self.remote && self.game.ply_count() == 0 {
             self.clock.stop(now);
-        } else if self.lost && !self.remote {
+            self.paused = None;
+        } else if !self.remote && (self.lost || self.corrections().is_some()) {
             self.clock.stop(now);
             self.paused = Some(color);
         } else {

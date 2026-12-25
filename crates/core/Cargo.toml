@@ -15,5 +15,8 @@ pgn-reader.workspace = true
 shakmaty.workspace = true
 toml.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

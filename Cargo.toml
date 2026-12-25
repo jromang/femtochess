@@ -64,6 +64,8 @@ crc32fast = "1"
 # The tests' snapshots and pictures.
 insta = "1"
 png = "0.18"
+# Properties checked on random cases.
+proptest = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 subtle = "2.6"

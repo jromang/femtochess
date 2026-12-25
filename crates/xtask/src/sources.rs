@@ -50,7 +50,7 @@ pub(crate) fn is_test_file(path: &str) -> bool {
     path.split('/').any(|part| {
         matches!(
             part,
-            "tests" | "test-support" | "examples" | "benches" | "tests.rs"
+            "tests" | "test-support" | "examples" | "benches" | "tests.rs" | "samples.rs"
         )
     })
 }

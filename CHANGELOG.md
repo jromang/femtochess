@@ -33,6 +33,9 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 - Someone else on the network can no longer finish a Lichess sign-in: its address now holds a code that
   only the screen shows (#311).
 - A slow or silent browser no longer freezes FemtoChess Web for the others (#311).
+- After a takeback, the clock waits while you put the pieces back, as the screen said (#273).
+- The clock no longer starts again on a game that ended while the board was unplugged, nor on a mode
+  changed during a pause (#273).
 - FemtoChess Web accepts file and profile names with brackets, such as `Najdorf [B90].pgn` (#277).
 - On the CoreP4X, FemtoChess Web's server runs in the large memory, and a failure to start says why
   instead of blaming a missing network address (#92).

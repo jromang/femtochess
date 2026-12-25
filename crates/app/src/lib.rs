@@ -2460,7 +2460,7 @@ fn card_voices(files: &FolderFiles) -> voice::Voices {
 fn open_voice(
     files: &FolderFiles,
     pack: &str,
-) -> std::io::Result<impl FnOnce() -> std::io::Result<Voice> + Send + 'static> {
+) -> std::io::Result<impl FnOnce() -> Result<Voice, voice::Error> + Send + 'static> {
     let (sound, json) = voice::paths(pack);
     let index = String::from_utf8_lossy(&files.read(&json)?).into_owned();
     // Its pages' headers are read one by one, some 3 KB apart, and a seek empties the buffer: with

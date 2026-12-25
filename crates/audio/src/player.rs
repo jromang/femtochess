@@ -26,7 +26,7 @@ use log::warn;
 
 use crate::Cue;
 use crate::synth;
-use crate::voice::Pack;
+use crate::voice::{self, Pack};
 
 /// A voice read from the card.
 pub type Voice = Pack<Box<dyn ReadSeek>>;
@@ -242,7 +242,7 @@ impl AudioSource for Mixer {
 }
 
 /// Opens a voice, on the voice's thread.
-type OpenVoice = Box<dyn FnOnce() -> std::io::Result<Voice> + Send>;
+type OpenVoice = Box<dyn FnOnce() -> Result<Voice, voice::Error> + Send>;
 
 /// What the voice's thread is asked.
 enum Request {
@@ -330,7 +330,7 @@ impl Player {
     /// card). A voice that cannot be opened says nothing.
     pub fn open_voice(
         &mut self,
-        open: impl FnOnce() -> std::io::Result<Voice> + Send + 'static,
+        open: impl FnOnce() -> Result<Voice, voice::Error> + Send + 'static,
     ) -> std::io::Result<()> {
         self.ask(Request::Open(Box::new(open)), true)
     }
@@ -412,7 +412,7 @@ fn say(voice: &mut Voice, ids: &[String], rate: u32, mixer: &Mixer, number: u64)
         match voice.decode(clip, rate) {
             Ok(samples) => mixer.extend(number, &samples),
             Err(e) => {
-                warn!("the voice: {e}");
+                warn!("{e}");
                 return;
             }
         }
@@ -571,7 +571,7 @@ mod tests {
         decoded(&player);
         assert_played(&take_all(source.as_ref()), &expected.expect("said"));
         player
-            .open_voice(|| Err(std::io::Error::other("a damaged voice")))
+            .open_voice(|| Err(voice::Error::NotOgg))
             .expect("the voice's thread");
         player.say(ids(&["clip1"]));
         decoded(&player);

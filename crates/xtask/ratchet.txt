@@ -7,4 +7,4 @@ unwraps 56
 expects 161
 panics 57
 dropped_errors 299
-expected_lints 122
+expected_lints 120

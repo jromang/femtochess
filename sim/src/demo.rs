@@ -21,16 +21,20 @@ use femtochess_ui_model::{Ui, WifiState, text};
 
 use crate::links::lock;
 use femtochess_ui::platform::{self, Rgb565Pixel};
-use femtochess_ui::{DeviceWindow, EboardWindow};
+use femtochess_ui::{
+    AnalysisTouches, ClockTouches, DeviceWindow, EboardWindow, GameTouches, HomeTouches,
+    LichessTouches, LobbyTouches, NewGameTouches, OpponentTouches, PositionSetupTouches, ScreenId,
+    SetUpTouches, SettingsTouches, WifiTouches,
+};
 
 /// How long a step waits before the demo gives up.
 const STALL: Duration = Duration::from_secs(60);
 
-/// The screens' numbers in `device.slint`.
-const SET_UP: i32 = 0;
-const GAME: i32 = 1;
-const ANALYSIS: i32 = 17;
-const HOME: i32 = 25;
+/// The screens waited for.
+const SET_UP: ScreenId = ScreenId::SetUpPieces;
+const GAME: ScreenId = ScreenId::Game;
+const ANALYSIS: ScreenId = ScreenId::Analysis;
+const HOME: ScreenId = ScreenId::Home;
 
 /// The settings list's rows.
 const LANGUAGE_ROW: i32 = 0;
@@ -77,7 +81,7 @@ impl Demo {
         let waited = now.saturating_sub(self.since);
         if waited > STALL && self.step != usize::MAX {
             eprintln!(
-                "snapshots demo: step {} waited {} s on screen {}: stopped",
+                "snapshots demo: step {} waited {} s on screen {:?}: stopped",
                 self.step,
                 waited.as_secs(),
                 device.get_screen()
@@ -93,7 +97,7 @@ impl Demo {
                 if !has(Part::Eboard) {
                     let _ = device
                         .as_weak()
-                        .upgrade_in_event_loop(|d| d.invoke_open_new_game());
+                        .upgrade_in_event_loop(|d| d.global::<HomeTouches>().invoke_play());
                     self.skip_to(
                         4,
                         now,
@@ -106,7 +110,7 @@ impl Demo {
                 // Its "or set up the pieces": the set-up screen.
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_set_up_pieces());
+                    .upgrade_in_event_loop(|d| d.global::<HomeTouches>().invoke_set_up_pieces());
                 self.step = 1000;
                 self.since = now;
                 return true;
@@ -115,18 +119,22 @@ impl Demo {
                 self.save(device, "01a-set-up-the-pieces");
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_go_home());
+                    .upgrade_in_event_loop(|d| d.global::<SetUpTouches>().invoke_back());
                 self.step = 1001;
                 self.since = now;
                 return true;
             }
             // Back on Home: Analyse, Gaia watching the game ready.
             1001 if device.get_screen() == HOME && waited > Duration::from_millis(300) => {
-                let gaia = device.get_hm_tiles().row_data(0).is_some_and(|t| t.enabled);
+                let gaia = device
+                    .get_home()
+                    .tiles
+                    .row_data(0)
+                    .is_some_and(|t| t.enabled);
                 if gaia {
                     let _ = device
                         .as_weak()
-                        .upgrade_in_event_loop(|d| d.invoke_home_tile(0));
+                        .upgrade_in_event_loop(|d| d.global::<HomeTouches>().invoke_pick_tile(0));
                     self.step = 1002;
                 } else {
                     eprintln!("snapshots demo: no Gaia's network: no 01b-analyse, 01c-ready");
@@ -139,18 +147,18 @@ impl Demo {
             // Gaia's network loaded and a few depths seen: back to playing against Maia.
             1002 if device.get_screen() == ANALYSIS && waited > Duration::from_millis(3000) => {
                 self.save(device, "01b-analyse");
-                let actions = device.get_an_actions();
+                let actions = device.get_analysis().actions;
                 let play = (0..actions.row_count())
                     .find(|&i| {
                         actions
                             .row_data(i)
-                            .is_some_and(|a| a == text::play(ui.language()))
+                            .is_some_and(|a| a.label == text::play(ui.language()))
                     })
                     .and_then(|i| i32::try_from(i).ok())
                     .unwrap_or(0);
-                let _ = device
-                    .as_weak()
-                    .upgrade_in_event_loop(move |d| d.invoke_analysis_action(play));
+                let _ = device.as_weak().upgrade_in_event_loop(move |d| {
+                    d.global::<AnalysisTouches>().invoke_pick_action(play);
+                });
                 self.step = 1003;
                 self.since = now;
                 return true;
@@ -219,37 +227,41 @@ impl Demo {
                 // Callbacks run after this tick, once the app is no longer borrowed.
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_open_new_game());
+                    .upgrade_in_event_loop(|d| d.global::<HomeTouches>().invoke_play());
                 true
             }
             // The New game screen with the last choices, then with new ones.
-            4 if device.get_screen() == 4 && waited > Duration::from_millis(300) => {
+            4 if device.get_screen() == ScreenId::NewGame
+                && waited > Duration::from_millis(300) =>
+            {
                 self.save(device, "05-new-game");
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
                     for _ in 0..4 {
-                        d.invoke_weaker();
+                        d.global::<OpponentTouches>().invoke_weaker();
                     }
-                    d.invoke_pick_color(2);
-                    d.invoke_open_clock();
-                    d.invoke_clock_mode(1);
+                    d.global::<NewGameTouches>().invoke_pick_color(2);
+                    d.global::<NewGameTouches>().invoke_open_clock();
+                    d.global::<ClockTouches>().invoke_pick_mode(1);
                 });
                 self.step = 40;
                 self.since = now;
                 return true;
             }
             // The clock screen: a tournament, 40 moves in 90 minutes, then 30, +30 s.
-            40 if device.get_screen() == 14 && waited > Duration::from_millis(300) => {
+            40 if device.get_screen() == ScreenId::Clock && waited > Duration::from_millis(300) => {
                 self.save(device, "05-clock");
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_pick_clock(6));
+                    .upgrade_in_event_loop(|d| d.global::<ClockTouches>().invoke_pick_clock(6));
                 self.step = 5;
                 self.since = now;
                 return true;
             }
             5 if waited > Duration::from_millis(300) => {
                 self.save(device, "06-new-game-choices");
-                let _ = device.as_weak().upgrade_in_event_loop(|d| d.invoke_start());
+                let _ = device
+                    .as_weak()
+                    .upgrade_in_event_loop(|d| d.global::<NewGameTouches>().invoke_start());
                 true
             }
             // Started as Black: the board, still in the old game, must be set up again.
@@ -258,30 +270,32 @@ impl Demo {
                 if !has(Part::Eboard) {
                     // On to Lichess, as from the set-up.
                     let _ = device.as_weak().upgrade_in_event_loop(|d| {
-                        d.invoke_open_new_game();
-                        d.invoke_open_lichess();
+                        d.global::<HomeTouches>().invoke_play();
+                        d.global::<NewGameTouches>().invoke_open_lichess();
                     });
                     self.skip_to(9, now, "no e-board: no 08-setup, 09-from-setup");
                     return true;
                 }
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_open_setup());
+                    .upgrade_in_event_loop(|d| d.global::<SetUpTouches>().invoke_open_setup());
                 true
             }
             // The position left on the board, set up as a new game.
-            7 if device.get_screen() == 5 && waited > Duration::from_millis(300) => {
+            7 if device.get_screen() == ScreenId::PositionSetup
+                && waited > Duration::from_millis(300) =>
+            {
                 self.save(device, "08-setup");
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_start_setup());
+                    .upgrade_in_event_loop(|d| d.global::<PositionSetupTouches>().invoke_start());
                 true
             }
             8 if waited > Duration::from_millis(500) => {
                 self.save(device, "09-from-setup");
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
-                    d.invoke_open_new_game();
-                    d.invoke_open_lichess();
+                    d.global::<HomeTouches>().invoke_play();
+                    d.global::<NewGameTouches>().invoke_open_lichess();
                 });
                 true
             }
@@ -291,28 +305,28 @@ impl Demo {
                 return true;
             }
             // Lichess: the sign-in's QR code, or the lobby if signed in on this PC.
-            9 if (device.get_screen() == 7
-                && (device.get_lc_has_qr() || !device.get_lc_action().is_empty())
-                || device.get_screen() == 8)
+            9 if (device.get_screen() == ScreenId::Lichess
+                && (device.get_lichess().qr.shown || device.get_lichess().has_action)
+                || device.get_screen() == ScreenId::Lobby)
                 && waited > Duration::from_millis(500) =>
             {
                 self.save(device, "10-lichess");
-                let lobby = device.get_screen() == 8;
+                let lobby = device.get_screen() == ScreenId::Lobby;
                 let _ = device.as_weak().upgrade_in_event_loop(move |d| {
                     if lobby {
-                        d.invoke_open_ai();
+                        d.global::<LobbyTouches>().invoke_open_ai();
                     } else {
-                        d.invoke_close_lichess();
+                        d.global::<LichessTouches>().invoke_back();
                     }
                 });
                 true
             }
             10 if waited > Duration::from_millis(300) => {
-                if device.get_screen() == 9 {
+                if device.get_screen() == ScreenId::Ai {
                     self.save(device, "11-lichess-ai");
                     let _ = device.as_weak().upgrade_in_event_loop(|d| {
-                        d.invoke_close_lichess();
-                        d.invoke_close_lichess();
+                        d.global::<LichessTouches>().invoke_back();
+                        d.global::<LichessTouches>().invoke_back();
                     });
                 }
                 true
@@ -320,31 +334,37 @@ impl Demo {
             // The settings, from the New game screen.
             11 if waited > Duration::from_millis(300) => {
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
-                    d.invoke_open_new_game();
-                    d.invoke_open_settings();
+                    d.global::<HomeTouches>().invoke_play();
+                    d.global::<NewGameTouches>().invoke_open_settings();
                 });
                 true
             }
-            12 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+            12 if device.get_screen() == ScreenId::Settings
+                && waited > Duration::from_millis(300) =>
+            {
                 self.save(device, "12-settings");
-                let _ = device
-                    .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_settings_row(LANGUAGE_ROW));
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(LANGUAGE_ROW);
+                });
                 self.step = 120;
                 self.since = now;
                 return true;
             }
             // The languages, each by its own name; back to the list.
-            120 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+            120 if device.get_screen() == ScreenId::Settings
+                && waited > Duration::from_millis(300) =>
+            {
                 self.save(device, "12a-language");
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_close_settings());
+                    .upgrade_in_event_loop(|d| d.global::<SettingsTouches>().invoke_back());
                 self.step = 121;
                 self.since = now;
                 return true;
             }
-            121 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+            121 if device.get_screen() == ScreenId::Settings
+                && waited > Duration::from_millis(300) =>
+            {
                 if !has(Part::AudioOut) {
                     self.skip_to(
                         130,
@@ -353,67 +373,75 @@ impl Demo {
                     );
                     return true;
                 }
-                let _ = device
-                    .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_settings_row(VOICE_ROW));
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(VOICE_ROW);
+                });
                 self.step = 122;
                 self.since = now;
                 return true;
             }
             // The card's voices of the language, by their names; back to the list.
-            122 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+            122 if device.get_screen() == ScreenId::Settings
+                && waited > Duration::from_millis(300) =>
+            {
                 self.save(device, "12b-voice");
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_close_settings());
+                    .upgrade_in_event_loop(|d| d.global::<SettingsTouches>().invoke_back());
                 self.step = 123;
                 self.since = now;
                 return true;
             }
-            123 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
-                let _ = device
-                    .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_settings_row(SOUND_ROW));
+            123 if device.get_screen() == ScreenId::Settings
+                && waited > Duration::from_millis(300) =>
+            {
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(SOUND_ROW);
+                });
                 self.step = 13;
                 self.since = now;
                 return true;
             }
-            13 if device.get_screen() == 13 && waited > Duration::from_millis(300) => {
+            13 if device.get_screen() == ScreenId::Sound && waited > Duration::from_millis(300) => {
                 self.save(device, "13-sound-and-voice");
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_close_settings());
+                    .upgrade_in_event_loop(|d| d.global::<SettingsTouches>().invoke_back());
                 self.step = 130;
                 self.since = now;
                 return true;
             }
             // Back on the list (its rows are known once shown): the opening books.
-            130 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+            130 if device.get_screen() == ScreenId::Settings
+                && waited > Duration::from_millis(300) =>
+            {
                 if ui.books().is_empty() {
                     self.skip_to(140, now, "no opening book on the card: no 14-opening-book");
                     return true;
                 }
-                let _ = device
-                    .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_settings_row(BOOKS_ROW));
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(BOOKS_ROW);
+                });
                 self.step = 14;
                 self.since = now;
                 return true;
             }
             // The books' page, when the card has books.
             14 if waited > Duration::from_millis(500) => {
-                if device.get_screen() == 15 {
+                if device.get_screen() == ScreenId::Books {
                     self.save(device, "14-opening-book");
                 }
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_close_settings());
+                    .upgrade_in_event_loop(|d| d.global::<SettingsTouches>().invoke_back());
                 self.step = 140;
                 self.since = now;
                 return true;
             }
             // The computers of the network, for their engines (none in a scripted run).
-            140 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+            140 if device.get_screen() == ScreenId::Settings
+                && waited > Duration::from_millis(300) =>
+            {
                 if !has(Part::Wifi) {
                     if has(Part::Eboard) {
                         eprintln!("snapshots demo: no Wi-Fi: no 14b-computer-engine");
@@ -424,9 +452,9 @@ impl Demo {
                     }
                     return true;
                 }
-                let _ = device
-                    .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_settings_row(COMPUTER_ROW));
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(COMPUTER_ROW);
+                });
                 self.step = 141;
                 self.since = now;
                 return true;
@@ -437,7 +465,7 @@ impl Demo {
                     // Back to the settings list, for the Wi-Fi.
                     let _ = device
                         .as_weak()
-                        .upgrade_in_event_loop(|d| d.invoke_close_settings());
+                        .upgrade_in_event_loop(|d| d.global::<SettingsTouches>().invoke_back());
                     self.skip_to(17, now, NO_BOARD_COMMANDS);
                     return true;
                 }
@@ -479,7 +507,9 @@ impl Demo {
                 return true;
             }
             // Gaia's network loaded and a few depths seen: back to playing with a5.
-            161 if device.get_screen() == 17 && waited > Duration::from_millis(3000) => {
+            161 if device.get_screen() == ScreenId::Analysis
+                && waited > Duration::from_millis(3000) =>
+            {
                 self.save(device, "15-analysis-from-the-board");
                 let mut board = lock(&self.board);
                 board.set(Orientation::WhiteBottom.field(Square::C5), PieceCode::Empty);
@@ -501,7 +531,7 @@ impl Demo {
             163 if session.phase() == Phase::HumanToMove && waited > Duration::from_millis(500) => {
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_game_action(0));
+                    .upgrade_in_event_loop(|d| d.global::<GameTouches>().invoke_pick_action(0));
                 self.step = 164;
                 self.since = now;
                 return true;
@@ -524,18 +554,18 @@ impl Demo {
                 && waited > Duration::from_millis(500) =>
             {
                 self.save(device, "15b-game-over");
-                let actions = device.get_actions();
+                let actions = device.get_game_actions();
                 let home = (0..actions.row_count())
                     .find(|&i| {
                         actions
                             .row_data(i)
-                            .is_some_and(|a| a == text::home(ui.language()))
+                            .is_some_and(|a| a.label == text::home(ui.language()))
                     })
                     .and_then(|i| i32::try_from(i).ok())
                     .unwrap_or(0);
-                let _ = device
-                    .as_weak()
-                    .upgrade_in_event_loop(move |d| d.invoke_game_action(home));
+                let _ = device.as_weak().upgrade_in_event_loop(move |d| {
+                    d.global::<GameTouches>().invoke_pick_action(home);
+                });
                 self.step = 166;
                 self.since = now;
                 return true;
@@ -543,15 +573,17 @@ impl Demo {
             166 if device.get_screen() == HOME && waited > Duration::from_millis(300) => {
                 self.save(device, "15c-home-after-the-game");
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
-                    d.invoke_open_new_game();
-                    d.invoke_open_settings();
+                    d.global::<HomeTouches>().invoke_play();
+                    d.global::<NewGameTouches>().invoke_open_settings();
                 });
                 self.step = 17;
                 self.since = now;
                 return true;
             }
             // Wi-Fi, from the settings' fourth row.
-            17 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+            17 if device.get_screen() == ScreenId::Settings
+                && waited > Duration::from_millis(300) =>
+            {
                 if !has(Part::Wifi) {
                     self.skip_to(
                         22,
@@ -561,16 +593,16 @@ impl Demo {
                     );
                     return true;
                 }
-                let _ = device
-                    .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_settings_row(WIFI_ROW));
+                let _ = device.as_weak().upgrade_in_event_loop(|d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(WIFI_ROW);
+                });
                 true
             }
-            18 if device.get_screen() == 16 && waited > Duration::from_millis(300) => {
+            18 if device.get_screen() == ScreenId::Wifi && waited > Duration::from_millis(300) => {
                 self.save(device, "16-wifi");
                 let _ = device
                     .as_weak()
-                    .upgrade_in_event_loop(|d| d.invoke_wifi_action(0));
+                    .upgrade_in_event_loop(|d| d.global::<WifiTouches>().invoke_pick_action(0));
                 true
             }
             // The board's network is open: a phone opens the page and tries a short password.
@@ -616,10 +648,10 @@ impl Demo {
                     return false;
                 }
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
-                    d.invoke_close_settings();
-                    d.invoke_close_settings();
-                    d.invoke_close_new_game();
-                    d.invoke_open_setup();
+                    d.global::<SettingsTouches>().invoke_back();
+                    d.global::<SettingsTouches>().invoke_back();
+                    d.global::<NewGameTouches>().invoke_back();
+                    d.global::<SetUpTouches>().invoke_open_setup();
                 });
                 // King on d1: no castling right, which the tables do not cover.
                 let ending: Board = "8/8/8/4k3/8/8/8/R2K4"
@@ -632,27 +664,31 @@ impl Demo {
             }
             220 if waited > Duration::from_millis(500) => {
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
-                    d.invoke_setup_turn(0);
-                    d.invoke_start_setup();
-                    d.invoke_open_new_game();
-                    d.invoke_open_settings();
+                    d.global::<PositionSetupTouches>().invoke_pick_turn(0);
+                    d.global::<PositionSetupTouches>().invoke_start();
+                    d.global::<HomeTouches>().invoke_play();
+                    d.global::<NewGameTouches>().invoke_open_settings();
                 });
                 self.step = 221;
                 self.since = now;
                 return true;
             }
-            221 if device.get_screen() == 12 && waited > Duration::from_millis(300) => {
+            221 if device.get_screen() == ScreenId::Settings
+                && waited > Duration::from_millis(300) =>
+            {
                 let _ = device.as_weak().upgrade_in_event_loop(|d| {
-                    d.invoke_settings_row(MODE_ROW);
-                    d.invoke_settings_row(MODE_ROW);
-                    d.invoke_close_settings();
-                    d.invoke_close_new_game();
+                    d.global::<SettingsTouches>().invoke_pick_row(MODE_ROW);
+                    d.global::<SettingsTouches>().invoke_pick_row(MODE_ROW);
+                    d.global::<SettingsTouches>().invoke_back();
+                    d.global::<NewGameTouches>().invoke_back();
                 });
                 self.step = 222;
                 self.since = now;
                 return true;
             }
-            222 if device.get_screen() == 17 && waited > Duration::from_millis(1500) => {
+            222 if device.get_screen() == ScreenId::Analysis
+                && waited > Duration::from_millis(1500) =>
+            {
                 self.save(device, "20-endgame-analysis");
                 self.step = usize::MAX;
                 return false;
@@ -678,9 +714,9 @@ impl Demo {
     /// From the settings, back to the game, and a new game set up on the board.
     fn new_game_on_the_board(&mut self, device: &DeviceWindow, now: Duration) {
         let _ = device.as_weak().upgrade_in_event_loop(|d| {
-            d.invoke_close_settings();
-            d.invoke_close_settings();
-            d.invoke_close_new_game();
+            d.global::<SettingsTouches>().invoke_back();
+            d.global::<SettingsTouches>().invoke_back();
+            d.global::<NewGameTouches>().invoke_back();
         });
         self.step = 15;
         self.since = now;

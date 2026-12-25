@@ -1,0 +1,175 @@
+// The lists that scroll by finger.
+
+import { Theme, TextSize, Space, Radius } from "../theme.slint";
+import { ItemData, ItemKind, RowEnd } from "../types.slint";
+import { Rule } from "bars.slint";
+import { Chevron, Star, Tick } from "icons.slint";
+
+/// Where a list is, at its right; there only when it holds more than it shows.
+export component ScrollBar inherits Rectangle {
+    in property <length> shown;
+    in property <length> content;
+    // How far the list has scrolled.
+    in property <length> offset;
+    property <length> track: root.shown - 16px;
+    property <length> bar: max(32px, root.track * root.shown / root.content);
+    y: 8px + (root.track - root.bar) * root.offset / (root.content - root.shown);
+    width: 4px;
+    height: root.bar;
+    border-radius: Radius.scroll-bar;
+    background: Theme.scroll-bar;
+}
+
+/// A line of a list: a machine of the vintage picker (mockups "Vintage …"): its name, its year and author, its
+/// strength; at the right a star (its own touch target), the tick of the chosen one, its
+/// versions or a chevron. Also New game's card, on the surface with rounded corners.
+export component ItemRow inherits Rectangle {
+    in property <ItemData> item;
+    // New game's card: the name in semibold, on the surface.
+    in property <bool> card;
+    callback clicked();
+    callback side-clicked();
+    height: 84px;
+    border-radius: root.card ? Radius.control : Radius.none;
+    background: touch.pressed ? Theme.surface-pressed : (root.item.selected ? Theme.chosen : (root.card ? Theme.surface : transparent));
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+    HorizontalLayout {
+        padding-left: Space.large;
+        padding-right: root.card ? Space.medium : Space.none;
+        spacing: root.card ? Space.medium : Space.none;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.item.name;
+                font-size: TextSize.title;
+                font-weight: root.card ? 600 : 400;
+                color: root.item.missing ? Theme.dim : Theme.text;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: Space.medium;
+                Text {
+                    text: root.item.detail;
+                    font-size: TextSize.body;
+                    color: root.item.missing ? Theme.dim : Theme.muted;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.item.elo;
+                    font-family: Theme.mono;
+                    font-size: TextSize.body;
+                    color: root.item.missing ? Theme.dim : Theme.soft;
+                }
+            }
+        }
+        Rectangle {
+            width: root.card ? 24px : 64px;
+            background: side-touch.pressed ? Theme.surface-pressed : transparent;
+            if root.item.end == RowEnd.star-off || root.item.end == RowEnd.star-on: Star {
+                on: root.item.end == RowEnd.star-on;
+            }
+            // The chosen one.
+            if root.item.end == RowEnd.chosen: Tick { }
+            // Its versions, or a list.
+            if root.item.end == RowEnd.versions || root.item.end == RowEnd.more: HorizontalLayout {
+                alignment: center;
+                spacing: Space.thin;
+                if root.item.end == RowEnd.versions: Text {
+                    text: root.item.count;
+                    font-size: TextSize.body;
+                    color: root.item.missing ? Theme.dim : Theme.muted;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Chevron {
+                        width: 24px;
+                        height: 24px;
+                        stroke: root.item.missing ? Theme.dim : Theme.muted;
+                    }
+                }
+            }
+            side-touch := TouchArea {
+                enabled: root.item.end == RowEnd.star-off || root.item.end == RowEnd.star-on;
+                clicked => {
+                    root.side-clicked();
+                }
+            }
+        }
+    }
+    if !root.card: Rule {
+        y: parent.height - self.height;
+        background: Theme.row-line;
+    }
+}
+
+/// A list that scrolls by finger, with a thin bar for the position: machines, games, cities.
+export component ItemList inherits Rectangle {
+    in property <[ItemData]> items;
+    callback row-clicked(int);
+    callback side-clicked(int);
+    // Back to the top: another list.
+    public function to-top() {
+        list.content-y = 0;
+    }
+    // A list of machines' rows alone (84 px each), from the one before `row` on, as far as the
+    // list goes; none before the first: from the top. (Its rows' count, not its content's
+    // height, which is not known before they are drawn.)
+    public function show(row: int) {
+        list.content-y = min(0px, max(list.height - root.items.length * 84px, -max(row - 1, 0) * 84px));
+    }
+    list := Flickable {
+        content-height: column.preferred-height;
+        column := VerticalLayout {
+            width: list.width;
+            for item[i] in root.items: Rectangle {
+                height: item.kind == ItemKind.row ? 84px : (item.kind == ItemKind.heading ? 40px : 144px);
+                if item.kind == ItemKind.row: ItemRow {
+                    width: parent.width;
+                    height: parent.height;
+                    item: item;
+                    clicked => {
+                        root.row-clicked(i);
+                    }
+                    side-clicked => {
+                        root.side-clicked(i);
+                    }
+                }
+                // A year, or the programs not on the card.
+                if item.kind == ItemKind.heading: Text {
+                    x: 16px;
+                    width: parent.width - 32px;
+                    height: parent.height - 6px;
+                    text: item.name;
+                    font-size: TextSize.body;
+                    font-weight: 600;
+                    color: Theme.muted;
+                    vertical-alignment: bottom;
+                    overflow: elide;
+                }
+                if item.kind == ItemKind.note: Text {
+                    x: 16px;
+                    y: 16px;
+                    width: parent.width - 32px;
+                    height: parent.height - 24px;
+                    text: item.name;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+    if list.content-height > list.height: ScrollBar {
+        x: parent.width - 8px;
+        shown: list.height;
+        content: list.content-height;
+        offset: -list.content-y;
+    }
+}

@@ -1,0 +1,62 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Analysis(
+    AnalysisView {
+        eval: "+0.32",
+        engine: "Gaia · depth 18",
+        to_move: "White to move",
+        white_share: 0.5294226,
+        lines: [
+            AnalysisLine {
+                score: "+0.32",
+                moves: "1.e4 e5 2.♘f3 ♞c6 3.♗b5",
+            },
+            AnalysisLine {
+                score: "+0.28",
+                moves: "1.d4 ♞f6 2.c4 e6",
+            },
+            AnalysisLine {
+                score: "+0.15",
+                moves: "1.c4 e5 2.♘c3",
+            },
+        ],
+        lichess: Some(
+            LichessSection {
+                title: "Lichess 1400–1599 · 1\u{a0}000 games",
+                rows: [
+                    LichessRow {
+                        label: "e4",
+                        text: "62%",
+                        share: Some(
+                            0.62,
+                        ),
+                    },
+                    LichessRow {
+                        label: "♘f3",
+                        text: "19%",
+                        share: Some(
+                            0.19,
+                        ),
+                    },
+                ],
+            },
+        ),
+        actions: [
+            Action {
+                label: "Home",
+                command: Home,
+            },
+            Action {
+                label: "New game",
+                command: OpenNewGame,
+            },
+            Action {
+                label: "Play",
+                command: SetMode(
+                    Normal,
+                ),
+            },
+        ],
+    },
+)

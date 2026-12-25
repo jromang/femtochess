@@ -1,0 +1,130 @@
+// The clock at rest (mockups "Clock at rest", "Clock at rest, time unknown"), and the screen off.
+
+import { Theme, TextSize, Space, Radius } from "../theme.slint";
+import { StatusData } from "../types.slint";
+import { StatusBar } from "../components/bars.slint";
+import { FlatButton } from "../components/buttons.slint";
+
+export struct RestData {
+    bar: StatusData,
+    time: string,
+    // "PM", on 12 hours.
+    suffix: string,
+    date: string,
+    known: bool,
+    status: string,
+    hint: string,
+    // The button that sets the time, while it is unknown.
+    set-by-hand: string,
+}
+
+export global RestTouches {
+    callback wake();
+    callback set-by-hand();
+}
+
+/// A touch anywhere only wakes the screen; while the time is unknown, a button sets it by hand.
+export component RestScreen inherits Rectangle {
+    in property <RestData> rest;
+    TouchArea {
+        clicked => {
+            RestTouches.wake();
+        }
+    }
+    VerticalLayout {
+        StatusBar {
+            status: root.rest.bar;
+            wifi-on: Theme.muted;
+            line: false;
+        }
+        VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: Space.small;
+            HorizontalLayout {
+                alignment: center;
+                spacing: Space.small;
+                Text {
+                    text: root.rest.time;
+                    font-family: Theme.mono;
+                    font-size: TextSize.rest;
+                    letter-spacing: TextSize.rest-spacing;
+                    color: root.rest.known ? Theme.text : Theme.dim;
+                    vertical-alignment: center;
+                }
+                // AM, PM ("p. m." in Spanish): small, so that "12:32" keeps a margin.
+                if root.rest.suffix != "": Text {
+                    text: root.rest.suffix;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                text: root.rest.date;
+                font-size: TextSize.title;
+                color: Theme.muted;
+                horizontal-alignment: center;
+            }
+        }
+        if root.rest.known: VerticalLayout {
+            height: 112px;
+            padding-left: Space.broad;
+            padding-right: Space.broad;
+            padding-bottom: Space.wide;
+            spacing: Space.close;
+            alignment: end;
+            Text {
+                text: root.rest.status;
+                font-size: TextSize.body;
+                color: Theme.text;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: root.rest.hint;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                horizontal-alignment: center;
+            }
+        }
+        if !root.rest.known: VerticalLayout {
+            padding-left: Space.broad;
+            padding-right: Space.broad;
+            padding-bottom: Space.large;
+            spacing: Space.medium;
+            if root.rest.hint != "": Text {
+                text: root.rest.hint;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                alignment: center;
+                FlatButton {
+                    width: 240px;
+                    height: 56px;
+                    border-radius: Radius.control;
+                    ink: Theme.blue;
+                    text: root.rest.set-by-hand;
+                    clicked => {
+                        RestTouches.set-by-hand();
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Over the screen in place. It goes at the end of the touch that wakes, which so cannot press
+/// what is under it.
+export component ScreenOff inherits Rectangle {
+    background: Theme.off;
+    TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.up {
+                RestTouches.wake();
+            }
+        }
+    }
+}

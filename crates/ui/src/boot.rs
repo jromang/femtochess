@@ -2,7 +2,7 @@
 
 use femtochess_ui_model::Language;
 
-use crate::DeviceWindow;
+use crate::{BootData, DeviceWindow, ScreenId};
 
 /// Stages in order. Only the ROM scan knows how much work is left.
 #[derive(Clone, Copy, Debug)]
@@ -29,9 +29,11 @@ impl DeviceWindow {
                 format!("{} · {checked}/{total}", language.text("boot-roms")),
             ),
         };
-        self.set_screen(-1);
-        self.set_boot_stage(step);
-        self.set_boot_progress(progress);
-        self.set_boot_label(label.into());
+        self.set_boot(BootData {
+            stage: step,
+            progress,
+            label: label.into(),
+        });
+        self.set_screen(ScreenId::Boot);
     }
 }

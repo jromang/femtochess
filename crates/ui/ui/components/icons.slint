@@ -1,0 +1,53 @@
+// The signs drawn as paths. Each path is a literal: Slint reads those at build time.
+
+import { Theme, Line } from "../theme.slint";
+
+/// A chevron to the right: what a touch opens.
+export component Chevron inherits Path {
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M9 5 L16 12 L9 19";
+    stroke: Theme.muted;
+    stroke-width: Line.border;
+}
+
+export component Tick inherits Path {
+    width: 28px;
+    height: 28px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M5 12.5 L9.5 17 L19 7.5";
+    stroke: Theme.blue;
+    stroke-width: Line.stroke;
+}
+
+/// A star: a favourite when filled.
+export component Star inherits Path {
+    in property <bool> on;
+    width: 28px;
+    height: 28px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M12 3 L14.7 8.6 L20.8 9.5 L16.4 13.8 L17.4 19.9 L12 17 L6.6 19.9 L7.6 13.8 L3.2 9.5 L9.3 8.6 Z";
+    fill: root.on ? Theme.text : transparent;
+    stroke: root.on ? Theme.text : Theme.dim;
+    stroke-width: Line.border;
+}
+
+/// Three sliders: the settings.
+export component Sliders inherits Path {
+    width: 32px;
+    height: 32px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4";
+    stroke: Theme.text;
+    stroke-width: Line.border;
+}
+
+/// A QR code, a whole number of pixels a module.
+export component QrCode inherits Image {
+    width: self.source.width * 1px;
+    height: self.source.height * 1px;
+    image-rendering: pixelated;
+}

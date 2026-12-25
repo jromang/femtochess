@@ -1,0 +1,63 @@
+// The opening books.
+
+import { TextSize, Space } from "../theme.slint";
+import { ChoiceData, TileRowData } from "../types.slint";
+import { TitleBar } from "../components/bars.slint";
+import { Tile } from "../components/buttons.slint";
+import { Segments } from "../components/choices.slint";
+
+export struct BooksData {
+    title: string,
+    pages: [ChoiceData],
+    rows: [TileRowData],
+    columns: int,
+}
+
+export global BooksTouches {
+    callback back();
+    callback pick-page(int);
+    callback pick-book(int);
+}
+
+export component BooksScreen inherits VerticalLayout {
+    in property <BooksData> books;
+    TitleBar {
+        title: root.books.title;
+        back-lights: false;
+        back => {
+            BooksTouches.back();
+        }
+    }
+    VerticalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.small;
+        spacing: Space.small;
+        Segments {
+            height: 64px;
+            spacing: Space.tight;
+            choices: root.books.pages;
+            picked(i) => {
+                BooksTouches.pick-page(i);
+            }
+        }
+        for row[r] in root.books.rows: HorizontalLayout {
+            height: 72px;
+            spacing: Space.small;
+            for tile[c] in row.tiles: Tile {
+                // Equal columns, whatever the names' lengths.
+                width: (parent.width - (root.books.columns - 1) * 8px) / root.books.columns;
+                label-size: TextSize.lead;
+                label: tile.label;
+                sub: tile.sub;
+                selected: tile.selected;
+                clicked => {
+                    BooksTouches.pick-book(r * root.books.columns + c);
+                }
+            }
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+    }
+}

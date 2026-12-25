@@ -1,0 +1,157 @@
+// The player's rating (mockup "Votre Elo"): where it stands, where it comes from, Maia's level;
+// the last games counted, or − and +.
+
+import { Theme, TextSize, Space, Line, Bar } from "../theme.slint";
+import { ChoiceRowData } from "../types.slint";
+import { BarLink, OpenTitleBar } from "../components/bars.slint";
+import { StepButton } from "../components/buttons.slint";
+import { ChoiceRow } from "../components/choices.slint";
+
+/// A game counted: against whom, its result, the points.
+export struct RatedGameData {
+    opponent: string,
+    result: string,
+    points: string,
+}
+
+export struct RatingData {
+    title: string,
+    // Forgets the estimate; empty when there is none.
+    start-over: string,
+    headline: string,
+    detail: string,
+    source: ChoiceRowData,
+    maia: ChoiceRowData,
+    by-hand: bool,
+    games: [RatedGameData],
+}
+
+export global RatingTouches {
+    callback back();
+    callback start-over();
+    callback pick-source(int);
+    callback pick-maia(int);
+    callback down();
+    callback up();
+}
+
+export component RatingScreen inherits VerticalLayout {
+    in property <RatingData> rating;
+    OpenTitleBar {
+        title: root.rating.title;
+        back => {
+            RatingTouches.back();
+        }
+        if root.rating.start-over != "": VerticalLayout {
+            alignment: center;
+            BarLink {
+                height: Bar.title - Line.rule;
+                text: root.rating.start-over;
+                clicked => {
+                    RatingTouches.start-over();
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        vertical-stretch: 1;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.close;
+        padding-bottom: Space.snug;
+        spacing: Space.small;
+        VerticalLayout {
+            height: 92px;
+            Text {
+                height: 60px;
+                text: root.rating.headline;
+                font-family: Theme.mono;
+                font-size: TextSize.figure;
+                font-weight: 700;
+                color: Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            Text {
+                height: 32px;
+                text: root.rating.detail;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        ChoiceRow {
+            choice: root.rating.source;
+            row-height: 54px;
+            picked(i) => {
+                RatingTouches.pick-source(i);
+            }
+        }
+        ChoiceRow {
+            choice: root.rating.maia;
+            row-height: 54px;
+            picked(i) => {
+                RatingTouches.pick-maia(i);
+            }
+        }
+        if root.rating.by-hand: HorizontalLayout {
+            vertical-stretch: 1;
+            StepButton {
+                text: "−";
+                clicked => {
+                    RatingTouches.down();
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: root.rating.headline;
+                font-family: Theme.mono;
+                font-size: TextSize.value;
+                font-weight: 700;
+                color: Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            StepButton {
+                text: "+";
+                clicked => {
+                    RatingTouches.up();
+                }
+            }
+        }
+        if !root.rating.by-hand: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            for game in root.rating.games: HorizontalLayout {
+                height: 31px;
+                spacing: Space.large;
+                Text {
+                    horizontal-stretch: 1;
+                    text: game.opponent;
+                    font-size: TextSize.body;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: game.result;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+                Text {
+                    width: 64px;
+                    text: game.points;
+                    font-family: Theme.mono;
+                    font-size: TextSize.body;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

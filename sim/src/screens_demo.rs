@@ -31,7 +31,11 @@ use femtochess_core::session::{Phase, Session};
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Color, Piece, Position, Rank, Role, Square};
 use femtochess_platform::BoardKind;
-use femtochess_ui::{DeviceWindow, VintageItemData};
+use femtochess_ui::{
+    AiTouches, AnalysisTouches, ChallengeTouches, DeviceWindow, GameTouches, HomeTouches, ItemData,
+    ItemKind, LichessTouches, LobbyTouches, NewGameTouches, OpponentTouches, RestTouches, RowEnd,
+    ScreenId, SeekingTouches, SetUpTouches, SettingsTouches, VintageTouches,
+};
 use femtochess_ui_model::text;
 use slint::{ComponentHandle, Model};
 
@@ -46,22 +50,22 @@ pub(crate) const REST_AFTER: Duration = Duration::from_secs(10);
 /// How long a step waits before the run gives up.
 const STALL: Duration = Duration::from_secs(60);
 
-/// The screens' numbers in `device.slint`.
-const SET_UP: i32 = 0;
-const GAME: i32 = 1;
-const NEW_GAME: i32 = 4;
-const PHONE: i32 = 6;
-const LICHESS: i32 = 7;
-const LOBBY: i32 = 8;
-const AI: i32 = 9;
-const SEEKING: i32 = 10;
-const CHALLENGE: i32 = 11;
-const SETTINGS: i32 = 12;
-const ANALYSIS: i32 = 17;
-const TABS: i32 = 18;
-const VERSIONS: i32 = 20;
-const REST: i32 = 22;
-const HOME: i32 = 25;
+/// The screens waited for.
+const SET_UP: ScreenId = ScreenId::SetUpPieces;
+const GAME: ScreenId = ScreenId::Game;
+const NEW_GAME: ScreenId = ScreenId::NewGame;
+const PHONE: ScreenId = ScreenId::PhoneApp;
+const LICHESS: ScreenId = ScreenId::Lichess;
+const LOBBY: ScreenId = ScreenId::Lobby;
+const AI: ScreenId = ScreenId::Ai;
+const SEEKING: ScreenId = ScreenId::Seeking;
+const CHALLENGE: ScreenId = ScreenId::Challenge;
+const SETTINGS: ScreenId = ScreenId::Settings;
+const ANALYSIS: ScreenId = ScreenId::Analysis;
+const TABS: ScreenId = ScreenId::VintageTabs;
+const VERSIONS: ScreenId = ScreenId::VintageVersions;
+const REST: ScreenId = ScreenId::Rest;
+const HOME: ScreenId = ScreenId::Home;
 
 /// The settings list's rows, and the Date and time page's.
 const VOICE_ROW: i32 = 1;
@@ -72,9 +76,6 @@ const FORMAT_ROW: i32 = 2;
 /// The computers' page: the board alone, then the computer heard.
 const PAIRING_ROW: i32 = 0;
 const COMPUTER_PC_ROW: i32 = 1;
-
-/// A row's `side` in `common.slint` when a touch opens the program's versions.
-const SIDE_VERSIONS: i32 = 4;
 
 /// What the board says it is.
 const BOARD_NAME: &str = "Chessnut Air";
@@ -154,7 +155,7 @@ impl ScreensDemo {
         let screen = device.get_screen();
         if waited > STALL {
             eprintln!(
-                "screens demo: step {} waited {} s on screen {screen}: stopped",
+                "screens demo: step {} waited {} s on screen {screen:?}: stopped",
                 self.step,
                 waited.as_secs()
             );
@@ -166,7 +167,7 @@ impl ScreensDemo {
             // The link to the board, on the set-up screen: waiting, connected, lost.
             0 if screen == HOME && waited > Duration::from_millis(1500) => {
                 self.save(device, "00-home-no-board");
-                invoke(device, |d| d.invoke_set_up_pieces());
+                invoke(device, |d| d.global::<HomeTouches>().invoke_set_up_pieces());
                 true
             }
             1 if screen == SET_UP && settled => {
@@ -201,7 +202,7 @@ impl ScreensDemo {
             }
             6 if settled => {
                 self.save(device, "06-link-unplugged");
-                invoke(device, |d| d.invoke_go_home());
+                invoke(device, |d| d.global::<SetUpTouches>().invoke_back());
                 true
             }
             // Home without its board; then the board back, the pieces at the start.
@@ -216,7 +217,11 @@ impl ScreensDemo {
             // Without Gaia, a mode that needs it asked on the board: Analysis, a white queen on
             // c5. With Gaia, it would show its analysis: not here.
             8 if screen == HOME && settled => {
-                self.gaia = device.get_hm_tiles().row_data(0).is_some_and(|t| t.enabled);
+                self.gaia = device
+                    .get_home()
+                    .tiles
+                    .row_data(0)
+                    .is_some_and(|t| t.enabled);
                 if self.gaia {
                     self.skip_to(10, now, "Gaia on the card: no 08-home-needs-gaia");
                     return true;
@@ -274,14 +279,16 @@ impl ScreensDemo {
                 self.save(device, "13-bar-observe");
                 let analysis = text::analysis(lang);
                 if first_action(device).is_some_and(|a| a == analysis) {
-                    invoke(device, |d| d.invoke_game_action(0));
+                    invoke(device, |d| d.global::<GameTouches>().invoke_pick_action(0));
                 }
                 true
             }
             // Then the analysis mode: Ponder, Normal, Brain, Analysis.
             15 if screen == ANALYSIS && waited > Duration::from_millis(2500) => {
                 self.save(device, "14-bar-analysis-shown");
-                invoke(device, |d| d.invoke_analysis_action(0));
+                invoke(device, |d| {
+                    d.global::<AnalysisTouches>().invoke_pick_action(0);
+                });
                 self.open_settings(device, now, 151);
                 return true;
             }
@@ -325,21 +332,21 @@ impl ScreensDemo {
             18 if screen == GAME && phase == Phase::HumanToMove && settled => {
                 self.save(device, "17-bar-ready");
                 invoke(device, |d| {
-                    d.invoke_open_new_game();
-                    d.invoke_pick_opponent(2);
-                    d.invoke_open_vintage_picker();
-                    d.invoke_vintage_tab(1);
+                    d.global::<HomeTouches>().invoke_play();
+                    d.global::<NewGameTouches>().invoke_pick_opponent(2);
+                    d.global::<OpponentTouches>().invoke_open_picker();
+                    d.global::<VintageTouches>().invoke_pick_tab(1);
                 });
                 true
             }
             // The vintage program with the longest name on the card (the Strength tab lists
             // them all), its first version if it has several.
             19 if screen == TABS && settled => {
-                let items: Vec<VintageItemData> = device.get_vp_items().iter().collect();
+                let items: Vec<ItemData> = device.get_vintage_tabs().items.iter().collect();
                 match longest(&items) {
                     Some(at) => choose_row(device, at),
                     None => {
-                        invoke(device, |d| d.invoke_close_vintage_picker());
+                        invoke(device, |d| d.global::<VintageTouches>().invoke_back());
                         self.skip_to(23, now, "no vintage program: no 20-vintage-played");
                         return true;
                     }
@@ -347,15 +354,18 @@ impl ScreensDemo {
                 true
             }
             20 if screen == VERSIONS && settled => {
-                let items: Vec<VintageItemData> = device.get_vv_items().iter().collect();
-                if let Some(at) = items.iter().position(|i| i.kind == 0 && !i.missing) {
+                let items: Vec<ItemData> = device.get_vintage_versions().items.iter().collect();
+                if let Some(at) = items
+                    .iter()
+                    .position(|i| i.kind == ItemKind::Row && !i.missing)
+                {
                     choose_row(device, at);
                 }
                 true
             }
             20 | 21 if screen == NEW_GAME && settled => {
                 self.save(device, "18-new-game-vintage");
-                invoke(device, |d| d.invoke_start());
+                invoke(device, |d| d.global::<NewGameTouches>().invoke_start());
                 self.step = 22;
                 self.since = now;
                 return true;
@@ -382,9 +392,9 @@ impl ScreensDemo {
             // Back to Maia, a new game, the settings: the voice's page.
             23 if settled => {
                 invoke(device, |d| {
-                    d.invoke_open_new_game();
-                    d.invoke_pick_opponent(0);
-                    d.invoke_start();
+                    d.global::<HomeTouches>().invoke_play();
+                    d.global::<NewGameTouches>().invoke_pick_opponent(0);
+                    d.global::<NewGameTouches>().invoke_start();
                 });
                 self.show(&Board::new());
                 true
@@ -394,20 +404,24 @@ impl ScreensDemo {
                 return true;
             }
             240 if screen == SETTINGS && settled => {
-                invoke(device, |d| d.invoke_settings_row(VOICE_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(VOICE_ROW);
+                });
                 self.step = 25;
                 self.since = now;
                 return true;
             }
             25 if screen == SETTINGS && settled => {
                 self.save(device, "30-voice");
-                invoke(device, |d| d.invoke_close_settings());
+                invoke(device, |d| d.global::<SettingsTouches>().invoke_back());
                 self.step = 250;
                 self.since = now;
                 return true;
             }
             250 if screen == SETTINGS && settled => {
-                invoke(device, |d| d.invoke_settings_row(COMPUTER_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(COMPUTER_ROW);
+                });
                 self.step = 26;
                 self.since = now;
                 return true;
@@ -416,35 +430,52 @@ impl ScreensDemo {
             26 if screen == SETTINGS && waited > Duration::from_millis(1500) => {
                 self.save(device, "31-computers");
                 self.network.answer(BridgeAnswer::Waits);
-                invoke(device, |d| d.invoke_settings_row(COMPUTER_PC_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>()
+                        .invoke_pick_row(COMPUTER_PC_ROW);
+                });
                 true
             }
             27 if waited > Duration::from_millis(1500) => {
                 self.save(device, "32-pairing");
-                invoke(device, |d| d.invoke_settings_row(PAIRING_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(PAIRING_ROW);
+                });
                 true
             }
             28 if waited > Duration::from_millis(1000) => {
                 self.network.answer(BridgeAnswer::Refuses);
-                invoke(device, |d| d.invoke_settings_row(COMPUTER_PC_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>()
+                        .invoke_pick_row(COMPUTER_PC_ROW);
+                });
                 true
             }
             29 if waited > Duration::from_millis(1500) => {
                 self.save(device, "34-not-paired-refused");
                 self.network.answer(BridgeAnswer::TooLate);
-                invoke(device, |d| d.invoke_settings_row(COMPUTER_PC_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>()
+                        .invoke_pick_row(COMPUTER_PC_ROW);
+                });
                 true
             }
             30 if waited > Duration::from_millis(1500) => {
                 self.save(device, "35-not-paired-too-late");
                 self.network.answer(BridgeAnswer::Babbles);
-                invoke(device, |d| d.invoke_settings_row(COMPUTER_PC_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>()
+                        .invoke_pick_row(COMPUTER_PC_ROW);
+                });
                 true
             }
             31 if waited > Duration::from_millis(1500) => {
                 self.save(device, "36-not-paired-not-a-bridge");
                 self.network.answer(BridgeAnswer::Off);
-                invoke(device, |d| d.invoke_settings_row(COMPUTER_PC_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>()
+                        .invoke_pick_row(COMPUTER_PC_ROW);
+                });
                 true
             }
             // Lichess, signed out: its sign-in page cannot open (its port taken), then opens.
@@ -455,9 +486,9 @@ impl ScreensDemo {
                     Err(e) => eprintln!("screens demo: port {SIGN_IN_PORT} already taken: {e}"),
                 }
                 invoke(device, |d| {
-                    d.invoke_close_settings();
-                    d.invoke_close_settings();
-                    d.invoke_open_lichess();
+                    d.global::<SettingsTouches>().invoke_back();
+                    d.global::<SettingsTouches>().invoke_back();
+                    d.global::<NewGameTouches>().invoke_open_lichess();
                 });
                 self.step = 34;
                 self.since = now;
@@ -466,7 +497,7 @@ impl ScreensDemo {
             34 if screen == LICHESS && waited > Duration::from_millis(1000) => {
                 self.save(device, "40-lichess-no-page");
                 self.port = None;
-                invoke(device, |d| d.invoke_lichess_action());
+                invoke(device, |d| d.global::<LichessTouches>().invoke_act());
                 true
             }
             // The player refuses on Lichess's page.
@@ -479,7 +510,7 @@ impl ScreensDemo {
             36 if waiting_address(app).is_none() && settled => {
                 self.save(device, "41-lichess-denied");
                 self.lichess.answer_token(TokenAnswer::Refused);
-                invoke(device, |d| d.invoke_lichess_action());
+                invoke(device, |d| d.global::<LichessTouches>().invoke_act());
                 true
             }
             // Lichess refuses the code, then the token's request; then the token is not kept.
@@ -492,7 +523,7 @@ impl ScreensDemo {
             38 if waiting_address(app).is_none() && settled => {
                 self.save(device, "42-lichess-refused");
                 self.lichess.answer_token(TokenAnswer::Unauthorized);
-                invoke(device, |d| d.invoke_lichess_action());
+                invoke(device, |d| d.global::<LichessTouches>().invoke_act());
                 true
             }
             39 if waiting_address(app).is_some() && settled => {
@@ -505,7 +536,7 @@ impl ScreensDemo {
                 self.save(device, "43-lichess-expired");
                 self.lichess.answer_token(TokenAnswer::Granted);
                 self.secrets.refuse_token(true);
-                invoke(device, |d| d.invoke_lichess_action());
+                invoke(device, |d| d.global::<LichessTouches>().invoke_act());
                 true
             }
             41 if waiting_address(app).is_some() && settled => {
@@ -517,7 +548,7 @@ impl ScreensDemo {
             42 if waiting_address(app).is_none() && settled => {
                 self.save(device, "44-lichess-not-kept");
                 self.secrets.refuse_token(false);
-                invoke(device, |d| d.invoke_lichess_action());
+                invoke(device, |d| d.global::<LichessTouches>().invoke_act());
                 true
             }
             43 if waiting_address(app).is_some() && settled => {
@@ -531,19 +562,19 @@ impl ScreensDemo {
             44 if screen == LOBBY && settled => {
                 self.save(device, "45-lichess-lobby");
                 self.lichess.answer_ai(AiAnswer::Unreachable);
-                invoke(device, |d| d.invoke_open_ai());
+                invoke(device, |d| d.global::<LobbyTouches>().invoke_open_ai());
                 true
             }
             45 if screen == AI && settled => {
-                invoke(device, |d| d.invoke_start_ai());
+                invoke(device, |d| d.global::<AiTouches>().invoke_start());
                 true
             }
             46 if screen == LOBBY && waited > Duration::from_millis(1000) => {
                 self.save(device, "46-lobby-unreachable");
                 self.lichess.answer_ai(AiAnswer::Refused);
                 invoke(device, |d| {
-                    d.invoke_open_ai();
-                    d.invoke_start_ai();
+                    d.global::<LobbyTouches>().invoke_open_ai();
+                    d.global::<AiTouches>().invoke_start();
                 });
                 true
             }
@@ -558,7 +589,7 @@ impl ScreensDemo {
             }
             48 if screen == CHALLENGE && settled => {
                 self.save(device, "48-challenge");
-                invoke(device, |d| d.invoke_accept_challenge());
+                invoke(device, |d| d.global::<ChallengeTouches>().invoke_accept());
                 true
             }
             49 if session.remote()
@@ -581,7 +612,7 @@ impl ScreensDemo {
             }
             52 if settled => {
                 self.save(device, "53-online-draw-offered");
-                invoke(device, |d| d.invoke_game_action(1));
+                invoke(device, |d| d.global::<GameTouches>().invoke_pick_action(1));
                 true
             }
             53 if settled => {
@@ -621,35 +652,43 @@ impl ScreensDemo {
             // starts soon after a cancelled seek is aborted).
             59 if matches!(phase, Phase::Over(_)) && settled => {
                 self.save(device, "58-online-over");
-                let actions = device.get_actions();
+                let actions = device.get_game_actions();
                 let at = (0..actions.row_count())
-                    .find(|&i| actions.row_data(i).is_some_and(|a| a == text::LICHESS))
+                    .find(|&i| {
+                        actions
+                            .row_data(i)
+                            .is_some_and(|a| a.label == text::LICHESS)
+                    })
                     .and_then(|i| i32::try_from(i).ok());
                 match at {
-                    Some(at) => invoke(device, move |d| d.invoke_game_action(at)),
-                    None => invoke(device, |d| d.invoke_open_lichess()),
+                    Some(at) => invoke(device, move |d| {
+                        d.global::<GameTouches>().invoke_pick_action(at);
+                    }),
+                    None => invoke(device, |d| {
+                        d.global::<NewGameTouches>().invoke_open_lichess();
+                    }),
                 }
                 self.step = 590;
                 self.since = now;
                 return true;
             }
             590 if screen == LOBBY && settled => {
-                invoke(device, |d| d.invoke_seek(0));
+                invoke(device, |d| d.global::<LobbyTouches>().invoke_seek(0));
                 self.step = 591;
                 self.since = now;
                 return true;
             }
             591 if screen == SEEKING && settled => {
                 self.save(device, "59-lobby-seeking");
-                invoke(device, |d| d.invoke_cancel_seek());
+                invoke(device, |d| d.global::<SeekingTouches>().invoke_cancel());
                 self.step = 592;
                 self.since = now;
                 return true;
             }
             592 if screen == LOBBY && settled => {
                 invoke(device, |d| {
-                    d.invoke_close_lichess();
-                    d.invoke_open_new_game();
+                    d.global::<LichessTouches>().invoke_back();
+                    d.global::<HomeTouches>().invoke_play();
                 });
                 self.step = 60;
                 self.since = now;
@@ -658,13 +697,18 @@ impl ScreensDemo {
             // New game, with the player's Lichess rating under Maia's.
             60 if screen == NEW_GAME && settled => {
                 self.save(device, "60-new-game-rating");
-                invoke(device, |d| d.invoke_open_settings());
+                invoke(device, |d| {
+                    d.global::<NewGameTouches>().invoke_open_settings();
+                });
                 self.step = 600;
                 self.since = now;
                 return true;
             }
             600 if screen == SETTINGS && settled => {
-                invoke(device, |d| d.invoke_settings_row(DATE_AND_TIME_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>()
+                        .invoke_pick_row(DATE_AND_TIME_ROW);
+                });
                 self.step = 61;
                 self.since = now;
                 return true;
@@ -672,33 +716,37 @@ impl ScreensDemo {
             // The time on 12 hours (from "as the language", 24-hour, then 12-hour: a row's touch
             // reads the view on the screen, one a tick); Home, then the clock at rest.
             61 | 62 if screen == SETTINGS && settled => {
-                invoke(device, |d| d.invoke_settings_row(FORMAT_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(FORMAT_ROW);
+                });
                 true
             }
             63 if screen == SETTINGS && settled => {
                 invoke(device, |d| {
-                    d.invoke_close_settings();
-                    d.invoke_close_settings();
-                    d.invoke_close_new_game();
+                    d.global::<SettingsTouches>().invoke_back();
+                    d.global::<SettingsTouches>().invoke_back();
+                    d.global::<NewGameTouches>().invoke_back();
                 });
                 true
             }
             64 if screen == GAME && settled => {
                 let home = text::home(lang);
-                let actions = device.get_actions();
+                let actions = device.get_game_actions();
                 let at = (0..actions.row_count())
-                    .find(|&i| actions.row_data(i).is_some_and(|a| a == home))
+                    .find(|&i| actions.row_data(i).is_some_and(|a| a.label == home))
                     .and_then(|i| i32::try_from(i).ok());
                 match at {
-                    Some(at) => invoke(device, move |d| d.invoke_game_action(at)),
-                    None => invoke(device, |d| d.invoke_go_home()),
+                    Some(at) => invoke(device, move |d| {
+                        d.global::<GameTouches>().invoke_pick_action(at);
+                    }),
+                    None => invoke(device, |d| d.global::<SetUpTouches>().invoke_back()),
                 }
                 true
             }
             // A touch wakes it to Home, its top bar on 12 hours too.
             65 if screen == REST && settled => {
                 self.save(device, "70-rest-12-hour");
-                invoke(device, |d| d.invoke_wake());
+                invoke(device, |d| d.global::<RestTouches>().invoke_wake());
                 true
             }
             // A phone app on the board: it asks for a move, lit on its squares (g1, f3); gone.
@@ -733,8 +781,8 @@ impl ScreensDemo {
     /// New game, then the settings; on to the step `step` once they show.
     fn open_settings(&mut self, device: &DeviceWindow, now: Duration, step: u32) {
         invoke(device, |d| {
-            d.invoke_open_new_game();
-            d.invoke_open_settings();
+            d.global::<HomeTouches>().invoke_play();
+            d.global::<NewGameTouches>().invoke_open_settings();
         });
         self.step = step;
         self.since = now;
@@ -745,10 +793,10 @@ impl ScreensDemo {
     fn next_mode(&mut self, device: &DeviceWindow, now: Duration, times: usize, step: u32) {
         invoke(device, move |d| {
             for _ in 0..times {
-                d.invoke_settings_row(MODE_ROW);
+                d.global::<SettingsTouches>().invoke_pick_row(MODE_ROW);
             }
-            d.invoke_close_settings();
-            d.invoke_close_new_game();
+            d.global::<SettingsTouches>().invoke_back();
+            d.global::<NewGameTouches>().invoke_back();
         });
         self.step = step;
         self.since = now;
@@ -799,17 +847,18 @@ fn piece(color: Color, role: Role) -> Piece {
 
 /// The game's first button.
 fn first_action(device: &DeviceWindow) -> Option<slint::SharedString> {
-    device.get_actions().row_data(0)
+    let actions = device.get_game_actions();
+    actions.row_data(0).map(|action| action.label)
 }
 
 /// The program of the picker's list with the longest name on the card.
-fn longest(items: &[VintageItemData]) -> Option<usize> {
+fn longest(items: &[ItemData]) -> Option<usize> {
     (0..items.len())
-        .filter(|&i| items[i].kind == 0 && !items[i].missing)
+        .filter(|&i| items[i].kind == ItemKind::Row && !items[i].missing)
         .max_by_key(|&i| {
             let item = &items[i];
             // A program of several versions: its name, and the longest version's.
-            let versions = if item.side == SIDE_VERSIONS { 8 } else { 0 };
+            let versions = if item.end == RowEnd::Versions { 8 } else { 0 };
             item.name.chars().count() + versions
         })
 }
@@ -875,7 +924,9 @@ fn invoke(device: &DeviceWindow, f: impl FnOnce(DeviceWindow) + Send + 'static) 
 /// The row `at` of the picker's list acts, as a touch on it would.
 fn choose_row(device: &DeviceWindow, at: usize) {
     if let Ok(at) = i32::try_from(at) {
-        invoke(device, move |d| d.invoke_vintage_row(at));
+        invoke(device, move |d| {
+            d.global::<VintageTouches>().invoke_pick_row(at);
+        });
     }
 }
 
@@ -896,11 +947,11 @@ mod tests {
 
     #[test]
     fn the_longest_program_on_the_card() {
-        let item = |name: &str, missing| VintageItemData {
-            kind: 0,
+        let item = |name: &str, missing| ItemData {
+            kind: ItemKind::Row,
             name: name.into(),
             missing,
-            ..VintageItemData::default()
+            ..ItemData::default()
         };
         let items = [
             item("Mephisto", false),

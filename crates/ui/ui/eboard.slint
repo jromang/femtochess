@@ -1,12 +1,15 @@
 // An emulated e-board: click a piece to lift it, click a square to put it down.
 
-import { Theme, SquareData, FlatButton, Board } from "common.slint";
+import { Theme, TextSize, Space, Line } from "theme.slint";
+import { SquareData } from "types.slint";
+import { Board } from "components/board.slint";
+import { FlatButton } from "components/buttons.slint";
 
 export component EboardWindow inherits Window {
     title: @tr("Emulated e-board");
     width: 544px;
     height: 652px;
-    background: #2A2420;
+    background: Theme.table;
     default-font-family: Theme.sans;
 
     // In the board's own numbering: index 0 = a8, 63 = h1.
@@ -25,14 +28,14 @@ export component EboardWindow inherits Window {
     callback toggle-plug();
 
     VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
+        padding: Space.large;
+        spacing: Space.medium;
         Rectangle {
             width: 512px;
             height: 512px;
             Board {
                 size: 512px;
-                squares: root.squares;
+                board: { squares: root.squares };
             }
             for sq[i] in root.squares: TouchArea {
                 x: sq.col * 64px;
@@ -43,20 +46,20 @@ export component EboardWindow inherits Window {
                     root.square-clicked(i);
                 }
                 Rectangle {
-                    border-width: i == root.lifted ? 4px : 0px;
+                    border-width: i == root.lifted ? Line.lifted : Line.none;
                     border-color: Theme.blue;
                 }
             }
         }
         Text {
             text: root.hand;
-            font-size: 18px;
+            font-size: TextSize.hand;
             color: Theme.text;
             horizontal-alignment: center;
         }
         HorizontalLayout {
             height: 48px;
-            spacing: 8px;
+            spacing: Space.small;
             FlatButton {
                 text: @tr("Start");
                 clicked => {

@@ -249,8 +249,18 @@ function connect(key) {
 }
 const pieces = "KQRBNPkqrbnp";
 let refreshGuide;
-const glyph = (p) =>
-  p === " " ? "" : String.fromCodePoint(0x265a + (pieces.indexOf(p) % 6));
+// The device's figures, in two rows of six. Share the tile coordinates
+// between live positions, thumbnails, the setup palette and PNG exports.
+function tile(piece) {
+  const i = pieces.indexOf(piece);
+  return [i % 6, Math.floor(i / 6)];
+}
+function figure(piece) {
+  const [col, row] = tile(piece);
+  const el = node("span", "", "piece");
+  el.style.backgroundPosition = `${col * 20}% ${row * 100}%`;
+  return el;
+}
 function draw(fen, click, changes, highlight = [], target = board) {
   const pos = squares(fen);
   target.replaceChildren();
@@ -260,9 +270,9 @@ function draw(fen, click, changes, highlight = [], target = board) {
       y = Math.floor(j / 8),
       sq = "abcdefgh"[x] + (8 - y),
       p = pos[j];
-    const el = node(click ? "button" : "div", glyph(p), "square");
+    const el = node(click ? "button" : "div", "", "square");
+    if (p !== " ") el.append(figure(p));
     el.classList.toggle("dark", Boolean((x + y) % 2));
-    el.classList.toggle("white", p === p.toUpperCase());
     el.classList.toggle("changed", !!changes?.some((c) => c.square === sq));
     el.classList.toggle("selected", highlight.includes(sq));
     el.setAttribute("aria-label", sq + " " + p);
@@ -1040,14 +1050,12 @@ async function sendPosition(fen, op, moves = "") {
 }
 async function diagram(fen, arrows = []) {
   const pos = squares(fen);
-  await document.fonts.load("82px Pieces");
+  const sprite = new Image();
+  sprite.src = "/pieces.svg";
+  await sprite.decode();
   const canvas = node("canvas");
   canvas.width = canvas.height = 800;
   const ctx = canvas.getContext("2d");
-  ctx.font = "82px Pieces";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.lineWidth = 2;
   for (let i = 0; i < 64; i++) {
     const x = i % 8,
       y = Math.floor(i / 8),
@@ -1055,11 +1063,8 @@ async function diagram(fen, arrows = []) {
     ctx.fillStyle = (x + y) % 2 ? "#739889" : "#f2ecd9";
     ctx.fillRect(x * 100, y * 100, 100, 100);
     if (p === " ") continue;
-    const white = p === p.toUpperCase();
-    ctx.fillStyle = white ? "white" : "#182522";
-    ctx.strokeStyle = "#182522";
-    ctx.fillText(glyph(p), x * 100 + 50, y * 100 + 52);
-    if (white) ctx.strokeText(glyph(p), x * 100 + 50, y * 100 + 52);
+    const [col, row] = tile(p);
+    ctx.drawImage(sprite, col * 100, row * 100, 100, 100, x * 100, y * 100, 100, 100);
   }
   drawArrows(ctx, reversed, arrows);
   canvas.toBlob((blob) => download("FemtoChess.png", blob, "image/png"));
@@ -1935,9 +1940,7 @@ function explore(game) {
           },
           piece === brush ? "" : "quiet",
         );
-        choice.textContent = String.fromCodePoint(
-          0x2654 + pieces.indexOf(piece),
-        );
+        choice.append(figure(piece));
         choice.setAttribute(
           "aria-label",
           t(group[0] === "K" ? "White" : "Black") + " " + piece,

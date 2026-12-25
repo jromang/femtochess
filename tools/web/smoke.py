@@ -70,12 +70,44 @@ def smoke(page, url):
     page.goto(url)
     expect(page.locator("#board .square")).to_have_count(64)
     expect(page.locator("#status")).to_have_text("Connected")
-    # Await the font directly. Playwright's polling helper may use eval under CSP.
-    assert page.evaluate('async () => (await document.fonts.load("16px Pieces")).length > 0')
+    expect(page.locator("#board .piece")).to_have_count(32)
+    # Check the ink itself. Centring a text box used to leave the figures too high.
+    assert page.evaluate("""async () => {
+        const image = new Image();
+        image.src = '/pieces.svg';
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 100;
+        const ctx = canvas.getContext('2d', {willReadFrequently: true});
+        for (let i = 0; i < 12; i++) {
+            ctx.clearRect(0, 0, 100, 100);
+            ctx.drawImage(image, i % 6 * 100, i < 6 ? 0 : 100, 100, 100, 0, 0, 100, 100);
+            const pixels = ctx.getImageData(0, 0, 100, 100).data;
+            let left = 100, top = 100, right = 0, bottom = 0;
+            for (let j = 0; j < 10000; j++) {
+                if (pixels[4*j + 3] < 128) continue;
+                const x = j % 100, y = Math.floor(j/100);
+                left = Math.min(left, x); right = Math.max(right, x);
+                top = Math.min(top, y); bottom = Math.max(bottom, y);
+            }
+            if (bottom - top < 60 || Math.abs(left + right - 99) > 1 ||
+                Math.abs(top + bottom - 99) > 1) return false;
+        }
+        return true;
+    }""")
     expect(page.locator("#panel")).to_contain_text("New game")
     for w, h in [(1250, 850), (820, 1024), (390, 844)]:
         page.set_viewport_size({"width": w, "height": h})
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        assert page.locator("#board .piece").evaluate_all("""pieces => pieces.every(piece => {
+            const square = piece.parentElement;
+            const i = "KQRBNPkqrbnp".indexOf(square.ariaLabel.slice(-1));
+            const css = getComputedStyle(piece);
+            return piece.offsetWidth === square.offsetWidth && piece.offsetWidth > 0 &&
+                piece.offsetHeight === square.offsetHeight &&
+                css.backgroundImage.includes("pieces.svg") &&
+                css.backgroundPosition === (i % 6 * 20) + "% " + (i < 6 ? "0%" : "100%");
+        })""")
         if folder := os.environ.get("WEB_SCREENSHOTS"):
             page.screenshot(path=Path(folder) / f"web-{w}.png", full_page=True)
     def click(text):
@@ -439,6 +471,7 @@ def puzzle_sessions(browser):
             click("Train")
             click("Puzzle collections")
             expect(library.locator("article")).to_have_count(3)
+            expect(library.locator(".mini-board .piece")).to_have_count(9)
             assert page.evaluate("document.body.scrollWidth <= innerWidth")
             if folder := os.environ.get("WEB_SCREENSHOTS"):
                 page.screenshot(path=Path(folder) / "puzzles.png", full_page=True)
@@ -778,6 +811,8 @@ def variations(browser):
             with page.expect_download() as image:
                 button("PNG").click()
             assert image.value.path().read_bytes().startswith(b"\x89PNG")
+            if folder := os.environ.get("WEB_SCREENSHOTS"):
+                image.value.save_as(Path(folder) / "diagram.png")
             assert original == pgn()
             button("Return to game").click()
             expect(button("Pause")).to_be_visible()
@@ -824,6 +859,7 @@ def diagrams(browser):
                     button("Physical board").click()
                     expect(fen).to_have_value(start.replace("KQkq", "-"))
                     button("Clear board").click()
+                    expect(panel.locator(".palette .piece")).to_have_count(12)
                     square("e1").click()
                     button("Black k").click()
                     square("e8").click()

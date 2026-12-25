@@ -345,7 +345,7 @@ impl Worker {
         if h.method == "GET" {
             match h.path {
                 "/" => asset!("index.html", "text/html; charset=utf-8"),
-                "/pieces.ttf" => asset!("pieces.ttf", "font/ttf"),
+                "/pieces.svg" => asset!("pieces.svg", "image/svg+xml"),
                 "/pieces.LICENSE" => asset!("pieces.LICENSE", "text/plain"),
                 "/icon.svg" => asset!("icon.svg", "image/svg+xml"),
                 "/sources.js" => asset!("sources.js", "text/javascript"),

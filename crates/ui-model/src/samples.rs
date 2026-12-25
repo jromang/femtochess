@@ -538,7 +538,7 @@ const STUDY: [Sample; 15] = [
     ("analysis", |l| {
         let mut t = at(l, [Command::Analyse]);
         t.show(&Board::new());
-        let id = t.session.analysis_id();
+        let id = t.session.analysis_id().expect("an analysis");
         let start = t.session.game().current().clone();
         let seen = analysis(
             &start,

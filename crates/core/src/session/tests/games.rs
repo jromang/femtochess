@@ -87,7 +87,7 @@ fn switching_back() {
     assert!(matches!(s.phase(), Phase::EngineMoveToPlay(_)));
     s.switch_back(T(3000));
     assert_eq!((s.human(), s.phase()), (Color::White, Phase::HumanToMove));
-    assert!(s.switches.is_empty());
+    assert!(s.switches().is_empty());
 }
 
 #[test]

@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use shakmaty::{Color, Move, Position};
 
-use super::{Announcement, ClockLimits, Effect, Phase, SearchLimits, Session};
+use super::play::Work;
+use super::{Announcement, ClockLimits, Effect, Link, Phase, SearchLimits, Session};
 use crate::clock::Cadence;
 use crate::commands::Mode;
 use crate::game::GameEnd;
@@ -17,20 +18,18 @@ impl Session {
     }
 
     pub(super) fn engine_moved(&mut self, id: u64, m: Move, now: Duration) -> Vec<Effect> {
-        if self.phase != Phase::EngineThinking
-            || id != self.search_id
-            || !self.game.current().is_legal(m)
-        {
+        if self.play.work != Work::Search(id) || !self.play.game.current().is_legal(m) {
             return Vec::new();
         }
+        self.play.work = Work::Idle;
         // Its clock stopped with the board: the move still completes it (the increment).
-        if self.lost
-            && let Some(color) = self.paused.take()
+        if self.link == Link::Lost
+            && let Some(color) = self.play.paused.take()
         {
-            self.clock.start(color, now);
+            self.play.clock.start(color, now);
         }
-        self.clock.complete_move(now);
-        self.phase = Phase::EngineMoveToPlay(m);
+        self.play.clock.complete_move(now);
+        self.play.phase = Phase::EngineMoveToPlay(m);
         let chosen = self.describe(m, true);
         self.announce(Announcement::EngineMove(chosen));
         self.recheck(now)
@@ -39,13 +38,11 @@ impl Session {
     /// The engine found no move for the search `id` although there are legal ones: it gives up
     /// (a historical program resigns, or proposes a move the rules forbid).
     pub fn on_engine_gave_up(&mut self, id: u64, now: Duration) -> Vec<Effect> {
-        if self.phase != Phase::EngineThinking
-            || id != self.search_id
-            || self.game.current().legal_moves().is_empty()
-        {
+        if self.play.work != Work::Search(id) || self.play.game.current().legal_moves().is_empty() {
             return Vec::new();
         }
-        let loser = self.game.current().turn();
+        self.play.work = Work::Idle;
+        let loser = self.play.game.current().turn();
         let effects = self.game_over(GameEnd::Resignation { loser }, now);
         self.flush(effects)
     }
@@ -54,25 +51,23 @@ impl Session {
     /// is no resignation: the game waits, its clock stopped, until [`Session::ask_again`].
     /// Whether it does: not for a search the session no longer waits for.
     pub fn on_engine_failed(&mut self, id: u64, now: Duration) -> bool {
-        if self.phase != Phase::EngineThinking || id != self.search_id {
+        if self.play.work != Work::Search(id) {
             return false;
         }
-        self.clock.stop(now);
-        self.paused = None;
-        // Whatever it might still say no longer counts.
-        self.search_id += 1;
-        self.engine_lost = true;
+        self.play.clock.stop(now);
+        self.play.paused = None;
+        self.play.work = Work::Failed;
         true
     }
 
     /// The game waits for an engine that failed.
     pub fn engine_lost(&self) -> bool {
-        self.engine_lost
+        self.play.work == Work::Failed
     }
 
     /// Asks the engine that failed for its move again.
     pub fn ask_again(&mut self, now: Duration) -> Vec<Effect> {
-        if !self.engine_lost {
+        if !self.engine_lost() {
             return Vec::new();
         }
         let effects = self.continue_play(now);
@@ -83,7 +78,7 @@ impl Session {
     /// goes on in the new mode (the engine's search or analysis stops, the side to move is the
     /// engine's or the player's). Not during an online game; once it is over, for the next.
     pub fn set_mode(&mut self, mode: Mode, now: Duration) -> Vec<Effect> {
-        let online = self.remote && !matches!(self.phase, Phase::Over(_));
+        let online = self.play.online();
         if online || mode == self.settings.mode {
             return Vec::new();
         }
@@ -93,18 +88,17 @@ impl Session {
         if self.replaying() {
             return Vec::new();
         }
-        let playing = matches!(
-            self.phase,
-            Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
-        );
+        let playing = self.play.playing();
         // Gaia's analysis helped, before the change or after it.
-        if playing && self.game.ply_count() > 0 && (was_watching || self.watching()) {
-            self.aids.hint = true;
+        if playing && self.play.game.ply_count() > 0 && (was_watching || self.watching()) {
+            self.play.aids.hint = true;
         }
-        let mut effects = self.cancel_search();
-        if was_watching && !self.watching() {
-            effects.extend(self.stop_analysis());
-        }
+        // An analysis that goes on is replaced by the next, not stopped.
+        let mut effects = if self.watching() && was_watching {
+            Vec::new()
+        } else {
+            self.stop_engine()
+        };
         if playing {
             effects.extend(self.continue_play(now));
         }
@@ -114,32 +108,35 @@ impl Session {
     /// The engine watches: the player plays both sides and every position is analysed. Not
     /// online (fair play).
     pub fn watching(&self) -> bool {
-        self.settings.mode.watching() && !self.remote && !self.replaying()
+        self.settings.mode.watching() && !self.play.remote() && !self.replaying()
     }
 
-    /// The analysis running, whose news count: 0 for none.
-    pub fn analysis_id(&self) -> u64 {
-        self.analysis_id
+    /// The analysis running, whose news count.
+    pub fn analysis_id(&self) -> Option<u64> {
+        match self.play.work {
+            Work::Analysis(id) => Some(id),
+            _ => None,
+        }
     }
 
     /// The player asks for a hint on their turn, against the engine. Never online.
     pub fn hint(&mut self) -> Vec<Effect> {
-        if self.remote || self.phase != Phase::HumanToMove || self.watching() {
+        if self.play.remote() || self.play.phase != Phase::HumanToMove || self.watching() {
             return Vec::new();
         }
-        self.search_id += 1;
-        self.hint_id = self.search_id;
-        self.aids.hint = true;
+        let id = self.next_request();
+        self.play.hint = Some(id);
+        self.play.aids.hint = true;
         vec![Effect::Hint {
-            id: self.hint_id,
-            position: self.game.current().clone(),
-            history: self.game.positions().to_vec(),
+            id,
+            position: self.play.game.current().clone(),
+            history: self.play.game.positions().to_vec(),
         }]
     }
 
-    /// The hint asked for last, whose reply counts while the position is the same: 0 for none.
-    pub fn hint_id(&self) -> u64 {
-        self.hint_id
+    /// The hint asked for last, whose reply counts while the position is the same.
+    pub fn hint_id(&self) -> Option<u64> {
+        self.play.hint
     }
 
     /// The clocks run: not while the engine analyses, but while it observes; not in a replay.
@@ -150,18 +147,10 @@ impl Session {
         !self.watching() || self.settings.mode == Mode::Observe
     }
 
-    pub(super) fn stop_analysis(&mut self) -> Vec<Effect> {
-        if self.analysis_id == 0 {
-            return Vec::new();
-        }
-        self.analysis_id = 0;
-        vec![Effect::StopAnalysis]
-    }
-
     /// The engine plays now, with what it found so far. Not online.
     pub fn move_now(&mut self) -> Vec<Effect> {
-        if self.phase == Phase::EngineThinking && !self.remote {
-            self.aids.moved_now = true;
+        if matches!(self.play.work, Work::Search(_)) {
+            self.play.aids.moved_now = true;
             vec![Effect::MoveNow]
         } else {
             Vec::new()
@@ -170,7 +159,7 @@ impl Session {
 
     /// What the engine may spend on its move, from the time control and the clocks.
     pub(super) fn search_limits(&self, now: Duration) -> SearchLimits {
-        let engine = !self.human;
+        let engine = !self.play.human;
         match self.settings.cadence {
             Cadence::MoveTime(time) => SearchLimits {
                 movetime: Some(time),
@@ -179,6 +168,7 @@ impl Session {
             // As a tournament's clock: the engine spends more on the moves that need it.
             Cadence::MoveAverage(_) => SearchLimits {
                 clock: self
+                    .play
                     .clock
                     .on_average(engine)
                     .map(|(left, moves)| ClockLimits {
@@ -199,25 +189,28 @@ impl Session {
             },
             Cadence::Game(_) | Cadence::Tournament { .. } => SearchLimits {
                 clock: Some(ClockLimits {
-                    white: self.clock.remaining(Color::White, now),
-                    black: self.clock.remaining(Color::Black, now),
-                    increment: self.clock.increment(),
-                    moves_to_go: self.clock.moves_to_go(engine),
+                    white: self.play.clock.remaining(Color::White, now),
+                    black: self.play.clock.remaining(Color::Black, now),
+                    increment: self.play.clock.increment(),
+                    moves_to_go: self.play.clock.moves_to_go(engine),
                 }),
                 ..SearchLimits::default()
             },
         }
     }
 
-    pub(super) fn cancel_search(&mut self) -> Vec<Effect> {
-        self.engine_lost = false;
-        if self.phase == Phase::EngineThinking {
-            self.search_id += 1;
-            vec![Effect::CancelSearch]
-        } else if std::mem::take(&mut self.pondering) {
-            vec![Effect::CancelSearch]
-        } else {
-            Vec::new()
+    /// A number for a request to the engine.
+    pub(super) fn next_request(&mut self) -> u64 {
+        self.request += 1;
+        self.request
+    }
+
+    /// Whatever the engine does, it stops, and its answer no longer counts.
+    pub(super) fn stop_engine(&mut self) -> Vec<Effect> {
+        match std::mem::replace(&mut self.play.work, Work::Idle) {
+            Work::Idle | Work::Failed => Vec::new(),
+            Work::Search(_) | Work::Ponder => vec![Effect::CancelSearch],
+            Work::Analysis(_) => vec![Effect::StopAnalysis],
         }
     }
 }

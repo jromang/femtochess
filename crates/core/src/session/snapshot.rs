@@ -3,9 +3,10 @@
 use std::time::Duration;
 
 use femtochess_eboard_proto::{Field, PieceCode};
-use shakmaty::{Board, Color, Move, Position};
+use shakmaty::{Board, Chess, Color, Move, Position};
 
-use super::{Announcement, Effect, Mismatch, Note, Phase, Session, facing};
+use super::play::{Kind, Mismatch};
+use super::{Announcement, Effect, Link, Note, Phase, Session, facing};
 use crate::board::{self, Orientation};
 use crate::commands::{self, BoardCommand};
 use crate::game::GameEnd;
@@ -27,7 +28,8 @@ impl Session {
 
     /// The changes to make on the board, once it has been wrong long enough to say so.
     pub fn corrections(&self) -> Option<&[Correction]> {
-        self.mismatch
+        self.play
+            .mismatch
             .as_ref()
             .filter(|m| m.shown)
             .map(|m| m.corrections.as_slice())
@@ -54,7 +56,7 @@ impl Session {
         codes: &[PieceCode; Field::COUNT],
         now: Duration,
     ) -> Vec<Effect> {
-        let effects = if std::mem::take(&mut self.lost) {
+        let effects = if self.link == Link::Lost {
             self.board_back(codes, now)
         } else {
             self.board_changed(codes, now)
@@ -67,25 +69,25 @@ impl Session {
     /// it is only said. An engine that thinks finishes, and its move waits as usual. The board
     /// is back with its next snapshot.
     pub fn on_board_lost(&mut self, now: Duration) -> Vec<Effect> {
-        if self.lost {
+        if self.link == Link::Lost {
             return Vec::new();
         }
-        self.lost = true;
-        if !self.remote
-            && let Some(color) = self.clock.running()
+        self.link = Link::Lost;
+        if !self.play.remote()
+            && let Some(color) = self.play.clock.running()
         {
-            self.paused = Some(color);
-            self.clock.stop(now);
+            self.play.paused = Some(color);
+            self.play.clock.stop(now);
         }
         // The board is read anew when it is back; a stopped clock keeps its side in `paused`.
-        self.mismatch = None;
+        self.play.mismatch = None;
         self.announce(Announcement::BoardLost);
         self.flush(Vec::new())
     }
 
     /// Whether the link to the board is lost.
     pub fn board_lost(&self) -> bool {
-        self.lost
+        self.link == Link::Lost
     }
 
     /// The first snapshot since the link came back: the game goes on from what the board shows.
@@ -99,13 +101,13 @@ impl Session {
         self.announce(Announcement::BoardBack);
         // The clock goes on for the reading (a move made meanwhile completes it), and stops
         // again at once if the board is wrong.
-        if let Some(color) = self.paused.take() {
-            self.clock.start(color, now);
+        if let Some(color) = self.play.paused.take() {
+            self.play.clock.start(color, now);
         }
-        self.back = true;
+        self.link = Link::Back;
         let effects = self.board_changed(codes, now);
-        self.back = false;
-        if self.mismatch.is_some() {
+        self.link = Link::Live;
+        if self.play.mismatch.is_some() {
             self.wrong_at_once(now);
         } else {
             self.set_note(Note::BoardBack, now);
@@ -115,16 +117,16 @@ impl Session {
 
     /// A wrong board shows its corrections at once, and the clock waits until it is right.
     pub(super) fn wrong_at_once(&mut self, now: Duration) {
-        if let Some(m) = &mut self.mismatch {
+        if let Some(m) = &mut self.play.mismatch {
             if !m.shown {
                 m.shown = true;
                 self.announce(Announcement::BoardWrong);
             }
-            if !self.remote
-                && let Some(color) = self.clock.running()
+            if !self.play.remote()
+                && let Some(color) = self.play.clock.running()
             {
-                self.paused = Some(color);
-                self.clock.stop(now);
+                self.play.paused = Some(color);
+                self.play.clock.stop(now);
             }
         }
     }
@@ -135,10 +137,10 @@ impl Session {
         now: Duration,
     ) -> Vec<Effect> {
         // A board plugged in, or back: its first snapshot.
-        let first = self.codes.is_none() || self.back;
+        let first = self.codes.is_none() || self.link == Link::Back;
         self.codes = Some(*codes);
         let seen = board::board_from_codes(codes, self.field_orientation());
-        if self.setting_up {
+        if self.suspended {
             self.actual = Some(seen);
             return Vec::new();
         }
@@ -156,7 +158,7 @@ impl Session {
             effects.extend(self.recheck(now));
             return effects;
         }
-        let remote_game = self.remote && !matches!(self.phase, Phase::Over(_));
+        let remote_game = self.play.online();
         // A setting asked on the board: passed on once, and the board is not a move meanwhile.
         // Not the switch-off or the restart a board shows when it is plugged in (PicoChess).
         let command = commands::recognize(&seen).filter(|c| {
@@ -177,12 +179,9 @@ impl Session {
         }
         // The two kings in the centre: the player declares the result of a game against the
         // engine.
-        let playing = matches!(
-            self.phase,
-            Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
-        );
+        let playing = self.play.playing();
         if playing
-            && !self.remote
+            && !self.play.remote()
             && !self.replaying()
             && let Some(winner) = commands::declared_result(&seen)
         {
@@ -198,33 +197,29 @@ impl Session {
         };
         // A game being replayed from the starting position: the pieces set up are its beginning
         // (from either side), not a new game; nor while its position is still to be set up.
-        if self.replaying() && self.phase != Phase::Replayed {
-            let from_start = self.game.positions()[0].board() == &Board::new();
+        if self.replaying() && self.play.phase != Phase::Replayed {
+            let from_start = self.play.game.positions()[0].board() == &Board::new();
             if let Some(orientation) = start
                 && from_start
-                && !(self.sync && self.game.ply_count() > 0)
+                && !(self.play.sync && self.play.game.ply_count() > 0)
             {
                 self.orientation = orientation;
-                self.human = facing(orientation);
+                self.play.human = facing(orientation);
             }
             let seen = board::board_from_codes(codes, self.field_orientation());
             self.actual = Some(seen.clone());
             return self.on_actual(&seen, now);
         }
         if let Some(orientation) = start {
-            let fresh = self.phase != Phase::WaitingForStart
-                && !matches!(self.phase, Phase::Over(_))
-                && self.game.ply_count() == 0
-                && self.game.positions()[0].board() == &Board::new()
+            let fresh = self.play.phase != Phase::WaitingForStart
+                && !matches!(self.play.phase, Phase::Over(_))
+                && self.play.game.ply_count() == 0
+                && self.play.game.positions()[0].board() == &Board::new()
                 && orientation == self.orientation;
             if !fresh {
                 self.orientation = orientation;
                 self.actual = Some(Board::new());
-                let human = match orientation {
-                    Orientation::WhiteBottom => Color::White,
-                    Orientation::BlackBottom => Color::Black,
-                };
-                return self.start_game(human, now);
+                return self.start_from(Chess::default(), facing(orientation), now);
             }
         }
         self.actual = Some(seen.clone());
@@ -233,7 +228,7 @@ impl Session {
 
     /// The board does not show yet the position the game goes on from.
     pub fn to_set_up(&self) -> bool {
-        self.sync
+        self.play.sync
     }
 
     /// The pieces last seen. Only physical sensor fields turn with `orientation`.
@@ -247,7 +242,7 @@ impl Session {
     /// While the game is suspended: the board is read in the orientation closest to `expected`,
     /// `human`'s side facing them when it is a tie.
     pub fn turn_to(&mut self, expected: &Board, human: Color) {
-        if self.setting_up {
+        if self.suspended {
             self.orientation = self.closest_orientation(expected, human);
             self.actual = self.board_seen(self.orientation);
         }
@@ -280,17 +275,14 @@ impl Session {
     /// active local game, once the final position agrees with ours.
     pub fn on_board_draw(&mut self, now: Duration) -> Vec<Effect> {
         if !self.logical_board
-            || self.remote
+            || self.play.remote()
             || self.replaying()
-            || self.setting_up
-            || self.lost
+            || self.suspended
+            || self.link == Link::Lost
             || self.pending.is_some()
-            || self.game.ply_count() == 0
-            || self.actual.as_ref() != Some(self.game.current().board())
-            || !matches!(
-                self.phase,
-                Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
-            )
+            || self.play.game.ply_count() == 0
+            || self.actual.as_ref() != Some(self.play.game.current().board())
+            || !self.play.playing()
         {
             return Vec::new();
         }
@@ -304,7 +296,7 @@ impl Session {
             Some(winner) => GameEnd::Resignation { loser: !winner },
             None => GameEnd::Draw,
         };
-        self.mismatch = None;
+        self.play.mismatch = None;
         self.game_over(end, now)
     }
 
@@ -312,7 +304,7 @@ impl Session {
     pub(super) fn recheck(&mut self, now: Duration) -> Vec<Effect> {
         // The board shows a setting (an extra piece): it is not wrong, and is read again once the
         // piece is taken away. A lost board is read when it is back.
-        if self.command.is_some() || self.lost {
+        if self.command.is_some() || self.link == Link::Lost {
             return Vec::new();
         }
         match self.actual.clone() {
@@ -322,22 +314,24 @@ impl Session {
     }
 
     pub(super) fn on_actual(&mut self, actual: &Board, now: Duration) -> Vec<Effect> {
-        if self.phase == Phase::WaitingForStart {
+        if self.play.phase == Phase::WaitingForStart {
             return Vec::new();
         }
-        if self.sync {
+        if self.play.sync {
             // In a replay, the position its next move is made from.
             let expected = if self.replaying() {
-                self.game.current().board().clone()
+                self.play.game.current().board().clone()
             } else {
                 self.expected_board()
             };
             if &expected == actual {
-                self.sync = false;
-                self.off_board = false;
+                self.play.sync = false;
+                if self.play.kind == Kind::OffBoard {
+                    self.play.kind = Kind::Local;
+                }
                 self.clear_mismatch(now);
                 self.announce_replayed();
-            } else if self.off_board {
+            } else if self.play.kind == Kind::OffBoard {
                 return Vec::new();
             } else {
                 self.track_mismatch(movedetect::corrections(&expected, actual), now);
@@ -345,22 +339,22 @@ impl Session {
                 return Vec::new();
             }
         }
-        match self.phase {
+        match self.play.phase {
             Phase::WaitingForStart => Vec::new(),
             Phase::EngineMoveToPlay(m) => self.on_engine_move_board(m, actual, now),
             Phase::HumanToMove | Phase::EngineThinking => {
-                match movedetect::detect(self.game.positions(), actual) {
+                match movedetect::detect(self.play.game.positions(), actual) {
                     Detection::Unchanged | Detection::InProgress => {
                         self.clear_mismatch(now);
                         Vec::new()
                     }
-                    Detection::Move(m) if self.phase == Phase::HumanToMove => {
+                    Detection::Move(m) if self.play.phase == Phase::HumanToMove => {
                         self.clear_mismatch(now);
                         self.note = None;
                         let played = self.describe(m, false);
                         self.announce(Announcement::Moved(played));
-                        self.game.play(m);
-                        let mut effects = if self.remote {
+                        self.play.game.play(m);
+                        let mut effects = if self.play.remote() {
                             vec![Effect::SendMove(m)]
                         } else {
                             Vec::new()
@@ -368,8 +362,9 @@ impl Session {
                         effects.extend(self.after_move(now));
                         effects
                     }
-                    Detection::Takeback(_) if self.remote => {
-                        let fixes = movedetect::corrections(self.game.current().board(), actual);
+                    Detection::Takeback(_) if self.play.remote() => {
+                        let fixes =
+                            movedetect::corrections(self.play.game.current().board(), actual);
                         self.track_mismatch(fixes, now);
                         Vec::new()
                     }
@@ -378,7 +373,8 @@ impl Session {
                         self.take_back(plies, now)
                     }
                     Detection::Move(_) => {
-                        let fixes = movedetect::corrections(self.game.current().board(), actual);
+                        let fixes =
+                            movedetect::corrections(self.play.game.current().board(), actual);
                         self.track_mismatch(fixes, now);
                         Vec::new()
                     }
@@ -389,7 +385,7 @@ impl Session {
                 }
             }
             Phase::Replayed => {
-                match movedetect::detect(self.game.positions(), actual) {
+                match movedetect::detect(self.play.game.positions(), actual) {
                     Detection::Unchanged | Detection::InProgress => self.clear_mismatch(now),
                     Detection::Takeback(plies) => {
                         self.clear_mismatch(now);
@@ -400,8 +396,8 @@ impl Session {
                 }
                 Vec::new()
             }
-            Phase::Over(_) => match movedetect::detect(self.game.positions(), actual) {
-                Detection::Takeback(plies) if !self.remote => self.take_back(plies, now),
+            Phase::Over(_) => match movedetect::detect(self.play.game.positions(), actual) {
+                Detection::Takeback(plies) if !self.play.remote() => self.take_back(plies, now),
                 _ => Vec::new(),
             },
         }
@@ -419,25 +415,27 @@ impl Session {
             self.note = None;
             let played = self.describe(m, true);
             self.announce(Announcement::Moved(played));
-            self.game.play(m);
+            self.play.game.play(m);
             return self.after_move(now);
         }
-        match movedetect::detect(self.game.positions(), actual) {
+        match movedetect::detect(self.play.game.positions(), actual) {
             Detection::Unchanged | Detection::InProgress => {
                 self.clear_mismatch(now);
                 Vec::new()
             }
             Detection::Move(other)
-                if self.settings.accept_other_engine_move && !self.remote && !self.replaying() =>
+                if self.settings.accept_other_engine_move
+                    && !self.play.remote()
+                    && !self.replaying() =>
             {
                 self.clear_mismatch(now);
                 let played = self.describe(other, true);
                 self.announce(Announcement::Moved(played));
-                self.game.play(other);
+                self.play.game.play(other);
                 self.set_note(Note::OtherMoveAccepted, now);
                 self.after_move(now)
             }
-            Detection::Takeback(plies) if !self.remote => {
+            Detection::Takeback(plies) if !self.play.remote() => {
                 self.clear_mismatch(now);
                 self.take_back(plies, now)
             }
@@ -449,10 +447,10 @@ impl Session {
     }
 
     pub(super) fn track_mismatch(&mut self, corrections: Vec<Correction>, now: Duration) {
-        match &mut self.mismatch {
+        match &mut self.play.mismatch {
             Some(m) => m.corrections = corrections,
             None => {
-                self.mismatch = Some(Mismatch {
+                self.play.mismatch = Some(Mismatch {
                     since: now,
                     corrections,
                     shown: false,
@@ -462,11 +460,11 @@ impl Session {
     }
 
     pub(super) fn clear_mismatch(&mut self, now: Duration) {
-        if let Some(m) = self.mismatch.take()
+        if let Some(m) = self.play.mismatch.take()
             && m.shown
         {
-            if let Some(color) = self.paused.take() {
-                self.clock.start(color, now);
+            if let Some(color) = self.play.paused.take() {
+                self.play.clock.start(color, now);
             }
             self.set_note(Note::BoardFixed, now);
             self.announce(Announcement::BoardFixed);

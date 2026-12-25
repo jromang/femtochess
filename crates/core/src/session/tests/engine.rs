@@ -18,7 +18,7 @@ fn the_engine_watching() {
     let Some(Effect::Analyze { id, .. }) = effects.first() else {
         panic!("an analysis: {effects:?}")
     };
-    assert_eq!(*id, s.analysis_id());
+    assert_eq!(Some(*id), s.analysis_id());
     assert!(s.clock().running().is_none(), "no clock while analysing");
 
     // White's move, then Black's, both the player's.
@@ -42,7 +42,7 @@ fn the_engine_watching() {
     assert!(s.aids().hint, "Gaia's analysis was a help");
     assert!(matches!(effects.first(), Some(Effect::StopAnalysis)));
     search_id(&effects);
-    assert_eq!(s.analysis_id(), 0);
+    assert_eq!(s.analysis_id(), None);
 }
 
 /// Observing, the clocks run, from the first move.
@@ -86,9 +86,9 @@ fn hints() {
     let Some(Effect::Hint { id, .. }) = effects.first() else {
         panic!("a hint: {effects:?}")
     };
-    assert_eq!(*id, s.hint_id());
+    assert_eq!(Some(*id), s.hint_id());
     s.on_board(&codes(&board_after(&s, "e2e4")), T(1000));
-    assert_eq!(s.hint_id(), 0);
+    assert_eq!(s.hint_id(), None);
     assert!(s.hint().is_empty(), "not on the engine's turn");
     // Told of the game, until the next one.
     assert_eq!(s.game_so_far().aids.to_text(), "hint");

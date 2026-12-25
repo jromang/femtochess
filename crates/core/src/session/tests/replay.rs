@@ -29,7 +29,7 @@ fn an_analysis_left_for_a_game() {
         (s.phase(), s.mode()),
         (Phase::WaitingForStart, Mode::Normal)
     );
-    assert_eq!(s.analysis_id(), 0);
+    assert_eq!(s.analysis_id(), None);
     let effects = s.on_board(&codes(&Board::new()), T(3000));
     assert!(announced(&effects).iter().any(|a| a == "NewGame"));
     let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(4000)));

@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use shakmaty::Color;
 
+use super::play::Kind;
 use super::{Announcement, Effect, Phase, Session, facing};
 use crate::commands::Mode;
 use crate::game::Game;
@@ -21,12 +22,11 @@ impl Session {
         human: Color,
         now: Duration,
     ) -> Vec<Effect> {
-        if self.remote && !matches!(self.phase, Phase::Over(_)) {
+        if self.play.online() {
             return Vec::new();
         }
-        let mut effects = self.load(game, plies, human, now);
-        self.replay = Some(game.moves().to_vec());
-        self.sync = true;
+        let kind = Kind::Replay(game.moves().to_vec());
+        let mut effects = self.begin_recorded(kind, game, plies, human);
         effects.extend(self.continue_play(now));
         effects.extend(self.recheck(now));
         self.flush(effects)
@@ -34,22 +34,22 @@ impl Session {
 
     /// Whether a recorded game is replayed on the board.
     pub fn replaying(&self) -> bool {
-        self.replay.is_some()
+        self.play.replaying()
     }
 
     /// How many of the game's first moves come from a recorded game taken over or analysed.
     pub fn recorded_plies(&self) -> usize {
-        self.loaded.len()
+        self.play.loaded.len()
     }
 
     /// The player takes over the game being replayed, from its position: they play the side
     /// facing them, the engine the other one, on new clocks, in `mode`. A new game, its first
     /// moves the recorded one's; saved once a move is played.
     pub fn take_over(&mut self, mode: Mode, now: Duration) -> Vec<Effect> {
-        if !self.replaying() || self.game.end().is_some() {
+        if !self.replaying() || self.play.game.end().is_some() {
             return Vec::new();
         }
-        let game = self.game.clone();
+        let game = self.play.game.clone();
         let orientation = self.orientation;
         self.play_on(&game, facing(orientation), orientation, mode, now)
     }
@@ -64,13 +64,11 @@ impl Session {
         human: Color,
         now: Duration,
     ) -> Vec<Effect> {
-        if self.remote && !matches!(self.phase, Phase::Over(_)) {
+        if self.play.online() {
             return Vec::new();
         }
-        let mut effects = self.load(game, plies, human, now);
+        let mut effects = self.begin_recorded(Kind::OffBoard, game, plies, human);
         self.settings.mode = Mode::Analysis;
-        self.off_board = true;
-        self.sync = true;
         effects.extend(self.continue_play(now));
         effects.extend(self.recheck(now));
         self.flush(effects)
@@ -79,18 +77,11 @@ impl Session {
     /// The next move of the game replayed, said once the board shows the position before it.
     pub(super) fn announce_replayed(&mut self) {
         if self.replaying()
-            && !self.sync
-            && let Phase::EngineMoveToPlay(m) = self.phase
+            && !self.play.sync
+            && let Phase::EngineMoveToPlay(m) = self.play.phase
         {
             let next = self.describe(m, true);
             self.announce(Announcement::EngineMove(next));
         }
-    }
-
-    /// The game is no longer, or not, one from a recorded game.
-    pub(super) fn forget_record(&mut self) {
-        self.replay = None;
-        self.loaded.clear();
-        self.off_board = false;
     }
 }

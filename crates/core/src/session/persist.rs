@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use shakmaty::{ByColor, Chess, Color, Position};
 
+use super::play::{Kind, Play};
 use super::{Announcement, Effect, Kept, Note, Phase, Session, facing};
-use crate::clock::ChessClock;
 use crate::interrupted::Interrupted;
 
 impl Session {
@@ -14,7 +14,7 @@ impl Session {
     /// [`Session::resume_interrupted`] or [`Session::forget_interrupted`], and no game starts
     /// meanwhile. Only before a game.
     pub fn offer_interrupted(&mut self, game: Interrupted) {
-        if self.phase == Phase::WaitingForStart {
+        if self.play.phase == Phase::WaitingForStart {
             self.orientation = game.orientation;
             self.pending = Some(game);
         }
@@ -34,7 +34,7 @@ impl Session {
         let mut effects = self.take_up(kept, now);
         // The board must show the game before anything on it counts: an earlier position is
         // not a takeback here.
-        self.sync = true;
+        self.play.sync = true;
         effects.extend(self.recheck(now));
         self.wrong_at_once(now);
         self.flush(effects)
@@ -66,31 +66,21 @@ impl Session {
     /// The interrupted game's state put back: its moves, sides, time control, mode and clocks;
     /// the engine's move still to be made, or the side to move's turn.
     pub(super) fn take_up(&mut self, kept: Interrupted, now: Duration) -> Vec<Effect> {
-        let mut effects = self.cancel_search();
-        effects.extend(self.stop_analysis());
-        self.remote = false;
-        self.forget_record();
-        self.game_id += 1;
-        self.game = kept.game;
-        self.human = kept.human;
+        let mut play = Play {
+            turned: kept.human != facing(kept.orientation),
+            aids: kept.aids,
+            ..Play::new(Kind::Local, kept.game, kept.human, kept.cadence)
+        };
+        play.clock.restore(kept.time, kept.moves);
+        let mut effects = self.begin(play);
         self.orientation = kept.orientation;
-        self.turned = kept.human != facing(kept.orientation);
-        self.switches.clear();
-        self.aids = kept.aids;
-        self.cadence = kept.cadence;
         self.settings.cadence = kept.cadence;
         self.settings.mode = kept.mode;
-        self.clock = ChessClock::for_cadence(kept.cadence);
-        self.clock.restore(kept.time, kept.moves);
-        self.mismatch = None;
-        self.paused = None;
-        self.sync = false;
-        self.command = None;
         self.set_note(Note::GameResumed, now);
         self.announce(Announcement::GameResumed);
         match kept.engine_move {
-            Some(m) if !self.watching() && self.game.current().is_legal(m) => {
-                self.phase = Phase::EngineMoveToPlay(m);
+            Some(m) if !self.watching() && self.play.game.current().is_legal(m) => {
+                self.play.phase = Phase::EngineMoveToPlay(m);
             }
             _ => effects.extend(self.continue_play(now)),
         }
@@ -102,41 +92,39 @@ impl Session {
     pub fn interrupted(&self) -> Option<Interrupted> {
         self.kept_key()?;
         Some(Interrupted {
-            game: self.game.clone(),
-            human: self.human,
+            game: self.play.game.clone(),
+            human: self.play.human,
             orientation: self.orientation,
-            cadence: self.cadence,
+            cadence: self.play.cadence,
             mode: self.settings.mode,
             time: ByColor {
-                white: self.clock.banked(Color::White),
-                black: self.clock.banked(Color::Black),
+                white: self.play.clock.banked(Color::White),
+                black: self.play.clock.banked(Color::Black),
             },
             moves: ByColor {
-                white: self.clock.moves_made(Color::White),
-                black: self.clock.moves_made(Color::Black),
+                white: self.play.clock.moves_made(Color::White),
+                black: self.play.clock.moves_made(Color::Black),
             },
-            engine_move: match self.phase {
+            engine_move: match self.play.phase {
                 Phase::EngineMoveToPlay(m) => Some(m),
                 _ => None,
             },
-            aids: self.aids,
+            aids: self.play.aids,
         })
     }
 
     pub(super) fn kept_key(&self) -> Option<Kept> {
-        let playing = matches!(
-            self.phase,
-            Phase::HumanToMove | Phase::EngineThinking | Phase::EngineMoveToPlay(_)
-        );
-        let started = self.game.ply_count() > 0 || self.game.positions()[0] != Chess::default();
-        (playing && started && !self.remote && !self.replaying()).then(|| {
+        let playing = self.play.playing();
+        let started =
+            self.play.game.ply_count() > 0 || self.play.game.positions()[0] != Chess::default();
+        (playing && started && !self.play.remote() && !self.replaying()).then(|| {
             (
                 self.game_id,
-                self.game.ply_count(),
-                self.game.moves().last().copied(),
-                self.phase,
+                self.play.game.ply_count(),
+                self.play.game.moves().last().copied(),
+                self.play.phase,
                 self.settings.mode,
-                self.human,
+                self.play.human,
             )
         })
     }

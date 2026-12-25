@@ -12,6 +12,7 @@ mod engine;
 mod events;
 mod lifecycle;
 mod persist;
+mod play;
 mod remote;
 mod replay;
 mod snapshot;
@@ -24,131 +25,79 @@ use femtochess_eboard_proto::{Field, PieceCode};
 use shakmaty::{Board, Color, Move, Position};
 
 use crate::board::Orientation;
-use crate::clock::{Cadence, ChessClock};
+use crate::clock::ChessClock;
 use crate::commands::{BoardCommand, Mode};
 use crate::game::Game;
 use crate::interrupted::Interrupted;
-use crate::movedetect::Correction;
 
 use events::Kept;
 pub use events::*;
+use play::Play;
 
-#[derive(Clone, Debug)]
-struct Mismatch {
-    since: Duration,
-    corrections: Vec<Correction>,
-    shown: bool,
+/// The link to the board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Link {
+    Live,
+    /// Unplugged, or out of reach: the board is not read, and the clock waits.
+    Lost,
+    /// The first snapshot since it was lost is being read.
+    Back,
 }
 
 /// A game against an engine on the physical board.
 #[derive(Clone, Debug)]
 pub struct Session {
     settings: Settings,
-    game: Game,
-    human: Color,
-    phase: Phase,
-    orientation: Orientation,
-    /// The player has the side opposite them: they switched sides, the pieces staying as they
-    /// stand.
-    turned: bool,
-    /// The moves played when the sides changed, each time.
-    switches: Vec<usize>,
-    aids: Aids,
-    clock: ChessClock,
-    search_id: u64,
+    /// The game in progress, or the wait for one ([`Session::begin`] replaces it whole).
+    play: Play,
+    /// The games started: the number of the last one.
     game_id: u64,
+    /// The requests made to the engine: the number of the last one.
+    request: u64,
+    /// The game waits while the board or the engine is used for something else.
+    suspended: bool,
+    orientation: Orientation,
     actual: Option<Board>,
     /// The last snapshot as the board sent it.
     codes: Option<[PieceCode; Field::COUNT]>,
     /// A chess computer reports chess squares, independent of the side facing the player.
     logical_board: bool,
-    /// A position is being set up: the board is read, not interpreted.
-    setting_up: bool,
-    mismatch: Option<Mismatch>,
-    /// The clock stopped while the corrections are shown.
-    paused: Option<Color>,
-    /// After a command changed the game, the board must match it before moves count again.
-    sync: bool,
+    link: Link,
+    /// The setting the board shows (an extra piece), already passed on.
+    command: Option<BoardCommand>,
     note: Option<(Note, Duration)>,
     /// Announcements made during the current call, returned with its effects.
     announced: Vec<Announcement>,
-    /// The opponent plays over the network.
-    remote: bool,
-    /// The setting the board shows, already passed on.
-    command: Option<BoardCommand>,
-    /// The analysis running, while the engine watches (0: none).
-    analysis_id: u64,
-    /// The hint asked for (0: none).
-    hint_id: u64,
-    /// Brain: the engine thinks on the player's time.
-    pondering: bool,
-    /// The engine failed over its move: the game and its clock wait until it is asked again.
-    engine_lost: bool,
-    /// The link to the board is lost: the board is not read, and the clock waits (`paused`).
-    lost: bool,
-    /// The snapshot being read is the first since the link came back.
-    back: bool,
-    /// The time control of the game in progress.
-    cadence: Cadence,
     /// A game a power cut interrupted, offered until the board shows it or the player chooses.
     pending: Option<Interrupted>,
     /// What was last said to keep ([`Effect::Persist`]).
     kept: Option<Kept>,
-    /// A recorded game is replayed on the board: all its moves, both sides'.
-    replay: Option<Vec<Move>>,
-    /// The moves the game started with, from a recorded game: nothing to save while there are
-    /// no others.
-    loaded: Vec<Move>,
-    /// A recorded position analysed without its pieces: the board is not wrong, and is followed
-    /// once it shows the position.
-    off_board: bool,
 }
 
 impl Session {
     pub fn new(settings: Settings) -> Session {
-        let clock = ChessClock::for_cadence(settings.cadence);
-        let settings_cadence = settings.cadence;
         Session {
+            play: Play::awaited(Color::White, settings.cadence),
             settings,
-            game: Game::new(),
-            human: Color::White,
-            phase: Phase::WaitingForStart,
-            orientation: Orientation::WhiteBottom,
-            turned: false,
-            switches: Vec::new(),
-            aids: Aids::default(),
-            clock,
-            search_id: 0,
             game_id: 0,
+            request: 0,
+            suspended: false,
+            orientation: Orientation::WhiteBottom,
             actual: None,
             codes: None,
             logical_board: false,
-            setting_up: false,
-            mismatch: None,
-            paused: None,
-            sync: false,
+            link: Link::Live,
+            command: None,
             note: None,
             announced: Vec::new(),
-            remote: false,
-            command: None,
-            analysis_id: 0,
-            hint_id: 0,
-            pondering: false,
-            engine_lost: false,
-            lost: false,
-            back: false,
-            cadence: settings_cadence,
             pending: None,
             kept: None,
-            replay: None,
-            loaded: Vec::new(),
-            off_board: false,
         }
     }
 
     /// Whether the opponent plays over the network.
     pub fn remote(&self) -> bool {
-        self.remote
+        self.play.remote()
     }
 
     pub fn settings(&self) -> &Settings {
@@ -156,11 +105,11 @@ impl Session {
     }
 
     pub fn phase(&self) -> Phase {
-        self.phase
+        self.play.phase
     }
 
     pub fn game(&self) -> &Game {
-        &self.game
+        &self.play.game
     }
 
     /// The game's number: each game started (from the board, a command, a resumed or an online
@@ -171,7 +120,7 @@ impl Session {
 
     /// The side the human plays.
     pub fn human(&self) -> Color {
-        self.human
+        self.play.human
     }
 
     pub fn orientation(&self) -> Orientation {
@@ -184,7 +133,7 @@ impl Session {
     }
 
     pub fn clock(&self) -> &ChessClock {
-        &self.clock
+        &self.play.clock
     }
 
     /// The pieces last seen on the board.
@@ -206,28 +155,32 @@ impl Session {
     /// The side at the bottom of the board, and of the screen's: the player's, unless they
     /// switched sides.
     pub fn facing(&self) -> Color {
-        if self.turned { !self.human } else { self.human }
+        if self.play.turned {
+            !self.play.human
+        } else {
+            self.play.human
+        }
     }
 
     /// The help the game had so far.
     pub fn aids(&self) -> Aids {
-        self.aids
+        self.play.aids
     }
 
     /// The moves played when the sides changed, each time.
     pub fn switches(&self) -> &[usize] {
-        &self.switches
+        &self.play.switches
     }
 
     /// The board the player should have in front of them.
     pub fn expected_board(&self) -> Board {
-        match self.phase {
+        match self.play.phase {
             Phase::EngineMoveToPlay(m) => {
-                let mut target = self.game.current().clone();
+                let mut target = self.play.game.current().clone();
                 target.play_unchecked(m);
                 target.board().clone()
             }
-            _ => self.game.current().board().clone(),
+            _ => self.play.game.current().board().clone(),
         }
     }
 
@@ -249,7 +202,7 @@ impl Session {
 
     /// A move from the current position, described before it is played.
     fn describe(&self, m: Move, by_engine: bool) -> PlayedMove {
-        PlayedMove::new(self.game.current(), m, by_engine)
+        PlayedMove::new(self.play.game.current(), m, by_engine)
     }
 
     fn set_note(&mut self, note: Note, now: Duration) {

@@ -392,7 +392,7 @@ impl World {
         );
         if let Work::Analysis(id) = self.work {
             assert!(!s.remote(), "an engine analyses an online game");
-            assert_eq!(id, s.analysis_id(), "an analysis nobody reads");
+            assert_eq!(Some(id), s.analysis_id(), "an analysis nobody reads");
         }
         if self.work == Work::Ponder {
             assert_eq!(phase, Phase::HumanToMove, "thinking on nobody's time");
@@ -478,7 +478,7 @@ fn fresh(session: &Session, now: Duration) -> impl PartialEq + std::fmt::Debug +
             session.aids() == Aids::default(),
         ),
         Color::ALL.map(|color| session.clock().remaining(color, now)),
-        (session.clock().running(), session.analysis_id() == 0),
+        (session.clock().running(), session.analysis_id()),
         session.facing(),
     )
 }

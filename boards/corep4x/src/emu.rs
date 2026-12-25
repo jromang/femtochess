@@ -61,11 +61,11 @@ const READER_STACK: usize = 16 * 1024;
 /// user,net=10.0.2.0/24`) gives the firmware 10.0.2.2 and its gateway 10.0.2.1, through which the
 /// firmware reaches the PC's loopback address (esp-emulator's docs/guides/BROWSER.md, "the same as
 /// with --net user in the native emulator").
-pub const UPDATES: &str = "http://10.0.2.1:8649";
+pub(crate) const UPDATES: &str = "http://10.0.2.1:8649";
 
 /// Says on the console what this build is: the mark that `release-tool` looks for, so that no such
 /// build is ever signed for boards.
-pub fn announce() {
+pub(crate) fn announce() {
     let mark = std::hint::black_box(EMULATOR_MARK);
     warn!("emu: {}", String::from_utf8_lossy(mark));
 }
@@ -82,7 +82,7 @@ fn published(url: &str) -> Option<&str> {
 }
 
 /// Forward card downloads to their real sources.
-pub struct Mirror(pub Arc<dyn Http>);
+pub(crate) struct Mirror(pub(crate) Arc<dyn Http>);
 
 impl Http for Mirror {
     fn send(&self, request: &HttpRequest<'_>) -> std::io::Result<HttpResponse> {
@@ -101,7 +101,7 @@ impl Http for Mirror {
 }
 
 /// The network's HTTP client wrapped in the [`Mirror`].
-pub fn mirror_releases(mut network: femtochess_app::Network) -> femtochess_app::Network {
+pub(crate) fn mirror_releases(mut network: femtochess_app::Network) -> femtochess_app::Network {
     network.http = Arc::new(Mirror(network.http));
     network
 }
@@ -109,7 +109,7 @@ pub fn mirror_releases(mut network: femtochess_app::Network) -> femtochess_app::
 /// A firmware that fails at every start, for the rescue's test (#58, `tools/esp-emu/run.py
 /// --scenario update`): built with `FEMTOCHESS_EMU_PANIC` set, it panics once the install mode has
 /// had its chance, before the radio and the application. Without it, nothing.
-pub fn fail_if_built_to() {
+pub(crate) fn fail_if_built_to() {
     if let Some(why) = option_env!("FEMTOCHESS_EMU_PANIC") {
         fail(&format!(
             "this firmware fails at every start on purpose ({why})"
@@ -129,7 +129,7 @@ const FAULT_AFTER: Duration = Duration::from_secs(8);
 
 /// The fault that the card asks for, to see what the next starts make of it (#278).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fault {
+pub(crate) enum Fault {
     None,
     /// `content`: the application crashes on the card's content, at each start that reads it.
     Content,
@@ -141,7 +141,7 @@ pub enum Fault {
 
 impl Fault {
     /// Reads what is asked, when the start reads the card's content.
-    pub fn asked(content: Content) -> Fault {
+    pub(crate) fn asked(content: Content) -> Fault {
         let path = std::path::Path::new(crate::SD).join(FAULT_FILE);
         let asked = match std::fs::read_to_string(&path) {
             Ok(asked) if content == Content::Read => asked,
@@ -165,14 +165,14 @@ impl Fault {
     }
 
     /// The application reads the ROMs: where a card may crash it.
-    pub fn read_roms(self) {
+    pub(crate) fn read_roms(self) {
         if self == Fault::Content {
             fail("this card's content crashes the application");
         }
     }
 
     /// The fault, when its time has come: from the interface's loop.
-    pub fn happen(self) {
+    pub(crate) fn happen(self) {
         match self {
             Fault::Panic(from) if from.elapsed() > FAULT_AFTER => fail("a panic asked by the card"),
             Fault::Freeze(from) if from.elapsed() > FAULT_AFTER => {
@@ -280,7 +280,7 @@ impl BoardLink for UartLink {
 
 /// The e-board's reader on UART1, as `usb::spawn_reader` on the USB port: its events to
 /// `events`, the application's requests to the board.
-pub fn spawn_reader(
+pub(crate) fn spawn_reader(
     events: Sender<BoardEvent>,
     requests: Receiver<BoardRequest>,
 ) -> std::io::Result<JoinHandle<()>> {
@@ -316,7 +316,7 @@ pub fn spawn_reader(
 
 /// Once either uplink has an address: one HTTPS request to a neutral site with the board's client and
 /// its certificates, and one mDNS query; each logged.
-pub fn spawn_network_check(
+pub(crate) fn spawn_network_check(
     http: Arc<dyn Http>,
     local: Arc<dyn LocalNetwork>,
 ) -> std::io::Result<JoinHandle<()>> {
@@ -404,7 +404,7 @@ fn station_address() -> Option<std::net::Ipv4Addr> {
 }
 
 #[cfg(feature = "emu-ethernet")]
-pub static ETHERNET: std::sync::atomic::AtomicPtr<std::ffi::c_void> =
+pub(crate) static ETHERNET: std::sync::atomic::AtomicPtr<std::ffi::c_void> =
     std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
 
 /// Exercise the same source address selection as the phone's sign-in page.

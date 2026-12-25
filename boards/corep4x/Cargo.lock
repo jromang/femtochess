@@ -1576,6 +1576,7 @@ version = "0.2.9"
 dependencies = [
  "crc32fast",
  "femtochess-platform",
+ "femtochess-sdpack",
  "thiserror 2.0.21",
 ]
 

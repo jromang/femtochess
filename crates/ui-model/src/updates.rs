@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use femtochess_core::session::Session;
 use femtochess_platform::Part;
-use femtochess_update::{Available, Failure, Request, State};
+use femtochess_update::{Available, Failure, NewFirmware, Request, State};
 
 use crate::{Action, Command, Language, Ui, View, text};
 
@@ -273,6 +273,11 @@ impl Ui {
         self.updates.state = state;
     }
 
+    /// The firmware of the release found: what is installed, once it is downloaded.
+    pub fn new_firmware(&self) -> Option<&NewFirmware> {
+        self.updates.release()?.firmware.as_ref()
+    }
+
     /// Where the updates stand.
     pub fn update_state(&self) -> &State {
         &self.updates.state
@@ -503,6 +508,7 @@ mod tests {
         Available {
             release: version("0.2.0"),
             firmware: Some(NewFirmware {
+                sha256: "1".repeat(64),
                 version: version("0.2.0"),
                 size: 13_885_488,
             }),

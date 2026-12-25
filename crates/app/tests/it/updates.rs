@@ -5,7 +5,9 @@ use std::time::Duration;
 
 use femtochess_app::{CONFIRM_AFTER, POWER_DELAY};
 use femtochess_platform::WallClock;
+use femtochess_sdpack::hex;
 use femtochess_ui_model::{Command, Power, UpdateState, View, text};
+use sha2::{Digest, Sha256};
 
 use crate::support::{
     Card, DEC_15_2330, FakeUpdate, IMAGE, NOTES, Releases, Setup, TestClock, connected, updating,
@@ -67,7 +69,9 @@ fn a_release_found_downloaded_and_installed_as_the_player_says() {
     device.tick();
     assert!(firmware.asked().is_empty());
     device.tick();
-    assert_eq!(firmware.asked(), ["install update/femtochess.bin"]);
+    let sha256 = hex(&Sha256::digest(IMAGE));
+    let asked = format!("install update/femtochess.bin 0.2.0 {sha256}");
+    assert_eq!(firmware.asked(), [asked]);
     assert_eq!(device.power(), Some(Power::Restart));
     assert_eq!(device.power_due(), None, "its notice first");
     device.pass(POWER_DELAY);

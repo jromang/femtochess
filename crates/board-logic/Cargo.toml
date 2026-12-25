@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 crc32fast.workspace = true
 femtochess-platform.workspace = true
+femtochess-sdpack.workspace = true
 thiserror.workspace = true
 
 [lints]

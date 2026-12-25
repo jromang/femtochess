@@ -44,6 +44,7 @@ from harness.update_run import (
     CARD_FILE,
     CARD_ITEM,
     RELEASES,
+    SWAPPED,
     TEST_KEY,
     UPDATE_BUILDS,
     V1,
@@ -105,10 +106,12 @@ def card_item(version: str, folder: pathlib.Path) -> dict[str, Any]:
     }
 
 
-def publish(out: pathlib.Path, version: str, image: pathlib.Path) -> None:
+def publish(
+    out: pathlib.Path, version: str, image: pathlib.Path, name: str = "releases"
+) -> pathlib.Path:
     """Release `version` in the releases' folder: its firmware (`image`), its card file, its
     manifest `latest.json` made by `release-tool release` and signed with the test key."""
-    folder = out / "releases"
+    folder = out / name
     folder.mkdir(exist_ok=True)
     item = card_item(version, folder)
     item["files"][0].pop("source")
@@ -129,6 +132,21 @@ def publish(out: pathlib.Path, version: str, image: pathlib.Path) -> None:
     # The signature first, then the manifest: the server never pairs a manifest with another's.
     os.replace(out / "latest.json.sig", folder / "latest.json.sig")
     os.replace(staged, folder / "latest.json")
+    return folder
+
+
+def swap(out: pathlib.Path) -> None:
+    """Release 0.1.0 in the place of the one downloaded on the card, as a stranger to whom the card
+    was lent could leave it: an older one, its signature good."""
+    folder = publish(out, V1, out / "v1.bin", "older")
+    for name, path in (
+        (f"femtochess-{V1}.bin", "femtochess.bin"),
+        ("latest.json", "latest.json"),
+        ("latest.json.sig", "latest.json.sig"),
+    ):
+        command = ["mcopy", "-o", "-i", str(out / "card.img"), str(folder / name)]
+        env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
+        subprocess.run([*command, f"::/update/{path}"], check=True, env=env)
 
 
 def update_session(
@@ -227,7 +245,7 @@ def join_logs(out: pathlib.Path, sessions: int) -> None:
 
 
 def update_main(args: argparse.Namespace, out: pathlib.Path) -> bool:
-    """Builds, plays the four sessions and judges them: whether they pass."""
+    """Builds, plays the sessions and judges them: whether they pass."""
     releases_port_is_free()
     image = build_update(args, out)
     make_update_card(out)
@@ -252,6 +270,9 @@ def update_main(args: argparse.Namespace, out: pathlib.Path) -> bool:
             if session == 3:
                 publish(out, V3, out / "v3.bin")
                 run.note("release 0.1.2 published (v3, which fails at every start)")
+            if session == SWAPPED:
+                swap(out)
+                run.note("release 0.1.0, signed, put on the card in the place of 0.1.2")
             update_session(args, out, elfs, run, session, deadline)
     finally:
         stop_all([releases])

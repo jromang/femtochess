@@ -81,8 +81,8 @@ use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
     AudioOut, BleEvent, BleUart, Capabilities, Content, DateTime, ENGINE_THREAD, Files, Http,
-    KNOWN_FROM, LOAD_THREAD, LocalNetwork, Part, Recovery, Secrets, Store, Threads, Update, Uptime,
-    WallClock, Wifi,
+    KNOWN_FROM, LOAD_THREAD, LocalNetwork, NewImage, Part, Recovery, Secrets, Store, Threads,
+    Update, Uptime, WallClock, Wifi,
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
@@ -2027,9 +2027,13 @@ impl App {
     /// Installs the firmware downloaded, as the player said: made ready, then the board restarts.
     fn install(&mut self) {
         let now = self.now();
-        let done = match self.update.as_mut() {
-            Some(update) => update.install(femtochess_update::FIRMWARE),
-            None => Err(std::io::ErrorKind::Unsupported.into()),
+        let done = match (self.update.as_mut(), self.ui.new_firmware()) {
+            (Some(update), Some(firmware)) => update.install(&NewImage {
+                path: femtochess_update::FIRMWARE,
+                version: &firmware.version.to_string(),
+                sha256: &firmware.sha256,
+            }),
+            _ => Err(std::io::ErrorKind::Unsupported.into()),
         };
         match done {
             Ok(()) => {

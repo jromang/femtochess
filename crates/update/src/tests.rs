@@ -473,6 +473,7 @@ fn a_good_release_is_downloaded_firmware_and_card() {
     assert_eq!(
         available.firmware,
         Some(NewFirmware {
+            sha256: hex(&Sha256::digest(IMAGE)),
             version: version("0.2.0"),
             size: IMAGE.len() as u64
         })

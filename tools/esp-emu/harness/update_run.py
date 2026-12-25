@@ -53,6 +53,8 @@ HOME_SETTINGS = (357, 404)
 LAST_SETTINGS_ROW = (241, 441)
 ONE_ACTION = (241, 437)
 FIRST_OF_TWO = (121, 437)
+# The session that starts with another release on the card than the one asked for.
+SWAPPED = 5
 # How long (real seconds) a phase may wait for its next step.
 UPDATE_STEP_WAIT = 1200
 
@@ -66,7 +68,7 @@ class FlashRead:
 
 
 class UpdateRun(User):
-    """The user and the releases' publisher, driven by the firmware's log lines, over four
+    """The user and the releases' publisher, driven by the firmware's log lines, over six
     sessions (`update_main`), each a power cycle:
     1. v1 finds release 0.1.1 by itself, its image saved without our bootloader; Settings ›
        Updates, Download, Restart to install: refused before anything is written, v1 says so;
@@ -74,11 +76,13 @@ class UpdateRun(User):
        the flasher, v2 says it was updated and confirms;
     3. release 0.1.2 published (v3, which fails at every start); v2, Check now, Download, Restart
        to install: v3 fails three times, the rescue puts v2 back, which says so and confirms;
-    4. v2 installs 0.1.2 once more, and the power is cut while the flasher writes it."""
+    4. v2 downloads 0.1.2 once more; the power goes as it is about to restart;
+    5. the card, meanwhile, was given release 0.1.0, signed too: v2 refuses it and says so;
+    6. v2 installs 0.1.2, and the power is cut while the flasher writes it."""
 
     # How long (real seconds) a step may wait for the next.
     step_wait = UPDATE_STEP_WAIT
-    sessions = 4
+    sessions = 6
 
     def __init__(self, out: pathlib.Path) -> None:
         super().__init__()
@@ -161,7 +165,12 @@ class UpdateRun(User):
             if not self.joined:
                 self.joined = True
                 self.join()
-        if "wifi: address" in text and self.session > 1 and self.started == 1 and not self.on_page:
+        if (
+            "wifi: address" in text
+            and self.session not in (1, SWAPPED)
+            and self.started == 1
+            and not self.on_page
+        ):
             # The day's check made already: Settings › Updates, Check now.
             self.to_updates_page(2500, "Check now", ONE_ACTION)
             self.to(f"session {self.session}: check")
@@ -171,7 +180,7 @@ class UpdateRun(User):
             self.to(f"install {self.installs}")
         if (
             (m := re.search(r"flasher: (\d+) of (\d+) blocks written", text))
-            and self.session == 4
+            and self.session == self.sessions
             and not self.cut
             and int(m.group(1)) >= 16
         ):
@@ -187,9 +196,7 @@ class UpdateRun(User):
             # each of them: no wait in emulated time here).
             self.unbootable += 1
             if self.unbootable == 3:
-                self.note(
-                    "session 4: the bootloader found no bootable application, 3 starts in a row"
-                )
+                self.note("the bootloader found no bootable application, 3 starts in a row")
                 self.end_session()
         if m := re.search(r"updates: (\S+) available", text):
             self.note(f"found: {text.split('updates: ', 1)[-1]}")
@@ -203,6 +210,9 @@ class UpdateRun(User):
             self.later(
                 2000, "Restart to install", lambda: self.tap(ONE_ACTION, "Restart to install")
             )
+        if "installs at the next start" in text and self.session == SWAPPED - 1:
+            self.note(f"session {self.session}: switched off with the install asked for")
+            self.end_session()
         if m := re.search(r"updates: updated from (\S+) to (\S+)", text):
             self.note(f"the application: updated from {m.group(1)} to {m.group(2)}")
         if m := re.search(r"updates: firmware (\S+) confirmed", text):
@@ -211,7 +221,7 @@ class UpdateRun(User):
                 self.over(3000, "v2 confirmed")
         if "updates: the new firmware was not installed" in text:
             self.note(f"the application: {text.split('updates: ', 1)[-1]}")
-            if self.session == 1:
+            if self.session in (1, SWAPPED):
                 self.over(3000, "the image refused, and said")
             if self.session == 3 and self.installs >= 3:
                 self.rescued = True

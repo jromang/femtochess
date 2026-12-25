@@ -16,6 +16,9 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 - When the CoreP4X crashes twice in a row, it starts without the card's content, so that a damaged
   file no longer keeps it from starting; Restart reads the card again. The previous firmware comes
   back only if that start fails too (#278).
+- An update is installed only if it is the one you downloaded: a firmware put on the card by someone
+  else, or an older one, is refused, even if FemtoChess signed it (#312).
+
 - A board and the computer that lends it an engine now recognise each other, and their secret no longer
   crosses the network. **Update `femtochess-bridge` with the board, and pair them once more**
   (Settings › Computer engine) (#310).

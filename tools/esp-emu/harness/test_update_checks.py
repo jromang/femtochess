@@ -64,7 +64,17 @@ def test_a_start_with_nothing_to_install_has_no_steps() -> None:
     assert [c.detail for c in checks] == ["Other 0"]
 
 
-def test_only_the_first_image_may_be_refused() -> None:
+def test_another_release_on_the_card_may_be_refused() -> None:
+    whole = ASKED + READ + TAKEN + WRITTEN
+    other = "install: not installed: the card has firmware 0.1.0 aa, not 0.1.2 bb\n"
+    swapped = ASKED + "".join(READ.splitlines(keepends=True)[:2]) + other
+    assert failed(install_modes(Log(whole * 4 + swapped), cut=False)) == []
+    assert failed(install_modes(Log(whole * 3 + swapped), cut=False)) == [
+        "start 4 (0.1.0), the install: refused before the point of no return"
+    ]
+
+
+def test_the_first_image_may_be_refused() -> None:
     refused = ASKED + READ + REFUSED
     assert failed(install_modes(Log(refused), cut=False)) == []
     assert failed(install_modes(Log(refused + refused), cut=False)) == [
@@ -90,7 +100,7 @@ def test_only_the_last_install_may_be_cut() -> None:
 
 
 def test_the_rescue_checks_the_record() -> None:
-    kept = "install: update/previous.bin is the image update/previous.json records (0.1.1)\n"
+    kept = "install: update/previous.bin is the image kept of firmware 0.1.1 (SHA-256 equal)\n"
     read = READ.splitlines(keepends=True)[1]
     checks = install_modes(Log(RESCUE + read + kept + TAKEN + WRITTEN), cut=False)
     assert failed(checks) == []

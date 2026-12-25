@@ -5,6 +5,7 @@
 pub mod crash;
 pub mod frame;
 pub mod heap;
+pub mod install;
 pub mod nvs;
 pub mod pool;
 pub mod redirect;

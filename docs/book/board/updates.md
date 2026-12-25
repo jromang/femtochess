@@ -49,17 +49,20 @@ PSRAM, by a flasher in internal RAM. **A power cut during that write (about a mi
 leaves the board without a firmware: it is then reflashed over USB with the web installer.** The
 developer chose this over changing the partitions (decided on 2026-12-18).
 
-**The install.** Restart to install writes `fw-install = update` in the NVS (namespace
-`femtochess`, `src/update.rs`) and the application restarts the board. Early in the next start,
+**The install.** Restart to install writes `fw-install = update VERSION SHA-256` in the NVS
+(namespace `femtochess`, `src/update.rs`), the image that the player said yes to, and the application restarts the board. Early in the next start,
 after the bring-up and the card but before the radio, the engines and the application, the
 install mode (`src/install.rs`):
 1. copies the running image to the card, `update/previous.bin`, with its version, size and
    SHA-256 in `update/previous.json`, unless that copy is already there (its length from the
-   image's header and segments, its SHA-256 read from the flash);
+   image's header and segments, its SHA-256 read from the flash); and keeps that version and that
+   SHA-256 in the NVS (`fw-previous`), for the rescue;
 2. reads `update/femtochess.bin` into the PSRAM, whole (14.2 MB, contiguous), hashing it (on the
    SHA accelerator, as every SHA-256 of the install mode: below, #203);
 3. checks it against `update/latest.json` and its signature, checked again (the release key; the
-   test key too only in the `emu` build): the firmware for the `corep4x`, its size and SHA-256;
+   test key too only in the `emu` build): the firmware for the `corep4x`, its size and SHA-256, the
+   very image asked for, newer than the one that runs. Another release put on the card meanwhile is
+   refused, an older one above all, whose signature is as good (`femtochess_board_logic::install`);
 4. checks that it is an ESP32-P4 application image: its magic byte, chip id 0x0012, its segments
    up to its checksum, the SHA-256 the build appends (the bootloader's own check), its
    application description; and that this chip's bootloader would start it, with ESP-IDF's own
@@ -133,9 +136,11 @@ begins the count again, and so does a start that runs for 30 s (`App` calls
 `platform::Update::confirm` once a start after `CONFIRM_AFTER`; a new firmware's version is kept
 then too). After two failed starts in a row the third leaves the card's content out
 ([After a crash](crashes.md)): a crash that the card causes stops there, the firmware kept. If that
-start fails too, and `update/previous.bin` is there, of another
-version than the one that runs, and matches its record, the install mode puts it back the same
-way, and the application then says the new firmware could not be installed. A previous image that
+start fails too, and `update/previous.bin` is there, of another version than the one that runs, and is
+the image that `fw-previous` names in the NVS, the install mode puts it back the same way: the one
+install that goes back to an older version. The application then says that the new firmware could not
+be installed. The record beside the image on the card counts only while the NVS has none, after an
+install by 0.2.9 or older: the first start that runs for 30 s copies it there. A previous image that
 does not check is removed, so that it is not tried again.
 - **It covers** a firmware that crashes after the early start: once the card is mounted (bring-up
   step 11) and within its first 30 s, as a firmware that fails at every start does.

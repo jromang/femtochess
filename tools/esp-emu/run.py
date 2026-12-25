@@ -56,7 +56,7 @@ the board as they are announced:
   each image saved with our bootloader, as a release must be. A server on
   this PC (port 8649, which the emulated network reaches at 10.0.2.1, its gateway) serves
   releases made by `release-tool release` and signed with the test key, each with its
-  firmware and a changed card file; the card is small, with that file and its record. Four
+  firmware and a changed card file; the card is small, with that file and its record. Six
   sessions, each a power-on (both emulators started again on the flash the last one saved,
   `--save-state`: under esp-emu the C6 module's network works in the first start of its emulator
   only, `update_session`):
@@ -67,7 +67,9 @@ the board as they are announced:
      flasher; v2 says it was updated and confirms;
   3. release 0.1.2 published; Check now, Download, Restart to install: v3 fails three times, the
      rescue puts v2 back, which says so and confirms;
-  4. 0.1.2 installed once more, and the power cut (`reset` on the control channel) while the
+  4. 0.1.2 downloaded once more, and the board switched off once its install is asked for;
+  5. the card given release 0.1.0 meanwhile, as well signed: refused, and v2 says so;
+  6. 0.1.2 installed once more, and the power cut (`reset` on the control channel) while the
      flasher writes, after its 16th block; the session ends once the bootloader has found no
      bootable application three times; then the flash, as the cut left it, started in a new
      emulator with its console on UART0, for the bootloader's lines (`boot-after-cut.log`).

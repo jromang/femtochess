@@ -5,8 +5,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use femtochess_platform::{Http, HttpRequest, HttpResponse, Update};
-use femtochess_sdpack::Manifest;
+use femtochess_platform::{Http, HttpRequest, HttpResponse, NewImage, Update};
 
 /// A pretend firmware: its version is the simulator's, until an install changes it. The version
 /// installed is kept in `memory` (none: forgotten at the end of the run), with the simulator's
@@ -53,24 +52,15 @@ impl Update for SimUpdate {
         self.installed().unwrap_or_else(|| OWN.to_string())
     }
 
-    /// Logs the image and the version its manifest gives, and remembers that version.
-    fn install(&mut self, image: &str) -> io::Result<()> {
-        let size = std::fs::metadata(self.card.join(image))?.len();
-        let manifest = std::fs::read(self.card.join(femtochess_update::MANIFEST))?;
-        let manifest = Manifest::parse(&manifest)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
-        let firmware = manifest
-            .firmware
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "no firmware"))?;
-        eprintln!(
-            "update: a board would now install {image} ({size} bytes), firmware {} for the {}",
-            firmware.version, firmware.board
-        );
+    /// Logs the image, and remembers its version.
+    fn install(&mut self, image: &NewImage<'_>) -> io::Result<()> {
+        let NewImage { path, version, .. } = image;
+        let size = std::fs::metadata(self.card.join(path))?.len();
+        eprintln!("update: a board would now install {path} ({size} bytes), firmware {version}");
         if let Some(memory) = &self.memory {
-            remember(memory, &firmware.version.to_string())?;
+            remember(memory, version)?;
             eprintln!(
-                "update: the next run is firmware {} (until {} is removed)",
-                firmware.version,
+                "update: the next run is firmware {version} (until {} is removed)",
                 memory.display()
             );
         }
@@ -116,16 +106,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let card = dir.join("card");
         std::fs::create_dir_all(card.join("update")).expect("a card");
-        let manifest = r#"{"schema": 2, "release": "9.0.0", "firmware": {"board": "corep4x",
-            "version": "9.0.0", "url": "https://example.org/f.bin", "size": 3, "sha256":
-            "0000000000000000000000000000000000000000000000000000000000000000"}, "items": []}"#;
-        std::fs::write(card.join(femtochess_update::MANIFEST), manifest).expect("written");
         std::fs::write(card.join(femtochess_update::FIRMWARE), b"abc").expect("written");
         let memory = dir.join("firmware-version");
         let mut update = SimUpdate::new(card.clone(), Some(memory.clone()));
         assert_eq!(update.version(), OWN);
         update
-            .install(femtochess_update::FIRMWARE)
+            .install(&NewImage {
+                path: femtochess_update::FIRMWARE,
+                version: "9.0.0",
+                sha256: &"0".repeat(64),
+            })
             .expect("installed");
         assert_eq!(
             SimUpdate::new(card.clone(), Some(memory.clone())).version(),

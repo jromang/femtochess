@@ -1,0 +1,104 @@
+//! What goes out: an answer's head, and the content after it.
+
+use std::fs::File;
+use std::io::{self, Read, Write};
+use std::net::{Shutdown, TcpStream};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+
+use crate::api::{ErrorBody, WebError};
+
+/// The game, the player's files and the keys are kept by no browser.
+pub(crate) const PRIVATE: &str = "Cache-Control: no-store\r\n";
+
+/// How long a browser that is still sending may take to read why it was refused.
+const LINGERS: Duration = Duration::from_secs(1);
+/// What is read, of a stranger's body, once the answer is sent.
+const STRANGERS_BODY: usize = 16 * 1024;
+
+/// What a request is answered with.
+#[derive(Debug)]
+pub(crate) enum Content {
+    Json(Vec<u8>),
+    Bytes(Vec<u8>),
+    /// A file of games, sent as it is read.
+    Games(File),
+}
+
+impl Content {
+    pub(crate) fn json(value: &impl Serialize) -> Result<Content, WebError> {
+        serde_json::to_vec(value)
+            .map(Content::Json)
+            .map_err(|error| {
+                log::error!("web: an answer that is not JSON: {error}");
+                WebError::NoAnswer
+            })
+    }
+}
+
+/// An answer's head: the browser guesses no type and runs our own scripts alone. `more` holds whole
+/// lines, among them what the browser may keep.
+pub(crate) fn head(status: &str, mime: &str, length: u64, more: &str) -> Vec<u8> {
+    format!(
+        "HTTP/1.1 {status}\r\nConnection: close\r\n\
+         Content-Type: {mime}\r\nContent-Length: {length}\r\n\
+         X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
+         Content-Security-Policy: default-src 'self'; connect-src 'self' https:; \
+         frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n{more}\r\n"
+    )
+    .into_bytes()
+}
+
+fn reply(stream: &mut TcpStream, status: &str, mime: &str, data: &[u8]) -> io::Result<()> {
+    stream.write_all(&head(status, mime, data.len() as u64, PRIVATE))?;
+    stream.write_all(data)
+}
+
+/// Turns away what is not a request of our page.
+pub(crate) fn deny(stream: &mut TcpStream) -> io::Result<()> {
+    reply(stream, "403 Forbidden", "text/plain", b"Access denied")
+}
+
+pub(crate) fn not_found(stream: &mut TcpStream) -> io::Result<()> {
+    reply(stream, "404 Not Found", "text/plain", b"Not found")
+}
+
+pub(crate) fn answer(stream: &mut TcpStream, outcome: Result<Content, WebError>) -> io::Result<()> {
+    match outcome {
+        Ok(Content::Json(data)) => reply(stream, "200 OK", "application/json", &data),
+        Ok(Content::Bytes(data)) => reply(stream, "200 OK", "application/octet-stream", &data),
+        Ok(Content::Games(mut file)) => {
+            let length = file.metadata()?.len();
+            let head = head("200 OK", "application/x-chess-pgn", length, PRIVATE);
+            stream.write_all(&head)?;
+            io::copy(&mut file, stream).map(drop)
+        }
+        Err(code) => {
+            let body = serde_json::to_vec(&ErrorBody { code })?;
+            reply(stream, code.status(), "application/json", &body)
+        }
+    }
+}
+
+/// Closes a connection whose request was not read to its end. A close with bytes unread resets
+/// the connection, and the browser then loses the answer with it. A stranger keeps nobody
+/// waiting: of theirs, only what has already come is read.
+pub(crate) fn close(mut stream: TcpStream, trusted: bool) -> io::Result<()> {
+    stream.shutdown(Shutdown::Write)?;
+    if trusted {
+        stream.set_read_timeout(Some(LINGERS))?;
+    } else {
+        stream.set_nonblocking(true)?;
+    }
+    let until = Instant::now() + LINGERS;
+    let mut block = [0; 1024];
+    let mut read = 0;
+    while Instant::now() < until && (trusted || read < STRANGERS_BODY) {
+        match stream.read(&mut block)? {
+            0 => break,
+            n => read += n,
+        }
+    }
+    Ok(())
+}

@@ -1,22 +1,33 @@
-//! Bridge between the HTTP worker and the same commands used by the touchscreen.
-use super::{
-    App, BoardRequest, CastlingMode, Color, Command, Duration, Files, Opponent, Phase, Position,
-    SanPlus, SoundLevel, Speak, UciMove, UpdateState, engines, pgn, preferences, repertoire,
-    rom_cache, ui_model, zones,
-};
-use femtochess_core::{
-    game::Game,
-    preferences::{CADENCES, TutorLevel},
-    shakmaty::{Chess, EnPassantMode, fen::Fen},
-    vintage::PROGRAMS,
-};
+//! What a browser asks through FemtoChess Web's server, done by the same commands as the
+//! touchscreen's.
+
+mod settings;
+mod state;
+mod updates;
+pub(super) mod words;
+
+use femtochess_core::game::Game;
+use femtochess_core::shakmaty::{Chess, EnPassantMode, fen::Fen};
+use femtochess_core::{board::Orientation, commands::Mode, repertoire};
 use femtochess_retro::{cartridge, rom};
-use femtochess_web::{Request, Server};
-use serde_json::{Value, json};
+use femtochess_web::api::{self, Answer, Confirmation, Question, Reply, WebError};
+use femtochess_web::{Job, Outcome, RecordData, Request, Server, StagedRecord};
 use ui_model::text;
 
+use super::{
+    App, BoardRequest, CastlingMode, Color, Command, Duration, Opponent, Phase, Position, UciMove,
+    engines, preferences, rom_cache, ui_model,
+};
+
+/// The longest game that a browser may hand over, in half-moves.
+const LONGEST_LINE: usize = 512;
+
 /// Use the same legality checks for preview, play and analysis.
-pub(super) fn diagram(fen: &str) -> Option<Chess> {
+pub(super) fn diagram(fen: &str) -> Result<Chess, WebError> {
+    legal(fen).ok_or(WebError::InvalidPosition)
+}
+
+fn legal(fen: &str) -> Option<Chess> {
     if fen.len() > 128 || fen.split_ascii_whitespace().count() != 6 {
         return None;
     }
@@ -27,6 +38,27 @@ pub(super) fn diagram(fen: &str) -> Option<Chess> {
         .ok()?;
     // Reject fields the permissive FEN parser would silently repair or discard.
     (Fen::from_position(&pos, EnPassantMode::Always).to_string() == fen).then_some(pos)
+}
+
+/// The game that a line leads to. Replaying it preserves castling, repetition and the moves'
+/// history; without one, a diagram starts a fresh game.
+fn replayed(fen: &str, moves: &str) -> Result<Game, WebError> {
+    let mut game = Game::from_position(diagram(fen)?);
+    for uci in moves.split_ascii_whitespace() {
+        let m = uci
+            .parse::<UciMove>()
+            .ok()
+            .and_then(|m| m.to_move(game.current()).ok())
+            .filter(|_| game.ply_count() < LONGEST_LINE)
+            .ok_or(WebError::InvalidMoves)?;
+        if !game.play(m) {
+            return Err(WebError::InvalidMoves);
+        }
+    }
+    if game.end().is_some() {
+        return Err(WebError::GameOver);
+    }
+    Ok(game)
 }
 
 impl App {
@@ -96,28 +128,338 @@ impl App {
         self.web.as_ref()
     }
 
-    /// Does what a browser asks, as far as it may, and answers it: null when it is refused.
-    pub fn answer_web(&mut self, mut request: Request) {
-        let answer = if let Some(record) = request.restore.take() {
-            self.restore_record(record)
-        } else if let Some(tree) = request.opening.take() {
-            self.start_web_opening(&request.action, tree)
-        } else {
-            self.browser_action(&request.action, request.spectator)
-        };
-        request.respond(answer.unwrap_or_default());
+    /// Does what a browser asks, as far as it may, and answers it.
+    pub fn answer_web(&mut self, request: Request) {
+        request.answer(|job| self.do_web_job(job));
     }
 
-    fn restore_record(&mut self, staged: femtochess_web::StagedRecord) -> Option<Value> {
-        use femtochess_web::RecordData;
-        if !self.card
-            || self.scripted
-            || self.session.remote()
-            || !self.ui.can_restore(&self.session)
-        {
-            return None;
+    fn do_web_job(&mut self, job: Job) -> Outcome {
+        match job {
+            Job::State { spectator } => Ok(Reply::State(Box::new(self.web_state(spectator)))),
+            Job::Settings => Ok(Reply::Settings(Box::new(self.web_settings()))),
+            Job::Pgn => {
+                self.not_online()?;
+                Ok(Reply::Pgn(self.game_pgn()))
+            }
+            Job::Ask(question) => self.web_answer(question),
+            Job::Command { game, command } => {
+                self.may_command(&game)?;
+                self.web_command(*command)
+            }
+            Job::Train { training, tree } => self.start_web_opening(training, tree),
+            Job::MayEditRepertoire => {
+                self.may_change_progress()?;
+                Ok(Reply::Done)
+            }
+            Job::MayMoveRoms => {
+                self.may_change_card()?;
+                Ok(Reply::Done)
+            }
+            Job::RomInstalled(set) => {
+                self.rom_installed(&set);
+                Ok(Reply::Done)
+            }
+            Job::Restore(staged) => self.restore_record(staged),
         }
-        match staged.commit().ok()? {
+    }
+
+    // ---- What must hold ----
+
+    /// During an online game a browser only follows it.
+    fn not_online(&self) -> Result<(), WebError> {
+        if self.session.remote() {
+            return Err(WebError::OnlineGame);
+        }
+        Ok(())
+    }
+
+    /// The board is this application's: neither an online game nor a phone's app uses it.
+    pub(super) fn has_board(&self) -> Result<(), WebError> {
+        self.not_online()?;
+        if self.ui.phone_mode() {
+            return Err(WebError::PhoneInUse);
+        }
+        Ok(())
+    }
+
+    fn no_game_in_progress(&self) -> Result<(), WebError> {
+        self.not_online()?;
+        if self.ui.game_in_progress(&self.session) {
+            return Err(WebError::GameInProgress);
+        }
+        Ok(())
+    }
+
+    fn has_card(&self) -> Result<(), WebError> {
+        if self.card {
+            Ok(())
+        } else {
+            Err(WebError::NoCard)
+        }
+    }
+
+    /// Large files wait until nobody plays.
+    fn may_change_card(&self) -> Result<(), WebError> {
+        self.has_card()?;
+        self.no_game_in_progress()?;
+        if !self.ui.update_idle() {
+            return Err(WebError::BoardBusy);
+        }
+        Ok(())
+    }
+
+    /// The player's own files and progress change between activities only.
+    fn may_change_progress(&self) -> Result<(), WebError> {
+        self.has_card()?;
+        self.no_game_in_progress()?;
+        self.has_board()?;
+        if !self.ui.can_restore(&self.session) {
+            return Err(WebError::BoardBusy);
+        }
+        Ok(())
+    }
+
+    /// The browser commands the game that it shows.
+    fn may_command(&self, game: &api::Anchor) -> Result<(), WebError> {
+        self.has_board()?;
+        if self.session.interrupted_offer().is_some() {
+            return Err(WebError::InterruptedGame);
+        }
+        let position = self.session.game().current();
+        if game.id != self.session.game_id()
+            || game.ply != self.session.game().ply_count()
+            || game.fen != Fen::from_position(position, EnPassantMode::Always).to_string()
+        {
+            return Err(WebError::StaleGame);
+        }
+        Ok(())
+    }
+
+    /// The player agreed to pause or replace the game as it is now.
+    pub(super) fn is_confirmed(&self, confirmed: Confirmation) -> Result<(), WebError> {
+        if confirmed.paused == self.session.suspended() {
+            Ok(())
+        } else {
+            Err(WebError::StaleGame)
+        }
+    }
+
+    // ---- What is asked ----
+
+    fn web_answer(&self, question: Question) -> Outcome {
+        let answer = match question {
+            Question::Progress => {
+                self.not_online()?;
+                Answer::Progress(self.web_progress())
+            }
+            Question::IsLegal { fen } => {
+                self.has_board()?;
+                Answer::IsLegal(legal(&fen).is_some())
+            }
+            Question::Levels { program } => {
+                if !self.ui.installed_programs().contains(&program) {
+                    return Err(WebError::MissingPart);
+                }
+                let levels = preferences::vintage_levels(&program).iter().zip(1..);
+                Answer::Levels(
+                    levels
+                        .map(|(level, n)| text::vintage_level(self.ui.language(), n, level.pace))
+                        .collect(),
+                )
+            }
+            Question::Programs { offset } => Answer::Programs(self.web_programs(offset)),
+            Question::Updates { page, language } => {
+                self.has_board()?;
+                Answer::Updates(Box::new(self.web_updates(page, &language)))
+            }
+        };
+        Ok(answer.into())
+    }
+
+    /// Does a command, for the game as it is: [`App::may_command`] said so.
+    fn web_command(&mut self, command: api::Command) -> Outcome {
+        use api::Command as Asked;
+        let touch = match command {
+            Asked::Undo => {
+                self.is_running()?;
+                Command::Undo
+            }
+            Asked::SwitchSides => {
+                allowed(self.ui.switches_sides() && self.session.can_switch_sides())?;
+                Command::SwitchSides
+            }
+            Asked::MoveNow => {
+                allowed(self.ui.moves_now() && self.session.phase() == Phase::EngineThinking)?;
+                Command::MoveNow
+            }
+            Asked::Pause => {
+                self.is_running()?;
+                if self.session.board_lost() && self.occupancy.is_none() {
+                    return Err(WebError::BoardDisconnected);
+                }
+                Command::OpenSetup
+            }
+            Asked::Resume => {
+                allowed(self.session.suspended())?;
+                Command::CloseSetup
+            }
+            Asked::Practice { confirmed } => return self.start_practice(confirmed),
+            Asked::Start { profile } => return self.start_profile(&profile),
+            Asked::Play {
+                fen,
+                moves,
+                confirmed,
+            } => return self.play_from(&replayed(&fen, &moves)?, confirmed),
+            Asked::Analyse {
+                fen,
+                moves,
+                confirmed,
+            } => return self.analyse_from(&replayed(&fen, &moves)?, confirmed),
+            Asked::SaveProfile {
+                revision,
+                name,
+                replaces,
+                profile,
+            } => return self.save_profile(revision, &name, replaces.as_deref(), &profile),
+            Asked::DeleteProfile { revision, name } => return self.delete_profile(revision, &name),
+            Asked::SetBook { book } => return self.set_book(&book),
+            Asked::FlashLights => return self.flash_lights(),
+            Asked::Explore {
+                trial,
+                fen,
+                compare,
+                confirmed,
+            } => return self.explore(trial, &fen, compare, confirmed),
+            Asked::ExploreStatus { trial } => return self.exploration(trial),
+            Asked::Review { trial, fen } => return self.review(trial, &fen),
+            Asked::ReviewStatus { trial } => return self.verdict(trial),
+            Asked::EndTrial { trial } => return self.end_trial(trial),
+            Asked::OpenUpdates { revision } => self.open_updates(revision)?,
+            Asked::CheckUpdates { revision } => {
+                self.update_action(revision, Command::CheckUpdates)?
+            }
+            Asked::DownloadUpdate { revision } => {
+                self.update_action(revision, Command::DownloadUpdate)?
+            }
+            Asked::CancelUpdate { revision } => {
+                self.update_action(revision, Command::CancelUpdate)?
+            }
+            Asked::ChooseOffer {
+                revision,
+                offer,
+                selected,
+            } => match self.choose_offer(revision, offer, selected)? {
+                Some(touch) => touch,
+                None => return Ok(Reply::Done),
+            },
+            setting => self.setting(&setting)?,
+        };
+        self.command(touch);
+        Ok(Reply::Done)
+    }
+
+    // ---- The game ----
+
+    fn is_running(&self) -> Result<(), WebError> {
+        if self.session.suspended() {
+            Err(WebError::GamePaused)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Pauses the game, if it is not already.
+    pub(super) fn pause_for_web(&mut self) -> Result<(), WebError> {
+        if !self.session.suspended() {
+            self.command(Command::OpenSetup);
+        }
+        allowed(self.session.suspended())?;
+        self.session.require_position_on_resume();
+        Ok(())
+    }
+
+    fn start_practice(&mut self, confirmed: Confirmation) -> Outcome {
+        self.is_confirmed(confirmed)?;
+        self.no_game_in_progress()?;
+        if !self.practice_ready() {
+            return Err(WebError::BoardBusy);
+        }
+        self.pause_for_web()?;
+        Ok(Reply::Done)
+    }
+
+    fn start_profile(&mut self, profile: &api::Profile) -> Outcome {
+        self.is_running()?;
+        let profile = self.web_profile(profile, "Play")?;
+        self.ui.show_web_game();
+        if !self.ui.preview_profile(&profile) {
+            return Err(WebError::MissingPart);
+        }
+        self.command(Command::Start);
+        Ok(Reply::Done)
+    }
+
+    fn play_from(&mut self, game: &Game, confirmed: Confirmation) -> Outcome {
+        self.is_confirmed(confirmed)?;
+        self.follow_on_board(game)?;
+        let orientation = if self.occupancy.is_some() {
+            Orientation::WhiteBottom
+        } else {
+            self.session.orientation()
+        };
+        let turn = game.current().turn();
+        let effects = self
+            .session
+            .play_on(game, turn, orientation, Mode::Normal, self.now());
+        self.ui.show_web_game();
+        self.run(effects);
+        Ok(Reply::Done)
+    }
+
+    fn analyse_from(&mut self, game: &Game, confirmed: Confirmation) -> Outcome {
+        self.is_confirmed(confirmed)?;
+        if !self.ui.offered().contains(&Opponent::Strong) {
+            return Err(WebError::NoEngine);
+        }
+        self.follow_on_board(game)?;
+        let facing = self.session.facing();
+        let effects = self
+            .session
+            .analyse_from(game, game.ply_count(), facing, self.now());
+        self.ui.show_web_game();
+        self.run(effects);
+        Ok(Reply::Done)
+    }
+
+    /// Tells a board that only knows which squares are taken what stands on them.
+    fn follow_on_board(&self, game: &Game) -> Result<(), WebError> {
+        if self.occupancy.is_none() {
+            return Ok(());
+        }
+        let follow = BoardRequest::Follow(Box::new(game.current().clone()));
+        self.board_requests
+            .as_ref()
+            .and_then(|requests| requests.send(follow).ok())
+            .ok_or(WebError::BoardDisconnected)
+    }
+
+    fn flash_lights(&mut self) -> Outcome {
+        if self.board_requests.is_none() || self.session.board_lost() {
+            return Err(WebError::BoardDisconnected);
+        }
+        self.no_game_in_progress()?;
+        self.web_lights = self.now() + Duration::from_secs(3);
+        Ok(Reply::Done)
+    }
+
+    // ---- The card ----
+
+    fn restore_record(&mut self, staged: StagedRecord) -> Outcome {
+        self.may_change_progress()?;
+        if self.scripted {
+            return Err(WebError::NotAvailable);
+        }
+        match staged.commit()? {
             RecordData::Settings(prefs) => {
                 self.ui.restore_preferences(*prefs);
                 self.apply_preferences();
@@ -126,487 +468,53 @@ impl App {
             RecordData::Puzzles(progress) => self.ui.restore_puzzles(progress),
             RecordData::Openings(progress) => self.ui.restore_openings(progress),
         }
-        Some(json!(true))
+        Ok(Reply::Done)
     }
 
-    fn web_state(&self, guest: bool) -> Value {
-        let s = &self.session;
-        let g = s.game();
-        let now = self.now();
-        let remaining = |c| s.clock().remaining(c, now).as_millis() as u64;
-        let phase = match s.phase() {
-            Phase::WaitingForStart => "waiting",
-            Phase::HumanToMove => "turn",
-            Phase::EngineThinking => "thinking",
-            Phase::EngineMoveToPlay(_) => "move",
-            Phase::Replayed => "end",
-            Phase::Over(_) => "end",
+    fn start_web_opening(&mut self, training: api::Training, tree: repertoire::Tree) -> Outcome {
+        self.may_command(&training.game)?;
+        self.is_confirmed(training.confirmed)?;
+        self.may_change_progress()?;
+        if !self.practice_ready() {
+            return Err(WebError::BoardBusy);
+        }
+        let side = match training.side {
+            api::TrainedSide::White => Color::White,
+            api::TrainedSide::Black => Color::Black,
         };
-        let mut data = json!({
-            "id":s.game_id(),"ply":g.ply_count(),"fen":Fen::from_position(g.current(),EnPassantMode::Always).to_string(),
-            "clock":[remaining(Color::White),remaining(Color::Black)],
-            "running":s.clock().running().map(|c|i32::from(c != Color::White)),
-            "timed":s.clock().timed(),"phase":phase,"paused":s.suspended(),
-            "opening":self.ui.opening(s).map(|o|format!("{} · {}",o.eco,o.name)),
-            "last":g.last_san().map(|s|s.to_string()),"opponent":self.opponent,
-            "human":i32::from(s.human() != Color::White),"online":s.remote(),"guest":guest,
-            "result":match s.phase(){Phase::Over(end)=>pgn::result(Some(end)),_=>"*"},
-        });
-        if let Some(m) = g.moves().last() {
-            data["highlight"] = json!([m.from().map(|sq| sq.to_string()), m.to().to_string()]);
-        }
-        if !guest {
-            data["switchSides"] = json!(self.ui.switches_sides() && s.can_switch_sides());
-            data["moveNow"] = json!(self.ui.moves_now() && s.phase() == Phase::EngineThinking);
-            data["connected"] = json!(self.occupancy.is_some() || !s.board_lost());
-            if let Some(fields) = &self.occupancy {
-                // Sentio always uses White at the bottom, a8 through h1.
-                data["occupied"] = json!(
-                    fields
-                        .iter()
-                        .map(|&v| if v { '1' } else { '0' })
-                        .collect::<String>()
-                );
-            } else if !s.board_lost() {
-                data["actual"] = json!(s.actual_board().map(ToString::to_string));
-            }
-            data["expected"] = json!(s.expected_board().to_string());
-            data["pending"] = json!(match s.phase() {
-                Phase::EngineMoveToPlay(m) =>
-                    Some(SanPlus::from_move(g.current().clone(), m).to_string()),
-                _ => None,
-            });
-            if !s.remote() {
-                data["lines"] = json!(self.ui.engine_lines(s));
-                data["reviewReady"] = json!(self.review_ready());
-                data["practiceReady"] = json!(self.practice_ready());
-            }
-        }
-        data
-    }
-
-    fn web_settings(&self) -> Value {
-        let p = self.ui.preferences();
-        let lang = self.ui.language();
-        let mut data = json!({
-            "lights":self.board_requests.is_some() && !self.session.board_lost() && !self.ui.game_in_progress(&self.session),
-            "wifi":self.wifi.is_some(),"lichess":self.lichess.is_some(),"uci":self.computers.is_some(),
-            "version":self.version(),"language":lang.code(),"card":self.card,"audio":self.capabilities.audio_out,
-            "free":self.files.free_space().ok(),"sound":format!("{:?}",p.sound),"talk":format!("{:?}",p.speak),
-            "voices":self.ui.voice_choices(),"voice":self.ui.voice_index(),"zone":p.time_zone,
-            "tutor":p.tutor.name(),"elo":p.elo,"color":format!("{:?}",p.color),"engine":format!("{:?}",p.opponent),
-            "vintage":p.vintage,"module":p.vintage_module,"level":p.vintage_level,"favorites":p.vintage_favourites,
-            "engines":self.ui.offered().iter().map(|e|format!("{e:?}")).collect::<Vec<_>>(),
-        });
-        data["clockKeys"] = json!(
-            CADENCES
-                .iter()
-                .flat_map(|group| group.iter().map(femtochess_core::clock::Cadence::text))
-                .collect::<Vec<_>>()
-        );
-        data["clock"] = json!(p.cadence.text());
-        data["voicePacks"] = json!(self.ui.voice_packs());
-        data["bookFiles"] = json!(self.ui.books().iter().map(|b| &b.file).collect::<Vec<_>>());
-        data["profiles"] = self.profile_list();
-        data["updates"] = json!(self.ui.update_summary());
-        data["zones"] = json!(zones::ZONES.iter().map(|z| z.name).collect::<Vec<_>>());
-        data["books"] = json!(self.ui.books().iter().map(|b| &b.name).collect::<Vec<_>>());
-        data["book"] = json!(p.book.as_deref().and_then(|b| self.ui.books().position(b)));
-        data["cadences"] = json!(
-            CADENCES
-                .iter()
-                .flat_map(|group| group.iter())
-                .map(|c| text::cadence(lang, c))
-                .collect::<Vec<_>>()
-        );
-        data["cadence"] = json!(
-            CADENCES
-                .iter()
-                .flat_map(|group| group.iter())
-                .position(|c| c == &p.cadence)
-        );
-        data["humanTime"] = json!(p.human_time);
-        data["speed"] = json!(p.vintage_speed.name());
-        data["display"] = json!([p.clock_at_rest, p.screen_off]);
-        data["network"] = json!(self.web.as_ref().map(|s| &s.address));
-        data
-    }
-
-    /// Share the touchscreen's release plan. Only the device can confirm a restart.
-    fn web_updates(&mut self, op: &str, a: &Value) -> Option<Value> {
-        if self.session.remote() || self.ui.phone_mode() {
-            return None;
-        }
-        let lang = a["lang"]
-            .as_str()
-            .and_then(ui_model::Language::from_code)
-            .unwrap_or_else(|| self.ui.language());
-        let view = self.ui.updates_view_in(&self.session, lang);
-        let enabled = self.capabilities.wifi && self.updates.is_some();
-        let change = enabled && self.ui.update_idle() && !self.ui.game_in_progress(&self.session);
-        let open = !self.ui.game_in_progress(&self.session)
-            && !matches!(self.ui.update_state(), UpdateState::Installing);
-        let action = |command| {
-            view.actions
-                .iter()
-                .find(|act| enabled && act.command == command)
-                .map(|act| &act.label)
-        };
-        let revision = self.ui.update_revision();
-        if op == "updateStatus" {
-            // Keep the response small even for a release with many optional items.
-            const PAGE: usize = 12;
-            let page = usize::try_from(a["value"].as_u64().unwrap_or_default())
-                .ok()?
-                .min(view.rows.len().saturating_sub(1) / PAGE);
-            let rows = view
-                .rows
-                .iter()
-                .skip(page * PAGE)
-                .take(PAGE)
-                .map(|row| {
-                    let offer = match row.command {
-                        Some(Command::ToggleOffer(i)) => Some(i),
-                        _ => None,
-                    };
-                    json!({"label":row.label,"value":row.value,"offer":offer,"selected":row.ticked})
-                })
-                .collect::<Vec<_>>();
-            return Some(json!({
-                "revision":revision, "version":self.version(), "enabled":enabled,
-                "headline":view.headline, "text":view.text, "problem":view.problem,
-                "progress":view.progress, "checking":matches!(self.ui.update_state(),UpdateState::Checking),
-                "ready":matches!(self.ui.update_state(),UpdateState::Ready { .. }),
-                "page":page,"pages":view.rows.len().div_ceil(PAGE), "rows":rows,
-                "choose":change, "open":open, "check":action(Command::CheckUpdates),
-                "download":action(Command::DownloadUpdate),"cancel":action(Command::CancelUpdate),
-            }));
-        }
-        // A recheck or a choice on another screen invalidates even the same row number.
-        if a["revision"].as_u64() != Some(u64::from(revision)) {
-            return None;
-        }
-        let command = match op {
-            "updates" if open => Command::OpenUpdates,
-            "check" if action(Command::CheckUpdates).is_some() => Command::CheckUpdates,
-            "downloadUpdate" if action(Command::DownloadUpdate).is_some() => {
-                Command::DownloadUpdate
-            }
-            "cancelUpdate" if action(Command::CancelUpdate).is_some() => Command::CancelUpdate,
-            "updateChoice" if change => {
-                let index = usize::try_from(a["value"].as_u64()?).ok()?;
-                let toggle = Command::ToggleOffer(index);
-                let row = view.rows.iter().find(|row| row.command == Some(toggle))?;
-                if row.ticked? == a["selected"].as_bool()? {
-                    return Some(json!(true));
-                }
-                toggle
-            }
-            _ => return None,
-        };
-        self.command(command);
-        Some(json!(true))
-    }
-
-    fn current_game(&self, a: &Value) -> bool {
-        a["id"].as_u64() == Some(self.session.game_id())
-            && a["ply"].as_u64() == Some(self.session.game().ply_count() as u64)
-            && a["position"].as_str()
-                == Some(
-                    &Fen::from_position(self.session.game().current(), EnPassantMode::Always)
-                        .to_string(),
-                )
-    }
-
-    pub(super) fn start_web_opening(&mut self, a: &Value, tree: repertoire::Tree) -> Option<Value> {
-        if !self.card
-            || !self.practice_ready()
-            || !self.ui.can_restore(&self.session)
-            || !self.current_game(a)
-            || a["confirmed"] != true
-            || a["paused"].as_bool() != Some(self.session.suspended())
-        {
-            return None;
-        }
-        let side = a["side"].as_str()?.parse().ok()?;
-        if !self
-            .ui
-            .prepare_web_opening(a["value"].as_str()?.into(), tree, side)
-        {
-            return None;
+        if !self.ui.prepare_web_opening(training.name, tree, side) {
+            return Err(WebError::InvalidRepertoire);
         }
         self.command(Command::NextLine);
-        self.ui.opening_line()?;
+        allowed(self.ui.opening_line().is_some())?;
         self.save_repertoires();
-        Some(json!(true))
+        Ok(Reply::Done)
     }
 
-    #[expect(clippy::too_many_lines, reason = "to be split by #293")]
-    pub(super) fn browser_action(&mut self, a: &Value, guest: bool) -> Option<Value> {
-        let op = a["op"].as_str()?;
-        if op == "state" {
-            return Some(self.web_state(guest));
+    /// Offers the machines and cartridges of a ROM that has just come on the card.
+    fn rom_installed(&mut self, set: &str) {
+        let mut installed = self.ui.installed_programs().to_vec();
+        for &program in engines::rom_programs() {
+            if rom::archive_set(program) == set && !installed.iter().any(|id| id == program) {
+                installed.push(program.to_string());
+            }
+            for &module in cartridge::options(program) {
+                if rom::archive_set(module) == set {
+                    self.cartridges.insert(module);
+                }
+            }
         }
-        if guest {
-            return None;
-        }
-        let n = || usize::try_from(a["value"].as_u64()?).ok();
-        let val = || a["value"].as_str();
-        match op {
-            "editOpening" => {
-                return Some(json!(
-                    self.card && !self.session.remote() && self.ui.can_restore(&self.session)
-                ));
-            }
-            "progress" => {
-                if self.session.remote() {
-                    return None;
-                }
-                let e = self.ui.estimate();
-                // The estimate keeps newest-first changes between rounded ratings.
-                let mut elo = i64::from(e.elo().unwrap_or_default());
-                let mut history: Vec<_> = e
-                    .last
-                    .iter()
-                    .take(10)
-                    .map(|g| {
-                        let after = elo;
-                        elo -= i64::from(g.change);
-                        after
-                    })
-                    .collect();
-                history.reverse();
-                let puzzles = self.ui.puzzle_progress().map(|p| {
-                    json!({
-                        "elo":p.rating.rating.round() as u32, "solved":p.solved,
-                        "failed":p.failed, "streak":p.streak, "history":p.history
-                    })
-                });
-                return Some(
-                    json!({"elo":e.elo(),"games":e.games,"provisional":e.provisional(),
-                    "history":history, "puzzles":puzzles}),
-                );
-            }
-            "idle" => {
-                return Some(json!(
-                    self.card
-                        && !self.session.remote()
-                        && !self.ui.game_in_progress(&self.session)
-                        && self.ui.update_idle()
-                ));
-            }
-            "refresh" => {
-                let name = val()?;
-                let mut installed = self.ui.installed_programs().to_vec();
-                for &program in engines::rom_programs() {
-                    if femtochess_retro::rom::archive_set(program) == name
-                        && !installed.iter().any(|id| id == program)
-                    {
-                        installed.push(program.to_string());
-                    }
-                }
-                for &host in engines::rom_programs() {
-                    for &set in cartridge::options(host) {
-                        if rom::archive_set(set) == name {
-                            self.cartridges.insert(set);
-                        }
-                    }
-                }
-                let offered = rom_cache::Offered {
-                    programs: installed,
-                    modules: self.cartridges.clone(),
-                };
-                self.ui
-                    .set_vintage_modules(engines::vintage_modules(&offered));
-                self.ui.set_vintages(offered.programs);
-                return Some(json!(true));
-            }
-            "validatePosition" if !self.session.remote() && !self.ui.phone_mode() => {
-                return Some(json!(diagram(val()?).is_some()));
-            }
-            "settings" => return Some(self.web_settings()),
-            "updateStatus" => return self.web_updates(op, a),
-            "pgn" => return (!self.session.remote()).then(|| json!(self.game_pgn())),
-            "levels" => {
-                let set = val()?;
-                if !self.ui.installed_programs().iter().any(|v| v == set) {
-                    return None;
-                }
-                let levels = preferences::vintage_levels(set)
-                    .iter()
-                    .enumerate()
-                    .map(|(i, l)| text::vintage_level(self.ui.language(), (i + 1) as u8, l.pace))
-                    .collect::<Vec<_>>();
-                return Some(json!(levels));
-            }
-            "vintage" => {
-                let offset = n()?;
-                let sets = self.ui.installed_programs();
-                let programs = PROGRAMS.iter().enumerate().skip(offset).take(32);
-                return Some(Value::Array(
-                    programs
-                        .map(|(i, m)| {
-                            let modules = cartridge::options(m.set)
-                                .iter()
-                                .copied()
-                                .filter(|set| self.cartridges.contains(set))
-                                .collect::<Vec<_>>();
-                            json!({
-                                "index":i,"id":m.set,"archive":rom::archive_set(m.set),
-                                "name":text::vintage_name(m.set),"maker":m.maker,
-                                "year":m.year,"elo":m.elo,"author":m.author,
-                                "installed":sets.iter().any(|name|name==m.set),
-                                "levels":preferences::vintage_levels(m.set).len(),"modules":modules,
-                            })
-                        })
-                        .collect(),
-                ));
-            }
-            _ => (),
-        }
-        if self.session.remote()
-            || self.ui.phone_mode()
-            || self.session.interrupted_offer().is_some()
-            || !self.current_game(a)
-        {
-            return None;
-        }
-        let now = self.now();
-        let command = match op {
-            "explore" | "reviewPosition" | "exploreStatus" | "endExplore" => {
-                return self.variation_action(op, a);
-            }
-            "undo" if !self.session.suspended() => Command::Undo,
-            "switch" if self.ui.switches_sides() && self.session.can_switch_sides() => {
-                Command::SwitchSides
-            }
-            "now" if self.ui.moves_now() && self.session.phase() == Phase::EngineThinking => {
-                Command::MoveNow
-            }
-            "practice"
-                if self.practice_ready()
-                    && a["confirmed"] == true
-                    && a["paused"].as_bool() == Some(self.session.suspended()) =>
-            {
-                if !self.session.suspended() {
-                    self.command(Command::OpenSetup);
-                }
-                if !self.session.suspended() {
-                    return None;
-                }
-                self.session.require_position_on_resume();
-                return Some(json!(true));
-            }
-            "pause"
-                if !self.session.suspended()
-                    && (!self.session.board_lost() || self.occupancy.is_some()) =>
-            {
-                Command::OpenSetup
-            }
-            "resume" if self.session.suspended() => Command::CloseSetup,
-            "zone" => {
-                Command::PickTimeZone(zones::ZONES.iter().position(|z| Some(z.name) == val())?)
-            }
-            "language" => Command::SetLanguage(ui_model::Language::from_code(val()?)?),
-            "tutor" => Command::SetTutor(*TutorLevel::ALL.get(n()?)?),
-            "sound" => Command::SetSound(
-                *[SoundLevel::Off, SoundLevel::Essential, SoundLevel::All].get(n()?)?,
-            ),
-            "voice" if n()? <= self.ui.voice_choices().len() => {
-                Command::SetVoice(if n()? == 0 { None } else { Some(n()? - 1) })
-            }
-            "speak" if n()? <= 1 => Command::SetSpeak(if n()? == 0 {
-                Speak::Opponent
-            } else {
-                Speak::Both
-            }),
-            "sample" => Command::TryVoice,
-            "time" => Command::ToggleHumanTime,
-            "speed" => Command::NextVintageSpeed,
-            "screen" => Command::NextScreenOff,
-            "rest" => Command::NextClockAtRest,
-            "favorite" if n()? < PROGRAMS.len() => Command::ToggleFavourite(n()?),
-            "book" if n()? < self.ui.books().len() => {
-                self.command(Command::OpenBooks);
-                self.command(Command::BooksPage(n()? / 8));
-                Command::PickBook(n()? % 8)
-            }
-            "lights"
-                if self.board_requests.is_some()
-                    && !self.session.board_lost()
-                    && !self.ui.game_in_progress(&self.session) =>
-            {
-                self.web_lights = now + Duration::from_secs(3);
-                return Some(json!(true));
-            }
-            "wifi" if self.wifi.is_some() => Command::OpenWifi,
-            "lichess" if self.lichess.is_some() => Command::OpenLichessAccount,
-            "computers" if self.computers.is_some() => Command::OpenComputers,
-            "updates" | "check" | "downloadUpdate" | "cancelUpdate" | "updateChoice" => {
-                return self.web_updates(op, a);
-            }
-            "saveProfile" | "deleteProfile" => return self.edit_profile(a),
-            "start" if !self.session.suspended() => {
-                let profile = self.web_profile(a, "Play")?;
-                self.ui.show_web_game();
-                if !self.ui.preview_profile(&profile) {
-                    return None;
-                }
-                Command::Start
-            }
-            "position" | "analyse"
-                if a["confirmed"] == true
-                    && a["paused"].as_bool() == Some(self.session.suspended()) =>
-            {
-                let pos = diagram(val()?)?;
-                let mut game = Game::from_position(pos);
-                // Replaying the main line preserves castling, repetition and move
-                // history. A diagram without a move list starts a fresh game.
-                if let Some(line) = a.get("moves") {
-                    for uci in line.as_str()?.split_ascii_whitespace() {
-                        if game.ply_count() >= 512 {
-                            return None;
-                        }
-                        let mv = uci.parse::<UciMove>().ok()?.to_move(game.current()).ok()?;
-                        if !game.play(mv) {
-                            return None;
-                        }
-                    }
-                }
-                if game.end().is_some()
-                    || (op == "analyse" && !self.ui.offered().contains(&Opponent::Strong))
-                {
-                    return None;
-                }
-                if self.occupancy.is_some() {
-                    self.board_requests
-                        .as_ref()?
-                        .send(BoardRequest::Follow(Box::new(game.current().clone())))
-                        .ok()?;
-                }
-                let effects = if op == "analyse" {
-                    self.session
-                        .analyse_from(&game, game.ply_count(), self.session.facing(), now)
-                } else {
-                    self.session.play_on(
-                        &game,
-                        game.current().turn(),
-                        if self.occupancy.is_some() {
-                            femtochess_core::board::Orientation::WhiteBottom
-                        } else {
-                            self.session.orientation()
-                        },
-                        femtochess_core::commands::Mode::Normal,
-                        now,
-                    )
-                };
-                self.ui.show_web_game();
-                self.run(effects);
-                return Some(json!(true));
-            }
-            _ => return None,
+        let offered = rom_cache::Offered {
+            programs: installed,
+            modules: self.cartridges.clone(),
         };
-        self.command(command);
-        Some(json!(true))
+        self.ui
+            .set_vintage_modules(engines::vintage_modules(&offered));
+        self.ui.set_vintages(offered.programs);
     }
+}
+
+/// What the game's state allows.
+fn allowed(now: bool) -> Result<(), WebError> {
+    if now { Ok(()) } else { Err(WebError::NotNow) }
 }

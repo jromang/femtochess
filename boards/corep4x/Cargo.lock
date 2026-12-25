@@ -1826,11 +1826,15 @@ dependencies = [
  "femtochess-core",
  "femtochess-retro",
  "flate2",
+ "form_urlencoded",
  "getrandom",
  "httparse",
+ "log",
+ "serde",
  "serde_json",
  "sha2",
  "subtle",
+ "thiserror 2.0.21",
  "tungstenite",
 ]
 

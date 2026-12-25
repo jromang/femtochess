@@ -1,4 +1,4 @@
-import { act } from "../api.js";
+import { command, seen } from "../api.js";
 import { askPromotion, diagram, draw, paper } from "../board.js";
 import { Chess } from "../chess.js";
 import {
@@ -11,6 +11,7 @@ import {
   notice,
   panel,
   quiet,
+  report,
   row,
 } from "../dom.js";
 import { locale, t } from "../locale.js";
@@ -21,7 +22,7 @@ import { branch, comparisonRows, drawArrows, notation, root } from "../variation
 import { eloRange, PersonalExplorer } from "./explorer.js";
 import { startReview } from "./replay.js";
 
-/** @import { Exploration } from "../api-types.d.ts" */
+/** @import { Comparison, Exploration } from "../api-types.d.ts" */
 /** @import { Square } from "../chess.js" */
 /** @import { Arrow, Tried } from "../variations.js" */
 
@@ -53,20 +54,21 @@ class Inquiry {
   /** The position that the board works on. */
   sent = -1;
   closed = false;
-  /** @type {number | undefined} The board's name for its work. */
-  revision;
+  /** @type {number | null} The board's number for its work. */
+  trial = null;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   timer;
   /** @type {Promise<number> | null} The request under way: the delay before the next. */
   pending = null;
 
   /**
-   * @param {() => { fen: string, options: { elo?: number, band?: boolean } }} question
+   * @param {() => { fen: string, compare: Comparison | null }} question
    * @param {(data: Exploration) => void} show
    */
   constructor(question, show) {
-    const { id, ply, fen, paused } = game();
-    this.anchor = { id, ply, position: fen, paused };
+    this.anchor = seen();
+    /** Whether the game was paused, when the player agreed to explore. */
+    this.paused = game().paused;
     this.question = question;
     this.show = show;
   }
@@ -79,15 +81,14 @@ class Inquiry {
 
   async update() {
     const { anchor, epoch } = this;
-    if (this.sent !== epoch) {
-      const { fen, options } = this.question();
-      const { revision } = this;
-      const more = { ...anchor, ...options, confirmed: true, revision };
-      this.revision = await act("explore", fen, more);
+    if (this.sent !== epoch || this.trial === null) {
+      const { trial, paused } = this;
+      const confirmed = { paused };
+      this.trial = await command({ explore: { trial, ...this.question(), confirmed } }, anchor);
       this.sent = epoch;
     }
     if (this.isStale()) return DELAY.stale;
-    const data = await act("exploreStatus", undefined, { ...anchor, revision: this.revision });
+    const data = await command({ exploreStatus: { trial: this.trial } }, anchor);
     if (this.isStale()) return DELAY.stale;
     this.show(data);
     return data.busy ? DELAY.busy : DELAY.idle;
@@ -106,9 +107,9 @@ class Inquiry {
         const next = await this.pending;
         if (!this.closed) this.schedule(next);
       } catch (error) {
-        console.warn(error);
-        if (!this.closed) {
-          notice(t("try-again"));
+        if (this.closed) console.warn(error);
+        else {
+          report(error);
           await navigate("Play");
         }
       } finally {
@@ -122,14 +123,13 @@ class Inquiry {
     this.closed = true;
     clearTimeout(this.timer);
     if (!resume) return;
-    // The last position may still be awaiting its revision.
+    // The last position may still be awaiting its number.
     try {
       await this.pending;
-      const { anchor, revision } = this;
-      if (revision !== undefined) await act("endExplore", undefined, { ...anchor, revision });
+      const { anchor, trial } = this;
+      if (trial !== null) await command({ endTrial: { trial } }, anchor);
     } catch (error) {
-      console.warn(error);
-      notice(t("try-again"));
+      report(error);
     }
   }
 }
@@ -155,7 +155,7 @@ class Variations {
     this.inquiry = new Inquiry(
       () => ({
         fen: this.current.fen,
-        options: this.compare ? { elo: this.elo, band: this.band } : {},
+        compare: this.compare ? { elo: this.elo, band: this.band } : null,
       }),
       (data) => this.show(data),
     );
@@ -271,7 +271,7 @@ class Variations {
    * @param {number} ply
    */
   async replay(pgn, ply) {
-    if (!this.inquiry.anchor.paused && !confirm(t("leave-exploration"))) return;
+    if (!this.inquiry.paused && !confirm(t("leave-exploration"))) return;
     await underway.endExploration?.(true);
     if (store.tab === "Analyse" && isOwner()) startReview(pgn, ply);
   }

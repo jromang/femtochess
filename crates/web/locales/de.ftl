@@ -53,6 +53,20 @@ access-ended = Das Brett kennt diesen Browser nicht mehr. Bitte neu verbinden.
 wrong-pin = PIN falsch oder abgelaufen
 board-unreachable = Das Brett antwortet nicht
 request-refused = Das Brett kann das jetzt nicht ausführen
+no-answer = Das Brett ist beschäftigt. Bitte erneut versuchen.
+page-outdated = Diese Seite passt nicht zum Brett. Bitte neu laden.
+online-game = Nicht während einer Online-Partie
+phone-in-use = Eine Handy-App benutzt das Brett
+interrupted-game = Eine unterbrochene Partie wartet am Gerät auf Ihre Antwort
+game-changed = Die Partie hat sich inzwischen geändert. Bitte erneut versuchen.
+game-paused = Setzen Sie zuerst die Partie fort
+game-in-progress = Beenden Sie zuerst die Partie
+not-on-this-device = Dieses Gerät kann das nicht
+choice-gone = Diese Auswahl gibt es nicht mehr. Öffnen Sie die Seite erneut.
+missing-part = Eine Engine, eine Stimme oder ein Buch fehlt auf der Karte
+transfer-interrupted = Die Übertragung wurde unterbrochen
+no-card = Im Gerät ist keine Karte
+card-failed = Die Karte kann nicht gelesen oder beschrieben werden
 
 ## The live game
 
@@ -89,7 +103,9 @@ save-on-device = Auf Gerät speichern
 profiles = Profile
 name-already-used = Name bereits vergeben
 invalid-profile-name = Ungültiger Profilname (max. 24 Zeichen)
-could-not-save-profile = Speichern fehlgeschlagen. Fenster neu öffnen und Karte prüfen.
+profiles-changed = Die Profile haben sich geändert. Öffnen Sie Neue Partie erneut.
+profiles-unreadable = Die Profile auf der Karte sind nicht lesbar
+too-many-profiles = Das Gerät kann keine weiteren Profile speichern
 
 ## The library of games
 
@@ -103,6 +119,9 @@ main-line = Hauptvariante
 files = Dateien
 file-not-found = Diese Datei ist nicht mehr auf der Karte
 file-too-large = Diese Datei ist leer oder zu groß
+file-exists = Auf der Karte gibt es schon eine Datei mit diesem Namen
+invalid-file-name = Dieser Dateiname ist auf der Karte nicht möglich
+invalid-games = Eine Partie dieser Datei ist nicht lesbar
 choose-a-file = Datei wählen oder Partie einfügen
 
 ## Lichess
@@ -133,6 +152,9 @@ analysing = Analyse läuft…
 turning-points = Wendepunkte
 alternative = Alternative
 analysis-too-long = Analyse auf 512 Halbzüge begrenzt
+no-analysis-engine = Die Analyse-Engine ist nicht auf der Karte
+analysis-ended = Das Brett hat diese Analyse beendet
+invalid-moves = Diese Züge lassen sich nicht nachspielen
 add-to-training = Zum Training hinzufügen
 
 ## The position editor
@@ -196,7 +218,6 @@ update-repertoire = Dieses Repertoire aktualisieren?
 delete-moves = Diesen Zug und seine Fortsetzungen löschen?
 start-on-board = Training am Brett starten?
 follow-the-board = Hinweisen am Brett folgen
-training-refused = Freies Brett prüfen und Repertoire neu laden
 repertoire-changed = Aktualisierung fehlgeschlagen. Neu laden oder Kopie speichern.
 unsupported-start = Startstellung nicht unterstützt
 repertoire-too-long = Repertoire zu lang für das Brett
@@ -302,3 +323,5 @@ conflicts = Konflikte
 contents = Inhalt
 restore-keeps = Vorhandene Dateien und lokale Änderungen bleiben erhalten.
 invalid-backup = Diese ZIP-Datei ist keine FemtoChess-Sicherung
+invalid-record = Diese Einstellungen oder Ergebnisse sind nicht lesbar
+invalid-rom = Diese Chips gehören nicht zu diesem ROM

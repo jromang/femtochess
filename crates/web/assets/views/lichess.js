@@ -1,4 +1,4 @@
-import { addFile } from "../api.js";
+import { sendFile } from "../api.js";
 import {
   $,
   button,
@@ -186,7 +186,7 @@ class LichessImport {
     this.wait(true);
     this.message.textContent = "…";
     try {
-      await addFile(folder, this.name, text, this.controller.signal);
+      await sendFile(folder, { as: "import", name: this.name }, text, this.controller.signal);
     } catch (error) {
       console.warn(error);
       this.message.textContent = t(explain(error) ?? "try-again");

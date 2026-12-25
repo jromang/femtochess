@@ -1,4 +1,4 @@
-import { act, addFile, openFile, sizeOf, writeFile } from "../api.js";
+import { openFile, sendFile, sizeOf, train } from "../api.js";
 import { hex } from "../backup.js";
 import { askPromotion, draw } from "../board.js";
 import { Chess } from "../chess.js";
@@ -16,7 +16,7 @@ import {
   row,
   wrap,
 } from "../dom.js";
-import { Denied, Refusal } from "../errors.js";
+import { Refusal } from "../errors.js";
 import { t } from "../locale.js";
 import { sideToMove } from "../position.js";
 import {
@@ -32,6 +32,7 @@ import {
 import { navigate, showBoard, underway } from "../router.js";
 import { game, isOwner, store } from "../store.js";
 
+/** @import { Upload } from "../api-types.d.ts" */
 /** @import { Square } from "../chess.js" */
 /** @import { Chapter, Line, Move, Side } from "../repertoire.js" */
 /** @typedef {(text: Uint8Array) => string} Digest */
@@ -206,22 +207,19 @@ class StudyEditor {
     if (edits && !confirm(t("update-repertoire"))) return;
     await this.wait(async () => {
       try {
-        if (edits && !(await act("editOpening"))) return notice(t("board-busy"));
         const { name, original } = this;
         const stem = (this.chapters[0].headers.Event || name || "repertoire")
           .replace(/[^a-zA-Z0-9_-]/g, "_")
           .slice(0, 70);
-        const written = edits
-          ? await writeFile("repertoires", name, text, { original })
-          : await addFile("repertoires", stem, text);
+        /** @type {Upload} */
+        const upload = edits ? { as: "replacement", name, original } : { as: "import", name: stem };
+        const written = await sendFile("repertoires", upload, text);
         this.name = written.name;
         this.original = this.digest(new TextEncoder().encode(text));
         this.dirty = false;
         notice(t("changes-saved"));
       } catch (error) {
-        if (!edits || !(error instanceof Denied) || error.status !== 409) return report(error);
-        console.warn(error);
-        notice(t("repertoire-changed"));
+        report(error);
       }
     });
   }
@@ -232,11 +230,10 @@ class StudyEditor {
       const { name, original: digest, side } = this;
       const { paused } = game();
       try {
-        await act("trainOpening", name, { digest, side, confirmed: true, paused });
+        await train({ name, digest, side, confirmed: { paused } });
         if (this.isOpen()) notice(t("follow-the-board"));
       } catch (error) {
-        console.warn(error);
-        notice(t("training-refused"));
+        report(error);
       }
     });
   }

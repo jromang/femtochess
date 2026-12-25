@@ -53,6 +53,20 @@ access-ended = Het bord herkent deze browser niet meer. Koppel hem opnieuw.
 wrong-pin = Onjuiste of verlopen pincode
 board-unreachable = Het bord antwoordt niet
 request-refused = Het bord kan dit nu niet doen
+no-answer = Het bord is bezig. Probeer het opnieuw.
+page-outdated = Deze pagina past niet bij het bord. Laad ze opnieuw.
+online-game = Niet tijdens een onlinepartij
+phone-in-use = Een telefoonapp gebruikt het bord
+interrupted-game = Een onderbroken partij wacht op uw antwoord op het apparaat
+game-changed = De partij is intussen veranderd. Probeer het opnieuw.
+game-paused = Hervat eerst de partij
+game-in-progress = Speel eerst de partij uit
+not-on-this-device = Dit apparaat kan dit niet
+choice-gone = Deze keuze wordt niet meer aangeboden. Open de pagina opnieuw.
+missing-part = Een engine, stem of boek ontbreekt op de kaart
+transfer-interrupted = De overdracht is onderbroken
+no-card = Er zit geen kaart in het apparaat
+card-failed = De kaart kan niet worden gelezen of beschreven
 
 ## The live game
 
@@ -89,7 +103,9 @@ save-on-device = Opslaan op apparaat
 profiles = Profielen
 name-already-used = Naam al in gebruik
 invalid-profile-name = Ongeldige profielnaam (max. 24 tekens)
-could-not-save-profile = Opslaan mislukt. Open opnieuw en controleer de kaart.
+profiles-changed = De profielen zijn veranderd. Open Nieuwe partij opnieuw.
+profiles-unreadable = De profielen op de kaart zijn onleesbaar
+too-many-profiles = Het apparaat kan geen profielen meer bewaren
 
 ## The library of games
 
@@ -103,6 +119,9 @@ main-line = Hoofdlijn
 files = Bestanden
 file-not-found = Dit bestand staat niet meer op de kaart
 file-too-large = Dit bestand is leeg of te groot
+file-exists = De kaart heeft al een bestand met deze naam
+invalid-file-name = Deze bestandsnaam kan niet op de kaart
+invalid-games = Een partij in dit bestand is onleesbaar
 choose-a-file = Kies een bestand of plak een partij
 
 ## Lichess
@@ -133,6 +152,9 @@ analysing = Bezig met analyseren…
 turning-points = Keerpunten
 alternative = Alternatief
 analysis-too-long = Analyse beperkt tot 512 halve zetten
+no-analysis-engine = De analyse-engine staat niet op de kaart
+analysis-ended = Het bord heeft deze analyse beëindigd
+invalid-moves = Deze zetten kunnen niet worden nagespeeld
 add-to-training = Aan training toevoegen
 
 ## The position editor
@@ -196,7 +218,6 @@ update-repertoire = Dit repertoire bijwerken?
 delete-moves = Deze zet en de vervolgen verwijderen?
 start-on-board = Op het bord trainen?
 follow-the-board = Volg het scherm op het bord
-training-refused = Controleer of het bord vrij is en laad opnieuw
 repertoire-changed = Bijwerken mislukt. Herlaad of bewaar een kopie.
 unsupported-start = Beginstelling niet ondersteund
 repertoire-too-long = Repertoire te lang voor het bord
@@ -302,3 +323,5 @@ conflicts = Conflicten
 contents = Inhoud
 restore-keeps = Bestaande bestanden en lokale wijzigingen blijven behouden.
 invalid-backup = Deze ZIP is geen back-up van FemtoChess
+invalid-record = Deze instellingen of resultaten zijn onleesbaar
+invalid-rom = Deze chips horen niet bij dit ROM

@@ -1,10 +1,11 @@
-import { act, catalogue, settings } from "../api.js";
+import { ask, catalogue, command, settings } from "../api.js";
 import { $, button, choose, input, joined, modal, node, notice, row, title, wrap } from "../dom.js";
+import { explain } from "../errors.js";
 import { t } from "../locale.js";
 import { navigate } from "../router.js";
 import { game, save, stored } from "../store.js";
 
-/** @import { DeviceProfile, Profile, Program, Settings } from "../api-types.d.ts" */
+/** @import { Choice, ColorChoice, DeviceProfile, Engine, Profile, Program, Settings, Tutor } from "../api-types.d.ts" */
 /** @typedef {Partial<Profile> & { cadence?: number, missing?: string | null }} Draft An older profile has the place of its clock in the board's list. */
 /** @typedef {{ on: "browser" | "device", name: string }} Kept */
 /** @typedef {[string | number, string]} Entry */
@@ -23,12 +24,14 @@ export async function setup(start = {}) {
 /**
  * Starts a game from a position, or from the last one of a line played from it.
  * @param {string} fen
- * @param {"position" | "analyse"} op
+ * @param {"play" | "analyse"} op
  * @param {string[]} [moves] In UCI.
  */
 export async function sendPosition(fen, op, moves = []) {
   if (!confirm(t("replace-game"))) return;
-  await act(op, fen, { moves: moves.join(" "), confirmed: true, paused: game().paused });
+  const { paused } = game();
+  const start = { fen, moves: moves.join(" "), confirmed: { paused } };
+  await command(op === "play" ? { play: start } : { analyse: start });
   await navigate("Play");
 }
 
@@ -91,7 +94,7 @@ class NewGame {
       ...(base.card
         ? [
             node("h3", joined(t("on-device"), `${shared.items.length} / ${shared.limit}`)),
-            ...(shared.revision == null ? [node("small", t("could-not-save-profile"))] : []),
+            ...(shared.revision == null ? [node("small", t("profiles-unreadable"))] : []),
             ...shared.items.map((item) => this.saved("device", item.name, item)),
           ]
         : []),
@@ -109,10 +112,10 @@ class NewGame {
 
   choices() {
     const { base, first, profile, vintageBox, ratingLabel } = this;
-    const packs = base.audio ? base.voicePacks : [];
+    const voices = base.audio ? base.voices : [];
     const engines = { HumanLike: "Maia", Strong: "Gaia", Vintage: t("vintage") };
-    /** @type {(files: string[], names: string[]) => Entry[]} */
-    const files = (ids, names) => [["", t("off")], ...ids.map(pairedWith(names))];
+    /** @type {(choices: Choice[]) => Entry[]} */
+    const orNone = (choices) => [["", t("off")], ...choices.map(entry)];
     return [
       this.option(
         "engine",
@@ -144,13 +147,13 @@ class NewGame {
         ],
         first.tutor,
       ),
-      ...(packs.length || profile?.voicePack
+      ...(voices.length || profile?.voicePack
         ? [
             this.option(
               "voicePack",
               t("voice"),
-              files(packs, base.voices),
-              profile?.voicePack ?? packs[base.voice - 1] ?? "",
+              orNone(voices),
+              profile?.voicePack ?? (base.audio ? base.voice : null) ?? "",
             ),
           ]
         : []),
@@ -159,8 +162,8 @@ class NewGame {
             this.option(
               "bookFile",
               t("book"),
-              files(base.bookFiles, base.books),
-              profile?.bookFile ?? base.bookFiles[base.book ?? -1] ?? "",
+              orNone(base.books),
+              profile?.bookFile ?? base.book ?? "",
             ),
           ]
         : []),
@@ -169,19 +172,19 @@ class NewGame {
 
   /** The board's clocks, then those that only a profile has. @returns {Entry[]} */
   clocks() {
-    const { clockKeys, cadences, clock } = this.base;
+    const { clocks, clock } = this.base;
     const others = [clock, ...this.shared.items.map((item) => item.clock)].filter(
-      (key) => !clockKeys.includes(key),
+      (key) => !clocks.some(({ id }) => id === key),
     );
     return [
-      ...clockKeys.map(pairedWith(cadences)),
+      ...clocks.map(entry),
       ...[...new Set(others)].map((key) => /** @type {Entry} */ ([key, key])),
     ];
   }
 
   clock() {
     const { profile, base } = this;
-    return profile?.clock ?? base.clockKeys[profile?.cadence ?? -1] ?? base.clock;
+    return profile?.clock ?? base.clocks[profile?.cadence ?? -1]?.id ?? base.clock;
   }
 
   /**
@@ -267,7 +270,7 @@ class NewGame {
     this.pending = true;
     this.validate();
     if (!item) return;
-    const levels = await act("levels", chosen);
+    const levels = await ask({ levels: { program: chosen } });
     if (generation !== this.generation || select.value !== chosen) return;
     const same = chosen === first.vintage;
     fields.clock.label.hidden = levels.length > 0;
@@ -300,14 +303,22 @@ class NewGame {
 
   // ---- What the dialog is for ----
 
-  /** @returns {Draft} */
+  /** @returns {Profile} */
   values() {
     const { fields, rating, base } = this;
+    const chosen = (/** @type {string} */ name) => fields[name]?.select.value;
+    const engine = /** @type {Engine} */ (chosen("engine"));
     return {
-      ...Object.fromEntries(Object.entries(fields).map(([key, { select }]) => [key, select.value])),
-      elo: fields.engine.select.value === "HumanLike" ? Number(rating.value) : base.elo,
-      level: Number(fields.level?.select.value) || 1,
-      module: fields.module?.select.value || "auto",
+      engine,
+      color: /** @type {ColorChoice} */ (chosen("color")),
+      elo: engine === "HumanLike" ? Number(rating.value) : base.elo,
+      vintage: chosen("vintage") || base.vintage,
+      level: Number(chosen("level")) || 1,
+      module: chosen("module") || "auto",
+      clock: chosen("clock"),
+      voicePack: chosen("voicePack") ?? "",
+      bookFile: chosen("bookFile") ?? "",
+      tutor: /** @type {Tutor} */ (chosen("tutor")),
     };
   }
 
@@ -317,7 +328,7 @@ class NewGame {
 
   async launch() {
     if (!this.isReady() || (game().ply && !confirm(t("replace-game")))) return;
-    await act("start", null, this.values());
+    await command({ start: { profile: this.values() } });
     $("modal").close();
     await navigate("Play");
   }
@@ -328,6 +339,7 @@ class NewGame {
    */
   async saveAs(on, copy = false) {
     const { kept, shared, local, message } = this;
+    const { revision } = shared;
     if (!this.isReady()) return;
     const previous = !copy && kept?.on === on ? kept.name : "";
     const name = prompt(joined(t("profiles"), t(whereabouts(on))), previous)?.trim();
@@ -343,12 +355,13 @@ class NewGame {
     }
     const profile = this.values();
     if (on === "device") {
-      const { revision } = shared;
+      // Without a revision, the list could not be read, and cannot be changed.
+      if (revision === null) return;
       try {
-        await act("saveProfile", name, { ...profile, previous, revision });
+        await command({ saveProfile: { revision, name, replaces: previous || null, profile } });
       } catch (error) {
         console.warn(error);
-        message.textContent = t("could-not-save-profile");
+        message.textContent = t(explain(error) ?? "try-again");
         return;
       }
     } else {
@@ -366,14 +379,14 @@ class NewGame {
    * @param {Draft | DeviceProfile} profile
    */
   saved(on, name, profile) {
-    const { shared, local } = this;
+    const { local } = this;
+    const { revision } = this.shared;
     const remove = async () => {
       if (!confirm(`${t("delete")} · ${name}?`)) return;
-      if (on === "device") await act("deleteProfile", name, { revision: shared.revision });
-      else {
+      if (on === "browser") {
         delete local[name];
         save("profiles", local);
-      }
+      } else if (revision !== null) await command({ deleteProfile: { revision, name } });
       await setup();
     };
     return row(
@@ -387,8 +400,5 @@ class NewGame {
 /** @param {Kept["on"]} on */
 const whereabouts = (on) => (on === "device" ? "on-device" : "this-browser");
 
-/**
- * @param {string[]} names
- * @returns {(id: string, i: number) => Entry}
- */
-const pairedWith = (names) => (id, i) => [id, names[i]];
+/** @param {Choice} choice @returns {Entry} */
+const entry = ({ id, name }) => [id, name];

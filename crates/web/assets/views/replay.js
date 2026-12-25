@@ -72,7 +72,7 @@ export function startReview(pgn, start = 0) {
           () =>
             sendPosition(
               initial,
-              "position",
+              "play",
               moves.slice(0, ply).map((m) => m.lan),
             ),
           "",

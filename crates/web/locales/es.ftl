@@ -53,6 +53,20 @@ access-ended = El tablero ya no reconoce este navegador. Vuelve a vincularlo.
 wrong-pin = PIN incorrecto o caducado
 board-unreachable = El tablero no responde
 request-refused = El tablero no puede hacerlo ahora
+no-answer = El tablero está ocupado. Inténtalo de nuevo.
+page-outdated = Esta página no corresponde al tablero. Recárgala.
+online-game = No durante una partida en línea
+phone-in-use = Una aplicación del teléfono usa el tablero
+interrupted-game = Una partida interrumpida espera tu respuesta en el dispositivo
+game-changed = La partida ha cambiado mientras tanto. Inténtalo de nuevo.
+game-paused = Reanuda primero la partida
+game-in-progress = Termina primero la partida
+not-on-this-device = Este dispositivo no permite esto
+choice-gone = Esta opción ya no se ofrece. Vuelve a abrir la página.
+missing-part = Falta un motor, una voz o un libro en la tarjeta
+transfer-interrupted = La transferencia se ha interrumpido
+no-card = No hay tarjeta en el dispositivo
+card-failed = No se puede leer o escribir la tarjeta
 
 ## The live game
 
@@ -89,7 +103,9 @@ save-on-device = Guardar en el dispositivo
 profiles = Perfiles
 name-already-used = Nombre en uso
 invalid-profile-name = Nombre no válido (máx. 24 caracteres)
-could-not-save-profile = Error al guardar. Vuelve a abrir y comprueba la tarjeta.
+profiles-changed = Los perfiles han cambiado. Vuelve a abrir Nueva partida.
+profiles-unreadable = No se pueden leer los perfiles de la tarjeta
+too-many-profiles = El dispositivo no puede guardar más perfiles
 
 ## The library of games
 
@@ -103,6 +119,9 @@ main-line = Línea principal
 files = Archivos
 file-not-found = Este archivo ya no está en la tarjeta
 file-too-large = Este archivo está vacío o es demasiado grande
+file-exists = La tarjeta ya tiene un archivo con ese nombre
+invalid-file-name = La tarjeta no admite este nombre de archivo
+invalid-games = No se puede leer una partida de este archivo
 choose-a-file = Elige un archivo o pega una partida
 
 ## Lichess
@@ -133,6 +152,9 @@ analysing = Analizando…
 turning-points = Momentos clave
 alternative = Alternativa
 analysis-too-long = Análisis limitado a 512 medias jugadas
+no-analysis-engine = El motor de análisis no está en la tarjeta
+analysis-ended = El tablero ha terminado este análisis
+invalid-moves = Estas jugadas no se pueden reproducir
 add-to-training = Añadir al entrenamiento
 
 ## The position editor
@@ -196,7 +218,6 @@ update-repertoire = ¿Actualizar este repertorio?
 delete-moves = ¿Eliminar esta jugada y sus continuaciones?
 start-on-board = ¿Entrenar en el tablero?
 follow-the-board = Sigue la pantalla del tablero
-training-refused = Comprueba que el tablero esté libre y vuelve a cargar
 repertoire-changed = No se pudo actualizar. Recarga o guarda una copia.
 unsupported-start = Posición inicial no admitida
 repertoire-too-long = Repertorio demasiado largo
@@ -302,3 +323,5 @@ conflicts = Conflictos
 contents = Contenido
 restore-keeps = Se conservan los archivos y cambios locales existentes.
 invalid-backup = Este ZIP no es una copia de seguridad de FemtoChess
+invalid-record = No se pueden leer estos ajustes o resultados
+invalid-rom = Estos chips no son los de esta ROM

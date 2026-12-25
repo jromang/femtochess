@@ -1,19 +1,24 @@
 //! One local HTTP worker and a bounded set of read-only WebSocket streams.
 //! Only the application thread owns the game. It services at most one command per tick.
+pub mod api;
 mod assets;
 mod connection;
+mod http;
 mod library;
 mod personal;
 pub mod request;
+mod routes;
+use api::{Anchor, Command, Question, Reply, Training, WebError};
 use connection::{Asked, Connections};
-use library::{Collection, Upload};
+use femtochess_core::repertoire::Tree;
+use http::Content;
 pub use personal::{RecordData, StagedRecord};
 use request::Head;
-use serde_json::{Value, json};
+use routes::{Body, Call};
 use std::{
-    io::{self, Read, Write},
-    net::{IpAddr, TcpListener, TcpStream},
-    path::PathBuf,
+    io::{self, Write},
+    net::{IpAddr, SocketAddr, TcpListener, TcpStream},
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -30,37 +35,69 @@ use tungstenite::{
 
 pub const PORT: u16 = 8647;
 const TIMEOUT: Duration = Duration::from_secs(3);
-const MAX_COMMAND: usize = 8192;
+/// The wrong PINs that end the pairing.
+const TRIES: u8 = 6;
 
+/// What the server asks the application, which alone owns the game.
+#[derive(Debug)]
+pub enum Job {
+    /// The game, as the paired browser or a spectator may see it.
+    State {
+        spectator: bool,
+    },
+    Settings,
+    /// The game, as a PGN.
+    Pgn,
+    Ask(Question),
+    Command {
+        game: Anchor,
+        command: Box<Command>,
+    },
+    /// The repertoire was read from the card, and is the version that the player sees.
+    Train {
+        training: Training,
+        tree: Tree,
+    },
+    /// Whether a repertoire may be replaced now. The refusal says why not.
+    MayEditRepertoire,
+    /// Whether ROMs may be read or added now. The refusal says why not.
+    MayMoveRoms,
+    /// The ROM of this set is on the card.
+    RomInstalled(String),
+    /// A record that was checked, to take its place on the card.
+    Restore(StagedRecord),
+}
+
+/// What the application answers.
+pub type Outcome = Result<Reply, WebError>;
+
+/// A job, and where its outcome is waited for.
 #[derive(Debug)]
 pub struct Request {
-    pub action: Value,
-    pub restore: Option<StagedRecord>,
-    pub opening: Option<femtochess_core::repertoire::Tree>,
-    pub spectator: bool,
-    reply: SyncSender<Value>,
+    job: Job,
+    reply: SyncSender<Outcome>,
     deadline: Instant,
 }
 impl Request {
     /// How long the application has to answer.
     const PATIENCE: Duration = Duration::from_secs(1);
 
-    /// A browser's request, a paired one's or a spectator's, and where its answer comes.
-    pub fn new(action: Value, spectator: bool) -> (Request, Receiver<Value>) {
+    /// A request, and where its outcome comes.
+    pub fn new(job: Job) -> (Request, Receiver<Outcome>) {
         let (reply, answer) = mpsc::sync_channel(1);
         let request = Request {
-            action,
-            restore: None,
-            opening: None,
-            spectator,
+            job,
             reply,
             deadline: Instant::now() + Request::PATIENCE,
         };
         (request, answer)
     }
 
-    pub fn respond(self, value: Value) {
-        let _ = self.reply.try_send(value);
+    /// Does the job, and says how it went.
+    pub fn answer(self, act: impl FnOnce(Job) -> Outcome) {
+        if self.reply.try_send(act(self.job)).is_err() {
+            log::warn!("web: an answer came too late for its browser");
+        }
     }
 }
 pub struct Server {
@@ -175,85 +212,47 @@ struct Worker {
     clients: Vec<(WebSocket<TcpStream>, bool)>,
     connections: Connections,
 }
-fn invalid() -> io::Error {
-    io::ErrorKind::InvalidData.into()
-}
 /// Whether two secrets are the same, in a time that does not tell where they differ.
 fn same(a: &str, b: &str) -> bool {
     bool::from(a.as_bytes().ct_eq(b.as_bytes()))
 }
 
-/// The game, the player's files and the keys are kept by no browser.
-const PRIVATE: &str = "Cache-Control: no-store\r\n";
-
-/// An answer's head: the browser guesses no type and runs our own scripts alone. `more` holds whole
-/// lines, among them what the browser may keep.
-fn head(status: &str, mime: &str, length: u64, more: &str) -> Vec<u8> {
-    format!(
-        "HTTP/1.1 {status}\r\nConnection: close\r\n\
-         Content-Type: {mime}\r\nContent-Length: {length}\r\n\
-         X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
-         Content-Security-Policy: default-src 'self'; connect-src 'self' https:; \
-         frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n{more}\r\n"
-    )
-    .into_bytes()
-}
-
-fn reply(s: &mut TcpStream, status: &str, mime: &str, data: &[u8]) -> io::Result<()> {
-    s.write_all(&head(status, mime, data.len() as u64, PRIVATE))?;
-    s.write_all(data)
-}
-fn result(s: &mut TcpStream, v: Value) -> io::Result<()> {
-    reply(
-        s,
-        if v.is_null() {
-            "409 Conflict"
-        } else {
-            "200 OK"
-        },
-        "application/json",
-        v.to_string().as_bytes(),
-    )
-}
-fn deny(s: &mut TcpStream) -> io::Result<()> {
-    reply(s, "403 Forbidden", "text/plain", b"Access denied")
-}
-struct Transfer<'a, R> {
-    reader: R,
-    deadline: Instant,
-    stop: &'a AtomicBool,
-}
-impl<R: Read> Read for Transfer<'_, R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.stop.load(Ordering::Acquire) || Instant::now() >= self.deadline {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        self.reader.read(buf)
-    }
-}
-
 impl Worker {
-    fn ask(&self, action: Value, spectator: bool) -> Value {
-        self.send(action, spectator, None)
+    fn card(&self) -> Option<&Path> {
+        self.card.as_deref()
     }
-    fn send(&self, action: Value, spectator: bool, restore: Option<StagedRecord>) -> Value {
-        // Read and validate the repertoire on the HTTP worker, away from clock ticks.
-        let opening = if !spectator && action["op"] == "trainOpening" {
-            let Ok(tree) = library::opening(self.card.as_deref(), &action) else {
-                return Value::Null;
-            };
-            Some(tree)
-        } else {
-            None
-        };
-        let (mut request, answer) = Request::new(action, spectator);
-        request.restore = restore;
-        request.opening = opening;
-        if self.tx.try_send(request).is_err() {
-            return Value::Null;
+
+    /// Has the application do a job.
+    fn ask(&self, job: Job) -> Outcome {
+        let (request, answer) = Request::new(job);
+        self.tx.try_send(request).map_err(|_| WebError::NoAnswer)?;
+        answer
+            .recv_timeout(Request::PATIENCE)
+            .unwrap_or(Err(WebError::NoAnswer))
+    }
+
+    /// Has the application do a job, for the browser to read its answer.
+    fn tell(&self, job: Job) -> Result<Content, WebError> {
+        Content::json(&self.ask(job)?)
+    }
+
+    fn may_pair(&self) -> bool {
+        self.tries < TRIES && Instant::now() < self.until && !self.paired.load(Ordering::Acquire)
+    }
+
+    /// The paired browser's key, for the right PIN. The last wrong one ends the pairing.
+    fn pair(&mut self, pin: &[u8]) -> Option<String> {
+        if bool::from(pin.ct_eq(self.code.as_bytes())) {
+            self.paired.store(true, Ordering::Release);
+            return Some(self.owner.clone());
         }
-        answer.recv_timeout(Request::PATIENCE).unwrap_or_default()
+        self.tries += 1;
+        if self.tries >= TRIES {
+            self.locked.store(true, Ordering::Release);
+        }
+        None
     }
+
     fn run(mut self, listener: TcpListener) {
         let mut update = Instant::now();
         while !self.stop.load(Ordering::Acquire) {
@@ -278,11 +277,13 @@ impl Worker {
                     if !self.clients.iter().any(|c| c.1 == guest) {
                         continue;
                     }
-                    let state = self.ask(json!({"op":"state"}), guest);
-                    if state.is_null() {
+                    let Ok(state) = self.ask(Job::State { spectator: guest }) else {
                         continue;
-                    }
-                    let msg = Message::text(state.to_string());
+                    };
+                    let Ok(text) = serde_json::to_string(&state) else {
+                        continue;
+                    };
+                    let msg = Message::text(text);
                     self.clients.retain_mut(|(ws, g)| {
                         if *g != guest {
                             return true;
@@ -300,26 +301,17 @@ impl Worker {
             }
         }
     }
-    #[expect(clippy::too_many_lines, reason = "to be split by #293")]
     fn handle(&mut self, asked: Asked) -> io::Result<()> {
         let Asked {
             stream: mut s,
-            read: buf,
+            read,
             end,
         } = asked;
-        let h = Head::parse(&buf[..end])?;
-        let host = h.get("host");
-        let origin = h.get("origin");
-        let local = s.local_addr()?;
-        if !(host == local.to_string()
-            || host == format!("femtochess.local:{}", local.port())
-            || (local.ip().is_loopback() && host == format!("localhost:{}", local.port())))
-            || (!origin.is_empty() && origin != format!("http://{host}"))
-        {
-            return deny(&mut s);
-        }
-        let Some(length) = h.body_length() else {
-            return deny(&mut s);
+        let (head, rest) = read.split_at(end);
+        let h = Head::parse(head)?;
+        let length = h.body_length().filter(|_| is_ours(&h, s.local_addr()));
+        let Some(length) = length else {
+            return http::deny(&mut s);
         };
         if h.method == "GET"
             && let Some(asset) = assets::find(h.path)
@@ -328,228 +320,100 @@ impl Worker {
             return self.connections.send(s, head, body);
         }
         if h.method == "GET" && h.path == "/api/v1/live" {
-            let token = h.get("sec-websocket-protocol");
-            let guest = same(token, &self.guest);
-            let k = h.get("sec-websocket-key");
-            if self.clients.len() >= 4
-                || (!guest && !same(token, &self.owner))
-                || origin.is_empty()
-                || !h.get("upgrade").eq_ignore_ascii_case("websocket")
-                || k.len() != 24
-                || h.get("sec-websocket-version") != "13"
-            {
-                return deny(&mut s);
-            }
-            write!(
-                s,
-                "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Protocol: {token}\r\nSec-WebSocket-Accept: {}\r\n\r\n",
-                tungstenite::handshake::derive_accept_key(k.as_bytes())
-            )?;
-            s.set_nonblocking(true)?;
-            let config = WebSocketConfig::default()
-                .read_buffer_size(512)
-                .write_buffer_size(0)
-                .max_write_buffer_size(32768)
-                .max_message_size(Some(128))
-                .max_frame_size(Some(128));
-            self.clients.push((
-                WebSocket::from_raw_socket(s, Role::Server, Some(config)),
-                guest,
-            ));
-            return Ok(());
-        }
-        let reader = (&buf[end..]).chain(&s).take(length as u64);
-        let mut body = Transfer {
-            reader,
-            deadline: Instant::now() + Duration::from_secs(90),
-            stop: &self.stop,
-        };
-        if h.method == "POST" && h.path == "/api/v1/pair" {
-            if h.get("x-femto") != "pair"
-                || self.tries >= 6
-                || Instant::now() >= self.until
-                || self.paired.load(Ordering::Acquire)
-                || length != self.code.len()
-            {
-                return deny(&mut s);
-            }
-            // Not paired yet: no more patience than the few bytes of a code need.
-            s.set_read_timeout(Some(Duration::from_millis(300)))?;
-            let mut input = String::new();
-            body.read_to_string(&mut input)?;
-            if !same(&input, &self.code) {
-                self.tries += 1;
-                if self.tries >= 6 {
-                    self.locked.store(true, Ordering::Release);
-                }
-                return deny(&mut s);
-            }
-            self.paired.store(true, Ordering::Release);
-            return result(&mut s, json!({"token":self.owner}));
+            return self.follow(&h, s);
         }
         let bearer = h.get("authorization").strip_prefix("Bearer ");
-        if !bearer.is_some_and(|token| same(token, &self.owner)) {
-            return deny(&mut s);
-        }
-        let value = match (h.method, h.path) {
-            ("GET", "/api/v1/guest") => json!({"token":self.guest}),
-            ("GET", "/api/v1/pgn") => self.ask(json!({"op":"pgn"}), false),
-            ("GET", "/api/v1/state") => self.ask(json!({"op":"state"}), false),
-            ("GET", "/api/v1/settings") => self.ask(json!({"op":"settings"}), false),
-            ("GET", "/api/v1/games" | "/api/v1/repertoires") => library::list(
-                self.card.as_deref(),
-                if h.path.ends_with("games") {
-                    Collection::Games
-                } else {
-                    Collection::Repertoires
-                },
-                h.get("x-offset").parse().unwrap_or_default(),
-            )
-            .unwrap_or_default(),
-            ("POST", "/api/v1/file") if length <= 512 => {
-                let collection = match h.get("x-collection") {
-                    "" | "games" => Collection::Games,
-                    "repertoires" => Collection::Repertoires,
-                    _ => return deny(&mut s),
-                };
-                let mut name = String::new();
-                body.read_to_string(&mut name)?;
-                return library::download(self.card.as_deref(), collection, &name, &mut s);
+        let is_owner = bearer.is_some_and(|token| same(token, &self.owner));
+        let (path, query) = h.path.split_once('?').unwrap_or((h.path, ""));
+        let route = routes::find(h.method, path);
+        let unread = if !is_owner && !route.is_some_and(|route| route.open) {
+            http::answer(&mut s, Err(WebError::AccessEnded))?;
+            length > rest.len()
+        } else if let Some(route) = route {
+            let stop = self.stop.clone();
+            let stream = s.try_clone()?;
+            if !is_owner {
+                // Not paired yet: no more patience than the few bytes of a code need.
+                s.set_read_timeout(Some(Duration::from_millis(300)))?;
             }
-            ("GET", "/api/v1/personal") => {
-                personal::list(self.card.as_deref(), h.get("x-collection")).unwrap_or_default()
-            }
-            ("GET", "/api/v1/record") => {
-                let kind = h.get("x-collection");
-                if kind == "roms" && self.ask(json!({"op":"idle"}), false) != true {
-                    return result(&mut s, Value::Null);
-                }
-                match personal::export(self.card.as_deref(), kind, h.get("x-name")) {
-                    Ok(bytes) => {
-                        return reply(&mut s, "200 OK", "application/octet-stream", &bytes);
-                    }
-                    Err(_) => Value::Null,
-                }
-            }
-            ("POST", "/api/v1/record") if (1..=personal::MAX_RECORD).contains(&length) => {
-                let mut text = String::new();
-                body.read_to_string(&mut text)?;
-                if text.len() != length || self.stop.load(Ordering::Acquire) {
-                    return deny(&mut s);
-                }
-                match StagedRecord::prepare(self.card.as_deref(), h.get("x-name"), &text) {
-                    Ok(staged) => self.send(Value::Null, false, Some(staged)),
-                    Err(_) => Value::Null,
-                }
-            }
-            ("POST", "/api/v1/rom") => {
-                let name = h.get("x-name");
-                if !self
-                    .ask(json!({"op":"idle"}), false)
-                    .as_bool()
-                    .unwrap_or(false)
-                {
-                    return result(&mut s, Value::Null);
-                }
-                match library::install_rom(
-                    self.card.as_deref(),
-                    name,
-                    length,
-                    &mut body,
-                    &self.stop,
-                ) {
-                    Ok(()) => self.ask(json!({"op":"refresh","value":name}), false),
-                    Err(_) => Value::Null,
-                }
-            }
-            ("POST", "/api/v1/games" | "/api/v1/repertoires") => {
-                let dest = if h.path.ends_with("games") {
-                    Collection::Games
-                } else {
-                    Collection::Repertoires
-                };
-                // A restore keeps the original UTF-8 filename so browser notes
-                // stay attached. Only imports use randomised filenames.
-                let restored;
-                let original = h.get("x-original");
-                if !original.is_empty()
-                    && (!matches!(dest, Collection::Repertoires)
-                        || h.get("x-restore-name").is_empty()
-                        || self.ask(json!({"op":"editOpening"}), false) != true)
-                {
-                    return result(&mut s, Value::Null);
-                }
-                let target = match h.get("x-restore-name") {
-                    "" => Upload::Import(h.get("x-name")),
-                    encoded => {
-                        if encoded.len() > 510
-                            || !encoded.len().is_multiple_of(2)
-                            || !encoded.bytes().all(|b| b.is_ascii_hexdigit())
-                        {
-                            return deny(&mut s);
-                        }
-                        let bytes = (0..encoded.len())
-                            .step_by(2)
-                            .map(|i| u8::from_str_radix(&encoded[i..i + 2], 16))
-                            .collect::<Result<Vec<_>, _>>()
-                            .map_err(|_| invalid())?;
-                        restored = String::from_utf8(bytes).map_err(|_| invalid())?;
-                        if original.is_empty() {
-                            Upload::Restore(&restored)
-                        } else {
-                            Upload::Edit(&restored, original)
-                        }
-                    }
-                };
-                library::upload(
-                    self.card.as_deref(),
-                    dest,
-                    target,
-                    length,
-                    &mut body,
-                    &self.stop,
-                )
-                .unwrap_or_default()
-            }
-            ("POST", "/api/v1/action") if length <= MAX_COMMAND => {
-                let mut data = vec![0; length];
-                body.read_exact(&mut data)?;
-                // All commands are flat objects. Bound nesting before serde recurses
-                // on the small firmware stack, including malformed requests.
-                if !flat_object(&data) {
-                    return deny(&mut s);
-                }
-                let action: Value = serde_json::from_slice(&data).map_err(|_| invalid())?;
-                if action["op"] == "refresh" {
-                    return deny(&mut s);
-                }
-                self.ask(action, false)
-            }
-            _ => return reply(&mut s, "404 Not Found", "text/plain", b"Not found"),
+            let mut call = Call {
+                head: &h,
+                query,
+                body: Body::new(rest, &stream, length, &stop),
+            };
+            let outcome = if length > route.longest {
+                Err(WebError::FileTooLarge)
+            } else {
+                (route.answer)(self, &mut call)
+            };
+            http::answer(&mut s, outcome)?;
+            call.body.is_pending()
+        } else {
+            http::not_found(&mut s)?;
+            length > rest.len()
         };
-        result(&mut s, value)
+        if unread {
+            return http::close(s, is_owner);
+        }
+        Ok(())
+    }
+
+    /// Opens the live socket, for the paired browser or a spectator.
+    fn follow(&mut self, h: &Head<'_>, mut s: TcpStream) -> io::Result<()> {
+        let token = h.get("sec-websocket-protocol");
+        let guest = same(token, &self.guest);
+        let key = h.get("sec-websocket-key");
+        if self.clients.len() >= 4
+            || (!guest && !same(token, &self.owner))
+            || h.get("origin").is_empty()
+            || !h.get("upgrade").eq_ignore_ascii_case("websocket")
+            || key.len() != 24
+            || h.get("sec-websocket-version") != "13"
+        {
+            return http::deny(&mut s);
+        }
+        write!(
+            s,
+            "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Protocol: {token}\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+            tungstenite::handshake::derive_accept_key(key.as_bytes())
+        )?;
+        s.set_nonblocking(true)?;
+        let config = WebSocketConfig::default()
+            .read_buffer_size(512)
+            .write_buffer_size(0)
+            .max_write_buffer_size(32768)
+            .max_message_size(Some(128))
+            .max_frame_size(Some(128));
+        self.clients.push((
+            WebSocket::from_raw_socket(s, Role::Server, Some(config)),
+            guest,
+        ));
+        Ok(())
     }
 }
 
-/// Whether `json` opens one object and nothing inside it. Braces and brackets within a string are
-/// text: a file may be called `Najdorf [B90].pgn`.
-fn flat_object(json: &[u8]) -> bool {
-    let (mut opened, mut in_string, mut escaped) = (0, false, false);
-    for &byte in json {
-        match byte {
-            _ if escaped => escaped = false,
-            b'\\' if in_string => escaped = true,
-            b'"' => in_string = !in_string,
-            b'{' | b'[' if !in_string => opened += 1,
-            _ => {}
-        }
-    }
-    opened == 1 && json.trim_ascii_start().starts_with(b"{")
+/// Whether a request is for this address, by a name that we give it, and comes from our page or
+/// from no page: another site's could otherwise ask through the player's browser.
+fn is_ours(h: &Head<'_>, local: io::Result<SocketAddr>) -> bool {
+    let Ok(local) = local else {
+        return false;
+    };
+    let host = h.get("host");
+    let origin = h.get("origin");
+    let port = local.port();
+    let named = host == local.to_string()
+        || host == format!("femtochess.local:{port}")
+        || (local.ip().is_loopback() && host == format!("localhost:{port}"));
+    named && (origin.is_empty() || origin == format!("http://{host}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use api::{Folder, Upload};
+    use serde_json::Value;
+    use std::io::Read as _;
+
     fn http(addr: &str, request: &str, body: &str) -> String {
         let mut s = TcpStream::connect(addr).expect("connect");
         write!(
@@ -575,29 +439,6 @@ mod tests {
             Server::start_with(ip, port, None, |_| Err(io::Error::other("no stack"))).unwrap_err();
         assert!(err.to_string().contains("Web task"));
         let _retry = Server::start(ip, port, None).unwrap();
-    }
-
-    #[test]
-    fn a_flat_object_may_hold_brackets_in_its_strings() {
-        for flat in [
-            r#"{"op":"state"}"#,
-            r#" {"op":"trainOpening","file":"Najdorf [B90].pgn"}"#,
-            r#"{"name":"{[}] and \"[\" and \\"}"#,
-        ] {
-            assert!(flat_object(flat.as_bytes()), "{flat}");
-            assert!(serde_json::from_str::<Value>(flat).is_ok(), "{flat}");
-        }
-        for nested in [
-            r#"{"a":{}}"#,
-            r#"{"a":[1]}"#,
-            r#"{"a":"\\","b":[1]}"#,
-            "[1]",
-            "[[[[",
-            r#""{""#,
-            "",
-        ] {
-            assert!(!flat_object(nested.as_bytes()), "{nested}");
-        }
     }
 
     #[test]
@@ -635,17 +476,22 @@ mod tests {
         let guest = serde_json::from_str::<Value>(guest.split_once("\r\n\r\n").expect("body").1)
             .expect("guest");
         assert_ne!(guest, token);
-        assert!(
-            http(
-                addr,
-                &format!(
-                    "GET /api/v1/games HTTP/1.1\r\nAuthorization: Bearer {}",
-                    guest["token"].as_str().expect("key")
-                ),
-                ""
-            )
-            .starts_with("HTTP/1.1 403")
-        );
+        let guest = guest["token"].as_str().expect("key");
+        for request in [
+            "GET /api/v1/games?offset=0",
+            "GET /api/v1/state",
+            "GET /api/v1/settings",
+            "GET /api/v1/pgn",
+            "GET /api/v1/personal?kind=config",
+            "POST /api/v1/ask",
+            "POST /api/v1/command",
+            "POST /api/v1/train",
+            "POST /api/v1/games?as=import&name=a",
+        ] {
+            let request = format!("{request} HTTP/1.1\r\nAuthorization: Bearer {guest}");
+            let answer = http(addr, &request, "");
+            assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
+        }
     }
     /// A paired server, and its address for the requests' `Host`.
     fn paired_server() -> (Server, String, String) {
@@ -758,7 +604,8 @@ mod tests {
             answer
         });
         let (mut s, _) = listener.accept().expect("connection");
-        library::download(Some(&root), Collection::Games, "a.pgn", &mut s).expect("sent");
+        let file = library::open(Some(&root), Folder::Games, "a.pgn").map(Content::Games);
+        http::answer(&mut s, file).expect("sent");
         drop(s);
         let answer = reader.join().expect("reader");
         for wanted in ["nosniff", "Content-Security-Policy", "Content-Length: 7"] {
@@ -856,13 +703,9 @@ mod tests {
         }
         let mut names = vec![];
         for (start, count) in [(0, 64), (64, 3), (128, 0)] {
-            let page = library::list(Some(&root), Collection::Games, start).expect("list");
-            let page = page.as_array().expect("page");
+            let page = library::list(Some(&root), Folder::Games, start).expect("list");
             assert_eq!(page.len(), count);
-            names.extend(
-                page.iter()
-                    .map(|name| name.as_str().expect("file").to_owned()),
-            );
+            names.extend(page);
         }
         names.sort();
         names.dedup();
@@ -873,7 +716,10 @@ mod tests {
         let size = femtochess_retro::rom::set_files(set)
             .map(|chip| chip.size)
             .sum();
-        assert!(library::install_rom(Some(&root), set, size, &mut io::repeat(0), &stop).is_err());
+        assert_eq!(
+            library::install_rom(Some(&root), set, size, &mut io::repeat(0), &stop),
+            Err(WebError::InvalidRom)
+        );
         assert_eq!(
             std::fs::read_dir(root.join("engines/retro"))
                 .expect("rom folder")
@@ -881,6 +727,71 @@ mod tests {
             0
         );
         std::fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    /// The code of a refusal.
+    fn code(answer: &str) -> Value {
+        let (_, body) = answer.split_once("\r\n\r\n").expect("a head and a body");
+        let body: Value = serde_json::from_str(body).expect("a refusal should be JSON");
+        body["code"].clone()
+    }
+
+    #[test]
+    fn a_refusal_says_why() {
+        let (_server, addr, token) = paired_server();
+        let ask = |request: &str, body: &str| {
+            let request = format!("{request} HTTP/1.1\r\nAuthorization: Bearer {token}");
+            http(&addr, &request, body)
+        };
+        let long = format!(r#"{{"isLegal":{{"fen":"{}"}}}}"#, " ".repeat(2000));
+        for (request, body, status, why) in [
+            ("GET /api/v1/games", "", 400, "notUnderstood"),
+            ("GET /api/v1/personal?kind=wifi", "", 400, "notUnderstood"),
+            ("GET /api/v1/personal?kind=roms", "", 409, "noCard"),
+            (
+                "GET /api/v1/file?folder=games&name=../a.pgn",
+                "",
+                400,
+                "invalidFileName",
+            ),
+            (
+                "GET /api/v1/file?folder=games&name=a.pgn",
+                "",
+                409,
+                "noCard",
+            ),
+            ("POST /api/v1/ask", "", 400, "notUnderstood"),
+            ("POST /api/v1/ask", r#""undo""#, 400, "notUnderstood"),
+            ("POST /api/v1/ask", &long, 413, "fileTooLarge"),
+            // The application of these tests answers nothing.
+            ("POST /api/v1/ask", r#""progress""#, 503, "noAnswer"),
+        ] {
+            let answer = ask(request, body);
+            assert!(
+                answer.starts_with(&format!("HTTP/1.1 {status} ")),
+                "{request}: {answer}"
+            );
+            assert_eq!(code(&answer), why, "{request}");
+        }
+        assert!(ask("GET /api/v1/nothing", "").starts_with("HTTP/1.1 404"));
+        assert!(ask("PUT /api/v1/games", "").starts_with("HTTP/1.1 404"));
+        let stranger = http(&addr, "POST /api/v1/command HTTP/1.1", "{}");
+        assert_eq!(code(&stranger), "accessEnded");
+    }
+
+    /// A browser still sends its file when the board already knows that it does not want it.
+    #[test]
+    fn a_refused_file_leaves_time_to_read_why() {
+        let (_server, addr, token) = paired_server();
+        let games = "1. e4 e5 *\n".repeat(200_000);
+        for (address, why) in [
+            ("games?as=import&name=a%2Fb", "noCard"),
+            ("record?name=settings.toml", "fileTooLarge"),
+        ] {
+            let request =
+                format!("POST /api/v1/{address} HTTP/1.1\r\nAuthorization: Bearer {token}");
+            assert_eq!(code(&http(&addr, &request, &games)), why, "{address}");
+        }
     }
 
     #[test]
@@ -904,23 +815,20 @@ mod tests {
         let dir = std::env::temp_dir().join(key().expect("folder"));
         let stop = AtomicBool::new(false);
         let upload = |name: &str, n: usize, mut data: &[u8]| {
-            library::upload(
-                Some(&dir),
-                Collection::Games,
-                Upload::Import(name),
-                n,
-                &mut data,
-                &stop,
-            )
+            let import = Upload::Import { name: name.into() };
+            library::upload(Some(&dir), Folder::Games, &import, n, &mut data, &stop)
         };
         let data = b"[White \"Alice\"]\n\n1. e4 e5 *\n\n[White \"Bob\"]\n\n1. d4 *\n";
-        assert!(upload("../x", data.len(), data).is_err());
-        assert!(upload("x", data.len() + 1, data).is_err());
         assert_eq!(
-            library::list(Some(&dir), Collection::Games, 0).expect("list"),
-            json!([])
+            upload("../x", data.len(), data),
+            Err(WebError::InvalidFileName)
         );
-        assert_eq!(upload("abc", data.len(), data).expect("ok")["games"], 2);
+        assert_eq!(
+            upload("x", data.len() + 1, data),
+            Err(WebError::TransferFailed)
+        );
+        assert_eq!(library::list(Some(&dir), Folder::Games, 0), Ok(vec![]));
+        assert_eq!(upload("abc", data.len(), data).expect("ok").games, 2);
         assert_eq!(
             std::fs::read_dir(dir.join("games")).expect("dir").count(),
             1

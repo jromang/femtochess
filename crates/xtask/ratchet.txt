@@ -6,5 +6,5 @@ string_errors 36
 unwraps 56
 expects 161
 panics 57
-dropped_errors 299
-expected_lints 122
+dropped_errors 284
+expected_lints 119

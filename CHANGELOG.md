@@ -16,6 +16,11 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 - FemtoChess Web says what went wrong, in place of "Invalid file or request", and no longer translates
   the names you gave: a collection called "Games" stays "Games" (#294).
+- When the board refuses something, FemtoChess Web says why: a game in progress, a profile whose voice
+  is missing, a full list, a file already on the card. It used to say that the board could not do it
+  now, or that it did not answer (#293).
+- Choosing an opening book in FemtoChess Web no longer opens the book list on the board's screen
+  (#293).
 - After a takeback, the clock waits while you put the pieces back, as the screen said (#273).
 - The clock no longer starts again on a game that ended while the board was unplugged, nor on a mode
   changed during a pause (#273).

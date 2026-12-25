@@ -1,7 +1,8 @@
-import { addFile } from "../api.js";
+import { sendFile } from "../api.js";
 import { $, button, choose, input, modal, node, notice, row, title } from "../dom.js";
 import { Refusal } from "../errors.js";
 import { t } from "../locale.js";
+import { maxFile } from "../pgn.js";
 import { navigate } from "../router.js";
 import { store } from "../store.js";
 
@@ -44,9 +45,10 @@ export function importer() {
     if (!items.length) throw new Refusal("choose-a-file");
     const folder = target.folder();
     for (const file of items) {
-      // What a FAT card and an HTTP header both accept.
+      if (!file.size || file.size > maxFile) throw new Refusal("file-too-large");
+      // What a FAT card accepts.
       const name = file.name.replace(/\.pgn$/i, "").replace(/[^a-zA-Z0-9_-]/g, "_");
-      await addFile(folder, name.slice(0, 80) || "game", file);
+      await sendFile(folder, { as: "import", name: name.slice(0, 80) || "game" }, file);
     }
     store.folder = folder;
     $("modal").close();

@@ -2397,6 +2397,8 @@ impl Cpu {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
 
     const START: u16 = 0x1000;

@@ -10,6 +10,148 @@ path = "singlestep/680x0"
 url = "https://github.com/SingleStepTests/680x0.git"
 commit = "e0d5ece9670205cc84a0101081837deb446f86a3"
 
+# ---- the processors' conformance suites (crates/retro/src/cpu/tests) ----
+#
+# SingleStepTests: for each opcode, thousands of single instructions with the whole state before and
+# after. Too big to fetch whole (6 GB): the first cases of each file, which are as random as the rest.
+# `sha256` is over every file's name, length and head (crates/xtask/src/data.rs).
+# These repositories state the MIT licence. Nothing of them is committed.
+
+# From an emulator checked against other suites; its cycle lists are the bus's.
+[[heads]]
+path = "singlestep/65x02/6502"
+repository = "SingleStepTests/65x02"
+commit = "2f6980a2d95757486c7bee24355c360e40e2a224"
+folder = "6502/v1"
+bytes = 131072
+sha256 = "2b3c3e8c3e50b91c10cdd8de0866615c151f1b3cdbe3a16df979a642d1462c41"
+
+[[heads]]
+path = "singlestep/65x02/rockwell65c02"
+repository = "SingleStepTests/65x02"
+commit = "2f6980a2d95757486c7bee24355c360e40e2a224"
+folder = "rockwell65c02/v1"
+bytes = 131072
+sha256 = "fc1764b839005e71cb4644aa378390d54d741fc0e44e45f7f7eddaa8e424c5e9"
+
+[[heads]]
+path = "singlestep/65x02/synertek65c02"
+repository = "SingleStepTests/65x02"
+commit = "2f6980a2d95757486c7bee24355c360e40e2a224"
+folder = "synertek65c02/v1"
+bytes = 131072
+sha256 = "14f61163580466e8b63526d1fef3b94a3b3be2e1c0d6b0b6a361c416796c1968"
+
+[[heads]]
+path = "singlestep/65x02/wdc65c02"
+repository = "SingleStepTests/65x02"
+commit = "2f6980a2d95757486c7bee24355c360e40e2a224"
+folder = "wdc65c02/v1"
+bytes = 131072
+# Empty: WAI and STP.
+skip = ["cb.json", "db.json"]
+sha256 = "d147d0179d4fdb52aaa5e8dd1ef70cbf15351b38dda78abfbaa3f9bbaf678624"
+
+# From the JSMoo emulator. A file for each opcode, those behind a prefix included.
+[[heads]]
+path = "singlestep/z80"
+repository = "SingleStepTests/z80"
+commit = "ebe1875d48f374bcfd4b505d8eb8ee751568b5f7"
+folder = "v1"
+bytes = 65536
+sha256 = "de4ec83bdfbb0f4325453122214c00f972cca0be27f4841cc05781e97efb50f4"
+
+# Checked against vm80a, a gate-level model of the KR580VM80A. The directed cases, whole, then the
+# head of the random ones.
+[[heads]]
+path = "singlestep/8080/minimal"
+repository = "SingleStepTests/8080"
+commit = "f7393cdb2aa4e4509e43c64ef1637ce60a4e7d7b"
+folder = "v1/minimal/core"
+bytes = 1048576
+sha256 = "ef716111c04c5473b733f9adf328bfd98c885b581507dedd105acdf479e87250"
+
+[[heads]]
+path = "singlestep/8080/full"
+repository = "SingleStepTests/8080"
+commit = "f7393cdb2aa4e4509e43c64ef1637ce60a4e7d7b"
+folder = "v1/full/core"
+bytes = 65536
+sha256 = "9a2f1c58810c6e15ac0f3e5ea790caa1d8d92c8ca9bbbc0f1ea46784b972dbe1"
+
+# Checked on a real CDP1802ACE.
+[[heads]]
+path = "singlestep/cdp1802"
+repository = "SingleStepTests/cdp1802"
+commit = "e2268ebd5802b8213ffbface2a6c995cfa489895"
+folder = "v2"
+bytes = 131072
+sha256 = "4c215109b8e4deac3350a928af79020125d5cb531722f7ab75dc3f91f3633907"
+
+# Recorded from a real 8086.
+[[heads]]
+path = "singlestep/8086"
+repository = "SingleStepTests/8086"
+commit = "b5cf1e37482db4f185964bca7804ef3c9d7a4c1f"
+folder = "v2/full/core"
+bytes = 131072
+sha256 = "5631fe0e2c7fb61c6641b85ecb2c67d5010737be3ef1d61448679dfa90f2d5a2"
+
+# Recorded from a real NEC V20.
+[[heads]]
+path = "singlestep/v20"
+repository = "SingleStepTests/v20"
+commit = "ac81c1125c0450da88b5bb420f015584afee58c9"
+folder = "v1_native_binary"
+bytes = 131072
+sha256 = "b3f1887187d8906fab49c2d924178a1cc277d5ee14cc550bf7012802773af789"
+
+# ---- the processors' exercisers ----
+
+# Klaus Dormann's programs for the 6502 and the 65C02 (GPL-3.0-or-later, says their source).
+[[file]]
+path = "exercisers/6502_functional_test.bin"
+url = "https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/7954e2dbb49c469ea286070bf46cdd71aeb29e4b/bin_files/6502_functional_test.bin"
+sha256 = "fa12bfc761e6f9057e4cc01a665a7b800ff01ae91f598af1e39a1201d01953fd"
+
+[[file]]
+path = "exercisers/65C02_extended_opcodes_test.bin"
+url = "https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/7954e2dbb49c469ea286070bf46cdd71aeb29e4b/bin_files/65C02_extended_opcodes_test.bin"
+sha256 = "10a2a07fa240666fa610c46accebe8d42b1000feef3aae619da15a8d152869b2"
+
+# Frank Cringle's exercisers of the Z80 (GPL-2.0-or-later, says their source).
+[[file]]
+path = "exercisers/zexdoc.cim"
+url = "https://raw.githubusercontent.com/superzazu/z80/d64fe10a2274e5e40019b1086bf7d8990cbc5f23/roms/zexdoc.cim"
+sha256 = "10b7c3972ff6765712ed160e5bd8750e4a13642f62b75711e062ef06a7f2f7b5"
+
+[[file]]
+path = "exercisers/zexall.cim"
+url = "https://raw.githubusercontent.com/superzazu/z80/d64fe10a2274e5e40019b1086bf7d8990cbc5f23/roms/zexall.cim"
+sha256 = "af7e5d86146d390a68440fb85668648f14a648602da29a1816d2ef11459411ae"
+
+# The CP/M programs for the 8080: Microcosm's (1980), SuperSoft's (1981), and Frank Cringle's and Ian
+# Bartholomew's (GPL-2.0-or-later). The first two state no licence.
+[[file]]
+path = "exercisers/TST8080.COM"
+url = "https://raw.githubusercontent.com/superzazu/8080/274ffd700b81baabea99b0963bc1260b67132185/cpu_tests/TST8080.COM"
+sha256 = "9561c6fb6c99efe3de00eb77e4044fd102151058b39ac2d7bce10483838a08e7"
+
+[[file]]
+path = "exercisers/8080PRE.COM"
+url = "https://raw.githubusercontent.com/superzazu/8080/274ffd700b81baabea99b0963bc1260b67132185/cpu_tests/8080PRE.COM"
+sha256 = "18eb3c79cba42c0718f160be6a1853cb64cdce7aa47d65780189a57bdd98c4e0"
+
+[[file]]
+path = "exercisers/CPUTEST.COM"
+url = "https://raw.githubusercontent.com/superzazu/8080/274ffd700b81baabea99b0963bc1260b67132185/cpu_tests/CPUTEST.COM"
+sha256 = "e61a9a75348c774486c2207080ea4effbf6c2367fdace31b0731081a4144030b"
+
+[[file]]
+path = "exercisers/8080EXM.COM"
+url = "https://raw.githubusercontent.com/superzazu/8080/274ffd700b81baabea99b0963bc1260b67132185/cpu_tests/8080EXM.COM"
+sha256 = "6e3286e11bb1a8f47b8ee1280b4a067be813193363e3223c99b0d21912f44aeb"
+
 # The official riscv-tests (BSD-3-Clause), built: only their sources are published by their authors
 # (riscv-software-src/riscv-tests). This processor's repository (MIT) keeps the files it runs.
 [[git]]

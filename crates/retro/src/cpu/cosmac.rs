@@ -984,6 +984,8 @@ impl Cpu {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
 
     /// 64 KB of RAM, the ports and EF lines, and what the CPU did with them.

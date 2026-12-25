@@ -523,6 +523,8 @@ impl<P: Port> Core<P> {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
     #[derive(Debug, Default, Clone, PartialEq, Eq)]
     struct Pins(u32);

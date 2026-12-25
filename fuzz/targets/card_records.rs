@@ -44,7 +44,10 @@ fuzz_target!(|data: &[u8]| {
         }
         b'3' => {
             let written = repertoire::Progress::from_toml(&text).0.to_toml();
-            assert_eq!(repertoire::Progress::from_toml(&written).0.to_toml(), written);
+            assert_eq!(
+                repertoire::Progress::from_toml(&written).0.to_toml(),
+                written
+            );
         }
         b'4' => {
             if let Ok(game) = Interrupted::parse(&text) {

@@ -60,7 +60,7 @@ fn register_bank_indexing_and_program_reads() {
     ]);
     b.0[0x8ff] = 0x42;
     for _ in 0..9 {
-        assert!(cpu.step(&mut b));
+        cpu.step(&mut b).expect("an instruction");
     }
     assert_eq!(&cpu.r[0x20..0x27], &[9, 0, 0x31, 0x42, 0x42, 0xaf, 0xf5]);
     assert_eq!(cpu.r[0x30], 0x42);
@@ -77,11 +77,11 @@ fn call_loop_and_return_use_the_internal_stack() {
     ]);
     cpu.r[SP] = 0x80;
     for _ in 0..5 {
-        assert!(cpu.step(&mut b));
+        cpu.step(&mut b).expect("an instruction");
     }
     assert_eq!((cpu.pc, cpu.r[4], cpu.r[SP]), (15, 0, 0x80));
     assert_eq!(cpu.cycles(), 2 * (20 + 6 + 12 + 10 + 14));
-    assert!(!cpu.step(&mut b));
+    assert_eq!(cpu.step(&mut b), Err(Halt::Crashed));
 }
 
 #[test]
@@ -99,14 +99,14 @@ fn timer_interrupts_save_flags_and_return_to_the_next_instruction() {
         cpu.r[PRE - 2 * t] = 6; // internal, divide by four, single pass
         cpu.r[T0 - 2 * t] = 3;
         cpu.write(&mut b, TMR as u8, 3 << (2 * t));
-        assert!(cpu.step(&mut b));
+        cpu.step(&mut b).expect("an instruction");
         assert_eq!(cpu.r[IRQ], 0);
-        assert!(cpu.step(&mut b));
+        cpu.step(&mut b).expect("an instruction");
         assert_eq!(cpu.r[IRQ], 0x10 << t);
-        assert!(cpu.step(&mut b));
+        cpu.step(&mut b).expect("an instruction");
         assert_eq!((cpu.pc, cpu.r[SP], cpu.r[IRQ]), (0x800, 0x7d, 0));
         cpu.r[FLAGS] = 0;
-        assert!(cpu.step(&mut b));
+        cpu.step(&mut b).expect("an instruction");
         assert_eq!((cpu.pc, cpu.r[SP], cpu.r[FLAGS]), (14, 0x80, S | C));
         assert_eq!(cpu.cycles(), 2 * (6 + 6 + 27 + 16));
     }

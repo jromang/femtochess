@@ -27,6 +27,8 @@
 //! interrupted instruction, or of the one after HLT. Not modelled: the status byte of each
 //! machine cycle (MAME's `out_status`), READY and HOLD.
 
+use super::Halt;
+
 mod exec;
 
 /// The carry flag.
@@ -232,6 +234,13 @@ impl Cpu {
     pub fn c(&self) -> u8 {
         self.regs[C]
     }
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
+    }
+}
+
 
     /// Register D.
     pub fn d(&self) -> u8 {

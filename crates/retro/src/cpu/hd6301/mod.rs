@@ -35,6 +35,7 @@
 //! pins, the RAM enable bit (MAME ignores it too), the X and Y parts' halt and memory-ready
 //! inputs, and the address traps.
 
+use super::Halt;
 use exec::EXT;
 use peripherals::{
     CMF, ECMI, EOCI2, ICF, IEDG, IS3_ENABLE, IS3_FLAG, OCF, OCF2, ORFE, P3_LATCH, RDRF, RIE, T2E,
@@ -676,6 +677,13 @@ impl Cpu {
             self.read_internal(bus, address)
         } else {
             bus.read(address)
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
+    }
+}
+
         }
     }
 

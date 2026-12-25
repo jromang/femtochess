@@ -26,6 +26,7 @@
 //! to [`Timer::read`] and [`Timer::write`] (0x0C to 0x0F for a 3853 in the chess machines, 4 to 7
 //! for a 3870's 38T56, whose ports 4 and 5 are its I/O ports A and B, the machine's own).
 
+use super::Halt;
 pub use peripherals::{Chip, Timer};
 
 mod exec;
@@ -150,6 +151,13 @@ impl Cpu {
     /// The scratchpad pair Q (r14, r15).
     pub fn q(&self) -> u16 {
         self.pair(Q)
+    }
+}
+
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
     }
 }
 

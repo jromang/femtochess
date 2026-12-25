@@ -1,6 +1,7 @@
 mod conformance;
 
 use super::*;
+use crate::cpu::tests::measure;
 
 /// 64 KB of RAM; a write to 0xFFF0 raises a bus error; logs of the acknowledges and RESETs.
 struct TestBus {
@@ -718,15 +719,5 @@ fn measure_speed() {
     ]);
     cpu.set_reg(0, 123);
     cpu.set_reg(1, 45);
-    let steps = 50_000_000u64;
-    let start = std::time::Instant::now();
-    for _ in 0..steps {
-        cpu.step(&mut bus);
-    }
-    let seconds = start.elapsed().as_secs_f64();
-    println!(
-        "T-11: {:.1} M instructions/s, {:.0} MHz of clock",
-        steps as f64 / seconds / 1e6,
-        cpu.cycles() as f64 / seconds / 1e6
-    );
+    measure("T-11", &mut cpu, &mut bus);
 }

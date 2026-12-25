@@ -420,6 +420,13 @@ impl Cpu {
     fn push<B: Bus>(&mut self, bus: &mut B, value: u8) {
         let sp = self.sp;
         self.write(bus, sp as u16, value);
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
+    }
+}
+
         self.sp = sp.wrapping_sub(1) & 0xffff;
     }
 

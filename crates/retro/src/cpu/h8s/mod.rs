@@ -369,6 +369,13 @@ impl Cpu {
             5 => *r ^ v,
             6 => *r & v,
             _ => v,
+
+impl<B: Board> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Cpu::step(self, bus)
+    }
+}
         };
         if ext {
             *r |= 0x78;

@@ -48,6 +48,8 @@
 //! follows `LD A,I` or `LD A,R` (off in MAME too), the refresh address on the bus, and the CMOS
 //! part's differences (`OUT (C),0` outputs 0 here, as on NMOS parts).
 
+use super::Halt;
+
 mod alu;
 mod block;
 mod exec;
@@ -578,6 +580,13 @@ impl Cpu {
     /// Enables or disables maskable interrupts as EI (without its delay) and DI do.
     pub fn set_interrupts_enabled(&mut self, enabled: bool) {
         self.iff1 = enabled;
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
+    }
+}
+
         self.iff2 = enabled;
     }
 

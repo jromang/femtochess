@@ -222,5 +222,12 @@ impl<P: Port> Core<P> {
     }
 }
 
+impl<P: Port> super::Cpu<()> for Core<P> {
+    #[inline(always)]
+    fn step(&mut self, (): &mut ()) -> Result<u32, Halt> {
+        Core::step(self)
+    }
+}
+
 #[cfg(test)]
 mod tests;

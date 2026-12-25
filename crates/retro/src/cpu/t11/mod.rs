@@ -35,6 +35,8 @@
 //! taken), power fail, the HALT line and the T-11's mode register beyond the start address
 //! (the machine gives it to [`Cpu::new`]).
 
+use super::Halt;
+
 mod exec;
 
 /// The PSW's carry bit.
@@ -498,6 +500,13 @@ impl Cpu {
     }
 
     // ---- Traps and interrupts ----
+
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
+    }
+}
 
     fn trap_to<B: Bus>(&mut self, bus: &mut B, vector: u16) {
         let psw = u16::from(self.psw);

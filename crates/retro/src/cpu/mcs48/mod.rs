@@ -23,6 +23,7 @@
 //! decides ([`Bus::program_read`]). Not modelled: the UPI-41 and 8021/8022 variants, the clock
 //! ENT0 CLK puts out on T0, single step and power down.
 
+use super::Halt;
 use exec::{CYCLES, next};
 
 mod exec;
@@ -354,6 +355,13 @@ impl Cpu {
     /// Internal RAM, to set up or inspect.
     pub fn ram_mut(&mut self) -> &mut [u8] {
         &mut self.ram[..self.part.ram_size()]
+    }
+}
+
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
     }
 }
 

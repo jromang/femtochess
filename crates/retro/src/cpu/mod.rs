@@ -48,3 +48,16 @@ pub enum Halt {
     /// The CPU met an instruction it cannot run.
     Crashed,
 }
+/// A core, to what drives it: one instruction at a time on `B`, the board or the bus of its kind.
+/// No dynamic dispatch: the core is built for each board into the loop that steps it.
+///
+/// The rest has the same names in all, and stays theirs, since the arguments differ: `reset`, `pc`,
+/// `cycles` where the core counts them, `set_irq` and `hold_irq` for an interrupt line's level and
+/// for a request that lasts until it is taken, `set_nmi`.
+pub(crate) trait Cpu<B: ?Sized> {
+    /// Runs one instruction, or takes an interrupt, or lets time go by while the program waits for
+    /// one. The cycles it took, in the unit the core's module gives; [`Halt::Crashed`] at an
+    /// instruction the core does not have, for those that stop there.
+    fn step(&mut self, board: &mut B) -> Result<u32, Halt>;
+}
+

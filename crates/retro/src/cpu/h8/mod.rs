@@ -300,5 +300,12 @@ impl Cpu {
     }
 }
 
+impl super::Cpu<dyn Board + '_> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut (dyn Board + '_)) -> Result<u32, Halt> {
+        Cpu::step(self, bus)
+    }
+}
+
 #[cfg(test)]
 mod tests;

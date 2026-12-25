@@ -74,6 +74,7 @@
 //!   differential test against `mos6502` lists all the differences it finds, each checked
 //!   against MAME.
 
+use super::Halt;
 pub use model::{G65sc02, M6502, M6504, Model, R65c02, W65c02, W65c02s};
 use std::fmt;
 use std::marker::PhantomData;
@@ -532,6 +533,13 @@ impl<M: Model> Cpu<M> {
         }
         self.pc = Self::read16(bus, vector);
         7
+    }
+}
+
+impl<M: Model, B: Bus> super::Cpu<B> for Cpu<M> {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
     }
 }
 

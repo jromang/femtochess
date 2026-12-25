@@ -26,6 +26,7 @@
 //! instruction takes one, P two. [`Cpu::step`] runs one instruction (after an interrupt's
 //! entry, if one is due) and returns its cycles.
 
+use super::Halt;
 use std::sync::Arc;
 
 mod exec;
@@ -408,6 +409,13 @@ impl Cpu {
     }
 
     #[inline(always)]
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
+    }
+}
+
     fn ram_r(&self) -> u8 {
         self.ram[self.part.ram_index(self.address())]
     }

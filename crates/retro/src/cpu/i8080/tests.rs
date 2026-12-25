@@ -1,6 +1,7 @@
 mod conformance;
 
 use super::*;
+use crate::cpu::tests::measure;
 use std::collections::VecDeque;
 
 /// 64 KB of RAM (NOPs), ports that read what the test queues (else their low byte XOR
@@ -748,15 +749,5 @@ fn measure_speed() {
         0x00, 0x3c, 0xc3, 0x00, 0x00,
     ]);
     cpu.set_de(0x1234);
-    let steps = 50_000_000u64;
-    let start = std::time::Instant::now();
-    for _ in 0..steps {
-        cpu.step(&mut bus);
-    }
-    let seconds = start.elapsed().as_secs_f64();
-    println!(
-        "8080: {:.1} M instructions/s, {:.0} MHz of 8080 clock",
-        steps as f64 / seconds / 1e6,
-        cpu.cycles() as f64 / seconds / 1e6
-    );
+    measure("8080", &mut cpu, &mut bus);
 }

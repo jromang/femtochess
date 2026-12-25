@@ -23,6 +23,8 @@
 //! CDP1804's and 1805's internal ROM and RAM (the bus can map them), the first CDP1804's smaller
 //! instruction set.
 
+use super::Halt;
+
 mod exec;
 mod peripherals;
 
@@ -313,6 +315,13 @@ impl Cpu {
         self.state = State::Fetch;
         MACHINE_CYCLE
     }
+
+impl<B: Bus + ?Sized> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
+    }
+}
 
     /// A machine cycle of IDL: the CDP1802 reads M(R0); the CDP1806 stops its clock outputs, so
     /// that only its event counter counts.

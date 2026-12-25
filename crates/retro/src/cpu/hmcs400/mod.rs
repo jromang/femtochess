@@ -3,6 +3,7 @@
 //! eight oscillator clocks. INT0 and INT1 are tied high on these boards.
 //! Serial transfers are unsupported. Clones share only the program ROM.
 
+use super::Halt;
 use super::hmcs40::{ROM_WORDS, rom_image};
 use peripherals::Timers;
 use std::sync::Arc;
@@ -199,6 +200,13 @@ impl Cpu {
             0x3c0..=0x3ff => self.stack[usize::from(addr & 63)] = value,
             _ => (),
         }
+    }
+}
+
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Cpu::step(self, bus)
     }
 }
 

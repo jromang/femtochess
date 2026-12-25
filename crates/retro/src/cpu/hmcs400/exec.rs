@@ -1,6 +1,6 @@
 //! The HMCS400's instructions.
 
-use super::{Bus, Cpu};
+use super::{Bus, Cpu, Halt};
 
 impl Cpu {
     // Interrupt controls accept bit accesses only. Testing a timer register
@@ -118,18 +118,19 @@ impl Cpu {
             self.write_r(bus, 2, hi);
         }
     }
-    /// Execute through the next instruction boundary. Return the opcode
+    /// Execute through the next instruction boundary. Return the cycles it took, or stop
     /// on a reserved instruction or unsupported peripheral operation.
     #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
-    pub fn step(&mut self, bus: &mut impl Bus) -> Result<(), u16> {
+    pub(crate) fn step(&mut self, bus: &mut impl Bus) -> Result<u32, Halt> {
+        let start = self.now;
         if self.stopped {
             self.now += 1;
-            return Ok(());
+            return Ok(1);
         }
         self.interrupts();
         if self.standby {
             self.cycle();
-            return Ok(());
+            return Ok(1);
         }
         let op = self.fetch();
         let i = op as u8 & 15;
@@ -319,8 +320,8 @@ impl Cpu {
                     self.st = true;
                 }
             }
-            _ => return Err(op),
+            _ => return Err(Halt::Crashed),
         }
-        Ok(())
+        Ok((self.now - start) as u32)
     }
 }

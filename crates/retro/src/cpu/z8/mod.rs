@@ -5,6 +5,8 @@
 //! (Curt Coder, AJR, BSD-3-Clause). Instruction times are CPU cycles. The
 //! oscillator runs twice as fast.
 
+use super::Halt;
+
 mod exec;
 
 pub(crate) trait Bus {
@@ -164,8 +166,8 @@ impl Cpu {
         v
     }
 
-    /// One instruction or IRQ entry. Reserved opcodes stop the machine.
-    pub(crate) fn step(&mut self, b: &mut impl Bus) -> bool {
+    /// One instruction or IRQ entry: its CPU cycles. Reserved opcodes stop the machine.
+    pub(crate) fn step(&mut self, b: &mut impl Bus) -> Result<u32, Halt> {
         let pending = self.r[IMR] & self.r[IRQ] & 0x30;
         let n = if self.r[IMR] & 0x80 != 0 && pending != 0 {
             let vector = if pending & 0x10 != 0 { 8 } else { 10 };
@@ -180,7 +182,14 @@ impl Cpu {
             self.execute(b, op)
         };
         self.advance(n);
-        n != 0
+        if n == 0 { Err(Halt::Crashed) } else { Ok(n) }
+    }
+}
+
+impl<B: Bus> super::Cpu<B> for Cpu {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Cpu::step(self, bus)
     }
 }
 

@@ -48,6 +48,7 @@
 //! cycle column), the trap flag's single step (the flag is kept, the trap not taken), the
 //! 8086's TEST pin (WAIT goes on at once) and the LOCK pin, and the 8087 escape opcodes' data
 //! (they read their operand and do nothing, as in MAME).
+use super::Halt;
 
 use alu::PARITY_TABLE;
 use string::RepState;
@@ -686,6 +687,13 @@ impl<const NEC: bool> Cpu<NEC> {
             bus.write_word(self.ea, value);
         }
     }
+
+impl<const NEC: bool, B: Bus> super::Cpu<B> for Cpu<NEC> {
+    #[inline(always)]
+    fn step(&mut self, bus: &mut B) -> Result<u32, Halt> {
+        Ok(Cpu::step(self, bus))
+    }
+}
 
     /// Writes an operand not read first (its address computed now).
     #[inline(always)]

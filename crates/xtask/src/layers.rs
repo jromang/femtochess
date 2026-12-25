@@ -8,6 +8,7 @@ use toml::Table;
 /// From the bottom up.
 const LAYERS: [&[&str]; 6] = [
     &[
+        "bounded",
         "eboard-proto",
         "engines",
         "i18n",
@@ -17,27 +18,27 @@ const LAYERS: [&[&str]; 6] = [
         "sdpack",
     ],
     &[
+        "board-logic",
         "core",
         "gaia",
         "lichess",
         "maia3",
         "otree",
         "puzzles",
-        "release-tool",
         "remote",
         "retro",
         "tablebase",
         "update",
         "wifi",
     ],
-    &["audio", "bridge", "ui-model", "web"],
-    &["ui", "voice"],
+    &["audio", "bridge", "release-tool", "ui-model", "web"],
+    &["ui", "voice-recorder"],
     &["app"],
     &["sim"],
 ];
 
 /// Only the tests, or nothing, depend on these.
-const ASIDE: [&str; 2] = ["test-support", "xtask"];
+const ASIDE: [&str; 3] = ["rv32-sim", "test-support", "xtask"];
 
 /// The crates that hold no drawing code.
 const WITHOUT_SLINT: [&str; 2] = ["core", "ui-model"];

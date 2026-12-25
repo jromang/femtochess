@@ -1,11 +1,14 @@
 //! One local HTTP worker and a bounded set of read-only WebSocket streams.
 //! Only the application thread owns the game. It services at most one command per tick.
+mod assets;
 mod connection;
 mod library;
 mod personal;
+pub mod request;
 use connection::{Asked, Connections};
 use library::{Collection, Upload};
 pub use personal::{RecordData, StagedRecord};
+use request::Head;
 use serde_json::{Value, json};
 use std::{
     io::{self, Read, Write},
@@ -27,7 +30,6 @@ use tungstenite::{
 
 pub const PORT: u16 = 8647;
 const TIMEOUT: Duration = Duration::from_secs(3);
-const HEADER: usize = 4096;
 const MAX_COMMAND: usize = 8192;
 
 #[derive(Debug)]
@@ -40,6 +42,23 @@ pub struct Request {
     deadline: Instant,
 }
 impl Request {
+    /// How long the application has to answer.
+    const PATIENCE: Duration = Duration::from_secs(1);
+
+    /// A browser's request, a paired one's or a spectator's, and where its answer comes.
+    pub fn new(action: Value, spectator: bool) -> (Request, Receiver<Value>) {
+        let (reply, answer) = mpsc::sync_channel(1);
+        let request = Request {
+            action,
+            restore: None,
+            opening: None,
+            spectator,
+            reply,
+            deadline: Instant::now() + Request::PATIENCE,
+        };
+        (request, answer)
+    }
+
     pub fn respond(self, value: Value) {
         let _ = self.reply.try_send(value);
     }
@@ -164,25 +183,24 @@ fn same(a: &str, b: &str) -> bool {
     bool::from(a.as_bytes().ct_eq(b.as_bytes()))
 }
 
-/// An answer's head: the browser guesses no type, keeps nothing, and runs our own scripts alone.
-fn head(status: &str, mime: &str, length: u64, gzip: bool) -> Vec<u8> {
-    let encoding = if gzip {
-        "Content-Encoding: gzip\r\n"
-    } else {
-        ""
-    };
+/// The game, the player's files and the keys are kept by no browser.
+const PRIVATE: &str = "Cache-Control: no-store\r\n";
+
+/// An answer's head: the browser guesses no type and runs our own scripts alone. `more` holds whole
+/// lines, among them what the browser may keep.
+fn head(status: &str, mime: &str, length: u64, more: &str) -> Vec<u8> {
     format!(
-        "HTTP/1.1 {status}\r\nConnection: close\r\nCache-Control: no-store\r\n\
+        "HTTP/1.1 {status}\r\nConnection: close\r\n\
          Content-Type: {mime}\r\nContent-Length: {length}\r\n\
          X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
          Content-Security-Policy: default-src 'self'; connect-src 'self' https:; \
-         frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n{encoding}\r\n"
+         frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n{more}\r\n"
     )
     .into_bytes()
 }
 
 fn reply(s: &mut TcpStream, status: &str, mime: &str, data: &[u8]) -> io::Result<()> {
-    s.write_all(&head(status, mime, data.len() as u64, false))?;
+    s.write_all(&head(status, mime, data.len() as u64, PRIVATE))?;
     s.write_all(data)
 }
 fn result(s: &mut TcpStream, v: Value) -> io::Result<()> {
@@ -214,20 +232,6 @@ impl<R: Read> Read for Transfer<'_, R> {
     }
 }
 
-struct Head<'a> {
-    method: &'a str,
-    path: &'a str,
-    headers: &'a [httparse::Header<'a>],
-}
-impl Head<'_> {
-    fn get(&self, key: &str) -> &str {
-        self.headers
-            .iter()
-            .find(|h| h.name.eq_ignore_ascii_case(key))
-            .and_then(|h| std::str::from_utf8(h.value).ok())
-            .unwrap_or("")
-    }
-}
 impl Worker {
     fn ask(&self, action: Value, spectator: bool) -> Value {
         self.send(action, spectator, None)
@@ -242,23 +246,13 @@ impl Worker {
         } else {
             None
         };
-        let (reply, rx) = mpsc::sync_channel(1);
-        let wait = Duration::from_secs(1);
-        if self
-            .tx
-            .try_send(Request {
-                action,
-                spectator,
-                restore,
-                opening,
-                reply,
-                deadline: Instant::now() + wait,
-            })
-            .is_err()
-        {
+        let (mut request, answer) = Request::new(action, spectator);
+        request.restore = restore;
+        request.opening = opening;
+        if self.tx.try_send(request).is_err() {
             return Value::Null;
         }
-        rx.recv_timeout(wait).unwrap_or_default()
+        answer.recv_timeout(Request::PATIENCE).unwrap_or_default()
     }
     fn run(mut self, listener: TcpListener) {
         let mut update = Instant::now();
@@ -313,17 +307,7 @@ impl Worker {
             read: buf,
             end,
         } = asked;
-        let used = buf.len();
-        let mut headers = [httparse::EMPTY_HEADER; 40];
-        let mut req = httparse::Request::new(&mut headers);
-        if req.parse(&buf[..end]).map_err(|_| invalid())?.is_partial() {
-            return Err(invalid());
-        }
-        let h = Head {
-            method: req.method.ok_or_else(invalid)?,
-            path: req.path.ok_or_else(invalid)?,
-            headers: req.headers,
-        };
+        let h = Head::parse(&buf[..end])?;
         let host = h.get("host");
         let origin = h.get("origin");
         let local = s.local_addr()?;
@@ -331,52 +315,17 @@ impl Worker {
             || host == format!("femtochess.local:{}", local.port())
             || (local.ip().is_loopback() && host == format!("localhost:{}", local.port())))
             || (!origin.is_empty() && origin != format!("http://{host}"))
-            || !h.get("transfer-encoding").is_empty()
-            || h.headers
-                .iter()
-                .filter(|x| x.name.eq_ignore_ascii_case("content-length"))
-                .count()
-                > 1
         {
             return deny(&mut s);
         }
-        macro_rules! asset {
-            ($name:literal,$mime:literal) => {{
-                let body = include_bytes!(concat!(env!("OUT_DIR"), "/", $name));
-                let head = head("200 OK", $mime, body.len() as u64, true);
-                return self.connections.send(s, head, body);
-            }};
-        }
-        if h.method == "GET" {
-            match h.path {
-                "/" => asset!("index.html", "text/html; charset=utf-8"),
-                "/pieces.svg" => asset!("pieces.svg", "image/svg+xml"),
-                "/pieces.LICENSE" => asset!("pieces.LICENSE", "text/plain"),
-                "/icon.svg" => asset!("icon.svg", "image/svg+xml"),
-                "/sources.js" => asset!("sources.js", "text/javascript"),
-                "/roms.js" => asset!("roms.js", "text/javascript"),
-                "/roms.json" => asset!("roms.json", "application/json"),
-                "/hash.min.js" => asset!("hash.min.js", "text/javascript"),
-                "/hash.LICENSE" => asset!("hash.LICENSE", "text/plain"),
-                "/theme.css" => asset!("theme.css", "text/css"),
-                "/simple.min.css" => asset!("simple.min.css", "text/css"),
-                "/backup.js" => asset!("backup.js", "text/javascript"),
-                "/repertoire.js" => asset!("repertoire.js", "text/javascript"),
-                "/pgn.js" => asset!("pgn.js", "text/javascript"),
-                "/stats.js" => asset!("stats.js", "text/javascript"),
-                "/training.js" => asset!("training.js", "text/javascript"),
-                "/review.js" => asset!("review.js", "text/javascript"),
-                "/puzzles.js" => asset!("puzzles.js", "text/javascript"),
-                "/personal.js" => asset!("personal.js", "text/javascript"),
-                "/variations.js" => asset!("variations.js", "text/javascript"),
-                "/position.js" => asset!("position.js", "text/javascript"),
-                "/app.js" => asset!("app.js", "text/javascript"),
-                "/locale.js" => asset!("locale.js", "text/javascript"),
-                "/chess.js" => asset!("chess.js", "text/javascript"),
-                "/chess.LICENSE" => asset!("chess.LICENSE", "text/plain"),
-                "/simple.LICENSE" => asset!("simple.LICENSE", "text/plain"),
-                _ => (),
-            }
+        let Some(length) = h.body_length() else {
+            return deny(&mut s);
+        };
+        if h.method == "GET"
+            && let Some(asset) = assets::find(h.path)
+        {
+            let (head, body) = asset.answer(h.get("if-none-match"));
+            return self.connections.send(s, head, body);
         }
         if h.method == "GET" && h.path == "/api/v1/live" {
             let token = h.get("sec-websocket-protocol");
@@ -409,8 +358,7 @@ impl Worker {
             ));
             return Ok(());
         }
-        let length = h.get("content-length").parse::<usize>().unwrap_or(0);
-        let reader = (&buf[end..used]).chain(&s).take(length as u64);
+        let reader = (&buf[end..]).chain(&s).take(length as u64);
         let mut body = Transfer {
             reader,
             deadline: Instant::now() + Duration::from_secs(90),
@@ -768,7 +716,7 @@ mod tests {
             assert!(ask(&addr, &wrong).starts_with("HTTP/1.1 403"), "{wrong}");
         }
         // Too long a head is not even answered.
-        let long = format!("{bearer}X-Long: {}\r\n", "x".repeat(HEADER));
+        let long = format!("{bearer}X-Long: {}\r\n", "x".repeat(request::LONGEST));
         assert_eq!(ask(&addr, &long), "");
     }
 
@@ -825,7 +773,7 @@ mod tests {
     fn a_slow_stranger_does_not_hold_the_others_up() {
         let (_server, addr, token) = paired_server();
         let mut silent = Vec::new();
-        for start in ["", "GET / HT", "GET /app.js HTTP/1.1\r\nHost: "] {
+        for start in ["", "GET / HT", "GET /chess.js HTTP/1.1\r\nHost: "] {
             for _ in 0..4 {
                 let mut s = TcpStream::connect(&addr).expect("connect");
                 s.write_all(start.as_bytes()).expect("write");
@@ -835,7 +783,7 @@ mod tests {
         // These ask for a page and never read it.
         for _ in 0..4 {
             let mut s = TcpStream::connect(&addr).expect("connect");
-            write!(s, "GET /app.js HTTP/1.1\r\nHost: {addr}\r\n\r\n").expect("write");
+            write!(s, "GET /chess.js HTTP/1.1\r\nHost: {addr}\r\n\r\n").expect("write");
             silent.push(s);
         }
         let started = Instant::now();
@@ -854,21 +802,45 @@ mod tests {
         );
     }
 
-    /// A page's file arrives whole, whatever its size.
+    /// A page's file arrives whole, whatever its size, and only once. What the board says of the
+    /// game is never kept.
     #[test]
-    fn a_page_is_sent_whole() {
-        let (_server, addr, _) = paired_server();
-        let mut s = TcpStream::connect(&addr).expect("connect");
-        write!(s, "GET /app.js HTTP/1.1\r\nHost: {addr}\r\n\r\n").expect("write");
-        let mut answer = Vec::new();
-        s.read_to_end(&mut answer).expect("answer");
-        let end = answer
-            .windows(4)
-            .position(|w| w == b"\r\n\r\n")
-            .expect("head")
-            + 4;
-        let sent: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/app.js"));
-        assert_eq!(&answer[end..], sent);
+    fn a_page_is_sent_whole_and_once() {
+        let (_server, addr, token) = paired_server();
+        let ask = |path: &str, more: &str| {
+            let mut s = TcpStream::connect(&addr).expect("connect");
+            write!(s, "GET {path} HTTP/1.1\r\nHost: {addr}\r\n{more}\r\n").expect("write");
+            let mut answer = Vec::new();
+            s.read_to_end(&mut answer).expect("answer");
+            let end = answer
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .expect("head")
+                + 4;
+            let body = answer.split_off(end);
+            (String::from_utf8(answer).expect("text"), body)
+        };
+        let line = |head: &str, name: &str| {
+            let line = head.lines().find_map(|line| line.strip_prefix(name));
+            line.map(str::to_owned)
+        };
+        let (head, body) = ask("/chess.js", "");
+        assert_eq!(
+            line(&head, "Content-Length: "),
+            Some(body.len().to_string())
+        );
+        assert!(body.len() > 10_000);
+        assert_eq!(line(&head, "Cache-Control: ").as_deref(), Some("no-cache"));
+        let tag = line(&head, "ETag: ").expect("a tag");
+        let (head, body) = ask("/chess.js", &format!("If-None-Match: {tag}\r\n"));
+        assert!(head.starts_with("HTTP/1.1 304"), "{head}");
+        assert!(body.is_empty());
+        let (head, _) = ask(
+            "/api/v1/guest",
+            &format!("Authorization: Bearer {token}\r\n"),
+        );
+        assert_eq!(line(&head, "Cache-Control: ").as_deref(), Some("no-store"));
+        assert_eq!(line(&head, "ETag: "), None);
     }
 
     #[test]

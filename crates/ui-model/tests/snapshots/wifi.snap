@@ -1,0 +1,23 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Wifi(
+    WifiView {
+        title: "Wi-Fi",
+        qr: None,
+        headline: "Home",
+        text: "Connected · 192.168.1.20",
+        detail: "",
+        problem: false,
+        actions: [
+            Action {
+                label: "Another network",
+                command: WifiSetup,
+            },
+            Action {
+                label: "Forget",
+                command: WifiForget,
+            },
+        ],
+    },
+)

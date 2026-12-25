@@ -4,5 +4,6 @@
 *.jpg binary
 *.png binary
 *.ttf binary
+fuzz/seeds/** binary
 uv.lock linguist-generated
 *.py.lock linguist-generated

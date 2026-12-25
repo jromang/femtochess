@@ -18,5 +18,10 @@ png = "0.18"
 serde.workspace = true
 toml.workspace = true
 
+[dev-dependencies]
+# The board's side, to visit the bridge.
+femtochess-remote = { path = "../remote", features = ["board"] }
+femtochess-engines.workspace = true
+
 [lints]
 workspace = true

@@ -1,8 +1,8 @@
 //! User PGNs only. Stage uploads beside the destination so a short write never
 //! exposes a partial game. The worker serialises transfers and never replaces a game.
 use super::{
-    AtomicBool, Duration, Instant, Ordering, PathBuf, Read, TcpStream, Value, Write, deny, head,
-    invalid, io, json, key,
+    AtomicBool, Duration, Instant, Ordering, PRIVATE, PathBuf, Read, TcpStream, Value, Write, deny,
+    head, invalid, io, json, key,
 };
 use femtochess_core::record::{Record, next_game};
 use femtochess_core::repertoire::{self, Tree};
@@ -103,7 +103,7 @@ pub(crate) fn download(
     }
     let mut file = fs::File::open(path)?;
     let length = file.metadata()?.len();
-    s.write_all(&head("200 OK", "application/x-chess-pgn", length, false))?;
+    s.write_all(&head("200 OK", "application/x-chess-pgn", length, PRIVATE))?;
     io::copy(&mut file, s)?;
     Ok(())
 }

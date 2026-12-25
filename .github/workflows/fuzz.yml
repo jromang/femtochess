@@ -1,0 +1,78 @@
+name: Fuzz
+# The readers of the card's and the network's data, fed with anything for a few minutes each.
+# `cargo xtask fuzz TARGET` runs the same.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds for each target
+        default: "600"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  targets:
+    name: List the targets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      names: ${{ steps.list.outputs.names }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: list
+        run: |
+          names=$(find fuzz/targets -name '*.rs' -printf '%f\n' | sed 's/\.rs$//' | sort | jq -Rnc '[inputs]')
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    name: ${{ matrix.target }}
+    needs: targets
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.names) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install --profile minimal "$(sed -n 's/^channel = "\(.*\)"/\1/p' boards/corep4x/rust-toolchain.toml)"
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-fuzz@0.13.2
+      # What the earlier runs reached is where this one starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus
+          key: fuzz-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-${{ matrix.target }}-
+      - run: cargo xtask fuzz "$TARGET" --seconds "$SECONDS_EACH"
+        env:
+          SECONDS_EACH: ${{ inputs.seconds || '600' }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always()
+        with:
+          path: fuzz/corpus
+          key: fuzz-${{ matrix.target }}-${{ github.run_id }}
+      # The input that fails, to run again: cargo fuzz run TARGET FILE.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: failure()
+        with:
+          name: ${{ matrix.target }}
+          path: fuzz/artifacts
+          if-no-files-found: ignore

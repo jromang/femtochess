@@ -1,0 +1,22 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Rest(
+    RestView {
+        bar: StatusBar {
+            title: "",
+            time: "",
+            date: "",
+            board: On,
+            wifi: On,
+            bluetooth: Hidden,
+        },
+        time: "10:30",
+        suffix: "",
+        date: "Friday 25 December",
+        known: true,
+        status: "Set up the pieces",
+        hint: "Move a piece or touch to start",
+        set_by_hand: None,
+    },
+)

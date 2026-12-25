@@ -12,7 +12,7 @@
 //!   and nothing of the voices is lost, and the cues are rendered at it.
 //! - **The loudspeaker** ([`Speaker`], the platform's [`AudioOut`]): the sound's thread takes
 //!   16-bit mono samples from what the application gives it to play ([`AudioOut::play`], an
-//!   [`AudioSource`]: `femtochess_audio::player`'s mixer, the cues and the sentences the voice's
+//!   [`AudioSource`]: `femtochess_audio::mixer`, the cues and the sentences the voice's
 //!   thread decodes, on the second core), 256 at a time, and writes them to the codec, each sample
 //!   on both channels (the ES8311 plays the left one) in the top half of a 32-bit slot, waiting
 //!   while the I2S driver's DMA buffers (6 × 256 frames, 64 ms) are full: the DMA sets the pace,
@@ -370,7 +370,7 @@ pub(crate) fn bring_up(board: &Board, microphones: bool) -> Option<Codec> {
 /// The loudspeaker: the sound's thread, given what it plays through a channel.
 #[derive(Debug)]
 pub(crate) struct Speaker {
-    sources: Sender<Arc<dyn AudioSource>>,
+    sources: Sender<Box<dyn AudioSource>>,
     _thread: JoinHandle<()>,
 }
 
@@ -398,7 +398,7 @@ impl AudioOut for Speaker {
         RATE
     }
 
-    fn play(&mut self, source: Arc<dyn AudioSource>) {
+    fn play(&mut self, source: Box<dyn AudioSource>) {
         if self.sources.send(source).is_err() {
             warn!("sound: its thread has stopped");
         }
@@ -446,7 +446,7 @@ impl Amplifier {
 
 /// The sound's thread: plays what the latest source gives, the amplifier switched on before a
 /// sound and off after a silence, until the loudspeaker is dropped.
-fn play(codec: &Codec, amplifier: Option<Output>, sources: &Receiver<Arc<dyn AudioSource>>) {
+fn play(codec: &Codec, amplifier: Option<Output>, sources: &Receiver<Box<dyn AudioSource>>) {
     let mut amplifier = Amplifier {
         output: amplifier,
         on: false,

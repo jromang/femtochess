@@ -71,7 +71,12 @@ pub(crate) fn check(root: &Path, files: &[String], update: bool) -> Result<()> {
         counts.add(path, &text);
     }
     let store = root.join(STORE);
+    let stored = std::fs::read_to_string(&store).context(STORE)?;
     if update {
+        let raised = raised(&counts, &stored);
+        if !raised.is_empty() {
+            bail!("a count may only go down:\n  {}", raised.join("\n  "));
+        }
         let mut text = String::from(HEADER);
         for (name, count) in counts.named() {
             // Writing to a string cannot fail.
@@ -79,21 +84,30 @@ pub(crate) fn check(root: &Path, files: &[String], update: bool) -> Result<()> {
         }
         return std::fs::write(&store, text).context(STORE);
     }
-    let stored = std::fs::read_to_string(&store).context(STORE)?;
     compare(&counts, &stored)
 }
 
+/// What the store says of `name`.
+fn limit(stored: &str, name: &str) -> Option<usize> {
+    stored
+        .lines()
+        .find_map(|line| line.strip_prefix(name)?.trim().parse::<usize>().ok())
+}
+
+/// The counts over their limits.
+fn raised(counts: &Counts, stored: &str) -> Vec<String> {
+    let over = |(name, count): (&str, usize)| {
+        let limit = limit(stored, name).filter(|limit| count > *limit)?;
+        Some(format!("{name}: {count}, over the limit of {limit}"))
+    };
+    counts.named().into_iter().filter_map(over).collect()
+}
+
 fn compare(counts: &Counts, stored: &str) -> Result<()> {
-    let mut problems = Vec::new();
+    let mut problems = raised(counts, stored);
     for (name, count) in counts.named() {
-        let limit = stored
-            .lines()
-            .find_map(|line| line.strip_prefix(name)?.trim().parse::<usize>().ok());
-        match limit {
+        match limit(stored, name) {
             None => problems.push(format!("{name}: not in {STORE}")),
-            Some(limit) if count > limit => {
-                problems.push(format!("{name}: {count}, over the limit of {limit}"));
-            }
             Some(limit) if count < limit => problems.push(format!(
                 "{name}: {count}, under the stored {limit}: run `cargo xtask policy --update`"
             )),
@@ -154,5 +168,8 @@ mod tests {
             compare(&counts, &stored(1)).is_err_and(|e| e.to_string().contains("over the limit"))
         );
         assert!(compare(&counts, &stored(3)).is_err_and(|e| e.to_string().contains("--update")));
+        // What `--update` refuses to write.
+        assert_eq!(raised(&counts, &stored(1)).len(), 1);
+        assert!(raised(&counts, &stored(3)).is_empty());
     }
 }

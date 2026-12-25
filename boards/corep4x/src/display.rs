@@ -28,6 +28,7 @@
 
 use std::time::{Duration, Instant};
 
+use femtochess_board_logic::frame::{Area, difference};
 use femtochess_ui::platform::{
     self, RenderingRotation, RepaintBufferType, Rgb565Pixel, SoftwarePlatform,
 };
@@ -234,9 +235,8 @@ pub(crate) struct InstallScreen {
     pub full: Vec<Rgb565Pixel>,
     pub width: u32,
     pub height: u32,
-    /// Where the two differ, in the frame's memory order: columns `.0..` `.1`, rows `.2..` `.3`
-    /// (all zero: no bar).
-    pub bar: (u32, u32, u32, u32),
+    /// Where the two differ; empty without a bar.
+    pub bar: Area,
 }
 
 /// Draws the install's screen ("Installing FemtoChess `version`", not to be switched off, an
@@ -268,7 +268,10 @@ pub(crate) fn install_screen(
         screen.show(installing_view(language, version, 0.0));
         let empty = lcd.frame_buffer(1);
         platform::render(window.window(), empty);
-        let bar = differ(empty, &full, WIDTH);
+        let bar = difference(empty, &full, WIDTH).unwrap_or(Area {
+            columns: 0..0,
+            rows: 0..0,
+        });
         let frame = empty.as_mut_ptr();
         #[expect(
             clippy::mem_forget,
@@ -304,29 +307,9 @@ pub(crate) fn install_screen(
         warn!("install: the backlight: {e}");
     }
     info!(
-        "install: the screen shown ({}×{}), its progress bar at columns {}..{}, rows {}..{} of \
-         the frame",
-        screen.width, screen.height, screen.bar.0, screen.bar.1, screen.bar.2, screen.bar.3
+        "install: the screen shown ({}×{}), its progress bar at columns {:?}, rows {:?} of the \
+         frame",
+        screen.width, screen.height, screen.bar.columns, screen.bar.rows
     );
     Some(screen)
-}
-
-/// The smallest box (columns, rows) out of which two frames of `width` columns are the same;
-/// zeros when they are.
-fn differ(a: &[Rgb565Pixel], b: &[Rgb565Pixel], width: u32) -> (u32, u32, u32, u32) {
-    let width = width as usize;
-    let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0, usize::MAX, 0);
-    for (i, (p, q)) in a.iter().zip(b).enumerate() {
-        if p != q {
-            let (x, y) = (i % width, i / width);
-            x0 = x0.min(x);
-            x1 = x1.max(x + 1);
-            y0 = y0.min(y);
-            y1 = y1.max(y + 1);
-        }
-    }
-    if x1 == 0 {
-        return (0, 0, 0, 0);
-    }
-    (x0 as u32, x1 as u32, y0 as u32, y1 as u32)
 }

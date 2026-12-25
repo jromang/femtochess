@@ -6,7 +6,7 @@ use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-use crate::{HEADER, TIMEOUT};
+use crate::{TIMEOUT, request};
 
 /// The connections kept in each state. The oldest gives its place to a new one.
 const KEPT: usize = 8;
@@ -123,20 +123,19 @@ impl Waiting {
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(None),
                 Err(e) => return Err(e),
             };
-            // The end may straddle two reads.
-            let from = self.read.len().saturating_sub(3);
+            let from = self.read.len();
             self.read.extend_from_slice(&chunk[..n]);
-            if let Some(at) = self.read[from..].windows(4).position(|w| w == b"\r\n\r\n") {
+            if let Some(end) = request::end(&self.read, from) {
                 self.stream.set_nonblocking(false)?;
                 self.stream.set_read_timeout(Some(TIMEOUT))?;
                 self.stream.set_write_timeout(Some(TIMEOUT))?;
                 return Ok(Some(Asked {
                     stream: self.stream.try_clone()?,
                     read: std::mem::take(&mut self.read),
-                    end: from + at + 4,
+                    end,
                 }));
             }
-            if self.read.len() >= HEADER {
+            if self.read.len() >= request::LONGEST {
                 return Err(io::ErrorKind::InvalidData.into());
             }
         }

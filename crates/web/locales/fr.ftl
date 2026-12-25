@@ -1,0 +1,304 @@
+### FemtoChess Web's texts in French, one line each. `node tools/web/locales.mjs` makes the
+### page's modules from them, with those it takes from the device's own texts (crates/i18n).
+
+## Words used on many views
+
+back = Retour
+next = Suivant
+edit = Modifier
+delete = Supprimer
+save = Enregistrer
+save-a-copy = Enregistrer une copie
+search = Rechercher
+select = Sélectionner
+import = Importer
+download = Télécharger
+preview = Aperçu
+unavailable = Indisponible
+this-browser = Ce navigateur
+on-device = Sur l’appareil
+changes-saved = Modifications enregistrées
+try-again = Réessayer
+invalid-request = Fichier ou action non valide
+wins-draws-losses = Victoires / nulles / défaites
+evaluation-for-white = Évaluation pour les Blancs
+opening = Ouverture
+position = Position
+side = Couleur
+player = Joueur
+game-over = Partie terminée
+invalid-position = Position illégale
+board-busy = Attendez que l’échiquier soit libre
+occupancy-only = Seules les cases occupées sont détectées. Vérifiez les pièces et leurs couleurs.
+physical-board = Échiquier physique
+board-disconnected = Échiquier déconnecté
+show-solution = Voir la solution
+no-games = Aucune partie
+random = Aléatoire
+
+## Navigation
+
+games = Parties
+analyse = Analyser
+train = Entraînement
+vintage = Vintage
+results = Résultats
+
+## Pairing and the connection
+
+connect = Connexion
+enter-pin = Saisissez le PIN affiché dans Réglages › FemtoChess Web.
+connected = Connecté
+access-ended = L’échiquier ne reconnaît plus ce navigateur. Associez-le de nouveau.
+wrong-pin = PIN incorrect ou expiré
+board-unreachable = L’échiquier ne répond pas
+request-refused = L’échiquier ne peut pas le faire maintenant
+
+## The live game
+
+live-game = Partie en direct
+phase-waiting = Placer les pièces
+phase-turn = À vous de jouer
+phase-thinking = Réflexion
+phase-move = Coup à jouer
+pause = Pause
+resume = Reprendre
+take-back = Reprendre le coup
+move-now = Jouer maintenant
+switch-sides = Changer de camp
+flip = Retourner
+clock = Pendule
+spectator-link = Lien spectateur
+replay = Rejouer
+replace-game = Remplacer la partie en cours ?
+
+## A new game
+
+opponent = Adversaire
+level = Niveau
+module = Module
+auto = Auto
+time-control = Cadence
+tutor = Tuteur
+mistakes = Erreurs
+book = Livre
+off = Désactivé
+start = Commencer
+duplicate = Dupliquer
+save-on-device = Enregistrer sur l’appareil
+profiles = Profils
+name-already-used = Nom déjà utilisé
+invalid-profile-name = Nom de profil invalide (24 caractères maximum)
+could-not-save-profile = Enregistrement impossible. Rouvrez la fenêtre et vérifiez la carte.
+
+## The library of games
+
+collection = Collection
+tags = Étiquettes
+event = Événement
+date = Date
+place = Lieu
+round = Ronde
+main-line = Sans annotations
+files = Fichiers
+file-not-found = Ce fichier n’est plus sur la carte
+file-too-large = Ce fichier est vide ou trop volumineux
+choose-a-file = Choisissez un fichier ou collez une partie
+
+## Lichess
+
+destination = Destination
+lichess-link = Lien public vers une partie, une étude ou un chapitre
+lichess-link-invalid = Lien Lichess non valide
+lichess-private = Contenu privé ou indisponible sur Lichess
+lichess-too-long = Limite d’import Lichess dépassée
+lichess-busy = Lichess limite les requêtes. Réessayez dans une minute.
+lichess-unreachable = Connexion à Lichess impossible
+no-moves = Aucun coup
+games-only = Parties uniquement
+not-a-repertoire = Répertoire incompatible. Essayez Parties.
+chapter = Chapitre
+
+## A replayed game and its analysis
+
+end = Fin
+play-from-here = Jouer d’ici
+move-time = Temps du coup
+analyse-game = Analyser la partie
+cancel-analysis = Annuler l’analyse
+resume-analysis = Reprendre l’analyse
+analysis-stopped = Analyse arrêtée
+analysis-complete = Analyse terminée
+analysing = Analyse en cours…
+turning-points = Tournants de la partie
+alternative = Alternative
+analysis-too-long = Analyse limitée à 512 demi-coups
+add-to-training = Ajouter à l’entraînement
+
+## The position editor
+
+setup = Placer les pièces
+live = Direct
+copy-fen = Copier la FEN
+fen-copied = FEN copiée
+copy-fen-by-hand = Copiez la FEN sélectionnée.
+import-fen-first = Importez d’abord la FEN.
+finish-editing = Sélectionnez Jouer pour terminer le placement.
+clear-board = Vider l’échiquier
+en-passant = En passant
+guide-placement = Guider le placement
+pause-to-set-up = Mettre la partie en pause pour placer les pièces ?
+board-matches = Placement correct
+explore-variations = Explorer les variantes
+save-as-puzzle = Créer un problème
+analyse-on-device = Analyser sur l’appareil
+
+## Variations
+
+pause-to-explore = Suspendre la partie pour explorer les variantes ?
+return-to-game = Retour à la partie
+arrows = Flèches
+clear-arrows = Effacer les flèches
+no-analysis-available = Analyse indisponible
+variation-limit-reached = Limite de variantes atteinte
+compare-moves = Comparer les coups
+maia-elo = Elo de Maia
+played-games = Parties jouées
+all-ratings = Tous les classements
+same-elo-band = Même tranche Elo
+move = Coup
+played = Joué
+outside-the-selection = Hors sélection
+
+## The player's own openings
+
+my-games = Mes parties
+personal-opening-explorer = Mes ouvertures
+opening-tree = Base d’ouvertures
+first-departure = Premier écart
+small-sample = Petit échantillon
+top-eight-moves = Les huit coups les plus joués
+index-limit-reached = Limite d’indexation atteinte
+skipped = Ignorées
+leave-exploration = Quitter l’exploration et reprendre la partie ?
+search-by-player = Rechercher par joueur
+
+## The repertoire editor
+
+new-repertoire = Nouveau répertoire
+edit-repertoire = Modifier le répertoire
+add-a-branch = Jouez un coup pour ajouter une variante
+make-main-line = Définir comme ligne principale
+missing-replies = Réponses manquantes
+comment = Commentaire
+discard-changes = Abandonner les modifications ?
+update-repertoire = Mettre à jour ce répertoire ?
+delete-moves = Supprimer ce coup et ses suites ?
+start-on-board = Commencer l’entraînement sur l’échiquier ?
+follow-the-board = Suivez les indications de l’échiquier
+training-refused = Vérifiez que l’échiquier est libre et rechargez le répertoire
+repertoire-changed = Échec de la mise à jour. Rechargez ou enregistrez une copie.
+unsupported-start = Position de départ non prise en charge
+repertoire-too-long = Répertoire trop long pour l’échiquier
+invalid-comment = Commentaire non valide
+play-a-move-first = Jouez d’abord un coup
+duplicate-variation = Variante en double
+
+## Training
+
+new-player = Nouveau joueur
+to-review = À revoir
+solved = Résolus
+correct = Correct
+repeat-missed = Revoir les erreurs
+training-empty = Importez une partie commentée par le tuteur ou ajoutez les tournants d’une partie analysée.
+no-exercises = Aucun exercice
+exercise-limit-reached = Limite d’exercices atteinte
+player-limit-reached = Limite de joueurs atteinte
+could-not-save-progress = Enregistrement de la progression impossible
+on-screen = À l’écran
+check-move = Vérifier le coup
+play-then-check = Jouez votre coup, puis vérifiez-le.
+reply = Réponse
+restore-board = Rétablissez la position avant de reprendre la partie.
+
+## Puzzles
+
+puzzles = Exercices
+puzzle-collections = Collections de problèmes
+my-puzzles = Mes problèmes
+new-puzzle = Nouveau problème
+goal = Objectif
+find-the-move = Trouver le coup
+win = Gagner
+defend = Défendre
+endgames = Finales
+solution = Solution
+solution-help = Saisissez les coups des deux camps et terminez par votre coup. 15 demi-coups maximum.
+invalid-solution = Solution incorrecte
+already-in-collection = Déjà dans la collection
+delete-puzzle = Supprimer ce problème ?
+start-session = Commencer la séance
+resume-session = Reprendre la séance
+replace-session = Remplacer la séance enregistrée ?
+discard = Abandonner
+discard-session = Abandonner la séance ?
+session-length = Nombre de problèmes
+scheduled-start = Début prévu
+schedule = Planifier
+choose-future-time = Choisissez une date et une heure futures
+
+## Results
+
+rated-games = Parties comptabilisées
+rating = Classement
+provisional = Provisoire
+failed = Échoués
+streak = Série en cours
+unknown-date = Date inconnue
+assistance = Aides
+assisted = Avec aide
+unassisted = Sans aide
+unknown = Non renseigné
+engine = Moteur
+unfinished = Inachevées
+errors-per-game = Erreurs signalées par partie
+annotated-games = Parties annotées
+
+## The vintage collection
+
+installed = Installés
+favourites = Favoris
+share-cid = Communiquer ce CID et ce chemin à gateway.pinata.cloud ?
+rom-link-help = Pour vérifier le CID ou utiliser WebTorrent, passez par l’installateur HTTPS puis importez le ZIP ici.
+rom-link-invalid = Saisissez un lien HTTPS ou une adresse IPFS
+download-failed = Ce fichier n’a pas pu être téléchargé
+
+## Settings and updates
+
+sound = Son
+essential = Essentiel
+diagnostics = Diagnostic
+open-on-device = Ouvrir sur l’appareil
+confirm-restart = Confirmez le redémarrage sur l’appareil.
+update-refused = Vérifiez la sélection actuelle et réessayez.
+
+## Backup
+
+backup = Sauvegarde
+backup-contents = Parties, répertoires, profils, étiquettes et modifications des en-têtes.
+include-in-zip = Inclure dans le ZIP
+device-settings-and-progress = Réglages et progression
+personal-roms = ROM personnelles
+optional-files = Cochez les ajouts souhaités hors partie.
+zip-is-private = Gardez ce ZIP non chiffré privé. Utilisez un réseau de confiance.
+download-zip = Télécharger le ZIP
+restore = Restaurer
+restored = Restaurés
+not-restored = Non restaurés
+new-files = Nouveaux fichiers
+identical = Identiques
+conflicts = Conflits
+contents = Contenu
+restore-keeps = Les fichiers et les modifications locales existants sont conservés.
+invalid-backup = Ce ZIP n’est pas une sauvegarde FemtoChess

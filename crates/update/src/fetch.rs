@@ -15,6 +15,8 @@ use crate::service::{Failure, Request, State, Worker};
 
 /// What is read from the network at once.
 const CHUNK: usize = 16 * 1024;
+/// The longest header line of a part: more is not a list, and may never end.
+const LONGEST_HEADER: usize = 64 * 1024;
 /// The progress is told at most this often (and at each whole percent).
 const TELL_EVERY: Duration = Duration::from_millis(250);
 
@@ -62,6 +64,7 @@ pub(crate) fn get(http: &dyn Http, url: &str) -> Result<HttpResponse, Failure> {
         url,
         headers: &[],
         body: &[],
+        silence: None,
     };
     let response = http.send(&request).map_err(|e| {
         warn!("updates: {url}: {e}");
@@ -158,6 +161,7 @@ impl Worker {
     ) -> Result<(), Stop> {
         let mut body = get(self.http(), url).map_err(Stop::Failed)?.body;
         let mut skipping = skip_header;
+        let mut skipped = 0;
         let mut buffer = vec![0u8; CHUNK];
         loop {
             self.heard()?;
@@ -177,7 +181,14 @@ impl Worker {
                         bytes = &bytes[end + 1..];
                         skipping = false;
                     }
-                    None => continue,
+                    None if skipped > LONGEST_HEADER => {
+                        warn!("updates: {url}: no line in its first {skipped} bytes");
+                        return Err(Stop::Failed(Failure::File(progress.file.clone())));
+                    }
+                    None => {
+                        skipped += read;
+                        continue;
+                    }
                 }
             }
             if sink.written + bytes.len() as u64 > sink.size {

@@ -12,8 +12,6 @@ use log::{info, warn};
 use crate::fetch::{Progress, Stop};
 use crate::{FIRMWARE, MANIFEST, PART, SIGNATURE, Source, Version, seed};
 
-/// The largest manifest read: today's is some 20 KB.
-const MANIFEST_LIMIT: u64 = 1 << 20;
 /// The room kept free on the card beyond the downloads: the record, the manifest, FAT's own.
 pub(crate) const MARGIN: u64 = 1 << 20;
 
@@ -303,7 +301,10 @@ impl Worker {
 
     /// The release's manifest and signature, checked, and the card's record.
     fn release(&mut self) -> Result<Found, Failure> {
-        let json = self.small(&self.source.url("latest.json"), MANIFEST_LIMIT)?;
+        let json = self.small(
+            &self.source.url("latest.json"),
+            femtochess_sdpack::LONGEST as u64,
+        )?;
         let signature = self.small(&self.source.url("latest.json.sig"), 1024)?;
         let checked = Instant::now();
         let (manifest, signer) = Manifest::verified(&json, &signature, self.source.trusted)

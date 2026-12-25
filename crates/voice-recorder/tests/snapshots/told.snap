@@ -1,0 +1,551 @@
+---
+source: crates/voice-recorder/tests/reading.rs
+---
+{
+  "age": "60+",
+  "device": "test",
+  "gender": "woman",
+  "language": "fr",
+  "lines": [
+    {
+      "file": "001-roi.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "roi"
+    },
+    {
+      "file": "002-dame.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "dame"
+    },
+    {
+      "file": "003-tour.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "tour"
+    },
+    {
+      "file": "004-fou.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "fou"
+    },
+    {
+      "file": "005-cavalier.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "cavalier"
+    },
+    {
+      "file": "006-pion.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "pion"
+    },
+    {
+      "file": "007-a.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "a"
+    },
+    {
+      "file": "008-b.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "b"
+    },
+    {
+      "file": "009-c.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "c"
+    },
+    {
+      "file": "010-d.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "d"
+    },
+    {
+      "file": "011-e.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "e"
+    },
+    {
+      "file": "012-f.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "f"
+    },
+    {
+      "file": "013-g.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "g"
+    },
+    {
+      "file": "014-h.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "h"
+    },
+    {
+      "file": "015-alpha.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "Alpha"
+    },
+    {
+      "file": "016-bravo.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "Bravo"
+    },
+    {
+      "file": "017-charlie.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "Charlie"
+    },
+    {
+      "file": "018-delta.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "Delta"
+    },
+    {
+      "file": "019-echo.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "Echo"
+    },
+    {
+      "file": "020-foxtrot.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "Foxtrot"
+    },
+    {
+      "file": "021-golf.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "Golf"
+    },
+    {
+      "file": "022-hotel.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "Hotel"
+    },
+    {
+      "file": "023-1.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "1"
+    },
+    {
+      "file": "024-2.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "2"
+    },
+    {
+      "file": "025-3.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "3"
+    },
+    {
+      "file": "026-4.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "4"
+    },
+    {
+      "file": "027-5.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "5"
+    },
+    {
+      "file": "028-6.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "6"
+    },
+    {
+      "file": "029-7.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "7"
+    },
+    {
+      "file": "030-8.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "8"
+    },
+    {
+      "file": "031-prend.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "prend"
+    },
+    {
+      "file": "032-echec.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "échec"
+    },
+    {
+      "file": "033-femto.flac",
+      "kind": "line",
+      "part": 1,
+      "text": "Femto"
+    },
+    {
+      "file": "034-petit-roque.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "petit roque"
+    },
+    {
+      "file": "035-grand-roque.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "grand roque"
+    },
+    {
+      "file": "036-e8-promotion-en-dame.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "e8, promotion en dame"
+    },
+    {
+      "file": "037-cavalier-g-f3.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "cavalier g f3"
+    },
+    {
+      "file": "038-tour-1-e2-echec.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "tour 1 e2, échec"
+    },
+    {
+      "file": "039-oui.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "oui"
+    },
+    {
+      "file": "040-non.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "non"
+    },
+    {
+      "file": "041-indice.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "indice"
+    },
+    {
+      "file": "042-reprends-le-coup.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "reprends le coup"
+    },
+    {
+      "file": "043-joue-maintenant.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "joue maintenant"
+    },
+    {
+      "file": "044-repete.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "répète"
+    },
+    {
+      "file": "045-nulle.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "nulle"
+    },
+    {
+      "file": "046-j-abandonne.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "j'abandonne"
+    },
+    {
+      "file": "047-annule.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "annule"
+    },
+    {
+      "file": "048-combien-de-temps-il-me-reste.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "combien de temps il me reste ?"
+    },
+    {
+      "file": "049-ou-est-la-dame.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "où est la dame ?"
+    },
+    {
+      "file": "050-quel-etait-le-dernier-coup.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "quel était le dernier coup ?"
+    },
+    {
+      "file": "051-nouvelle-partie.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "nouvelle partie"
+    },
+    {
+      "file": "052-donne-moi-un-indice.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "donne-moi un indice"
+    },
+    {
+      "file": "053-je-voudrais-reprendre-mon-coup.flac",
+      "kind": "line",
+      "part": 2,
+      "text": "je voudrais reprendre mon coup"
+    },
+    {
+      "file": "054-cavalier-b6.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "cavalier b6"
+    },
+    {
+      "file": "055-tour-prend-golf-4.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "tour prend Golf 4"
+    },
+    {
+      "file": "056-bravo-3.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "Bravo 3"
+    },
+    {
+      "file": "057-tour-g1.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "tour g1"
+    },
+    {
+      "file": "058-dame-prend-f6.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "dame prend f6"
+    },
+    {
+      "file": "059-roi-a4.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "roi a4"
+    },
+    {
+      "file": "060-alpha-3.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "Alpha 3"
+    },
+    {
+      "file": "061-cavalier-prend-foxtrot-2.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "cavalier prend Foxtrot 2"
+    },
+    {
+      "file": "062-b4.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "b4"
+    },
+    {
+      "file": "063-dame-h8.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "dame h8"
+    },
+    {
+      "file": "064-roi-charlie-7.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "roi Charlie 7"
+    },
+    {
+      "file": "065-c6.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "c6"
+    },
+    {
+      "file": "066-cavalier-hotel-2.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "cavalier Hotel 2"
+    },
+    {
+      "file": "067-fou-prend-g7.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "fou prend g7"
+    },
+    {
+      "file": "068-cavalier-prend-e8.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "cavalier prend e8"
+    },
+    {
+      "file": "069-d7.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "d7"
+    },
+    {
+      "file": "070-fou-c2.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "fou c2"
+    },
+    {
+      "file": "071-roi-prend-f3.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "roi prend f3"
+    },
+    {
+      "file": "072-dame-delta-8.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "dame Delta 8"
+    },
+    {
+      "file": "073-tour-prend-a5.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "tour prend a5"
+    },
+    {
+      "file": "074-cavalier-d1.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "cavalier d1"
+    },
+    {
+      "file": "075-fou-echo-1.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "fou Echo 1"
+    },
+    {
+      "file": "076-fou-e5.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "fou e5"
+    },
+    {
+      "file": "077-h5.flac",
+      "kind": "line",
+      "part": 3,
+      "text": "h5"
+    },
+    {
+      "file": "078-femto.flac",
+      "kind": "line",
+      "part": 4,
+      "text": "Femto"
+    },
+    {
+      "file": "079-femto.flac",
+      "kind": "line",
+      "part": 4,
+      "text": "Femto"
+    },
+    {
+      "file": "080-femto.flac",
+      "kind": "line",
+      "part": 4,
+      "text": "Femto"
+    },
+    {
+      "file": "081-dis-femto.flac",
+      "kind": "line",
+      "part": 4,
+      "text": "Dis Femto"
+    },
+    {
+      "file": "082-dis-femto.flac",
+      "kind": "line",
+      "part": 4,
+      "text": "Dis Femto"
+    },
+    {
+      "file": "083-femto-cavalier-f3.flac",
+      "kind": "line",
+      "part": 4,
+      "text": "Femto, cavalier f3"
+    },
+    {
+      "file": "084-femto-indice.flac",
+      "kind": "line",
+      "part": 4,
+      "text": "Femto, indice"
+    },
+    {
+      "file": "085-femto-reprends-le-coup.flac",
+      "kind": "line",
+      "part": 4,
+      "text": "Femto, reprends le coup"
+    },
+    {
+      "file": "086-dis-femto-e4.flac",
+      "kind": "line",
+      "part": 4,
+      "text": "Dis Femto, e4"
+    },
+    {
+      "file": "087-dis-femto-combien-de-temps-il-me-reste.flac",
+      "kind": "line",
+      "part": 4,
+      "text": "Dis Femto, combien de temps il me reste ?"
+    },
+    {
+      "file": "088-talk.flac",
+      "kind": "talk",
+      "part": 5,
+      "text": "Hier soir, j'ai joué aux échecs avec mon voisin. Il a pris ma dame au dixième coup, et j'ai cru que la partie était finie. Un moment, j'ai voulu abandonner, puis j'ai vu que son roi ne pouvait plus sortir. Ma fille a fait une photo de l'échiquier. On aurait dit deux fantômes penchés sur la table ! Il m'a demandé un indice, j'ai dit non, et on a bien ri. Demain on rejoue, à huit heures, s'il est à l'heure."
+    },
+    {
+      "file": "089-silence.flac",
+      "kind": "silence",
+      "part": 6,
+      "text": ""
+    }
+  ],
+  "list": "B",
+  "native": false,
+  "nickname": "board-3F7A",
+  "parentAgreed": false,
+  "publish": true,
+  "version": 1
+}

@@ -27,6 +27,7 @@ use esp_idf_svc::sys::{
     heap_caps_get_largest_free_block, heap_caps_malloc, heap_caps_realloc,
     heap_caps_register_failed_alloc_callback,
 };
+use femtochess_board_logic::heap::{HEAP_ALIGN, aligned_offset, is_roomy, plain_size};
 
 /// The smallest failed allocation [`log_failures`] tells of: an engine's tables, a network, a
 /// stack; not the small ones a driver tries and copes without.
@@ -72,39 +73,9 @@ const PLACES: [u32; 2] = [
     MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT,
 ];
 
-/// The alignment ESP-IDF's heap gives every block (its TLSF's, on a 32-bit chip); std's own
-/// allocator assumes the same of `malloc` on this target.
-const HEAP_ALIGN: usize = 4;
-
-/// From this size, a block aligned beyond [`HEAP_ALIGN`] is a plain block with room for its
-/// alignment ([`roomy`]): an engine's large tables.
-const ROOMY_FROM: usize = 1024 * 1024;
-
-/// TLSF's second-level classes: each power of two is cut into 2⁵ classes of sizes, in a heap of
-/// more than 256 KB (ESP-IDF's `tlsf_create`), as the PSRAM's.
-const TLSF_SL_LOG2: u32 = 5;
-
-/// `size` rounded up to the start of one of TLSF's classes: a plain block of that size fits any
-/// free block of its class or above, a free block of that size included.
-fn tlsf_class_start(size: usize) -> usize {
-    let width = 1 << (usize::BITS - 1 - size.leading_zeros()).saturating_sub(TLSF_SL_LOG2);
-    size.next_multiple_of(width)
-}
-
 /// A large block of `layout`, aligned beyond [`HEAP_ALIGN`], in `caps`: a plain block of the heap
 /// with room for the alignment and the plain block's address, which [`roomy_free`] gives back.
-/// Null if the heap has no room.
-///
-/// TLSF finds a block of a given size in the classes from that size's up, the size rounded up to
-/// the next class's start (good fit, in constant time); an aligned block, of its size and its
-/// alignment besides. So `heap_caps_aligned_alloc` never gives an aligned block of 8 MiB from a
-/// free block of less than 8.25 MiB (8 MiB's class is 256 KiB wide), and an aligned block freed
-/// leaves a hole of its own size, which the same block asked for again does not fit: Gaia the
-/// opponent, built after the analysing Gaia beside Maia (the same tables), found 21.8 MB free, its
-/// largest block the old table's hole, and the firmware aborted. Asked for at a class's start,
-/// the plain block fits the hole it leaves when it is freed, wherever that hole begins: an engine
-/// built again finds its blocks' holes. Some 3 % of the block for the room (256 KiB for Gaia's
-/// table of 8 MiB, about 0.35 MiB for all of Gaia's tables).
+/// Null if the heap has no room. The sizes, and why they are so: [`plain_size`].
 ///
 /// # Safety
 ///
@@ -114,14 +85,7 @@ fn tlsf_class_start(size: usize) -> usize {
     reason = "the block is aligned for a pointer, and the address lies just before it"
 )]
 unsafe fn roomy(layout: Layout, caps: u32) -> *mut u8 {
-    // The block's address before the aligned block, which the alignment (8 bytes or more) leaves
-    // room for at a pointer's alignment.
-    const ADDRESS: usize = std::mem::size_of::<*mut c_void>();
-    let Some(size) = layout
-        .size()
-        .checked_add(layout.align() + ADDRESS)
-        .map(tlsf_class_start)
-    else {
+    let Some(size) = plain_size(layout) else {
         return std::ptr::null_mut();
     };
     // SAFETY: a size; the heap answers null when it has no room.
@@ -129,8 +93,8 @@ unsafe fn roomy(layout: Layout, caps: u32) -> *mut u8 {
     if plain.is_null() {
         return std::ptr::null_mut();
     }
-    let offset = (plain.addr() + ADDRESS).next_multiple_of(layout.align()) - plain.addr();
-    // SAFETY: `offset` is at most the alignment and the address's room, and the layout's size
+    let offset = aligned_offset(plain.addr(), layout.align());
+    // SAFETY: `offset` is at most the alignment and a pointer's room, and the layout's size
     // follows it within the plain block, which holds that much more; the address is written in
     // the plain block too, just before, at a pointer's alignment (the block's alignment being 8
     // bytes or more, and a pointer 4).
@@ -153,11 +117,6 @@ unsafe fn roomy(layout: Layout, caps: u32) -> *mut u8 {
 unsafe fn roomy_free(block: *mut u8) {
     // SAFETY: the plain block's address, written by `roomy` just before the block.
     unsafe { heap_caps_free(block.cast::<*mut c_void>().sub(1).read()) }
-}
-
-/// Whether a block of `layout` is one of [`roomy`]'s.
-fn is_roomy(layout: Layout) -> bool {
-    layout.align() > HEAP_ALIGN && layout.size() >= ROOMY_FROM
 }
 
 /// Rust's allocator: ESP-IDF's heap, the PSRAM first.

@@ -24,7 +24,7 @@ use femtochess_core::shakmaty::{
     PositionError, Rank, Role, Setup, Square,
 };
 use femtochess_engines::Analysis;
-use femtochess_lichess::board::{AiChallenge, Seek};
+use femtochess_lichess::board::{AiChallenge, ColorWish, Seek};
 use femtochess_platform::{Capabilities, Part};
 
 pub mod text;
@@ -332,7 +332,8 @@ pub use books::BooksView;
 
 mod wifi;
 pub use femtochess_remote::service::{
-    Computer, Event as ComputerEvent, NotPaired, Request as ComputerRequest,
+    Computer, Event as ComputerEvent, NotPaired, Pairing as ComputerPairing,
+    Request as ComputerRequest,
 };
 pub use femtochess_wifi::service::{Request as WifiRequest, State as WifiState};
 pub use wifi::WifiView;
@@ -384,6 +385,8 @@ mod training;
 pub use training::{TrainingChoice, TrainingView};
 
 mod more;
+#[cfg(feature = "samples")]
+pub mod samples;
 
 mod rating;
 pub use rating::{RatingView, Told, WhoView};
@@ -1026,7 +1029,7 @@ impl Ui {
     /// Gaia's news of the analysis `id`: kept while it is the session's; in Observe, the
     /// tutor's lines of the position too.
     pub fn on_analysis(&mut self, session: &Session, id: u64, analysis: Analysis) {
-        if id != 0 && id == session.analysis_id() {
+        if session.analysis_id() == Some(id) {
             if session.mode() == Mode::Observe && self.tutor_on(session) {
                 let game = session.game();
                 self.on_tutor_lines(
@@ -1080,12 +1083,11 @@ impl Ui {
             enabled: true,
         });
         for (i, c) in self.computers.iter().enumerate() {
-            let state = if chosen == Some(c.id.as_str()) {
-                text::in_use(lang)
-            } else if c.paired {
-                text::paired(lang)
-            } else {
-                text::tap_to_pair(lang)
+            let state = match c.pairing {
+                ComputerPairing::Paired if chosen == Some(c.id.as_str()) => text::in_use(lang),
+                ComputerPairing::Paired => text::paired(lang),
+                ComputerPairing::Outdated => text::tap_to_pair_again(lang),
+                ComputerPairing::None => text::tap_to_pair(lang),
             };
             rows.push(settings::SettingsRow {
                 label: c.name.clone(),
@@ -1163,7 +1165,7 @@ impl Ui {
                 self.pairing = None;
                 self.pairing_problem = None;
                 if let Some(c) = self.computers.iter_mut().find(|c| c.id == id) {
-                    c.paired = true;
+                    c.pairing = ComputerPairing::Paired;
                     self.prefs.computer = Some((c.id.clone(), c.name.clone()));
                     applied.preferences_changed = true;
                 }
@@ -1194,7 +1196,7 @@ impl Ui {
     /// to ask Lichess (never online: the session asks no analysis there; nothing without the
     /// network). Lichess's explorer is not asked about a position the tree knows.
     pub fn on_analyze(&mut self, session: &Session, id: u64) -> Option<OnlineRequest> {
-        if id == 0 || id != session.analysis_id() || !session.watching() {
+        if session.analysis_id() != Some(id) || !session.watching() {
             return None;
         }
         let position = session.game().current();
@@ -1220,7 +1222,8 @@ impl Ui {
     ) -> Option<(&[femtochess_otree::TreeMove], &femtochess_otree::Header)> {
         let (id, moves) = self.tree_moves.as_ref()?;
         let (_, header) = self.tree.as_ref()?;
-        (*id == session.analysis_id() && !moves.is_empty()).then_some((moves.as_slice(), header))
+        (session.analysis_id() == Some(*id) && !moves.is_empty())
+            .then_some((moves.as_slice(), header))
     }
 
     /// Lichess's help to the analysis `id`: kept while it is the session's.
@@ -1230,7 +1233,7 @@ impl Ui {
         id: u64,
         help: femtochess_lichess::analysis::Help,
     ) {
-        if id != 0 && id == session.analysis_id() {
+        if session.analysis_id() == Some(id) {
             self.lichess_help = Some((id, help));
         }
     }
@@ -1239,14 +1242,14 @@ impl Ui {
     fn current_help(&self, session: &Session) -> Option<&femtochess_lichess::analysis::Help> {
         self.lichess_help
             .as_ref()
-            .filter(|(id, _)| *id == session.analysis_id())
+            .filter(|(id, _)| session.analysis_id() == Some(*id))
             .map(|(_, h)| h)
     }
 
     /// The hint asked with `id`: kept while it is the session's.
     pub fn on_hint(&mut self, session: &Session, id: u64, best: Move) {
         let position = session.game().current();
-        if id != 0 && id == session.hint_id() && position.is_legal(best) {
+        if session.hint_id() == Some(id) && position.is_legal(best) {
             let san = SanPlus::from_move(position.clone(), best).to_string();
             self.hint = Some((id, figurine(&san, position.turn()), best));
         }
@@ -1256,7 +1259,7 @@ impl Ui {
     fn current_analysis(&self, session: &Session) -> Option<&Analysis> {
         self.analysis
             .as_ref()
-            .filter(|(id, _)| *id == session.analysis_id())
+            .filter(|(id, _)| session.analysis_id() == Some(*id))
             .map(|(_, a)| a)
     }
 
@@ -1264,7 +1267,7 @@ impl Ui {
     fn current_hint(&self, session: &Session) -> Option<&str> {
         self.hint
             .as_ref()
-            .filter(|(id, ..)| *id != 0 && *id == session.hint_id())
+            .filter(|(id, ..)| session.hint_id() == Some(*id))
             .map(|(_, h, _)| h.as_str())
     }
 
@@ -1272,7 +1275,7 @@ impl Ui {
     pub fn hint_move(&self, session: &Session) -> Option<Move> {
         self.hint
             .as_ref()
-            .filter(|(id, ..)| *id != 0 && *id == session.hint_id())
+            .filter(|(id, ..)| session.hint_id() == Some(*id))
             .map(|&(_, _, m)| m)
     }
 
@@ -1783,9 +1786,9 @@ impl Ui {
                         minutes: (tc.base.as_secs() / 60) as u32,
                         increment: tc.increment.as_secs() as u32,
                         color: match self.prefs.color {
-                            ColorChoice::White => "white",
-                            ColorChoice::Black => "black",
-                            ColorChoice::Random => "random",
+                            ColorChoice::White => ColorWish::White,
+                            ColorChoice::Black => ColorWish::Black,
+                            ColorChoice::Random => ColorWish::Random,
                         },
                     }));
                     self.starting = true;
@@ -1954,7 +1957,7 @@ impl Ui {
             }
             (Command::UseComputer(Some(i)), _) if self.pairing.is_none() => {
                 if let Some(c) = self.computers.get(i) {
-                    if c.paired {
+                    if c.pairing == ComputerPairing::Paired {
                         self.prefs.computer = Some((c.id.clone(), c.name.clone()));
                         applied.preferences_changed = true;
                     } else {
@@ -2308,10 +2311,24 @@ pub struct NewGameView {
 }
 
 /// A QR code: `size` × `size` modules, row by row, without the quiet zone around it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Qr {
     pub size: usize,
     pub dark: Vec<bool>,
+}
+
+/// The code drawn, a line a row.
+impl std::fmt::Debug for Qr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let row = |row: &[bool]| -> String {
+            row.iter()
+                .map(|&dark| if dark { '#' } else { '.' })
+                .collect()
+        };
+        f.debug_list()
+            .entries(self.dark.chunks(self.size.max(1)).map(row))
+            .finish()
+    }
 }
 
 impl Qr {
@@ -2503,11 +2520,38 @@ pub struct CorrectionLine {
 }
 
 /// A board drawn from the player's side: `squares` holds 64 squares, top-left first.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct BoardView {
     pub squares: Vec<SquareView>,
     /// From and to, in square units from the top-left corner (centres at .5).
     pub arrow: Option<((f32, f32), (f32, f32))>,
+}
+
+/// The board drawn, a line a row, a missing piece between brackets; then what is marked.
+impl std::fmt::Debug for BoardView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let square = |square: &SquareView| match square.piece {
+            Some(piece) if piece.ghost => format!("({})", piece.outline.unwrap_or(piece.solid)),
+            Some(piece) => format!(" {} ", piece.outline.unwrap_or(piece.solid)),
+            None => if square.dark { " : " } else { " . " }.into(),
+        };
+        let rows: Vec<String> = self
+            .squares
+            .chunks(8)
+            .map(|row| row.iter().map(square).collect())
+            .collect();
+        let marked: Vec<_> = self
+            .squares
+            .iter()
+            .filter(|square| square.mark != Mark::default())
+            .map(|square| (square.col, square.row, square.mark))
+            .collect();
+        f.debug_struct("BoardView")
+            .field("rows", &rows)
+            .field("marked", &format_args!("{marked:?}"))
+            .field("arrow", &format_args!("{:?}", self.arrow))
+            .finish()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3597,7 +3641,7 @@ mod tests {
             engine: "Gaia 4.5.1".into(),
             host: "192.168.1.20".into(),
             port: 8648,
-            paired: false,
+            pairing: ComputerPairing::None,
         };
         ui.on_computers(ComputerEvent::Found(vec![pc.clone()]));
         assert_eq!(rows(&ui, &s)[1].1, "Tap to pair · Gaia 4.5.1");
@@ -4343,7 +4387,7 @@ mod tests {
             "a version 2 code: big modules on a small screen"
         );
         assert_eq!(qr.dark.len(), 25 * 25);
-        assert_eq!(l.address, "On a computer: 192.168.1.20:8645/K7QX2M");
+        assert_eq!(l.address, "PC: 192.168.1.20:8645/K7QX2M");
         assert_eq!(l.action, None);
         assert!(
             ui.apply(&mut s, Command::LichessAction, t)

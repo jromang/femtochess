@@ -1,0 +1,14 @@
+[package]
+name = "femtochess-bounded"
+description = "Reads data nobody vouches for: every size checked against what is there, every length against a maximum"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[lints]
+workspace = true

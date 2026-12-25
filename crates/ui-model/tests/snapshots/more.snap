@@ -1,0 +1,69 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Game(
+    GameView {
+        opponent: PlayerLine {
+            name: "Maia 1500",
+            detail: "",
+            clock: "15:36",
+            running: false,
+        },
+        you: PlayerLine {
+            name: "You",
+            detail: "White · to move",
+            clock: "15:36",
+            running: true,
+        },
+        caption: "Maia 1500 played · move 4",
+        headline: "♞f6",
+        detail: "Ruy Lopez: Morphy Defense",
+        game_over: false,
+        actions: [
+            Action {
+                label: "Hint",
+                command: Hint,
+            },
+            Action {
+                label: "Undo",
+                command: Undo,
+            },
+            Action {
+                label: "New game",
+                command: OpenNewGame,
+            },
+            Action {
+                label: "…",
+                command: OpenMore,
+            },
+        ],
+        hurry: false,
+        menu: [
+            MenuRow {
+                icon: Switch,
+                label: "Switch sides",
+                detail: "Maia 1500 takes White",
+                command: SwitchSides,
+                on: None,
+            },
+            MenuRow {
+                icon: SetUp,
+                label: "Set up a position",
+                detail: "From the pieces on the board",
+                command: OpenSetup,
+                on: None,
+            },
+            MenuRow {
+                icon: Guest,
+                label: "A guest plays",
+                detail: "Your rating stays as it is",
+                command: ToggleGuest,
+                on: Some(
+                    false,
+                ),
+            },
+        ],
+        rating: None,
+        who: None,
+    },
+)

@@ -34,6 +34,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | Layer | Crate | What it is |
 |---|---|---|
 | 0 | `platform` | The hardware traits: `BoardLink`, `Files`, `Threads`, `Http`, `Secrets`, `Store`, `AudioOut`… |
+| 0 | `bounded` | Checked reading of data nobody vouches for: sizes against what is there, lengths against a maximum |
 | 0 | `eboard-proto` | The electronic boards' protocols, bytes in and events out |
 | 0 | `engines` | The `Engine` trait, its worker thread, Polyglot books, the provisional engine |
 | 0 | `i18n` | The texts in six languages (Fluent; English is the reference) |
@@ -45,12 +46,14 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 1 | `remote`, `lichess` | An engine on another computer; Lichess |
 | 1 | `otree`, `puzzles`, `tablebase` | Files read from the card |
 | 1 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
-| 1 | `release-tool` | Makes, signs and checks a release |
+| 1 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
 | 2 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
-| 3 | `ui`, `voice` | The Slint screens; the voice recorder |
+| 2 | `release-tool` | Makes, signs and checks a release |
+| 3 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
 | 4 | `app` | The application |
 | 5 | `sim` | The simulator, and tools for data files |
-| – | `test-support`, `xtask` | The tests' external data; the repository's checks |
+| – | `test-support`, `rv32-sim` | For the tests: where their external data is; an interpreter of the board's instructions |
+| – | `xtask` | The repository's checks |
 
 `boards/corep4x` is a workspace of its own, on `app`: it is built for the chip, with ESP-IDF.
 `tools/` prepares data (weights, books, voices, the web installer) and tests the firmware in
@@ -62,6 +65,11 @@ Espressif's emulator.
 the board, one file per machine (or family) wires a core to its chips, keys and lamps, and `follow`
 makes a machine play a game: it enters the moves on the machine's own board and reads its answer.
 `rom` is the catalogue of known ROMs. No ROM is in the repository.
+
+The simulator is built without the JITs, whose code only the board can run. The tests run it on the
+PC: `rv32-sim` interprets it, confined to the memories that the machine lends, and the `jit-check`
+feature replays each entry through the processor's own interpreter and compares the two states
+(`src/rv32/tests/`, `src/jit68k/region/check.rs`).
 
 ## Invariants
 
@@ -76,6 +84,8 @@ What is absent matters most, because nothing in the code points at it.
 | Hardware is reached only through `platform`'s traits | review; #286 adds a lint |
 | Protocol parsers do no I/O: bytes and time are arguments | review |
 | No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
+| The session's rules hold whatever happens (one search at a time, clocks, sides) | `crates/core/tests/session.rs` |
+| Every screen looks as it did | `crates/ui/tests/screens.rs`, `crates/ui-model/tests/snapshots.rs` |
 | Crates depend downwards only | `cargo xtask policy` |
 | No ROM, weights, recording or private key is committed | `.gitignore`, review |
 
@@ -88,7 +98,8 @@ What is absent matters most, because nothing in the code points at it.
   the Web server each have theirs, and talk to it through channels that it polls. No lock is held
   across the two sides.
 - **Untrusted data.** The SD card, the network and the ROMs are untrusted. Readers check sizes before
-  using them; #272 fuzzes them. See [SECURITY.md](SECURITY.md).
+  using them, with `bounded`, and each has a fuzz target in `fuzz/` (`cargo xtask fuzz`). See
+  [SECURITY.md](SECURITY.md).
 
 ## Decisions
 

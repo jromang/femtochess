@@ -112,6 +112,7 @@ impl Http for FakeHttp {
         };
         Ok(HttpResponse {
             status,
+            headers: Vec::new(),
             body: Box::new(Body {
                 bytes,
                 at: 0,

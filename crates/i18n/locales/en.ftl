@@ -419,8 +419,9 @@ you-played = You played · move { $move }
 # $who: the opponent's name, "Maia 1500".
 played = { $who } played · move { $move }
 thinking = { $who } is thinking…
-# The computer the opponent runs on does not answer: its clock is stopped meanwhile.
-engine-lost = { $who } does not answer: trying again…
+# The computer the opponent runs on does not answer: its clock is stopped, and it is asked again.
+# One line, under the opponent's name: about 36 characters with "Maia 1500".
+engine-lost = { $who } does not answer…
 note-taken-back =
     { $count ->
         [one] One move taken back
@@ -568,11 +569,15 @@ sign-in = Sign in
 sign-out = Sign out
 cannot-sign-in = Could not sign in
 ready-online = This board can play on Lichess.
-# The board's sign-in page, for a computer.
-or-open = On a computer: { $address }
+# The board's sign-in page, for a computer. One line with an address as long as
+# 192.168.100.200:8645/K7QX2M.
+or-open = PC: { $address }
 lichess-denied = Access was refused on Lichess.
 lichess-no-network = The board is not on a network.
 lichess-unreachable = Lichess cannot be reached.
+# $minutes: how long Lichess takes no request.
+lichess-limited = Too many requests to Lichess. Try again in { $minutes } min.
+lichess-unexpected = Lichess gave an unexpected answer.
 lichess-expired = The sign-in is no longer valid.
 # $detail: the system's words, in English.
 lichess-no-page = The sign-in page could not open: { $detail }
@@ -821,6 +826,8 @@ in-use = In use
 in-use-not-found = In use · not found now
 paired = Paired
 tap-to-pair = Tap to pair
+# The computer was paired in a way that is no longer accepted.
+tap-to-pair-again = Tap to pair again
 pairing = Pairing…
 search-again = Search again
 no-computer = Start femtochess-bridge on a PC
@@ -837,6 +844,8 @@ pairing-not-in-time = not accepted in time
 pairing-refused = refused on the computer
 pairing-not-found = not found on the network
 pairing-not-a-bridge = not a femtochess-bridge
+pairing-old-bridge = update femtochess-bridge
+pairing-old-board = update FemtoChess
 
 ## Settings › Wi-Fi
 

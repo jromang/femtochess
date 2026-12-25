@@ -345,7 +345,7 @@ you-play-black = U speelt met zwart
 you-played = U speelde · zet { $move }
 played = { $who } speelde · zet { $move }
 thinking = { $who } denkt na…
-engine-lost = { $who } antwoordt niet: nieuwe poging…
+engine-lost = { $who } antwoordt niet…
 note-taken-back =
     { $count ->
         [one] Eén zet teruggenomen
@@ -469,10 +469,12 @@ sign-in = Aanmelden
 sign-out = Afmelden
 cannot-sign-in = Aanmelden mislukt
 ready-online = Dit bord kan op Lichess spelen.
-or-open = Op een computer: { $address }
+or-open = PC: { $address }
 lichess-denied = Toegang geweigerd op Lichess.
 lichess-no-network = Het bord heeft geen netwerk.
 lichess-unreachable = Lichess is niet bereikbaar.
+lichess-limited = Te veel verzoeken aan Lichess. Probeer het over { $minutes } min opnieuw.
+lichess-unexpected = Onverwacht antwoord van Lichess.
 lichess-expired = De aanmelding is niet meer geldig.
 lichess-no-page = De aanmeldpagina kon niet openen: { $detail }
 lichess-not-kept = De aanmelding kon niet bewaard worden: { $detail }
@@ -671,6 +673,7 @@ in-use = In gebruik
 in-use-not-found = In gebruik · nu niet gevonden
 paired = Gekoppeld
 tap-to-pair = Tik om te koppelen
+tap-to-pair-again = Tik om opnieuw te koppelen
 pairing = Koppelen…
 search-again = Opnieuw zoeken
 no-computer = Start femtochess-bridge op een pc
@@ -683,6 +686,8 @@ pairing-not-in-time = niet op tijd
 pairing-refused = op de pc geweigerd
 pairing-not-found = niet gevonden
 pairing-not-a-bridge = onbekend antwoord
+pairing-old-bridge = werk femtochess-bridge bij
+pairing-old-board = werk FemtoChess bij
 
 ## Settings › Wi-Fi
 

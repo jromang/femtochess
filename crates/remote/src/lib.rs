@@ -7,26 +7,30 @@
 //!
 //! The conversation, in lines of text over TCP:
 //!
-//! 1. the bridge greets: `femtochess-bridge 1 <bridge id> <nonce>`;
-//! 2. a paired board proves it holds its token, `auth <board id> <proof>`, where the proof is
-//!    HMAC-SHA256(token, `femtochess <nonce> <board id>`) in hex, so that the token never goes
-//!    over the network again; the bridge answers `ok <its name>` or `refused <why>`;
-//! 3. a board not paired yet asks `pair <board id> <code> <board name>`: the board shows the
-//!    six-digit code, the bridge's owner checks it is the same on the computer and accepts; the
-//!    bridge answers `paired <token>` (and closes), or `refused <why>`;
+//! 1. the bridge greets: `femtochess-bridge 2 <bridge id> <nonce>` (or `refused busy`);
+//! 2. a paired board proves that it holds the token of their pairing, `auth <board id> <nonce>
+//!    <proof>`, and the bridge proves it in turn, `ok <proof> <its name>`, or answers `refused
+//!    <why>` ([`secret::Visit`]);
+//! 3. a board not paired yet asks `pair <board id> <board name>`. The bridge answers `commit
+//!    <commitment>`, the board `key <key>`, the bridge `open <key> <salt>`: both then show the same
+//!    six-digit code. The bridge's owner checks that it is the same and accepts; the bridge answers
+//!    `paired <receipt>` (and closes), or `refused <why>` ([`secret::BridgeOffer`]);
 //! 4. after `ok`, UCI: the board is the GUI. The bridge passes on only the options a board may
 //!    set (never a file's path); the computer's owner sets the rest.
+//!
+//! The moves and the analysis themselves go in clear (`docs/adr/0003-local-network-in-clear.md`).
+//! In the protocol's first version the bridge sent the token in clear and proved nothing: what was
+//! paired with it pairs again.
 
 #[cfg(feature = "board")]
 pub mod client;
+pub mod secret;
 pub mod server;
 #[cfg(feature = "board")]
 pub mod service;
 
 use std::io::{self, Read};
 use std::time::Duration;
-
-use sha2::{Digest, Sha256};
 
 /// The service the bridges announce over mDNS.
 pub const SERVICE: &str = "_femtochess-uci._tcp";
@@ -35,7 +39,7 @@ pub const SERVICE: &str = "_femtochess-uci._tcp";
 pub const PORT: u16 = 8648;
 
 /// The protocol's version.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// The first word of the bridge's greeting.
 pub const GREETING: &str = "femtochess-bridge";
@@ -51,40 +55,11 @@ pub const BOARD_OPTIONS: [&str; 7] = [
     "Ponder",
 ];
 
-/// HMAC-SHA256 (RFC 2104).
-pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
-    let mut block = [0u8; 64];
-    if key.len() > 64 {
-        block[..32].copy_from_slice(&Sha256::digest(key));
-    } else {
-        block[..key.len()].copy_from_slice(key);
-    }
-    let pad = |byte: u8| block.map(|b| b ^ byte);
-    let mut inner = Sha256::new();
-    inner.update(pad(0x36));
-    inner.update(message);
-    let mut outer = Sha256::new();
-    outer.update(pad(0x5c));
-    outer.update(inner.finalize());
-    outer.finalize().into()
-}
-
-pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 /// `bytes` random bytes, in hex.
 pub fn random_hex(bytes: usize) -> io::Result<String> {
     let mut buf = vec![0; bytes];
-    getrandom::fill(&mut buf).map_err(|e| io::Error::other(e.to_string()))?;
-    Ok(hex(&buf))
-}
-
-/// A pairing code: six digits.
-pub fn pairing_code() -> io::Result<String> {
-    let mut buf = [0; 4];
-    getrandom::fill(&mut buf).map_err(|e| io::Error::other(e.to_string()))?;
-    Ok(format!("{:06}", u32::from_le_bytes(buf) % 1_000_000))
+    getrandom::fill(&mut buf).map_err(io::Error::other)?;
+    Ok(hex::encode(&buf))
 }
 
 /// "123 456", to be read aloud or compared.
@@ -93,23 +68,6 @@ pub fn spaced(code: &str) -> String {
         6 => format!("{} {}", &code[..3], &code[3..]),
         _ => code.to_string(),
     }
-}
-
-/// The proof that a board holds `token`, for the greeting's `nonce`.
-pub fn proof(token: &str, nonce: &str, board: &str) -> String {
-    hex(&hmac_sha256(
-        token.as_bytes(),
-        format!("femtochess {nonce} {board}").as_bytes(),
-    ))
-}
-
-/// Compares two proofs in a time that does not depend on where they differ.
-pub fn same_proof(a: &str, b: &str) -> bool {
-    a.len() == b.len()
-        && a.bytes()
-            .zip(b.bytes())
-            .fold(0, |acc, (x, y)| acc | (x ^ y))
-            == 0
 }
 
 /// Whether `word` can stand in the protocol's lines: an id, a code, a token.
@@ -181,33 +139,12 @@ impl LineReader {
 mod tests {
     use super::*;
 
-    /// RFC 4231, test cases 2 and 6 (a key longer than a block).
     #[test]
-    fn hmac_as_the_rfc() {
-        assert_eq!(
-            hex(&hmac_sha256(b"Jefe", b"what do ya want for nothing?")),
-            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
-        );
-        assert_eq!(
-            hex(&hmac_sha256(
-                &[0xaa; 131],
-                b"Test Using Larger Than Block-Size Key - Hash Key First"
-            )),
-            "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
-        );
-    }
-
-    #[test]
-    fn proofs_and_codes() {
-        let proof = proof("token", "nonce", "board");
-        assert_eq!(proof.len(), 64);
-        assert!(same_proof(&proof, &proof.clone()));
-        assert!(!same_proof(&proof, &proof.replace('a', "b")) || !proof.contains('a'));
-        assert!(!same_proof(&proof, "short"));
-        let code = pairing_code().expect("random");
-        assert_eq!(code.len(), 6);
+    fn words_and_codes() {
+        assert_eq!(random_hex(16).expect("random").len(), 32);
         assert_eq!(spaced("123456"), "123 456");
         assert!(is_word("a1b2-c3") && !is_word("two words") && !is_word(""));
+        assert!(is_word(&"f".repeat(64)) && !is_word(&"f".repeat(65)));
     }
 
     #[test]

@@ -5,8 +5,8 @@ use std::path::Path;
 
 use toml::Table;
 
-/// The three workspaces: the host's, the board's and the emulator's parts.
-pub(crate) const WORKSPACES: [&str; 3] = [".", "boards/corep4x", "tools/esp-emu/parts"];
+/// The four workspaces: the host's, the board's, the emulator's parts and the fuzz targets.
+pub(crate) const WORKSPACES: [&str; 4] = [".", "boards/corep4x", "tools/esp-emu/parts", "fuzz"];
 
 /// Every package takes its workspace's lints, and the workspaces' tables agree.
 pub(crate) fn check(root: &Path, files: &[String]) -> Result<()> {
@@ -25,7 +25,7 @@ pub(crate) fn check(root: &Path, files: &[String]) -> Result<()> {
         if manifest.contains_key("workspace") && path != "Cargo.toml" {
             let own = lints(&manifest);
             for (lint, level) in &policy {
-                // The board's drivers and the emulator's parts are where `unsafe` lives.
+                // The board's drivers, the emulator's parts and the fuzzer's are where `unsafe` lives.
                 if lint != "rust.unsafe_code" && !own.contains(&(lint.clone(), level.clone())) {
                     problems.push(format!("{path}: the root manifest has {lint} = {level}"));
                 }

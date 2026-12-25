@@ -1,0 +1,3 @@
+position startpos moves e2e4 e7e5
+position fen 4k3/8/8/8/8/8/4P3/4K3 w - - 0 1 moves e2e4
+go wtime 60000 btime 50000 winc 2000 binc 2000 movestogo 20 depth 3 nodes 4 movetime 5 infinite

@@ -1,0 +1,33 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+EngineMove(
+    EngineMoveView {
+        title: "Maia 1500 plays",
+        status: "Clocks paused",
+        san: "c5",
+        from_to: "c7 → c5",
+        spoken: "c5",
+        board: BoardView {
+            rows: [
+                " ♜  ♞  ♝  ♛  ♚  ♝  ♞  ♜ ",
+                " ♟  ♟  ♟  ♟  ♟  ♟  ♟  ♟ ",
+                " .  :  .  :  .  :  .  : ",
+                " :  .  :  .  :  .  :  . ",
+                " .  :  .  :  ♙  :  .  : ",
+                " :  .  :  .  :  .  :  . ",
+                " ♙  ♙  ♙  ♙  .  ♙  ♙  ♙ ",
+                " ♖  ♘  ♗  ♕  ♔  ♗  ♘  ♖ ",
+            ],
+            marked: [(2, 1, Target), (2, 3, Target)],
+            arrow: Some(((2.5, 1.5), (2.5, 3.5))),
+        },
+        news: "",
+        undo: Some(
+            Action {
+                label: "Undo my move",
+                command: Undo,
+            },
+        ),
+    },
+)

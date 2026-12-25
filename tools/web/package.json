@@ -1,0 +1,25 @@
+{
+  "name": "femtochess-web-tools",
+  "description": "What checks FemtoChess Web's scripts. Nothing here is served by the device.",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "lint": "biome ci --error-on-warnings ../..",
+    "fix": "biome check --write ../..",
+    "types": "tsc --project .",
+    "generated": "node vendor.mjs --check && node locales.mjs --check"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@fluent/syntax": "0.19.0",
+    "esbuild": "0.28.2",
+    "happy-dom": "21.0.4",
+    "typescript": "7.1.2"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.0.1",
+    "chess.js": "1.4.0",
+    "simpledotcss": "2.3.8"
+  }
+}

@@ -10,15 +10,22 @@ use femtochess_engines::StopFlag;
 use femtochess_platform::{Found, LocalNetwork, Secrets};
 
 use crate::client::{Board, Connect, RemoteEngine, RemoteError, pair};
-use crate::{SERVICE, pairing_code, random_hex};
+use crate::secret::Token;
+use crate::server::{NOT_ACCEPTED, NOT_IN_TIME, NOT_PAIRED};
+use crate::{SERVICE, VERSION, random_hex};
 
 /// How long the network is listened to for the bridges.
 const LISTEN: Duration = Duration::from_millis(1500);
 /// A computer answers a connection within this.
 const CONNECTING: Duration = Duration::from_secs(2);
 
-/// The secret that holds the token for the bridge `id`.
+/// The secret that holds the token for the bridge `id`, as [`Token::to_text`] writes it.
 pub fn token_key(id: &str) -> String {
+    format!("remote2.{id}")
+}
+
+/// Where the protocol's first version kept a token that had gone over the network in clear.
+fn first_token_key(id: &str) -> String {
     format!("remote.{id}")
 }
 
@@ -36,6 +43,15 @@ pub fn board(secrets: &mut dyn Secrets) -> std::io::Result<Board> {
     Ok(Board { id, name })
 }
 
+/// What the board keeps of its pairing with a computer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pairing {
+    None,
+    /// One of the protocol's first version, which is no longer accepted: to be made again.
+    Outdated,
+    Paired,
+}
+
 /// A computer of the network with a bridge.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Computer {
@@ -47,8 +63,7 @@ pub struct Computer {
     pub engine: String,
     pub host: String,
     pub port: u16,
-    /// The board holds a token for it.
-    pub paired: bool,
+    pub pairing: Pairing,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,6 +107,10 @@ pub enum NotPaired {
     NotFound,
     /// The computer does not answer as a FemtoChess bridge.
     NotABridge,
+    /// Its bridge is older than the board's software, and must be updated.
+    OldBridge,
+    /// The board's software is older than the bridge.
+    OldBoard,
     /// Anything else (the network, the board's secrets), in the system's words.
     Failed(String),
 }
@@ -104,6 +123,8 @@ impl std::fmt::Display for NotPaired {
             NotPaired::Refused => write!(f, "refused on the computer"),
             NotPaired::NotFound => write!(f, "not found on the network"),
             NotPaired::NotABridge => write!(f, "not a FemtoChess bridge"),
+            NotPaired::OldBridge => write!(f, "the bridge must be updated"),
+            NotPaired::OldBoard => write!(f, "the board must be updated"),
             NotPaired::Failed(why) => f.write_str(why),
         }
     }
@@ -113,9 +134,11 @@ impl From<RemoteError> for NotPaired {
     fn from(e: RemoteError) -> NotPaired {
         match e {
             RemoteError::Refused(why) if why == crate::client::CANCELLED => NotPaired::Cancelled,
-            RemoteError::Refused(why) if why == crate::client::NOT_IN_TIME => NotPaired::NotInTime,
-            RemoteError::Refused(why) if why == crate::server::NOT_ACCEPTED => NotPaired::Refused,
-            RemoteError::Protocol(_) => NotPaired::NotABridge,
+            RemoteError::Refused(why) if why == NOT_IN_TIME => NotPaired::NotInTime,
+            RemoteError::Refused(why) if why == NOT_ACCEPTED => NotPaired::Refused,
+            RemoteError::Protocol(_) | RemoteError::Impostor => NotPaired::NotABridge,
+            RemoteError::Version(theirs) if theirs < VERSION => NotPaired::OldBridge,
+            RemoteError::Version(_) => NotPaired::OldBoard,
             e => NotPaired::Failed(e.to_string()),
         }
     }
@@ -123,9 +146,14 @@ impl From<RemoteError> for NotPaired {
 
 enum Input {
     Request(Request),
+    /// The pairing's exchange is made: the code to show.
+    Code {
+        id: String,
+        code: String,
+    },
     Paired {
         id: String,
-        result: Result<String, NotPaired>,
+        result: Result<Token, NotPaired>,
     },
 }
 
@@ -139,7 +167,13 @@ pub struct Service {
 fn computer(found: &Found, secrets: &dyn Secrets) -> Option<Computer> {
     let id = found.txt("id")?.to_string();
     Some(Computer {
-        paired: secrets.get(&token_key(&id)).is_some(),
+        pairing: if secrets.get(&token_key(&id)).is_some() {
+            Pairing::Paired
+        } else if secrets.get(&first_token_key(&id)).is_some() {
+            Pairing::Outdated
+        } else {
+            Pairing::None
+        },
         name: found.name.clone(),
         engine: found.txt("engine").unwrap_or_default().to_string(),
         host: found.host.clone(),
@@ -148,96 +182,117 @@ fn computer(found: &Found, secrets: &dyn Secrets) -> Option<Computer> {
     })
 }
 
+/// What the errands' thread works with.
+struct Errands {
+    network: Arc<dyn LocalNetwork>,
+    secrets: Box<dyn Secrets>,
+    /// To this thread, from the pairing's.
+    back: Sender<Input>,
+    /// The computers heard last.
+    seen: Vec<Computer>,
+    /// Gives up the pairing under way.
+    pairing: Option<StopFlag>,
+}
+
+impl Errands {
+    /// What there is to say of `input`.
+    fn run(&mut self, input: Input) -> Option<Event> {
+        match input {
+            Input::Request(Request::Find) => {
+                let heard = self.network.browse(SERVICE, LISTEN);
+                let secrets = self.secrets.as_ref();
+                self.seen = heard.iter().filter_map(|f| computer(f, secrets)).collect();
+                Some(Event::Found(self.seen.clone()))
+            }
+            Input::Request(Request::Pair(id)) => {
+                let why = self.pair(&id).err()?;
+                Some(Event::NotPaired { id, why })
+            }
+            Input::Code { id, code } => Some(Event::Code { id, code }),
+            Input::Request(Request::CancelPairing) => {
+                if let Some(stop) = self.pairing.take() {
+                    stop.stop();
+                }
+                None
+            }
+            Input::Request(Request::Forget(id)) => {
+                for key in [token_key(&id), first_token_key(&id)] {
+                    let _ = self.secrets.remove(&key);
+                }
+                self.now(&id, Pairing::None);
+                Some(Event::Found(self.seen.clone()))
+            }
+            Input::Paired { id, result } => {
+                self.pairing = None;
+                Some(match result.and_then(|token| self.keep(&id, &token)) {
+                    Ok(()) => Event::Paired(id),
+                    Err(why) => Event::NotPaired { id, why },
+                })
+            }
+        }
+    }
+
+    fn now(&mut self, id: &str, pairing: Pairing) {
+        for c in self.seen.iter_mut().filter(|c| c.id == id) {
+            c.pairing = pairing;
+        }
+    }
+
+    /// Pairs with the computer `id` on a thread of its own, which says the code, then the result.
+    fn pair(&mut self, id: &str) -> Result<(), NotPaired> {
+        let failed = |e: std::io::Error| NotPaired::Failed(e.to_string());
+        let board = board(self.secrets.as_mut()).map_err(failed)?;
+        let found = self.seen.iter().find(|c| c.id == id).cloned();
+        let found = found.ok_or(NotPaired::NotFound)?;
+        let stop = StopFlag::new();
+        self.pairing = Some(stop.clone());
+        let (network, back) = (self.network.clone(), self.back.clone());
+        std::thread::spawn(move || {
+            let mut show = |code: &str| {
+                let _ = back.send(Input::Code {
+                    id: found.id.clone(),
+                    code: code.to_string(),
+                });
+            };
+            let result = network
+                .connect(&found.host, found.port, CONNECTING)
+                .map_err(RemoteError::Io)
+                .and_then(|conn| pair(conn, &board, &mut show, &stop))
+                .map(|paired| paired.token)
+                .map_err(NotPaired::from);
+            let id = found.id;
+            let _ = back.send(Input::Paired { id, result });
+        });
+        Ok(())
+    }
+
+    /// Keeps the token of the computer `id`.
+    fn keep(&mut self, id: &str, token: &Token) -> Result<(), NotPaired> {
+        self.secrets
+            .set(&token_key(id), &token.to_text())
+            .map_err(|e| NotPaired::Failed(format!("could not keep the token: {e}")))?;
+        let _ = self.secrets.remove(&first_token_key(id));
+        self.now(id, Pairing::Paired);
+        Ok(())
+    }
+}
+
 impl Service {
-    pub fn start(network: Arc<dyn LocalNetwork>, mut secrets: Box<dyn Secrets>) -> Service {
+    pub fn start(network: Arc<dyn LocalNetwork>, secrets: Box<dyn Secrets>) -> Service {
         let (to, inputs) = mpsc::channel();
         let (events, from) = mpsc::channel();
-        let back = to.clone();
+        let mut errands = Errands {
+            network,
+            secrets,
+            back: to.clone(),
+            seen: Vec::new(),
+            pairing: None,
+        };
         std::thread::Builder::new()
             .name("computers".into())
             .spawn(move || {
-                let mut seen: Vec<Computer> = Vec::new();
-                let mut pairing: Option<StopFlag> = None;
-                for input in inputs {
-                    let event = match input {
-                        Input::Request(Request::Find) => {
-                            seen = network
-                                .browse(SERVICE, LISTEN)
-                                .iter()
-                                .filter_map(|f| computer(f, secrets.as_ref()))
-                                .collect();
-                            Some(Event::Found(seen.clone()))
-                        }
-                        Input::Request(Request::Pair(id)) => {
-                            let found = seen.iter().find(|c| c.id == id).cloned();
-                            let (code, board) = match (pairing_code(), board(secrets.as_mut())) {
-                                (Ok(code), Ok(board)) => (code, board),
-                                (Err(e), _) | (_, Err(e)) => {
-                                    let _ = events.send(Event::NotPaired {
-                                        id,
-                                        why: NotPaired::Failed(e.to_string()),
-                                    });
-                                    continue;
-                                }
-                            };
-                            let Some(found) = found else {
-                                let why = NotPaired::NotFound;
-                                let _ = events.send(Event::NotPaired { id, why });
-                                continue;
-                            };
-                            let stop = StopFlag::new();
-                            pairing = Some(stop.clone());
-                            let (network, back) = (network.clone(), back.clone());
-                            let shown = code.clone();
-                            std::thread::spawn(move || {
-                                let result = network
-                                    .connect(&found.host, found.port, CONNECTING)
-                                    .map_err(RemoteError::Io)
-                                    .and_then(|conn| pair(conn, &board, &shown, &stop))
-                                    .map(|paired| paired.token)
-                                    .map_err(NotPaired::from);
-                                let _ = back.send(Input::Paired {
-                                    id: found.id,
-                                    result,
-                                });
-                            });
-                            Some(Event::Code { id, code })
-                        }
-                        Input::Request(Request::CancelPairing) => {
-                            if let Some(stop) = pairing.take() {
-                                stop.stop();
-                            }
-                            None
-                        }
-                        Input::Request(Request::Forget(id)) => {
-                            let _ = secrets.remove(&token_key(&id));
-                            for c in seen.iter_mut().filter(|c| c.id == id) {
-                                c.paired = false;
-                            }
-                            Some(Event::Found(seen.clone()))
-                        }
-                        Input::Paired { id, result } => {
-                            pairing = None;
-                            Some(
-                                match result.and_then(|token| {
-                                    secrets.set(&token_key(&id), &token).map_err(|e| {
-                                        NotPaired::Failed(format!("could not keep the token: {e}"))
-                                    })
-                                }) {
-                                    Ok(()) => {
-                                        for c in seen.iter_mut().filter(|c| c.id == id) {
-                                            c.paired = true;
-                                        }
-                                        Event::Paired(id)
-                                    }
-                                    Err(why) => Event::NotPaired { id, why },
-                                },
-                            )
-                        }
-                    };
-                    if let Some(event) = event
-                        && events.send(event).is_err()
-                    {
+                for event in inputs.into_iter().filter_map(|input| errands.run(input)) {
+                    if events.send(event).is_err() {
                         break;
                     }
                 }
@@ -256,19 +311,23 @@ impl Service {
 }
 
 /// The engine's way to the computer `id`: found on the network (its last address first), then
-/// connected with the board's `token` for it.
+/// connected with the board's `token` for it, as its secrets keep it.
 pub fn connector(
     network: Arc<dyn LocalNetwork>,
     board: Board,
     id: String,
     token: String,
 ) -> Connect {
+    let token = Token::from_text(&token);
     let mut last: Option<(String, u16)> = None;
     Box::new(move || {
+        let token = token
+            .as_ref()
+            .ok_or_else(|| RemoteError::Refused(NOT_PAIRED.into()))?;
         if let Some((host, port)) = &last
             && let Ok(conn) = network.connect(host, *port, CONNECTING)
         {
-            return RemoteEngine::connect(conn, &board, &token);
+            return RemoteEngine::connect(conn, &board, token);
         }
         let found = network
             .browse(SERVICE, LISTEN)
@@ -277,6 +336,6 @@ pub fn connector(
             .ok_or_else(|| RemoteError::Refused("not found on the network".into()))?;
         last = Some((found.host.clone(), found.port));
         let conn = network.connect(&found.host, found.port, CONNECTING)?;
-        RemoteEngine::connect(conn, &board, &token)
+        RemoteEngine::connect(conn, &board, token)
     })
 }

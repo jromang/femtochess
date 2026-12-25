@@ -1,0 +1,62 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Setup(
+    SetupView {
+        title: "Set up a position",
+        board: BoardView {
+            rows: [
+                " ♙  :  .  :  ♚  :  .  : ",
+                " :  .  :  .  :  .  :  . ",
+                " .  :  .  :  .  :  .  : ",
+                " :  .  :  .  :  .  :  . ",
+                " .  :  .  :  .  :  .  : ",
+                " :  .  :  .  :  .  :  . ",
+                " .  :  .  :  .  :  .  : ",
+                " :  .  :  .  ♔  .  :  . ",
+            ],
+            marked: [],
+            arrow: None,
+        },
+        turn_label: "To move",
+        turns: [
+            Choice {
+                label: "White",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Black",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        castling_label: "Castling",
+        castling: [
+            Choice {
+                label: "O-O",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "O-O-O",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "O-O",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "O-O-O",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        flip: "Flip board",
+        start: "Start",
+        message: "A pawn is on the first or last rank",
+        error: true,
+    },
+)

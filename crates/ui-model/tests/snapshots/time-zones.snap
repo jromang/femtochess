@@ -1,0 +1,659 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+TimeZones(
+    TimeZoneView {
+        title: "Time zone",
+        tabs: [
+            Choice {
+                label: "Europe",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Americas",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Asia",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Other",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        items: [
+            Row(
+                VintageRow {
+                    name: "Azores",
+                    detail: "UTC−1 · 08:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        3,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Canary Islands",
+                    detail: "UTC+0 · 09:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        10,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Dublin",
+                    detail: "UTC+0 · 09:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        13,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Lisbon",
+                    detail: "UTC+0 · 09:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        19,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "London",
+                    detail: "UTC+0 · 09:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        21,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Reykjavik",
+                    detail: "UTC+0 · 09:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        33,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Amsterdam",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        0,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Andorra",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        1,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Belgrade",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        4,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Berlin",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        5,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Bratislava",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        6,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Brussels",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        7,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Budapest",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        9,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Copenhagen",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        12,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Gibraltar",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        14,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Ljubljana",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        20,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Luxembourg",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        22,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Madrid",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        23,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Malta",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        24,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Monaco",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        26,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Oslo",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        29,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Paris",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: Chosen,
+                    selected: true,
+                    missing: false,
+                    command: PickTimeZone(
+                        30,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Podgorica",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        31,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Prague",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        32,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Rome",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        35,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Sarajevo",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        37,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Skopje",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        38,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Stockholm",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        40,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Tirana",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        42,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Vienna",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        43,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Warsaw",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        45,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Zagreb",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        46,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Zurich",
+                    detail: "UTC+1 · 10:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        47,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Athens",
+                    detail: "UTC+2 · 11:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        2,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Bucharest",
+                    detail: "UTC+2 · 11:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        8,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Chişinău",
+                    detail: "UTC+2 · 11:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        11,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Helsinki",
+                    detail: "UTC+2 · 11:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        15,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Kaliningrad",
+                    detail: "UTC+2 · 11:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        17,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Kyiv",
+                    detail: "UTC+2 · 11:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        18,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Nicosia",
+                    detail: "UTC+2 · 11:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        28,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Riga",
+                    detail: "UTC+2 · 11:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        34,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Sofia",
+                    detail: "UTC+2 · 11:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        39,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Tallinn",
+                    detail: "UTC+2 · 11:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        41,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Vilnius",
+                    detail: "UTC+2 · 11:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        44,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Istanbul",
+                    detail: "UTC+3 · 12:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        16,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Minsk",
+                    detail: "UTC+3 · 12:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        25,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Moscow",
+                    detail: "UTC+3 · 12:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        27,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Samara",
+                    detail: "UTC+4 · 13:30",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTimeZone(
+                        36,
+                    ),
+                },
+            ),
+        ],
+        chosen: Some(
+            21,
+        ),
+    },
+)

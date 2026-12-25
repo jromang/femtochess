@@ -1,8 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "sim"]
-# The boards have their own workspaces (built for their chips).
-exclude = ["boards"]
+# The boards have their own workspaces (built for their chips), and so have the fuzz targets (built
+# with the board's nightly).
+exclude = ["boards", "fuzz"]
 
 [workspace.package]
 version = "0.2.9"
@@ -16,6 +17,7 @@ license = "GPL-3.0-or-later"
 [workspace.dependencies]
 femtochess-app = { path = "crates/app" }
 femtochess-audio = { path = "crates/audio" }
+femtochess-bounded = { path = "crates/bounded" }
 femtochess-core = { path = "crates/core" }
 femtochess-eboard-proto = { path = "crates/eboard-proto" }
 # The 68k family's cores: rc-m68k 0.4.2 (GPL-3.0-or-later), brought in and modified (crates/m68k).
@@ -31,6 +33,7 @@ femtochess-platform = { path = "crates/platform" }
 femtochess-puzzles = { path = "crates/puzzles" }
 femtochess-remote = { path = "crates/remote" }
 femtochess-retro = { path = "crates/retro" }
+femtochess-rv32-sim = { path = "crates/rv32-sim" }
 # Without its software SHA-512: the PC's crates that check signatures ask for it
 # (`software-sha512`), a board installs its own (crates/sdpack/src/hash.rs).
 femtochess-sdpack = { path = "crates/sdpack", default-features = false }
@@ -39,7 +42,7 @@ femtochess-tablebase = { path = "crates/tablebase" }
 femtochess-ui = { path = "crates/ui" }
 femtochess-ui-model = { path = "crates/ui-model" }
 femtochess-update = { path = "crates/update" }
-femtochess-voice = { path = "crates/voice" }
+femtochess-voice-recorder = { path = "crates/voice-recorder" }
 femtochess-web = { path = "crates/web" }
 femtochess-wifi = { path = "crates/wifi" }
 anyhow = "1"
@@ -58,12 +61,27 @@ slint = { version = "1.19", default-features = false }
 slint-build = "1.19"
 libm = "0.2"
 log = "0.4"
+# The queues of the audio callback: one producer, one consumer, each done in a bounded time.
+rtrb = "0.4"
 flate2 = "1"
 serde_json = "1"
 crc32fast = "1"
+# The tests' snapshots and pictures.
+insta = "1"
+png = "0.18"
+# What a test's code allocates and frees.
+allocation-counter = "0.8"
+# Properties checked on random cases.
+proptest = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 subtle = "2.6"
+# RustCrypto's HMAC and HKDF, and X25519: a board's pairing with a computer. Without its default
+# features X25519 needs no precomputed tables either.
+hex = "0.4"
+hkdf = "0.13"
+hmac = "0.13"
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets"] }
 # Ed25519 (BSD-3-Clause), without its default features: verifying and signing need none, and the
 # boards keep their flash (no precomputed tables).
 ed25519-dalek = { version = "3", default-features = false }
@@ -130,6 +148,15 @@ struct_excessive_bools = "allow"
 [profile.dev]
 debug = "line-tables-only"
 
+# Slint's compiler draws every glyph of the screens in the build script of femtochess-ui: optimised,
+# it is built once and saves minutes each time a screen changes.
+[profile.dev.build-override]
+opt-level = 2
+debug = false
+
+[profile.release.build-override]
+opt-level = 2
+
 # The network kernels stay fast in debug builds, so that golden tests run in seconds.
 [profile.dev.package.femtochess-nn]
 opt-level = 3
@@ -146,6 +173,10 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.femtochess-retro]
+opt-level = 3
+
+# Each instruction that a JIT emits is interpreted in the tests.
+[profile.dev.package.femtochess-rv32-sim]
 opt-level = 3
 
 # The 68000 engine's ~570 handlers each inline the whole instruction executor, which the optimiser

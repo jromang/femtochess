@@ -1,0 +1,58 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Games(
+    GamesView {
+        title: "Repertoire",
+        tabs: [
+            Choice {
+                label: "PGN files",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Opening books",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        tab_commands: [
+            RepertoireTab(
+                Files,
+            ),
+            RepertoireTab(
+                Books,
+            ),
+        ],
+        items: [
+            Row(
+                VintageRow {
+                    name: "Italian Game",
+                    detail: "White · 0 of 2 lines",
+                    elo: "",
+                    side: Chosen,
+                    selected: true,
+                    missing: false,
+                    command: PickRepertoire(
+                        0,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Najdorf [B90]",
+                    detail: "New",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickRepertoire(
+                        1,
+                    ),
+                },
+            ),
+        ],
+        key: "repertoires Files",
+        back: CloseOpenings,
+    },
+)

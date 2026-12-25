@@ -5,7 +5,6 @@
 //! audio, storage, network, BLE…).
 
 use std::fmt;
-use std::sync::Arc;
 use std::time::Duration;
 
 pub mod usb;
@@ -277,7 +276,7 @@ pub trait Files: Send {
     /// Writes a whole file, creating its folders.
     fn write(&mut self, path: &str, data: &[u8]) -> std::io::Result<()>;
 
-    /// Reads a whole file.
+    /// Reads a whole file, a small one: what may be long is opened.
     fn read(&self, path: &str) -> std::io::Result<Vec<u8>>;
 
     /// Opens a file to read it in parts, without loading it.
@@ -338,16 +337,17 @@ pub trait Update: Send {
 }
 
 /// What the loudspeaker plays: 16-bit mono samples at its rate, which the loudspeaker's own
-/// thread (a sound card's callback, a thread feeding a codec) takes as it needs them.
-pub trait AudioSource: Send + Sync {
+/// thread (a sound card's callback, a thread feeding a codec) takes as it needs them. That thread
+/// owns it: what it shares with the others is its own affair.
+pub trait AudioSource: Send {
     /// Fills `out` with the samples that come next, silence where there are none yet or no more:
-    /// whether more is still to come after them. It only takes what is ready (it never decodes):
-    /// it returns at once, but for a lock held briefly, and may be called from a sound card's
-    /// callback.
-    fn fill(&self, out: &mut [i16]) -> bool;
+    /// whether more is still to come after them. It may be called from a sound card's callback:
+    /// it only takes what is ready, waits for no lock, and neither allocates nor frees memory.
+    fn fill(&mut self, out: &mut [i16]) -> bool;
 
-    /// Waits at most `timeout` for something to play: whether something is there.
-    fn wait(&self, timeout: Duration) -> bool;
+    /// Waits at most `timeout` for something to play: whether something is there. For a thread
+    /// that feeds a codec, while nothing sounds; never called from a callback.
+    fn wait(&mut self, timeout: Duration) -> bool;
 }
 
 /// The loudspeaker: it plays what an [`AudioSource`] gives, from its own thread, without
@@ -357,7 +357,7 @@ pub trait AudioOut {
     fn sample_rate(&self) -> u32;
 
     /// Plays what `source` gives from now on, in place of what it played.
-    fn play(&mut self, source: Arc<dyn AudioSource>);
+    fn play(&mut self, source: Box<dyn AudioSource>);
 }
 
 /// What happens on a Bluetooth LE peripheral.
@@ -445,19 +445,51 @@ pub struct HttpRequest<'a> {
     pub url: &'a str,
     pub headers: &'a [(&'a str, &'a str)],
     pub body: &'a [u8],
+    /// How long the server may stay silent while the response's body is read: the read then
+    /// fails with [`std::io::ErrorKind::TimedOut`], so that a dead connection does not hold its
+    /// thread. None: the implementation's own limit.
+    pub silence: Option<Duration>,
 }
+
+/// How long a body may be silent when its request does not say.
+pub const HTTP_SILENCE: Duration = Duration::from_secs(90);
+
+/// The response headers an implementation hands over, when the server sent them: a board's
+/// client gives a header only by its name.
+pub const RESPONSE_HEADERS: [&str; 1] = ["Retry-After"];
 
 /// A response whose body is read as it arrives: some answers are endless streams (a game's
 /// moves), which end when the body is dropped.
 pub struct HttpResponse {
     pub status: u16,
+    /// Those of [`RESPONSE_HEADERS`] that the server sent.
+    pub headers: Vec<(&'static str, String)>,
     pub body: Box<dyn std::io::Read + Send>,
+}
+
+impl HttpResponse {
+    /// The value of a header of [`RESPONSE_HEADERS`], if the server sent it.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+/// The headers of [`RESPONSE_HEADERS`], each looked up with `find` in a client's response.
+pub fn response_headers(find: impl Fn(&str) -> Option<String>) -> Vec<(&'static str, String)> {
+    RESPONSE_HEADERS
+        .into_iter()
+        .filter_map(|name| find(name).map(|value| (name, value)))
+        .collect()
 }
 
 impl fmt::Debug for HttpResponse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("HttpResponse")
             .field("status", &self.status)
+            .field("headers", &self.headers)
             .finish_non_exhaustive()
     }
 }
@@ -615,6 +647,20 @@ pub trait WallClock: Send {
     /// Sets the time by hand, `seconds` since 1970 (UTC): the RTC and the system's time on a
     /// board; on the PC an offset over its clock, which is left as it is.
     fn set(&mut self, seconds: u64) -> std::io::Result<()>;
+}
+
+/// The monotonic clock: the time since the device started, which only goes forward. The game
+/// clocks, the notices and the delays before the screens rest read it, whatever happens to the
+/// wall clock.
+pub trait Uptime: Send {
+    fn elapsed(&self) -> Duration;
+}
+
+/// The system's own, from that instant on.
+impl Uptime for std::time::Instant {
+    fn elapsed(&self) -> Duration {
+        std::time::Instant::elapsed(self)
+    }
 }
 
 /// A calendar date and time: UTC from the board's RTC or the PC's clock, or the local time of a

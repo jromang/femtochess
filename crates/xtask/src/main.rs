@@ -5,6 +5,7 @@
 //! offers one: building the emulators otherwise exhausts a small machine.
 
 mod data;
+mod fuzz;
 mod layers;
 mod manifests;
 mod ratchet;
@@ -21,15 +22,19 @@ const USAGE: &str = "\
 cargo xtask <command>
 
   ci                the whole of what the workflow checks
-  fmt               the formatting of the three workspaces
+  fmt               the formatting of the four workspaces
   policy            the lints reach every crate, the crates depend downwards, no `unsafe` strays,
                     and the ratcheted counts have not moved
   policy --update   store today's counts
-  clippy            the lints, warnings denied
-  test              the tests that need no external data, and the documentation's
+  clippy            the lints, warnings denied; the fuzz targets' too
+  test              the tests that need no external data, those of the code that the vintage
+                    machines' JITs emit included, and the documentation's
   data              fetch the data that some tests need and that anyone may download (240 MB)
   test --data       the tests that need that data
   test --full       every test, those of the vintage machines' ROMs included; fails without them
+  fuzz [TARGET] [--seconds N]
+                    feed the readers of outside data with anything, a minute each unless told
+                    (needs cargo-fuzz)
   doc               the API documentation, warnings denied
   features          every feature on its own
   scripts           the JavaScript, Python and shell tools, the workflows, every file's licence
@@ -58,6 +63,7 @@ fn main() -> ExitCode {
         ["test"] => test(&run, Tests::Hermetic),
         ["test", "--data"] => test(&run, Tests::Data),
         ["test", "--full"] => test(&run, Tests::Full),
+        ["fuzz", rest @ ..] => fuzz::run(&run, rest),
         ["doc"] => doc(&run),
         ["features"] => features(&run),
         ["scripts"] => scripts(&run),
@@ -116,16 +122,26 @@ fn policy(run: &Runner, update: bool) -> Outcome {
 }
 
 fn clippy(run: &Runner) -> Outcome {
-    run.cargo(&[
-        "clippy",
-        "--locked",
-        "--workspace",
-        "--all-targets",
-        "--",
-        "-D",
-        "warnings",
-    ])
+    let workspace = "clippy --locked --workspace --all-targets -- -D warnings";
+    run.cargo(&workspace.split(' ').collect::<Vec<_>>())?;
+    // The emitters were written before the pedantic lints, and are to be rewritten (#299, #300).
+    let mut jits = vec!["clippy", "--locked", "--all-targets"];
+    jits.extend(JITS);
+    jits.extend(["--", "-D", "warnings", "-A", "clippy::pedantic"]);
+    run.cargo(&jits)?;
+    // In the main workspace's folder: most of what the targets depend on is built already.
+    run.cargo_in(
+        "fuzz",
+        "clippy --locked --all-targets --target-dir ../target -- -D warnings",
+    )
 }
+
+/// The vintage machines' JITs, each entry of their code checked. They are features that only the
+/// firmware turns on: the simulator has none of this code, and the workspace's tests neither.
+const JITS: [&str; 4] = ["-p", "femtochess-retro", "--features", "jit-check"];
+
+/// The tests that exist with [`JITS`] alone: the modules of the JITs and what they share.
+const JIT_TESTS: &str = "(test(/(^|::)(jit68k|jit|h8_jit|rv32)::/) | binary(berlin_jit))";
 
 /// Which tests to run. One that needs external data is ignored by default and fails without it;
 /// one named `measure_…` times something or searches for a position, and is run by hand.
@@ -141,11 +157,11 @@ enum Tests {
 
 /// The packages whose ignored tests need the fetched data and nothing else, and the application's.
 const DATA_PACKAGES: &str = "package(femtochess-audio) | package(femtochess-gaia) \
-    | package(femtochess-m68k) | package(femtochess-maia3) | package(femtochess-tablebase) \
-    | test(the_engines_move_is_heard) | test(web_comparison_memory)";
+    | package(femtochess-m68k) | package(femtochess-maia3) | package(femtochess-rv32-sim) \
+    | package(femtochess-tablebase) | test(the_engines_move_is_heard) | test(web_comparison_memory)";
 
 fn test(run: &Runner, tests: Tests) -> Outcome {
-    let measures = "(test(/(^|::)measure_[a-z0-9_]+$/) | test(web_browser_fixture))";
+    let measures = "test(/(^|::)measure_[a-z0-9_]+$/)";
     let mut nextest = vec![
         "nextest",
         "run",
@@ -167,7 +183,21 @@ fn test(run: &Runner, tests: Tests) -> Outcome {
     if tests == Tests::Data {
         return Ok(());
     }
+    jit(run, tests, measures)?;
     run.cargo(&["test", "--locked", "--workspace", "--doc"])
+}
+
+/// Runs the code that the JITs emit, on an interpreter of the board's instructions.
+fn jit(run: &Runner, tests: Tests, measures: &str) -> Outcome {
+    let mut nextest = vec!["nextest", "run", "--locked", "--no-fail-fast"];
+    nextest.extend(["--lib", "--test", "berlin_jit"]);
+    nextest.extend(JITS);
+    let filter = format!("{JIT_TESTS} & not {measures}");
+    nextest.extend(["-E", &filter]);
+    if tests == Tests::Full {
+        nextest.extend(["--run-ignored", "all"]);
+    }
+    run.cargo(&nextest)
 }
 
 fn doc(run: &Runner) -> Outcome {
@@ -206,8 +236,16 @@ fn features(run: &Runner) -> Outcome {
 }
 
 fn scripts(run: &Runner) -> Outcome {
+    // What checks the Web page's scripts, at the versions of its lock. No package runs a script of
+    // its own.
+    let npm = |args: &str| run.tool("tools/web", "npm", &args.split(' ').collect::<Vec<_>>());
+    npm("ci --ignore-scripts --no-audit --no-fund")?;
+    for check in ["lint", "types", "generated"] {
+        npm(&format!("run --silent {check}"))?;
+    }
     for suite in [
         "tools/web/test.mjs",
+        "tools/web/page.test.mjs",
         "tools/installer/test.mjs",
         "tools/installer/voice/test.mjs",
     ] {
@@ -324,7 +362,11 @@ impl Runner {
     /// A build of the workspace in `folder`.
     fn cargo_in(&self, folder: &str, args: &str) -> Outcome {
         let args: Vec<&str> = args.split(' ').collect();
-        self.build(folder, &args, &[])
+        self.cargo_args_in(folder, &args)
+    }
+
+    fn cargo_args_in(&self, folder: &str, args: &[&str]) -> Outcome {
+        self.build(folder, args, &[])
     }
 
     fn build(&self, folder: &str, args: &[&str], env: &[(&str, &str)]) -> Outcome {
@@ -360,6 +402,11 @@ impl Runner {
     fn finish(&self, command: &mut Command, folder: &str, name: &str, args: &[&str]) -> Outcome {
         let line = format!("{name} {}", args.join(" "));
         eprintln!("\n> {line}");
+        if folder != "." {
+            // Rustup tells `cargo xtask`'s children to keep the root's toolchain: the board's
+            // workspace names its own.
+            command.env_remove("RUSTUP_TOOLCHAIN");
+        }
         match command.current_dir(self.root.join(folder)).status() {
             Ok(status) if status.success() => Ok(()),
             Ok(status) => bail!("`{line}` in {folder}: {status}"),

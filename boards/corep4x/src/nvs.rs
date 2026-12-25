@@ -11,29 +11,16 @@ use std::io;
 use esp_idf_svc::handle::RawHandle;
 use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
 use esp_idf_svc::sys::{EspError, esp, nvs_commit, nvs_set_blob};
+use femtochess_board_logic::nvs::nvs_key;
 use femtochess_platform as platform;
 
 /// The game store's namespace.
 const STORE: &str = "femtochess";
 /// The secrets' namespace.
 const SECRETS: &str = "secrets";
-/// The NVS's longest key (15 characters, its terminating zero apart).
-const KEY_MAX: usize = 15;
 
 fn io_error(e: EspError) -> io::Error {
     io::Error::other(e.to_string())
-}
-
-/// The NVS's key for `key`: itself when it fits, else `~` and 14 hexadecimal digits of its FNV-1a
-/// hash (`remote.<a bridge's id>` is longer than the NVS allows).
-fn nvs_key(key: &str) -> String {
-    if key.len() <= KEY_MAX && !key.starts_with('~') {
-        return key.to_string();
-    }
-    let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-    });
-    format!("~{:014x}", hash >> 8)
 }
 
 /// A namespace of the NVS, opened for reading and writing.

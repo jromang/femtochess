@@ -1,0 +1,30 @@
+//! What the screen shows.
+
+use femtochess_ui::Screen;
+use femtochess_ui_model::{self as ui_model, View};
+
+use crate::App;
+
+impl App {
+    /// The view on the screen.
+    pub fn view(&self) -> View {
+        ui_model::view(&self.session, &self.ui, &self.opponent, self.now())
+    }
+
+    /// The opponent's name, as the screens and the saved games say it.
+    pub fn opponent(&self) -> &str {
+        &self.opponent
+    }
+
+    /// Shows the view on the device's screen (it is drawn again only where it changed).
+    pub fn draw(&self, screen: &Screen) {
+        screen.window().set_screen_off(self.ui.screen_off());
+        if self.ui.screen_off() {
+            return;
+        }
+        screen.show(self.view());
+        screen.window().set_link_status(
+            ui_model::text::link_status(self.ui.language(), &self.link_status).into(),
+        );
+    }
+}

@@ -6,21 +6,20 @@
 //! Bodies are read as they come: Lichess's streams (a game's moves, NDJSON) last a whole game, and
 //! each line must reach the application when it arrives. ESP-IDF's `esp_http_client_read` fills
 //! the whole buffer it is given, waiting up to its timeout for the rest; so a read here waits for
-//! one byte (as long as the stream is silent, up to [`SILENCE`]), then takes what has already
+//! one byte (as long as the stream is silent, up to the request's limit), then takes what has already
 //! come without waiting (the client's timeout set to 0 for that read).
 //!
 //! Timeouts: the PC's (`sim/src/net.rs`), 10 s to connect, and 10 s here for the response's
-//! headers and each write; a body may be silent [`SILENCE`] (the application's own limits are
-//! shorter: `femtochess_lichess::board::IDLE`, `SEEK_IDLE`), so that a connection the network lost
-//! does not hold its thread for ever. TCP keep-alives notice a dead connection sooner.
+//! headers and each write; a body may be silent as long as its request says
+//! ([`HttpRequest::silence`]), else [`HTTP_SILENCE`], so that a connection the network lost does
+//! not hold its thread for ever. TCP keep-alives may notice a dead connection sooner.
 //!
 //! Redirects (#58): a GET follows them here, not in ESP-IDF's client, which refuses a relative
 //! `Location` from an HTTPS server (`esp_http_client_set_redirection`: only `https://…` targets),
 //! and Hugging Face answers its small files' `resolve/` URLs with one (`/api/resolve-cache/…`);
 //! its large files go to its CDN, by a signed URL of some 1.1 KB. Each hop is a connection of its
-//! own, the last one closed first (one TLS session at a time), up to [`MAX_REDIRECTS`]; never
-//! from HTTPS down to HTTP; the `Authorization` header never follows one (as ureq's default on the
-//! PC). A POST or a DELETE answered by a redirect gets that answer, as before.
+//! own, the last one closed first (one TLS session at a time); which are followed, and with which
+//! headers: [`femtochess_board_logic::redirect`].
 //!
 //! The buffers, against Hugging Face's answers measured on 2026-12-18 (`curl --http1.1`): its
 //! redirect's headers 2.7 to 2.9 KB, their longest line its `Location` (1,049 to 1,162 bytes); the
@@ -43,20 +42,19 @@ use esp_idf_svc::handle::RawHandle;
 use esp_idf_svc::http::Method as EspMethod;
 use esp_idf_svc::http::client::{Configuration, EspHttpConnection, FollowRedirectsPolicy};
 use esp_idf_svc::sys::{self, EspError};
-use femtochess_platform::{Http, HttpRequest, HttpResponse, Method, REDIRECTS, redirect_target};
+use femtochess_board_logic::redirect::{Route, follows_redirect, host, is_redirect};
+use femtochess_platform::{
+    HTTP_SILENCE, Http, HttpRequest, HttpResponse, Method, response_headers,
+};
 use log::info;
 
 /// Connecting, the response's headers, each write (the PC's connect timeout).
 const TIMEOUT: Duration = Duration::from_secs(10);
-/// How long a body may be silent before its read gives up.
-const SILENCE: Duration = Duration::from_secs(90);
 /// The client's buffers: received (what each read of the connection takes; not a bound on the
 /// headers), sent (the request line whole, then the headers in turn: a CDN's signed URL is some
 /// 1.1 KB).
 const RECEIVE_BUFFER: usize = 4096;
 const SEND_BUFFER: usize = 4096;
-/// The redirects a GET follows (ureq on the PC: 10). Hugging Face's files take one.
-const MAX_REDIRECTS: usize = 5;
 /// TCP keep-alives: after 20 s of silence, every 5 s, 3 unanswered and the connection is dead.
 const KEEP_ALIVE: (usize, usize, usize) = (20, 5, 3);
 /// The same as the PC's.
@@ -73,12 +71,11 @@ impl Http for Https {
     fn send(&self, request: &HttpRequest<'_>) -> io::Result<HttpResponse> {
         let first = FIRST.swap(false, Ordering::Relaxed);
         let before = first.then(|| (Instant::now(), crate::tasks::heap()));
-        let mut url = request.url.to_string();
+        let mut route = Route::new(request.url);
         let mut headers: Vec<(&str, &str)> = request.headers.to_vec();
-        let mut redirects = 0;
         loop {
-            let (connection, status) = open(&url, request.method, &headers, request.body)?;
-            let location = (request.method == Method::Get && REDIRECTS.contains(&status))
+            let (connection, status) = open(route.url(), request.method, &headers, request.body)?;
+            let location = is_redirect(request.method, status)
                 .then(|| connection.header("Location").map(str::to_owned))
                 .flatten();
             let Some(location) = location else {
@@ -87,7 +84,7 @@ impl Http for Https {
                     info!(
                         "https: the first request ({}): {status} in {:?}; while its connection \
                          is open, internal RAM {} KB less, PSRAM {} KB less",
-                        host(&url),
+                        route.host(),
                         started.elapsed(),
                         internal.saturating_sub(now_internal) / 1024,
                         psram.saturating_sub(now_psram) / 1024
@@ -95,26 +92,20 @@ impl Http for Https {
                 }
                 return Ok(HttpResponse {
                     status,
+                    headers: response_headers(|name| connection.header(name).map(str::to_owned)),
                     body: Box::new(Body {
                         connection,
+                        silence: request.silence.unwrap_or(HTTP_SILENCE),
                         done: false,
                     }),
                 });
             };
             // This hop's connection closed before the next one opens.
             drop(connection);
-            let from = host(&url).to_string();
-            if redirects == MAX_REDIRECTS {
-                return Err(io::Error::other(format!(
-                    "{from}: more than {MAX_REDIRECTS} redirects"
-                )));
-            }
-            redirects += 1;
-            url = redirect_target(&url, &location).ok_or_else(|| {
-                io::Error::other(format!("{from}: a redirect ({status}) not followed"))
-            })?;
-            headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Authorization"));
-            info!("https: {status} from {from}: on to {}", host(&url));
+            let from = route.host().to_string();
+            route.follow(status, &location).map_err(io::Error::other)?;
+            headers.retain(|(name, _)| follows_redirect(name));
+            info!("https: {status} from {from}: on to {}", route.host());
         }
     }
 }
@@ -172,6 +163,8 @@ fn open(
 /// A response's body, read as it arrives.
 struct Body {
     connection: EspHttpConnection,
+    /// How long a read waits for the first byte.
+    silence: Duration,
     done: bool,
 }
 
@@ -212,15 +205,17 @@ impl io::Read for Body {
         // The first byte, waiting as long as the stream is silent.
         let silent_since = Instant::now();
         let first = loop {
-            match self.read_with(&mut buf[..1], TIMEOUT.as_millis() as i32)? {
-                Some(n) => break n,
-                None if silent_since.elapsed() >= SILENCE => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        format!("no data for {} s", SILENCE.as_secs()),
-                    ));
-                }
-                None => {}
+            let left = self.silence.saturating_sub(silent_since.elapsed());
+            if left.is_zero() {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!("no data for {} s", self.silence.as_secs()),
+                ));
+            }
+            // At least a millisecond: 0 would not wait at all.
+            let wait = left.min(TIMEOUT).as_millis().max(1) as i32;
+            if let Some(n) = self.read_with(&mut buf[..1], wait)? {
+                break n;
             }
         };
         if first == 0 {
@@ -231,10 +226,4 @@ impl io::Read for Body {
         let more = self.read_with(&mut buf[1..], 0).ok().flatten().unwrap_or(0);
         Ok(1 + more)
     }
-}
-
-/// The host of `url`, for errors (never the path or the query, never a header).
-fn host(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    rest.split(['/', '?', '#']).next().unwrap_or(rest)
 }

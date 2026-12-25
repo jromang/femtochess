@@ -1,0 +1,15 @@
+[package]
+name = "femtochess-board-logic"
+description = "What a board's drivers decide without its hardware: sizes, keys, leases, redirects"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+femtochess-platform.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

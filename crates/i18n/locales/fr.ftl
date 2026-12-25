@@ -347,7 +347,7 @@ you-play-black = Vous jouez les Noirs
 you-played = Vous avez joué · coup { $move }
 played = { $who } a joué · coup { $move }
 thinking = { $who } réfléchit…
-engine-lost = { $who } ne répond pas : nouvel essai…
+engine-lost = { $who } ne répond pas…
 note-taken-back =
     { $count ->
         [one] Un coup repris
@@ -475,10 +475,12 @@ sign-in = Se connecter
 sign-out = Se déconnecter
 cannot-sign-in = Connexion impossible
 ready-online = Cet échiquier peut jouer sur Lichess.
-or-open = Sur un ordinateur : { $address }
+or-open = PC : { $address }
 lichess-denied = L'accès a été refusé sur Lichess.
 lichess-no-network = L'échiquier n'est connecté à aucun réseau.
 lichess-unreachable = Lichess est injoignable.
+lichess-limited = Trop de requêtes à Lichess. Réessayez dans { $minutes } min.
+lichess-unexpected = Réponse inattendue de Lichess.
 lichess-expired = La connexion n'est plus valable.
 lichess-no-page = La page de connexion n'a pas pu s'ouvrir : { $detail }
 lichess-not-kept = La connexion n'a pas pu être gardée : { $detail }
@@ -677,6 +679,7 @@ in-use = Utilisé
 in-use-not-found = Utilisé · introuvable pour l'instant
 paired = Associé
 tap-to-pair = Touchez pour associer
+tap-to-pair-again = Touchez pour réassocier
 pairing = Association…
 search-again = Rechercher à nouveau
 no-computer = Lancez femtochess-bridge sur un PC
@@ -689,6 +692,8 @@ pairing-not-in-time = pas accepté à temps
 pairing-refused = refusé sur l'ordinateur
 pairing-not-found = absent du réseau
 pairing-not-a-bridge = réponse inconnue
+pairing-old-bridge = mettez à jour femtochess-bridge
+pairing-old-board = mettez FemtoChess à jour
 
 ## Settings › Wi-Fi
 

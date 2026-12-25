@@ -11,7 +11,7 @@ use femtochess_core::{
     vintage::PROGRAMS,
 };
 use femtochess_retro::{cartridge, rom};
-use femtochess_web::{PORT, Server};
+use femtochess_web::{Request, Server};
 use serde_json::{Value, json};
 use ui_model::text;
 
@@ -55,7 +55,7 @@ impl App {
             return;
         };
         let card = self.card.then(|| self.files.root().to_path_buf());
-        match Server::start_with(ip, PORT, card, |run| {
+        match Server::start_with(ip, self.web_port, card, |run| {
             self.threads
                 .spawn(femtochess_platform::WEB_THREAD, run)
                 .map(drop)
@@ -86,21 +86,26 @@ impl App {
             self.ui
                 .web_status(Some(&server.address), server.paired().then_some(""), false);
         }
-        if let Some(mut request) = server.next_request() {
-            if let Some(record) = request.restore.take() {
-                request.respond(self.restore_record(record).unwrap_or_default());
-                return;
-            }
-            if let Some(tree) = request.opening.take() {
-                let result = self.start_web_opening(&request.action, tree);
-                request.respond(result.unwrap_or_default());
-                return;
-            }
-            let value = self
-                .browser_action(&request.action, request.spectator)
-                .unwrap_or_default();
-            request.respond(value);
+        if let Some(request) = server.next_request() {
+            self.answer_web(request);
         }
+    }
+
+    /// FemtoChess Web's server, while it is on.
+    pub fn web_server(&self) -> Option<&Server> {
+        self.web.as_ref()
+    }
+
+    /// Does what a browser asks, as far as it may, and answers it: null when it is refused.
+    pub fn answer_web(&mut self, mut request: Request) {
+        let answer = if let Some(record) = request.restore.take() {
+            self.restore_record(record)
+        } else if let Some(tree) = request.opening.take() {
+            self.start_web_opening(&request.action, tree)
+        } else {
+            self.browser_action(&request.action, request.spectator)
+        };
+        request.respond(answer.unwrap_or_default());
     }
 
     fn restore_record(&mut self, staged: femtochess_web::StagedRecord) -> Option<Value> {

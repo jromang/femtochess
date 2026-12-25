@@ -18,7 +18,7 @@ use femtochess_audio::synth::render;
 use femtochess_platform::{AudioOut, ReadSeek};
 
 /// Waits until the player has played everything, then a moment more.
-fn played(player: &Player, then: Duration) {
+fn played(player: &mut Player, then: Duration) {
     while player.busy() {
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -67,11 +67,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("sound card open at {} Hz", speaker.sample_rate());
         }
         "--play" => {
-            let player = player()?;
+            let mut player = player()?;
             for cue in Cue::ALL {
                 println!("{cue:?}");
                 player.cue(cue);
-                played(&player, Duration::from_millis(600));
+                played(&mut player, Duration::from_millis(600));
             }
         }
         dir => {
@@ -179,7 +179,7 @@ fn say() -> Result<(), Box<dyn std::error::Error>> {
     for (what, ids) in sentences {
         println!("{what}: {ids:?}");
         player.say(ids);
-        played(&player, Duration::from_millis(500));
+        played(&mut player, Duration::from_millis(500));
     }
     Ok(())
 }

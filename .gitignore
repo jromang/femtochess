@@ -8,6 +8,11 @@ CLAUDE.md
 /dist/
 **/target/
 
+# What the fuzzer finds on its way; its first inputs, fuzz/seeds/, are tracked
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/coverage/
+
 # ESP-IDF build (sdkconfig.defaults and dependencies.lock are tracked)
 .embuild
 
@@ -28,6 +33,9 @@ CLAUDE.md
 # Python tooling
 .venv/
 __pycache__/
+
+# The Web checks' tools (tools/web/package.json)
+node_modules/
 
 # Model weights: never in the repository
 *.pt

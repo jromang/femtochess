@@ -1,0 +1,33 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Books(
+    BooksView {
+        title: "Opening book",
+        pages: [
+            Choice {
+                label: "1",
+                selected: true,
+                enabled: true,
+            },
+        ],
+        tiles: [
+            ClockTile {
+                label: "No book",
+                sub: "a3",
+                selected: false,
+            },
+            ClockTile {
+                label: "Semi-open",
+                sub: "b3",
+                selected: false,
+            },
+            ClockTile {
+                label: "Varied",
+                sub: "c3",
+                selected: true,
+            },
+        ],
+        columns: 2,
+    },
+)

@@ -1,0 +1,27 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+PhoneApp(
+    PhoneView {
+        title: "Phone app",
+        status: "Connected",
+        board: BoardView {
+            rows: [
+                " ♜  ♞  ♝  ♛  ♚  ♝  ♞  ♜ ",
+                " ♟  ♟  ♟  ♟  ♟  ♟  ♟  ♟ ",
+                " .  :  .  :  .  :  .  : ",
+                " :  .  :  .  :  .  :  . ",
+                " .  :  .  :  .  :  .  : ",
+                " :  .  :  .  :  .  :  . ",
+                " ♙  ♙  ♙  ♙  ♙  ♙  ♙  ♙ ",
+                " ♖  ♘  ♗  ♕  ♔  ♗  ♘  ♖ ",
+            ],
+            marked: [(4, 1, Target), (4, 3, Target)],
+            arrow: Some(((4.5, 1.5), (4.5, 3.5))),
+        },
+        asks: "The app asks",
+        from: "e7",
+        to: "→ e5",
+        hint: "The board's lights, drawn here.",
+    },
+)

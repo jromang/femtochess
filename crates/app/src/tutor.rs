@@ -148,14 +148,9 @@ impl App {
                 if self.judge.is_none()
                     && let Some(ready) = self.engines.computer_judge()
                 {
-                    self.judge = crate::launch(
-                        self.threads.as_ref(),
-                        ready,
-                        self.reply_tx.clone(),
-                        std::time::Duration::ZERO,
-                    )
-                    .map_err(|e| log::warn!("tutor: {e}"))
-                    .ok();
+                    self.judge = crate::launch(self.threads.as_ref(), ready, self.reply_tx.clone())
+                        .map_err(|e| log::warn!("tutor: {e}"))
+                        .ok();
                 }
                 self.judge.as_mut()
             }
@@ -163,14 +158,10 @@ impl App {
                 if self.tutor_maia.is_none()
                     && let Some(ready) = self.engines.tutor_maia(self.ui.preferences().elo)
                 {
-                    self.tutor_maia = crate::launch(
-                        self.threads.as_ref(),
-                        ready,
-                        self.reply_tx.clone(),
-                        std::time::Duration::ZERO,
-                    )
-                    .map_err(|e| log::warn!("tutor: {e}"))
-                    .ok();
+                    self.tutor_maia =
+                        crate::launch(self.threads.as_ref(), ready, self.reply_tx.clone())
+                            .map_err(|e| log::warn!("tutor: {e}"))
+                            .ok();
                 }
                 self.tutor_maia.as_mut()
             }
@@ -527,7 +518,7 @@ impl App {
     }
 
     /// Says a verdict with the voice ([`sentences`]), each sentence after the other.
-    fn say_tutor(&self, said: &Said) {
+    fn say_tutor(&mut self, said: &Said) {
         for sentence in sentences(said) {
             self.speak(sentence);
         }
@@ -574,4 +565,43 @@ fn move_number(position: &Chess) -> String {
         "..."
     };
     format!("{}{dots}", position.fullmoves())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use femtochess_core::shakmaty::uci::UciMove;
+    use femtochess_ui_model::tutor::Mark;
+
+    /// A blunder: the chime, "very bad move", the threat, the better move; a lesser mark, its
+    /// sentence alone; a good move, nothing.
+    #[test]
+    fn a_verdict_is_said_with_its_threat_and_the_better_move() {
+        let legal = |position: &Chess, uci: &str| {
+            let uci: UciMove = uci.parse().expect("UCI");
+            uci.to_move(position).expect("legal")
+        };
+        let start = Chess::default();
+        let mut after = start.clone();
+        after.play_unchecked(legal(&start, "g2g4"));
+        let said = |mark| Said {
+            mark,
+            threat: Some((after.clone(), legal(&after, "e7e5"))),
+            better: Some((start.clone(), legal(&start, "e2e4"))),
+        };
+        assert_eq!(
+            sentences(&said(Mark::Blunder)),
+            [
+                vec!["pico.picotutor_notify"],
+                vec!["pico.verybadmove"],
+                vec!["pico.picotutor_threatmove", "sq.e5.end"],
+                vec!["pico.picotutor_hintmove", "sq.e4.end"],
+            ]
+        );
+        assert_eq!(
+            sentences(&said(Mark::Mistake)),
+            [vec!["pico.picotutor_notify"], vec!["pico.badmove"]]
+        );
+        assert!(sentences(&said(Mark::Good)).is_empty());
+    }
 }

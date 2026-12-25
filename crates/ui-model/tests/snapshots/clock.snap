@@ -1,0 +1,123 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Clock(
+    ClockView {
+        title: "Clock",
+        modes: [
+            Choice {
+                label: "Game",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Tourn.",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Move",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Depth",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Nodes",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        tiles: [
+            ClockTile {
+                label: "1+0",
+                sub: "Bullet",
+                selected: false,
+            },
+            ClockTile {
+                label: "3+0",
+                sub: "Blitz",
+                selected: false,
+            },
+            ClockTile {
+                label: "5+0",
+                sub: "Blitz",
+                selected: false,
+            },
+            ClockTile {
+                label: "10+0",
+                sub: "Rapid",
+                selected: false,
+            },
+            ClockTile {
+                label: "15+0",
+                sub: "Rapid",
+                selected: false,
+            },
+            ClockTile {
+                label: "30+0",
+                sub: "Classical",
+                selected: false,
+            },
+            ClockTile {
+                label: "60+0",
+                sub: "Classical",
+                selected: false,
+            },
+            ClockTile {
+                label: "90+0",
+                sub: "Classical",
+                selected: false,
+            },
+            ClockTile {
+                label: "1+1",
+                sub: "Bullet",
+                selected: false,
+            },
+            ClockTile {
+                label: "3+2",
+                sub: "Blitz",
+                selected: false,
+            },
+            ClockTile {
+                label: "5+3",
+                sub: "Blitz",
+                selected: false,
+            },
+            ClockTile {
+                label: "10+5",
+                sub: "Rapid",
+                selected: false,
+            },
+            ClockTile {
+                label: "15+10",
+                sub: "Rapid",
+                selected: true,
+            },
+            ClockTile {
+                label: "30+15",
+                sub: "Classical",
+                selected: false,
+            },
+            ClockTile {
+                label: "60+20",
+                sub: "Classical",
+                selected: false,
+            },
+            ClockTile {
+                label: "90+30",
+                sub: "Classical",
+                selected: false,
+            },
+        ],
+        columns: 4,
+        custom: Choice {
+            label: "Custom",
+            selected: false,
+            enabled: true,
+        },
+    },
+)

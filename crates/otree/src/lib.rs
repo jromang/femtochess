@@ -19,8 +19,9 @@
 
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, Write};
 
+use femtochess_bounded::{Bytes, Source};
 use femtochess_engines::polyglot;
 use shakmaty::{Chess, Color, Move, Position};
 
@@ -37,6 +38,12 @@ pub const STRIDE: usize = 256;
 
 /// Bytes of an index entry: a key and an offset.
 const ENTRY: usize = 12;
+
+/// The most rating bands: a move's are the bits of a u16.
+const MOST_BANDS: usize = 16;
+/// The most bytes of a position's moves: their count, then for 256 of them, more than any position
+/// has, the encoding, rating and bands, and three numbers of up to five bytes in each band.
+const LONGEST: usize = 5 + 256 * (6 + MOST_BANDS * 3 * 5);
 
 /// The rating bands of the trees built here, those of Lichess's opening explorer: each from
 /// its value to the next.
@@ -122,48 +129,38 @@ fn band_of(bands: &[u16], rating: u32) -> usize {
         .unwrap_or(0)
 }
 
-fn invalid(what: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, format!("opening tree: {what}"))
+/// Why a file is not a tree this build reads, or could not be written as one.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    #[error("opening tree: {0}")]
+    Read(#[from] femtochess_bounded::Error),
+    #[error("not an opening tree")]
+    Foreign,
+    #[error("opening tree of version {0}, this one reads {VERSION}")]
+    Version(u16),
+    /// None, too many, or not from the lowest to the highest.
+    #[error("opening tree: its rating bands")]
+    Bands,
+    /// A position's moves end before they start, or beyond the file.
+    #[error("opening tree: its offsets")]
+    Offsets,
+    /// Too many games for the format's offsets.
+    #[error("opening tree: over 4 GB of moves")]
+    TooManyMoves,
 }
 
-fn read_array<const N: usize>(source: &mut impl Read) -> io::Result<[u8; N]> {
-    let mut bytes = [0; N];
-    source.read_exact(&mut bytes)?;
-    Ok(bytes)
-}
-
-fn le_u16(bytes: &[u8], at: &mut usize) -> io::Result<u16> {
-    let b = bytes
-        .get(*at..*at + 2)
-        .ok_or_else(|| invalid("moves cut short"))?;
-    *at += 2;
-    Ok(u16::from_le_bytes([b[0], b[1]]))
-}
-
-fn le_u32(bytes: &[u8]) -> u32 {
-    let mut b = [0; 4];
-    b.copy_from_slice(&bytes[..4]);
-    u32::from_le_bytes(b)
-}
-
-fn le_u64(bytes: &[u8]) -> u64 {
-    let mut b = [0; 8];
-    b.copy_from_slice(&bytes[..8]);
-    u64::from_le_bytes(b)
-}
-
-/// A LEB128 number of `bytes`, at `at`.
-fn varint(bytes: &[u8], at: &mut usize) -> io::Result<u32> {
-    let mut value = 0u32;
-    for shift in [0, 7, 14, 21, 28] {
-        let byte = *bytes.get(*at).ok_or_else(|| invalid("moves cut short"))?;
-        *at += 1;
-        value |= u32::from(byte & 0x7f) << shift;
-        if byte & 0x80 == 0 {
-            return Ok(value);
-        }
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Error {
+        Error::Read(e.into())
     }
-    Err(invalid("a number too long"))
+}
+
+impl Error {
+    /// Whether the card has no tree.
+    pub fn is_missing(&self) -> bool {
+        matches!(self, Error::Read(e) if e.is_missing())
+    }
 }
 
 fn put_varint(out: &mut Vec<u8>, mut value: u32) {
@@ -176,7 +173,7 @@ fn put_varint(out: &mut Vec<u8>, mut value: u32) {
 
 /// A tree on any seekable source: the card's file.
 pub struct Tree<R> {
-    source: R,
+    source: Source<R>,
     header: Header,
     fence: Vec<u64>,
     index_start: u64,
@@ -194,40 +191,38 @@ impl<R> std::fmt::Debug for Tree<R> {
 
 impl<R: Read + Seek> Tree<R> {
     /// Reads the header and the fence of the index.
-    pub fn open(mut source: R) -> io::Result<Tree<R>> {
-        source.seek(SeekFrom::Start(0))?;
-        if &read_array::<8>(&mut source)? != MAGIC {
-            return Err(invalid("not an opening tree"));
+    pub fn open(source: R) -> Result<Tree<R>, Error> {
+        let mut source = Source::new(source)?;
+        if &source.array::<8>()? != MAGIC {
+            return Err(Error::Foreign);
         }
-        let version = u16::from_le_bytes(read_array(&mut source)?);
+        let version = source.u16()?;
         if version != VERSION {
-            return Err(invalid(&format!(
-                "version {version}, this one reads {VERSION}"
-            )));
+            return Err(Error::Version(version));
         }
-        let [count] = read_array::<1>(&mut source)?;
-        if count == 0 || count > 16 {
-            return Err(invalid("its bands"));
+        let count = usize::from(source.u8()?);
+        if !(1..=MOST_BANDS).contains(&count) {
+            return Err(Error::Bands);
         }
         let bands = (0..count)
-            .map(|_| read_array(&mut source).map(u16::from_le_bytes))
-            .collect::<io::Result<Vec<u16>>>()?;
-        let plies = u16::from_le_bytes(read_array(&mut source)?);
-        let min_games = u32::from_le_bytes(read_array(&mut source)?);
-        let games = u64::from_le_bytes(read_array(&mut source)?);
-        let positions = u32::from_le_bytes(read_array(&mut source)?);
-        let mut name = vec![0; usize::from(u16::from_le_bytes(read_array(&mut source)?))];
-        source.read_exact(&mut name)?;
-        let mut fence = vec![0; (positions as usize).div_ceil(STRIDE) * 8];
-        source.read_exact(&mut fence)?;
-        let index_start = source.stream_position()?;
-        let data_start = index_start + u64::from(positions) * ENTRY as u64;
-        let end = source.seek(SeekFrom::End(0))?;
-        if end < data_start {
-            return Err(invalid("cut short"));
+            .map(|_| source.u16())
+            .collect::<Result<Vec<u16>, _>>()?;
+        if !bands.is_sorted_by(|a, b| a < b) {
+            return Err(Error::Bands);
         }
+        let plies = source.u16()?;
+        let min_games = source.u32()?;
+        let games = source.u64()?;
+        let positions = source.u32()?;
+        let name = source.u16()?;
+        let name = source.bytes("its source", name.into(), usize::from(u16::MAX))?;
+        // The index is there before the fence, 1/384 of it, is read into memory.
+        let index = source.section(positions.into(), ENTRY as u64)?;
+        let keys = u64::from(positions).div_ceil(STRIDE as u64);
+        let fence = source.bytes("its fence", source.section(keys, 8)?, usize::MAX)?;
+        let index_start = source.at();
+        source.skip(index)?;
         Ok(Tree {
-            source,
             header: Header {
                 bands,
                 plies,
@@ -243,8 +238,9 @@ impl<R: Read + Seek> Tree<R> {
                 .map(|k| u64::from_le_bytes(*k))
                 .collect(),
             index_start,
-            data_start,
-            data_len: end - data_start,
+            data_start: source.at(),
+            data_len: source.left(),
+            source,
         })
     }
 
@@ -253,24 +249,24 @@ impl<R: Read + Seek> Tree<R> {
     }
 
     /// The moves played from `position`, the most played first; none if it is not in the tree.
-    pub fn moves(&mut self, position: &Chess) -> io::Result<Vec<TreeMove>> {
+    pub fn moves(&mut self, position: &Chess) -> Result<Vec<TreeMove>, Error> {
         let Some(bytes) = self.find(polyglot::key(position))? else {
             return Ok(Vec::new());
         };
-        let mut at = 0;
-        let count = varint(&bytes, &mut at)?;
+        let mut bytes = Bytes::new(&bytes);
+        let count = bytes.varint()?;
         let mut moves = Vec::new();
         for _ in 0..count {
-            let raw = le_u16(&bytes, &mut at)?;
-            let mean_rating = le_u16(&bytes, &mut at)?;
-            let present = le_u16(&bytes, &mut at)?;
+            let raw = bytes.u16()?;
+            let mean_rating = bytes.u16()?;
+            let present = bytes.u16()?;
             let mut bands = vec![Results::default(); self.header.bands.len()];
             for (i, results) in bands.iter_mut().enumerate() {
                 if present & (1 << i) != 0 {
                     *results = Results {
-                        wins: varint(&bytes, &mut at)?,
-                        draws: varint(&bytes, &mut at)?,
-                        losses: varint(&bytes, &mut at)?,
+                        wins: bytes.varint()?,
+                        draws: bytes.varint()?,
+                        losses: bytes.varint()?,
                     };
                 }
             }
@@ -287,35 +283,38 @@ impl<R: Read + Seek> Tree<R> {
     }
 
     /// The bytes of the moves of the position with `key`, if it is in the tree.
-    fn find(&mut self, key: u64) -> io::Result<Option<Vec<u8>>> {
+    fn find(&mut self, key: u64) -> Result<Option<Vec<u8>>, Error> {
         let block = self.fence.partition_point(|&k| k <= key);
         if block == 0 {
             return Ok(None);
         }
-        let first = (block - 1) * STRIDE;
+        let first = (block as u64 - 1) * STRIDE as u64;
         // The block's entries, and the next block's first for the end of the last one.
-        let count = (self.header.positions as usize - first).min(STRIDE + 1);
-        let mut bytes = vec![0; count * ENTRY];
-        self.source
-            .seek(SeekFrom::Start(self.index_start + (first * ENTRY) as u64))?;
-        self.source.read_exact(&mut bytes)?;
-        let entries: Vec<(u64, u64)> = bytes
-            .as_chunks::<ENTRY>()
-            .0
-            .iter()
-            .map(|e| (le_u64(e), u64::from(le_u32(&e[8..]))))
-            .collect();
-        let Ok(i) = entries[..count.min(STRIDE)].binary_search_by_key(&key, |e| e.0) else {
+        let count = (u64::from(self.header.positions) - first).min(STRIDE as u64 + 1);
+        self.source.seek(self.index_start + first * ENTRY as u64)?;
+        let bytes = self.source.bytes(
+            "a block of its index",
+            count * ENTRY as u64,
+            (STRIDE + 1) * ENTRY,
+        )?;
+        let mut entries = Vec::with_capacity(STRIDE + 1);
+        for entry in bytes.as_chunks::<ENTRY>().0 {
+            let mut entry = Bytes::new(entry);
+            entries.push((entry.u64()?, u64::from(entry.u32()?)));
+        }
+        let block = &entries[..entries.len().min(STRIDE)];
+        let Ok(i) = block.binary_search_by_key(&key, |e| e.0) else {
             return Ok(None);
         };
         let start = entries[i].1;
         let end = entries.get(i + 1).map_or(self.data_len, |e| e.1);
         if start > end || end > self.data_len {
-            return Err(invalid("its offsets"));
+            return Err(Error::Offsets);
         }
-        let mut moves = vec![0; usize::try_from(end - start).map_err(|_| invalid("a position"))?];
-        self.source.seek(SeekFrom::Start(self.data_start + start))?;
-        self.source.read_exact(&mut moves)?;
+        self.source.seek(self.data_start + start)?;
+        let moves = self
+            .source
+            .bytes("a position's moves", end - start, LONGEST)?;
         Ok(Some(moves))
     }
 }
@@ -582,7 +581,12 @@ impl Builder {
 
     /// Writes the tree: the moves played at least `min_games` times. `source` says where the
     /// games came from.
-    pub fn write(self, out: &mut impl Write, min_games: u32, source: &str) -> io::Result<Written> {
+    pub fn write(
+        self,
+        out: &mut impl Write,
+        min_games: u32,
+        source: &str,
+    ) -> Result<Written, Error> {
         let mut kept: Vec<((u64, u16), Counts)> = self
             .counts
             .into_iter()
@@ -596,7 +600,7 @@ impl Builder {
         let mut index = Vec::new();
         let mut data = Vec::new();
         for group in kept.chunk_by(|a, b| a.0.0 == b.0.0) {
-            let offset = u32::try_from(data.len()).map_err(|_| invalid("over 4 GB of moves"))?;
+            let offset = u32::try_from(data.len()).map_err(|_| Error::TooManyMoves)?;
             index.push((group[0].0.0, offset));
             put_varint(&mut data, group.len() as u32);
             for ((_, raw), counts) in group {
@@ -614,7 +618,7 @@ impl Builder {
                 }
             }
         }
-        let positions = u32::try_from(index.len()).map_err(|_| invalid("too many positions"))?;
+        let positions = u32::try_from(index.len()).map_err(|_| Error::TooManyMoves)?;
         let mut name: String = source.chars().take(1000).collect();
         while name.len() > usize::from(u16::MAX) {
             name.pop();
@@ -917,5 +921,75 @@ mod tests {
         file[8] = 1;
         let empty = Tree::open(Cursor::new(file)).expect("an empty tree");
         assert_eq!(empty.header().positions, 0);
+    }
+
+    /// A small tree, whose header's fields are then at: the bands' count at 10, the bands to 29,
+    /// the plies 29, the fewest games 31, the games 35, the positions 43, the name's length 47,
+    /// the name 49, the fence 54, the index 62.
+    fn small() -> Vec<u8> {
+        let mut file = Vec::new();
+        let mut builder = Builder::new(2, 100);
+        builder.add_game(&moves("e4 e5"), 1500, 1500, None);
+        builder.write(&mut file, 1, "tests").expect("written");
+        file
+    }
+
+    fn first_moves(file: Vec<u8>) -> Result<Vec<TreeMove>, Error> {
+        Tree::open(Cursor::new(file))?.moves(&Chess::default())
+    }
+
+    #[test]
+    fn a_header_that_claims_too_much() {
+        assert_eq!(first_moves(small()).expect("a tree").len(), 1);
+        for (at, what) in [(43, "positions"), (47, "the source's length")] {
+            let mut file = small();
+            file[at..at + 2].fill(0xff);
+            let opened = Tree::open(Cursor::new(file));
+            assert!(
+                matches!(
+                    opened,
+                    Err(Error::Read(femtochess_bounded::Error::CutShort))
+                ),
+                "{what}"
+            );
+        }
+        // Read into memory up to its last byte, the fence of 2^32 positions would take 134 MB.
+        let mut file = small();
+        file[43..47].fill(0xff);
+        assert!(Tree::open(Cursor::new(file)).is_err());
+    }
+
+    #[test]
+    fn bands_out_of_order() {
+        let mut file = small();
+        // The second band at 0, as the first: the first would end at -1.
+        file[13..15].fill(0);
+        assert!(matches!(first_moves(file), Err(Error::Bands)));
+        for count in [0, 17, 255] {
+            let mut file = small();
+            file[10] = count;
+            assert!(matches!(first_moves(file), Err(Error::Bands)), "{count}");
+        }
+    }
+
+    #[test]
+    fn a_position_whose_moves_are_not_there() {
+        // Both positions' offsets beyond the file: neither has moves.
+        let mut file = small();
+        for entry in [62, 74] {
+            file[entry + 8..entry + 12].fill(0xff);
+        }
+        assert!(matches!(first_moves(file), Err(Error::Offsets)));
+        // More bytes than a position's moves take.
+        let mut file = small();
+        for entry in [62, 74] {
+            file[entry + 8..entry + 12].fill(0);
+        }
+        file.resize(200_000, 0);
+        file[74 + 8..74 + 12].copy_from_slice(&100_000u32.to_le_bytes());
+        assert!(matches!(
+            first_moves(file),
+            Err(Error::Read(femtochess_bounded::Error::TooLong { .. }))
+        ));
     }
 }

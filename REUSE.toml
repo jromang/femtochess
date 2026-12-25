@@ -53,8 +53,16 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
 path = [
+    "crates/web/assets/api-types.d.ts",
+    "crates/web/assets/api.js",
     "crates/web/assets/app.js",
     "crates/web/assets/backup.js",
+    "crates/web/assets/board.js",
+    "crates/web/assets/chess.d.ts",
+    "crates/web/assets/connection.js",
+    "crates/web/assets/dom.js",
+    "crates/web/assets/errors.js",
+    "crates/web/assets/hash.min.d.ts",
     "crates/web/assets/icon.svg",
     "crates/web/assets/index.html",
     "crates/web/assets/locale.js",
@@ -64,10 +72,17 @@ path = [
     "crates/web/assets/puzzles.js",
     "crates/web/assets/repertoire.js",
     "crates/web/assets/review.js",
+    "crates/web/assets/roms.d.ts",
+    "crates/web/assets/router.js",
+    "crates/web/assets/sources.d.ts",
     "crates/web/assets/stats.js",
+    "crates/web/assets/store.js",
     "crates/web/assets/theme.css",
     "crates/web/assets/training.js",
     "crates/web/assets/variations.js",
+    "crates/web/assets/locale/**",
+    "crates/web/assets/views/**",
+    "crates/web/locales/**",
 ]
 SPDX-FileCopyrightText = "2026 Jean-François Romang"
 SPDX-License-Identifier = "GPL-3.0-or-later"
@@ -83,9 +98,11 @@ SPDX-FileComment = "Origin not recorded, see THIRD_PARTY.md"
 [[annotations]]
 path = [
     "crates/app/**",
+    "fuzz/**",
     "sim/**",
     "boards/corep4x/*",
     "boards/corep4x/.cargo/**",
+    "boards/corep4x/patches/*",
     "boards/corep4x/src/**",
     "boards/corep4x/tests/**",
     "boards/corep4x/components/femtochess_*/**",
@@ -177,6 +194,7 @@ path = [
     "crates/retro/src/rv32.rs",
     "crates/retro/src/rv32/**",
     "crates/retro/src/turochamp.rs",
+    "crates/retro/src/zip.rs",
 ]
 SPDX-FileCopyrightText = "2026 Jean-François Romang"
 SPDX-License-Identifier = "GPL-3.0-or-later"
@@ -234,6 +252,20 @@ SPDX-License-Identifier = "GPL-3.0-or-later AND MIT"
 # ---- The CoreP4X ----
 
 # M5Stack's and Espressif's drivers. Most sources carry their own header.
+[[annotations]]
+path = [
+    "boards/corep4x/patches/0001-*.patch",
+    "boards/corep4x/patches/0002-*.patch",
+    "boards/corep4x/patches/0003-*.patch",
+]
+SPDX-FileCopyrightText = ["2015-2026 Espressif Systems (Shanghai) CO LTD", "2026 Jean-François Romang"]
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "boards/corep4x/patches/0004-*.patch"
+SPDX-FileCopyrightText = "2025 ChaN"
+SPDX-License-Identifier = "LicenseRef-FatFs"
+
 [[annotations]]
 path = "boards/corep4x/components/m5stack_chips/M5*/**"
 SPDX-FileCopyrightText = "2026 M5Stack Technology CO LTD"

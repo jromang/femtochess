@@ -377,7 +377,7 @@ you-played = Su jugada { $move }
 # $who: the opponent's name: "Jugada 12 de Maia 1500".
 played = Jugada { $move } de { $who }
 thinking = { $who } está pensando…
-engine-lost = { $who } no responde: reintentando…
+engine-lost = { $who } no responde…
 note-taken-back =
     { $count ->
         [one] Una jugada deshecha
@@ -519,11 +519,14 @@ sign-in = Iniciar sesión
 sign-out = Cerrar sesión
 cannot-sign-in = No se pudo iniciar sesión
 ready-online = Este tablero puede jugar en Lichess.
-# The board's sign-in page, for a computer.
-or-open = En un ordenador: { $address }
+# The board's sign-in page, for a computer. One line with an address as long as
+# 192.168.100.200:8645/K7QX2M.
+or-open = PC: { $address }
 lichess-denied = Lichess ha denegado el acceso.
 lichess-no-network = El tablero no está conectado a ninguna red.
 lichess-unreachable = No se puede conectar con Lichess.
+lichess-limited = Demasiadas peticiones a Lichess. Vuelva a intentarlo en { $minutes } min.
+lichess-unexpected = Respuesta inesperada de Lichess.
 lichess-expired = La sesión ya no es válida.
 lichess-no-page = No se pudo abrir la página de inicio de sesión: { $detail }
 lichess-not-kept = No se pudo guardar la sesión: { $detail }
@@ -748,6 +751,7 @@ in-use = En uso
 in-use-not-found = En uso · no se encuentra ahora
 paired = Emparejado
 tap-to-pair = Toque para emparejar
+tap-to-pair-again = Toque para emparejar de nuevo
 pairing = Emparejando…
 search-again = Buscar de nuevo
 no-computer = Inicie femtochess-bridge en un PC
@@ -761,6 +765,8 @@ pairing-not-in-time = fuera de tiempo
 pairing-refused = rechazado en el PC
 pairing-not-found = no está en la red
 pairing-not-a-bridge = respuesta extraña
+pairing-old-bridge = actualice femtochess-bridge
+pairing-old-board = actualice FemtoChess
 
 ## Settings › Wi-Fi
 

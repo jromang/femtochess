@@ -6,7 +6,8 @@ use std::net::{Shutdown, TcpStream};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::{BOARD_OPTIONS, GREETING, LineReader, VERSION, is_word, proof, random_hex, same_proof};
+use crate::secret::{BridgeOffer, Meeting, Side, Token, Visit};
+use crate::{BOARD_OPTIONS, GREETING, LineReader, VERSION, is_word, random_hex};
 
 /// A board answers the greeting within this.
 const ANSWER: Duration = Duration::from_secs(10);
@@ -14,19 +15,52 @@ const ANSWER: Duration = Duration::from_secs(10);
 const STARTING: Duration = Duration::from_secs(30);
 /// The bridge's word when its owner did not accept a pairing.
 pub const NOT_ACCEPTED: &str = "not accepted";
+/// When its owner did not answer in time.
+pub const NOT_IN_TIME: &str = "not accepted in time";
+/// When the board is not paired, or no longer.
+pub const NOT_PAIRED: &str = "not paired";
+/// When too many boards are connected, or ask to pair.
+pub const BUSY: &str = "busy";
 
 /// What became of a board's visit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Admission {
     /// A paired board, to be served: its id.
     Admitted(String),
-    /// A board just paired, to be kept: its id, its name and its token. It comes back to play.
-    Paired {
-        board: String,
-        name: String,
-        token: String,
-    },
+    /// A board just paired. It comes back to play.
+    Paired,
     Refused,
+}
+
+/// A board that asks to pair.
+#[derive(Clone, Copy, Debug)]
+pub struct Asking<'a> {
+    pub board: &'a str,
+    /// Its name, printable.
+    pub name: &'a str,
+    /// The code its screen shows.
+    pub code: &'a str,
+    /// To be kept for the board if the owner accepts, before the answer: the board comes back at
+    /// once.
+    pub token: &'a Token,
+}
+
+/// The owner's answer to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Accepted,
+    NotAccepted,
+    /// The owner did not answer.
+    NotInTime,
+    /// Too many boards ask already: the owner was not asked.
+    Busy,
+}
+
+/// The bridge, as the boards know it.
+#[derive(Clone, Copy, Debug)]
+pub struct Bridge<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
 }
 
 /// A board's name as it can be shown: printable, and not too long.
@@ -34,54 +68,88 @@ pub fn printable(name: &str) -> String {
     name.chars().filter(|c| !c.is_control()).take(40).collect()
 }
 
-/// Greets the board on `stream` as the bridge `bridge` named `name`, and lets it in if it
-/// proves it holds its token (`token_of` its id), or pairs with it if `accept`, given its name
-/// and code, says so. What the board sent beyond its request is left in the reader.
+/// Greets the board on `stream`, and lets it in if it proves that it holds its token (`token_of`
+/// its id), or pairs with it if `accept` says so. What the board sent beyond its request is left in
+/// the reader.
 pub fn admit(
     stream: &mut TcpStream,
     reader: &mut LineReader,
-    bridge: &str,
-    name: &str,
-    token_of: &dyn Fn(&str) -> Option<String>,
-    accept: &mut dyn FnMut(&str, &str) -> bool,
+    bridge: Bridge<'_>,
+    token_of: &dyn Fn(&str) -> Option<Token>,
+    accept: &mut dyn FnMut(Asking<'_>) -> Answer,
 ) -> io::Result<Admission> {
     let nonce = random_hex(16)?;
     stream.set_read_timeout(Some(Duration::from_millis(200)))?;
-    writeln!(stream, "{GREETING} {VERSION} {bridge} {nonce}")?;
+    stream.set_write_timeout(Some(ANSWER))?;
+    writeln!(stream, "{GREETING} {VERSION} {} {nonce}", bridge.id)?;
     let line = reader.wait_line(stream, ANSWER)?;
-    let words: Vec<&str> = line.splitn(4, ' ').collect();
-    match words.as_slice() {
-        ["auth", board, given] if is_word(board) => match token_of(board) {
-            Some(token) if same_proof(&proof(&token, &nonce, board), given) => {
-                writeln!(stream, "ok {name}")?;
-                Ok(Admission::Admitted(board.to_string()))
-            }
-            _ => {
-                writeln!(stream, "refused not paired")?;
-                Ok(Admission::Refused)
-            }
-        },
-        ["pair", board, code, board_name]
-            if is_word(board) && code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit()) =>
-        {
-            let board_name = printable(board_name);
-            if accept(&board_name, code) {
-                let token = random_hex(32)?;
-                writeln!(stream, "paired {token}")?;
-                Ok(Admission::Paired {
-                    board: board.to_string(),
-                    name: board_name,
-                    token,
-                })
-            } else {
-                writeln!(stream, "refused {NOT_ACCEPTED}")?;
-                Ok(Admission::Refused)
+    match line.splitn(3, ' ').collect::<Vec<_>>().as_slice() {
+        ["auth", board, rest] if is_word(board) => {
+            let (board_nonce, given) = rest.split_once(' ').unwrap_or_default();
+            let visit = Visit {
+                bridge: bridge.id,
+                bridge_nonce: &nonce,
+                board,
+                board_nonce,
+            };
+            match token_of(board) {
+                Some(token) if is_word(board_nonce) && visit.proves(Side::Board, &token, given) => {
+                    let proof = visit.proof(Side::Bridge, &token);
+                    writeln!(stream, "ok {proof} {}", bridge.name)?;
+                    Ok(Admission::Admitted((*board).to_string()))
+                }
+                _ => refuse(stream, NOT_PAIRED),
             }
         }
-        _ => {
-            writeln!(stream, "refused not understood")?;
-            Ok(Admission::Refused)
+        ["pair", board, name] if is_word(board) => {
+            let meeting = Meeting {
+                bridge: bridge.id,
+                bridge_nonce: &nonce,
+                board,
+            };
+            pair(stream, reader, meeting, &printable(name), accept)
         }
+        _ => refuse(stream, "not understood"),
+    }
+}
+
+fn refuse(stream: &mut TcpStream, why: &str) -> io::Result<Admission> {
+    writeln!(stream, "refused {why}")?;
+    Ok(Admission::Refused)
+}
+
+fn pair(
+    stream: &mut TcpStream,
+    reader: &mut LineReader,
+    meeting: Meeting<'_>,
+    name: &str,
+    accept: &mut dyn FnMut(Asking<'_>) -> Answer,
+) -> io::Result<Admission> {
+    let offer = BridgeOffer::new()?;
+    writeln!(stream, "commit {}", offer.commitment())?;
+    let line = reader.wait_line(stream, ANSWER)?;
+    let agreement = line
+        .strip_prefix("key ")
+        .and_then(|key| offer.agree(meeting, key));
+    let Some(agreement) = agreement else {
+        return refuse(stream, "not understood");
+    };
+    let (key, salt) = offer.opening();
+    writeln!(stream, "open {key} {salt}")?;
+    let asking = Asking {
+        board: meeting.board,
+        name,
+        code: &agreement.code,
+        token: &agreement.token,
+    };
+    match accept(asking) {
+        Answer::Accepted => {
+            writeln!(stream, "paired {}", agreement.receipt)?;
+            Ok(Admission::Paired)
+        }
+        Answer::NotAccepted => refuse(stream, NOT_ACCEPTED),
+        Answer::NotInTime => refuse(stream, NOT_IN_TIME),
+        Answer::Busy => refuse(stream, BUSY),
     }
 }
 
@@ -97,8 +165,12 @@ fn option_name(line: &str) -> Option<String> {
 }
 
 /// Whether a board's line goes on to the engine: UCI's commands, and only the options a board
-/// may set (never one with a file's path, such as a log file).
+/// may set (never one with a file's path, such as a log file). No control character: some engines
+/// end a line at another one than the bridge does.
 pub fn allowed(line: &str) -> bool {
+    if line.chars().any(char::is_control) {
+        return false;
+    }
     match line.split_whitespace().next() {
         Some("uci" | "isready" | "ucinewgame" | "position" | "go" | "stop" | "ponderhit") => true,
         Some("setoption") => {
@@ -166,6 +238,7 @@ pub fn relay(
     let closer = stream.try_clone()?;
     let mut from_board = stream;
     from_board.set_read_timeout(None)?;
+    from_board.set_write_timeout(None)?;
     std::thread::scope(|scope| {
         scope.spawn(move || {
             for line in engine_out.lines() {
@@ -248,6 +321,8 @@ mod tests {
         assert!(!allowed("setoption name SyzygyPath value /"));
         assert!(!allowed("setoption name Threads value 64"));
         assert!(!allowed("debug on"));
+        assert!(!allowed("isready\rsetoption name SyzygyPath value /"));
+        assert!(!allowed("go infinite\u{0}"));
         assert!(!allowed("register later"));
         assert_eq!(
             option_name("setoption name Skill Level value 3").as_deref(),

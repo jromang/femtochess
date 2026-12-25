@@ -1,0 +1,123 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Games(
+    GamesView {
+        title: "Games",
+        tabs: [
+            Choice {
+                label: "Played here",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "PGN files",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        tab_commands: [
+            GamesTab(
+                Played,
+            ),
+            GamesTab(
+                Files,
+            ),
+        ],
+        items: [
+            Row(
+                VintageRow {
+                    name: "Player – Maia 1500",
+                    detail: "23 Dec 2026 · Italian Game: Two Knights Defense",
+                    elo: "0-1",
+                    side: More,
+                    selected: false,
+                    missing: false,
+                    command: PickGame(
+                        0,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Player – Maia 1500",
+                    detail: "23 Dec 2026 · Italian Game: Two Knights Defense",
+                    elo: "0-1",
+                    side: More,
+                    selected: false,
+                    missing: false,
+                    command: PickGame(
+                        1,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Player – Maia 1500",
+                    detail: "23 Dec 2026 · Italian Game: Two Knights Defense",
+                    elo: "0-1",
+                    side: More,
+                    selected: false,
+                    missing: false,
+                    command: PickGame(
+                        2,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Player – Maia 1500",
+                    detail: "23 Dec 2026 · Italian Game: Two Knights Defense",
+                    elo: "0-1",
+                    side: More,
+                    selected: false,
+                    missing: false,
+                    command: PickGame(
+                        3,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Player – Maia 1500",
+                    detail: "23 Dec 2026 · Italian Game: Two Knights Defense",
+                    elo: "0-1",
+                    side: More,
+                    selected: false,
+                    missing: false,
+                    command: PickGame(
+                        4,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Player – Maia 1500",
+                    detail: "23 Dec 2026 · Italian Game: Two Knights Defense",
+                    elo: "0-1",
+                    side: More,
+                    selected: false,
+                    missing: false,
+                    command: PickGame(
+                        5,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Player – Maia 1500",
+                    detail: "23 Dec 2026 · Italian Game: Two Knights Defense",
+                    elo: "0-1",
+                    side: More,
+                    selected: false,
+                    missing: false,
+                    command: PickGame(
+                        6,
+                    ),
+                },
+            ),
+        ],
+        key: "Played ",
+        back: CloseGames,
+    },
+)

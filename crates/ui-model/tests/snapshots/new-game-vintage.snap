@@ -1,0 +1,69 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+NewGame(
+    NewGameView {
+        title: "New game",
+        opponents: [
+            Choice {
+                label: "Human-like",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Strong",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Vintage",
+                selected: true,
+                enabled: true,
+            },
+        ],
+        elo: "1500",
+        elo_unit: "Elo",
+        elo_fraction: 0.45,
+        program: "",
+        program_detail: "",
+        machine: Some(
+            VintageRow {
+                name: "Super Constellation",
+                detail: "1984 · D. Kittinger",
+                elo: "≈1810",
+                side: More,
+                selected: false,
+                missing: false,
+                command: OpenVintagePicker,
+            },
+        ),
+        program_level: "Level 1",
+        program_pace: "5 s a move",
+        program_module: "",
+        program_note: "",
+        program_missing: false,
+        colors: [
+            Choice {
+                label: "White",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Random",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Black",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        clock_label: "Clock",
+        time_control: "15+10",
+        start: "Start",
+        can_start: true,
+        online: "Lichess",
+        player: "",
+    },
+)

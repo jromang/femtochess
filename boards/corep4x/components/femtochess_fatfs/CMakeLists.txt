@@ -10,21 +10,9 @@ set(local "${CMAKE_CURRENT_BINARY_DIR}/src")
 foreach(file ff.h diskio.h ff.c ffunicode.c)
     configure_file("${src}/${file}" "${local}/${file}" COPYONLY)
 endforeach()
-# Bindgen keeps the first definition of a macro, so change the definition
-# in the build tree instead of redefining it after including the original.
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${src}/ffconf.h")
-file(READ "${src}/ffconf.h" config)
-if(NOT config MATCHES "#define FF_FS_EXFAT[ \t]+0")
-    message(FATAL_ERROR "Review exFAT support in the new ESP-IDF FatFs configuration")
-endif()
-string(REGEX REPLACE "#define FF_FS_EXFAT[ \t]+0" "#define FF_FS_EXFAT 1" config "${config}")
-# The exFAT path tests FF_USE_LABEL in a C expression. Kconfig leaves
-# CONFIG_FATFS_USE_LABEL undefined when label access is off.
-if(NOT CONFIG_FATFS_USE_LABEL)
-    string(REGEX REPLACE "#define FF_USE_LABEL[ \t]+CONFIG_FATFS_USE_LABEL"
-                         "#define FF_USE_LABEL 0" config "${config}")
-endif()
-file(CONFIGURE OUTPUT "${local}/ffconf.h" CONTENT "${config}" @ONLY)
+include("${CMAKE_CURRENT_LIST_DIR}/../../patches/apply.cmake")
+femtochess_idf_patch(patched 0004-enable-exfat.patch)
+configure_file("${CMAKE_CURRENT_BINARY_DIR}/ffconf.h" "${local}/ffconf.h" COPYONLY)
 target_include_directories(${fatfs} BEFORE PUBLIC "${local}")
 foreach(file ff.c ffunicode.c)
     set_source_files_properties("${src}/${file}" TARGET_DIRECTORY ${fatfs}

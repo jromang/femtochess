@@ -371,7 +371,7 @@ you-played = Sie haben gezogen · Zug { $move }
 # $who: the opponent's name, "Maia 1500". The short past "zog" keeps long names on the line.
 played = { $who } zog · Zug { $move }
 thinking = { $who } denkt nach…
-engine-lost = { $who } antwortet nicht: neuer Versuch…
+engine-lost = { $who } antwortet nicht…
 note-taken-back =
     { $count ->
         [one] Ein Zug zurückgenommen
@@ -513,11 +513,14 @@ sign-in = Anmelden
 sign-out = Abmelden
 cannot-sign-in = Anmeldung fehlgeschlagen
 ready-online = Dieses Brett kann auf Lichess spielen.
-# The board's sign-in page, for a computer.
-or-open = Am Computer: { $address }
+# The board's sign-in page, for a computer. One line with an address as long as
+# 192.168.100.200:8645/K7QX2M.
+or-open = PC: { $address }
 lichess-denied = Der Zugriff wurde auf Lichess verweigert.
 lichess-no-network = Das Brett ist mit keinem Netzwerk verbunden.
 lichess-unreachable = Lichess ist nicht erreichbar.
+lichess-limited = Zu viele Anfragen an Lichess. Erneut versuchen in { $minutes } min.
+lichess-unexpected = Unerwartete Antwort von Lichess.
 lichess-expired = Die Anmeldung ist nicht mehr gültig.
 lichess-no-page = Die Anmeldeseite ließ sich nicht öffnen: { $detail }
 lichess-not-kept = Die Anmeldung ließ sich nicht speichern: { $detail }
@@ -740,6 +743,7 @@ in-use = Aktiv
 in-use-not-found = Aktiv · derzeit nicht gefunden
 paired = Gekoppelt
 tap-to-pair = Zum Koppeln tippen
+tap-to-pair-again = Zum erneuten Koppeln tippen
 pairing = Wird gekoppelt…
 search-again = Erneut suchen
 no-computer = femtochess-bridge am PC starten
@@ -753,6 +757,8 @@ pairing-not-in-time = nicht rechtzeitig
 pairing-refused = am PC abgelehnt
 pairing-not-found = nicht im Netz
 pairing-not-a-bridge = falsche Antwort
+pairing-old-bridge = femtochess-bridge aktualisieren
+pairing-old-board = FemtoChess aktualisieren
 
 ## Settings › Wi-Fi
 

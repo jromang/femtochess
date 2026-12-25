@@ -23,8 +23,9 @@
 //! (`.mid`) or at its end (`.end`): the last clip takes its `.end` form.
 
 use std::collections::HashMap;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{Read, Seek};
 
+use femtochess_bounded::Source;
 use femtochess_core::game::GameEnd;
 use femtochess_core::shakmaty::{Chess, Color, Move, Position, Role, Square};
 use serde::Deserialize;
@@ -222,8 +223,8 @@ pub struct About {
 
 impl About {
     /// Reads an index's text.
-    pub fn read(index: &str) -> io::Result<About> {
-        serde_json::from_str(index).map_err(|e| invalid(&format!("the voice's index: {e}")))
+    pub fn read(index: &str) -> Result<About, Error> {
+        Ok(serde_json::from_str(index)?)
     }
 
     /// `m` or `f`, if the index says.
@@ -269,9 +270,42 @@ impl Voices {
     }
 }
 
-fn invalid(why: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, why.to_string())
+/// Why a voice cannot be read.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    #[error("the voice's index: {0}")]
+    Index(#[from] serde_json::Error),
+    #[error("the voice's index is of version {0}, not 1")]
+    Version(u32),
+    #[error("the voice's sound: {0}")]
+    Read(#[from] femtochess_bounded::Error),
+    #[error("the voice's sound is not an Ogg stream")]
+    NotOgg,
+    #[error("the voice's sound is not mono Opus")]
+    NotMonoOpus,
+    #[error("the voice's sound is in over {MOST_PAGES} pages")]
+    Pages,
+    #[error("a packet of over {LONGEST_PACKET} bytes in the voice's sound")]
+    Packet,
+    #[error("a clip of {0} ms in the voice's index")]
+    Clip(u32),
+    #[error("the voice's sound: {0}")]
+    Opus(#[from] opus_pure::Error),
 }
+
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Error {
+        Error::Read(e.into())
+    }
+}
+
+/// The most pages of a voice: at some 3 KB each, ten hours of speech. Each takes 24 bytes of memory.
+const MOST_PAGES: usize = 1 << 16;
+/// The longest Opus packet: 48 frames of 1275 bytes and their lengths (RFC 6716, 3.2.5).
+const LONGEST_PACKET: usize = 1 << 16;
+/// The longest clip decoded: a word or two take a second.
+const LONGEST_CLIP_MS: u32 = 30_000;
 
 /// Decoded before a clip, so that the decoder has settled when the clip starts (RFC 7845
 /// §4.6 asks for 80 ms; the clips are 120 ms apart, in silence).
@@ -300,7 +334,7 @@ struct Page {
 
 /// A voice: its index, and its sound (an Ogg Opus stream), decoded clip by clip.
 pub struct Pack<R> {
-    source: R,
+    source: Source<R>,
     index: Index,
     pre_skip: u64,
     pages: Vec<Page>,
@@ -317,71 +351,80 @@ impl<R> std::fmt::Debug for Pack<R> {
     }
 }
 
-/// An Ogg page's header: its type flags, granule position, and segment table.
-fn read_page_header<R: Read>(source: &mut R) -> io::Result<Option<(u8, i64, Vec<u8>)>> {
-    let mut header = [0u8; 27];
-    match source.read_exact(&mut header) {
-        Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
-        Err(e) => return Err(e),
+/// The bytes of an Ogg page's header, before its segment table.
+const PAGE_HEADER: usize = 27;
+
+/// An Ogg page's header: its type flags, granule position, and segment table; none at the end.
+fn read_page_header<R: Read + Seek>(
+    source: &mut Source<R>,
+) -> Result<Option<(u8, i64, Vec<u8>)>, Error> {
+    if source.left() < PAGE_HEADER as u64 {
+        return Ok(None);
     }
+    // In one read: a voice's pages are read by hundreds from the card.
+    let header: [u8; PAGE_HEADER] = source.array()?;
     if &header[..4] != b"OggS" {
-        return Err(invalid("the voice's sound is not an Ogg stream"));
+        return Err(Error::NotOgg);
     }
     let mut granule = [0u8; 8];
     granule.copy_from_slice(&header[6..14]);
     let mut segments = vec![0u8; usize::from(header[26])];
-    source.read_exact(&mut segments)?;
+    source.read(&mut segments)?;
     Ok(Some((header[5], i64::from_le_bytes(granule), segments)))
+}
+
+/// The length of a page's body, 65,025 bytes at most.
+fn body_of(segments: &[u8]) -> usize {
+    segments.iter().map(|&s| usize::from(s)).sum()
 }
 
 impl<R: Read + Seek> Pack<R> {
     /// Opens a voice from its sound (Ogg Opus, mono) and its index's text: reads the Opus
     /// header and the pages' positions (a few kilobytes), not the sound.
-    pub fn open(mut source: R, index: &str) -> io::Result<Pack<R>> {
-        let index: Index =
-            serde_json::from_str(index).map_err(|e| invalid(&format!("the voice's index: {e}")))?;
+    pub fn open(source: R, index: &str) -> Result<Pack<R>, Error> {
+        let index: Index = serde_json::from_str(index)?;
         if index.version != 1 {
-            return Err(invalid("the voice's index is not of version 1"));
+            return Err(Error::Version(index.version));
         }
-        source.seek(SeekFrom::Start(0))?;
-        let mut pages = Vec::new();
-        let (mut pre_skip, mut header_pages, mut last_granule) = (None, 0, 0u64);
-        loop {
-            let offset = source.stream_position()?;
+        let mut source = Source::new(source)?;
+        // The first page holds OpusHead: its version, its channels, the pre-skip.
+        let (_, _, segments) = read_page_header(&mut source)?.ok_or(Error::NotOgg)?;
+        let mut head = vec![0u8; body_of(&segments)];
+        source.read(&mut head)?;
+        if head.len() < 19 || &head[..8] != b"OpusHead" || head[9] != 1 {
+            return Err(Error::NotMonoOpus);
+        }
+        let pre_skip = u64::from(u16::from_le_bytes([head[10], head[11]]));
+        let mut pages: Vec<Page> = Vec::new();
+        let mut last_granule = 0u64;
+        // A sound cut short is read up to there.
+        let mut cut = false;
+        while !cut {
+            let offset = source.at();
             let Some((flags, granule, segments)) = read_page_header(&mut source)? else {
                 break;
             };
-            let body: u64 = segments.iter().map(|&s| u64::from(s)).sum();
-            if pre_skip.is_none() {
-                // The first page holds OpusHead.
-                let mut head = vec![0u8; body as usize];
-                source.read_exact(&mut head)?;
-                if head.len() < 19 || &head[..8] != b"OpusHead" || head[9] != 1 {
-                    return Err(invalid("the voice's sound is not mono Opus"));
-                }
-                pre_skip = Some(u64::from(u16::from_le_bytes([head[10], head[11]])));
-                header_pages = 1;
+            let body = body_of(&segments) as u64;
+            cut = body > source.left();
+            if !cut {
+                source.skip(body)?;
+            }
+            // OpusTags fills the pages up to the first with a granule position.
+            if pages.is_empty() && granule == 0 {
                 continue;
             }
-            source.seek(SeekFrom::Current(body as i64))?;
-            // OpusTags fills the pages up to the first with a granule position.
-            if pages.is_empty() && granule <= 0 && header_pages > 0 {
-                header_pages += 1;
-                if granule == 0 {
-                    continue;
-                }
+            if pages.len() == MOST_PAGES {
+                return Err(Error::Pages);
             }
             pages.push(Page {
                 offset,
                 starts_at: last_granule,
                 continued: flags & 1 != 0,
             });
-            if granule > 0 {
-                last_granule = granule as u64;
+            if let Ok(granule @ 1..) = u64::try_from(granule) {
+                last_granule = granule;
             }
         }
-        let pre_skip = pre_skip.ok_or_else(|| invalid("the voice's sound is empty"))?;
         Ok(Pack {
             source,
             index,
@@ -396,7 +439,7 @@ impl<R: Read + Seek> Pack<R> {
     }
 
     /// The sentence of `ids`, at `rate`; `None` if the voice lacks one of the clips.
-    pub fn sentence(&mut self, ids: &[String], rate: u32) -> io::Result<Option<Vec<i16>>> {
+    pub fn sentence(&mut self, ids: &[String], rate: u32) -> Result<Option<Vec<i16>>, Error> {
         let Some(clips) = self.clips(ids) else {
             return Ok(None);
         };
@@ -422,23 +465,26 @@ impl<R: Read + Seek> Pack<R> {
     }
 
     /// A clip's sound at `rate`, decoded from the Ogg page before it, with the pre-roll.
-    pub fn decode(&mut self, clip: Clip, rate: u32) -> io::Result<Vec<i16>> {
+    pub fn decode(&mut self, clip: Clip, rate: u32) -> Result<Vec<i16>, Error> {
         let Clip { start_ms, end_ms } = clip;
+        let length = end_ms.saturating_sub(start_ms);
+        if length > LONGEST_CLIP_MS {
+            return Err(Error::Clip(length));
+        }
         // The decoder's own rate: the speaker's when Opus gives it, else 48 kHz, resampled.
         let decode_rate = if OPUS_RATES.contains(&rate) {
             rate
         } else {
             48_000
         };
-        let opus = |e: opus_pure::Error| invalid(&format!("the voice's sound: {e}"));
         if self.decoder.as_ref().is_none_or(|(r, _)| *r != decode_rate) {
-            let decoder = opus_pure::OpusDecoder::new(decode_rate as i32, 1).map_err(opus)?;
+            let decoder = opus_pure::OpusDecoder::new(decode_rate as i32, 1)?;
             self.decoder = Some((decode_rate, decoder));
         }
         let Some((_, decoder)) = self.decoder.as_mut() else {
             return Ok(Vec::new());
         };
-        decoder.reset_state().map_err(opus)?;
+        decoder.reset_state()?;
 
         // Positions in 48 kHz samples, as the granule positions count them.
         let start = u64::from(start_ms) * 48 + self.pre_skip;
@@ -456,31 +502,33 @@ impl<R: Read + Seek> Pack<R> {
         let mut out = Vec::new();
         let mut pcm = vec![0i16; 5760];
         let mut packet = Vec::new();
-        self.source
-            .seek(SeekFrom::Start(self.pages[first].offset))?;
+        self.source.seek(self.pages[first].offset)?;
         'pages: while position < end {
             let Some((_, _, segments)) = read_page_header(&mut self.source)? else {
                 break;
             };
             // The page in one read.
-            let mut body = vec![0u8; segments.iter().map(|&s| usize::from(s)).sum()];
-            self.source.read_exact(&mut body)?;
+            let mut body = vec![0u8; body_of(&segments)];
+            self.source.read(&mut body)?;
             let mut rest = body.as_slice();
             for &size in &segments {
                 let (part, after) = rest.split_at(usize::from(size));
+                if packet.len() + part.len() > LONGEST_PACKET {
+                    return Err(Error::Packet);
+                }
                 packet.extend_from_slice(part);
                 rest = after;
                 if size == 255 {
                     continue;
                 }
                 // Before the pre-roll, a packet is only counted, not decoded.
-                let length = opus_pure::packet::samples_48k(&packet).map_err(opus)? as u64;
+                let length = opus_pure::packet::samples_48k(&packet)? as u64;
                 if position + length <= from {
                     position += length;
                     packet.clear();
                     continue;
                 }
-                let n = decoder.decode_s16(&packet, 5760, &mut pcm).map_err(opus)?;
+                let n = decoder.decode_s16(&packet, 5760, &mut pcm)?;
                 packet.clear();
                 for &sample in &pcm[..n] {
                     if position >= start && position < end {
@@ -814,6 +862,53 @@ pub(crate) mod tests {
             Some(Vec::new())
         );
         assert_eq!(pack.clips(&ids(&["backwards"])), None);
+    }
+
+    /// The offsets of a stream's pages.
+    fn page_offsets(file: &[u8]) -> Vec<usize> {
+        let starts = file.windows(4).enumerate();
+        starts
+            .filter(|(_, w)| w == b"OggS")
+            .map(|(at, _)| at)
+            .collect()
+    }
+
+    #[test]
+    fn a_clip_of_days_is_refused() {
+        let (file, index, _) = tones();
+        let index = index.replace(r#""clips":{"#, r#""clips":{"days":[0,4294967295],"#);
+        let mut pack = Pack::open(Cursor::new(file), &index).expect("pack");
+        let said = pack.sentence(&["days".to_string()], 24_000);
+        assert!(matches!(said, Err(Error::Clip(u32::MAX))));
+    }
+
+    #[test]
+    fn a_packet_that_never_ends_is_refused() {
+        let (mut file, index, _) = tones();
+        // From the third page on, pages of 255 whole segments: one packet goes on through them.
+        file.truncate(page_offsets(&file)[2]);
+        for n in 0..3u32 {
+            file.extend(b"OggS\0\0");
+            file.extend(48_000i64.to_le_bytes());
+            file.extend([1u32, n, 0].map(u32::to_le_bytes).concat());
+            file.push(255);
+            file.extend([255; 255]);
+            file.resize(file.len() + 255 * 255, 0);
+        }
+        let mut pack = Pack::open(Cursor::new(file), &index).expect("pack");
+        let said = pack.sentence(&["clip0".to_string()], 24_000);
+        assert!(matches!(said, Err(Error::Packet)), "{said:?}");
+    }
+
+    #[test]
+    fn a_sound_cut_short_is_read_up_to_there() {
+        let (mut file, index, _) = tones();
+        let whole = file.len();
+        let last = *page_offsets(&file).last().expect("pages");
+        file.truncate(usize::midpoint(last + 30, whole));
+        let mut pack = Pack::open(Cursor::new(file), &index).expect("pack");
+        let said = pack.sentence(&["clip0".to_string()], 24_000).expect("read");
+        assert!(said.is_some_and(|s| !s.is_empty()));
     }
 
     #[test]

@@ -1348,26 +1348,12 @@ pub fn your_clock(lang: Language, clock: &str) -> String {
     lang.format("your-clock", &[("clock", clock.into())])
 }
 
-/// Why signing in to Lichess failed.
+/// Why Lichess failed: signing in, a request.
 pub fn failure(lang: Language, why: &crate::Failure) -> String {
-    match why {
-        crate::Failure::Denied => lang.text("lichess-denied"),
-        crate::Failure::NoNetwork => lang.text("lichess-no-network"),
-        crate::Failure::Unreachable => lang.text("lichess-unreachable"),
-        crate::Failure::Expired => lang.text("lichess-expired"),
-        crate::Failure::NoSignInPage(detail) => {
-            lang.format("lichess-no-page", &[("detail", detail.into())])
-        }
-        crate::Failure::NotKept(detail) => {
-            lang.format("lichess-not-kept", &[("detail", detail.into())])
-        }
-        crate::Failure::Refused(detail) => {
-            lang.format("lichess-refused", &[("detail", detail.into())])
-        }
-    }
+    why.text(lang)
 }
 
-/// The board's sign-in page, for a computer: "On a computer: 192.168.1.20:8645/K7QX2M".
+/// The board's sign-in page, for a computer: "PC: 192.168.1.20:8645/K7QX2M".
 pub fn or_open(lang: Language, address: &str) -> String {
     let short = address.trim_start_matches("http://").trim_end_matches('/');
     lang.format("or-open", &[("address", short.into())])
@@ -1664,6 +1650,7 @@ texts! {
     in_use_not_found = "in-use-not-found";
     paired = "paired";
     tap_to_pair = "tap-to-pair";
+    tap_to_pair_again = "tap-to-pair-again";
     pairing = "pairing";
     /// Under a pairing's code and the computer that accepts it.
     tap_to_cancel = "tap-to-cancel";
@@ -1691,6 +1678,8 @@ pub fn not_paired(lang: Language, why: &crate::NotPaired) -> String {
         NotPaired::Refused => lang.text("pairing-refused"),
         NotPaired::NotFound => lang.text("pairing-not-found"),
         NotPaired::NotABridge => lang.text("pairing-not-a-bridge"),
+        NotPaired::OldBridge => lang.text("pairing-old-bridge"),
+        NotPaired::OldBoard => lang.text("pairing-old-board"),
         NotPaired::Failed(why) => why.clone(),
     };
     lang.format("not-paired", &[("why", why.as_str().into())])

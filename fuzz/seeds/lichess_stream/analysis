@@ -1,0 +1,4 @@
+{"depth":60,"pvs":[{"moves":"e7e5 g1f3","cp":22},{"moves":"c7c6","mate":-3}]}
+{"dtz":-2,"category":"loss","moves":[{"uci":"d1d2","dtz":1,"category":"win"}]}
+{"white":10,"draws":5,"black":5,"moves":[{"uci":"e7e5","san":"e5","white":6,"draws":2,"black":2}]}
+{"id":"me","username":"Me","perfs":{"rapid":{"games":120,"rating":1720,"prov":true}}}

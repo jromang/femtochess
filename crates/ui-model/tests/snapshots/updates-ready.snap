@@ -1,0 +1,19 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Updates(
+    UpdatesView {
+        title: "Updates",
+        headline: "FemtoChess 0.3.0 is ready",
+        text: "It installs as the board restarts, in about a minute: keep the board powered until it is done.",
+        problem: false,
+        progress: None,
+        rows: [],
+        actions: [
+            Action {
+                label: "Restart to install",
+                command: RestartToUpdate,
+            },
+        ],
+    },
+)

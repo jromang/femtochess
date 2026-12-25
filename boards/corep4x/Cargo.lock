@@ -685,6 +685,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmov"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+
+[[package]]
 name = "codespan-reporting"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -910,6 +916,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctutils"
+version = "0.4.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
+dependencies = [
+ "cmov",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1059,6 +1074,7 @@ dependencies = [
  "block-buffer",
  "const-oid",
  "crypto-common",
+ "ctutils",
 ]
 
 [[package]]
@@ -1516,6 +1532,7 @@ name = "femtochess-app"
 version = "0.2.9"
 dependencies = [
  "femtochess-audio",
+ "femtochess-bounded",
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",
@@ -1542,12 +1559,30 @@ dependencies = [
 name = "femtochess-audio"
 version = "0.2.9"
 dependencies = [
+ "femtochess-bounded",
  "femtochess-core",
  "femtochess-platform",
  "log",
  "opus-pure",
+ "rtrb",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "femtochess-board-logic"
+version = "0.2.9"
+dependencies = [
+ "femtochess-platform",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "femtochess-bounded"
+version = "0.2.9"
+dependencies = [
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1570,6 +1605,7 @@ dependencies = [
  "esp-idf-svc",
  "femtochess-app",
  "femtochess-audio",
+ "femtochess-board-logic",
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",
@@ -1582,7 +1618,7 @@ dependencies = [
  "femtochess-ui",
  "femtochess-ui-model",
  "femtochess-update",
- "femtochess-voice",
+ "femtochess-voice-recorder",
  "femtochess-wifi",
  "getrandom",
  "log",
@@ -1629,9 +1665,11 @@ dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
  "getrandom",
+ "log",
  "serde",
  "serde_json",
  "sha2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1642,10 +1680,12 @@ version = "0.4.2"
 name = "femtochess-maia3"
 version = "0.2.9"
 dependencies = [
+ "femtochess-bounded",
  "femtochess-engines",
  "femtochess-nn",
  "serde_json",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1659,8 +1699,10 @@ dependencies = [
 name = "femtochess-otree"
 version = "0.2.9"
 dependencies = [
+ "femtochess-bounded",
  "femtochess-engines",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1671,8 +1713,10 @@ version = "0.2.9"
 name = "femtochess-puzzles"
 version = "0.2.9"
 dependencies = [
+ "femtochess-bounded",
  "femtochess-engines",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1682,8 +1726,13 @@ dependencies = [
  "femtochess-engines",
  "femtochess-platform",
  "getrandom",
+ "hex",
+ "hkdf",
+ "hmac",
  "sha2",
  "shakmaty",
+ "subtle",
+ "x25519-dalek",
 ]
 
 [[package]]
@@ -1691,6 +1740,7 @@ name = "femtochess-retro"
 version = "0.2.9"
 dependencies = [
  "bytemuck",
+ "femtochess-bounded",
  "femtochess-engines",
  "femtochess-m68k",
  "flate2",
@@ -1753,16 +1803,19 @@ dependencies = [
  "femtochess-platform",
  "femtochess-sdpack",
  "log",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
-name = "femtochess-voice"
+name = "femtochess-voice-recorder"
 version = "0.2.9"
 dependencies = [
  "crc32fast",
  "femtochess-audio",
+ "femtochess-bounded",
  "femtochess-i18n",
  "femtochess-ui-model",
+ "log",
  "serde_json",
 ]
 
@@ -2453,6 +2506,24 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
+name = "hkdf"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018"
+dependencies = [
+ "hmac",
+]
+
+[[package]]
+name = "hmac"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
+dependencies = [
+ "digest",
+]
 
 [[package]]
 name = "home"
@@ -4691,6 +4762,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "rtrb"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5974e397833d890f2f74963408e0d4a6cd8eda2f6a445ae06750291b5d7a997e"
+
+[[package]]
 name = "rustc-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6582,6 +6659,16 @@ name = "x11rb-protocol"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
+
+[[package]]
+name = "x25519-dalek"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6"
+dependencies = [
+ "curve25519-dalek",
+ "rand_core",
+]
 
 [[package]]
 name = "xattr"

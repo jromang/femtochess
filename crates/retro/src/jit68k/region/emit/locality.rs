@@ -261,7 +261,7 @@ mod tests {
         let size = |mode: TraceMode| {
             let saved = TraceMode::current();
             mode.select();
-            let (mut code, _) = super::super::compile(
+            let (code, _) = super::super::compile(
                 &text,
                 base,
                 base,
@@ -272,9 +272,6 @@ mod tests {
             )
             .unwrap();
             saved.select();
-            if !cfg!(target_feature = "c") {
-                compact::relax(&mut code, text.len() / 2).unwrap();
-            }
             let bytes: &[u8] = bytemuck::cast_slice(&code);
             let block = &bytes[4 + code[1] as usize..4 + code[20] as usize];
             let transfers: Vec<_> = block

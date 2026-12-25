@@ -6,6 +6,27 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+### Changed
+
+- A board and the computer that lends it an engine now recognise each other, and their secret no longer
+  crosses the network. **Update `femtochess-bridge` with the board, and pair them once more**
+  (Settings › Computer engine) (#310).
+
+### Fixed
+
+- FemtoChess Web says what went wrong, in place of "Invalid file or request", and no longer translates
+  the names you gave: a collection called "Games" stays "Games" (#294).
+- After a takeback, the clock waits while you put the pieces back, as the screen said (#273).
+- The clock no longer starts again on a game that ended while the board was unplugged, nor on a mode
+  changed during a pause (#273).
+- When Lichess asks for fewer requests, the board leaves it alone as long as it asks, and says for how
+  long. A move held up by this or by the network is sent again; it used to be lost after a 429 (#295).
+- A connection to Lichess that died in silence no longer keeps a thread and its memory (#295).
+- `femtochess-bridge` no longer lets strangers on the network open connections, or fill its window with
+  requests, without limit (#310).
+- A damaged file on the card (the opening tree, the puzzles, Maia's weights, a voice, an archive of
+  ROMs) is refused and named in the log. Some could restart the device (#272).
+
 ## [0.2.9] - 2026-12-25
 
 **More reliable USB play on Saitek Renaissance, Chessnut Air, Bauerino and Sentio,
@@ -28,6 +49,8 @@ plus new ways to study openings and practise puzzles in FemtoChess Web.**
 
 - The installer page runs no script from another site (#309).
 - FemtoChess Web draws its diagrams with the Cburnett pieces (#232).
+- FemtoChess Web shows the live game before it loads the rest, and the browser keeps what it loaded until
+  an update changes it (#294).
 
 ### Fixed
 

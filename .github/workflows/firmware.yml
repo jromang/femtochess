@@ -1,0 +1,66 @@
+name: Firmware
+# The board's workspace needs ESP-IDF and its tools (7 GB), and half an hour to build them: each
+# week and by hand, not at each push. Nothing is cached: GitHub drops a cache unused for a week,
+# and this one would push the other workflows' out.
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lints:
+    name: Compile and lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev ninja-build python3-venv
+          cargo install --locked ldproxy --version 0.3.5
+      # The board's nightly comes with what builds the firmware, and no more.
+      - run: rustup component add clippy --toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' boards/corep4x/rust-toolchain.toml)"
+      - run: cargo xtask firmware
+
+  emulator:
+    name: Start and one move in the emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # For ESP-IDF and espflash, for the e-board (the simulator's), for the card's image.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev libudev-dev ninja-build python3-venv \
+            libasound2-dev libdbus-1-dev libfontconfig-dev \
+            dosfstools mtools
+          cargo install --locked ldproxy --version 0.3.5
+          cargo install --locked espflash --version 4.7.0
+      - run: rustup target add wasm32-unknown-unknown
+      # Espressif's release, checked against the hash in the script.
+      - run: tools/esp-emu/install-esp-emu.sh "$RUNNER_TEMP/esp-emu"
+      - run: tools/esp-emu/run.py --esp-emu "$RUNNER_TEMP/esp-emu/esp-emu" --scenario short --no-radio
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: emulator-run
+          path: |
+            target/esp-emu/run/summary.txt
+            target/esp-emu/run/*.log
+            target/esp-emu/run/frames
+          if-no-files-found: ignore

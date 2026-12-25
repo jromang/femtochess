@@ -7,7 +7,9 @@ use std::time::Duration;
 use eframe::egui::{self, Color32, RichText};
 use femtochess_remote::spaced;
 
-use crate::bridge::{Bridge, EngineConfig, Error};
+use crate::Error;
+use crate::bridge::{ASKING, Bridge};
+use crate::config::EngineConfig;
 
 const GREEN: Color32 = Color32::from_rgb(0x3f, 0xb9, 0x50);
 const RED: Color32 = Color32::from_rgb(0xe5, 0x53, 0x4b);
@@ -75,11 +77,26 @@ struct Shown {
     name: String,
     port: u16,
     configured: Option<EngineConfig>,
-    /// The paired boards: id, name, connected now.
-    boards: Vec<(String, String, bool)>,
-    /// The boards asking to pair: name, code, seconds left.
-    asking: Vec<(String, String, u64)>,
+    boards: Vec<ShownBoard>,
+    asking: Vec<Question>,
     log: Vec<String>,
+}
+
+/// A paired board.
+struct ShownBoard {
+    id: String,
+    name: String,
+    connected: bool,
+    /// Paired in a way that is no longer accepted.
+    outdated: bool,
+}
+
+/// A board that asks to pair.
+struct Question {
+    id: u64,
+    board: String,
+    code: String,
+    seconds_left: u64,
 }
 
 struct Window {
@@ -107,6 +124,7 @@ impl Window {
     }
 
     fn shown(&self) -> Shown {
+        let connected = self.bridge.visitors.boards();
         let state = self.bridge.state();
         Shown {
             engine: state.engine.clone(),
@@ -119,14 +137,21 @@ impl Window {
                 .config
                 .boards
                 .iter()
-                .map(|(id, b)| (id.clone(), b.name.clone(), state.connected.contains_key(id)))
+                .map(|(id, b)| ShownBoard {
+                    id: id.clone(),
+                    name: b.name.clone(),
+                    connected: connected.contains(id),
+                    outdated: b.token().is_none(),
+                })
                 .collect(),
             asking: state
                 .asking
                 .iter()
-                .map(|a| {
-                    let left = 110u64.saturating_sub(a.since.elapsed().as_secs());
-                    (a.board.clone(), a.code.clone(), left)
+                .map(|a| Question {
+                    id: a.id,
+                    board: a.board.clone(),
+                    code: a.code.clone(),
+                    seconds_left: ASKING.saturating_sub(a.since.elapsed()).as_secs(),
                 })
                 .collect(),
             log: state.log.iter().rev().take(12).cloned().collect(),
@@ -168,18 +193,23 @@ impl Window {
     }
 
     fn asking(&self, ui: &mut egui::Ui, shown: &Shown) {
-        for (board, code, left) in &shown.asking {
+        for question in &shown.asking {
             egui::Frame::group(ui.style())
                 .stroke(egui::Stroke::new(2.0, BLUE))
                 .inner_margin(12.0)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new(format!("{board} asks to use the engine.")).strong());
+                    ui.label(
+                        RichText::new(format!("{} asks to use the engine.", question.board))
+                            .strong(),
+                    );
                     ui.label("Its screen shows:");
-                    ui.label(RichText::new(spaced(code)).monospace().size(34.0).strong());
+                    let code = RichText::new(spaced(&question.code));
+                    ui.label(code.monospace().size(34.0).strong());
                     ui.label(
                         RichText::new(format!(
-                            "Accept only if the board shows the same code ({left} s)."
+                            "Accept only if the board shows the same code ({} s).",
+                            question.seconds_left
                         ))
                         .weak(),
                     );
@@ -187,10 +217,10 @@ impl Window {
                         let accept = egui::Button::new(RichText::new("Accept").strong())
                             .fill(BLUE.gamma_multiply(0.6));
                         if ui.add(accept).clicked() {
-                            self.bridge.answer(code, true);
+                            self.bridge.answer(question.id, true);
                         }
                         if ui.button("Refuse").clicked() {
-                            self.bridge.answer(code, false);
+                            self.bridge.answer(question.id, false);
                         }
                     });
                 });
@@ -282,10 +312,12 @@ impl Window {
                     .weak(),
             );
         }
-        for (id, name, connected) in &shown.boards {
+        for board in &shown.boards {
             ui.horizontal(|ui| {
-                ui.label(name);
-                if *connected {
+                ui.label(&board.name);
+                if board.outdated {
+                    ui.label(RichText::new("must pair again").color(RED));
+                } else if board.connected {
                     ui.label(RichText::new("connected").color(GREEN));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -294,7 +326,7 @@ impl Window {
                         .on_hover_text("It must pair again")
                         .clicked()
                     {
-                        self.bridge.forget(id);
+                        self.bridge.forget(&board.id);
                     }
                 });
             });

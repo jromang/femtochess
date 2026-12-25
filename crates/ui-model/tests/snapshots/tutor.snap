@@ -1,0 +1,37 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Settings(
+    SettingsView {
+        title: "Tutor",
+        rows: [
+            SettingsRow {
+                label: "Off",
+                value: "In use",
+                hint: "",
+                command: SetTutor(
+                    Off,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Your mistakes",
+                value: "? and ?? stop the game",
+                hint: "",
+                command: SetTutor(
+                    Mistakes,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Mistakes and players",
+                value: "And what players of your rating play",
+                hint: "",
+                command: SetTutor(
+                    Players,
+                ),
+                enabled: true,
+            },
+        ],
+    },
+)

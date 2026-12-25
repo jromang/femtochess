@@ -2947,10 +2947,7 @@ impl Preferences {
     pub fn from_toml(text: &str) -> (Preferences, Vec<String>) {
         let mut prefs = Preferences::default();
         let mut problems = Vec::new();
-        let table: toml::Table = match text.parse() {
-            Ok(table) => table,
-            Err(e) => return (prefs, vec![format!("{PATH}: {e}")]),
-        };
+        let table = readable(text, &mut problems);
         let value = |section: &str, key: &str| table.get(section).and_then(|s| s.get(key)).cloned();
         let mut wrong = |section: &str, key: &str, v: &toml::Value| {
             problems.push(format!(
@@ -3223,9 +3220,9 @@ impl Preferences {
              \n\
              [game]\n\
              opponent = \"{}\"  # human-like | strong | vintage\n\
-             vintage = \"{}\"  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)\n\
+             vintage = {}  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)\n\
              vintage_level = {}  # its level, 1 the quickest\n\
-             vintage_module = \"{}\"  # auto | none | compatible cartridge set (hg170, egr2…)\n\
+             vintage_module = {}  # auto | none | compatible cartridge set (hg170, egr2…)\n\
              vintage_speed = \"{}\"  # live (on during your turn too, as the original) | real (real time) | fast\n\
              vintage_recent = {}  # the vintage programs chosen last, the latest first\n\
              vintage_favourites = {}  # the vintage programs starred in the picker\n\
@@ -3235,37 +3232,37 @@ impl Preferences {
              color = \"{}\"  # white | black | random\n\
              time = \"{}\"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | ~10s (on average) | depth 10 | nodes 500\n\
              custom_times = {}  # your own, one of each kind\n\
-             book = \"{}\"  # a file of books/engine/, or none\n\
+             book = {}  # a file of books/engine/, or none\n\
              human_time = {}  # Maia takes a human's time over its moves\n\
              mode = \"{}\"  # normal | brain (Gaia thinks on your time) | analysis | kibitz | observe | ponder (Gaia watches)\n\
              tutor = \"{}\"  # off | mistakes (? and ?? stop the game; the saved game annotated) | players (and what players of your rating play)\n\
              \n\
              [sound]\n\
              level = \"{}\"  # off | essential | all\n\
-             voice = \"{}\"  # a voice of voices/ (en-al, nl-dirkjan…), or off\n\
+             voice = {}  # a voice of voices/ (en-al, nl-dirkjan…), or off\n\
              speak = \"{}\"  # opponent | both: whose moves the voice says\n\
              \n\
              [computer]  # the engine of a computer of the network (femtochess-bridge), in Gaia's place\n\
-             id = \"{}\"  # its bridge's id, empty: the board's own engine\n\
-             name = \"{}\"\n\
+             id = {}  # its bridge's id, empty: the board's own engine\n\
+             name = {}\n\
              \n\
              [online]\n\
              rated = {}  # Lichess games count for the ratings\n\
              ai_level = {}  # the Lichess AI, 1 to 8\n\
              \n\
              [device]\n\
-             time_zone = \"{}\"  # Europe/Paris, America/New_York…: the time shown and the games' dates\n\
+             time_zone = {}  # Europe/Paris, America/New_York…: the time shown and the games' dates\n\
              clock_at_rest = {}  # minutes without a touch or a move, out of a game, before the clock shows; \"never\"\n\
              screen_off = {}  # minutes idle before the screen turns off (1 to 60), or \"never\"\n\
              time_in_bar = {}  # the time and the date in the top bar\n\
              time_format = \"{}\"  # auto (as the language) | 24 | 12\n\
              \n\
              [ui]\n\
-             language = \"{}\"  # en | fr | de | nl | es | it\n",
+             language = {}  # en | fr | de | nl | es | it\n",
             opponent_name(self.opponent),
-            self.vintage,
+            quoted(&self.vintage),
             self.vintage_level,
-            self.vintage_module,
+            quoted(&self.vintage_module),
             self.vintage_speed.name(),
             toml_list(&self.vintage_recent),
             toml_list(&self.vintage_favourites),
@@ -3284,37 +3281,123 @@ impl Preferences {
                     .map(Cadence::text)
                     .collect::<Vec<_>>()
             ),
-            self.book.as_deref().unwrap_or("none"),
+            quoted(self.book.as_deref().unwrap_or("none")),
             self.human_time,
             mode_name(self.mode),
             self.tutor.name(),
             sound_name(self.sound),
-            self.voice.as_deref().unwrap_or("off"),
+            quoted(self.voice.as_deref().unwrap_or("off")),
             match self.speak {
                 Speak::Opponent => "opponent",
                 Speak::Both => "both",
             },
-            self.computer.as_ref().map_or("", |c| c.0.as_str()),
-            self.computer
-                .as_ref()
-                .map_or(String::new(), |c| c.1.replace(['"', '\\'], "")),
+            quoted(self.computer.as_ref().map_or("", |c| &c.0)),
+            quoted(self.computer.as_ref().map_or("", |c| &c.1)),
             self.online_rated,
             self.ai_level,
-            self.time_zone,
+            quoted(&self.time_zone),
             self.clock_at_rest
                 .map_or("\"never\"".to_string(), |m| m.to_string()),
             self.screen_off
                 .map_or("\"never\"".to_string(), |m| m.to_string()),
             self.time_in_bar,
             self.time_format.name(),
-            self.language,
+            quoted(&self.language),
         )
+    }
+}
+
+/// A TOML string, whatever it holds.
+fn quoted(text: &str) -> String {
+    toml::Value::from(text).to_string()
+}
+
+/// The file's values. A line that is not TOML is told in `problems` and left out, so that it does
+/// not cost the player every other setting.
+fn readable(text: &str, problems: &mut Vec<String>) -> toml::Table {
+    let mut lines: Vec<&str> = text.lines().collect();
+    loop {
+        let text = lines.join("\n");
+        let error = match text.parse::<toml::Table>() {
+            Ok(table) => return table,
+            Err(error) => error,
+        };
+        let at = error.span().map_or(0, |span| span.start.min(text.len()));
+        let line = text.as_bytes()[..at]
+            .iter()
+            .filter(|&&b| b == b'\n')
+            .count();
+        problems.push(format!("{PATH}: line {}: {}", line + 1, error.message()));
+        // Emptied, not removed: the next problem's line number stays right.
+        match lines.get_mut(line) {
+            Some(bad) if !bad.is_empty() => *bad = "",
+            _ => return toml::Table::new(),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whatever a name holds, the file written is read back.
+    #[test]
+    fn any_text_survives_the_file() {
+        for text in [
+            r#"a "quoted" name"#,
+            r"back\slash",
+            "it's",
+            "é ü 象",
+            "tab\tline\nend",
+            "#",
+        ] {
+            let prefs = Preferences {
+                book: Some(text.into()),
+                voice: Some(text.into()),
+                computer: Some((text.into(), text.into())),
+                language: text.into(),
+                ..Preferences::default()
+            };
+            let (read, problems) = Preferences::from_toml(&prefs.to_toml());
+            assert!(problems.is_empty(), "{text:?}: {problems:?}");
+            assert_eq!(read, prefs, "{text:?}");
+        }
+        let prefs = Preferences {
+            time_zone: r"Odd\Zone".into(),
+            ..Preferences::default()
+        };
+        let (read, _) = Preferences::from_toml(&prefs.to_toml());
+        assert_eq!(read.time_zone, prefs.time_zone);
+    }
+
+    /// A line that is not TOML loses its own setting, not the others.
+    #[test]
+    fn an_unreadable_line_costs_no_other_setting() {
+        let text = Preferences {
+            elo: 1900,
+            language: "fr".into(),
+            ..Preferences::default()
+        }
+        .to_toml();
+        let book = text
+            .lines()
+            .position(|l| l.starts_with("book"))
+            .expect("book");
+        let mut lines: Vec<&str> = text.lines().collect();
+        lines[book] = r#"book = "My "best" book.bin""#;
+        let (read, problems) = Preferences::from_toml(&lines.join("\n"));
+        assert_eq!((read.elo, read.language.as_str()), (1900, "fr"));
+        assert_eq!(read.book, Preferences::default().book);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains(&format!("line {}", book + 1)),
+            "{problems:?}"
+        );
+        // Not TOML at all: the defaults, and an end.
+        let (read, problems) = Preferences::from_toml("\0\0[[[\n===\n\"");
+        assert_eq!(read, Preferences::default());
+        assert!(!problems.is_empty());
+    }
 
     #[test]
     fn round_trips() {

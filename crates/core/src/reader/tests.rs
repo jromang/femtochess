@@ -456,7 +456,7 @@ fn a_certabo_is_heard_calibrated_then_read() {
 #[test]
 fn bauerino_follows_e2_e4_after_passive_discovery() {
     let wire = Wire::default();
-    let (rx, _requests) = start(Scripted {
+    let (rx, requests) = start(Scripted {
         kind: BoardKind::Bauerino,
         probe: &[BoardKind::Bauerino],
         wire: wire.clone(),
@@ -484,6 +484,16 @@ fn bauerino_follows_e2_e4_after_passive_discovery() {
         trademark: "Tabutronic Bauerino".into(),
     }));
     assert!(events.contains(&BoardEvent::Pieces(codes(START))));
+
+    // The engine's reply must light e7 and e6 alone, with no trace of e2 and e4.
+    let reply = vec![field(Square::E7), field(Square::E6)];
+    let leds = certabo::command(&reply).to_vec();
+    requests.send(BoardRequest::Lights(reply)).expect("reader");
+    let deadline = Instant::now() + WAIT;
+    while !wire.sent().contains(&leds) {
+        assert!(Instant::now() < deadline, "sent {:?}", wire.sent());
+        thread::sleep(POLL);
+    }
 }
 
 /// The occupancy of a placement, as a Sentio reports it: a byte per rank, a8 in the high bit.

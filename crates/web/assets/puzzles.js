@@ -1,7 +1,9 @@
 import { Chess } from "./chess.js";
 import { practiceOrder } from "./training.js";
 
-export const goals = ["Find the move", "Win", "Defend"];
+// The goals, as the puzzles that the browser keeps name them, and what the player reads.
+export const goalTexts = { "Find the move": "find-the-move", Win: "win", Defend: "defend" };
+export const goals = Object.keys(goalTexts);
 export const maxPuzzles = 128;
 export const maxSession = 20;
 

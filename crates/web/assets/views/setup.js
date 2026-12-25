@@ -1,5 +1,6 @@
 import { act, api, catalogue } from "../api.js";
-import { $, button, choose, input, modal, node, notice, row, t, title, wrap } from "../dom.js";
+import { $, button, choose, input, modal, node, notice, row, title, wrap } from "../dom.js";
+import { t } from "../locale.js";
 import { navigate } from "../router.js";
 import { save, store, stored } from "../store.js";
 
@@ -10,10 +11,10 @@ export async function setup(machine, profile, source, selectedName = "") {
   const local = stored("profiles");
   const fields = {};
   const message = node("p", "", "muted");
-  const startButton = button("Start", () => launch(), "");
-  const saveLocal = button("Save", () => saveAs("local"));
-  const saveShared = button("Save on device", () => saveAs("device"));
-  const duplicate = button("Duplicate", () => saveAs(source, true));
+  const startButton = button(t("start"), () => launch(), "");
+  const saveLocal = button(t("save"), () => saveAs("local"));
+  const saveShared = button(t("save-on-device"), () => saveAs("device"));
+  const duplicate = button(t("duplicate"), () => saveAs(source, true));
   const controls = [startButton, saveLocal, saveShared, duplicate];
   let pending = false;
   function validate() {
@@ -31,7 +32,7 @@ export async function setup(machine, profile, source, selectedName = "") {
     const select = widget.lastChild;
     fields[name] = select;
     if (current != null && !values.some(([id]) => String(id) === String(current))) {
-      const absent = new Option(t("Unavailable") + " · " + current, current, false, true);
+      const absent = new Option(t("unavailable") + " · " + current, current, false, true);
       select.add(absent);
       absent.disabled = true;
     }
@@ -75,7 +76,7 @@ export async function setup(machine, profile, source, selectedName = "") {
         levelsBox.append(
           option(
             "level",
-            "Level",
+            t("level"),
             levels.map((text, i) => [i + 1, text]),
             chosen === p.vintage ? p.level : 1,
           ),
@@ -85,8 +86,8 @@ export async function setup(machine, profile, source, selectedName = "") {
         slot.append(
           option(
             "module",
-            "Module",
-            [["auto", "Auto"], ["none", "Off"], ...item.modules.map((m) => [m, m])],
+            t("module"),
+            [["auto", t("auto")], ["none", t("off")], ...item.modules.map((m) => [m, m])],
             module,
           ),
         );
@@ -96,7 +97,7 @@ export async function setup(machine, profile, source, selectedName = "") {
     vintageBox.replaceChildren(
       option(
         "vintage",
-        "Vintage",
+        t("vintage"),
         list.map((m) => [m.id, m.name]),
         machine || p.vintage,
         setLevel,
@@ -118,7 +119,7 @@ export async function setup(machine, profile, source, selectedName = "") {
     return fields.engine.value !== "HumanLike" || rating.reportValidity();
   }
   async function launch() {
-    if (!ready() || (store.state.ply && !confirm(t("Replace the current game?")))) return;
+    if (!ready() || (store.state.ply && !confirm(t("replace-game")))) return;
     await act("start", null, values());
     $("modal").close();
     await navigate("Play");
@@ -127,7 +128,7 @@ export async function setup(machine, profile, source, selectedName = "") {
     if (!ready()) return;
     const previous = !copy && source === target ? selectedName : "";
     const name = prompt(
-      t("Profiles") + " · " + t(target === "device" ? "On device" : "This browser"),
+      t("profiles") + " · " + t(target === "device" ? "on-device" : "this-browser"),
       previous,
     )?.trim();
     if (!name) return;
@@ -137,12 +138,12 @@ export async function setup(machine, profile, source, selectedName = "") {
       Object.hasOwn(Object.prototype, name) ||
       name === "prototype"
     ) {
-      message.textContent = t("Invalid profile name");
+      message.textContent = t("invalid-profile-name");
       return;
     }
     const names = target === "device" ? shared.items.map((p) => p.name) : Object.keys(local);
     if (name !== previous && names.includes(name)) {
-      message.textContent = t("Name already used");
+      message.textContent = t("name-already-used");
       return;
     }
     const next = values();
@@ -154,7 +155,7 @@ export async function setup(machine, profile, source, selectedName = "") {
           revision: shared.revision,
         });
       } catch {
-        message.textContent = t("Could not save profile");
+        message.textContent = t("could-not-save-profile");
         return;
       }
     } else {
@@ -162,14 +163,14 @@ export async function setup(machine, profile, source, selectedName = "") {
       local[name] = next;
       save("profiles", local);
     }
-    notice("Changes saved");
+    notice(t("changes-saved"));
     await setup(null, next, target, name);
   }
   function saved(target, name, data) {
     const pick = button("", () => setup(null, data, target, name));
     pick.textContent = name;
-    const remove = button("Delete", async () => {
-      if (!confirm(t("Delete") + " · " + name + "?")) return;
+    const remove = button(t("delete"), async () => {
+      if (!confirm(t("delete") + " · " + name + "?")) return;
       if (target === "device") await act("deleteProfile", name, { revision: shared.revision });
       else {
         delete local[name];
@@ -180,7 +181,7 @@ export async function setup(machine, profile, source, selectedName = "") {
     return row(
       pick,
       remove,
-      ...(data.missing ? [node("small", t("Unavailable") + " · " + data.missing)] : []),
+      ...(data.missing ? [node("small", t("unavailable") + " · " + data.missing)] : []),
     );
   }
   const clocks = base.clockKeys.map((key, i) => [key, base.cadences[i]]);
@@ -188,22 +189,22 @@ export async function setup(machine, profile, source, selectedName = "") {
     if (!clocks.some(([v]) => v === key)) clocks.push([key, key]);
   }
   const selectedClock = profile?.clock ?? base.clockKeys[profile?.cadence] ?? base.clock;
-  const choices = (ids, labels) => [["", "Off"], ...ids.map((id, i) => [id, labels[i]])];
+  const choices = (ids, labels) => [["", t("off")], ...ids.map((id, i) => [id, labels[i]])];
   const packs = base.audio ? base.voicePacks : [];
   modal(
-    title("New game"),
+    title(t("new-game")),
     ...(selectedName
       ? [
           node(
             "strong",
-            selectedName + " · " + t(source === "device" ? "On device" : "This browser"),
+            selectedName + " · " + t(source === "device" ? "on-device" : "this-browser"),
           ),
         ]
       : []),
     option(
       "engine",
-      "Opponent",
-      base.engines.map((k) => [k, { HumanLike: "Maia", Strong: "Gaia", Vintage: "Vintage" }[k]]),
+      t("opponent"),
+      base.engines.map((k) => [k, { HumanLike: "Maia", Strong: "Gaia", Vintage: t("vintage") }[k]]),
       machine ? "Vintage" : p.engine,
       update,
     ),
@@ -211,18 +212,22 @@ export async function setup(machine, profile, source, selectedName = "") {
     vintageBox,
     option(
       "color",
-      "Side",
-      ["White", "Black", "Random"].map((k) => [k, k]),
+      t("side"),
+      [
+        ["White", t("white")],
+        ["Black", t("black")],
+        ["Random", t("random")],
+      ],
       p.color,
     ),
-    option("clock", "Time control", clocks, selectedClock),
+    option("clock", t("time-control"), clocks, selectedClock),
     option(
       "tutor",
-      "Tutor",
+      t("tutor"),
       [
-        ["off", "Off"],
-        ["mistakes", "Mistakes"],
-        ["players", "Players"],
+        ["off", t("off")],
+        ["mistakes", t("mistakes")],
+        ["players", t("players")],
       ],
       p.tutor,
     ),
@@ -230,7 +235,7 @@ export async function setup(machine, profile, source, selectedName = "") {
       ? [
           option(
             "voicePack",
-            "Voice",
+            t("voice"),
             choices(packs, base.voices),
             profile?.voicePack ?? packs[base.voice - 1] ?? "",
           ),
@@ -240,7 +245,7 @@ export async function setup(machine, profile, source, selectedName = "") {
       ? [
           option(
             "bookFile",
-            "Book",
+            t("book"),
             choices(base.bookFiles, base.books),
             profile?.bookFile ?? base.bookFiles[base.book] ?? "",
           ),
@@ -255,14 +260,14 @@ export async function setup(machine, profile, source, selectedName = "") {
     ),
     ...(base.card
       ? [
-          node("h3", t("On device") + " · " + shared.items.length + " / " + shared.limit),
-          ...(shared.revision == null ? [node("small", t("Could not save profile"))] : []),
+          node("h3", t("on-device") + " · " + shared.items.length + " / " + shared.limit),
+          ...(shared.revision == null ? [node("small", t("could-not-save-profile"))] : []),
           ...shared.items.map((item) => saved("device", item.name, item)),
         ]
       : []),
     ...(Object.keys(local).length
       ? [
-          node("h3", t("This browser")),
+          node("h3", t("this-browser")),
           ...Object.entries(local).map(([name, data]) => saved("local", name, data)),
         ]
       : []),
@@ -271,7 +276,7 @@ export async function setup(machine, profile, source, selectedName = "") {
 }
 
 export async function sendPosition(fen, op, moves = "") {
-  if (!confirm(t("Replace the current game?"))) return;
+  if (!confirm(t("replace-game"))) return;
   await act(op, fen, { moves, confirmed: true, paused: store.state.paused });
   await navigate("Play");
 }

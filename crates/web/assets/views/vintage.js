@@ -1,33 +1,20 @@
 import { act, api, catalogue } from "../api.js";
-import {
-  $,
-  button,
-  choose,
-  input,
-  locale,
-  modal,
-  node,
-  page,
-  row,
-  run,
-  t,
-  title,
-  wrap,
-} from "../dom.js";
+import { $, button, choose, input, modal, node, page, row, run, title, wrap } from "../dom.js";
+import { locale, t } from "../locale.js";
 import { navigate } from "../router.js";
 import { store } from "../store.js";
 import { setup } from "./setup.js";
 
 export async function vintage() {
   const p = await api("settings");
-  const search = input("Search"),
+  const search = input(t("search")),
     list = node("div", "", "grid");
   const subset = choose(
-    "Vintage",
+    t("vintage"),
     [
-      ["installed", "Installed"],
-      ["favorites", "Favourites"],
-      ["all", "All"],
+      ["installed", t("installed")],
+      ["favorites", t("favourites")],
+      ["all", t("all")],
     ],
     "installed",
     () => render(),
@@ -56,7 +43,7 @@ export async function vintage() {
         link.target = "_blank";
         link.rel = "noreferrer";
         const controls = row(star);
-        if (m.installed) controls.append(button("Play", () => setup(m.id), ""));
+        if (m.installed) controls.append(button(t("play"), () => setup(m.id), ""));
         return wrap(
           "article",
           "",
@@ -73,8 +60,8 @@ export async function vintage() {
     row(
       search,
       subset,
-      button("Import", romImporter, ""),
-      button("Random", () => {
+      button(t("import"), romImporter, ""),
+      button(t("random"), () => {
         const list = machines.filter((m) => m.installed);
         if (list.length) return setup(list[Math.floor(Math.random() * list.length)].id);
       }),
@@ -121,7 +108,7 @@ async function romImporter() {
           path.includes("..")
         )
           throw Error("IPFS");
-        if (!confirm(t("Share this CID and path with gateway.pinata.cloud?"))) return;
+        if (!confirm(t("share-cid"))) return;
         source = "https://gateway.pinata.cloud/ipfs/" + path;
       }
       if (new URL(source).protocol !== "https:") throw Error("HTTPS");
@@ -149,7 +136,7 @@ async function romImporter() {
       const label = row(
         node("span", members[0].name + " · " + parts.length + "/" + members.length),
       );
-      if (installed.has(name)) label.append(node("small", t("Installed")));
+      if (installed.has(name)) label.append(node("small", t("installed")));
       else if (parts.length === members.length) {
         const install = async () => {
           await api("rom", new Blob(parts), { "X-Name": name });
@@ -157,7 +144,7 @@ async function romImporter() {
           control.disabled = true;
           control.textContent = "✓";
         };
-        const control = button("Import", install);
+        const control = button(t("import"), install);
         label.append(control);
         installs.push({ install, control });
       }
@@ -165,7 +152,7 @@ async function romImporter() {
     }
     if (installs.length > 1)
       results.prepend(
-        button("All", async () => {
+        button(t("all"), async () => {
           for (const [i, item] of installs.entries()) {
             if (controller.signal.aborted) break;
             progress.textContent = i + 1 + " / " + installs.length;
@@ -175,15 +162,12 @@ async function romImporter() {
       );
   }
   modal(
-    title("Vintage"),
+    title(t("vintage")),
     file,
     folder,
     url,
-    row(button("Search", scan, ""), link),
-    node(
-      "p",
-      t("For CID verification or WebTorrent, use the HTTPS installer and import its ROM ZIP here."),
-    ),
+    row(button(t("search"), scan, ""), link),
+    node("p", t("rom-link-help")),
     progress,
     results,
   );

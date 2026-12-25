@@ -1,4 +1,5 @@
 import { Chess } from "./chess.js";
+import { Refusal } from "./errors.js";
 
 // Lichess can put a separate { [%cal ...] } or { [%clk ...] } comment after prose.
 // chess.js accepts just one. Keep the original text for export and SD storage.
@@ -8,8 +9,17 @@ export function parserText(raw) {
   );
 }
 
-// The headers that this browser may correct.
-export const tags = ["White", "Black", "Event", "Date", "Site", "Round", "Opening"];
+// The headers that this browser may correct, and what the player reads.
+export const tagTexts = {
+  White: "white",
+  Black: "black",
+  Event: "event",
+  Date: "date",
+  Site: "place",
+  Round: "round",
+  Opening: "opening",
+};
+export const tags = Object.keys(tagTexts);
 
 // Keep original PGN (including variations, NAGs and comments) until a plain
 // main line is explicitly requested. Local header edits never replace the SD file.
@@ -28,15 +38,15 @@ export function gameText(item, plain = false) {
   return game.pgn();
 }
 
-const invalid = "Invalid Lichess link";
-const unavailable = "Private or unavailable on Lichess";
-const limit = "Lichess import limit exceeded";
+const invalid = "lichess-link-invalid";
+const unavailable = "lichess-private";
+const limit = "lichess-too-long";
 const maxBytes = 2 * 1024 * 1024;
 
 // Never forward a share link's query, fragment or private player suffix.
 export function lichessSource(link) {
   const match = /^(?:https:\/\/)?lichess\.org\/([^?#\s]+?)(?:\/)?(?:[?#].*)?$/i.exec(link.trim());
-  if (!match) throw Error(invalid);
+  if (!match) throw new Refusal(invalid);
   const study = /^(?:api\/)?study\/([A-Za-z0-9]{8})(?:\/([A-Za-z0-9]{8}))?(?:\.pgn)?$/.exec(
     match[1],
   );
@@ -52,7 +62,7 @@ export function lichessSource(link) {
     /^(?:game\/(?:export\/)?)?([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?:\/(?:white|black))?$/.exec(
       match[1],
     );
-  if (!game) throw Error(invalid);
+  if (!game) throw new Refusal(invalid);
   return {
     name: "lichess-" + game[1],
     url: "https://lichess.org/game/export/" + game[1] + "?opening=true",
@@ -76,22 +86,22 @@ export function previewChapter(raw) {
     const moves = game.history();
     entry.moves = moves.slice(0, 8).join(" ") + (moves.length > 8 ? " …" : "");
     if (h.Variant && !/^(standard|chess|from position)$/i.test(h.Variant))
-      entry.problem = "Unsupported starting position";
-    else if (!moves.length) entry.problem = "No moves";
+      entry.problem = "unsupported-start";
+    else if (!moves.length) entry.problem = "no-moves";
     entry.custom =
       !!h.FEN &&
       h.FEN.split(" ").slice(0, 4).join(" ") !== new Chess().fen().split(" ").slice(0, 4).join(" ");
   } catch {
-    entry.problem = "Invalid file or request";
+    entry.problem = "invalid-request";
   }
   return entry;
 }
 
 let retryAt = 0;
-const rateLimit = "Lichess is busy. Wait before trying again.";
+const rateLimit = "lichess-busy";
 export async function fetchLichess(source, signal) {
   signal.throwIfAborted();
-  if (Date.now() < retryAt) throw Error(rateLimit);
+  if (Date.now() < retryAt) throw new Refusal(rateLimit);
   const response = await fetch(source.url, {
     headers: { Accept: "application/x-chess-pgn" },
     credentials: "omit",
@@ -101,7 +111,7 @@ export async function fetchLichess(source, signal) {
   });
   const reject = (message) => {
     response.body?.cancel().catch(() => {});
-    throw Error(message);
+    throw new Refusal(message);
   };
   if (response.status === 429) {
     const delay = response.headers.get("Retry-After");
@@ -127,16 +137,16 @@ export async function fetchLichess(source, signal) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > maxBytes) throw Error(limit);
+      if (size > maxBytes) throw new Refusal(limit);
       text += decoder.decode(value, { stream: true });
     }
     text = (text + decoder.decode()).trim();
   } finally {
     reader.cancel().catch(() => {});
   }
-  if (!text.startsWith("[")) throw Error(unavailable);
+  if (!text.startsWith("[")) throw new Refusal(unavailable);
   const chapters = text.split(/\r?\n\s*\r?\n(?=\[|\uFEFF\[)/, 129);
-  if (chapters.length > 128) throw Error(limit);
+  if (chapters.length > 128) throw new Refusal(limit);
   const items = [];
   for (const raw of chapters) {
     signal.throwIfAborted();

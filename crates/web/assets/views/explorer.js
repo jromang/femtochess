@@ -1,6 +1,8 @@
 import { listFiles, request } from "../api.js";
 import { maxFile, noteId } from "../backup.js";
-import { button, choose, input, node, notice, paged, row, t, wrap } from "../dom.js";
+import { button, choose, input, node, notice, paged, row, wrap } from "../dom.js";
+import { Refusal } from "../errors.js";
+import { t } from "../locale.js";
 import { atPosition, firstDeparture, repertoireReplies, savedGame } from "../personal.js";
 import { gameText } from "../pgn.js";
 import { readStudy } from "../repertoire.js";
@@ -17,13 +19,13 @@ export function personalExplorer(move, replay) {
   const status = node("small"),
     controls = row(),
     results = node("div");
-  box.append(node("strong", t("My games")), status, controls, results);
+  box.append(node("strong", t("my-games")), status, controls, results);
   let generation = 0,
     fen,
     report,
     render,
     updateTree;
-  const toggle = button("My games", () => open(box.hidden));
+  const toggle = button(t("my-games"), () => open(box.hidden));
   toggle.setAttribute("aria-pressed", "false");
   function open(on) {
     box.hidden = !on;
@@ -43,7 +45,7 @@ export function personalExplorer(move, replay) {
     if (on)
       return scan(active).catch((error) => {
         if (active()) {
-          status.textContent = t("Unavailable");
+          status.textContent = t("unavailable");
           throw error;
         }
       });
@@ -116,22 +118,22 @@ export function personalExplorer(move, replay) {
     }
     if (!active()) return;
     status.textContent = [
-      t("Games") + " " + games.length,
-      skipped ? t("Skipped") + " " + skipped : "",
-      limited ? t("Index limit reached") : "",
+      t("games") + " " + games.length,
+      skipped ? t("skipped") + " " + skipped : "",
+      limited ? t("index-limit-reached") : "",
     ]
       .filter(Boolean)
       .join(" · ");
-    const player = input("Search by player");
+    const player = input(t("search-by-player"));
     let book,
       side = "white",
       replies,
       revision = 0;
     const colour = choose(
-      "Side",
+      t("side"),
       [
-        ["white", "White"],
-        ["black", "Black"],
+        ["white", t("white")],
+        ["black", t("black")],
       ],
       side,
       (value) => {
@@ -144,8 +146,8 @@ export function personalExplorer(move, replay) {
     const files = await listFiles("repertoires", active);
     if (!active()) return;
     const select = choose(
-      "Repertoire",
-      [["", "Off"], ...files.map((name) => [name, name])],
+      t("repertoire"),
+      [["", t("off")], ...files.map((name) => [name, name])],
       "",
       async (name) => {
         const id = ++revision;
@@ -159,7 +161,7 @@ export function personalExplorer(move, replay) {
           });
           if (Number(response.headers.get("content-length")) >= 2 * 1024 * 1024) {
             await response.body?.cancel();
-            throw Error("Repertoire limit exceeded");
+            throw new Refusal("repertoire-too-long");
           }
           const text = await response.text();
           if (!active() || revision !== id) return;
@@ -190,7 +192,7 @@ export function personalExplorer(move, replay) {
             .join(" · "),
         ),
       );
-      const actions = row(button("Replay", () => replay(gameText(game), ply)));
+      const actions = row(button(t("replay"), () => replay(gameText(game), ply)));
       const miss = replies && firstDeparture(game, replies);
       if (miss) {
         const { move, choices } = miss;
@@ -199,19 +201,19 @@ export function personalExplorer(move, replay) {
         item.append(
           node(
             "small",
-            t("First departure") + " · " + label + " → " + [...choices.values()].join(", "),
+            t("first-departure") + " · " + label + " → " + [...choices.values()].join(", "),
           ),
         );
         actions.append(button(label, () => replay(gameText(game), miss.ply)));
         let answer = choices.keys().next().value;
         if (choices.size > 1)
-          actions.append(choose("Repertoire", [...choices], answer, (v) => (answer = v)));
+          actions.append(choose(t("repertoire"), [...choices], answer, (v) => (answer = v)));
         actions.append(
-          button("Add to training", () => {
+          button(t("add-to-training"), () => {
             const task = exercise(move.fen, answer, side === "white" ? White : Black, move.uci);
-            if (!task) return notice("No exercises");
+            if (!task) return notice(t("no-exercises"));
             save("practiceReviews", mergeReviews(stored("practiceReviews"), [task]));
-            notice("Changes saved");
+            notice(t("changes-saved"));
           }),
         );
       }
@@ -221,10 +223,10 @@ export function personalExplorer(move, replay) {
     render = () => {
       const { matches, moves } = atPosition(games, fen, player.value, book ? side : undefined);
       results.replaceChildren(
-        node("strong", t("Position") + " · " + matches.length + " / " + games.length),
+        node("strong", t("position") + " · " + matches.length + " / " + games.length),
       );
-      if (!matches.length) results.append(node("small", t("No games")));
-      else if (matches.length < 5) results.append(node("small", t("Small sample")));
+      if (!matches.length) results.append(node("small", t("no-games")));
+      else if (matches.length < 5) results.append(node("small", t("small-sample")));
       const comparison = node("div");
       // A late card read must not reset pagination or the chosen training answer.
       updateTree = () => {
@@ -235,7 +237,7 @@ export function personalExplorer(move, replay) {
         if (candidates.size) {
           const table = node("table", "", "comparison");
           const header = table.createTHead().insertRow();
-          for (const label of ["Move", "My games", "Opening tree"])
+          for (const label of ["move", "my-games", "opening-tree"])
             header.append(node("th", t(label)));
           const body = table.createTBody();
           for (const uci of candidates) {
@@ -250,11 +252,11 @@ export function personalExplorer(move, replay) {
           comparison.append(
             node(
               "small",
-              t("Wins / draws / losses") +
+              t("wins-draws-losses") +
                 " · " +
-                t(fen.split(" ")[1] === "w" ? "White" : "Black") +
+                t(fen.split(" ")[1] === "w" ? "white" : "black") +
                 " · ? " +
-                t("Unknown"),
+                t("unknown"),
             ),
             table,
           );
@@ -266,10 +268,10 @@ export function personalExplorer(move, replay) {
             node(
               "small",
               [
-                t("Opening tree"),
+                t("opening-tree"),
                 sample?.source,
                 low == null ? "" : "Elo " + low + (high == null ? "+" : "–" + high),
-                sample ? (sample.games ? t("Top eight moves") : t("No games")) : t("Unavailable"),
+                sample ? (sample.games ? t("top-eight-moves") : t("no-games")) : t("unavailable"),
               ]
                 .filter(Boolean)
                 .join(" · "),

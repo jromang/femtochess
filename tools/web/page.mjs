@@ -8,6 +8,7 @@ import { Window } from "happy-dom";
 import { Device, pairing } from "./device.mjs";
 
 const assets = new URL(process.env.WEB_ASSETS ?? "../../crates/web/assets/", import.meta.url);
+const texts = new URL("../../crates/web/assets/locale/", import.meta.url);
 const installer = new URL("../installer/", import.meta.url);
 
 // Each page has its own copy of the modules, as in a browser. The service serves three files of
@@ -67,7 +68,7 @@ export class Page {
 
   static async open({
     device = new Device(),
-    language = "en-US",
+    language = process.env.WEB_LANGUAGE ?? "en-US",
     hash = pairing,
     storage = {},
     session = {},
@@ -90,6 +91,10 @@ export class Page {
       window.localStorage.setItem("femto." + key, JSON.stringify(value));
     for (const [key, value] of Object.entries(session)) window.sessionStorage.setItem(key, value);
     page.#install(language);
+    const code = existsSync(new URL(`${language.slice(0, 2)}.js`, texts))
+      ? language.slice(0, 2)
+      : "en";
+    page.words = (await import(new URL(`${code}.js`, texts))).default;
     await import(new URL(`app.js?page=${++opened}`, assets).href);
     await page.settle();
     return page;
@@ -224,6 +229,25 @@ export class Page {
     return element.isConnected;
   }
 
+  /** A text of the test, where `{id}` stands for that message in the page's language. */
+  said(text) {
+    return text.replace(
+      /\{([a-z-]+)\}/g,
+      (_, id) => this.words[id] ?? assert.fail(`no text ${id}`),
+    );
+  }
+
+  /** Checks that the texts are read under `selector`, in this order. */
+  says(selector, ...texts) {
+    const read = this.text(selector);
+    let from = 0;
+    for (const text of texts) {
+      const at = read.indexOf(this.said(text), from);
+      assert.ok(at >= 0, `“${text}” is not in: ${read}`);
+      from = at + 1;
+    }
+  }
+
   text(selector) {
     return this.$$(selector)
       .map((element) => visible(element))
@@ -233,7 +257,8 @@ export class Page {
   }
 
   /** The first button shown whose text or label is `name`; those of an open dialog first. */
-  button(name, within = "") {
+  button(called, within = "") {
+    const name = this.said(called);
     const matches = this.$$(`${within} button`).filter(
       (b) => (b.textContent === name || b.getAttribute("aria-label") === name) && this.shown(b),
     );
@@ -258,7 +283,8 @@ export class Page {
   }
 
   /** The field with this label, or this placeholder. */
-  field(name, within = "") {
+  field(called, within = "") {
+    const name = this.said(called);
     const byLabel = this.$$(`${within} label`)
       .filter((label) => this.shown(label))
       .find((label) => [...label.childNodes].some((n) => n.nodeType === 3 && n.data === name));

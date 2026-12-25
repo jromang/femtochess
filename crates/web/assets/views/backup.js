@@ -8,7 +8,8 @@ import {
   previewBackup,
   romName,
 } from "../backup.js";
-import { $, button, download, input, modal, node, row, t, title, wrap } from "../dom.js";
+import { $, button, download, input, modal, node, row, title, wrap } from "../dom.js";
+import { t } from "../locale.js";
 import { navigate } from "../router.js";
 import { save, store, stored } from "../store.js";
 
@@ -32,10 +33,10 @@ export function backups() {
   function option(label) {
     const box = input(label);
     box.type = "checkbox";
-    return wrap("label", "row", box, t(label));
+    return wrap("label", "row", box, label);
   }
-  const includeConfig = option("Device settings and progress");
-  const includeRoms = option("Personal ROMs");
+  const includeConfig = option(t("device-settings-and-progress"));
+  const includeRoms = option(t("personal-roms"));
   async function inventory(config, roms) {
     const paths = [];
     for (const folder of collections) {
@@ -84,7 +85,7 @@ export function backups() {
       } catch (error) {
         if (!signal.aborted) {
           console.warn(error);
-          progress.textContent = t("Invalid file or request");
+          progress.textContent = t("invalid-request");
         }
       } finally {
         includeConfig.firstChild.disabled = includeRoms.firstChild.disabled = false;
@@ -94,7 +95,7 @@ export function backups() {
     };
   }
   const saveZip = button(
-    "Download ZIP",
+    t("download-zip"),
     task(async () => {
       const archive = await import("../roms.js");
       const paths = await inventory(
@@ -118,12 +119,12 @@ export function backups() {
         "application/zip",
       );
       progress.textContent =
-        t("Files") + " " + paths.length + " · " + Math.ceil(data.length / 1024) + " KiB";
+        t("files") + " " + paths.length + " · " + Math.ceil(data.length / 1024) + " KiB";
     }),
     "",
   );
   const inspect = button(
-    "Preview",
+    t("preview"),
     task(async () => {
       const archive = await import("../roms.js");
       const preview = await previewBackup(
@@ -142,25 +143,25 @@ export function backups() {
       const profiles = stored("profiles");
       const newProfiles = profileNames.filter((name) => !Object.hasOwn(profiles, name));
       progress.textContent = [
-        t("New files") + " " + additions.length,
-        t("Identical") + " " + matching.length,
-        t("Conflicts") + " " + conflicts.length,
-        t("Profiles") + " " + newProfiles.length + " / " + profileNames.length,
+        t("new-files") + " " + additions.length,
+        t("identical") + " " + matching.length,
+        t("conflicts") + " " + conflicts.length,
+        t("profiles") + " " + newProfiles.length + " / " + profileNames.length,
       ].join(" · ");
-      const details = wrap("details", "", node("summary", t("Contents")));
+      const details = wrap("details", "", node("summary", t("contents")));
       for (const file of files)
         details.append(
           node("p", { new: "+ ", same: "= ", conflict: "× " }[file.state] + file.path),
         );
       for (const name of profileNames)
         details.append(
-          node("p", (newProfiles.includes(name) ? "+ " : "× ") + t("Profiles") + " · " + name),
+          node("p", (newProfiles.includes(name) ? "+ " : "× ") + t("profiles") + " · " + name),
         );
       const extras = [];
       const choices = new Map();
       for (const [folder, label] of [
-        ["config", "Device settings and progress"],
-        ["roms", "Personal ROMs"],
+        ["config", t("device-settings-and-progress")],
+        ["roms", t("personal-roms")],
       ]) {
         const count = additions.filter((f) => f.folder === folder).length;
         if (count) {
@@ -170,10 +171,9 @@ export function backups() {
           extras.push(labelBox);
         }
       }
-      if (extras.length)
-        extras.unshift(node("small", t("Select optional files while the board is idle.")));
+      if (extras.length) extras.unshift(node("small", t("optional-files")));
       const restore = button(
-        "Restore",
+        t("restore"),
         task(async () => {
           const accepted = [...matching],
             failed = [];
@@ -219,28 +219,23 @@ export function backups() {
           const merged = mergedData(meta, accepted, local());
           for (const [key, value] of Object.entries(merged)) save(key, value);
           progress.textContent =
-            t("Restored") +
+            t("restored") +
             " " +
             (accepted.length - matching.length) +
             " / " +
             selected.length +
             " · " +
-            t("Profiles") +
+            t("profiles") +
             " " +
             newProfiles.length;
           if (failed.length)
-            summary.append(node("p", t("Not restored")), ...failed.map((path) => node("p", path)));
+            summary.append(node("p", t("not-restored")), ...failed.map((path) => node("p", path)));
           if (current() && (store.tab === "Games" || store.tab === "Settings"))
             await navigate(store.tab);
         }),
         "",
       );
-      summary.append(
-        details,
-        ...extras,
-        node("p", t("Existing files and browser edits are kept.")),
-        restore,
-      );
+      summary.append(details, ...extras, node("p", t("restore-keeps")), restore);
       const update = () => {
         restore.disabled =
           !matching.length &&
@@ -258,19 +253,19 @@ export function backups() {
     progress.textContent = "";
   };
   modal(
-    title("Backup"),
-    node("p", t("Games, repertoires, profiles, tags and header edits.")),
+    title(t("backup")),
+    node("p", t("backup-contents")),
     node("small", "ZIP ≤ 64 MiB · 2 048 PGN · 16 MiB / PGN"),
     wrap(
       "details",
       "",
-      node("summary", t("Include in ZIP")),
+      node("summary", t("include-in-zip")),
       includeConfig,
       includeRoms,
-      node("small", t("Keep this unencrypted ZIP private. Use a trusted network.")),
+      node("small", t("zip-is-private")),
     ),
     row(saveZip),
-    node("h3", t("Restore")),
+    node("h3", t("restore")),
     inputZip,
     row(inspect),
     progress,

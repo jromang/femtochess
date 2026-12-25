@@ -4,7 +4,6 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { Chess } from "../../crates/web/assets/chess.js";
 import { sha256 } from "../../crates/web/assets/hash.min.js";
-import { dictionary, languages, translate } from "../../crates/web/assets/locale.js";
 import {
   castlingOptions,
   corrections,
@@ -150,7 +149,7 @@ test("cancel while awaiting a revision, release that exact job and resume from t
   }
   assert.equal(
     await analyseGame(["a", "b"], points, send, controller.signal, () => {}),
-    "Analysis stopped",
+    "analysis-stopped",
   );
   assert.deepEqual(calls, [
     ["reviewPosition", "a", undefined],
@@ -162,7 +161,7 @@ test("cancel while awaiting a revision, release that exact job and resume from t
   calls.length = 0;
   assert.equal(
     await analyseGame(["a", "b"], points, send, new AbortController().signal, () => {}),
-    "Analysis complete",
+    "analysis-complete",
   );
   assert.equal(points.length, 2);
   assert.deepEqual(calls[0], ["reviewPosition", "b", undefined]);
@@ -177,7 +176,7 @@ test("an absent score is never graphed as a draw", async () => {
   };
   assert.equal(
     await analyseGame(["a"], points, send, new AbortController().signal, () => {}),
-    "No analysis available",
+    "no-analysis-available",
   );
   assert.deepEqual(points, []);
   assert.equal(ops.at(-1), "endExplore");
@@ -284,13 +283,6 @@ test("replay and tutor comments use the same positions", () => {
   assert.equal(new Chess(moves[0].before).move("d4").san, "d4");
   game.removeComments();
   assert.doesNotMatch(game.pgn(), /Better|d4/);
-});
-
-test("each web label covers the six languages", () => {
-  for (const [key, row] of dictionary) {
-    assert.equal(row.length, languages.length, key);
-    for (const code of languages) assert.ok(translate(code, key), key);
-  }
 });
 
 import { createBackup, mergedData, noteId, previewBackup } from "../../crates/web/assets/backup.js";
@@ -624,18 +616,19 @@ test("gaps follow the selected colour, including transpositions between chapters
   assert.equal(coverage([a], "black").ready, false);
 });
 test("unsupported positions, illegal variations and truncation cannot silently lose lines", () => {
-  assert.throws(
-    () => readStudy('[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1.e4 *'),
-    /Unsupported/,
-  );
+  assert.throws(() => readStudy('[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1.e4 *'), {
+    id: "unsupported-start",
+  });
   assert.throws(() => readStudy("1. e4 (1.Ke3) e5 *"));
-  assert.throws(() => readStudy("1. e4 (1.e4 c5) e5 *"), /Duplicate/);
-  assert.throws(() => readStudy("1. e4 {" + "x".repeat(262144) + "} *"), /limit/);
+  assert.throws(() => readStudy("1. e4 (1.e4 c5) e5 *"), { id: "duplicate-variation" });
+  assert.throws(() => readStudy("1. e4 {" + "x".repeat(262144) + "} *"), {
+    id: "repertoire-too-long",
+  });
   const a = chapter("New");
-  assert.throws(() => writeStudy([a], "black"), /Play a move/);
+  assert.throws(() => writeStudy([a], "black"), { id: "play-a-move-first" });
   const child = addMove(a.root, "d4");
   child.comment = "x".repeat(241);
-  assert.throws(() => writeStudy([a], "white"), /limit/);
+  assert.throws(() => writeStudy([a], "white"), { id: "repertoire-too-long" });
   child.comment = "} (1... d5)";
   assert.throws(() => writeStudy([a], "white"), /comment/);
 });
@@ -874,7 +867,7 @@ test("Lichess share links become fixed public export URLs without private suffix
     "lichess.org/abcdefg%2F",
     "lichess.org/study/abCD1234/delete",
   ])
-    assert.throws(() => lichessSource(link), /Invalid Lichess link/);
+    assert.throws(() => lichessSource(link), { id: "lichess-link-invalid" });
 });
 
 const lichessStudy =
@@ -892,7 +885,7 @@ test("Lichess preview keeps the raw PGN and the editor sees adjacent notes and b
   assert.equal(e4.children[1].marks.trim(), "$1");
   assert.equal([...mainLine(item.raw)].length, 3);
   assert.equal(parserText('[Event "} {"]\n\n1. e4 {A} {B} *'), '[Event "} {"]\n\n1. e4 {A B} *');
-  assert.equal(previewChapter('[Event "Intro"]\n\n{About} *').problem, "No moves");
+  assert.equal(previewChapter('[Event "Intro"]\n\n{About} *').problem, "no-moves");
   assert.equal(
     previewChapter('[Event "A"]\n[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 *')
       .custom,
@@ -940,11 +933,11 @@ test("Lichess rejects private, missing, oversized or non-PGN replies before savi
   t.mock.method(globalThis, "fetch", () => reply);
   for (const status of [401, 403, 404, 503, 200]) {
     reply = new Response("<html>login</html>", { status });
-    await assert.rejects(fetchLichess(publicStudy, signal), /Private or unavailable/);
+    await assert.rejects(fetchLichess(publicStudy, signal), { id: "lichess-private" });
   }
   for (const body of ["x".repeat(2 * 1024 * 1024 + 1), (lichessStudy + "\n\n").repeat(129)]) {
     reply = new Response(body, { headers: pgnHeaders });
-    await assert.rejects(fetchLichess(publicStudy, signal), /limit exceeded/);
+    await assert.rejects(fetchLichess(publicStudy, signal), { id: "lichess-too-long" });
   }
   const controller = new AbortController();
   controller.abort();
@@ -962,9 +955,11 @@ test("Lichess rate limits block retries, including other links, until Retry-Afte
     async () => new Response("", { status: 429, headers: { "Retry-After": "120" } }),
   );
   const { signal } = new AbortController();
-  await assert.rejects(fetchLichess(publicStudy, signal), /Wait/);
+  await assert.rejects(fetchLichess(publicStudy, signal), { id: "lichess-busy" });
   now += 61000;
-  await assert.rejects(fetchLichess(lichessSource("lichess.org/ABCD1234"), signal), /Wait/);
+  await assert.rejects(fetchLichess(lichessSource("lichess.org/ABCD1234"), signal), {
+    id: "lichess-busy",
+  });
   assert.equal(mock.mock.callCount(), 1);
   now += 60000;
   mock.mock.mockImplementation(async () => new Response(lichessStudy, { headers: pgnHeaders }));

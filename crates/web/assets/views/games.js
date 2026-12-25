@@ -13,11 +13,11 @@ import {
   page,
   row,
   run,
-  t,
   title,
   wrap,
 } from "../dom.js";
-import { gameText, parserText, tags } from "../pgn.js";
+import { t } from "../locale.js";
+import { gameText, parserText, tagTexts } from "../pgn.js";
 import { navigate } from "../router.js";
 import { addRecord } from "../stats.js";
 import { save, store, stored } from "../store.js";
@@ -33,7 +33,7 @@ import { temporary } from "./variations.js";
 export async function games(mode) {
   const training = mode === "Train";
   const folder = training ? "games" : store.gameFolder;
-  const search = input(training ? "Search by player" : "Search"),
+  const search = input(training ? t("search-by-player") : t("search")),
     cards = node("div", "", "grid"),
     progress = node("p", "…", "muted");
   const names = [],
@@ -80,20 +80,23 @@ export async function games(mode) {
       }
       const device = folder === "games" ? await act("progress") : null;
       if (current() && !store.state.online && !store.state.guest)
-        modal(title("Results"), playerStats(players, device));
+        modal(title(t("results")), playerStats(players, device));
     } finally {
       busy = false;
       if (current()) filter();
     }
   }
   function edit(item) {
-    const fields = tags.map((key) => [key, input(key, item.h[key] || "")]);
+    const fields = Object.entries(tagTexts).map(([key, id]) => [
+      key,
+      input(t(id), item.h[key] || ""),
+    ]);
     modal(
-      title("Edit"),
-      node("small", t("This browser")),
-      ...fields.map(([key, field]) => wrap("label", "", t(key), field)),
+      title(t("edit")),
+      node("small", t("this-browser")),
+      ...fields.map(([key, field]) => wrap("label", "", t(tagTexts[key]), field)),
       button(
-        "Save",
+        t("save"),
         () => {
           headers[item.id] = Object.fromEntries(fields.map(([k, f]) => [k, f.value]));
           save("headers", headers);
@@ -114,7 +117,9 @@ export async function games(mode) {
     if (trainer) return trainer.card(item);
     const { name, h, id } = item;
     const tree =
-      folder === "repertoires" ? [button("Edit repertoire", () => editStudy(name, item.part))] : [];
+      folder === "repertoires"
+        ? [button(t("edit-repertoire"), () => editStudy(name, item.part))]
+        : [];
     if (item.unknown)
       return row(
         button(name, () => download(name, item.raw)),
@@ -134,13 +139,13 @@ export async function games(mode) {
       ),
       node("p", details),
     );
-    const tag = input("Tags", notes[id] || "");
+    const tag = input(t("tags"), notes[id] || "");
     tag.onchange = () => {
       notes[id] = tag.value;
       save("notes", notes);
       index(item);
     };
-    const check = input("Select");
+    const check = input(t("select"));
     check.type = "checkbox";
     check.checked = selected.has(id);
     check.onchange = () => {
@@ -150,10 +155,10 @@ export async function games(mode) {
     card.append(
       row(
         check,
-        button("Replay", () => startReview(gameText(item)), ""),
+        button(t("replay"), () => startReview(gameText(item)), ""),
         button("PGN", () => download(name, gameText(item))),
         ...tree,
-        button("Edit", () => edit(item)),
+        button(t("edit"), () => edit(item)),
         button("★", () => {
           tag.value = tag.value.includes("★") ? tag.value.replace("★", "") : "★ " + tag.value;
           tag.onchange();
@@ -172,16 +177,12 @@ export async function games(mode) {
         ? read + " / " + names.length
         : ""
       : names.length
-        ? read + " / " + names.length + " · " + items.length + " " + t("Games")
-        : t("No games");
+        ? read + " / " + names.length + " · " + items.length + " " + t("games")
+        : t("no-games");
     const capped = training && exercises.size >= 512;
-    if (capped) progress.textContent = t("Exercise limit reached");
+    if (capped) progress.textContent = t("exercise-limit-reached");
     else if (training && !items.length && read === names.length)
-      progress.textContent = t(
-        results.length
-          ? "No exercises"
-          : "Import a game with tutor notes or add turning points from a replay.",
-      );
+      progress.textContent = t(results.length ? "no-exercises" : "training-empty");
     more.hidden = shown >= items.length && (read >= names.length || capped);
     more.disabled = busy;
   }
@@ -249,12 +250,12 @@ export async function games(mode) {
       if (current()) filter();
     }
   }
-  const more = button("Next", async () => {
+  const more = button(t("next"), async () => {
     shown += 24;
     filter();
     await load();
   });
-  const plain = input("Main line");
+  const plain = input(t("main-line"));
   plain.type = "checkbox";
   search.oninput = () => {
     shown = 24;
@@ -262,7 +263,7 @@ export async function games(mode) {
     run(() => load());
   };
   const exportGames = async () => {
-    if (busy) return notice("Try again");
+    if (busy) return notice(t("try-again"));
     if (!selected.size) await load(true);
     if (!current()) return;
     const items = selected.size ? results.filter((item) => selected.has(item.id)) : filtered();
@@ -275,10 +276,10 @@ export async function games(mode) {
         ? []
         : [
             choose(
-              "Collection",
+              t("collection"),
               [
-                ["games", "Games"],
-                ["repertoires", "Repertoire"],
+                ["games", t("games")],
+                ["repertoires", t("repertoire")],
               ],
               folder,
               (v) => {
@@ -288,22 +289,22 @@ export async function games(mode) {
             ),
           ]),
       search,
-      button("Import", importer, ""),
+      button(t("import"), importer, ""),
       ...(!training ? [button("Lichess", lichessImporter)] : []),
       ...(!training && folder === "repertoires"
-        ? [button("New repertoire", () => editStudy())]
+        ? [button(t("new-repertoire"), () => editStudy())]
         : []),
       ...(training
         ? []
         : [
             ...(folder === "games"
-              ? [button("Personal opening explorer", () => temporary(new Chess().fen(), true))]
+              ? [button(t("personal-opening-explorer"), () => temporary(new Chess().fen(), true))]
               : []),
-            button("Download", exportGames),
-            button("Backup", backups),
-            wrap("label", "row", plain, t("Main line")),
-            button("Results", async () => {
-              if (busy) return notice("Try again");
+            button(t("download"), exportGames),
+            button(t("backup"), backups),
+            wrap("label", "row", plain, t("main-line")),
+            button(t("results"), async () => {
+              if (busy) return notice(t("try-again"));
               await load(true);
               if (current()) await stats();
             }),

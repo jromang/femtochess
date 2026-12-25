@@ -1,9 +1,10 @@
 import { act } from "../api.js";
 import { correctionText, draw } from "../board.js";
 import { Chess } from "../chess.js";
-import { $, button, modal, node, notice, page, panel, row, t, title } from "../dom.js";
+import { $, button, modal, node, notice, page, panel, row, title } from "../dom.js";
+import { playerName, t } from "../locale.js";
 import { corrections } from "../position.js";
-import { attempt, currentPuzzle } from "../puzzles.js";
+import { attempt, currentPuzzle, goalTexts } from "../puzzles.js";
 import { hooks, save, store } from "../store.js";
 import { boardMoves, record } from "../training.js";
 import { notation } from "../variations.js";
@@ -16,7 +17,7 @@ export function playExercises(session, player, history, back, checkpoint) {
   page.hidden = true;
   $("workspace").hidden = false;
   $("topSide").hidden = $("bottomSide").hidden = true;
-  const displayName = player === "Player" || player === "Guest" ? t(player) : player;
+  const displayName = playerName(player);
   let physical = false;
   function show() {
     const item = queue[0];
@@ -39,14 +40,14 @@ export function playExercises(session, player, history, back, checkpoint) {
         if (grade !== undefined) save("practice." + player, history);
         checkpoint?.(session);
       } catch {
-        notice("Could not save progress");
+        notice(t("could-not-save-progress"));
       }
       if (!done) {
         if (right) {
           position = currentPuzzle(session);
           fen = position.fen();
-          message.textContent = t("Reply") + " · " + item.notation[session.ply - 1];
-        } else message.textContent = t("Try again");
+          message.textContent = t("reply") + " · " + item.notation[session.ply - 1];
+        } else message.textContent = t("try-again");
         draw(fen, click);
         armed = false;
         last = null;
@@ -59,7 +60,7 @@ export function playExercises(session, player, history, back, checkpoint) {
       for (const token of item.line) move = final.move(token);
       draw(final.fen(), null, null, [move.from, move.to]);
       message.textContent =
-        (right ? t("Correct") : t("Show solution")) + " · " + item.notation.join(" ");
+        (right ? t("correct") : t("show-solution")) + " · " + item.notation.join(" ");
       const score = history[item.key];
       status.textContent =
         displayName +
@@ -68,13 +69,13 @@ export function playExercises(session, player, history, back, checkpoint) {
             score.correct +
             " / " +
             score.tries +
-            (score.missed ? " · " + t("To review") : "")
+            (score.missed ? " · " + t("to-review") : "")
           : "");
       buttons.replaceChildren(
-        ...(queue.length ? [button("Next", show, "")] : []),
-        button("Back", back),
+        ...(queue.length ? [button(t("next"), show, "")] : []),
+        button(t("back"), back),
       );
-      sensor.textContent = physical ? t("Restore the board before resuming play.") : "";
+      sensor.textContent = physical ? t("restore-board") : "";
     }
     function click(sq) {
       if (finished || physical) return;
@@ -91,11 +92,11 @@ export function playExercises(session, player, history, back, checkpoint) {
       if (selected) submit(selected.lan);
       else {
         draw(fen, click);
-        if (from !== sq) message.textContent = t("Try again");
+        if (from !== sq) message.textContent = t("try-again");
       }
     }
-    const connect = button("Physical board", async () => {
-      if (!store.state.paused && !confirm(t("Pause the game to set up the board?"))) return;
+    const connect = button(t("physical-board"), async () => {
+      if (!store.state.paused && !confirm(t("pause-to-set-up"))) return;
       connect.disabled = true;
       try {
         await act("practice", undefined, {
@@ -110,7 +111,7 @@ export function playExercises(session, player, history, back, checkpoint) {
         connect.disabled = false;
       }
     });
-    const check = button("Check move", () => {
+    const check = button(t("check-move"), () => {
       if (
         !physical ||
         !armed ||
@@ -126,7 +127,7 @@ export function playExercises(session, player, history, back, checkpoint) {
         // distinguish captures. Offer exactly the moves matching the sensors.
         const snapshot = JSON.stringify(moves);
         modal(
-          title("Check move"),
+          title(t("check-move")),
           row(
             ...moves.map((uci) =>
               button(notation(fen, [uci]), () => {
@@ -140,15 +141,15 @@ export function playExercises(session, player, history, back, checkpoint) {
                   !store.state.connected ||
                   JSON.stringify(boardMoves(fen, store.state)) !== snapshot
                 )
-                  return notice("Try again");
+                  return notice(t("try-again"));
                 submit(uci);
               }),
             ),
           ),
         );
-      } else message.textContent = t("Try again");
+      } else message.textContent = t("try-again");
     });
-    const onScreen = button("On screen", () => {
+    const onScreen = button(t("on-screen"), () => {
       physical = false;
       armed = false;
       last = null;
@@ -157,11 +158,11 @@ export function playExercises(session, player, history, back, checkpoint) {
       refresh();
     });
     const buttons = row(
-      button("Show solution", () => submit(null)),
+      button(t("show-solution"), () => submit(null)),
       onScreen,
       connect,
       check,
-      button("Back", back),
+      button(t("back"), back),
     );
     function refresh() {
       if (finished) return;
@@ -184,15 +185,15 @@ export function playExercises(session, player, history, back, checkpoint) {
       check.disabled = true;
       if (!physical) return;
       if (!store.state.paused || !available || !store.state.practiceReady) {
-        sensor.textContent = t(!available ? "Board disconnected" : "Wait until the board is idle");
+        sensor.textContent = t(!available ? "board-disconnected" : "board-busy");
         return;
       }
       const changes = corrections(fen, store.state);
       if (!changes.length) armed = true;
       check.disabled = !armed || !changes.length;
       sensor.textContent =
-        (store.state.occupied ? t("Occupancy only. Check each piece and colour.") + " " : "") +
-        (armed ? t("Play your move, then check it.") : correctionText(changes));
+        (store.state.occupied ? t("occupancy-only") + " " : "") +
+        (armed ? t("play-then-check") : correctionText(changes));
       if (!pick) draw(fen, click, armed ? null : changes);
     }
     hooks.refreshGuide = refresh;
@@ -201,20 +202,20 @@ export function playExercises(session, player, history, back, checkpoint) {
         "small",
         [
           displayName,
-          t("Train"),
-          item.goal && t(item.goal),
+          t("train"),
+          item.goal && t(goalTexts[item.goal]),
           session.total && session.total - queue.length + 1 + " / " + session.total,
         ]
           .filter(Boolean)
           .join(" · "),
       ),
-      title(position.turn() === "w" ? "White" : "Black"),
+      title(position.turn() === "w" ? t("white") : t("black")),
       message,
       status,
       sensor,
       buttons,
     );
-    if (session.ply) message.textContent = t("Reply") + " · " + item.notation[session.ply - 1];
+    if (session.ply) message.textContent = t("reply") + " · " + item.notation[session.ply - 1];
     draw(fen, click);
     refresh();
   }

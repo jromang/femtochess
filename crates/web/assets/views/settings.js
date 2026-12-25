@@ -1,6 +1,6 @@
 import { act, api } from "../api.js";
-import { button, choose, download, indexed, node, notice, page, row, t, wrap } from "../dom.js";
-import { languages } from "../locale.js";
+import { button, choose, download, indexed, node, notice, page, row, wrap } from "../dom.js";
+import { languages, locale, t } from "../locale.js";
 import { navigate } from "../router.js";
 import { store } from "../store.js";
 import { backups } from "./backup.js";
@@ -12,30 +12,30 @@ export async function preferences() {
   const field = (label, op, list, selected) =>
     choose(label, indexed(list), selected, async (v) => {
       await act(op, +v);
-      notice("Changes saved");
+      notice(t("changes-saved"));
     });
   const shortcut = (text, op) =>
     button(text, async () => {
       await act(op);
-      notice("On device");
+      notice(t("on-device"));
     });
   const action = (text, op) =>
     button(text, async () => {
       await act(op);
       await navigate("Settings");
     });
-  const group = (name, ...kids) => wrap("article", "", node("h3", t(name)), ...kids);
-  const audio = group("Sound");
+  const group = (name, ...kids) => wrap("article", "", node("h3", name), ...kids);
+  const audio = group(t("sound"));
   if (p.audio)
     audio.append(
       field(
-        "Sound",
+        t("sound"),
         "sound",
-        ["Off", "Essential", "All"],
+        [t("off"), t("essential"), t("all")],
         ["Off", "Essential", "All"].indexOf(p.sound),
       ),
-      field("Voice", "voice", ["Off", ...p.voices], p.voice),
-      field("Voice", "speak", ["Opponent", "All"], p.talk === "Both" ? 1 : 0),
+      field(t("voice"), "voice", [t("off"), ...p.voices], p.voice),
+      field(t("voice"), "speak", [t("opponent"), t("all")], p.talk === "Both" ? 1 : 0),
       button("▶", () => act("sample")),
     );
   const report = {
@@ -47,9 +47,9 @@ export async function preferences() {
     engines: p.engines,
   };
   const general = group(
-    "On device",
+    t("on-device"),
     choose(
-      "Language",
+      t("language"),
       languages.map((l, i) => [
         l,
         ["English", "Français", "Deutsch", "Italiano", "Español", "Nederlands"][i],
@@ -58,7 +58,7 @@ export async function preferences() {
       (v) => act("language", v),
     ),
     choose(
-      "Time zone",
+      t("time-zone"),
       p.zones.map((z) => [z, z]),
       p.zone,
       (v) => act("zone", v),
@@ -69,11 +69,11 @@ export async function preferences() {
     ),
   );
   const game = group(
-    "Play",
+    t("play"),
     field(
-      "Tutor",
+      t("tutor"),
       "tutor",
-      ["Off", "Mistakes", "Players"],
+      [t("off"), t("mistakes"), t("players")],
       ["off", "mistakes", "players"].indexOf(p.tutor),
     ),
     row(
@@ -81,7 +81,7 @@ export async function preferences() {
       action("Vintage · " + p.speed, "speed"),
     ),
   );
-  if (p.books.length) game.append(field("Book", "book", p.books, p.book));
+  if (p.books.length) game.append(field(t("book"), "book", p.books, p.book));
   const updateSummary = node("p", p.updates);
   const system = group(
     "FemtoChess " + p.version,
@@ -91,18 +91,18 @@ export async function preferences() {
       ...(p.wifi ? [shortcut("Wi-Fi", "wifi")] : []),
       ...(p.lichess ? [shortcut("Lichess", "lichess")] : []),
       ...(p.uci ? [shortcut("UCI", "computers")] : []),
-      button("Backup", backups),
-      button("Updates", () => updateDialog(updateSummary)),
+      button(t("backup"), backups),
+      button(t("updates"), () => updateDialog(updateSummary)),
     ),
   );
   const info = group(
-    "Diagnostics",
-    node("p", store.state.connected ? t("Connected") : t("Board disconnected")),
+    t("diagnostics"),
+    node("p", store.state.connected ? t("connected") : t("board-disconnected")),
     node("p", "SD · " + (p.free == null ? "—" : (p.free / 1073741824).toFixed(2) + " GiB")),
     node("small", store.state.actual || "—"),
     ...(p.lights ? [button("LED · 3 s", () => act("lights"))] : []),
     row(
-      button("Download", () =>
+      button(t("download"), () =>
         download("diagnostics.json", JSON.stringify(report, null, 2), "application/json"),
       ),
     ),

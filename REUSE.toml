@@ -59,6 +59,7 @@ path = [
     "crates/web/assets/board.js",
     "crates/web/assets/connection.js",
     "crates/web/assets/dom.js",
+    "crates/web/assets/errors.js",
     "crates/web/assets/icon.svg",
     "crates/web/assets/index.html",
     "crates/web/assets/locale.js",
@@ -74,7 +75,9 @@ path = [
     "crates/web/assets/theme.css",
     "crates/web/assets/training.js",
     "crates/web/assets/variations.js",
+    "crates/web/assets/locale/**",
     "crates/web/assets/views/**",
+    "crates/web/locales/**",
 ]
 SPDX-FileCopyrightText = "2026 Jean-François Romang"
 SPDX-License-Identifier = "GPL-3.0-or-later"

@@ -1,5 +1,6 @@
 import { act } from "../api.js";
-import { $, button, locale, modal, node, row, sheet, t, title, wrap } from "../dom.js";
+import { $, button, modal, node, row, sheet, title, wrap } from "../dom.js";
+import { locale, t } from "../locale.js";
 
 export function updateDialog(summary) {
   const dialog = $("modal"),
@@ -12,7 +13,7 @@ export function updateDialog(summary) {
   headline.setAttribute("role", "status");
   feedback.setAttribute("role", "alert");
   feedback.hidden = true;
-  modal(title("Updates"), headline, detail, meter, feedback, content);
+  modal(title(t("updates")), headline, detail, meter, feedback, content);
   let page = 0,
     timer,
     last,
@@ -23,7 +24,7 @@ export function updateDialog(summary) {
   function render(data) {
     page = data.page;
     summary.textContent = headline.textContent = data.headline;
-    detail.textContent = data.enabled ? data.text : t("Unavailable");
+    detail.textContent = data.enabled ? data.text : t("unavailable");
     detail.className = data.problem ? "update-error" : "";
     meter.hidden = data.progress == null;
     if (!meter.hidden) {
@@ -48,7 +49,7 @@ export function updateDialog(summary) {
       queue(async () => {
         await act(op, value, { revision: data.revision, selected });
         if (op === "updates") {
-          feedback.textContent = t("On device");
+          feedback.textContent = t("on-device");
           feedback.hidden = false;
         }
       });
@@ -73,13 +74,13 @@ export function updateDialog(summary) {
         queue(() => {
           page += step;
         });
-      const back = button("Back", () => turn(-1)),
-        next = button("Next", () => turn(1));
+      const back = button(t("back"), () => turn(-1)),
+        next = button(t("next"), () => turn(1));
       back.disabled = page === 0;
       next.disabled = page + 1 === data.pages;
       content.append(row(back, page + 1 + " / " + data.pages, next));
     }
-    if (data.ready && data.open) content.append(node("p", t("Confirm the restart on the device.")));
+    if (data.ready && data.open) content.append(node("p", t("confirm-restart")));
     const controls = row();
     if (data.download)
       controls.append(
@@ -95,7 +96,9 @@ export function updateDialog(summary) {
     if (data.check)
       controls.append(button(data.check, () => change("check"), data.download ? "quiet" : ""));
     if (data.open)
-      controls.append(button("Open on device", () => change("updates"), data.ready ? "" : "quiet"));
+      controls.append(
+        button(t("open-on-device"), () => change("updates"), data.ready ? "" : "quiet"),
+      );
     content.append(controls);
   }
 
@@ -113,7 +116,7 @@ export function updateDialog(summary) {
         try {
           await action();
         } catch {
-          feedback.textContent = t("Check the current selection and try again.");
+          feedback.textContent = t("update-refused");
           feedback.hidden = false;
         }
       }
@@ -125,7 +128,7 @@ export function updateDialog(summary) {
         content.inert = false;
         if (data.progress != null || data.checking) delay = 750;
       } catch {
-        detail.textContent = t("Offline");
+        detail.textContent = t("offline");
         content.inert = true;
       }
       if (active()) timer = setTimeout(() => queue(), delay);

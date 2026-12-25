@@ -1,20 +1,8 @@
 import { act } from "../api.js";
 import { correctionText, diagram, draw, figure } from "../board.js";
 import { Chess } from "../chess.js";
-import {
-  $,
-  button,
-  choose,
-  input,
-  node,
-  notice,
-  page,
-  panel,
-  row,
-  t,
-  title,
-  wrap,
-} from "../dom.js";
+import { $, button, choose, input, node, notice, page, panel, row, title, wrap } from "../dom.js";
+import { t } from "../locale.js";
 import { castlingOptions, corrections, enPassantOptions, fullFen, paint } from "../position.js";
 import { navigate } from "../router.js";
 import { hooks, store } from "../store.js";
@@ -58,7 +46,7 @@ export function explore(game) {
     error.hidden = true;
     error.setAttribute("role", "alert");
     const fail = (message) => {
-      error.textContent = t(message);
+      error.textContent = message;
       error.hidden = false;
     };
     fen.oninput = () => {
@@ -70,18 +58,18 @@ export function explore(game) {
       try {
         next = new Chess(value);
       } catch {
-        return fail("Invalid position");
+        return fail(t("invalid-position"));
       }
       const legal = await act("validatePosition", value);
       if (!fen.isConnected || original !== fen.value) return;
-      if (!legal) return fail("Invalid position");
+      if (!legal) return fail(t("invalid-position"));
       error.hidden = true;
       return action(next, value);
     }
     const click = (sq) => {
-      if (fen.value !== current) return fail("Import the FEN first.");
+      if (fen.value !== current) return fail(t("import-fen-first"));
       if (brush) return edit(paint(current, sq, brush));
-      if (draft) return fail("Select Play to finish editing.");
+      if (draft) return fail(t("finish-editing"));
       if (!pick) {
         pick = sq;
         draw(current, click, null, [sq]);
@@ -98,33 +86,33 @@ export function explore(game) {
             promotion: promote ? prompt("Q R B N", "Q")?.toLowerCase() : "q",
           });
         } catch {
-          notice("Try again");
+          notice(t("try-again"));
         }
       }
       render();
     };
-    const resume = button("Resume", async () => {
+    const resume = button(t("resume"), async () => {
       await act("resume");
       guiding = false;
       render(false);
     });
     const guide = node("div", "", "placement");
     guide.setAttribute("role", "status");
-    const read = button("Physical board", () => {
+    const read = button(t("physical-board"), () => {
       if (!store.state.actual || store.state.occupied) return;
       edit(store.state.actual + " " + parts[1] + " - - 0 1", null);
     });
     const compare = button(
-      guiding ? "Back" : "Guide placement",
+      guiding ? t("back") : t("guide-placement"),
       () => {
         if (guiding) {
           guiding = false;
           render(expanded);
         } else {
           return checked(async (next, value) => {
-            if (value !== current) return fail("Import the FEN first.");
+            if (value !== current) return fail(t("import-fen-first"));
             if (!store.state.paused) {
-              if (!confirm(t("Pause the game to set up the board?"))) return;
+              if (!confirm(t("pause-to-set-up"))) return;
               await act("pause");
               if (!fen.isConnected) return;
             }
@@ -136,7 +124,7 @@ export function explore(game) {
       },
       "quiet",
     );
-    const sensor = node("p", t("Occupancy only. Check each piece and colour."), "muted");
+    const sensor = node("p", t("occupancy-only"), "muted");
     let last;
     hooks.refreshGuide = () => {
       const key = JSON.stringify([
@@ -160,26 +148,26 @@ export function explore(game) {
           node(
             "p",
             !store.state.paused
-              ? t("Pause the game to set up the board?")
+              ? t("pause-to-set-up")
               : !available
-                ? t("Board disconnected")
+                ? t("board-disconnected")
                 : changes.length
                   ? correctionText(changes)
-                  : t("Board matches"),
+                  : t("board-matches"),
             changes.length ? "corrections" : "",
           ),
         );
       }
     };
     hooks.refreshGuide();
-    const editor = wrap("details", "", node("summary", t("Setup")));
+    const editor = wrap("details", "", node("summary", t("setup")));
     for (const group of ["KQRBNP", "kqrbnp"]) {
       const palette = node("div", "", "palette");
       for (const piece of group) {
         const choice = button(
           "",
           () => {
-            if (fen.value !== current) return fail("Import the FEN first.");
+            if (fen.value !== current) return fail(t("import-fen-first"));
             brush = piece;
             pick = null;
             guiding = false;
@@ -188,7 +176,7 @@ export function explore(game) {
           piece === brush ? "" : "quiet",
         );
         choice.append(figure(piece));
-        choice.setAttribute("aria-label", t(group[0] === "K" ? "White" : "Black") + " " + piece);
+        choice.setAttribute("aria-label", t(group[0] === "K" ? "white" : "black") + " " + piece);
         choice.setAttribute("aria-pressed", String(piece === brush));
         palette.append(choice);
       }
@@ -206,9 +194,9 @@ export function explore(game) {
           },
           brush === " " ? "" : "quiet",
         ),
-        button("Clear board", () => edit("8/8/8/8/8/8/8/8 w - - 0 1", "K")),
+        button(t("clear-board"), () => edit("8/8/8/8/8/8/8/8 w - - 0 1", "K")),
         button("↺", () => edit(new Chess().fen(), " ")),
-        button("Play", () => checked((next) => explore(next)), ""),
+        button(t("play"), () => checked((next) => explore(next)), ""),
       ),
     );
     const castling = row();
@@ -227,10 +215,10 @@ export function explore(game) {
     });
     editor.append(
       choose(
-        "Side",
+        t("side"),
         [
-          ["w", "White"],
-          ["b", "Black"],
+          ["w", t("white")],
+          ["b", t("black")],
         ],
         parts[1],
         (v) => {
@@ -239,10 +227,10 @@ export function explore(game) {
           edit(parts.join(" "));
         },
       ),
-      node("small", t("Castling")),
+      node("small", t("castling")),
       castling,
       choose(
-        "En passant",
+        t("en-passant"),
         ["-", ...enPassantOptions(parts[0], parts[1])].map((k) => [k, k]),
         parts[3],
         (v) => {
@@ -253,26 +241,26 @@ export function explore(game) {
       ),
     );
     editor.open = expanded;
-    const flip = button("Flip", () => {
+    const flip = button(t("flip"), () => {
       store.reversed = !store.reversed;
       render(editor.open, fen.value);
     });
     const tools = row(
-      button("Import", () => checked((next) => explore(next))),
-      button("Copy FEN", async () => {
+      button(t("import"), () => checked((next) => explore(next))),
+      button(t("copy-fen"), async () => {
         fen.focus();
         fen.select();
         try {
           if (navigator.clipboard) await navigator.clipboard.writeText(fen.value);
           else if (!document.execCommand("copy")) throw Error("copy");
-          notice("FEN copied");
+          notice(t("fen-copied"));
         } catch {
-          notice("Copy the selected FEN.");
+          notice(t("copy-fen-by-hand"));
         }
       }),
       button("PNG", () => checked((next, value) => diagram(value))),
       flip,
-      button("Take back", () => {
+      button(t("take-back"), () => {
         if (history.length) draft = history.pop();
         else if (!draft && game.undo()) lastMove = game.history({ verbose: true }).at(-1);
         pick = null;
@@ -282,15 +270,15 @@ export function explore(game) {
     );
     const replace = (op) =>
       checked((next, value) => {
-        if (value !== current) return fail("Import the FEN first.");
-        if (next.isGameOver()) return fail("Game over");
+        if (value !== current) return fail(t("import-fen-first"));
+        if (next.isGameOver()) return fail(t("game-over"));
         return sendPosition(value, op);
       });
     fen.readOnly = guiding;
     const controls = guiding
-      ? [title("Guide placement"), guide, sensor, row(compare, flip, resume), fen, error]
+      ? [title(t("guide-placement")), guide, sensor, row(compare, flip, resume), fen, error]
       : [
-          title("Analyse"),
+          title(t("analyse")),
           node("p", draft ? "" : game.history().join(" ")),
           fen,
           error,
@@ -303,18 +291,18 @@ export function explore(game) {
       ...controls,
       row(
         button(
-          "Explore variations",
+          t("explore-variations"),
           () =>
             checked((_, value) =>
-              value === current ? temporary(value) : fail("Import the FEN first."),
+              value === current ? temporary(value) : fail(t("import-fen-first")),
             ),
           "",
         ),
-        button("Save as puzzle", () => checked((_, value) => puzzleEditor({ fen: value }))),
-        button("Play from here", () => replace("position")),
-        button("Analyse on device", () => replace("analyse")),
+        button(t("save-as-puzzle"), () => checked((_, value) => puzzleEditor({ fen: value }))),
+        button(t("play-from-here"), () => replace("position")),
+        button(t("analyse-on-device"), () => replace("analyse")),
       ),
-      button("Live", () => navigate("Play")),
+      button(t("live"), () => navigate("Play")),
     );
   }
   render();

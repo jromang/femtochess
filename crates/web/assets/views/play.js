@@ -1,7 +1,8 @@
 import { act, api } from "../api.js";
 import { correctionText, draw, moveList } from "../board.js";
 import { Chess } from "../chess.js";
-import { $, button, download, input, modal, node, panel, row, t, title } from "../dom.js";
+import { $, button, download, input, modal, node, panel, row, title } from "../dom.js";
+import { t } from "../locale.js";
 import { corrections } from "../position.js";
 import { store } from "../store.js";
 import { startReview } from "./replay.js";
@@ -22,7 +23,7 @@ function clock() {
       ? Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0")
       : "—";
     el.firstChild.textContent =
-      t(i ? "Black" : "White") +
+      t(i ? "black" : "white") +
       (i === store.state.human || store.state.online ? "" : " · " + store.state.opponent);
   }
 }
@@ -41,6 +42,13 @@ $("table").addEventListener("click", () => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") exitClock();
 });
+
+const phases = {
+  waiting: "phase-waiting",
+  turn: "phase-turn",
+  thinking: "phase-thinking",
+  move: "phase-move",
+};
 
 let historyGame;
 
@@ -67,21 +75,20 @@ export async function live() {
   const changes = corrections(s.expected || s.fen, s);
   draw(s.expected || s.fen, null, changes, s.highlight || []);
   panel.replaceChildren(
-    node("small", t("Live game")),
-    title(s.paused ? "Pause" : s.phase === "end" ? s.result : s.phase),
+    node("small", t("live-game")),
+    title(s.paused ? t("pause") : s.phase === "end" ? s.result : t(phases[s.phase])),
     node("p", [s.last, s.opening].filter(Boolean).join(" · ")),
   );
   if (changes.length) panel.append(node("p", correctionText(changes), "corrections"));
-  if (s.occupied)
-    panel.append(node("p", t("Occupancy only. Check each piece and colour."), "muted"));
+  if (s.occupied) panel.append(node("p", t("occupancy-only"), "muted"));
   if (s.pending) panel.append(title(s.pending));
-  if (s.connected === false) panel.append(node("p", t("Board disconnected")));
+  if (s.connected === false) panel.append(node("p", t("board-disconnected")));
   const actions = row(
-    button("Flip", () => {
+    button(t("flip"), () => {
       store.reversed = !store.reversed;
       return live();
     }),
-    button("Clock", () => {
+    button(t("clock"), () => {
       document.body.classList.add("clock");
       document.documentElement.requestFullscreen?.().catch(() => {});
     }),
@@ -89,18 +96,18 @@ export async function live() {
   panel.append(actions);
   if (s.guest || s.online) return;
   const controls = row();
-  const command = (name, op) => button(name, () => act(op));
-  if (s.paused) controls.append(command("Resume", "resume"));
+  const command = (id, op) => button(t(id), () => act(op));
+  if (s.paused) controls.append(command("resume", "resume"));
   else {
     controls.append(
-      button("New game", () => setup(), ""),
-      ...(!s.connected || s.phase === "end" ? [] : [command("Pause", "pause")]),
+      button(t("new-game"), () => setup(), ""),
+      ...(!s.connected || s.phase === "end" ? [] : [command("pause", "pause")]),
     );
-    if (s.ply) controls.append(command("Take back", "undo"));
-    if (s.moveNow) controls.append(command("Move now", "now"));
-    if (s.switchSides) controls.append(command("Switch sides", "switch"));
+    if (s.ply) controls.append(command("take-back", "undo"));
+    if (s.moveNow) controls.append(command("move-now", "now"));
+    if (s.switchSides) controls.append(command("switch-sides", "switch"));
   }
-  controls.append(button("Explore variations", () => temporary(s.fen)));
+  controls.append(button(t("explore-variations"), () => temporary(s.fen)));
   panel.append(controls);
   for (const line of s.lines || []) panel.append(node("p", line));
   const pgn = await api("pgn");
@@ -108,7 +115,7 @@ export async function live() {
   historyGame = new Chess();
   historyGame.loadPgn(pgn);
   if (s.ply) {
-    if (s.phase === "end") controls.append(button("Replay", () => startReview(pgn)));
+    if (s.phase === "end") controls.append(button(t("replay"), () => startReview(pgn)));
     const list = moveList(historyGame, (i) => startReview(pgn, i), s.ply);
     panel.append(list);
     list.scrollTop = list.scrollHeight;
@@ -116,13 +123,13 @@ export async function live() {
   panel.append(
     row(
       button("PGN", () => download("FemtoChess.pgn", pgn)),
-      button("Spectator link", async () => {
+      button(t("spectator-link"), async () => {
         const link = input(
-          "Spectator link",
+          t("spectator-link"),
           location.origin + "/#watch=" + (await api("guest")).token,
         );
         link.readOnly = true;
-        modal(title("Spectator link"), link);
+        modal(title(t("spectator-link")), link);
         link.select();
       }),
     ),

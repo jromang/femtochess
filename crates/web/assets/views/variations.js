@@ -1,8 +1,9 @@
 import { act } from "../api.js";
 import { diagram, draw } from "../board.js";
 import { Chess } from "../chess.js";
-import { $, board, button, choose, locale, node, notice, page, panel, row, t } from "../dom.js";
-import { navigate } from "../router.js";
+import { $, board, button, choose, node, notice, page, panel, row } from "../dom.js";
+import { locale, t } from "../locale.js";
+import { navigate, titles } from "../router.js";
 import { hooks, store } from "../store.js";
 import { branch, comparisonRows, drawArrows, notation, root } from "../variations.js";
 import { personalExplorer } from "./explorer.js";
@@ -10,12 +11,12 @@ import { startReview } from "./replay.js";
 
 export function temporary(fen, personal = false) {
   if (hooks.exitTrial || store.state.guest || store.state.online) return;
-  if (!store.state.paused && !confirm(t("Pause the game to explore variations?"))) return;
+  if (!store.state.paused && !confirm(t("pause-to-explore"))) return;
   page.hidden = true;
   $("workspace").hidden = false;
   const tree = root(fen);
   const library = personalExplorer(move, async (pgn, ply) => {
-    if (!anchor.paused && !confirm(t("Leave exploration and resume the game?"))) return;
+    if (!anchor.paused && !confirm(t("leave-exploration"))) return;
     await hooks.exitTrial?.(true);
     if (store.tab === "Analyse" && store.state && !store.state.online && !store.state.guest)
       startReview(pgn, ply);
@@ -27,14 +28,14 @@ export function temporary(fen, personal = false) {
   const report = node("div", "", "report");
   const path = row(),
     next = row();
-  const back = button("Back", () => go(current.parent));
+  const back = button(t("back"), () => go(current.parent));
   let compare = false,
     elo = 1600,
     band = false,
     epoch = 0;
   const filters = row(
     choose(
-      "Maia Elo",
+      t("maia-elo"),
       Array.from({ length: 21 }, (_, i) => [600 + 100 * i, String(600 + 100 * i)]),
       elo,
       (value) => {
@@ -43,10 +44,10 @@ export function temporary(fen, personal = false) {
       },
     ),
     choose(
-      "Played games",
+      t("played-games"),
       [
-        ["all", "All ratings"],
-        ["band", "Same Elo band"],
+        ["all", t("all-ratings")],
+        ["band", t("same-elo-band")],
       ],
       "all",
       (value) => {
@@ -56,7 +57,7 @@ export function temporary(fen, personal = false) {
     ),
   );
   filters.hidden = true;
-  const toggle = button("Compare moves", () => {
+  const toggle = button(t("compare-moves"), () => {
     compare = !compare;
     filters.hidden = !compare;
     toggle.setAttribute("aria-pressed", String(compare));
@@ -64,7 +65,7 @@ export function temporary(fen, personal = false) {
     go(current);
   });
   toggle.setAttribute("aria-pressed", "false");
-  const pen = button("Arrows", () => {
+  const pen = button(t("arrows"), () => {
     annotate = !annotate;
     pen.setAttribute("aria-pressed", String(annotate));
     pen.classList.toggle("active", annotate);
@@ -93,9 +94,9 @@ export function temporary(fen, personal = false) {
       target = branch(tree, current, uci);
     } catch {
       paintBoard();
-      return notice("Try again");
+      return notice(t("try-again"));
     }
-    if (!target) return notice("Variation limit reached");
+    if (!target) return notice(t("variation-limit-reached"));
     go(target);
   }
   function click(sq) {
@@ -109,7 +110,7 @@ export function temporary(fen, personal = false) {
           at = list.indexOf(uci);
         if (at >= 0) list.splice(at, 1);
         else if (list.length < 8) list.push(uci);
-        else notice("Clear arrows");
+        else notice(t("clear-arrows"));
       } else {
         const promote = new Chess(current.fen).get(from)?.type === "p" && /[18]$/.test(sq);
         const suffix = promote ? prompt("Q R B N", "Q")?.toLowerCase() : "";
@@ -131,7 +132,7 @@ export function temporary(fen, personal = false) {
     path.replaceChildren(...trail);
     path.scrollLeft = path.scrollWidth;
     next.replaceChildren(...current.children.map((n) => button("↳ " + n.label, () => go(n))));
-    report.replaceChildren(node("small", t("Analysing…")));
+    report.replaceChildren(node("small", t("analysing")));
     if (!pending) schedule(180);
   }
   function comparison(data) {
@@ -145,7 +146,7 @@ export function temporary(fen, personal = false) {
           });
     const table = node("table", "", "comparison");
     const header = table.createTHead().insertRow();
-    for (const text of [t("Move"), data.source, "Maia " + data.elo, t("Played")])
+    for (const text of [t("move"), data.source, "Maia " + data.elo, t("played")])
       header.append(node("th", text));
     const body = table.createTBody();
     for (const r of comparisonRows(data)) {
@@ -162,34 +163,34 @@ export function temporary(fen, personal = false) {
     if (sample) {
       const [low, high] = sample.range || [];
       const range =
-        low == null ? t("All ratings") : "Elo " + low + (high == null ? "+" : "–" + high);
+        low == null ? t("all-ratings") : "Elo " + low + (high == null ? "+" : "–" + high);
       report.append(
         node(
           "small",
           [
             sample.source,
             range,
-            sample.games ? t("Games") + " " + sample.games.toLocaleString(locale) : t("No games"),
+            sample.games ? t("games") + " " + sample.games.toLocaleString(locale) : t("no-games"),
           ]
             .filter(Boolean)
             .join(" · "),
         ),
       );
     } else if (!data.sampleBusy)
-      report.append(node("small", t("Played games") + " · " + t("Unavailable")));
+      report.append(node("small", t("played-games") + " · " + t("unavailable")));
     if (!data.maiaBusy && !data.maia.length)
-      report.append(node("small", "Maia · " + t("Unavailable")));
+      report.append(node("small", "Maia · " + t("unavailable")));
     if (!data.busy && !data.lines.length)
-      report.append(node("small", data.source + " · " + t("Unavailable")));
+      report.append(node("small", data.source + " · " + t("unavailable")));
     if (body.rows.length)
       report.append(
         table,
-        node("small", t("Evaluation for White") + " · — " + t("Outside the selection")),
+        node("small", t("evaluation-for-white") + " · — " + t("outside-the-selection")),
       );
   }
   function show(data) {
     library.update(current.fen, data);
-    const side = current.fen.split(" ")[1] === "w" ? "White" : "Black";
+    const side = current.fen.split(" ")[1] === "w" ? "white" : "black";
     const lines = node("div");
     best = null;
     for (const line of data.lines) {
@@ -200,23 +201,21 @@ export function temporary(fen, personal = false) {
       lines.append(button(line.score + dtz + "  " + san, () => move(line.moves[0])));
     }
     overlay();
-    const depth = data.depth ? " · " + t("Depth") + " " + data.depth : "";
+    const depth = data.depth ? " · " + t("depth") + " " + data.depth : "";
     report.replaceChildren(node("strong", [t(side), data.opening].filter(Boolean).join(" · ")));
     if (compare && !data.gameOver) comparison(data);
     if (best)
-      report.append(node("small", data.source + depth + " · " + t("Evaluation for White")), lines);
-    if (data.busy) report.append(node("small", t("Analysing…")));
+      report.append(node("small", data.source + depth + " · " + t("evaluation-for-white")), lines);
+    if (data.busy) report.append(node("small", t("analysing")));
     else if (!best && (!compare || data.gameOver))
       report.append(
         node(
           "small",
-          t(new Chess(current.fen).isGameOver() ? "Game over" : "No analysis available"),
+          t(new Chess(current.fen).isGameOver() ? "game-over" : "no-analysis-available"),
         ),
       );
     if (data.moves.length) {
-      report.append(
-        node("small", t("Opening") + " · " + t("Wins / draws / losses") + " · " + t(side)),
-      );
+      report.append(node("small", t("opening") + " · " + t("wins-draws-losses") + " · " + t(side)));
       for (const m of data.moves) {
         const san = notation(current.fen, [m.uci]);
         if (!san) continue;
@@ -270,7 +269,7 @@ export function temporary(fen, personal = false) {
         if (!closed) schedule(delay);
       } catch {
         if (!closed) {
-          notice("Try again");
+          notice(t("try-again"));
           await navigate("Play");
         }
       } finally {
@@ -290,26 +289,27 @@ export function temporary(fen, personal = false) {
       await pending;
       if (rev !== undefined) await act("endExplore", undefined, { ...anchor, revision: rev });
     } catch {
-      notice("Try again");
+      notice(t("try-again"));
     }
   };
   store.tab = "Analyse";
   hooks.refreshGuide = store.revision = null;
-  for (const b of $("nav").children) b.classList.toggle("active", b.textContent === t(store.tab));
+  for (const b of $("nav").children)
+    b.classList.toggle("active", b.textContent === t(titles[store.tab]));
   $("topSide").hidden = $("bottomSide").hidden = true;
   path.classList.add("trail");
   panel.replaceChildren(
     row(
-      button("Return to game", () => navigate("Play"), ""),
+      button(t("return-to-game"), () => navigate("Play"), ""),
       back,
-      button("Flip", () => {
+      button(t("flip"), () => {
         store.reversed = !store.reversed;
         paintBoard();
       }),
     ),
     row(
       pen,
-      button("Clear arrows", () => {
+      button(t("clear-arrows"), () => {
         current.arrows = [];
         pick = null;
         paintBoard();

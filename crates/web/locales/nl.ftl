@@ -1,0 +1,294 @@
+### FemtoChess Web's texts in Dutch, one line each. `node tools/web/locales.mjs` makes the
+### page's modules from them, with those it takes from the device's own texts (crates/i18n).
+
+## Words used on many views
+
+back = Terug
+next = Volgende
+edit = Bewerken
+delete = Verwijderen
+save = Opslaan
+save-a-copy = Kopie opslaan
+search = Zoeken
+select = Selecteren
+import = Importeren
+download = Downloaden
+preview = Voorbeeld
+unavailable = Niet beschikbaar
+this-browser = Deze browser
+on-device = Op apparaat
+changes-saved = Opgeslagen
+try-again = Opnieuw
+invalid-request = Ongeldig bestand of verzoek
+wins-draws-losses = Winst / remise / verlies
+evaluation-for-white = Evaluatie voor wit
+opening = Opening
+position = Stelling
+side = Kleur
+player = Speler
+game-over = Partij afgelopen
+invalid-position = Ongeldige stelling
+board-busy = Wacht tot het bord vrij is
+occupancy-only = Alleen bezette velden worden herkend. Controleer stukken en kleuren.
+physical-board = Fysiek bord
+board-disconnected = Bord niet verbonden
+show-solution = Toon oplossing
+no-games = Geen partijen
+random = Willekeurig
+
+## Navigation
+
+games = Partijen
+analyse = Analyse
+train = Trainen
+vintage = Vintage
+results = Resultaten
+
+## Pairing and the connection
+
+connect = Verbinden
+enter-pin = Voer de pincode uit Instellingen › FemtoChess Web in.
+connected = Verbonden
+
+## The live game
+
+live-game = Live partij
+phase-waiting = Zet de stukken op
+phase-turn = Jouw beurt
+phase-thinking = Denkt na
+phase-move = Zet uitvoeren
+pause = Pauze
+resume = Hervatten
+take-back = Terugnemen
+move-now = Zet nu
+switch-sides = Wissel kleur
+flip = Draaien
+clock = Klok
+spectator-link = Toeschouwerlink
+replay = Naspelen
+replace-game = Huidige partij vervangen?
+
+## A new game
+
+opponent = Tegenstander
+level = Niveau
+module = Module
+auto = Auto
+time-control = Speeltempo
+tutor = Coach
+mistakes = Fouten
+book = Boek
+off = Uit
+start = Start
+duplicate = Dupliceren
+save-on-device = Opslaan op apparaat
+profiles = Profielen
+name-already-used = Naam al in gebruik
+invalid-profile-name = Ongeldige profielnaam (max. 24 tekens)
+could-not-save-profile = Opslaan mislukt. Open opnieuw en controleer de kaart.
+
+## The library of games
+
+collection = Collectie
+tags = Labels
+event = Evenement
+date = Datum
+place = Plaats
+round = Ronde
+main-line = Hoofdlijn
+files = Bestanden
+
+## Lichess
+
+destination = Bestemming
+lichess-link = Openbare link naar partij, studie of hoofdstuk
+lichess-link-invalid = Ongeldige Lichess-link
+lichess-private = Privé of niet beschikbaar op Lichess
+lichess-too-long = Importlimiet voor Lichess overschreden
+lichess-busy = Lichess is bezet. Wacht even en probeer het opnieuw.
+lichess-unreachable = Lichess niet bereikbaar
+no-moves = Geen zetten
+games-only = Alleen partijen
+not-a-repertoire = Ongeschikt als repertoire. Probeer Partijen.
+chapter = Hoofdstuk
+
+## A replayed game and its analysis
+
+end = Einde
+play-from-here = Vanaf hier spelen
+move-time = Zettijd
+analyse-game = Partij analyseren
+cancel-analysis = Analyse annuleren
+resume-analysis = Analyse hervatten
+analysis-stopped = Analyse gestopt
+analysis-complete = Analyse voltooid
+analysing = Bezig met analyseren…
+turning-points = Keerpunten
+alternative = Alternatief
+analysis-too-long = Analyse beperkt tot 512 halve zetten
+add-to-training = Aan training toevoegen
+
+## The position editor
+
+setup = Opstelling
+live = Live
+copy-fen = FEN kopiëren
+fen-copied = FEN gekopieerd
+copy-fen-by-hand = Kopieer de geselecteerde FEN.
+import-fen-first = Importeer eerst de FEN.
+finish-editing = Kies Spelen om af te ronden.
+clear-board = Bord leegmaken
+en-passant = En passant
+guide-placement = Plaatsing controleren
+pause-to-set-up = Partij pauzeren om de stukken op te zetten?
+board-matches = Opstelling klopt
+explore-variations = Varianten verkennen
+save-as-puzzle = Opslaan als puzzel
+analyse-on-device = Op apparaat analyseren
+
+## Variations
+
+pause-to-explore = Partij pauzeren om varianten te verkennen?
+return-to-game = Terug naar partij
+arrows = Pijlen
+clear-arrows = Pijlen wissen
+no-analysis-available = Geen analyse beschikbaar
+variation-limit-reached = Variantenlimiet bereikt
+compare-moves = Zetten vergelijken
+maia-elo = Maia-elo
+played-games = Gespeelde partijen
+all-ratings = Alle ratings
+same-elo-band = Zelfde elo-groep
+move = Zet
+played = Gespeeld
+outside-the-selection = Buiten de selectie
+
+## The player's own openings
+
+my-games = Mijn partijen
+personal-opening-explorer = Mijn openingen
+opening-tree = Openingsboom
+first-departure = Eerste afwijking
+small-sample = Kleine steekproef
+top-eight-moves = Acht meest gespeelde zetten
+index-limit-reached = Indexlimiet bereikt
+skipped = Overgeslagen
+leave-exploration = Verkenning sluiten en partij hervatten?
+search-by-player = Speler zoeken
+
+## The repertoire editor
+
+new-repertoire = Nieuw repertoire
+edit-repertoire = Repertoire bewerken
+add-a-branch = Speel een zet om een variant toe te voegen
+make-main-line = Maak hoofdvariant
+missing-replies = Ontbrekende antwoorden
+comment = Commentaar
+discard-changes = Wijzigingen verwerpen?
+update-repertoire = Dit repertoire bijwerken?
+delete-moves = Deze zet en de vervolgen verwijderen?
+start-on-board = Op het bord trainen?
+follow-the-board = Volg het scherm op het bord
+training-refused = Controleer of het bord vrij is en laad opnieuw
+repertoire-changed = Bijwerken mislukt. Herlaad of bewaar een kopie.
+unsupported-start = Beginstelling niet ondersteund
+repertoire-too-long = Repertoire te lang voor het bord
+invalid-comment = Ongeldige opmerking
+play-a-move-first = Speel eerst een zet
+duplicate-variation = Dubbele variant
+
+## Training
+
+new-player = Nieuwe speler
+to-review = Te herhalen
+solved = Opgelost
+correct = Juist
+repeat-missed = Fouten herhalen
+training-empty = Importeer een partij met tutorcommentaar of voeg keerpunten uit de analyse toe.
+no-exercises = Geen oefeningen
+exercise-limit-reached = Oefenlimiet bereikt
+player-limit-reached = Spelerslimiet bereikt
+could-not-save-progress = Voortgang opslaan mislukt
+on-screen = Op het scherm
+check-move = Zet controleren
+play-then-check = Speel je zet en controleer die.
+reply = Antwoord
+restore-board = Herstel de stelling voor je verder speelt.
+
+## Puzzles
+
+puzzles = Opgaven
+puzzle-collections = Puzzelverzamelingen
+my-puzzles = Mijn puzzels
+new-puzzle = Nieuwe puzzel
+goal = Doel
+find-the-move = Vind de zet
+win = Winnen
+defend = Verdedigen
+endgames = Eindspelen
+solution = Oplossing
+solution-help = Voer beide kleuren in en eindig met je eigen zet. Maximaal 15 halve zetten.
+invalid-solution = Ongeldige oplossing
+already-in-collection = Al in de verzameling
+delete-puzzle = Puzzel verwijderen?
+start-session = Sessie starten
+resume-session = Sessie hervatten
+replace-session = Opgeslagen sessie vervangen?
+discard = Verwijderen
+discard-session = Sessie verwijderen?
+session-length = Aantal puzzels
+scheduled-start = Geplande start
+schedule = Plannen
+choose-future-time = Kies een tijd in de toekomst
+
+## Results
+
+rated-games = Getelde partijen
+rating = Rating
+provisional = Voorlopig
+failed = Mislukt
+streak = Reeks
+unknown-date = Datum onbekend
+assistance = Hulp
+assisted = Met hulp
+unassisted = Zonder hulp
+unknown = Onbekend
+engine = Engine
+unfinished = Onvoltooid
+errors-per-game = Gemarkeerde fouten per partij
+annotated-games = Geannoteerde partijen
+
+## The vintage collection
+
+installed = Geïnstalleerd
+favourites = Favorieten
+share-cid = CID en pad delen met gateway.pinata.cloud?
+rom-link-help = Gebruik voor CID-controle of WebTorrent het HTTPS-installatieprogramma en importeer de ROM-zip hier.
+
+## Settings and updates
+
+sound = Geluid
+essential = Essentieel
+diagnostics = Diagnose
+open-on-device = Op apparaat openen
+confirm-restart = Bevestig het opnieuw opstarten op het apparaat.
+update-refused = Controleer de huidige selectie en probeer het opnieuw.
+
+## Backup
+
+backup = Back-up
+backup-contents = Partijen, repertoires, profielen, labels en gewijzigde kopteksten.
+include-in-zip = Toevoegen aan ZIP
+device-settings-and-progress = Instellingen en voortgang
+personal-roms = Eigen ROM’s
+optional-files = Kies de extra bestanden buiten een partij.
+zip-is-private = Houd dit onversleutelde ZIP-bestand privé. Gebruik een vertrouwd netwerk.
+download-zip = ZIP downloaden
+restore = Herstellen
+restored = Hersteld
+not-restored = Niet hersteld
+new-files = Nieuwe bestanden
+identical = Identiek
+conflicts = Conflicten
+contents = Inhoud
+restore-keeps = Bestaande bestanden en lokale wijzigingen blijven behouden.

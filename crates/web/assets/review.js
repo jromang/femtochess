@@ -70,7 +70,7 @@ export async function analyseGame(positions, points, send, signal, redraw) {
         const sample = await send("exploreStatus", undefined, { revision });
         if (signal.aborted) break;
         if (!sample.busy) {
-          if (!Number.isFinite(sample.share)) return "No analysis available";
+          if (!Number.isFinite(sample.share)) return "no-analysis-available";
           points.push(sample);
           redraw();
           break;
@@ -78,7 +78,7 @@ export async function analyseGame(positions, points, send, signal, redraw) {
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
     }
-    return signal.aborted ? "Analysis stopped" : "Analysis complete";
+    return signal.aborted ? "analysis-stopped" : "analysis-complete";
   } finally {
     if (revision !== undefined) await send("endExplore", undefined, { revision });
   }

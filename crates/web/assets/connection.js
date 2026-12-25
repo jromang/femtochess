@@ -1,6 +1,7 @@
 import { api } from "./api.js";
-import { $, button, run, t } from "./dom.js";
-import { navigate, views } from "./router.js";
+import { $, button, run } from "./dom.js";
+import { t } from "./locale.js";
+import { navigate, titles, views } from "./router.js";
 import { hooks, store } from "./store.js";
 
 let socket,
@@ -35,7 +36,7 @@ export function connect(key) {
       retry = 0;
       $("pair").hidden = true;
       $("status").className = "live";
-      $("status").textContent = t("Connected");
+      $("status").textContent = t("connected");
       const prev = store.state;
       store.state = JSON.parse(event.data);
       store.playedAt = performance.now();
@@ -46,7 +47,7 @@ export function connect(key) {
           ...(store.state.guest || store.state.online
             ? ["Play"]
             : ["Play", "Games", "Analyse", "Train", "Vintage", "Settings"]
-          ).map((name) => button(name, () => navigate(name), "nav")),
+          ).map((name) => button(t(titles[name]), () => navigate(name), "nav")),
         );
         $("modal").close();
         await navigate("Play");
@@ -62,7 +63,7 @@ export function connect(key) {
     }
     hooks.exitReview?.();
     hooks.exitTrial?.(false);
-    $("status").textContent = t("Offline");
+    $("status").textContent = t("offline");
     $("status").className = "";
     if (++retry <= 4) setTimeout(() => connect(key), 1500);
     else {

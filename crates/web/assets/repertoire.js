@@ -1,10 +1,11 @@
 // Use chess.js for PGN syntax and legal moves, including every RAV.
 // Limits mirror the card reader. Reject partial trees instead of saving a prefix.
 import { Chess, parsePgn } from "./chess.js";
+import { Refusal } from "./errors.js";
 import { parserText } from "./pgn.js";
 
 const start = new Chess().fen();
-const limit = "Repertoire limit exceeded";
+const limit = "repertoire-too-long";
 const bytes = (text) => new TextEncoder().encode(text).length;
 const position = (fen) => fen.split(" ").slice(0, 4).join(" ");
 export function chapter(event) {
@@ -38,17 +39,17 @@ export function addMove(parent, move) {
 // Chess.js stores the main move first and wraps sibling lines in a root
 // node. Walk long main lines iteratively, recursing only for alternatives.
 export function readStudy(text) {
-  if (bytes(text) >= 2 * 1024 * 1024) throw Error(limit);
+  if (bytes(text) >= 2 * 1024 * 1024) throw new Refusal(limit);
   let count = 0;
   function readLine(parent, source, depth) {
-    if (depth >= 64) throw Error(limit);
+    if (depth >= 64) throw new Refusal(limit);
     let first;
     for (let list = source.variations; list.length; ) {
       const [m, ...alternatives] = list;
-      if (++count > 20000) throw Error(limit);
+      if (++count > 20000) throw new Refusal(limit);
       const before = parent.children.length;
       const n = addMove(parent, m.move);
-      if (parent.children.length === before) throw Error("Duplicate variation");
+      if (parent.children.length === before) throw new Refusal("duplicate-variation");
       first ??= n;
       n.comment = m.comment || "";
       n.marks = (m.suffix || []).join("") + (m.nag || []).map((id) => " $" + id).join("");
@@ -66,7 +67,7 @@ export function readStudy(text) {
     .trim()
     .split(/\r?\n\s*\r?\n(?=\[|\uFEFF\[)/)
     .map((raw) => {
-      if (bytes(raw) > 256 * 1024) throw Error(limit);
+      if (bytes(raw) > 256 * 1024) throw new Refusal(limit);
       let parsed;
       try {
         // The bundled parser does not unescape quoted tag values. Mask only
@@ -82,7 +83,7 @@ export function readStudy(text) {
         parsed = parsePgn(parserText(body));
         for (const [key, value] of escaped) parsed.headers[key] = value;
       } catch (e) {
-        if (e instanceof RangeError) throw Error(limit);
+        if (e instanceof RangeError) throw new Refusal(limit);
         throw e;
       }
       const { headers, root, result } = parsed;
@@ -90,7 +91,7 @@ export function readStudy(text) {
         (headers.FEN && position(headers.FEN) !== position(start)) ||
         (headers.Variant && !/^(standard|chess|from position)$/i.test(headers.Variant))
       )
-        throw Error("Unsupported starting position");
+        throw new Refusal("unsupported-start");
       const entry = chapter("");
       entry.headers = headers;
       entry.root.comment = root.comment || "";
@@ -103,18 +104,18 @@ export function readStudy(text) {
 
 function comment(text) {
   if (!text) return "";
-  if (text.includes("}")) throw Error("Invalid comment");
-  if ([...text].length > 240) throw Error(limit);
+  if (text.includes("}")) throw new Refusal("invalid-comment");
+  if ([...text].length > 240) throw new Refusal(limit);
   return " {" + text + "}";
 }
 
 export function writeStudy(chapters, side) {
   let count = 0;
   function line(n, depth) {
-    if (depth >= 64) throw Error(limit);
+    if (depth >= 64) throw new Refusal(limit);
     let out = "";
     while (n) {
-      if (++count > 20000) throw Error(limit);
+      if (++count > 20000) throw new Refusal(limit);
       const { fen, children } = n.parent;
       const [, turn, , , , number] = fen.split(" ");
       if (out) out += " ";
@@ -137,23 +138,23 @@ export function writeStudy(chapters, side) {
   }
   const pgn = chapters
     .map(({ headers, result, root }) => {
-      if (!root.children.length) throw Error("Play a move first");
+      if (!root.children.length) throw new Refusal("play-a-move-first");
       const tags = { ...headers, Orientation: side, Result: result };
       const head = Object.entries(tags)
         .map(([name, value]) => {
           const tag =
             "[" + name + ' "' + value.replace(/["\\]/g, "\\$&").replace(/[\r\n]/g, " ") + '"]';
-          if (bytes(tag) > 1024) throw Error(limit);
+          if (bytes(tag) > 1024) throw new Refusal(limit);
           return tag;
         })
         .join("\n");
       const body = (comment(root.comment) + " " + line(root.children[0], 0)).trim();
       const text = head + "\n\n" + body + " " + result + "\n";
-      if (bytes(text) + 1 > 256 * 1024) throw Error(limit);
+      if (bytes(text) + 1 > 256 * 1024) throw new Refusal(limit);
       return text;
     })
     .join("\n");
-  if (bytes(pgn) >= 2 * 1024 * 1024) throw Error(limit);
+  if (bytes(pgn) >= 2 * 1024 * 1024) throw new Refusal(limit);
   return pgn;
 }
 

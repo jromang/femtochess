@@ -1,4 +1,5 @@
-import { button, node, notice, row, run, t, wrap } from "../dom.js";
+import { button, node, notice, row, run, wrap } from "../dom.js";
+import { playerName, t } from "../locale.js";
 import { navigate } from "../router.js";
 import { save, stored } from "../store.js";
 import { practiceOrder } from "../training.js";
@@ -13,7 +14,7 @@ export function trainingTools(refresh, collect) {
       if (typeof name === "string" && name.length <= 32) names.add(name);
   const player = node("select");
   function option(name) {
-    player.add(new Option(name === "Player" || name === "Guest" ? t(name) : name, name));
+    player.add(new Option(playerName(name), name));
   }
   names.forEach(option);
   if (names.has(saved.current)) player.value = saved.current;
@@ -31,9 +32,9 @@ export function trainingTools(refresh, collect) {
   }
   player.onchange = () => run(select);
   history = stored("practice." + player.value);
-  const add = button("New player", () => {
-    if (names.size >= 16) return notice("Player limit reached");
-    const name = prompt(t("Player"))?.trim();
+  const add = button(t("new-player"), () => {
+    if (names.size >= 16) return notice(t("player-limit-reached"));
+    const name = prompt(t("player"))?.trim();
     if (!name || name.length > 32) return;
     if (!names.has(name)) {
       names.add(name);
@@ -42,17 +43,17 @@ export function trainingTools(refresh, collect) {
     player.value = name;
     select();
   });
-  const start = button("Start", () => begin(false), "");
-  const repeat = button("Repeat missed", () => begin(true));
+  const start = button(t("start"), () => begin(false), "");
+  const repeat = button(t("repeat-missed"), () => begin(true));
   start.disabled = repeat.disabled = true;
   const summary = node("small");
   const controls = wrap(
     "div",
     "",
     row(
-      wrap("label", "", t("Player"), player),
+      wrap("label", "", t("player"), player),
       add,
-      button("Puzzle collections", () => collectionsPage(player.value)),
+      button(t("puzzle-collections"), () => collectionsPage(player.value)),
     ),
     sessions,
     row(start, repeat),
@@ -62,7 +63,7 @@ export function trainingTools(refresh, collect) {
     const items = await collect();
     if (!items) return;
     const queue = practiceOrder(items, history, onlyMissed);
-    if (!queue.length) return notice("No exercises");
+    if (!queue.length) return notice(t("no-exercises"));
     play(queue);
   }
   function play(queue) {
@@ -81,23 +82,23 @@ export function trainingTools(refresh, collect) {
       const solved = items.filter((i) => history[i.key]?.missed === false).length;
       const missed = items.filter((i) => history[i.key]?.missed).length;
       summary.textContent =
-        t("Solved") +
+        t("solved") +
         " " +
         solved +
         " / " +
         items.length +
         " · " +
-        t("To review") +
+        t("to-review") +
         " " +
         missed +
         " · " +
-        t("This browser");
+        t("this-browser");
       start.disabled = repeat.disabled = busy;
     },
     card(item) {
       const score = history[item.key];
       const fields = item.fen.split(" ");
-      const side = t(fields[1] === "w" ? "White" : "Black");
+      const side = t(fields[1] === "w" ? "white" : "black");
       return wrap(
         "article",
         "",
@@ -109,7 +110,7 @@ export function trainingTools(refresh, collect) {
           ? [
               node(
                 "p",
-                t(score.missed ? "To review" : "Solved") +
+                t(score.missed ? "to-review" : "solved") +
                   " · " +
                   score.correct +
                   " / " +
@@ -118,8 +119,8 @@ export function trainingTools(refresh, collect) {
             ]
           : []),
         row(
-          button("Train", () => play([item]), ""),
-          button("Save as puzzle", () => puzzleEditor(item)),
+          button(t("train"), () => play([item]), ""),
+          button(t("save-as-puzzle"), () => puzzleEditor(item)),
         ),
       );
     },

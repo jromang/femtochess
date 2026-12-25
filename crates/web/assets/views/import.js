@@ -10,10 +10,11 @@ import {
   paged,
   row,
   sheet,
-  t,
   title,
   wrap,
 } from "../dom.js";
+import { Refusal } from "../errors.js";
+import { t } from "../locale.js";
 import { fetchLichess, lichessSource } from "../pgn.js";
 import { readStudy } from "../repertoire.js";
 import { navigate } from "../router.js";
@@ -30,10 +31,10 @@ export function lichessImporter() {
     message = node("small");
   message.setAttribute("role", "status");
   const destination = choose(
-    "Destination",
+    t("destination"),
     [
-      ["games", "Games"],
-      ["repertoires", "Repertoire"],
+      ["games", t("games")],
+      ["repertoires", t("repertoire")],
     ],
     store.gameFolder,
     () => {
@@ -42,11 +43,11 @@ export function lichessImporter() {
     },
   );
   const target = destination.lastChild;
-  const load = button("Preview", start);
-  const save = button("Import", upload, "");
+  const load = button(t("preview"), start);
+  const save = button(t("import"), upload, "");
   const summary = node("small");
   const actions = row(save, summary);
-  const all = input("All");
+  const all = input(t("all"));
   all.type = "checkbox";
   let source,
     entries = [],
@@ -75,7 +76,7 @@ export function lichessImporter() {
     preview.replaceChildren();
     if (!entries.length) return;
     preview.append(
-      wrap("label", "row", all, t("All")),
+      wrap("label", "row", all, t("all")),
       paged(entries, (items) => {
         const list = node("div", "", "update-list");
         for (const item of items) {
@@ -91,7 +92,7 @@ export function lichessImporter() {
             ? t(item.problem)
             : eligible(item)
               ? item.moves
-              : t("Games only");
+              : t("games-only");
           list.append(
             wrap(
               "label",
@@ -100,7 +101,7 @@ export function lichessImporter() {
               wrap(
                 "span",
                 "",
-                item.title || t("Chapter") + " " + (entries.indexOf(item) + 1),
+                item.title || t("chapter") + " " + (entries.indexOf(item) + 1),
                 node("small", detail),
               ),
             ),
@@ -134,7 +135,11 @@ export function lichessImporter() {
       message.textContent = "";
     } catch (e) {
       message.textContent = t(
-        e instanceof TypeError || controller.signal.aborted ? "Cannot reach Lichess" : e.message,
+        e instanceof Refusal
+          ? e.id
+          : e instanceof TypeError || controller.signal.aborted
+            ? "lichess-unreachable"
+            : "invalid-request",
       );
     } finally {
       clearTimeout(timeout);
@@ -152,7 +157,7 @@ export function lichessImporter() {
       try {
         readStudy(text);
       } catch {
-        message.textContent = t("Cannot use as repertoire. Try Games.");
+        message.textContent = t("not-a-repertoire");
         return;
       }
     }
@@ -165,7 +170,7 @@ export function lichessImporter() {
     } catch {
       busy = false;
       if (visible()) {
-        message.textContent = t("Invalid file or request");
+        message.textContent = t("invalid-request");
         render();
       }
       return;
@@ -173,12 +178,12 @@ export function lichessImporter() {
     if (!visible()) return;
     store.gameFolder = folder;
     dialog.close();
-    notice("Changes saved");
+    notice(t("changes-saved"));
     await navigate("Games");
   }
   modal(
     title("Lichess"),
-    wrap("label", "", t("Public game, study or chapter link"), link),
+    wrap("label", "", t("lichess-link"), link),
     row(load, message),
     destination,
     actions,
@@ -198,21 +203,21 @@ export function importer() {
   pasted.placeholder = "PGN";
   pasted.rows = 5;
   const destination = choose(
-    "Import",
+    t("import"),
     [
-      ["games", "Games"],
-      ["repertoires", "Repertoire"],
+      ["games", t("games")],
+      ["repertoires", t("repertoire")],
     ],
     store.tab === "Train" ? "games" : store.gameFolder,
   );
   modal(
-    title("Import"),
+    title(t("import")),
     files,
     pasted,
     destination,
     row(
       button(
-        "Import",
+        t("import"),
         async () => {
           const items = [...files.files];
           if (pasted.value) items.push(new File([pasted.value], "game.pgn"));
@@ -227,7 +232,7 @@ export function importer() {
             });
           store.gameFolder = destination.lastChild.value;
           $("modal").close();
-          notice("Changes saved");
+          notice(t("changes-saved"));
           await navigate("Games");
         },
         "",

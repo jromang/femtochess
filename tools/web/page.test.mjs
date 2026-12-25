@@ -62,8 +62,8 @@ test("a spectator sees the game and no command", async (t) => {
   const page = await open(t, { hash: watching });
   assert.equal(page.$$("#board .square").length, 64);
   assert.equal(page.$$("#nav button").length, 1);
-  assert.equal(page.button("New game"), undefined);
-  assert.ok(page.button("Flip"));
+  assert.equal(page.button("{new-game}"), undefined);
+  assert.ok(page.button("{flip}"));
   assert.deepEqual(page.device.log, []);
 });
 
@@ -101,7 +101,7 @@ test("the clocks run between two updates", async (t) => {
   assert.equal(page.text("#topSide b"), "0:05");
   assert.match(page.text("#topSide"), /Maia/);
   assert.ok(page.$("#bottomSide").classList.contains("running"));
-  await page.click("Clock");
+  await page.click("{clock}");
   assert.ok(page.document.body.classList.contains("clock"));
   page.$("#table").click();
   assert.ok(!page.document.body.classList.contains("clock"));
@@ -110,11 +110,11 @@ test("the clocks run between two updates", async (t) => {
 test("the game's commands carry the position they are meant for", async (t) => {
   const page = await open(t);
   for (const [changes, name, op] of [
-    [{}, "Pause", "pause"],
-    [{ paused: true }, "Resume", "resume"],
-    [{ paused: false, ply: 2 }, "Take back", "undo"],
-    [{ moveNow: true, phase: "thinking" }, "Move now", "now"],
-    [{ switchSides: true, moveNow: false, phase: "turn" }, "Switch sides", "switch"],
+    [{}, "{pause}", "pause"],
+    [{ paused: true }, "{resume}", "resume"],
+    [{ paused: false, ply: 2 }, "{take-back}", "undo"],
+    [{ moveNow: true, phase: "thinking" }, "{move-now}", "now"],
+    [{ switchSides: true, moveNow: false, phase: "turn" }, "{switch-sides}", "switch"],
   ]) {
     page.device.push(changes);
     await page.settle();
@@ -127,7 +127,7 @@ test("the game's commands carry the position they are meant for", async (t) => {
 
 test("a game under way on Lichess leaves the live page alone", async (t) => {
   const page = await open(t);
-  await page.click("Settings");
+  await page.click("{settings}");
   page.device.push({ online: true });
   await page.settle();
   assert.equal(page.$$("#nav button").length, 1);
@@ -152,7 +152,7 @@ test("a lost connection comes back, or asks for a code after four tries", async 
 
 test("the spectators' link and the game's PGN are offered", async (t) => {
   const page = await open(t);
-  await page.click("Spectator link");
+  await page.click("{spectator-link}");
   assert.equal(page.$("#sheet input").value, "http://127.0.0.1:8647/#watch=" + "b".repeat(32));
   await page.click("PGN", "#panel");
   assert.equal(page.downloads[0].name, "FemtoChess.pgn");
@@ -162,22 +162,22 @@ test("the spectators' link and the game's PGN are offered", async (t) => {
 test("the interface speaks the browser's language, else English", async (t) => {
   const french = await open(t, { language: "fr-FR" });
   assert.equal(french.document.documentElement.lang, "fr");
-  assert.ok(french.button("Nouvelle partie"));
+  assert.ok(french.button("{new-game}"));
   const other = await open(t, { language: "pt-BR" });
   assert.equal(other.document.documentElement.lang, "en");
-  assert.ok(other.button("New game"));
+  assert.ok(other.button("{new-game}"));
 });
 
 // ---- A new game ----
 
 test("a new game starts with what the dialog shows", async (t) => {
   const page = await open(t);
-  await page.click("New game");
-  assert.equal(page.field("Opponent").value, "HumanLike");
-  assert.equal(page.field("Time control").value, "5+3");
-  await page.fill("Side", "Black");
+  await page.click("{new-game}");
+  assert.equal(page.field("{opponent}").value, "HumanLike");
+  assert.equal(page.field("{time-control}").value, "5+3");
+  await page.fill("{side}", "Black");
   await page.fill("Elo", "1700");
-  await page.click("Start");
+  await page.click("{start}");
   const { op, engine, color, elo, clock, level, module } = page.device.actions.at(-1);
   assert.deepEqual(
     { op, engine, color, elo, clock, level, module },
@@ -196,8 +196,8 @@ test("a new game starts with what the dialog shows", async (t) => {
 
 test("a vintage opponent shows its levels and modules in place of the clock", async (t) => {
   const page = await open(t);
-  await page.click("New game");
-  await page.fill("Opponent", "Vintage");
+  await page.click("{new-game}");
+  await page.fill("{opponent}", "Vintage");
   assert.equal(page.shown(page.$("#sheet input[type=number]")), false);
   const machines = page.$$("#sheet select").find((s) => /microchess/.test(s.innerHTML));
   assert.deepEqual(
@@ -206,38 +206,39 @@ test("a vintage opponent shows its levels and modules in place of the clock", as
   );
   await page.fill(machines, "mm4");
   assert.equal(
-    page.$$("#sheet label").filter((l) => /^Time control/.test(l.textContent))[0].hidden,
+    page.$$("#sheet label").filter((l) => l.textContent.startsWith(page.said("{time-control}")))[0]
+      .hidden,
     true,
   );
-  await page.fill("Level", "3");
-  await page.fill("Module", "hg440");
-  await page.click("Start");
+  await page.fill("{level}", "3");
+  await page.fill("{module}", "hg440");
+  await page.click("{start}");
   const { vintage, level, module } = page.device.actions.at(-1);
   assert.deepEqual({ vintage, level, module }, { vintage: "mm4", level: 3, module: "hg440" });
 });
 
 test("profiles are kept in the browser or on the device, under a name", async (t) => {
   const page = await open(t);
-  await page.click("New game");
-  await page.fill("Side", "Black");
+  await page.click("{new-game}");
+  await page.fill("{side}", "Black");
   page.answers.prompt = "Rapid";
-  await page.click("Save on device");
+  await page.click("{save-on-device}");
   assert.deepEqual(
     page.device.settings.profiles.items.map((p) => [p.name, p.color]),
     [["Rapid", "Black"]],
   );
-  await page.fill("Side", "White");
+  await page.fill("{side}", "White");
   page.answers.prompt = "Blitz";
-  await page.click("Save");
+  await page.click("{save}");
   assert.equal(JSON.parse(page.window.localStorage.getItem("femto.profiles")).Blitz.color, "White");
   page.answers.prompt = "prototype";
-  await page.click("Save");
-  assert.match(page.text("#sheet"), /Invalid profile name/);
+  await page.click("{save}");
+  page.says("#sheet", "{invalid-profile-name}");
   await page.click("Rapid");
-  assert.equal(page.field("Side").value, "Black");
+  assert.equal(page.field("{side}").value, "Black");
   page.answers.prompt = "Rapid";
-  await page.click("Duplicate");
-  assert.match(page.text("#sheet"), /Name already used/);
+  await page.click("{duplicate}");
+  page.says("#sheet", "{name-already-used}");
   const row = page.button("Rapid").parentElement;
   [...row.querySelectorAll("button")].at(-1).click();
   await page.settle();
@@ -252,30 +253,30 @@ test("a profile whose machine is missing cannot start", async (t) => {
       },
     },
   });
-  await page.click("New game");
+  await page.click("{new-game}");
   await page.click("Lost");
-  assert.equal(page.button("Start").disabled, true);
-  assert.match(page.text("#sheet"), /Unavailable · lost/);
+  assert.equal(page.button("{start}").disabled, true);
+  page.says("#sheet", "{unavailable} · lost");
 });
 
 // ---- The library ----
 
 test("games are listed, searched, tagged, corrected and exported", async (t) => {
   const page = await open(t, { device: withGames(GAMES) });
-  await page.click("Games");
+  await page.click("{games}");
   assert.equal(page.$$("article").length, 2);
   await page.click("★");
-  await page.fill("Search", "★");
+  await page.fill("{search}", "★");
   assert.equal(page.$$("article").length, 1);
-  await page.click("Edit");
-  await page.fill("White", "Alicia", "#sheet");
-  await page.click("Save");
-  await page.fill("Search", "alicia");
+  await page.click("{edit}");
+  await page.fill("{white}", "Alicia", "#sheet");
+  await page.click("{save}");
+  await page.fill("{search}", "alicia");
   assert.match(page.text("article h3"), /Alicia – Bob/);
   await page.fill(page.$("article input[type=checkbox]"), true);
-  await page.click("Download");
-  await page.fill("Main line", true);
-  await page.click("Download");
+  await page.click("{download}");
+  await page.fill("{main-line}", true);
+  await page.click("{download}");
   const [whole, plain] = await Promise.all(page.downloads.map((d) => d.blob.text()));
   assert.match(whole, /\[White "Alicia"\].*Better: d4/s);
   assert.match(plain, /Alicia/);
@@ -285,19 +286,19 @@ test("games are listed, searched, tagged, corrected and exported", async (t) => 
 
 test("a file that is not a game can still be downloaded", async (t) => {
   const page = await open(t, { device: withGames("1. e4 e9 what") });
-  await page.click("Games");
+  await page.click("{games}");
   await page.click("game0.pgn");
   assert.equal(await page.downloads[0].blob.text(), "1. e4 e9 what");
 });
 
 test("a file and pasted text are imported into the chosen collection", async (t) => {
   const page = await open(t);
-  await page.click("Games");
-  await page.click("Import");
+  await page.click("{games}");
+  await page.click("{import}");
   await page.attach(page.$("#sheet input[type=file]"), new File([GAMES], "Été 2026.pgn"));
   await page.fill(page.$("#sheet textarea"), "1. c4 *");
   await page.fill(page.$("#sheet select"), "repertoires");
-  await page.click("Import", "#sheet");
+  await page.click("{import}", "#sheet");
   assert.deepEqual([...page.device.repertoires.keys()], ["_t__2026-0.pgn", "game-1.pgn"]);
   assert.equal(page.$("#modal").open, false);
   assert.equal(page.$("#page select").value, "repertoires");
@@ -305,15 +306,15 @@ test("a file and pasted text are imported into the chosen collection", async (t)
 
 test("a game is replayed with its notes, and played again from a position", async (t) => {
   const page = await open(t, { device: withGames(GAMES) });
-  await page.click("Games");
-  await page.click("Replay");
+  await page.click("{games}");
+  await page.click("{replay}");
   assert.match(page.text("#panel"), /0 \/ 3/);
   await page.click("▶");
-  assert.match(page.text("#panel"), /1 \/ 3.*Better: d4/);
+  page.says("#panel", "1 / 3", "Better: d4");
   assert.ok(page.$('#board [aria-label="e4 P"]'));
-  await page.click("End");
+  await page.click("{end}");
   assert.match(page.text("#panel"), /3 \/ 3/);
-  await page.click("Play from here");
+  await page.click("{play-from-here}");
   const { op, value, moves, confirmed } = page.device.actions.findLast((a) => a.op === "position");
   assert.deepEqual(
     { op, value, moves, confirmed },
@@ -333,26 +334,26 @@ test("a finished game is analysed, and its turning point trained", async (t) => 
     return { score: String(share), share, best: "d2d4" };
   };
   const page = await open(t, { device });
-  await page.click("Games");
-  await page.click("Replay");
-  await page.click("Analyse game");
+  await page.click("{games}");
+  await page.click("{replay}");
+  await page.click("{analyse-game}");
   assert.match(page.text("#panel"), /5 \/ 5/);
   assert.equal(page.$$(".turns button").length, 1);
   page.$(".turns button").click();
   assert.equal(page.$("canvas").getAttribute("aria-valuenow"), "3");
   page.$("canvas").onkeydown(new page.window.KeyboardEvent("keydown", { key: "Home" }));
   assert.equal(page.$("canvas").getAttribute("aria-valuenow"), "0");
-  await page.click("Add to training");
-  await page.click("Train", "#panel");
+  await page.click("{add-to-training}");
+  await page.click("{train}", "#panel");
   assert.equal(page.$$("article").length, 1);
   assert.equal(device.log.filter((op) => op === "endExplore").length, 1);
 });
 
 test("results count wins from the player's side", async (t) => {
   const page = await open(t, { device: withGames(GAMES) });
-  await page.click("Games");
-  await page.click("Results");
-  const player = page.field("Player");
+  await page.click("{games}");
+  await page.click("{results}");
+  const player = page.field("{player}");
   await page.fill(player, "Alice");
   const cells = () =>
     [...page.$("#sheet .stats > div:not(.row) table").querySelectorAll("tr:last-child td")]
@@ -380,17 +381,17 @@ test("a study on Lichess is previewed, and its chosen chapters imported", async 
           headers: { "Content-Type": "application/x-chess-pgn" },
         })
       : local(url, options);
-  await page.click("Games");
+  await page.click("{games}");
   await page.click("Lichess");
   await page.fill(page.$("#sheet input[type=url]"), "https://example.net/x");
-  await page.click("Preview");
-  assert.match(page.text("#sheet"), /Invalid Lichess link/);
+  await page.click("{preview}");
+  page.says("#sheet", "{lichess-link-invalid}");
   await page.fill(page.$("#sheet input[type=url]"), "https://lichess.org/study/abcdefgh");
-  await page.click("Preview");
-  assert.match(page.text("#sheet"), /2 \/ 3.*No moves/);
-  await page.fill("Destination", "repertoires");
+  await page.click("{preview}");
+  page.says("#sheet", "2 / 3", "{no-moves}");
+  await page.fill("{destination}", "repertoires");
   await page.fill(page.$(".update-list input"), false);
-  await page.click("Import", "#sheet");
+  await page.click("{import}", "#sheet");
   const [[name, text]] = page.device.repertoires;
   assert.equal(name, "lichess-abcdefgh-0.pgn");
   assert.match(text.toString(), /French/);
@@ -398,68 +399,68 @@ test("a study on Lichess is previewed, and its chosen chapters imported", async 
   status = 404;
   await page.click("Lichess");
   await page.fill(page.$("#sheet input[type=url]"), "https://lichess.org/study/abcdefgh");
-  await page.click("Preview");
-  assert.match(page.text("#sheet"), /Private or unavailable/);
+  await page.click("{preview}");
+  page.says("#sheet", "{lichess-private}");
 });
 
 // ---- Repertoires ----
 
 test("a repertoire is completed, saved and trained on the board", async (t) => {
   const page = await open(t, { device: withStudy() });
-  await page.click("Games");
-  await page.fill("Collection", "repertoires");
-  await page.click("Edit repertoire");
+  await page.click("{games}");
+  await page.fill("{collection}", "repertoires");
+  await page.click("{edit-repertoire}");
   await page.until(() => page.$(".study-editor"), "the editor should open");
-  await page.click("Missing replies · 1");
+  await page.click("{missing-replies} · 1");
   assert.equal(page.$("#panel textarea").value, "Sicilian");
   await page.square("g1", "f3");
   await page.fill(page.$("#panel textarea"), "Develop");
   await page.click("◀");
-  await page.click("Make main line");
-  assert.equal(page.button("Missing replies · 0").disabled, true);
-  assert.equal(page.button("Physical board").disabled, true);
-  await page.click("Save");
+  await page.click("{make-main-line}");
+  assert.equal(page.button("{missing-replies} · 0").disabled, true);
+  assert.equal(page.button("{physical-board}").disabled, true);
+  await page.click("{save}");
   assert.match(
     page.device.repertoires.get("study.pgn").toString(),
     /1\. e4 1\.\.\. c5 \{Sicilian\}/,
   );
-  await page.click("Physical board");
+  await page.click("{physical-board}");
   const { op, value, side, confirmed } = page.device.actions.at(-1);
   assert.deepEqual(
     { op, value, side, confirmed },
     { op: "trainOpening", value: "study.pgn", side: "white", confirmed: true },
   );
-  await page.click("Back");
+  await page.click("{back}");
   assert.equal(page.$$("article").length, 2);
 });
 
 test("unsaved changes to a repertoire are not lost without a question", async (t) => {
   const page = await open(t, { device: withStudy() });
-  await page.click("Games");
-  await page.fill("Collection", "repertoires");
-  await page.click("Edit repertoire");
+  await page.click("{games}");
+  await page.fill("{collection}", "repertoires");
+  await page.click("{edit-repertoire}");
   await page.until(() => page.$(".study-editor"), "the editor should open");
   await page.fill(page.$("#panel textarea"), "Plan");
   page.answers.confirm = false;
-  await page.click("Settings");
+  await page.click("{settings}");
   assert.ok(page.$(".study-editor"));
   page.answers.confirm = true;
   page.device.repertoires.set("study.pgn", Buffer.from("changed elsewhere"));
-  await page.click("Save");
-  assert.match(page.text("#notice"), /Could not update/);
-  await page.click("Settings");
+  await page.click("{save}");
+  page.says("#notice", "{repertoire-changed}");
+  await page.click("{settings}");
   assert.equal(page.$(".study-editor"), null);
 });
 
 test("a new repertoire starts from its name", async (t) => {
   const page = await open(t);
-  await page.click("Games");
-  await page.fill("Collection", "repertoires");
+  await page.click("{games}");
+  await page.fill("{collection}", "repertoires");
   page.answers.prompt = "Mine";
-  await page.click("New repertoire");
+  await page.click("{new-repertoire}");
   await page.until(() => page.$(".study-editor"), "the editor should open");
   await page.square("d2", "d4");
-  await page.click("Save");
+  await page.click("{save}");
   const [[name, text]] = page.device.repertoires;
   assert.equal(name, "Mine-0.pgn");
   assert.match(text.toString(), /\[Event "Mine"\].*1\. d4/s);
@@ -469,29 +470,29 @@ test("a new repertoire starts from its name", async (t) => {
 
 test("a diagram is edited, checked by the board and played", async (t) => {
   const page = await open(t);
-  await page.click("Analyse");
+  await page.click("{analyse}");
   assert.equal(page.field("FEN").value, START);
-  await page.click("Clear board");
+  await page.click("{clear-board}");
   await page.square("e1");
-  await page.click("Black k");
+  await page.click("{black} k");
   await page.square("e8");
-  await page.click("White P");
+  await page.click("{white} P");
   await page.square("e2");
   assert.equal(page.field("FEN").value, "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1");
-  await page.click("Take back");
+  await page.click("{take-back}");
   assert.equal(page.field("FEN").value, "4k3/8/8/8/8/8/8/4K3 w - - 0 1");
   await page.fill("FEN", "4k3/8/8/8/8/8/4R3/4K3 w - - 0 1");
-  await page.click("Import");
+  await page.click("{import}");
   assert.ok(page.shown(page.$("#panel [role=alert]")));
   await page.fill("FEN", "4k3/8/8/3pP3/8/8/8/4K3 w - - 0 2");
-  await page.click("Import");
-  await page.fill("En passant", "d6");
+  await page.click("{import}");
+  await page.fill("{en-passant}", "d6");
   assert.match(page.field("FEN").value, / w - d6 0 2$/);
-  await page.click("Copy FEN");
+  await page.click("{copy-fen}");
   assert.equal(page.copied, page.field("FEN").value);
   await page.click("PNG");
   assert.equal(page.downloads[0].name, "FemtoChess.png");
-  await page.click("Play from here");
+  await page.click("{play-from-here}");
   assert.equal(page.device.actions.at(-1).op, "position");
 });
 
@@ -500,10 +501,10 @@ for (const sensor of ["pieces", "occupancy"])
     const page = await open(t);
     if (sensor === "occupancy")
       page.device.push({ actual: null, occupied: occupied(START.split(" ")[0]) });
-    await page.click("Analyse");
+    await page.click("{analyse}");
     await page.square("e2", "e4");
     assert.match(page.field("FEN").value, / b KQkq e3 0 1$/);
-    await page.click("Guide placement");
+    await page.click("{guide-placement}");
     assert.equal(page.device.state.paused, true);
     page.device.push();
     await page.settle();
@@ -515,7 +516,7 @@ for (const sensor of ["pieces", "occupancy"])
     );
     await page.settle();
     assert.equal(page.$$("#board .changed").length, 0);
-    assert.match(page.text(".placement"), /Board matches/);
+    page.says(".placement", "{board-matches}");
   });
 
 test("variations are explored beside the game, and the game resumes", async (t) => {
@@ -531,36 +532,36 @@ test("variations are explored beside the game, and the game resumes", async (t) 
     sample: { source: "fixture", range: [1600, 1799], games: 2 },
   });
   const page = await open(t, { device });
-  await page.click("Explore variations");
+  await page.click("{explore-variations}");
   await page.advance(200);
-  assert.match(page.text(".report"), /A00 · Start.*Gaia.*12/);
-  await page.click("Compare moves");
+  page.says(".report", "A00 · Start", "Gaia · {depth} 12");
+  await page.click("{compare-moves}");
   await page.advance(200);
-  assert.match(page.text(".report .comparison"), /62\.5%/);
-  assert.match(page.text(".report .comparison"), /50%/);
+  assert.match(page.text(".report .comparison"), /62[.,]5\s?%/);
+  assert.match(page.text(".report .comparison"), /50\s?%/);
   assert.equal(page.device.actions.findLast((a) => a.op === "explore").elo, 1600);
   await page.square("e2", "e4");
   await page.square("c7", "c5");
   assert.ok(page.button("1… c5"));
-  await page.click("Back");
+  await page.click("{back}");
   assert.ok(page.button("↳ 1… c5"));
-  await page.click("Arrows");
+  await page.click("{arrows}");
   await page.square("d7", "d5");
   assert.equal(page.$$("#board canvas").length, 1);
-  await page.click("Return to game");
+  await page.click("{return-to-game}");
   assert.equal(
     page.device.actions.findLast((a) => a.op === "endExplore").revision,
     device.revision,
   );
-  assert.ok(page.button("New game"));
+  assert.ok(page.button("{new-game}"));
 });
 
 test("an exploration the board refuses goes back to the game", async (t) => {
   const page = await open(t);
   page.device.refused.add("explore");
-  await page.click("Explore variations");
+  await page.click("{explore-variations}");
   await page.advance(200);
-  assert.ok(page.button("New game"));
+  assert.ok(page.button("{new-game}"));
   assert.ok(page.shown(page.$("#notice")));
 });
 
@@ -573,17 +574,17 @@ test("the player's own games answer in the explorer", async (t) => {
     Buffer.from('[Event "King pawn"]\n[Orientation "white"]\n\n1. e4 e5 2. Nf3 (2. Bc4) *'),
   );
   const page = await open(t, { device });
-  await page.click("Games");
-  await page.click("Personal opening explorer");
+  await page.click("{games}");
+  await page.click("{personal-opening-explorer}");
   await page.until(() => page.$(".personal .match"), "the games should be read");
-  assert.match(page.text(".personal"), /Position · 2 \/ 2/);
-  assert.match(page.text(".personal .comparison"), /1 \/ 0 \/ 0.*\+ 1 \?/);
-  await page.fill("Repertoire", "king.pgn", ".personal");
-  assert.match(page.text(".personal"), /First departure · 2\. d4 → Nf3, Bc4/);
-  await page.fill("Search by player", "ada");
-  assert.match(page.text(".personal"), /Position · 1 \/ 2/);
+  page.says(".personal", "{position} · 2 / 2");
+  page.says(".personal .comparison", "1 / 0 / 0", "+ 1 ?");
+  await page.fill("{repertoire}", "king.pgn", ".personal");
+  page.says(".personal", "{first-departure} · 2. d4 → Nf3, Bc4");
+  await page.fill("{search-by-player}", "ada");
+  page.says(".personal", "{position} · 1 / 2");
   await page.fill(page.$(".personal .match select"), "f1c4");
-  await page.click("Add to training", ".personal");
+  await page.click("{add-to-training}", ".personal");
   assert.equal(
     JSON.parse(page.window.localStorage.getItem("femto.practiceReviews"))[0].answer,
     "f1c4",
@@ -598,21 +599,21 @@ test("a missed exercise comes back, and each player has their own progress", asy
   const page = await open(t, {
     device: withGames('[White "Alice"]\n[Black "Bob"]\n\n1. e4 {Better: d4.} *'),
   });
-  await page.click("Train");
+  await page.click("{train}");
   assert.equal(page.$$("article").length, 1);
-  await page.click("Start");
+  await page.click("{start}");
   await page.square("e2", "e4");
-  assert.match(page.text("#panel"), /Try again/);
-  await page.click("Show solution");
-  assert.match(page.text("#panel"), /d4.*0 \/ 1/);
-  await page.click("Next");
+  page.says("#panel", "{try-again}");
+  await page.click("{show-solution}");
+  page.says("#panel", "d4", "0 / 1");
+  await page.click("{next}");
   await page.square("d2", "d4");
   assert.match(page.text("#panel"), /1 \/ 2/);
-  await page.click("Back");
-  assert.match(page.text("#page"), /Solved 1 \/ 1/);
+  await page.click("{back}");
+  page.says("#page", "{solved} 1 / 1");
   page.answers.prompt = "Léo";
-  await page.click("New player");
-  assert.match(page.text("#page"), /Solved 0 \/ 1/);
+  await page.click("{new-player}");
+  page.says("#page", "{solved} 0 / 1");
   assert.deepEqual(JSON.parse(page.window.localStorage.getItem("femto.trainees")), {
     names: ["Player", "Guest", "Léo"],
     current: "Léo",
@@ -623,17 +624,17 @@ test("an exercise is solved on the board, with pieces it recognises or not", asy
   const page = await open(t, {
     device: withGames('[White "Alice"]\n[Black "Bob"]\n\n1. e4 {Better: d4.} *'),
   });
-  await page.click("Train");
-  await page.click("Start");
-  await page.click("Physical board");
+  await page.click("{train}");
+  await page.click("{start}");
+  await page.click("{physical-board}");
   page.device.push();
   await page.settle();
-  assert.equal(page.button("Check move").disabled, true);
+  assert.equal(page.button("{check-move}").disabled, true);
   const after = "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR";
   page.device.push({ actual: after });
   await page.settle();
-  await page.click("Check move");
-  assert.match(page.text("#panel"), /Correct.*1 \/ 1/);
+  await page.click("{check-move}");
+  page.says("#panel", "{correct}", "1 / 1");
 });
 
 test("a promotion that the sensors cannot tell is asked for", async (t) => {
@@ -651,84 +652,107 @@ test("a promotion that the sensors cannot tell is asked for", async (t) => {
     },
   });
   page.device.push({ actual: null, occupied: occupied(start) });
-  await page.click("Train");
-  await page.click("Puzzle collections");
-  await page.fill("Collection", "Promotions");
-  await page.click("Start session");
-  await page.click("Physical board");
+  await page.click("{train}");
+  await page.click("{puzzle-collections}");
+  await page.fill("{collection}", "Promotions");
+  await page.click("{start-session}");
+  await page.click("{physical-board}");
   page.device.push();
   await page.settle();
   page.device.push({ occupied: occupied("2R5/k7/2K5/8/8/8/8/8") });
   await page.settle();
-  await page.click("Check move");
+  await page.click("{check-move}");
   assert.equal(page.$$("#sheet .row button").length, 4);
   await page.click("c8=R");
-  assert.match(page.text("#panel"), /Reply · Ka6/);
+  page.says("#panel", "{reply} · Ka6");
 });
 
 test("a puzzle is written, scheduled, resumed and deleted", async (t) => {
   const page = await open(t);
-  await page.click("Train");
-  await page.click("Puzzle collections");
+  await page.click("{train}");
+  await page.click("{puzzle-collections}");
   assert.equal(page.$$("article").length, 3);
   assert.equal(page.$$(".mini-board .piece").length, 9);
-  await page.click("New puzzle");
-  await page.fill("Collection", "Promotions", "#sheet");
+  await page.click("{new-puzzle}");
+  await page.fill("{collection}", "Promotions", "#sheet");
   await page.fill("FEN", "8/k1P5/2K5/8/8/8/8/8 w - - 0 1", "#sheet");
-  await page.fill("Goal", "Win", "#sheet");
-  await page.fill("Solution", "c8=Q", "#sheet");
-  await page.click("Save");
-  assert.match(page.text("#sheet"), /Invalid solution/);
-  await page.fill("Solution", "c8=R Ka6 Ra8#", "#sheet");
-  await page.click("Save");
+  await page.fill("{goal}", "Win", "#sheet");
+  await page.fill("{solution}", "c8=Q", "#sheet");
+  await page.click("{save}");
+  page.says("#sheet", "{invalid-solution}");
+  await page.fill("{solution}", "c8=R Ka6 Ra8#", "#sheet");
+  await page.click("{save}");
   assert.equal(page.$$("article").length, 1);
-  await page.click("Schedule");
-  assert.match(page.text("#notice"), /Choose a future time/);
-  await page.fill("Scheduled start", "2099-12-01T10:30");
-  await page.click("Schedule");
+  await page.click("{schedule}");
+  page.says("#notice", "{choose-future-time}");
+  await page.fill("{scheduled-start}", "2099-12-01T10:30");
+  await page.click("{schedule}");
   assert.match(page.text("#page"), /2099/);
-  await page.click("Start session");
+  await page.click("{start-session}");
   page.answers.prompt = "R";
   await page.square("c7", "c8");
-  assert.match(page.text("#panel"), /Reply · Ka6/);
-  await page.click("Back");
-  await page.click("Resume session");
+  page.says("#panel", "{reply} · Ka6");
+  await page.click("{back}");
+  await page.click("{resume-session}");
   await page.square("c8", "a8");
-  assert.match(page.text("#panel"), /Correct.*1 \/ 1/);
-  await page.click("Back");
-  await page.click("Delete");
+  page.says("#panel", "{correct}", "1 / 1");
+  await page.click("{back}");
+  await page.click("{delete}");
   assert.equal(page.$$("article").length, 3);
+});
+
+test("the player's own words are never translated", async (t) => {
+  const page = await open(t, {
+    language: "fr-FR",
+    device: withStudy(),
+    storage: {
+      puzzles: [{ name: "Games", fen: START, line: ["e2e4"], goal: "Win" }],
+      trainees: { names: ["Black"], current: "Black" },
+    },
+  });
+  page.device.settings.books = ["Games"];
+  page.device.repertoires.set("White", Buffer.from("not a game e9"));
+  await page.click("{train}");
+  assert.equal(page.field("{player}").selectedOptions[0].textContent, "Black");
+  await page.click("{puzzle-collections}");
+  await page.fill("{collection}", "Games");
+  assert.equal(page.field("{collection}").selectedOptions[0].textContent, "Games");
+  await page.click("{settings}");
+  assert.equal(page.field("{book}").selectedOptions[0].textContent, "Games");
+  await page.click("{games}");
+  await page.fill("{collection}", "repertoires");
+  assert.ok(page.button("White"));
 });
 
 // ---- The vintage collection ----
 
 test("the vintage collection is filtered, and a favourite kept", async (t) => {
   const page = await open(t);
-  await page.click("Vintage");
+  await page.click("{vintage}");
   assert.equal(page.$$("article").length, 2);
-  await page.fill("Vintage", "favorites");
+  await page.fill("{vintage}", "favorites");
   assert.match(page.text("article"), /Mark V/);
   await page.click("★");
   assert.equal(page.$$("article").length, 0);
-  await page.fill("Vintage", "all");
-  await page.fill("Search", "schröder");
+  await page.fill("{vintage}", "all");
+  await page.fill("{search}", "schröder");
   assert.equal(page.$$("article").length, 1);
-  assert.match(page.$("article a").href, /lang=en#mm4$/);
-  await page.click("Play", "article");
-  assert.equal(page.field("Opponent").value, "Vintage");
+  assert.match(page.$("article a").href, /#mm4$/);
+  await page.click("{play}", "article");
+  assert.equal(page.field("{opponent}").value, "Vintage");
 });
 
 test("ROMs found nowhere are said, and nothing is sent", async (t) => {
   const page = await open(t);
-  await page.click("Vintage");
-  await page.click("Import");
+  await page.click("{vintage}");
+  await page.click("{import}");
   const [file, folder] = await page.until(() => {
     const files = page.$$("#sheet input[type=file]");
     return files.length === 2 && files;
   }, "the dialog should open");
   await page.attach(file, new File(["not a ROM"], "a.bin"));
   await page.attach(folder);
-  await page.click("Search");
+  await page.click("{search}");
   await page.until(() => /0 ROMs/.test(page.text("#sheet")), "the file should be read");
   assert.ok(!page.device.log.includes("POST rom"));
 });
@@ -737,16 +761,16 @@ test("ROMs found nowhere are said, and nothing is sent", async (t) => {
 
 test("a setting goes to the board as it is chosen", async (t) => {
   const page = await open(t);
-  await page.click("Settings");
-  await page.fill("Tutor", "1");
+  await page.click("{settings}");
+  await page.fill("{tutor}", "1");
   assert.deepEqual(["tutor", 1], [page.device.actions.at(-1).op, page.device.actions.at(-1).value]);
-  await page.fill("Language", "fr");
+  await page.fill("{language}", "fr");
   assert.equal(page.device.actions.at(-1).value, "fr");
-  await page.fill("Book", "1");
+  await page.fill("{book}", "1");
   assert.equal(page.device.actions.at(-1).op, "book");
   await page.click("▶");
   assert.equal(page.device.actions.at(-1).op, "sample");
-  await page.click("Download");
+  await page.click("{download}");
   assert.equal(JSON.parse(await page.downloads[0].blob.text()).version, "0.1.0");
 });
 
@@ -761,25 +785,25 @@ test("updates are chosen, downloaded and handed to the device", async (t) => {
     ],
     download: "Download 3 MB",
   });
-  await page.click("Settings");
+  await page.click("{settings}");
   page.device.offline = true;
-  await page.click("Updates");
-  assert.match(page.text("#sheet"), /Offline/);
+  await page.click("{updates}");
+  page.says("#sheet", "{offline}");
   page.device.offline = false;
   await page.advance(2500);
   assert.match(page.text("#sheet"), /Version 0\.2\.0/);
   await page.fill(page.$("#sheet input[type=checkbox]"), true);
   const choice = page.device.actions.findLast((a) => a.op === "updateChoice");
   assert.deepEqual([choice.value, choice.selected, choice.revision], [1, true, 4]);
-  await page.click("Next", "#sheet");
+  await page.click("{next}", "#sheet");
   assert.equal(page.device.actions.at(-1).value, 1);
   await page.click("Download 3 MB");
   assert.ok(page.device.log.includes("downloadUpdate"));
   Object.assign(page.device.updates, { ready: true, download: null, revision: 5 });
   await page.advance(2500);
-  await page.click("Open on device");
+  await page.click("{open-on-device}");
   assert.ok(page.device.log.includes("updates"));
-  await page.click("Close");
+  await page.click("{close}");
   const requests = page.device.actions.length;
   await page.advance(10000);
   assert.equal(page.device.actions.length, requests);
@@ -788,11 +812,11 @@ test("updates are chosen, downloaded and handed to the device", async (t) => {
 test("a backup moves games, tags and settings to another card", async (t) => {
   const source = withGames(GAMES);
   const page = await open(t, { device: source });
-  await page.click("Games");
+  await page.click("{games}");
   await page.click("★");
-  await page.click("Backup");
-  await page.fill("Device settings and progress", true);
-  await page.click("Download ZIP");
+  await page.click("{backup}");
+  await page.fill("{device-settings-and-progress}", true);
+  await page.click("{download-zip}");
   await page.until(() => page.downloads.length, "the ZIP should be offered");
   const zip = new File([page.downloads[0].blob], "backup.zip");
   page.close();
@@ -800,17 +824,20 @@ test("a backup moves games, tags and settings to another card", async (t) => {
   const target = new Device();
   target.config.clear();
   const other = await open(t, { device: target });
-  await other.click("Games");
-  await other.click("Backup");
+  await other.click("{games}");
+  await other.click("{backup}");
   const file = other.$("#sheet input[type=file]");
   await other.attach(file, zip);
-  await other.click("Preview");
-  await other.until(() => other.button("Restore"), "the ZIP should be read");
-  assert.match(other.text("#sheet"), /New files 2/);
-  await other.fill("Device settings and progress", true, "#sheet div");
-  await other.click("Restore");
-  await other.until(() => /Restored 2 \/ 2/.test(other.text("#sheet")), "the files should be sent");
+  await other.click("{preview}");
+  await other.until(() => other.button("{restore}"), "the ZIP should be read");
+  other.says("#sheet", "{new-files} 2");
+  await other.fill("{device-settings-and-progress}", true, "#sheet div");
+  await other.click("{restore}");
+  await other.until(
+    () => other.text("#sheet").includes(other.said("{restored} 2 / 2")),
+    "the files should be sent",
+  );
   assert.equal(target.games.get("game0.pgn").toString(), GAMES);
   assert.equal(target.config.get("rating.toml").toString(), "games = 3\n");
-  assert.match(other.$("article input[placeholder=Tags]").value, /★/);
+  assert.match(other.$("article input:not([type=checkbox])").value, /★/);
 });

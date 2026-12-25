@@ -1,6 +1,7 @@
 import { Chess } from "./chess.js";
 import { connect, login, pair } from "./connection.js";
-import { $, locale, run, t } from "./dom.js";
+import { $, run } from "./dom.js";
+import { locale, ready, t } from "./locale.js";
 import { views } from "./router.js";
 import { hooks, store } from "./store.js";
 import { games } from "./views/games.js";
@@ -15,11 +16,13 @@ const hash = new URLSearchParams(location.hash.slice(1));
 
 history.replaceState(null, "", location.pathname);
 
-$("connect").textContent = t("Connect");
+await ready;
 
-$("close").textContent = t("Close");
+$("connect").textContent = t("connect");
 
-$("instructions").textContent = t("Enter the PIN shown in Settings › FemtoChess Web.");
+$("close").textContent = t("close");
+
+$("instructions").textContent = t("enter-pin");
 
 $("pair").onsubmit = (e) => {
   e.preventDefault();

@@ -2,23 +2,15 @@ import { act, api, request } from "../api.js";
 import { hex } from "../backup.js";
 import { draw } from "../board.js";
 import { Chess } from "../chess.js";
-import { $, button, choose, download, node, notice, page, panel, row, t, wrap } from "../dom.js";
+import { $, button, choose, download, node, notice, page, panel, row, wrap } from "../dom.js";
+import { Refusal } from "../errors.js";
+import { t } from "../locale.js";
 import { addMove, chapter, coverage, readStudy, writeStudy } from "../repertoire.js";
 import { navigate } from "../router.js";
 import { hooks, store } from "../store.js";
 
 export function studyError(error) {
-  if (
-    [
-      "Repertoire limit exceeded",
-      "Unsupported starting position",
-      "Invalid comment",
-      "Play a move first",
-      "Duplicate variation",
-    ].includes(error.message)
-  )
-    return notice(error.message);
-  notice("Invalid file or request");
+  notice(t(error instanceof Refusal ? error.id : "invalid-request"));
 }
 
 export async function editStudy(name = "", index = 0) {
@@ -32,12 +24,12 @@ export async function editStudy(name = "", index = 0) {
         "X-Collection": "repertoires",
       });
       if (Number(response.headers.get("content-length")) >= 2 * 1024 * 1024)
-        throw Error("Repertoire limit exceeded");
+        throw new Refusal("repertoire-too-long");
       const data = new Uint8Array(await response.arrayBuffer());
       digest = hex(sha256(data));
       chapters = readStudy(new TextDecoder("utf-8", { fatal: true }).decode(data));
     } else {
-      const event = prompt(t("New repertoire"))?.trim();
+      const event = prompt(t("new-repertoire"))?.trim();
       if (!event) return;
       chapters = [chapter(event)];
     }
@@ -74,7 +66,7 @@ export async function editStudy(name = "", index = 0) {
   const editor = (hooks.leaveEditor = {
     dirty: () => dirty,
     exit: (force) => {
-      if (!force && (pending || (dirty && !confirm(t("Discard changes?"))))) return false;
+      if (!force && (pending || (dirty && !confirm(t("discard-changes"))))) return false;
       store.reversed = previous;
       hooks.leaveEditor = null;
       return true;
@@ -104,14 +96,14 @@ export async function editStudy(name = "", index = 0) {
     const choices = game.moves({ square: from, verbose: true }).filter((m) => m.to === square);
     if (!choices.length) {
       draw(current.fen, click);
-      return notice("Try again");
+      return notice(t("try-again"));
     }
     const promotion = choices.length > 1 ? prompt("Q R B N", "Q")?.toLowerCase() : undefined;
     const move = choices.find((m) => m.promotion === promotion);
     if (!move) return;
     const known = current.children.find((child) => child.lan === move.lan);
     if (known) return show(known);
-    if (summary.moves >= 20000) return notice("Repertoire limit exceeded");
+    if (summary.moves >= 20000) return notice(t("repertoire-too-long"));
     const next = addMove(current, move.san);
     change();
     show(next);
@@ -124,12 +116,12 @@ export async function editStudy(name = "", index = 0) {
       return studyError(error);
     }
     const edit = name && !copy;
-    if (edit && !confirm(t("Update this repertoire?"))) return;
+    if (edit && !confirm(t("update-repertoire"))) return;
     const stem = chapters[0].headers.Event || name || "repertoire";
     pending = true;
     render();
     try {
-      if (edit && !(await act("editOpening"))) return notice("Wait until the board is idle");
+      if (edit && !(await act("editOpening"))) return notice(t("board-busy"));
       const result = await api(
         "repertoires",
         text,
@@ -140,13 +132,9 @@ export async function editStudy(name = "", index = 0) {
       name = result.name;
       digest = hex(sha256(encode(text)));
       dirty = false;
-      notice("Changes saved");
+      notice(t("changes-saved"));
     } catch (error) {
-      notice(
-        edit && error.message === "409"
-          ? "Could not update. Reload or save a copy."
-          : "Invalid file or request",
-      );
+      notice(edit && error.message === "409" ? t("repertoire-changed") : t("invalid-request"));
     } finally {
       pending = false;
       if (hooks.leaveEditor === editor) render();
@@ -158,7 +146,7 @@ export async function editStudy(name = "", index = 0) {
     } catch (error) {
       return studyError(error);
     }
-    if (!confirm(t("Start training on the board?"))) return;
+    if (!confirm(t("start-on-board"))) return;
     pending = true;
     render();
     try {
@@ -169,9 +157,9 @@ export async function editStudy(name = "", index = 0) {
         paused: store.state.paused,
       });
       if (hooks.leaveEditor !== editor) return;
-      notice("Follow the board display");
+      notice(t("follow-the-board"));
     } catch {
-      notice("Check the board is idle and reload the repertoire");
+      notice(t("training-refused"));
     } finally {
       pending = false;
       if (hooks.leaveEditor === editor) render();
@@ -190,11 +178,11 @@ export async function editStudy(name = "", index = 0) {
     );
     const note = node("textarea");
     note.rows = 2;
-    note.placeholder = t("Comment");
-    note.setAttribute("aria-label", t("Comment"));
+    note.placeholder = t("comment");
+    note.setAttribute("aria-label", t("comment"));
     note.value = current.comment;
-    const saveButton = button("Save", () => persist(false), "");
-    const start = button("Physical board", train);
+    const saveButton = button(t("save"), () => persist(false), "");
+    const start = button(t("physical-board"), train);
     const filename = node("small", name || entry.headers.Event, "muted");
     const update = () => {
       saveButton.disabled = !dirty;
@@ -216,15 +204,15 @@ export async function editStudy(name = "", index = 0) {
           studyError(e);
         }
       }),
-      ...(name ? [button("Save a copy", () => persist(true))] : []),
-      button("Back", () => navigate("Games")),
+      ...(name ? [button(t("save-a-copy"), () => persist(true))] : []),
+      button(t("back"), () => navigate("Games")),
     );
     const options = row(
       choose(
-        "Side",
+        t("side"),
         [
-          ["white", "White"],
-          ["black", "Black"],
+          ["white", t("white")],
+          ["black", t("black")],
         ],
         side,
         (value) => {
@@ -234,14 +222,14 @@ export async function editStudy(name = "", index = 0) {
           show(current);
         },
       ),
-      button("Flip", () => {
+      button(t("flip"), () => {
         store.reversed = !store.reversed;
         show(current);
       }),
     );
     if (chapters.length > 1) {
       const select = node("select");
-      select.setAttribute("aria-label", t("Chapter"));
+      select.setAttribute("aria-label", t("chapter"));
       chapters.forEach((c, i) =>
         select.add(new Option(i + 1 + " · " + (c.headers.Event || "?"), i, false, i === index)),
       );
@@ -256,7 +244,7 @@ export async function editStudy(name = "", index = 0) {
       actions.append(button("◀", () => show(parent)));
       if (parent.children[0] !== current)
         actions.append(
-          button("Make main line", () => {
+          button(t("make-main-line"), () => {
             parent.children.splice(parent.children.indexOf(current), 1);
             parent.children.unshift(current);
             change();
@@ -264,8 +252,8 @@ export async function editStudy(name = "", index = 0) {
           }),
         );
       actions.append(
-        button("Delete", () => {
-          if (!confirm(t("Delete this move and its continuations?"))) return;
+        button(t("delete"), () => {
+          if (!confirm(t("delete-moves"))) return;
           parent.children.splice(parent.children.indexOf(current), 1);
           change();
           show(parent);
@@ -273,7 +261,7 @@ export async function editStudy(name = "", index = 0) {
       );
     }
     const { gaps } = summary;
-    const gap = button(t("Missing replies") + " · " + gaps.length, () => {
+    const gap = button(t("missing-replies") + " · " + gaps.length, () => {
       const next = gaps[(gaps.findIndex((g) => g.at === current) + 1) % gaps.length];
       index = next.index;
       show(next.at);
@@ -289,9 +277,7 @@ export async function editStudy(name = "", index = 0) {
     );
     const hint = node(
       "small",
-      t(current.fen.split(" ")[1] === "w" ? "White" : "Black") +
-        " · " +
-        t("Play a move to add a branch"),
+      t(current.fen.split(" ")[1] === "w" ? "white" : "black") + " · " + t("add-a-branch"),
     );
     const form = wrap(
       "div",

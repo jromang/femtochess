@@ -1,6 +1,7 @@
 import { draw, moveList } from "../board.js";
 import { Chess } from "../chess.js";
-import { $, button, download, node, page, panel, row, t, title } from "../dom.js";
+import { $, button, download, node, page, panel, row, title } from "../dom.js";
+import { t } from "../locale.js";
 import { parserText } from "../pgn.js";
 import { navigate, views } from "../router.js";
 import { mainLine } from "../stats.js";
@@ -32,11 +33,11 @@ export function startReview(pgn, ply = 0) {
     const headers = game.getHeaders();
     const first = button("|◀", () => go(0)),
       last = button("▶|", () => go(moves.length));
-    first.setAttribute("aria-label", t("Start"));
-    last.setAttribute("aria-label", t("End"));
+    first.setAttribute("aria-label", t("start"));
+    last.setAttribute("aria-label", t("end"));
     analysis?.select(i);
     panel.replaceChildren(
-      node("small", t("Replay")),
+      node("small", t("replay")),
       title([headers.White, headers.Black].join(" · ")),
       row(
         first,
@@ -51,7 +52,7 @@ export function startReview(pgn, ply = 0) {
         ? [
             node(
               "small",
-              [note.emt && t("Move time") + " " + note.emt, note.clk && t("Clock") + " " + note.clk]
+              [note.emt && t("move-time") + " " + note.emt, note.clk && t("clock") + " " + note.clk]
                 .filter(Boolean)
                 .join(" · "),
             ),
@@ -59,12 +60,12 @@ export function startReview(pgn, ply = 0) {
         : []),
       node("p", i ? note?.comment || "" : intro || ""),
       row(
-        button("Analyse", async () => {
+        button(t("analyse"), async () => {
           await hooks.exitReview?.();
           if (store.tab === "Review") views.Analyse(new Chess(fen));
         }),
         button(
-          "Play from here",
+          t("play-from-here"),
           () =>
             sendPosition(
               initial,
@@ -79,7 +80,7 @@ export function startReview(pgn, ply = 0) {
       ),
       row(
         button("PGN", () => download("game.pgn", pgn)),
-        button("Back", () => navigate("Games")),
+        button(t("back"), () => navigate("Games")),
       ),
     );
     const active = list.querySelector(".active");

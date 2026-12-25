@@ -1,0 +1,294 @@
+### FemtoChess Web's texts in German, one line each. `node tools/web/locales.mjs` makes the
+### page's modules from them, with those it takes from the device's own texts (crates/i18n).
+
+## Words used on many views
+
+back = Zurück
+next = Weiter
+edit = Bearbeiten
+delete = Löschen
+save = Speichern
+save-a-copy = Kopie speichern
+search = Suchen
+select = Auswählen
+import = Importieren
+download = Herunterladen
+preview = Vorschau
+unavailable = Nicht verfügbar
+this-browser = Dieser Browser
+on-device = Am Gerät
+changes-saved = Gespeichert
+try-again = Erneut versuchen
+invalid-request = Ungültige Datei oder Aktion
+wins-draws-losses = Siege / Remis / Niederlagen
+evaluation-for-white = Bewertung für Weiß
+opening = Eröffnung
+position = Stellung
+side = Farbe
+player = Spieler
+game-over = Partie beendet
+invalid-position = Ungültige Stellung
+board-busy = Warten, bis das Brett frei ist
+occupancy-only = Nur belegte Felder werden erkannt. Figuren und Farben prüfen.
+physical-board = Schachbrett
+board-disconnected = Brett getrennt
+show-solution = Lösung zeigen
+no-games = Keine Partien
+random = Zufällig
+
+## Navigation
+
+games = Partien
+analyse = Analyse
+train = Training
+vintage = Vintage
+results = Ergebnisse
+
+## Pairing and the connection
+
+connect = Verbinden
+enter-pin = PIN aus Einstellungen › FemtoChess Web eingeben.
+connected = Verbunden
+
+## The live game
+
+live-game = Live-Partie
+phase-waiting = Figuren aufstellen
+phase-turn = Du bist am Zug
+phase-thinking = Denkt nach
+phase-move = Zug ausführen
+pause = Pause
+resume = Fortsetzen
+take-back = Zurücknehmen
+move-now = Sofort ziehen
+switch-sides = Seite wechseln
+flip = Drehen
+clock = Uhr
+spectator-link = Zuschauerlink
+replay = Nachspielen
+replace-game = Aktuelle Partie ersetzen?
+
+## A new game
+
+opponent = Gegner
+level = Stufe
+module = Modul
+auto = Auto
+time-control = Bedenkzeit
+tutor = Trainer
+mistakes = Fehler
+book = Buch
+off = Aus
+start = Start
+duplicate = Duplizieren
+save-on-device = Auf Gerät speichern
+profiles = Profile
+name-already-used = Name bereits vergeben
+invalid-profile-name = Ungültiger Profilname (max. 24 Zeichen)
+could-not-save-profile = Speichern fehlgeschlagen. Fenster neu öffnen und Karte prüfen.
+
+## The library of games
+
+collection = Sammlung
+tags = Schlagwörter
+event = Turnier
+date = Datum
+place = Ort
+round = Runde
+main-line = Hauptvariante
+files = Dateien
+
+## Lichess
+
+destination = Ziel
+lichess-link = Öffentlicher Link zu Partie, Studie oder Kapitel
+lichess-link-invalid = Ungültiger Lichess-Link
+lichess-private = Privat oder auf Lichess nicht verfügbar
+lichess-too-long = Lichess-Importlimit überschritten
+lichess-busy = Lichess ist ausgelastet. Bitte vor dem nächsten Versuch warten.
+lichess-unreachable = Lichess nicht erreichbar
+no-moves = Keine Züge
+games-only = Nur Partien
+not-a-repertoire = Als Repertoire ungeeignet. Versuchen Sie Partien.
+chapter = Kapitel
+
+## A replayed game and its analysis
+
+end = Ende
+play-from-here = Ab hier spielen
+move-time = Zugzeit
+analyse-game = Partie analysieren
+cancel-analysis = Analyse abbrechen
+resume-analysis = Analyse fortsetzen
+analysis-stopped = Analyse angehalten
+analysis-complete = Analyse abgeschlossen
+analysing = Analyse läuft…
+turning-points = Wendepunkte
+alternative = Alternative
+analysis-too-long = Analyse auf 512 Halbzüge begrenzt
+add-to-training = Zum Training hinzufügen
+
+## The position editor
+
+setup = Aufstellung
+live = Live
+copy-fen = FEN kopieren
+fen-copied = FEN kopiert
+copy-fen-by-hand = Markierte FEN kopieren.
+import-fen-first = Zuerst FEN importieren.
+finish-editing = Zum Abschließen Spielen wählen.
+clear-board = Brett leeren
+en-passant = En passant
+guide-placement = Aufstellung prüfen
+pause-to-set-up = Partie für die Aufstellung pausieren?
+board-matches = Aufstellung stimmt
+explore-variations = Varianten erkunden
+save-as-puzzle = Als Aufgabe speichern
+analyse-on-device = Am Gerät analysieren
+
+## Variations
+
+pause-to-explore = Partie für die Variantenanalyse pausieren?
+return-to-game = Zurück zur Partie
+arrows = Pfeile
+clear-arrows = Pfeile löschen
+no-analysis-available = Keine Analyse verfügbar
+variation-limit-reached = Variantenlimit erreicht
+compare-moves = Züge vergleichen
+maia-elo = Maia-Elo
+played-games = Gespielte Partien
+all-ratings = Alle Spielstärken
+same-elo-band = Gleicher Elo-Bereich
+move = Zug
+played = Gespielt
+outside-the-selection = Außerhalb der Auswahl
+
+## The player's own openings
+
+my-games = Meine Partien
+personal-opening-explorer = Meine Eröffnungen
+opening-tree = Eröffnungsbaum
+first-departure = Erste Abweichung
+small-sample = Kleine Stichprobe
+top-eight-moves = Acht häufigste Züge
+index-limit-reached = Indexgrenze erreicht
+skipped = Übersprungen
+leave-exploration = Erkundung verlassen und Partie fortsetzen?
+search-by-player = Nach Spieler suchen
+
+## The repertoire editor
+
+new-repertoire = Neues Repertoire
+edit-repertoire = Repertoire bearbeiten
+add-a-branch = Zug spielen, um eine Variante hinzuzufügen
+make-main-line = Zur Hauptvariante machen
+missing-replies = Fehlende Antworten
+comment = Kommentar
+discard-changes = Änderungen verwerfen?
+update-repertoire = Dieses Repertoire aktualisieren?
+delete-moves = Diesen Zug und seine Fortsetzungen löschen?
+start-on-board = Training am Brett starten?
+follow-the-board = Hinweisen am Brett folgen
+training-refused = Freies Brett prüfen und Repertoire neu laden
+repertoire-changed = Aktualisierung fehlgeschlagen. Neu laden oder Kopie speichern.
+unsupported-start = Startstellung nicht unterstützt
+repertoire-too-long = Repertoire zu lang für das Brett
+invalid-comment = Ungültiger Kommentar
+play-a-move-first = Zuerst einen Zug spielen
+duplicate-variation = Doppelte Variante
+
+## Training
+
+new-player = Neuer Spieler
+to-review = Wiederholen
+solved = Gelöst
+correct = Richtig
+repeat-missed = Fehler wiederholen
+training-empty = Partie mit Trainerkommentaren importieren oder Wendepunkte aus einer Analyse hinzufügen.
+no-exercises = Keine Aufgaben
+exercise-limit-reached = Aufgabenlimit erreicht
+player-limit-reached = Spielerlimit erreicht
+could-not-save-progress = Fortschritt konnte nicht gespeichert werden
+on-screen = Auf dem Bildschirm
+check-move = Zug prüfen
+play-then-check = Zug ausführen, dann prüfen.
+reply = Antwort
+restore-board = Stellung vor dem Weiterspielen wiederherstellen.
+
+## Puzzles
+
+puzzles = Aufgaben
+puzzle-collections = Aufgabensammlungen
+my-puzzles = Meine Aufgaben
+new-puzzle = Neue Aufgabe
+goal = Ziel
+find-the-move = Zug finden
+win = Gewinnen
+defend = Verteidigen
+endgames = Endspiele
+solution = Lösung
+solution-help = Beide Seiten eingeben und mit dem eigenen Zug enden. Bis zu 15 Halbzüge.
+invalid-solution = Ungültige Lösung
+already-in-collection = Bereits in der Sammlung
+delete-puzzle = Aufgabe löschen?
+start-session = Einheit starten
+resume-session = Einheit fortsetzen
+replace-session = Gespeicherte Einheit ersetzen?
+discard = Verwerfen
+discard-session = Einheit verwerfen?
+session-length = Anzahl der Aufgaben
+scheduled-start = Geplanter Start
+schedule = Planen
+choose-future-time = Zeitpunkt in der Zukunft wählen
+
+## Results
+
+rated-games = Gewertete Partien
+rating = Wertung
+provisional = Vorläufig
+failed = Fehlgeschlagen
+streak = Serie
+unknown-date = Datum unbekannt
+assistance = Hilfen
+assisted = Mit Hilfe
+unassisted = Ohne Hilfe
+unknown = Unbekannt
+engine = Engine
+unfinished = Unbeendet
+errors-per-game = Markierte Fehler pro Partie
+annotated-games = Kommentierte Partien
+
+## The vintage collection
+
+installed = Installiert
+favourites = Favoriten
+share-cid = CID und Pfad an gateway.pinata.cloud senden?
+rom-link-help = Für CID-Prüfung oder WebTorrent im HTTPS-Installer die ROM-ZIP herunterladen und hier öffnen.
+
+## Settings and updates
+
+sound = Ton
+essential = Wichtig
+diagnostics = Diagnose
+open-on-device = Am Gerät öffnen
+confirm-restart = Bestätige den Neustart am Gerät.
+update-refused = Prüfe die aktuelle Auswahl und versuche es erneut.
+
+## Backup
+
+backup = Sicherung
+backup-contents = Partien, Repertoires, Profile, Schlagwörter und geänderte Kopfdaten.
+include-in-zip = Im ZIP einschließen
+device-settings-and-progress = Geräteeinstellungen und Fortschritt
+personal-roms = Eigene ROMs
+optional-files = Optionale Dateien außerhalb einer Partie auswählen.
+zip-is-private = Dieses unverschlüsselte ZIP privat halten. Ein vertrauenswürdiges Netz verwenden.
+download-zip = ZIP herunterladen
+restore = Wiederherstellen
+restored = Wiederhergestellt
+not-restored = Nicht wiederhergestellt
+new-files = Neue Dateien
+identical = Identisch
+conflicts = Konflikte
+contents = Inhalt
+restore-keeps = Vorhandene Dateien und lokale Änderungen bleiben erhalten.

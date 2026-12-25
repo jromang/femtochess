@@ -10,7 +10,9 @@ The app owns the session and services one bounded request per tick. The HTTP wor
 
 The page's scripts are ES modules, served as they are written. `app.js` starts them: `router.js` opens a view of `views/`, `connection.js` follows the live game, `api.js` is the only one that asks the board for anything, `store.js` keeps what the views share, `dom.js` and `board.js` draw. The other modules hold rules and formats, and touch neither the page nor the board. `index.html` preloads every module, so that a slow connection does not discover them one after the other.
 
-`build.rs` compresses the files with flate2 and lists them for the server, which sends each version of a file once (`ETag`). No JavaScript toolchain or CDN is needed to build or open the local UI. The vendored files include their licences in `assets/`; `node tools/web/vendor.mjs` makes them from the packages that `tools/web/package-lock.json` pins.
+`build.rs` compresses the files with flate2 and lists them for the server, which sends each version of a file once (`ETag`). No JavaScript toolchain or CDN is needed to build or open the local UI. The texts are in Fluent files, one per language: `locales/` holds the page's own, and it borrows a few from the device's (`crates/i18n`). `node tools/web/locales.mjs` makes `assets/locale/` from them; the browser loads its language alone. A script names a text by its id, `t("new-game")`, and shows what the player or the board wrote as it is.
+
+The vendored files include their licences in `assets/`; `node tools/web/vendor.mjs` makes them from the packages that `tools/web/package-lock.json` pins.
 
 | Component | Purpose |
 | --- | --- |
@@ -24,7 +26,8 @@ From the repository root, with Chromium available to Playwright, run
 ```sh
 cargo test -p femtochess-app -p femtochess-core -p femtochess-web -p femtochess-ui-model -p femtochess-update
 cargo test -p femtochess-retro --lib streamed_set_matches
-node --test tools/installer/test.mjs tools/web/test.mjs
+npm ci --prefix tools/web --ignore-scripts
+node --test tools/installer/test.mjs tools/web/test.mjs tools/web/page.test.mjs
 uv run --locked tools/web/smoke.py
 ```
 

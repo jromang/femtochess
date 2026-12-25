@@ -5,7 +5,6 @@ import {
   button,
   choose,
   input,
-  locale,
   modal,
   node,
   notice,
@@ -13,11 +12,19 @@ import {
   paged,
   panel,
   row,
-  t,
   title,
   wrap,
 } from "../dom.js";
-import { endgames, goals, maxPuzzles, newSession, puzzle, restoreSession } from "../puzzles.js";
+import { locale, playerName, t } from "../locale.js";
+import {
+  endgames,
+  goals,
+  goalTexts,
+  maxPuzzles,
+  newSession,
+  puzzle,
+  restoreSession,
+} from "../puzzles.js";
 import { navigate } from "../router.js";
 import { hooks, save, store, stored } from "../store.js";
 import { playExercises } from "./practice.js";
@@ -44,8 +51,8 @@ function puzzleLibrary() {
 
 export function puzzleEditor(initial, index = -1, after) {
   const items = puzzleLibrary();
-  if (index < 0 && items.length >= maxPuzzles) return notice("Exercise limit reached");
-  const name = input("Collection", initial.name || t("My puzzles"));
+  if (index < 0 && items.length >= maxPuzzles) return notice(t("exercise-limit-reached"));
+  const name = input(t("collection"), initial.name || t("my-puzzles"));
   name.maxLength = 40;
   const list = node("datalist");
   list.id = "collectionNames";
@@ -53,17 +60,17 @@ export function puzzleEditor(initial, index = -1, after) {
   name.setAttribute("list", list.id);
   const position = input("FEN", initial.fen);
   position.maxLength = 128;
-  const solution = input("Solution", initial.notation?.join(" ") || initial.san || "");
+  const solution = input(t("solution"), initial.notation?.join(" ") || initial.san || "");
   solution.maxLength = 256;
   const goal = choose(
-    "Goal",
-    goals.map((v) => [v, v]),
+    t("goal"),
+    goals.map((v) => [v, t(goalTexts[v])]),
     initial.goal || goals[0],
   );
   const error = node("p", "", "corrections");
   error.setAttribute("role", "alert");
   const confirmSave = button(
-    "Save",
+    t("save"),
     async () => {
       error.textContent = "";
       if (!name.value.trim()) return name.focus();
@@ -71,7 +78,7 @@ export function puzzleEditor(initial, index = -1, after) {
       confirmSave.disabled = true;
       try {
         if (!(await act("validatePosition", fen))) {
-          error.textContent = t("Invalid position");
+          error.textContent = t("invalid-position");
           return;
         }
         if (
@@ -84,18 +91,18 @@ export function puzzleEditor(initial, index = -1, after) {
         try {
           item = puzzle(fen, solution.value, goal.lastChild.value);
         } catch {
-          error.textContent = t("Invalid solution");
+          error.textContent = t("invalid-solution");
           return;
         }
         item.name = name.value.trim();
         if (items.some((m, i) => i !== index && m.name === item.name && m.key === item.key)) {
-          error.textContent = t("Already in collection");
+          error.textContent = t("already-in-collection");
           return;
         }
         items[index < 0 ? items.length : index] = item;
         save("puzzles", items);
         $("modal").close();
-        notice("Changes saved");
+        notice(t("changes-saved"));
         after?.(item.name);
       } finally {
         confirmSave.disabled = false;
@@ -104,15 +111,12 @@ export function puzzleEditor(initial, index = -1, after) {
     "",
   );
   modal(
-    title(index < 0 ? "New puzzle" : "Edit"),
-    wrap("label", "", t("Collection"), name, list),
+    title(index < 0 ? t("new-puzzle") : t("edit")),
+    wrap("label", "", t("collection"), name, list),
     wrap("label", "", "FEN", position),
     goal,
-    wrap("label", "", t("Solution"), solution),
-    node(
-      "small",
-      t("Enter both sides, ending on your move. Up to 15 half-moves.") + " 1. e4 e5 2. Nf3 · c7c8r",
-    ),
+    wrap("label", "", t("solution"), solution),
+    node("small", t("solution-help") + " 1. e4 e5 2. Nf3 · c7c8r"),
     error,
     confirmSave,
   );
@@ -136,24 +140,24 @@ export function sessionControls(player, back) {
       node(
         "small",
         [
-          scheduled ? new Date(pending.due).toLocaleString(locale) : t("Resume session"),
+          scheduled ? new Date(pending.due).toLocaleString(locale) : t("resume-session"),
           pending.queue.length + " / " + pending.total,
         ].join(" · "),
       ),
-      button(scheduled ? "Start session" : "Resume session", () => launch(pending), ""),
-      button("Discard", () => {
-        if (!confirm(t("Discard session?"))) return;
+      button(scheduled ? t("start-session") : t("resume-session"), () => launch(pending), ""),
+      button(t("discard"), () => {
+        if (!confirm(t("discard-session"))) return;
         save(storage, null);
         back();
       }),
     );
   }
   function start(session) {
-    if (!session) return notice("No exercises");
-    if (pending && !confirm(t("Replace the saved session?"))) return;
+    if (!session) return notice(t("no-exercises"));
+    if (pending && !confirm(t("replace-session"))) return;
     if (session.due) {
       checkpoint(session);
-      notice("Changes saved");
+      notice(t("changes-saved"));
       back();
     } else launch(session);
   }
@@ -173,17 +177,17 @@ export function collectionsPage(player, selected = "") {
   const back = () => collectionsPage(player, selected);
   const { box, start } = sessionControls(player, back);
   const collection = choose(
-    "Collection",
-    [["", "Endgames"], ...names.map((n) => [n, n])],
+    t("collection"),
+    [["", t("endgames")], ...names.map((n) => [n, n])],
     selected,
     (v) => collectionsPage(player, v),
   );
   const size = choose(
-    "Session length",
+    t("session-length"),
     [1, 3, 5, 10, 20].map((n) => [n, String(n)]),
     5,
   );
-  const when = input("Scheduled start");
+  const when = input(t("scheduled-start"));
   when.type = "datetime-local";
   const list = selected ? items.filter((i) => i.name === selected) : endgames;
   const cards = node("div");
@@ -195,22 +199,22 @@ export function collectionsPage(player, selected = "") {
     function begin(repeat, due = 0) {
       start(newSession(subset, history, Number(size.lastChild.value), repeat, due));
     }
-    const schedule = button("Schedule", () => {
+    const schedule = button(t("schedule"), () => {
       const due = new Date(when.value).getTime();
-      if (!Number.isFinite(due) || due <= Date.now()) return notice("Choose a future time");
+      if (!Number.isFinite(due) || due <= Date.now()) return notice(t("choose-future-time"));
       begin(false, due);
     });
-    const retry = button("Repeat missed", () => begin(true));
+    const retry = button(t("repeat-missed"), () => begin(true));
     retry.disabled = !subset.some((i) => history[i.key]?.missed);
     cards.replaceChildren(
       row(
         size,
-        button("Start session", () => begin(false), ""),
+        button(t("start-session"), () => begin(false), ""),
         retry,
       ),
-      row(wrap("label", "", t("Scheduled start"), when), schedule),
+      row(wrap("label", "", t("scheduled-start"), when), schedule),
     );
-    if (!subset.length) return cards.append(node("p", t("No exercises")));
+    if (!subset.length) return cards.append(node("p", t("no-exercises")));
     cards.append(
       paged(subset, (rows) =>
         wrap(
@@ -228,12 +232,14 @@ export function collectionsPage(player, selected = "") {
               preview,
               node(
                 "strong",
-                t(item.goal) + " · " + t(item.fen.split(" ")[1] === "w" ? "White" : "Black"),
+                t(goalTexts[item.goal]) +
+                  " · " +
+                  t(item.fen.split(" ")[1] === "w" ? "white" : "black"),
               ),
               node(
                 "small",
                 score
-                  ? t(score.missed ? "To review" : "Solved") +
+                  ? t(score.missed ? "to-review" : "solved") +
                       " · " +
                       score.correct +
                       " / " +
@@ -241,14 +247,14 @@ export function collectionsPage(player, selected = "") {
                   : "",
               ),
               row(
-                button("Train", () => start(newSession([item], history, 1)), ""),
-                button(selected ? "Edit" : "Save a copy", () => edit(item)),
+                button(t("train"), () => start(newSession([item], history, 1)), ""),
+                button(selected ? t("edit") : t("save-a-copy"), () => edit(item)),
               ),
             );
             if (selected)
               card.lastChild.append(
-                button("Delete", () => {
-                  if (!confirm(t("Delete puzzle?"))) return;
+                button(t("delete"), () => {
+                  if (!confirm(t("delete-puzzle"))) return;
                   save(
                     "puzzles",
                     items.filter((i) => i !== item),
@@ -263,21 +269,16 @@ export function collectionsPage(player, selected = "") {
     );
   }
   page.replaceChildren(
-    title("Puzzle collections"),
+    title(t("puzzle-collections")),
     row(
-      button("Back", () => navigate("Train")),
-      node(
-        "small",
-        (player === "Player" || player === "Guest" ? t(player) : player) +
-          " · " +
-          t("This browser"),
-      ),
+      button(t("back"), () => navigate("Train")),
+      node("small", playerName(player) + " · " + t("this-browser")),
     ),
     box,
     row(
       collection,
-      choose("Goal", [["", "All"], ...goals.map((v) => [v, v])], "", render),
-      button("New puzzle", () => edit({ name: selected, fen: store.state.fen })),
+      choose(t("goal"), [["", t("all")], ...goals.map((v) => [v, t(goalTexts[v])])], "", render),
+      button(t("new-puzzle"), () => edit({ name: selected, fen: store.state.fen })),
     ),
     cards,
   );

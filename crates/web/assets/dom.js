@@ -1,10 +1,4 @@
-import { languages, translate } from "./locale.js";
-
-export const locale = languages.includes(navigator.language.slice(0, 2))
-  ? navigator.language.slice(0, 2)
-  : "en";
-
-export const t = (key) => translate(locale, key);
+import { t } from "./locale.js";
 
 export const $ = (id) => document.getElementById(id);
 
@@ -29,17 +23,17 @@ export const panel = $("panel"),
   board = $("board");
 
 export function button(text, action, cls = "quiet") {
-  const el = node("button", t(text), cls);
+  const el = node("button", text, cls);
   el.type = "button";
   el.onclick = () => run(action);
   return el;
 }
 
-export const title = (text) => node("h2", t(text));
+export const title = (text) => node("h2", text);
 
 export const input = (placeholder = "", value = "") => {
   const el = node("input");
-  el.placeholder = t(placeholder);
+  el.placeholder = placeholder;
   el.value = value;
   el.setAttribute("aria-label", el.placeholder);
   return el;
@@ -48,9 +42,9 @@ export const input = (placeholder = "", value = "") => {
 export function choose(label, entries, value, change) {
   const select = node("select");
   for (const [id, name] of entries)
-    select.add(new Option(t(name), id, false, String(value) === String(id)));
+    select.add(new Option(name, id, false, String(value) === String(id)));
   if (change) select.onchange = () => run(() => change(select.value));
-  return wrap("label", "", t(label), select);
+  return wrap("label", "", label, select);
 }
 
 export const indexed = (list) => list.map((name, i) => [i, name]);
@@ -60,7 +54,7 @@ let timer;
 export function notice(msg) {
   clearTimeout(timer);
   $("notice").hidden = false;
-  $("notice").textContent = t(msg);
+  $("notice").textContent = msg;
   timer = setTimeout(() => ($("notice").hidden = true), 3800);
 }
 
@@ -70,7 +64,7 @@ export async function run(action) {
   } catch (error) {
     console.warn(error);
     $("modal").close();
-    notice("Invalid file or request");
+    notice(t("invalid-request"));
   }
 }
 
@@ -93,11 +87,11 @@ export function paged(items, render) {
     box.replaceChildren(render(items.slice(start, start + 20)));
     if (items.length > 20) {
       const nav = row();
-      if (start) nav.append(button("Back", () => show(start - 20)));
+      if (start) nav.append(button(t("back"), () => show(start - 20)));
       nav.append(
         node("small", start + 1 + "–" + Math.min(start + 20, items.length) + " / " + items.length),
       );
-      if (start + 20 < items.length) nav.append(button("Next", () => show(start + 20)));
+      if (start + 20 < items.length) nav.append(button(t("next"), () => show(start + 20)));
       box.append(nav);
     }
   }

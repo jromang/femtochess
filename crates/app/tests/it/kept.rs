@@ -47,7 +47,7 @@ fn damaged_settings_are_kept_aside() {
     assert_eq!(card.text("config/settings.toml.bad"), damaged);
 }
 
-/// Every other file: none is lost without a copy, and all are named.
+/// Every other file: none is lost without a copy. Home names the first and counts the others.
 #[test]
 fn damaged_progress_is_kept_aside() {
     let card = Card::new("damaged-progress");
@@ -61,9 +61,10 @@ fn damaged_progress_is_kept_aside() {
     for path in paths {
         let aside = format!("{path}.bad");
         assert_eq!(card.files()[&aside], b"\xff\xfe\x00 = [");
-        let name = aside.strip_prefix("config/").expect("in config");
-        assert!(told(&device).contains(name), "{name}: {}", told(&device));
     }
+    let told = told(&device);
+    assert!(told.contains("rating.toml.bad"), "{told}");
+    assert!(told.ends_with("+2"), "{told}");
 }
 
 /// A game in progress that cannot be read back leaves the store for the card.

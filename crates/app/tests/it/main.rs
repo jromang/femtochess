@@ -5,6 +5,7 @@ mod games;
 mod opponents;
 mod osa;
 mod profiles;
+mod recovery;
 mod screens;
 mod sound;
 mod support;

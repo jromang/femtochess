@@ -957,6 +957,13 @@ updates-ready-files = Archivos nuevos listos
 updates-failed = { $version } · sin actualizar
 updates-notice = FemtoChess { $release } está disponible: Ajustes › Actualizaciones
 updates-updated = Actualizado a FemtoChess { $version }
+
+crash-error = Fallo en el último arranque: { $message }
+crash-frozen = El aparato no respondía: se ha reiniciado solo.
+crash-unknown = El último arranque falló.
+crash-report = Informe del fallo en la tarjeta: { $path }
+crash-card-left-out = Iniciado sin leer la tarjeta. Reinicie para leerla.
+
 updates-firmware = FemtoChess { $version }
 updates-release = FemtoChess { $release } está disponible
 updates-text-not-checked = Aún sin comprobar.

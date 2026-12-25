@@ -80,8 +80,9 @@ use femtochess_engines::worker::{EngineWorker, Info, Policy, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
-    AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
-    LOAD_THREAD, LocalNetwork, Part, Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
+    AudioOut, BleEvent, BleUart, Capabilities, Content, DateTime, ENGINE_THREAD, Files, Http,
+    KNOWN_FROM, LOAD_THREAD, LocalNetwork, Part, Recovery, Secrets, Store, Threads, Update, Uptime,
+    WallClock, Wifi,
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
@@ -147,6 +148,9 @@ pub struct Config {
     pub makers: Makers,
     pub overrides: Overrides,
     pub updates: Updates,
+    /// The start before this one crashed: what Home says of it, and whether this one leaves the
+    /// card's content out.
+    pub recovery: Option<Recovery>,
     /// The port FemtoChess Web listens on: none, [`femtochess_web::PORT`]; 0, any free one.
     pub web_port: Option<u16>,
 }
@@ -452,6 +456,7 @@ impl App {
             makers,
             overrides,
             updates: update_config,
+            recovery,
             web_port,
         } = config;
         let Parts {
@@ -479,6 +484,16 @@ impl App {
             rest_after,
             language,
         } = overrides;
+        let left_out = recovery
+            .as_ref()
+            .is_some_and(|r| r.content == Content::LeftOut);
+        let (sd, rom_directory, list_folder) = if left_out {
+            warn!("the card's content left out: the starts that read it crashed");
+            capabilities.card = false;
+            (card::nowhere(), None, None)
+        } else {
+            (sd, rom_directory, list_folder)
+        };
         let files = FolderFiles::with_free_space(sd.clone(), free_space);
         let mut prefs = match files.read(preferences::PATH) {
             Ok(bytes) => {
@@ -814,6 +829,9 @@ impl App {
         if let Some(why) = update.as_mut().and_then(|u| u.failed_install()) {
             warn!("updates: the new firmware was not installed: {why}");
             ui.install_failed(Duration::ZERO);
+        }
+        if let Some(recovery) = &recovery {
+            ui.recovered(recovery, Duration::ZERO);
         }
         let checked_utc = (!scripted)
             .then(|| store.get(CHECKED_KEY))

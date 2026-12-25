@@ -869,6 +869,13 @@ updates-ready-files = Nieuwe bestanden klaar
 updates-failed = { $version } · niet bijgewerkt
 updates-notice = FemtoChess { $release } is beschikbaar: Instellingen › Updates
 updates-updated = Bijgewerkt naar FemtoChess { $version }
+
+crash-error = Crash bij de vorige start: { $message }
+crash-frozen = Het apparaat reageerde niet meer en is herstart.
+crash-unknown = De vorige start is gecrasht.
+crash-report = Crashrapport op de kaart: { $path }
+crash-card-left-out = Gestart zonder de kaart te lezen. Herstart om te lezen.
+
 updates-firmware = FemtoChess { $version }
 updates-release = FemtoChess { $release } is beschikbaar
 updates-text-not-checked = Nog niet gecontroleerd.

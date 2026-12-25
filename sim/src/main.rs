@@ -733,6 +733,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             automatic: !scripted || update_demo.is_some(),
         },
+        recovery: None,
         web_port: None,
     };
     let update = update::SimUpdate::new(sd.clone(), memory);

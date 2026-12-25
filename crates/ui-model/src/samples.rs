@@ -20,7 +20,7 @@ use femtochess_core::shakmaty::{Board, Chess, Color, Move, Position, Square};
 use femtochess_engines::{Analysis, Line, Score};
 use femtochess_i18n::Language;
 use femtochess_lichess::service::{Account, Event};
-use femtochess_platform::{ReadSeek, TimeSource};
+use femtochess_platform::{Capabilities, Cause, Content, ReadSeek, Recovery, TimeSource};
 use femtochess_puzzles::{Builder, Puzzles};
 use femtochess_remote::service::{Computer, Event as ComputerEvent, Pairing};
 use femtochess_update::{Available, NewFile, NewFirmware, Offer, State as UpdateState, Version};
@@ -359,12 +359,44 @@ fn at(language: Language, commands: impl IntoIterator<Item = Command>) -> Table 
     table
 }
 
-const HOME: [Sample; 5] = [
+/// Home after a crash, `after` so many seconds.
+fn crashed(language: Language, cause: Cause, content: Content, after: u64) -> Table {
+    let mut table = Table::new(language);
+    if content == Content::LeftOut {
+        table.ui.set_capabilities(Capabilities {
+            card: false,
+            ..crate::device::everything()
+        });
+    }
+    let recovery = Recovery {
+        cause,
+        reported: true,
+        content,
+    };
+    table.ui.recovered(&recovery, table.now);
+    table.now += Duration::from_secs(after);
+    table
+}
+
+const HOME: [Sample; 9] = [
     ("home", Table::new),
     ("home-notice", |l| {
         let mut t = Table::new(l);
         t.ui.on_update(UpdateState::Available(Box::new(release())), t.now);
         t
+    }),
+    ("home-crash", |l| {
+        let message = "index out of bounds: the len is 3 but the index is 7".into();
+        crashed(l, Cause::Error(message), Content::Read, 0)
+    }),
+    ("home-crash-report", |l| {
+        crashed(l, Cause::Unknown, Content::Read, 10)
+    }),
+    ("home-frozen", |l| {
+        crashed(l, Cause::Frozen, Content::Read, 0)
+    }),
+    ("home-without-content", |l| {
+        crashed(l, Cause::Unknown, Content::LeftOut, 0)
     }),
     ("set-up", |l| {
         let mut t = Table::new(l);

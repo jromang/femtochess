@@ -385,6 +385,7 @@ mod training;
 pub use training::{TrainingChoice, TrainingView};
 
 mod more;
+mod recovery;
 #[cfg(feature = "samples")]
 pub mod samples;
 
@@ -555,6 +556,7 @@ pub struct Ui {
     /// Short news of the screens' own (a book chosen on the board, a release found), and until
     /// when.
     notice: Option<(String, Duration)>,
+    crash_news: recovery::News,
     /// Where the board stands with Wi-Fi.
     ethernet: Option<std::net::Ipv4Addr>,
     has_radio: bool,
@@ -699,6 +701,7 @@ impl Ui {
             vintage_modules: Vec::new(),
             vintage_picker: None,
             notice: None,
+            crash_news: recovery::News::default(),
             ethernet: None,
             has_radio: true,
             wifi: WifiState::default(),
@@ -877,6 +880,7 @@ impl Ui {
             .as_ref()
             .filter(|(_, until)| now < *until)
             .map(|(text, _)| text.as_str())
+            .or_else(|| self.crash_news.at(now))
     }
 
     /// A setting asked on the board ([`Effect::Command`]), as PicoChess applies it: for the

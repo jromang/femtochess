@@ -1,0 +1,25 @@
+---
+source: crates/voice/tests/reading.rs
+---
+VoiceView {
+    title: "Prêter ma voix",
+    progress: None,
+    line: "",
+    said: "",
+    talk: "",
+    level: None,
+    headline: "Partie 1 : les mots",
+    text: "Un mot à la fois.",
+    note: "",
+    problem: false,
+    choices: [],
+    switch: None,
+    heard: [],
+    heard_at: 0,
+    recordings: [],
+    listen: "",
+    file: None,
+    qr: None,
+    main: "Continuer",
+    bar: [],
+}

@@ -1,0 +1,25 @@
+---
+source: crates/voice/tests/reading.rs
+---
+VoiceView {
+    title: "Prêter ma voix",
+    progress: None,
+    line: "",
+    said: "",
+    talk: "",
+    level: None,
+    headline: "L'appareil sur la table",
+    text: "À 30 à 50 cm de vous. Ne parlez pas : il écoute la pièce.",
+    note: "",
+    problem: false,
+    choices: [],
+    switch: None,
+    heard: [],
+    heard_at: 0,
+    recordings: [],
+    listen: "",
+    file: None,
+    qr: None,
+    main: "",
+    bar: [],
+}

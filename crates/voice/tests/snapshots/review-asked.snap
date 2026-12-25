@@ -1,0 +1,194 @@
+---
+source: crates/voice/tests/reading.rs
+---
+VoiceView {
+    title: "Tout est bon ?",
+    progress: None,
+    line: "",
+    said: "",
+    talk: "",
+    level: None,
+    headline: "",
+    text: "",
+    note: "",
+    problem: false,
+    choices: [],
+    switch: None,
+    heard: [
+        HeardLine {
+            text: "roi",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "dame",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "tour",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "fou",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "cavalier",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "pion",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "a",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "b",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "c",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "d",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "e",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "f",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "g",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "h",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "Alpha",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "Bravo",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "Charlie",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "Delta",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "Echo",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "Foxtrot",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "Golf",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "Hotel",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "1",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "2",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "3",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "4",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "5",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "6",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "7",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "8",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "prend",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "échec",
+            mark: Heard,
+            why: "",
+        },
+        HeardLine {
+            text: "Femto",
+            mark: Heard,
+            why: "",
+        },
+    ],
+    heard_at: 33,
+    recordings: [],
+    listen: "",
+    file: None,
+    qr: None,
+    main: "",
+    bar: [
+        "Réécouter",
+        "Tout est bon",
+    ],
+}

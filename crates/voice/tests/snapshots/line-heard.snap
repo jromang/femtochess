@@ -1,0 +1,36 @@
+---
+source: crates/voice/tests/reading.rs
+---
+VoiceView {
+    title: "",
+    progress: Some(
+        (
+            "Partie 1 : les mots",
+            "1/89",
+            0.0,
+        ),
+    ),
+    line: "roi",
+    said: "",
+    talk: "",
+    level: Some(
+        1.0,
+    ),
+    headline: "",
+    text: "",
+    note: "",
+    problem: false,
+    choices: [],
+    switch: None,
+    heard: [],
+    heard_at: 0,
+    recordings: [],
+    listen: "",
+    file: None,
+    qr: None,
+    main: "",
+    bar: [
+        "Refaire",
+        "Pause",
+    ],
+}

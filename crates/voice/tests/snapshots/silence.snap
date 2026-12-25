@@ -1,0 +1,34 @@
+---
+source: crates/voice/tests/reading.rs
+---
+VoiceView {
+    title: "",
+    progress: Some(
+        (
+            "Partie 6 : le silence",
+            "89/89",
+            0.98876405,
+        ),
+    ),
+    line: "Ne parlez pas, ne bougez pas",
+    said: "15 s",
+    talk: "",
+    level: None,
+    headline: "",
+    text: "",
+    note: "",
+    problem: false,
+    choices: [],
+    switch: None,
+    heard: [],
+    heard_at: 0,
+    recordings: [],
+    listen: "",
+    file: None,
+    qr: None,
+    main: "",
+    bar: [
+        "Refaire",
+        "Pause",
+    ],
+}

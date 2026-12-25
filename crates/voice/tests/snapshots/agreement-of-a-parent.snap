@@ -1,0 +1,30 @@
+---
+source: crates/voice/tests/reading.rs
+---
+VoiceView {
+    title: "Votre accord",
+    progress: None,
+    line: "",
+    said: "",
+    talk: "",
+    level: None,
+    headline: "",
+    text: "Parent de la personne qui lit, j'accepte que ces enregistrements servent à entraîner et à tester la reconnaissance vocale de FemtoChess. Je peux changer d'avis.",
+    note: "",
+    problem: true,
+    choices: [],
+    switch: Some(
+        (
+            "Ils peuvent aussi être publiés (CC BY 4.0)",
+            false,
+        ),
+    ),
+    heard: [],
+    heard_at: 0,
+    recordings: [],
+    listen: "",
+    file: None,
+    qr: None,
+    main: "J'accepte",
+    bar: [],
+}

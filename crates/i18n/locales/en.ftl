@@ -419,6 +419,8 @@ you-played = You played · move { $move }
 # $who: the opponent's name, "Maia 1500".
 played = { $who } played · move { $move }
 thinking = { $who } is thinking…
+# The computer the opponent runs on does not answer: its clock is stopped meanwhile.
+engine-lost = { $who } does not answer: trying again…
 note-taken-back =
     { $count ->
         [one] One move taken back

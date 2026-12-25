@@ -2993,6 +2993,7 @@ fn game_view(
         _ => match (ui.notice(now), session.note(now)) {
             (Some(notice), _) => notice.to_string(),
             (None, Some(note)) => text::note(lang, note),
+            (None, None) if session.engine_lost() => text::engine_lost(lang, opponent),
             (None, None) if session.phase() == Phase::EngineThinking => {
                 text::thinking(lang, opponent)
             }
@@ -3032,7 +3033,10 @@ fn game_view(
         (side, true) => format!("{side} · {}", text::to_move(lang)),
         (side, false) => side,
     };
-    let hurry = playing && session.phase() == Phase::EngineThinking && ui.moves_now();
+    let hurry = playing
+        && session.phase() == Phase::EngineThinking
+        && !session.engine_lost()
+        && ui.moves_now();
     let mut actions = match online {
         Some(game) if !over => {
             let mut actions = vec![

@@ -377,6 +377,7 @@ you-played = Su jugada { $move }
 # $who: the opponent's name: "Jugada 12 de Maia 1500".
 played = Jugada { $move } de { $who }
 thinking = { $who } está pensando…
+engine-lost = { $who } no responde: reintentando…
 note-taken-back =
     { $count ->
         [one] Una jugada deshecha

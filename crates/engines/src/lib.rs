@@ -111,6 +111,15 @@ pub struct SearchResult {
     pub score: Option<Score>,
 }
 
+/// An engine that failed, as opposed to one that has no move to give.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum EngineError {
+    /// The computer it runs on does not answer.
+    #[error("no answer: {0}")]
+    Unreachable(String),
+}
+
 /// A chess engine.
 pub trait Engine: Send {
     /// The name shown to the player.
@@ -137,8 +146,17 @@ pub trait Engine: Send {
     }
 
     /// Searches `position`; `history` holds the game's positions, oldest first, the current one
-    /// last (human-like engines need it). Returns `None` when there is no legal move.
+    /// last (human-like engines need it). Returns `None` when there is no legal move, when the
+    /// engine gives up (a historical program resigns), when the search was stopped before any
+    /// result, and when the engine failed, which [`Engine::failure`] then tells.
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult>;
+
+    /// Why the last search gave no move, when it is the engine that failed: the game then waits
+    /// for it, where an engine that gives up loses. An engine on this device does not fail (the
+    /// default).
+    fn failure(&self) -> Option<EngineError> {
+        None
+    }
 
     /// Searches `position` as [`Engine::go`] does, its book and its tables included, telling
     /// `report` what it sees as it goes deeper (its best line): the tutor reads the score of the
@@ -213,6 +231,10 @@ impl<E: Engine + ?Sized> Engine for Box<E> {
 
     fn hurried_by(&mut self, hurry: &StopFlag) -> bool {
         (**self).hurried_by(hurry)
+    }
+
+    fn failure(&self) -> Option<EngineError> {
+        (**self).failure()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

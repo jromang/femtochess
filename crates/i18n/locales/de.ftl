@@ -371,6 +371,7 @@ you-played = Sie haben gezogen · Zug { $move }
 # $who: the opponent's name, "Maia 1500". The short past "zog" keeps long names on the line.
 played = { $who } zog · Zug { $move }
 thinking = { $who } denkt nach…
+engine-lost = { $who } antwortet nicht: neuer Versuch…
 note-taken-back =
     { $count ->
         [one] Ein Zug zurückgenommen

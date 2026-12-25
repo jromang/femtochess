@@ -6,15 +6,18 @@ use std::time::{Duration, Instant};
 
 use shakmaty::{Chess, Move};
 
-use crate::{Analysis, Engine, Limits, SearchResult, StopFlag};
+use crate::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
 
 /// A finished search.
 #[derive(Clone, Debug)]
 pub struct Reply {
     /// The id given to [`EngineWorker::search`].
     pub id: u64,
-    /// `None` when there was no legal move or the search was cancelled before any result.
-    pub result: Option<SearchResult>,
+    /// `None` when there was no legal move, or when the engine gives up.
+    pub result: Result<Option<SearchResult>, EngineError>,
+    /// The engine that answered: one of a computer of the network may have been replaced by the
+    /// device's own.
+    pub engine: String,
 }
 
 /// An analysis's news.
@@ -432,8 +435,15 @@ fn serve(
                 while started.elapsed() < min_time && !stop.is_stopped() && !hurry.is_stopped() {
                     thread::sleep(Duration::from_millis(10));
                 }
-                if !stop.is_stopped() && replies.send(Reply { id, result }).is_err() {
-                    return;
+                if !stop.is_stopped() {
+                    let result = match (result, engine.failure()) {
+                        (None, Some(failure)) => Err(failure),
+                        (result, _) => Ok(result),
+                    };
+                    let engine = engine.name().to_string();
+                    if replies.send(Reply { id, result, engine }).is_err() {
+                        return;
+                    }
                 }
             }
         }
@@ -462,7 +472,7 @@ mod tests {
         );
         let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
         assert_eq!(reply.id, 42);
-        assert!(reply.result.is_some());
+        assert!(matches!(reply.result, Ok(Some(_))));
     }
 
     /// Notes the thread its searches run on.
@@ -552,7 +562,7 @@ mod tests {
             assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
             worker.move_now();
             let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
-            assert!(reply.id == 7 && reply.result.is_some());
+            assert!(reply.id == 7 && matches!(reply.result, Ok(Some(_))));
             assert_eq!(count.load(Ordering::Relaxed), searches);
             count.store(0, Ordering::Relaxed);
             ask(&mut worker, 8);
@@ -585,7 +595,7 @@ mod tests {
             Limits::default(),
         );
         let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
-        assert!(reply.result.is_some());
+        assert!(matches!(reply.result, Ok(Some(_))));
         let name = thread.lock().map(|n| n.clone()).unwrap_or_default();
         assert_eq!(name.as_deref(), Some("second core"));
     }
@@ -806,7 +816,7 @@ mod tests {
         assert_eq!((reply.id, info.id, info.analysis.depth), (6, 6, 7));
         assert_eq!(
             info.analysis.lines[0].moves,
-            vec![reply.result.expect("a move").best]
+            vec![reply.result.expect("no failure").expect("a move").best]
         );
         worker.cancel();
         assert_eq!(worker.current_id(), None);

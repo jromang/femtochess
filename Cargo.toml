@@ -43,6 +43,7 @@ femtochess-voice = { path = "crates/voice" }
 femtochess-web = { path = "crates/web" }
 femtochess-wifi = { path = "crates/wifi" }
 anyhow = "1"
+thiserror = "2"
 shakmaty = "0.30"
 pgn-reader = "0.29"
 shakmaty-syzygy = "0.28"

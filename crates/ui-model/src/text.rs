@@ -1088,6 +1088,11 @@ pub fn thinking(lang: Language, who: &str) -> String {
     lang.format("thinking", &[("who", who.into())])
 }
 
+/// The computer the engine runs on does not answer: the game waits.
+pub fn engine_lost(lang: Language, who: &str) -> String {
+    lang.format("engine-lost", &[("who", who.into())])
+}
+
 pub fn note(lang: Language, note: Note) -> String {
     match note {
         Note::NewGame => new_game(lang),

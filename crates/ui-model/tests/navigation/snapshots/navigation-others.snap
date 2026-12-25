@@ -256,6 +256,7 @@ vintage-picker: Vintage · Tabs
   → Games · CloseGames [GamesFiles]: OpenGames
   → Home: CloseNewGame
   → Lichess: OpenLichess, OpenLichessAccount
+  → NewGame: OpenNewGame
   → Rating: OpenRating
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
@@ -297,6 +298,7 @@ vintage-makers: Vintage · Tabs
   → Games · CloseGames [GamesFiles]: OpenGames
   → Home: CloseNewGame
   → Lichess: OpenLichess, OpenLichessAccount
+  → NewGame: OpenNewGame
   → NewGame [preferences]: PickVintage(0)
   → Rating: OpenRating
   → SetTime: OpenSetTime
@@ -337,6 +339,7 @@ clock: Clock
   → Games · CloseGames [GamesFiles]: OpenGames
   → Home: CloseNewGame
   → Lichess: OpenLichess, OpenLichessAccount
+  → NewGame: OpenNewGame
   → Rating: OpenRating
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings
@@ -377,7 +380,7 @@ clock-custom: Custom
   → Games · CloseGames [GamesFiles]: OpenGames
   → Home: CloseNewGame
   → Lichess: OpenLichess, OpenLichessAccount
-  → NewGame: CloseClock, PickClock(1)
+  → NewGame: OpenNewGame, CloseClock, PickClock(1)
   → Rating: OpenRating
   → SetTime: OpenSetTime
   → Settings · OpenLanguages: OpenSettings

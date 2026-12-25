@@ -333,6 +333,18 @@ fn every_command_that_a_screen_does_not_offer() {
     snapshot("navigation-others", &leads);
 }
 
+/// New game opens on its own screen, whatever was open over it when another game took its place.
+#[test]
+fn new_game_opens_on_its_own_screen() {
+    for name in ["clock", "clock-custom", "vintage-picker"] {
+        let mut table = sample(name);
+        table.ui.show_web_game();
+        assert!(matches!(table.view(), View::Home(_) | View::Game(_)));
+        table.run(Command::OpenNewGame);
+        assert!(matches!(table.view(), View::NewGame(_)), "after {name}");
+    }
+}
+
 /// The way back that a screen draws: its title's arrow, or its button. None at the root.
 fn way_back(view: &View) -> Option<Command> {
     Some(match view {

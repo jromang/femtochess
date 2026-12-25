@@ -1481,6 +1481,10 @@ impl Ui {
                     draft.mode = Mode::Normal;
                 }
                 self.draft = Some(draft);
+                // On its own screen, whatever was open over it before.
+                self.clock_mode = None;
+                self.custom = None;
+                self.vintage_picker = None;
             }
             (Command::CloseNewGame, _) => {
                 self.draft = None;

@@ -1,9 +1,9 @@
 //! Chessnut's boards (Air, Pro, Evo, Move): pieces identified, a light under each field. The same
 //! messages travel as USB HID reports (Chessnut's EasyLinkSDK) and as Bluetooth LE notifications
 //! (PicoChess): the host switches the board to real-time mode, then the board reports its 64
-//! fields as they change (`01 24`, then 32 bytes of two fields each and 4 more), and answers the
-//! battery and model requests. The host waits 200 ms between two of its messages (the SDK's
-//! `WRITE_INTERVAL`).
+//! fields as they change (`01 24` or `01 3D`, then 32 bytes of two fields each and a trailer),
+//! and answers the battery and model requests. The host waits 200 ms between two of its
+//! messages (the SDK's `WRITE_INTERVAL`).
 //!
 //! Ported from PicoChess (`github.com/JohanSjoblom/picochess`, GPL-3.0-or-later):
 //! `eboard/chessnut/parser.py`, `command.py` and `protocol.py`, and `eboard/eboard.py`'s
@@ -65,9 +65,6 @@ pub const BLE_WRITE_UUID: &str = "1b7e8272-2877-41c3-b46e-cf057c562023";
 /// it; a host that does gets both streams through the same [`Parser`].
 pub const BLE_REPLIES_UUID: &str = "1b7e8273-2877-41c3-b46e-cf057c562023";
 
-/// A position report: its header and its length after the header.
-const POSITION: [u8; 2] = [0x01, 0x24];
-const POSITION_DATA: usize = 36;
 /// What is kept of a message cut short, at most.
 const MAX_BUFFER: usize = 256;
 
@@ -204,22 +201,26 @@ enum Found {
 
 /// The message at the start of `rest`, PicoChess's order of checks.
 fn message(rest: &[u8]) -> Found {
-    let known: [(&[u8], usize); 5] = [
-        (&POSITION, POSITION.len() + POSITION_DATA),
+    let known: [&[u8]; 6] = [
+        // The Air's longer USB report has the same 32 piece bytes.
+        &[0x01, 0x24],
+        &[0x01, 0x3D],
         // The battery of the others: percent, status.
-        (&[0x2A, 0x02], 4),
+        &[0x2A, 0x02],
         // The Move's battery: status, percent.
-        (&[0x41, 0x03, 0x0C], 5),
+        &[0x41, 0x03, 0x0C],
         // The number of files, from the others.
-        (&[0x32, 0x01], 3),
+        &[0x32, 0x01],
         // The Move's answer to its own request for the files.
-        (&[0x41, 0x05, 0x15], 7),
+        &[0x41, 0x05, 0x15],
     ];
-    for (header, len) in known {
+    for header in known {
         let n = header.len().min(rest.len());
         if rest[..n] != header[..n] {
             continue;
         }
+        // The length byte counts everything after the report ID and length.
+        let len = 2 + usize::from(header[1]);
         let Some(m) = rest.get(..len) else {
             return Found::Short;
         };
@@ -330,7 +331,17 @@ impl Protocol for Chessnut {
 
     fn receive(&mut self, data: &[u8], _now: Duration) -> Vec<Reading> {
         let mut readings = Vec::new();
-        for report in self.parser.parse(data) {
+        let reports = if self.hid_outputs.is_some() {
+            // Each HID read is one report. The Air's battery padding can
+            // contain bytes from the last position, including valid headers.
+            match message(data) {
+                Found::Whole(_, Some(report)) => vec![report],
+                _ => return readings,
+            }
+        } else {
+            self.parser.parse(data)
+        };
+        for report in reports {
             self.recognised = true;
             match report {
                 Report::Position(fields) => {
@@ -460,6 +471,74 @@ mod tests {
     #[test]
     fn initial_position() {
         assert_eq!(positions(&Parser::new().parse(&hex(START))), [STARTING]);
+    }
+
+    /// Positions from a Chessnut Air 2d80:8003 on Windows. The trailer
+    /// changes even when no piece moves.
+    #[test]
+    fn usb_air_reports_e4_and_e5_once_each() {
+        let mut board = Chessnut::usb(&[0x21, 0x0a, 0x29]);
+        board.start(Duration::ZERO);
+        let mut identified = 0;
+        let mut seen = Vec::new();
+        for (ms, data) in [
+            (
+                10_390,
+                "013d58233185444444440000000000000000000000000000000077777777a6c99b6a8e0f",
+            ),
+            (
+                24_904,
+                "013d58233185444444440000000000000000007000000000000077077777a6c99b6a9d0f",
+            ),
+            (
+                30_404,
+                "013d58233185440444440000000000400000007000000000000077077777a6c99b6aa30f",
+            ),
+            (
+                78_408,
+                "013d58233185440444440000000000400000007000000000000077077777a6c99b6ad40f",
+            ),
+        ] {
+            let mut report = hex(data);
+            report.resize(65, 0);
+            for reading in board.receive(&report, Duration::from_millis(ms)) {
+                match reading {
+                    Reading::Identified(_) => identified += 1,
+                    Reading::Pieces(fields) => seen.push(placement(&fields)),
+                    other => panic!("unexpected reading {other:?}"),
+                }
+            }
+        }
+        assert_eq!(identified, 1);
+        assert_eq!(
+            seen,
+            [
+                STARTING,
+                "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR",
+                "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR",
+            ]
+        );
+    }
+
+    #[test]
+    fn usb_padding_and_short_reports_do_not_spill_into_the_next_position() {
+        let mut board = Chessnut::usb(&[]);
+        let mut battery = hex("2a026401");
+        battery.extend(hex(START));
+        battery.resize(65, 0);
+        assert_eq!(
+            board.receive(&battery, Duration::ZERO),
+            [Reading::Battery {
+                percent: 100,
+                charging: true
+            }]
+        );
+        let start = hex(START);
+        assert!(board.receive(&start[..30], Duration::ZERO).is_empty());
+        assert!(matches!(
+            board.receive(&start, Duration::ZERO).as_slice(),
+            [Reading::Identified(_), Reading::Pieces(fields)] if placement(fields) == STARTING
+        ));
     }
 
     /// The parser reports every position; the protocol, changes only.

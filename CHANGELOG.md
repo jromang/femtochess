@@ -26,6 +26,7 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ### Fixed
 
+- FemtoChess recognises moves on Chessnut Air boards that send longer USB position reports.
 - A UCI engine on another computer that stops answering no longer loses the game: the clock stops, the
   screen says so and the engine is asked again. When Gaia takes over, the screen names it (#275).
 - A quote or a backslash in a book's, a voice's or a computer's name no longer resets every setting at

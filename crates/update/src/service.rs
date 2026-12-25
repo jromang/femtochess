@@ -312,7 +312,9 @@ impl Worker {
                 warn!("updates: the release refused: {e}");
                 match e {
                     femtochess_sdpack::Error::Signature => Failure::Signature,
-                    femtochess_sdpack::Error::Schema(_) => Failure::Later,
+                    femtochess_sdpack::Error::Schema(_) | femtochess_sdpack::Error::Keys(_) => {
+                        Failure::Later
+                    }
                     _ => Failure::Manifest,
                 }
             })?;

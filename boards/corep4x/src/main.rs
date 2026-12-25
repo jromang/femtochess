@@ -120,6 +120,8 @@ fn main() {
         _ => warn!("L1 data cache: unexpected boot mode, requested mode 0"),
     }
     info!("FemtoChess {} on the CoreP4X", update::VERSION);
+    #[cfg(feature = "emu")]
+    emu::announce();
     let (last_crash, progress) = crash::open();
     heap::log_failures();
     // The installer's questions over USB answered from the start.
@@ -210,7 +212,7 @@ fn updates() -> femtochess_app::Updates {
     #[cfg(feature = "emu")]
     let source = femtochess_update::Source {
         base: emu::UPDATES.to_string(),
-        trusted: femtochess_update::Trusted::ReleaseAndTest,
+        trusted: update::TRUSTED,
         board: femtochess_update::BOARD.to_string(),
     };
     #[cfg(not(feature = "emu"))]

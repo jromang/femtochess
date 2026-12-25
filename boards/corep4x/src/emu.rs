@@ -35,6 +35,7 @@ use femtochess_core::reader::{self, BoardEvent, BoardRequest};
 use femtochess_platform::{
     BoardLink, Content, Http, HttpRequest, HttpResponse, LinkError, LocalNetwork, Method,
 };
+use femtochess_update::image::EMULATOR_MARK;
 use log::{info, warn};
 
 use crate::tasks;
@@ -61,6 +62,13 @@ const READER_STACK: usize = 16 * 1024;
 /// firmware reaches the PC's loopback address (esp-emulator's docs/guides/BROWSER.md, "the same as
 /// with --net user in the native emulator").
 pub const UPDATES: &str = "http://10.0.2.1:8649";
+
+/// Says on the console what this build is: the mark that `release-tool` looks for, so that no such
+/// build is ever signed for boards.
+pub fn announce() {
+    let mark = std::hint::black_box(EMULATOR_MARK);
+    warn!("emu: {}", String::from_utf8_lossy(mark));
+}
 
 /// Mirror GitHub release assets on the test server before publication.
 /// The update service already uses UPDATES for its manifest in emulation.

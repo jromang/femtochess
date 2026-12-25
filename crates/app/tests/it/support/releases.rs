@@ -102,6 +102,7 @@ impl Releases {
         let manifest = Manifest {
             schema: 2,
             release: Some(version()),
+            keys: None,
             comment: None,
             firmware: Some(Firmware {
                 board: femtochess_update::BOARD.into(),

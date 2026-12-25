@@ -312,6 +312,7 @@ fn manifest(release: &str, firmware: Option<&str>, items: Vec<Item>) -> Manifest
     Manifest {
         schema: 2,
         release: Some(version(release)),
+        keys: None,
         comment: None,
         firmware: firmware.map(|v| Firmware {
             board: BOARD.into(),

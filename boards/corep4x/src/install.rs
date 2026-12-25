@@ -39,7 +39,7 @@ use esp_idf_svc::sys::{
 use femtochess_board_logic::start::{self, LastReset, Previous, Start};
 use femtochess_platform::{Content, Store};
 use femtochess_sdpack::hash::Sha256;
-use femtochess_sdpack::{Manifest, Trusted, hex};
+use femtochess_sdpack::{Manifest, hex};
 use femtochess_update::image;
 use log::{error, info, warn};
 
@@ -542,13 +542,8 @@ fn check_manifest(image: &[u8], sha256: &[u8; 32]) -> Result<String, String> {
         .map_err(|e| format!("{}: {e}", femtochess_update::MANIFEST))?;
     let signature = fs::read(card(femtochess_update::SIGNATURE))
         .map_err(|e| format!("{}: {e}", femtochess_update::SIGNATURE))?;
-    let trusted = if cfg!(feature = "emu") {
-        Trusted::ReleaseAndTest
-    } else {
-        Trusted::Release
-    };
     let checked = Instant::now();
-    let (manifest, signer) = Manifest::verified(&json, &signature, trusted)
+    let (manifest, signer) = Manifest::verified(&json, &signature, update::TRUSTED)
         .map_err(|e| format!("{}: {e}", femtochess_update::MANIFEST))?;
     let checked = checked.elapsed();
     let firmware = manifest

@@ -227,6 +227,7 @@ pub(crate) fn prepare(dir: &Path) -> std::io::Result<Setup> {
     let first = Manifest {
         schema: 2,
         release: Some(version("0.1.0")),
+        keys: None,
         comment: None,
         firmware: None,
         items: vec![names(&base, "0.1.0", &[&old_a, &old_b]), books(true)],
@@ -254,6 +255,7 @@ pub(crate) fn prepare(dir: &Path) -> std::io::Result<Setup> {
     let release = Manifest {
         schema: 2,
         release: Some(version("0.2.0")),
+        keys: None,
         comment: None,
         firmware: Some(Firmware {
             board: femtochess_update::BOARD.into(),

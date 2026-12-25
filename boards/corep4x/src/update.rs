@@ -23,6 +23,7 @@ use esp_idf_svc::sys::{
 };
 use femtochess_board_logic::start::{Crash, LastReset};
 use femtochess_platform::{Store, Update};
+use femtochess_sdpack::Trusted;
 use log::{info, warn};
 
 use crate::nvs::NvsStore;
@@ -37,6 +38,12 @@ pub const VERSION: &str = match option_env!("FEMTOCHESS_EMU_VERSION") {
 };
 #[cfg(not(feature = "emu"))]
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The keys whose releases are taken: the release key; built for esp-emu, the test key too.
+#[cfg(feature = "emu")]
+pub(crate) const TRUSTED: Trusted = Trusted::ReleaseAndTest;
+#[cfg(not(feature = "emu"))]
+pub(crate) const TRUSTED: Trusted = Trusted::Release;
 
 /// The NVS's key (the store's namespace) of the install the next start makes: [`UPDATE`] or
 /// [`PREVIOUS`].

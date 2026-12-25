@@ -20,8 +20,10 @@ use std::sync::{PoisonError, RwLock};
 use digest::consts::U64;
 use digest::{FixedOutput, HashMarker, Output, OutputSizeUser, Update};
 
+#[cfg(any(test, feature = "test-key"))]
 mod known;
 
+#[cfg(any(test, feature = "test-key"))]
 pub use known::{Answer, TEST_MESSAGE, TEST_SIGNATURE, known_answers};
 
 /// A hash under way on a board's accelerator: its data, then its digest.

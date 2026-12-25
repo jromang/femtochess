@@ -20,6 +20,10 @@ const CHECKSUM_SEED: u8 = 0xEF;
 /// A full revision that says "any" (`max_chip_rev_full`, `max_efuse_blk_rev_full`).
 pub const ANY_REVISION: u16 = 0xFFFF;
 
+/// What a firmware built for the emulator holds, and no other: such a build trusts the test key.
+/// The release tool looks for it before it signs.
+pub const EMULATOR_MARK: &[u8] = b"FemtoChess built for the emulator";
+
 /// What went wrong in reading the flash or the file.
 type Unread = Box<dyn std::error::Error + Send + Sync>;
 

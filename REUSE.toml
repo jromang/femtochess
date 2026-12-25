@@ -87,14 +87,19 @@ path = [
 SPDX-FileCopyrightText = "2026 Jean-François Romang"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
-# The icons' origin is an open question: THIRD_PARTY.md.
+# Drawn for FemtoChess; two have outlines in common with Lucide's icons: THIRD_PARTY.md.
 [[annotations]]
 path = "crates/ui/ui/icons/**"
 SPDX-FileCopyrightText = "2026 Jean-François Romang"
 SPDX-License-Identifier = "GPL-3.0-or-later"
-SPDX-FileComment = "Origin not recorded, see THIRD_PARTY.md"
 
-# As their Cargo.toml says: Maia-3's port, and what is built on it.
+[[annotations]]
+path = ["crates/ui/ui/icons/bluetooth.svg", "crates/ui/ui/icons/wifi.svg"]
+SPDX-FileCopyrightText = ["2026 Jean-François Romang", "2026 Lucide Icons and Contributors"]
+SPDX-License-Identifier = "GPL-3.0-or-later AND ISC"
+
+# FemtoChess's own code. The programs built from it include Maia-3's port, and are handed out under
+# the AGPL as a whole: README.md.
 [[annotations]]
 path = [
     "crates/app/**",
@@ -109,12 +114,6 @@ path = [
     "boards/corep4x/components/m5stack_*/*",
     "boards/corep4x/components/m5stack_display/femtochess_display/**",
 ]
-SPDX-FileCopyrightText = "2026 Jean-François Romang"
-SPDX-License-Identifier = "AGPL-3.0-or-later"
-
-# As its header says.
-[[annotations]]
-path = "boards/corep4x/components/femtochess_flasher/**"
 SPDX-FileCopyrightText = "2026 Jean-François Romang"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
@@ -305,7 +304,7 @@ SPDX-FileCopyrightText = [
     "2026 Jean-François Romang",
     "2026 M5Stack Technology CO LTD",
 ]
-SPDX-License-Identifier = "AGPL-3.0-or-later AND MIT"
+SPDX-License-Identifier = "GPL-3.0-or-later AND MIT"
 
 [[annotations]]
 path = "boards/corep4x/components/femtochess_audio/shim.c"
@@ -314,7 +313,7 @@ SPDX-FileCopyrightText = [
     "2026 M5Stack Technology CO LTD",
     "2025 exia",
 ]
-SPDX-License-Identifier = "AGPL-3.0-or-later AND MIT"
+SPDX-License-Identifier = "GPL-3.0-or-later AND MIT"
 
 [[annotations]]
 path = "boards/corep4x/components/femtochess_usb/shim.c"
@@ -323,7 +322,7 @@ SPDX-FileCopyrightText = [
     "2026 M5Stack Technology CO LTD",
     "Espressif Systems (Shanghai) CO LTD",
 ]
-SPDX-License-Identifier = "AGPL-3.0-or-later AND MIT AND Apache-2.0"
+SPDX-License-Identifier = "GPL-3.0-or-later AND MIT AND Apache-2.0"
 
 [[annotations]]
 path = "boards/corep4x/components/femtochess_ble/shim.c"
@@ -332,7 +331,7 @@ SPDX-FileCopyrightText = [
     "PicoChess's authors",
     "Espressif Systems (Shanghai) CO LTD",
 ]
-SPDX-License-Identifier = "AGPL-3.0-or-later AND GPL-3.0-or-later AND Apache-2.0"
+SPDX-License-Identifier = "GPL-3.0-or-later AND Apache-2.0"
 
 # ---- FemtoChess Web ----
 

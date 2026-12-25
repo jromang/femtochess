@@ -26,6 +26,15 @@ m68k-jit = []
 # ESP32-P4 only. Enables Xespv in the native 68040 backend.
 m68k-p4 = ["m68k-jit"]
 m68k-jit-check = ["m68k-jit"]
+# Every JIT, each of its entries replayed through the interpreter: `cargo xtask test` runs the
+# tests of the emitted code with it, on the PC.
+jit-check = [
+    "m68k-jit-check",
+    "h8-jit-check",
+    "avr-jit-check",
+    "sparc-jit-check",
+    "arm-jit-check",
+]
 
 [dependencies]
 bytemuck = "1"
@@ -40,6 +49,8 @@ shakmaty.workspace = true
 workspace = true
 
 [dev-dependencies]
+# Runs what the JITs emit (src/rv32/tests/host.rs).
+femtochess-rv32-sim.workspace = true
 femtochess-test-support.workspace = true
 # The 6502 core of cpu::m65's differential test.
 mos6502 = "0.10.1"

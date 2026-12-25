@@ -1965,6 +1965,7 @@ dependencies = [
  "femtochess-eboard-proto",
  "femtochess-engines",
  "femtochess-m68k",
+ "femtochess-rv32-sim",
  "femtochess-test-support",
  "flate2",
  "mos6502",

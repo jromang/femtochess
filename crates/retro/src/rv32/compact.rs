@@ -3,6 +3,10 @@
 //! branches and jumps, whose distances can only shrink.
 use crate::rv32::jal;
 
+/// Whether the target has the compressed instructions. A PC runs emitted code in the tests alone,
+/// where it stands for the board.
+pub(crate) const COMPRESSED: bool = cfg!(any(target_feature = "c", test));
+
 pub(super) fn short(w: u32) -> Option<u16> {
     let rd = w >> 7 & 31;
     let rs = w >> 15 & 31;
@@ -168,7 +172,7 @@ pub(crate) fn relax(code: &mut Vec<u32>, table: usize) -> Option<()> {
 pub(crate) fn linked(code: &mut Vec<u32>, table: usize) -> Option<()> {
     // A long AUIPC/JALR pair needs two coordinated relocations.
     // Keep the original layout if the emitter needed such a pair.
-    if cfg!(target_feature = "c") && !code[2 + table..].iter().any(|w| w & 127 == 0x17) {
+    if COMPRESSED && !code[2 + table..].iter().any(|w| w & 127 == 0x17) {
         pack(code, table, 2, (table as u32 + 2) * 4)?;
     }
     Some(())

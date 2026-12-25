@@ -115,7 +115,7 @@ impl Layout {
     /// Keep a fallible, pre-relaxation copy only during warmup. Code with
     /// live PC-relative long transfers is checked again during extraction.
     pub(crate) fn capture(self, code: &[u32]) -> Option<Plan> {
-        if !cfg!(target_feature = "c") && !cfg!(test) {
+        if !super::compact::COMPRESSED {
             return None;
         }
         let bytes = self.table.len().checked_mul(self.stride as usize)?;

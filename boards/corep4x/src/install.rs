@@ -35,6 +35,9 @@ use esp_idf_svc::sys::{
     esp_partition_subtype_t_ESP_PARTITION_SUBTYPE_APP_FACTORY,
     esp_partition_type_t_ESP_PARTITION_TYPE_APP,
 };
+use femtochess_board_logic::image::{
+    ESP32_P4, Extent, ImageError, MeasureError, check_description,
+};
 use femtochess_platform::Store;
 use femtochess_sdpack::hash::Sha256;
 use femtochess_sdpack::{Manifest, Trusted, hex};
@@ -271,13 +274,7 @@ fn install(
         ));
     }
     // 4. An application image for this chip.
-    let len = app_image_len(&mut |at, buf: &mut [u8]| {
-        let end = at + buf.len();
-        let part = image.get(at..end).ok_or("the image ends early")?;
-        buf.copy_from_slice(part);
-        Ok(())
-    })?;
-    check_app_image(&image, len)?;
+    let len = check_app_image(&image).map_err(|e| e.to_string())?;
     // SAFETY: the image, whole, alive across the call, which only reads it.
     let code = unsafe { fc_flasher_check_image(image.as_ptr(), image.len() as u32) };
     if code != 0 {
@@ -328,10 +325,10 @@ fn install(
             .map_or(std::ptr::null(), |s| s.full.as_ptr().cast()),
         width: screen.as_ref().map_or(0, |s| s.width),
         height: screen.as_ref().map_or(0, |s| s.height),
-        bar_x0: screen.as_ref().map_or(0, |s| s.bar.0),
-        bar_x1: screen.as_ref().map_or(0, |s| s.bar.1),
-        bar_y0: screen.as_ref().map_or(0, |s| s.bar.2),
-        bar_y1: screen.as_ref().map_or(0, |s| s.bar.3),
+        bar_x0: screen.as_ref().map_or(0, |s| s.bar.columns.start),
+        bar_x1: screen.as_ref().map_or(0, |s| s.bar.columns.end),
+        bar_y0: screen.as_ref().map_or(0, |s| s.bar.rows.start),
+        bar_y1: screen.as_ref().map_or(0, |s| s.bar.rows.end),
         bar_reversed: display::UPSIDE_DOWN,
     };
     // The console's last lines out before the interrupts go.
@@ -426,8 +423,7 @@ fn previous_record() -> Result<Record, String> {
 /// Copies the image that runs to `update/previous.bin`, unless the card has it already: its
 /// length from its header, its SHA-256 read from the flash, compared with the record's.
 fn keep_running_image(factory: &Factory) -> Result<(), String> {
-    let len = app_image_len(&mut |at, buf: &mut [u8]| factory.read(at, buf))
-        .map_err(|e| format!("the running image: {e}"))?;
+    let len = running_image_len(factory).map_err(|e| format!("the running image: {e}"))?;
     let mut buf = vec![0u8; CHUNK];
     let mut hash = Sha256::new();
     let mut at = 0;
@@ -557,75 +553,21 @@ fn check_manifest(image: &[u8], sha256: &[u8; 32]) -> Result<String, String> {
     Ok(firmware.version.to_string())
 }
 
-/// ESP-IDF's application image (`esp_image_format.h`): its header's magic byte, the ESP32-P4's
-/// chip id, the image's checksum's alignment, the SHA-256 appended, its description's magic word.
-const IMAGE_MAGIC: u8 = 0xE9;
-const CHIP_ID_ESP32P4: u16 = 0x0012;
-const HEADER: usize = 24;
-const SEGMENT_HEADER: usize = 8;
-const MAX_SEGMENTS: u8 = 16;
-const APP_DESC_MAGIC: u32 = 0xABCD_5432;
-
-/// Reads an image's bytes at an offset into a buffer: from the PSRAM, or from the flash.
-type ReadAt<'a> = dyn FnMut(usize, &mut [u8]) -> Result<(), String> + 'a;
-
-/// An application image's length from its header and segments: up to its checksum (the end
-/// aligned to 16 bytes) and the SHA-256 appended after it, if the header says so.
-fn app_image_len(read: &mut ReadAt<'_>) -> Result<usize, String> {
-    let mut header = [0u8; HEADER];
-    read(0, &mut header)?;
-    if header[0] != IMAGE_MAGIC {
-        return Err(format!(
-            "not an application image (magic 0x{:02X})",
-            header[0]
-        ));
-    }
-    let chip = u16::from_le_bytes([header[12], header[13]]);
-    if chip != CHIP_ID_ESP32P4 {
-        return Err(format!("an image for chip 0x{chip:04X}, not the ESP32-P4"));
-    }
-    let segments = header[1];
-    if segments == 0 || segments > MAX_SEGMENTS {
-        return Err(format!("{segments} segments"));
-    }
-    let mut at = HEADER;
-    for _ in 0..segments {
-        let mut segment = [0u8; SEGMENT_HEADER];
-        read(at, &mut segment)?;
-        let len = u32::from_le_bytes([segment[4], segment[5], segment[6], segment[7]]) as usize;
-        at = at
-            .checked_add(SEGMENT_HEADER + len)
-            .ok_or("a segment too long")?;
-    }
-    // The checksum byte ends the image, padded to 16 bytes; then the SHA-256 if appended.
-    let end = (at + 1).next_multiple_of(16);
-    let hash_appended = header[23] == 1;
-    Ok(end + if hash_appended { 32 } else { 0 })
+/// The length of the image that runs, from its headers in the flash.
+fn running_image_len(factory: &Factory) -> Result<usize, MeasureError<String>> {
+    let extent = Extent::measure(|at, buf: &mut [u8]| factory.read(at as usize, buf))?;
+    extent.header.is_for(ESP32_P4)?;
+    Ok(extent.size() as usize)
 }
 
-/// Checks an application image held whole: as long as its segments say (or padded after), its
-/// appended SHA-256 its content's, its description where it belongs.
-fn check_app_image(image: &[u8], len: usize) -> Result<(), String> {
-    if len > image.len() || image[len..].iter().any(|&b| b != 0xFF && b != 0) {
-        return Err(format!(
-            "the image's segments say {len} bytes, the file has {}",
-            image.len()
-        ));
-    }
-    if image[23] == 1 {
-        let digest = Sha256::digest(&image[..len - 32]);
-        if digest.as_ref().map(|d| &d[..]) != Some(&image[len - 32..len]) {
-            return Err("the image's own SHA-256 does not match its content".into());
-        }
-    }
-    let at = HEADER + SEGMENT_HEADER;
-    let magic = image
-        .get(at..at + 4)
-        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
-    if magic != Some(APP_DESC_MAGIC) {
-        return Err("no application description in the first segment".into());
-    }
-    Ok(())
+/// Checks an application image held whole: for this chip, as long as its segments say (or padded
+/// after), its appended SHA-256 its content's, its description where it belongs. Its length.
+fn check_app_image(image: &[u8]) -> Result<u32, ImageError> {
+    let extent = Extent::of(image)?;
+    extent.header.is_for(ESP32_P4)?;
+    extent.check_hash(image)?;
+    check_description(image)?;
+    Ok(extent.size())
 }
 
 /// The screens' language, from the card's preferences (English without them).

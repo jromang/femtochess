@@ -16,6 +16,7 @@ license = "GPL-3.0-or-later"
 [workspace.dependencies]
 femtochess-app = { path = "crates/app" }
 femtochess-audio = { path = "crates/audio" }
+femtochess-board-logic = { path = "crates/board-logic" }
 femtochess-core = { path = "crates/core" }
 femtochess-eboard-proto = { path = "crates/eboard-proto" }
 # The 68k family's cores: rc-m68k 0.4.2 (GPL-3.0-or-later), brought in and modified (crates/m68k).
@@ -132,6 +133,15 @@ struct_excessive_bools = "allow"
 # Enough for a backtrace, at a third of the build folder's size and less linking.
 [profile.dev]
 debug = "line-tables-only"
+
+# Slint's compiler draws every glyph of the screens in the build script of femtochess-ui: optimised,
+# it is built once and saves minutes each time a screen changes.
+[profile.dev.build-override]
+opt-level = 2
+debug = false
+
+[profile.release.build-override]
+opt-level = 2
 
 # The network kernels stay fast in debug builds, so that golden tests run in seconds.
 [profile.dev.package.femtochess-nn]

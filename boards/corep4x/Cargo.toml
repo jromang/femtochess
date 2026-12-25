@@ -111,6 +111,8 @@ getrandom = "0.4"
 femtochess-app = { path = "../../crates/app", default-features = false }
 # The recordings heard again (src/recorder.rs) and the test sound, through the application's mixer.
 femtochess-audio = { path = "../../crates/audio" }
+# What the drivers decide without the hardware, tested on the PC.
+femtochess-board-logic = { path = "../../crates/board-logic" }
 femtochess-core = { path = "../../crates/core" }
 # Gaia's stack, which its thread gets (src/tasks.rs).
 femtochess-gaia = { path = "../../crates/gaia" }

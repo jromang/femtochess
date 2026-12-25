@@ -70,8 +70,7 @@ failures into the RV32 publisher from the repository root. The second test
 uses Zig and QEMU with simulated cache views.
 
 ```sh
-rustc --edition 2024 --test boards/corep4x/src/jit/pool.rs -o /tmp/femtochess-jit-pool
-/tmp/femtochess-jit-pool
+cargo test -p femtochess-board-logic pool
 bash tools/vintage/rv32/test-publisher.sh
 ```
 

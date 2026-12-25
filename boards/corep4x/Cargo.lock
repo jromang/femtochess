@@ -1551,6 +1551,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-board-logic"
+version = "0.2.8"
+dependencies = [
+ "femtochess-platform",
+ "femtochess-sdpack",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "femtochess-core"
 version = "0.2.8"
 dependencies = [
@@ -1570,6 +1579,7 @@ dependencies = [
  "esp-idf-svc",
  "femtochess-app",
  "femtochess-audio",
+ "femtochess-board-logic",
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",

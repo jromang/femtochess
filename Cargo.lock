@@ -1837,6 +1837,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-board-logic"
+version = "0.2.8"
+dependencies = [
+ "femtochess-platform",
+ "femtochess-sdpack",
+ "femtochess-test-support",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "femtochess-bridge"
 version = "0.2.8"
 dependencies = [
@@ -2058,6 +2068,9 @@ dependencies = [
 [[package]]
 name = "femtochess-test-support"
 version = "0.2.8"
+dependencies = [
+ "sha2",
+]
 
 [[package]]
 name = "femtochess-ui"

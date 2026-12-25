@@ -8,6 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
+pub mod esp_image;
+
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)

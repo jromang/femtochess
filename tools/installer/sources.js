@@ -1,5 +1,3 @@
-import { downloadMagnet } from "./webtorrent.js";
-
 const maxBytes = 2 * 1024 ** 3;
 const gateways = ["https://gateway.pinata.cloud", "https://ipfs.filebase.io"];
 
@@ -77,7 +75,10 @@ export async function downloadSource(link, options = {}) {
   const { signal, onProgress = () => {}, idleMs = 90000 } = options;
   signal?.throwIfAborted();
   const kind = sourceKind(link);
-  if (kind === "magnet") return downloadMagnet(link, options);
+  if (kind === "magnet") {
+    const { downloadMagnet } = await import("./webtorrent.js");
+    return downloadMagnet(link, options);
+  }
 
   const idle = new AbortController();
   const combined = signal ? AbortSignal.any([signal, idle.signal]) : idle.signal;

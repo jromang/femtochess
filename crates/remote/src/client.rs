@@ -566,12 +566,15 @@ impl Engine for RemoteOrLocal {
         }
     }
 
-    /// The computer failed, and there is no engine here to play in its place.
+    /// The engine here failed, or the computer did and there is none here to play in its place.
     fn failure(&self) -> Option<EngineError> {
-        if self.local.is_some() || self.is_remote() {
+        if self.is_remote() {
             return None;
         }
-        self.trouble.clone().map(EngineError::Unreachable)
+        match &self.local {
+            Some(local) => local.failure(),
+            None => self.trouble.clone().map(EngineError::Unreachable),
+        }
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

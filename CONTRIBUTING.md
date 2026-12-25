@@ -33,6 +33,22 @@ public runner, so **run `cargo xtask test --full` before merging a change to `cr
 
 CI runs on every push to `main` and on pull requests. It reports and does not block.
 
+## Python tools
+
+```sh
+uv run ruff format
+uv run ruff check
+uv run ty check
+uv run pytest
+```
+
+The root `pyproject.toml` configures them. A script that needs no package runs with `python3`; one
+that does names its packages in its header (PEP 723), with a lock beside it, and runs with
+`uv run SCRIPT`. After changing a header: `uv lock --script SCRIPT`. `tools/maia3` and `tools/voices`
+are projects of their own.
+
+A download names a revision and a SHA-256: `tools/femtotools.py` has what it takes.
+
 ## The bar
 
 1. **Errors have a type.** No `Result<_, String>` in a library. A dropped error is logged, or a

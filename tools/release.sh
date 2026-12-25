@@ -139,39 +139,8 @@ pack sign --key "$key" "$out/latest.json"
 pack verify "$out/latest.json"
 
 # 6. Release notes.
-python3 -I - "$template" "$out" "$version" "$commit" "$image_name" "$firmware_url" \
-    "$root/crates/sdpack/keys/release.pub" <<'PY'
-import datetime, hashlib, pathlib, sys
-
-template, out, version, commit, image, url, public = sys.argv[1:]
-out = pathlib.Path(out)
-key = next(l.strip() for l in pathlib.Path(public).read_text().splitlines()
-           if l.strip() and not l.startswith("#"))
-what = {
-    "latest.json": "the manifest of the latest release",
-    "latest.json.sig": "its Ed25519 signature, 64 raw bytes",
-    image: f"FemtoChess {version}'s application image for the CoreP4X",
-}
-rows = ["| File | What | Size | SHA-256 |", "|---|---|---|---|"]
-for name in ("latest.json", "latest.json.sig", image):
-    data = (out / name).read_bytes()
-    rows.append(f"| `{name}` | {what[name]} | {len(data):,} bytes | `{hashlib.sha256(data).hexdigest()}` |")
-text = pathlib.Path(template).read_text()
-for name, value in {
-    "version": version,
-    "date": datetime.date.today().isoformat(),
-    "commit": commit,
-    "short": commit[:7],
-    "image": image,
-    "firmware_url": url,
-    "public_key": key,
-    "files": "\n".join(rows),
-}.items():
-    text = text.replace("{{" + name + "}}", value)
-if "{{" in text:
-    sys.exit("the card's template has a placeholder left: " + text[text.index("{{"):][:40])
-(out / "README.md").write_text(text)
-PY
+python3 -I "$root/tools/release/notes.py" "$template" "$out" "$version" "$commit" "$image_name" \
+    "$firmware_url" "$root/crates/sdpack/keys/release.pub"
 
 say "the release, in $out:"
 for file in latest.json latest.json.sig "$image_name" README.md; do

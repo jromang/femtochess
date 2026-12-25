@@ -114,26 +114,28 @@ class UpdateRun(User):
         self.session_over = True
         self.done = self.session == self.sessions
 
-    def swipe_up(self) -> None:
-        """A finger from the bottom to the top of the screen, in 240 ms."""
-        control(self.ctrl, "part touch input down:241,460")
+    def swipe_up(self, after_ms: int) -> None:
+        """A finger from the bottom to the top of the screen, in 240 ms, `after_ms` from now."""
+        control(self.ctrl, f"part touch input down:241,460 after {after_ms}")
         for i, y in enumerate((380, 300, 220, 140, 60), start=1):
-            control(self.ctrl, f"part touch input move:241,{y} after {40 * i}")
-        control(self.ctrl, "part touch input up after 240")
+            control(self.ctrl, f"part touch input move:241,{y} after {after_ms + 40 * i}")
+        control(self.ctrl, f"part touch input up after {after_ms + 240}")
 
     def to_updates_page(self, then_ms: int, what: str, xy: tuple[int, int]) -> None:
         """Home's Settings tile, the list swiped to its end, its last row (Settings › Updates);
-        then `what` tapped at `xy`, `then_ms` after."""
+        then `what` tapped at `xy`, `then_ms` after. All given to the emulator at once, by its own
+        clock: on a busy PC the script's turns are too far apart for swipes that follow each
+        other."""
 
-        def shown() -> None:
-            self.tap(LAST_SETTINGS_ROW, "Settings › Updates")
+        def touches() -> None:
+            self.tap(HOME_SETTINGS, "Home's Settings tile")
+            for i in range(4):
+                self.swipe_up(2000 + 900 * i)
+            self.tap(LAST_SETTINGS_ROW, "Settings › Updates", after_ms=6500)
+            self.tap(xy, what, after_ms=6500 + then_ms)
             self.on_page = True
 
-        self.later(1500, "Settings", lambda: self.tap(HOME_SETTINGS, "Home's Settings tile"))
-        for i in range(4):
-            self.later(3500 + 900 * i, "a swipe", self.swipe_up)
-        self.later(8000, "Updates", shown)
-        self.later(8000 + then_ms, what, lambda: self.tap(xy, what))
+        self.later(1500, "Settings", touches)
 
     def read_flash(self, what: str) -> None:
         """The flash below the factory partition, now (`read-region` on the control channel)."""
@@ -165,15 +167,11 @@ class UpdateRun(User):
             if not self.joined:
                 self.joined = True
                 self.join()
-        if (
-            "wifi: address" in text
-            and self.session not in (1, SWAPPED)
-            and self.started == 1
-            and not self.on_page
-        ):
-            # The day's check made already: Settings › Updates, Check now.
-            self.to_updates_page(2500, "Check now", ONE_ACTION)
-            self.to(f"session {self.session}: check")
+            if self.started == 1 and self.session not in (1, SWAPPED):
+                # The day's check made already: Settings › Updates, Check now. Ethernet, which the
+                # releases' server is on, had its address before the application started.
+                self.to_updates_page(2500, "Check now", ONE_ACTION)
+                self.to(f"session {self.session}: check")
         if "flasher: the point of no return" in text:
             self.installs += 1
             self.read_flash(f"point of no return {self.installs}")

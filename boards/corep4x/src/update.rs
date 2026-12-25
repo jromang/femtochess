@@ -10,17 +10,18 @@
 //! The rescue: every start that follows a crash (a panic, a watchdog) counts as a failed one, kept
 //! in the NVS; a start that runs for a while ([`femtochess_app::CONFIRM_AFTER`], the application
 //! then calls [`BoardUpdate::confirm`]) forgets them, and so does a start that follows a power-on or
-//! a restart of the board's own. At the third failed start in a row, the install mode puts back
-//! the image that ran before the last install (`update/previous.bin`).
+//! a restart of the board's own. After two in a row a start leaves the card's content out; after
+//! that one failed too, the install mode puts back the image that ran before the last install
+//! (`update/previous.bin`). `femtochess_board_logic::start` decides.
 
 use std::io;
 
 use esp_idf_svc::sys::{
     esp_reset_reason, esp_reset_reason_t_ESP_RST_CPU_LOCKUP, esp_reset_reason_t_ESP_RST_INT_WDT,
-    esp_reset_reason_t_ESP_RST_PANIC, esp_reset_reason_t_ESP_RST_POWERON,
-    esp_reset_reason_t_ESP_RST_SW, esp_reset_reason_t_ESP_RST_TASK_WDT,
-    esp_reset_reason_t_ESP_RST_WDT,
+    esp_reset_reason_t_ESP_RST_PANIC, esp_reset_reason_t_ESP_RST_SW,
+    esp_reset_reason_t_ESP_RST_TASK_WDT, esp_reset_reason_t_ESP_RST_WDT,
 };
+use femtochess_board_logic::start::{Crash, LastReset};
 use femtochess_platform::{Store, Update};
 use log::{info, warn};
 
@@ -50,29 +51,18 @@ pub(crate) const FAILED_STARTS_KEY: &str = "fw-bad-starts";
 /// previous firmware: for the application, once.
 pub(crate) const NOTE_KEY: &str = "fw-note";
 
-/// What the last reset says of the start before this one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LastReset {
-    /// A crash: a panic, a watchdog, a locked CPU.
-    Crash,
-    /// A restart of the board's own (an install, the player's Restart).
-    Restart,
-    /// A power-on, a reset button, anything else.
-    Other,
-}
-
 /// What the last reset was.
 pub(crate) fn last_reset() -> LastReset {
     // SAFETY: a read of what ESP-IDF found at the start.
     #[expect(non_upper_case_globals, reason = "ESP-IDF's names")]
     match unsafe { esp_reset_reason() } {
-        esp_reset_reason_t_ESP_RST_PANIC
-        | esp_reset_reason_t_ESP_RST_INT_WDT
+        esp_reset_reason_t_ESP_RST_PANIC | esp_reset_reason_t_ESP_RST_CPU_LOCKUP => {
+            LastReset::Crash(Crash::Error)
+        }
+        esp_reset_reason_t_ESP_RST_INT_WDT
         | esp_reset_reason_t_ESP_RST_TASK_WDT
-        | esp_reset_reason_t_ESP_RST_WDT
-        | esp_reset_reason_t_ESP_RST_CPU_LOCKUP => LastReset::Crash,
+        | esp_reset_reason_t_ESP_RST_WDT => LastReset::Crash(Crash::Frozen),
         esp_reset_reason_t_ESP_RST_SW => LastReset::Restart,
-        esp_reset_reason_t_ESP_RST_POWERON => LastReset::Other,
         _ => LastReset::Other,
     }
 }

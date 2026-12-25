@@ -2,7 +2,8 @@
 //! the radio, the engines and the application, the new firmware written over the old one.
 //!
 //! It runs when the NVS asks for it ([`update::INSTALL_KEY`], written by the application's
-//! install, `update.rs`), or as the rescue, at the third start in a row that follows a crash. It:
+//! install, `update.rs`), or as the rescue, once the starts have crashed with the card's content
+//! and without it (`femtochess_board_logic::start`). It:
 //! 1. keeps a copy of the image that runs on the card, `update/previous.bin`, its SHA-256, size and
 //!    version beside it (`update/previous.json`), unless that copy is already there (the rescue
 //!    puts that copy back instead);
@@ -35,7 +36,8 @@ use esp_idf_svc::sys::{
     esp_partition_subtype_t_ESP_PARTITION_SUBTYPE_APP_FACTORY,
     esp_partition_type_t_ESP_PARTITION_TYPE_APP,
 };
-use femtochess_platform::Store;
+use femtochess_board_logic::start::{self, LastReset, Previous, Start};
+use femtochess_platform::{Content, Store};
 use femtochess_sdpack::hash::Sha256;
 use femtochess_sdpack::{Manifest, Trusted, hex};
 use femtochess_update::image;
@@ -43,11 +45,9 @@ use log::{error, info, warn};
 
 use crate::board::Board;
 use crate::nvs::NvsStore;
-use crate::update::{self, LastReset, VERSION};
+use crate::update::{self, VERSION};
+use crate::watchdog::Watchdog;
 use crate::{SD, display, tasks};
-
-/// The third failed start in a row puts the previous firmware back.
-pub(crate) const RESCUE_AFTER: u32 = 3;
 
 /// The previous image on the card, and its record.
 const PREVIOUS_IMAGE: &str = "update/previous.bin";
@@ -101,7 +101,20 @@ pub(crate) struct Early {
 impl Early {
     /// Whether this start may install something: the radio waits until it is known.
     pub(crate) fn may_install(&self) -> bool {
-        self.asked.is_some() || self.failed_starts >= RESCUE_AFTER
+        self.asked.is_some() || start::may_rescue(self.failed_starts)
+    }
+
+    /// The starts that crashed in a row, this one's reset included.
+    pub(crate) fn failed_starts(&self) -> u32 {
+        self.failed_starts
+    }
+
+    /// What the application does with the card, when it starts: no rescue came before it.
+    pub(crate) fn content(&self) -> Content {
+        match start::start(self.failed_starts, Previous::Missing) {
+            Start::Application(content) => content,
+            Start::Rescue => Content::LeftOut,
+        }
     }
 }
 
@@ -110,11 +123,9 @@ impl Early {
 /// while the last start crashed is forgotten: the install mode itself may have crashed.
 pub(crate) fn early(store: &mut NvsStore) -> Early {
     let reset = update::last_reset();
-    let failed_starts = match reset {
-        LastReset::Crash => update::failed_starts(store) + 1,
-        _ => 0,
-    };
-    if failed_starts != update::failed_starts(store)
+    let before = update::failed_starts(store);
+    let failed_starts = start::failed_starts(before, reset);
+    if failed_starts != before
         && let Err(e) = update::set_failed_starts(store, failed_starts)
     {
         warn!("install: the failed starts not kept: {e}");
@@ -131,7 +142,7 @@ pub(crate) fn early(store: &mut NvsStore) -> Early {
         }
         None => None,
     };
-    if asked.is_some() && reset == LastReset::Crash {
+    if asked.is_some() && matches!(reset, LastReset::Crash(_)) {
         forget(
             store,
             "the start before this one crashed with the install under way",
@@ -162,32 +173,24 @@ fn forget(store: &mut NvsStore, why: &str) {
 /// The install mode, once the card is mounted: returns only when nothing installs at this start
 /// (none asked, or no previous image for the rescue). Otherwise the flasher restarts the chip with
 /// the new firmware; or, when something is wrong before it writes, the board restarts as it was.
-pub(crate) fn run(early: &Early, board: &mut Board, store: &mut NvsStore) {
+pub(crate) fn run(early: &Early, board: &mut Board, store: &mut NvsStore, watchdog: &Watchdog) {
     let source = match early.asked {
         Some(source) => source,
-        None if early.failed_starts >= RESCUE_AFTER => match previous_record() {
-            Ok(record) if record.version != VERSION => Source::Previous,
-            Ok(record) => {
+        None => {
+            let previous = previous();
+            if start::start(early.failed_starts, previous) != Start::Rescue {
                 warn!(
-                    "install: {} failed starts, but the previous firmware is this one ({}): \
-                     no rescue",
-                    early.failed_starts, record.version
-                );
-                return;
-            }
-            Err(e) => {
-                warn!(
-                    "install: {} failed starts, but no previous firmware to go back to ({e})",
+                    "install: {} failed starts, previous firmware: {previous:?}: no rescue",
                     early.failed_starts
                 );
                 return;
             }
-        },
-        None => return,
+            Source::Previous
+        }
     };
     let started = Instant::now();
     tasks::report("install");
-    let why = match install(source, early.failed_starts, board, store) {
+    let why = match install(source, early.failed_starts, board, store, watchdog) {
         Ok(never) => match never {},
         Err(why) => why,
     };
@@ -219,6 +222,7 @@ fn install(
     failed_starts: u32,
     board: &mut Board,
     store: &mut NvsStore,
+    watchdog: &Watchdog,
 ) -> Result<Never, String> {
     if !board.card() {
         return Err("no card".into());
@@ -227,7 +231,7 @@ fn install(
     let started = Instant::now();
     // 1. The image that runs, kept on the card (but for the rescue, which puts it back).
     if source == Source::Update {
-        keep_running_image(&factory)?;
+        keep_running_image(&factory, watchdog)?;
         info!("install: the running image kept in {:?}", started.elapsed());
     }
     // 2. The image to install, into the PSRAM.
@@ -237,7 +241,7 @@ fn install(
         Source::Previous => PREVIOUS_IMAGE,
     };
     let (image, sha256, hashing) =
-        read_image(&card(path), factory.size).map_err(|e| format!("{path}: {e}"))?;
+        read_image(&card(path), factory.size, watchdog).map_err(|e| format!("{path}: {e}"))?;
     info!(
         "install: {path} read into PSRAM, {} bytes, in {:?} (its SHA-256 in {hashing:?}); SHA-256 \
          {}",
@@ -411,9 +415,21 @@ fn previous_record() -> Result<Record, String> {
     Ok(record)
 }
 
+/// The firmware that the rescue would put back.
+fn previous() -> Previous {
+    match previous_record() {
+        Ok(record) if record.version == VERSION => Previous::Same,
+        Ok(_) => Previous::Another,
+        Err(e) => {
+            warn!("install: no previous firmware to go back to: {e}");
+            Previous::Missing
+        }
+    }
+}
+
 /// Copies the image that runs to `update/previous.bin`, unless the card has it already: its
 /// length from its header, its SHA-256 read from the flash, compared with the record's.
-fn keep_running_image(factory: &Factory) -> Result<(), String> {
+fn keep_running_image(factory: &Factory, watchdog: &Watchdog) -> Result<(), String> {
     let len = image::length(|at, buf| Ok(factory.read(at, buf)?))
         .map_err(|e| format!("the running image: {e}"))?;
     let mut buf = vec![0u8; CHUNK];
@@ -423,6 +439,7 @@ fn keep_running_image(factory: &Factory) -> Result<(), String> {
         let n = CHUNK.min(len - at);
         factory.read(at, &mut buf[..n])?;
         hash.update(&buf[..n]);
+        watchdog.feed();
         at += n;
     }
     let sha256 = hex(&hash
@@ -448,6 +465,7 @@ fn keep_running_image(factory: &Factory) -> Result<(), String> {
             factory.read(at, &mut buf[..n]).map_err(io::Error::other)?;
             hash.update(&buf[..n]);
             file.write_all(&buf[..n])?;
+            watchdog.feed();
             at += n;
         }
         file.sync_all()?;
@@ -476,7 +494,11 @@ fn keep_running_image(factory: &Factory) -> Result<(), String> {
 /// Reads a whole file into the PSRAM (the allocator's first choice, `heap.rs`), rounded up to a
 /// word for the flasher's copies: it, its SHA-256, and the time spent hashing. One that does not
 /// fit the partition, of `most` bytes, is not read.
-fn read_image(path: &Path, most: u32) -> io::Result<(Vec<u8>, [u8; 32], Duration)> {
+fn read_image(
+    path: &Path,
+    most: u32,
+    watchdog: &Watchdog,
+) -> io::Result<(Vec<u8>, [u8; 32], Duration)> {
     let mut file = File::open(path)?;
     let len = file.metadata()?.len();
     if len > u64::from(most) {
@@ -499,6 +521,7 @@ fn read_image(path: &Path, most: u32) -> io::Result<(Vec<u8>, [u8; 32], Duration
         let hashed = Instant::now();
         hash.update(&image[at..at + n]);
         hashing += hashed.elapsed();
+        watchdog.feed();
         at += n;
     }
     let mut more = [0u8; 1];

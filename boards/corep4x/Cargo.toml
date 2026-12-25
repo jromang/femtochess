@@ -192,7 +192,7 @@ opt-level = 2
 # ESP-IDF's NimBLE (its `bt` component, host only, Apache-2.0) over ESP-Hosted's HCI transport,
 # with our C interface to it (src/ble.rs). Our int8 kernels on the PIE, in assembly (src/pie.rs).
 # Our flasher, which writes a new firmware over the application's partition from internal RAM
-# (src/install.rs, #58).
+# (src/install.rs, #58). What a crash leaves for the next start (src/crash.rs, #278).
 extra_components = [
   { remote_component = { name = "espressif/esp_hosted", version = "^2.11.0" } },
   { remote_component = { name = "espressif/esp_wifi_remote", version = "^1.6.0" } },
@@ -209,4 +209,5 @@ extra_components = [
   { component_dirs = ["components/femtochess_cache"] },
   { component_dirs = ["components/femtochess_fatfs"] },
   { component_dirs = ["components/femtochess_flasher"] },
+  { component_dirs = ["components/femtochess_crash"] },
 ]

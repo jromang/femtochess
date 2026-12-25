@@ -33,7 +33,7 @@ use esp_idf_svc::sys::{
 };
 use femtochess_core::reader::{self, BoardEvent, BoardRequest};
 use femtochess_platform::{
-    BoardLink, Http, HttpRequest, HttpResponse, LinkError, LocalNetwork, Method,
+    BoardLink, Content, Http, HttpRequest, HttpResponse, LinkError, LocalNetwork, Method,
 };
 use log::{info, warn};
 
@@ -103,7 +103,78 @@ pub fn mirror_releases(mut network: femtochess_app::Network) -> femtochess_app::
 /// had its chance, before the radio and the application. Without it, nothing.
 pub fn fail_if_built_to() {
     if let Some(why) = option_env!("FEMTOCHESS_EMU_PANIC") {
-        panic!("emu: this firmware fails at every start on purpose ({why})");
+        fail(&format!(
+            "this firmware fails at every start on purpose ({why})"
+        ));
+    }
+}
+
+/// A panic made on purpose.
+fn fail(why: &str) -> ! {
+    panic!("emu: {why}")
+}
+
+/// The card's file that asks for a fault (`tools/esp-emu/run.py --scenario crash`), by its word.
+const FAULT_FILE: &str = "emu-fault.txt";
+/// How long the application runs before a fault asked of it: its screen drawn.
+const FAULT_AFTER: Duration = Duration::from_secs(8);
+
+/// The fault that the card asks for, to see what the next starts make of it (#278).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    None,
+    /// `content`: the application crashes on the card's content, at each start that reads it.
+    Content,
+    /// `panic`: the interface's thread panics, once.
+    Panic(Instant),
+    /// `freeze`: the interface's thread answers no more, once.
+    Freeze(Instant),
+}
+
+impl Fault {
+    /// Reads what is asked, when the start reads the card's content.
+    pub fn asked(content: Content) -> Fault {
+        let path = std::path::Path::new(crate::SD).join(FAULT_FILE);
+        let asked = match std::fs::read_to_string(&path) {
+            Ok(asked) if content == Content::Read => asked,
+            _ => return Fault::None,
+        };
+        info!("emu: the card asks for a fault: {}", asked.trim());
+        let fault = match asked.trim() {
+            "content" => return Fault::Content,
+            "panic" => Fault::Panic(Instant::now()),
+            "freeze" => Fault::Freeze(Instant::now()),
+            _ => return Fault::None,
+        };
+        // Once: the next start is a good one.
+        match std::fs::remove_file(&path) {
+            Ok(()) => fault,
+            Err(e) => {
+                warn!("emu: {FAULT_FILE} stays, no fault: {e}");
+                Fault::None
+            }
+        }
+    }
+
+    /// The application reads the ROMs: where a card may crash it.
+    pub fn read_roms(self) {
+        if self == Fault::Content {
+            fail("this card's content crashes the application");
+        }
+    }
+
+    /// The fault, when its time has come: from the interface's loop.
+    pub fn happen(self) {
+        match self {
+            Fault::Panic(from) if from.elapsed() > FAULT_AFTER => fail("a panic asked by the card"),
+            Fault::Freeze(from) if from.elapsed() > FAULT_AFTER => {
+                info!("emu: the interface's thread stops here");
+                loop {
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            }
+            _ => {}
+        }
     }
 }
 

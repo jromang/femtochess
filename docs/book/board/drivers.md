@@ -158,7 +158,7 @@ capacity and free space.
 
 ESP-IDF 6.1.1 ships FatFs R0.16 with exFAT disabled in `ffconf.h`.
 [`femtochess_fatfs`](https://github.com/jromang/femtochess/blob/main/boards/corep4x/components/femtochess_fatfs/CMakeLists.txt) enables it in
-the build directory. The driver, VFS and Rust bindings share the same headers
+the build directory, with one of the [patches to ESP-IDF](https://github.com/jromang/femtochess/blob/main/boards/corep4x/patches/README.md). The driver, VFS and Rust bindings share the same headers
 because exFAT changes the layout of FatFs structures. The build checks that
 FatFs file sizes are 64 bits. Sector addresses remain 32 bits for the SD driver.
 If an incremental build still has the old bindings, touch `sdkconfig.defaults`

@@ -1,0 +1,97 @@
+Give the two JIT arenas their own memory protection
+
+The vintage machines' translators write code through the uncached view of two reserved ranges, one
+in SRAM and one in PSRAM, and run it through the cached view, never both on one view. ESP-IDF has
+no hook for a region of the application's: its two RAM sections (5 and 6) are replaced with
+jit_regions.h, which keeps ESP-IDF's rules for the rest of the RAM.
+
+Upstream: a hook for the application's regions could be proposed; nothing is reported yet.
+Applied by: components/femtochess_jit
+
+diff --git a/components/esp_hw_support/port/esp32p4/cpu_region_protect.c b/components/esp_hw_support/port/esp32p4/cpu_region_protect.c
+index 17f050c31bc02de7e9c53b5311386aa656de4794..ec1ceb53e5de1484ece4081cc18abbe57cfb9878 100644
+--- a/components/esp_hw_support/port/esp32p4/cpu_region_protect.c
++++ b/components/esp_hw_support/port/esp32p4/cpu_region_protect.c
+@@ -123,81 +123,9 @@ static void esp_cpu_configure_region_protection_rev_v3(void)
+ 
+     _Static_assert(SOC_IROM_MASK_LOW < SOC_IROM_MASK_HIGH, "Invalid I/D-ROM region");
+ 
+-    // 5. IRAM and DRAM
+-    if (esp_cpu_dbgr_is_attached()) {
+-        // Anti-FI check that cpu is really in ocd mode
+-        ESP_FAULT_ASSERT(esp_cpu_dbgr_is_attached());
+-
+-        PMP_ENTRY_SET_CACHED_AND_UNCACHED(4, 6, SOC_IRAM_LOW, NONE);
+-        PMP_ENTRY_SET_CACHED_AND_UNCACHED(5, 7, SOC_IRAM_HIGH, PMP_TOR | RWX);
+ 
+-        _Static_assert(SOC_IRAM_LOW < SOC_IRAM_HIGH, "Invalid RAM region");
+-    } else {
+ #if CONFIG_ESP_SYSTEM_MEMPROT && CONFIG_ESP_SYSTEM_MEMPROT_PMP && !BOOTLOADER_BUILD
+-        extern int _iram_text_end;
+-
+-        PMP_ENTRY_SET_CACHED_AND_UNCACHED(4, 7, SOC_IRAM_LOW, NONE);
+-        PMP_ENTRY_SET_CACHED_AND_UNCACHED(5, 8, (int)&_iram_text_end, PMP_TOR | RX);
+-        PMP_ENTRY_SET_CACHED_AND_UNCACHED(6, 9, SOC_DRAM_HIGH, PMP_TOR | RW);
+-#else
+-        PMP_ENTRY_SET_CACHED_AND_UNCACHED(4, 6, SOC_IRAM_LOW, CONDITIONAL_NONE);
+-        PMP_ENTRY_SET_CACHED_AND_UNCACHED(5, 7, SOC_IRAM_HIGH, PMP_TOR | CONDITIONAL_RWX);
+-        _Static_assert(SOC_IRAM_LOW < SOC_IRAM_HIGH, "Invalid RAM region");
+-#endif
+-    }
+-
+-#if CONFIG_ESP_SYSTEM_MEMPROT && CONFIG_ESP_SYSTEM_MEMPROT_PMP && !BOOTLOADER_BUILD
+-    extern int _instruction_reserved_end;
+-    extern int _rodata_reserved_end;
+-
+-    const uint32_t page_aligned_irom_resv_end = ALIGN_UP_TO_MMU_PAGE_SIZE((uint32_t)(&_instruction_reserved_end));
+-    __attribute__((unused)) const uint32_t page_aligned_drom_resv_end = ALIGN_UP_TO_MMU_PAGE_SIZE((uint32_t)(&_rodata_reserved_end));
+-
+-    PMP_ENTRY_CFG_RESET(10);
+-    PMP_ENTRY_CFG_RESET(11);
+-    PMP_ENTRY_CFG_RESET(12);
+-    PMP_ENTRY_CFG_RESET(13);
+-    PMP_ENTRY_CFG_RESET(14);
+-    PMP_ENTRY_CFG_RESET(16);
+-    PMP_ENTRY_CFG_RESET(17);
+-    PMP_ENTRY_CFG_RESET(18);
+-    PMP_ENTRY_CFG_RESET(19);
+-    PMP_ENTRY_CFG_RESET(22);
+-
+-    // 6. I_EXTRAM / D_EXTRAM (SPIRAM)
+-#if CONFIG_SPIRAM && CONFIG_SPIRAM_PRE_CONFIGURE_MEMORY_PROTECTION
+-
+-    const size_t available_psram_heap = esp_psram_get_heap_size_to_protect();
+-
+-    // Entry 15 holds the peripheral range because v5.4.4 and v5.5.2 to v5.5.4 bootloaders lock it, so the
+-    // uncached range starts at entry 16 and the uncached XIP heap uses NAPOT entry 20
+-    PMP_ENTRY_SET_CACHED_AND_UNCACHED(10, 16, SOC_EXTRAM_LOW, NONE);
+-
+-#if CONFIG_SPIRAM_FETCH_INSTRUCTIONS && CONFIG_SPIRAM_RODATA
+-    PMP_ENTRY_SET_CACHED_AND_UNCACHED(11, 17, (uint32_t)(&_instruction_reserved_end), PMP_TOR | RX);
+-    PMP_ENTRY_SET_CACHED_AND_UNCACHED(12, 18, page_aligned_irom_resv_end, PMP_TOR | RW);
+-    PMP_ENTRY_SET_CACHED_AND_UNCACHED(13, 19, (uint32_t)(&_rodata_reserved_end), PMP_TOR | R);
+-    PMP_RESET_AND_ENTRY_SET(14, ALIGN_UP(page_aligned_drom_resv_end + available_psram_heap, SOC_CPU_PMP_REGION_GRANULARITY), PMP_TOR | RW);
+-    // Entry 20 cannot be used as a TOR entry (DIG-752), so a NAPOT entry covers the uncached PSRAM window
+-    const uint32_t pmpaddr20 = PMPADDR_NAPOT(CACHE_LL_L2MEM_NON_CACHE_ADDR(SOC_EXTRAM_LOW), CACHE_LL_L2MEM_NON_CACHE_ADDR(SOC_EXTRAM_HIGH));
+-    PMP_RESET_AND_ENTRY_SET(20, pmpaddr20, PMP_NAPOT | RW);
+-
+-#elif CONFIG_SPIRAM_FETCH_INSTRUCTIONS
+-    PMP_ENTRY_SET_CACHED_AND_UNCACHED(11, 17, (uint32_t)(&_instruction_reserved_end), PMP_TOR | RX);
+-    PMP_ENTRY_SET_CACHED_AND_UNCACHED(12, 18, page_aligned_irom_resv_end, PMP_TOR | RW);
+-    PMP_ENTRY_SET_CACHED_AND_UNCACHED(13, 19, ALIGN_UP(page_aligned_irom_resv_end + available_psram_heap, SOC_CPU_PMP_REGION_GRANULARITY), PMP_TOR | RW);
+-
+-#elif CONFIG_SPIRAM_RODATA
+-    PMP_ENTRY_SET_CACHED_AND_UNCACHED(11, 17, (uint32_t)(&_rodata_reserved_end), PMP_TOR | R);
+-    PMP_ENTRY_SET_CACHED_AND_UNCACHED(12, 18, ALIGN_UP(page_aligned_drom_resv_end + available_psram_heap, SOC_CPU_PMP_REGION_GRANULARITY), PMP_TOR | RW);
+-
+-#else
+-    PMP_ENTRY_SET_CACHED_AND_UNCACHED(11, 17, ALIGN_UP(SOC_EXTRAM_LOW + available_psram_heap, SOC_CPU_PMP_REGION_GRANULARITY), PMP_TOR | RW);
+-#endif
+-#endif /* CONFIG_SPIRAM && CONFIG_SPIRAM_PRE_CONFIGURE_MEMORY_PROTECTION */
+-
+-    // ESP32-P4 V3: a locked TOR entry 20 or 28 does not lock pmpaddr19 or pmpaddr27, and a locked
+-    // TOR entry 16 or 24 also locks pmpaddr19 or pmpaddr27. Entries 16, 20, 24 and 28 only hold range starts or NAPOT ranges. // DIG-752
++#include "jit_regions.h"
+     // 7. I_Cache / D_Cache (flash)
+ #if CONFIG_SPIRAM && CONFIG_SPIRAM_PRE_CONFIGURE_MEMORY_PROTECTION && CONFIG_SPIRAM_FETCH_INSTRUCTIONS && CONFIG_SPIRAM_RODATA
+     // With PSRAM XIP the application code and rodata are in PSRAM, so one NAPOT entry

@@ -1,0 +1,26 @@
+Start the L1 data cache on the "until fetch done" preload strategy
+
+On the dual-core ESP32-P4, repeated reads by one core can block the other core's cache miss for
+ever: the board then restarts with a store access fault before `app_main` (ESP-IDF #19369). The L1
+data cache starts on strategy 0, which does not livelock; L1 instructions and L2 keep strategy 2.
+The application goes back to strategy 2 once the monitors of patch 0002 run (`arbiter.c`).
+
+From: Espressif's fourth draft, https://github.com/espressif/esp-idf/issues/19369#issuecomment-7470582230
+Upstream: to be dropped once ESP-IDF ships the fix of #19369.
+Applied by: components/femtochess_cache
+
+diff --git a/components/hal/cache_hal.c b/components/hal/cache_hal.c
+index de24a105d1535836cec3fc9f72cfba7f5da78559..2a30e0c7d1e5d73c33df4d710a92f51cc02da985 100644
+--- a/components/hal/cache_hal.c
++++ b/components/hal/cache_hal.c
+@@ -113,7 +113,9 @@ void cache_hal_init(const cache_hal_config_t *config)
+     cache_hal_init_l2_cache(config);
+ #endif
+     //CACHE_LL_PRELOAD_ARBITRARY will have better performance for preload
+-    cache_ll_preload_set_strategy(CACHE_LL_LEVEL_ALL, CACHE_TYPE_ALL, CACHE_LL_ID_ALL, CACHE_LL_PRELOAD_ARBITRARY);
++    cache_ll_preload_set_strategy(2, CACHE_TYPE_ALL, CACHE_LL_ID_ALL, CACHE_LL_PRELOAD_ARBITRARY);
++    cache_ll_preload_set_strategy(1, CACHE_TYPE_INSTRUCTION, CACHE_LL_ID_ALL, CACHE_LL_PRELOAD_ARBITRARY);
++    cache_ll_preload_set_strategy(1, CACHE_TYPE_DATA, CACHE_LL_ID_ALL, CACHE_LL_PRELOAD_UNTIL_FETCH_DONE);
+ }
+ 
+ #if CACHE_LL_ENABLE_DISABLE_STATE_SW

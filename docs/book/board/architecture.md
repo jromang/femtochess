@@ -93,10 +93,10 @@ from the original failures to prove that each one had this cause.
 
 [`femtochess_cache`](https://github.com/jromang/femtochess/tree/main/boards/corep4x/components/femtochess_cache) adapts Espressif's
 [December 7 draft, revision 4](https://github.com/espressif/esp-idf/issues/19369#issuecomment-7470582230)
-to IDF 6.1.1 and the P4 v3. It changes five sources in the application
-build directory. The SDK checkout and bootloader stay intact. The build
-checks the upstream file hashes. Review the workaround when upgrading IDF
-and remove it once the SDK provides the fix. Use a fresh Cargo target
+to IDF 6.1.1 and the P4 v3. It applies two of the [patches to ESP-IDF](https://github.com/jromang/femtochess/blob/main/boards/corep4x/patches/README.md)
+to copies of five sources in the application's build directory. The SDK checkout
+and bootloader stay intact. The build checks the upstream file hashes. Review the
+workaround when upgrading IDF and remove it once the SDK provides the fix. Use a fresh Cargo target
 directory when changing SDK settings or the component.
 
 * The L1 data cache uses strategy 0 while the two cores start. L1 instruction

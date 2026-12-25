@@ -360,6 +360,11 @@ impl Runner {
     fn finish(&self, command: &mut Command, folder: &str, name: &str, args: &[&str]) -> Outcome {
         let line = format!("{name} {}", args.join(" "));
         eprintln!("\n> {line}");
+        if folder != "." {
+            // Rustup tells `cargo xtask`'s children to keep the root's toolchain: the board's
+            // workspace names its own.
+            command.env_remove("RUSTUP_TOOLCHAIN");
+        }
         match command.current_dir(self.root.join(folder)).status() {
             Ok(status) if status.success() => Ok(()),
             Ok(status) => bail!("`{line}` in {folder}: {status}"),

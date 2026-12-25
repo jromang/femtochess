@@ -203,3 +203,41 @@ fn poll_requires_same_registers_and_memory() {
     c.regs.r[1] = 0x01000000;
     assert_eq!(c.poll(102).unwrap(), 2);
 }
+
+/// A loop run whole, stopped by any budget, is where the interpreter gets in the same clocks.
+#[cfg(feature = "arm-jit")]
+#[test]
+fn poll_matches_the_interpreter_at_every_budget() {
+    let mut start = cpu();
+    for (at, word) in [
+        0xe591_2000, // LDR r2,[r1]
+        0xe152_0000, // CMP r2,r0
+        0x0aff_fffc, // BEQ 0
+        0xe280_0001, // ADD r0,r0,#1
+        0xeaff_fffe, // B .
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        start.write(at as u32 * 4, word, false);
+    }
+    start.regs.r[1] = 0x200;
+    for waits in [true, false] {
+        // What the loop waits for has come, or not.
+        start.regs.r[0] = u32::from(!waits);
+        for budget in 1..=200 {
+            let (mut fast, mut reference) = (start.clone(), start.clone());
+            // The first lap sets the flags: the second is the first that repeats.
+            let mut clocks = fast.poll(budget).expect("a lap");
+            if clocks < budget {
+                clocks += fast.poll(budget - clocks).expect("laps");
+            }
+            let mut spent = 0;
+            while spent < clocks {
+                spent += reference.step().expect("the interpreter's");
+            }
+            assert_eq!((spent, &fast.regs), (clocks, &reference.regs), "{budget}");
+            assert!(fast.ram == reference.ram);
+        }
+    }
+}

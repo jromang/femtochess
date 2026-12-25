@@ -17,7 +17,8 @@ fn the_screen_saver_wakes_on_a_move_and_keeps_it() {
     };
     send(&position);
     app.tick();
-    app.started -= Duration::from_secs(601);
+    let ago = Duration::from_secs(700);
+    app.uptime = Box::new(Instant::now().checked_sub(ago).expect("this PC runs"));
     app.tick();
     assert!(app.ui().screen_off());
     // Repeated snapshots are not activity.

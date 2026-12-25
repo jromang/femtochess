@@ -53,6 +53,7 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
         card: card.clone(),
         store: Box::new(SharedStore::default()),
         clock: Box::new(TestClock::at(Some(DEC_15_2330))),
+        uptime: Box::new(Instant::now()),
         secrets: Box::new(|| Box::new(MemorySecrets::default()) as Box<dyn Secrets>),
         threads: Arc::new(StdThreads),
         board: Some(board),

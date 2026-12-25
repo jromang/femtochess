@@ -473,6 +473,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         card: PathBuf::from(SD),
         store: Box::new(store),
         clock: Box::new(wall.clone()),
+        uptime: Box::new(Instant::now()),
         secrets: Box::new(move || {
             Box::new(nvs::NvsSecrets::open(partition.clone())) as Box<dyn Secrets>
         }),

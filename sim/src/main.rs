@@ -57,7 +57,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use femtochess_app::{App, Config, Network, Overrides, Parts};
 use femtochess_audio::Level;
@@ -741,6 +741,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         card: sd,
         store: Box::new(store::FolderStore::new()),
         clock: Box::new(clock::PcClock::new(!clock_unset)),
+        uptime: Box::new(Instant::now()),
         secrets: match &stand_ins {
             Some((_, _, memory, _)) => {
                 let memory = memory.clone();

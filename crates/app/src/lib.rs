@@ -80,7 +80,7 @@ use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
     AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
-    LOAD_THREAD, LocalNetwork, Part, Secrets, Store, Threads, Update, WallClock, Wifi,
+    LOAD_THREAD, LocalNetwork, Part, Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
@@ -198,6 +198,8 @@ pub struct Parts {
     pub store: Box<dyn Store>,
     /// The wall clock (UTC): the RTC and the system's time on a board.
     pub clock: Box<dyn WallClock>,
+    /// The monotonic clock, which the games and the screens go by.
+    pub uptime: Box<dyn Uptime>,
     /// Opens the secrets (each service holds its own).
     pub secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     /// Starts the engines' threads.
@@ -285,6 +287,9 @@ pub struct App {
     store: Box<dyn Store>,
     /// The wall clock, for the time shown and the games' dates.
     clock: Box<dyn WallClock>,
+    /// The monotonic clock, and what it said once the application was ready.
+    uptime: Box<dyn Uptime>,
+    started: Duration,
     secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     threads: Arc<dyn Threads>,
     /// The file of each game already saved, by the session's game id.
@@ -347,7 +352,6 @@ pub struct App {
     policies: Receiver<Policy>,
     /// The engine's opening book (none for Maia, which plays its own openings).
     book: Option<EngineBook>,
-    started: Instant,
     board_events: Receiver<BoardEvent>,
     replies: Receiver<Reply>,
     link_status: LinkStatus,
@@ -441,6 +445,7 @@ impl App {
             card: sd,
             store,
             clock,
+            uptime,
             secrets,
             threads,
             board,
@@ -851,6 +856,8 @@ impl App {
             files,
             store,
             clock,
+            started: uptime.elapsed(),
+            uptime,
             secrets,
             threads,
             saved: HashMap::new(),
@@ -858,7 +865,6 @@ impl App {
             speaker,
             level,
             engine: Some(engine),
-            started: Instant::now(),
             board_events,
             replies,
             link_status,
@@ -911,7 +917,7 @@ impl App {
 
     /// The time since the application started, the session's clock.
     pub fn now(&self) -> Duration {
-        self.started.elapsed()
+        self.uptime.elapsed().saturating_sub(self.started)
     }
 
     pub fn session(&self) -> &Session {

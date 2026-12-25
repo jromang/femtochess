@@ -164,6 +164,27 @@ impl Service {
     }
 }
 
+/// The device's own network, open for a phone to choose the one to join.
+struct Opened {
+    portal: Portal,
+    /// None on a PC, where port 53 is refused: the page's address is then typed.
+    dns: Option<Dns>,
+    /// Those in range when it opened.
+    networks: Vec<WifiNetwork>,
+    setup: Setup,
+    progress: Progress,
+    since: Instant,
+    joined: Option<Instant>,
+}
+
+impl Opened {
+    /// Whether the phone had the time to read that the network is joined, or nobody came.
+    fn is_over(&self) -> bool {
+        self.joined.is_some_and(|at| at.elapsed() >= LINGER)
+            || self.since.elapsed() >= SETUP_TIMEOUT
+    }
+}
+
 struct Worker {
     wifi: Box<dyn Wifi>,
     secrets: Box<dyn Secrets>,
@@ -214,19 +235,23 @@ impl Worker {
         self.send(State::Connecting {
             ssid: ssid.to_string(),
         });
-        match self.wifi.connect(ssid, password) {
-            Ok(ip) => {
-                if let Err(e) = known::remember(&mut *self.secrets, ssid, password) {
-                    eprintln!("wifi: could not remember the network: {e}");
-                }
-                self.connected = Some((ssid.to_string(), ip));
-                self.send(self.settled(None));
-            }
+        match self.connect(ssid, password) {
+            Ok(()) => self.send(self.settled(None)),
             Err(failure) => {
                 self.connected = None;
                 self.send(self.settled(Some((ssid.to_string(), failure))));
             }
         }
+    }
+
+    /// Connects to a network, and remembers it once it is joined.
+    fn connect(&mut self, ssid: &str, password: &str) -> Result<(), WifiFailure> {
+        let ip = self.wifi.connect(ssid, password)?;
+        if let Err(e) = known::remember(&mut *self.secrets, ssid, password) {
+            eprintln!("wifi: could not remember the network: {e}");
+        }
+        self.connected = Some((ssid.to_string(), ip));
+        Ok(())
     }
 
     fn send(&self, state: State) {
@@ -308,13 +333,33 @@ impl Worker {
 
     /// The board's own network, until a network is joined from the phone, the screen cancels
     /// or time runs out.
-    #[expect(clippy::too_many_lines, reason = "to be split by #283")]
     fn setup(&mut self, language: Language) {
+        let Some(mut opened) = self.open(language) else {
+            return;
+        };
+        self.send(State::SettingUp(Box::new(opened.setup.clone())));
+        while !self.is_cancelled(&opened.networks) {
+            if let Some(dns) = &opened.dns {
+                dns.serve();
+            }
+            let wait = Duration::from_millis(100);
+            for visit in opened.portal.serve(&opened.progress, wait) {
+                self.visited(&mut opened, visit);
+            }
+            if opened.is_over() {
+                break;
+            }
+        }
+        self.wifi.stop_access_point();
+        self.send(self.settled(None));
+    }
+
+    fn open(&mut self, language: Language) -> Option<Opened> {
         let id = match secret::bytes::<4>() {
             Ok(id) => id,
             Err(e) => {
                 eprintln!("wifi: no randomness: {e}");
-                return;
+                return None;
             }
         };
         let network = format!("{OWN_PREFIX}{:02X}{:02X}", id[0], id[1]);
@@ -325,98 +370,91 @@ impl Worker {
             Err(e) => {
                 eprintln!("wifi: no access point: {e}");
                 self.send(self.settled(None));
-                return;
+                return None;
             }
         };
-        let mut portal = match Portal::start(ip, self.port, language) {
+        let portal = match Portal::start(ip, self.port, language) {
             Ok(portal) => portal,
             Err(e) => {
                 eprintln!("wifi: no page: {e}");
                 self.wifi.stop_access_point();
                 self.send(self.settled(None));
-                return;
+                return None;
             }
         };
-        // On a PC, port 53 is refused: the page's address is then typed.
         let dns = match ip {
             IpAddr::V4(v4) => Dns::start(v4).ok(),
             IpAddr::V6(_) => None,
         };
-        let mut setup = Setup {
-            qr_text: qr::join_code(&network, &password),
-            network,
-            password,
-            address: portal.address(),
-            phone: false,
-            joining: None,
-            failed: None,
+        Some(Opened {
+            setup: Setup {
+                qr_text: qr::join_code(&network, &password),
+                network,
+                password,
+                address: portal.address(),
+                phone: false,
+                joining: None,
+                failed: None,
+            },
+            portal,
+            dns,
+            progress: Progress::Choosing {
+                networks: networks.clone(),
+                failed: None,
+            },
+            networks,
+            since: Instant::now(),
+            joined: None,
+        })
+    }
+
+    /// Answers the screen, which may have had enough, or be gone.
+    fn is_cancelled(&mut self, networks: &[WifiNetwork]) -> bool {
+        match self.input.try_recv() {
+            Ok(Request::Cancel) | Err(TryRecvError::Disconnected) => return true,
+            Ok(Request::Forget(ssid)) => {
+                let _ = known::forget(&mut *self.secrets, &ssid);
+            }
+            Ok(Request::Scan) => {
+                let _ = self.scanned.send(networks.to_vec());
+            }
+            Ok(Request::Setup(_) | Request::Join { .. }) | Err(TryRecvError::Empty) => {}
+        }
+        false
+    }
+
+    fn visited(&mut self, opened: &mut Opened, visit: Visit) {
+        let setup = &mut opened.setup;
+        let first = !setup.phone;
+        setup.phone = true;
+        let (ssid, password) = match visit {
+            Visit::Join { ssid, password } => (ssid, password),
+            Visit::Seen => {
+                if first {
+                    self.send(State::SettingUp(Box::new(setup.clone())));
+                }
+                return;
+            }
         };
-        let mut progress = Progress::Choosing {
-            networks: networks.clone(),
-            failed: None,
-        };
+        setup.joining = Some(ssid.clone());
         self.send(State::SettingUp(Box::new(setup.clone())));
-        let opened = Instant::now();
-        let mut joined: Option<Instant> = None;
-        loop {
-            match self.input.try_recv() {
-                Ok(Request::Cancel) | Err(TryRecvError::Disconnected) => break,
-                Ok(Request::Forget(ssid)) => {
-                    let _ = known::forget(&mut *self.secrets, &ssid);
-                }
-                Ok(Request::Scan) => {
-                    let _ = self.scanned.send(networks.clone());
-                }
-                Ok(Request::Setup(_) | Request::Join { .. }) | Err(TryRecvError::Empty) => {}
+        setup.joining = None;
+        // The page answered "joining"; the phone's refreshes wait meanwhile.
+        match self.connect(&ssid, &password) {
+            Ok(()) => {
+                opened.progress = Progress::Joined { ssid };
+                opened.joined = Some(Instant::now());
+                self.send(self.settled(None));
             }
-            if let Some(dns) = &dns {
-                dns.serve();
-            }
-            for visit in portal.serve(&progress, Duration::from_millis(100)) {
-                match visit {
-                    Visit::Seen => {
-                        if !setup.phone {
-                            setup.phone = true;
-                            self.send(State::SettingUp(Box::new(setup.clone())));
-                        }
-                    }
-                    Visit::Join { ssid, password } => {
-                        setup.phone = true;
-                        setup.joining = Some(ssid.clone());
-                        self.send(State::SettingUp(Box::new(setup.clone())));
-                        setup.joining = None;
-                        // The page answered "joining"; the phone's refreshes wait meanwhile.
-                        match self.wifi.connect(&ssid, &password) {
-                            Ok(ip) => {
-                                if let Err(e) =
-                                    known::remember(&mut *self.secrets, &ssid, &password)
-                                {
-                                    eprintln!("wifi: could not remember the network: {e}");
-                                }
-                                self.connected = Some((ssid.clone(), ip));
-                                progress = Progress::Joined { ssid };
-                                joined = Some(Instant::now());
-                                self.send(self.settled(None));
-                            }
-                            Err(failure) => {
-                                setup.failed = Some((ssid, failure));
-                                progress = Progress::Choosing {
-                                    networks: networks.clone(),
-                                    failed: setup.failed.clone(),
-                                };
-                                self.send(State::SettingUp(Box::new(setup.clone())));
-                            }
-                        }
-                    }
-                }
-            }
-            if joined.is_some_and(|at| at.elapsed() >= LINGER) || opened.elapsed() >= SETUP_TIMEOUT
-            {
-                break;
+            Err(failure) => {
+                setup.failed = Some((ssid, failure));
+                opened.progress = Progress::Choosing {
+                    networks: opened.networks.clone(),
+                    failed: setup.failed.clone(),
+                };
+                self.send(State::SettingUp(Box::new(setup.clone())));
             }
         }
-        self.wifi.stop_access_point();
-        self.send(self.settled(None));
     }
 }
 

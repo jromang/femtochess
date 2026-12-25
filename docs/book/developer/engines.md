@@ -26,7 +26,8 @@ and places in PSRAM: Gaia builds its search's data on the stack (375 KB) and sea
 analysing Gaia takes Maia's place during a game against Maia, Maia dropped before Gaia is built
 and read again from the card once Gaia is done (the hint given, the engine no longer watching) or
 when it must play, Gaia dropped first. A change of opponent drops the old engine before it builds
-the new one, and one Gaia is never built beside another. A Gaia opponent is its own analyst; the
+the new one, and one Gaia is never built beside another (`Gaia::new` refuses a second: its network
+and its stop flag are the process's). A Gaia opponent is its own analyst; the
 vintage machines and the provisional engine are small and stay. On the PC Maia reads in 4 to 8 ms
 and Gaia builds in 1 to 6 ms; on the board the card's SPI link makes it seconds
 ([The engines: memory, stacks and load

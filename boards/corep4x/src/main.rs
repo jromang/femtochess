@@ -242,7 +242,9 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     #[cfg(packed_assets)]
     {
         // Keep room for Maia alongside Gaia, including the 2 MiB JIT arena.
-        femtochess_gaia::limit_hash(4);
+        if let Err(e) = femtochess_gaia::limit_hash(4) {
+            error!("{e}");
+        }
     }
     // Maia's int8 kernels and Gaia's P4-B kernels checked and timed (the `pie-check` feature),
     // before the drivers: nothing needs to be plugged in; and before they are installed, since the

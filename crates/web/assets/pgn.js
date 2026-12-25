@@ -33,6 +33,18 @@ export function parserText(raw) {
  */
 export const gamesOf = (text, limit) => text.trim().split(/\r?\n\s*\r?\n(?=\[|\uFEFF\[)/, limit);
 
+/** The largest file of games that the board gives, in bytes. */
+export const maxFile = 16 * 1024 * 1024;
+
+/**
+ * What the notes and corrected headers of a game are kept under.
+ * @param {string} folder
+ * @param {string} name
+ * @param {number | ""} part The game's place in its file.
+ */
+export const noteId = (folder, name, part) =>
+  `${(folder === "games" ? "" : "repertoires/") + name}-${part}`;
+
 // The headers that this browser may correct, and what the player reads.
 /** @type {Record<string, MessageId>} */
 export const tagTexts = {

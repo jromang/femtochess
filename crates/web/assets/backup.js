@@ -2,7 +2,7 @@
 // browser data. No arbitrary card paths, credentials or session storage.
 import { Refusal } from "./errors.js";
 import { sha256 } from "./hash.min.js";
-import { tags } from "./pgn.js";
+import { maxFile, noteId, tags } from "./pgn.js";
 
 /** @import { Folder, Profile } from "./api-types.d.ts" */
 /** @import { Entry, Rom } from "./roms.js" */
@@ -20,7 +20,6 @@ const limit = { maxBytes: 64 * 1024 * 1024, maxFiles: 2565 };
 export const collections = ["games", "repertoires"];
 /** @type {(folder: string) => folder is Folder} */
 export const isCollection = (folder) => folder === "games" || folder === "repertoires";
-export const maxFile = 16 * 1024 * 1024;
 export const hex = (/** @type {Uint8Array} */ bytes) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 const hash = (/** @type {Uint8Array} */ bytes) => hex(sha256(bytes));
@@ -42,14 +41,6 @@ function fits(value) {
 }
 const safeKey = (/** @type {string} */ k) =>
   k && !Object.hasOwn(Object.prototype, k) && k !== "prototype";
-/**
- * What the notes and corrected headers of a game are kept under.
- * @param {Kind} folder
- * @param {string} name
- * @param {number | ""} part The game's place in its file.
- */
-export const noteId = (folder, name, part) =>
-  `${(folder === "games" ? "" : "repertoires/") + name}-${part}`;
 const profileKeys = [
   "engine",
   "color",

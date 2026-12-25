@@ -47,6 +47,20 @@ const occupied = (placement) =>
 
 // ---- Pairing and the live game ----
 
+test("only the last of several views asked for at once is drawn", async (t) => {
+  const page = await open(t, { device: withGames(GAMES) });
+  for (const view of ["{games}", "{vintage}", "{games}"]) page.button(view).click();
+  await page.settle();
+  assert.equal(page.$$("#page > h2").length, 1);
+  assert.equal(page.$$("#page > .row").length, 1);
+  assert.equal(page.$$("article").length, 2);
+  page.button("{settings}").click();
+  page.button("{play}").click();
+  await page.settle();
+  assert.ok(page.button("{new-game}"));
+  assert.equal(page.$$("article").length, 0);
+});
+
 test("pairing opens the game, and only once with a wrong code", async (t) => {
   const page = await open(t, { hash: "" });
   page.expected = ["wrong-pin"];

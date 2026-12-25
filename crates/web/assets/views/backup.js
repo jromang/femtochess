@@ -14,7 +14,6 @@ import {
   collections,
   createBackup,
   isCollection,
-  maxFile,
   mergedData,
   previewBackup,
   romName,
@@ -34,6 +33,7 @@ import {
 } from "../dom.js";
 import { explain, Refusal } from "../errors.js";
 import { t } from "../locale.js";
+import { maxFile } from "../pgn.js";
 import { navigate } from "../router.js";
 import { isOwner, save, store, stored } from "../store.js";
 

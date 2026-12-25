@@ -1,5 +1,4 @@
 import { act, listFiles, openFile } from "../api.js";
-import { noteId } from "../backup.js";
 import { Chess } from "../chess.js";
 import {
   $,
@@ -19,7 +18,7 @@ import {
   wrap,
 } from "../dom.js";
 import { t } from "../locale.js";
-import { gamesOf, gameText, parserText, tagTexts } from "../pgn.js";
+import { gamesOf, gameText, noteId, parserText, tagTexts } from "../pgn.js";
 import { navigate } from "../router.js";
 import { addRecord } from "../stats.js";
 import { isOwner, save, store, stored } from "../store.js";

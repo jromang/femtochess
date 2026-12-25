@@ -285,7 +285,7 @@ test("replay and tutor comments use the same positions", () => {
   assert.doesNotMatch(game.pgn(), /Better|d4/);
 });
 
-import { createBackup, mergedData, noteId, previewBackup } from "../../crates/web/assets/backup.js";
+import { createBackup, mergedData, previewBackup } from "../../crates/web/assets/backup.js";
 import * as archive from "../installer/roms.js";
 
 const encode = (text) => new TextEncoder().encode(text);
@@ -832,6 +832,7 @@ test("piece boards distinguish underpromotion while occupancy boards request a c
 import {
   fetchLichess,
   lichessSource,
+  noteId,
   parserText,
   previewChapter,
 } from "../../crates/web/assets/pgn.js";

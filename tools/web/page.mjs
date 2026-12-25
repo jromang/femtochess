@@ -2,7 +2,7 @@
 // device.mjs. Time passes when a test says so: `advance` moves the page's clock and fires its
 // timers. Layout, pictures and the drawing on canvases are the smoke test's.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { Window } from "happy-dom";
 import { Device, pairing } from "./device.mjs";
@@ -98,7 +98,11 @@ export class Page {
       ? language.slice(0, 2)
       : "en";
     page.words = (await import(new URL(`${code}.js`, texts))).default;
-    await import(new URL(`app.js?page=${++opened}`, assets).href);
+    opened++;
+    await import(new URL(`app.js?page=${opened}`, assets).href);
+    // Those that the page loads later are at hand: a test need not wait for the disk.
+    for (const view of readdirSync(new URL("views/", assets)))
+      await import(new URL(`views/${view}?page=${opened}`, assets).href);
     await page.settle();
     return page;
   }

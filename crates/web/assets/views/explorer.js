@@ -1,5 +1,4 @@
 import { listFiles, openFile, sizeOf } from "../api.js";
-import { maxFile, noteId } from "../backup.js";
 import {
   button,
   choose,
@@ -16,7 +15,7 @@ import {
 import { Denied, Refusal } from "../errors.js";
 import { t } from "../locale.js";
 import { atPosition, firstDeparture, repertoireReplies, savedGame } from "../personal.js";
-import { gamesOf, gameText } from "../pgn.js";
+import { gamesOf, gameText, maxFile, noteId } from "../pgn.js";
 import { numbered, sideToMove } from "../position.js";
 import { maxStudy, readStudy, sideOf } from "../repertoire.js";
 import { isOwner, save, stored } from "../store.js";

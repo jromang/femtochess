@@ -1,4 +1,7 @@
 use super::*;
+use crate::{Attention, Matrix};
+
+const RUST: &Kernels = &Kernels::REFERENCE;
 
 /// A plain integer reference: every product in input order, each sum saturated to `i32`.
 fn reference(x: &[i8], w: &[i8], rows: usize, inputs: usize, out: usize) -> Vec<i32> {
@@ -38,7 +41,7 @@ impl Random {
 fn sums(x: &Activations, w: &PackedI8) -> Vec<i32> {
     let mut y = vec![0; x.rows() * w.out()];
     let mut scratch = vec![Sums::default(); x.rows()];
-    w.for_each_sum(x, &mut scratch, |r, o, s| y[r * w.out() + o] = s);
+    w.for_each_sum(RUST, x, &mut scratch, |r, o, s| y[r * w.out() + o] = s);
     y
 }
 
@@ -75,7 +78,7 @@ fn the_kernel_matches_a_plain_integer_product() {
                 );
                 // The padding's outputs sum to 0.
                 let mut scratch = vec![Sums([-1; LANES]); rows];
-                p.panel_product(&a, p.panels() - 1, &mut scratch);
+                p.panel_product(RUST, &a, p.panels() - 1, &mut scratch);
                 for row in &scratch {
                     let used = out - (p.panels() - 1) * LANES;
                     assert!(row.0[used..].iter().all(|&s| s == 0));
@@ -150,12 +153,13 @@ fn a_quantized_layer_is_close_to_the_float_one() {
     let w: Vec<f32> = (0..out * inputs).map(|_| random.f32()).collect();
     let b: Vec<f32> = (0..out).map(|_| random.f32()).collect();
     let mut plain = vec![0.0; rows * out];
-    crate::linear(&x, &w, Some(&b), out, &mut plain);
+    let matrix = Matrix::new(&x, inputs);
+    crate::linear(matrix, Matrix::new(&w, inputs), Some(&b), &mut plain);
     let layer = PackedI8::quantize(out, inputs, Some(b), |o, k| w[o * inputs + k]);
     let mut a = Activations::with_capacity(rows, inputs);
-    a.quantize(&x, rows, inputs, inputs, 0);
+    a.quantize(RUST, matrix);
     let mut y = vec![0.0; rows * out];
-    layer.apply(&a, &mut y, &mut vec![Sums::default(); rows]);
+    layer.apply(RUST, &a, &mut y, &mut vec![Sums::default(); rows]);
     // Sums of 352 products of values in ±0.5: about ±3; int8 keeps them within 2 %.
     let worst = plain
         .iter()
@@ -180,11 +184,18 @@ fn int8_attention_is_close_to_the_float_one() {
         make(tokens * dim, 2.0),
     );
     let bias = make(heads * tokens * tokens, 2.0);
+    let input = Attention {
+        q: Matrix::new(&q, dim),
+        k: Matrix::new(&k, dim),
+        v: Matrix::new(&v, dim),
+        bias: &bias,
+        heads,
+    };
     let mut want = vec![0.0; tokens * dim];
-    crate::attention(&q, &k, &v, &bias, heads, tokens, &mut [0.0; 64], &mut want);
+    crate::attention(&input, &mut [0.0; 64], &mut want);
     let mut got = vec![0.0; tokens * dim];
     let mut scratch = AttentionScratch::new(tokens, dim / heads);
-    attention(&q, &k, &v, &bias, heads, tokens, &mut scratch, &mut got);
+    attention(RUST, &input, &mut scratch, &mut got);
     let worst = want
         .iter()
         .zip(&got)
@@ -193,6 +204,6 @@ fn int8_attention_is_close_to_the_float_one() {
     assert!(worst < 0.03, "{worst}");
     // The same again: nothing carried over from the last pass.
     let mut again = vec![0.0; tokens * dim];
-    attention(&q, &k, &v, &bias, heads, tokens, &mut scratch, &mut again);
+    attention(RUST, &input, &mut scratch, &mut again);
     assert_eq!(got, again);
 }

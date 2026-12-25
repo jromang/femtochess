@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use femtochess_nn::int8::{self as q8, Activations, AttentionScratch, PackedI8, Sums};
-use femtochess_nn::{self as nn, Packed};
+use femtochess_nn::int8::{self as q8, Activations, AttentionScratch, Kernels, PackedI8, Sums};
+use femtochess_nn::{self as nn, Attention, Matrix, Packed};
 use std::io::{Read, Seek, Write};
 
 use crate::config::INT8_KEY;
@@ -37,9 +37,8 @@ impl Layer {
         match self {
             Layer::F32(layer) => layer.apply(x, y),
             Layer::I8(layer) => {
-                let k = layer.inputs();
-                q.x.quantize(x, x.len() / k, k, k, 0);
-                layer.apply(&q.x, y, &mut q.sums);
+                q.x.quantize(&q.kernels, Matrix::new(x, layer.inputs()));
+                layer.apply(&q.kernels, &q.x, y, &mut q.sums);
             }
         }
     }
@@ -48,7 +47,7 @@ impl Layer {
     fn apply_again(&self, x: &[f32], y: &mut [f32], q: &mut Quantized) {
         match self {
             Layer::F32(layer) => layer.apply(x, y),
-            Layer::I8(layer) => layer.apply(&q.x, y, &mut q.sums),
+            Layer::I8(layer) => layer.apply(&q.kernels, &q.x, y, &mut q.sums),
         }
     }
 
@@ -565,6 +564,7 @@ impl Model {
                 },
                 elo_in: vec![0.0; 2 * c.dim_emb],
                 elo_out: vec![0.0; c.dim],
+                ..Quantized::default()
             }
         } else {
             Quantized::default()
@@ -628,7 +628,8 @@ impl Model {
         let c = &self.cfg;
         let (width, e) = (PLANES * c.history, c.dim_emb);
         let input_dim = c.input_dim();
-        debug_assert_eq!(tokens.len(), SQUARES * width);
+        assert_eq!(tokens.len(), SQUARES * width, "the squares' planes");
+        ws.quantized.kernels = q8::kernels();
 
         self.elo_embedding(self_elo, &mut ws.self_emb);
         self.elo_embedding(oppo_elo, &mut ws.oppo_emb);
@@ -647,12 +648,12 @@ impl Model {
             }
             Token::I8 { planes, elo } => {
                 let q = &mut ws.quantized;
-                q.x.quantize(tokens, SQUARES, width, width, 0);
-                planes.apply(&q.x, &mut ws.x, &mut q.sums);
+                q.x.quantize(&q.kernels, Matrix::new(tokens, width));
+                planes.apply(&q.kernels, &q.x, &mut ws.x, &mut q.sums);
                 q.elo_in[..e].copy_from_slice(&ws.self_emb);
                 q.elo_in[e..].copy_from_slice(&ws.oppo_emb);
-                q.x.quantize(&q.elo_in, 1, 2 * e, 2 * e, 0);
-                elo.apply(&q.x, &mut q.elo_out, &mut q.sums);
+                q.x.quantize(&q.kernels, Matrix::new(&q.elo_in, 2 * e));
+                elo.apply(&q.kernels, &q.x, &mut q.elo_out, &mut q.sums);
                 for row in ws.x.chunks_exact_mut(c.dim) {
                     nn::add_assign(row, &q.elo_out);
                 }
@@ -679,28 +680,18 @@ impl Model {
             if stop() {
                 return false;
             }
+            let heads = Attention {
+                q: Matrix::new(&ws.q, c.dim),
+                k: Matrix::new(&ws.k, c.dim),
+                v: Matrix::new(&ws.v, c.dim),
+                bias: &ws.bias,
+                heads: c.heads,
+            };
             if self.int8.attention {
-                q8::attention(
-                    &ws.q,
-                    &ws.k,
-                    &ws.v,
-                    &ws.bias,
-                    c.heads,
-                    SQUARES,
-                    &mut ws.quantized.attention,
-                    &mut ws.attn,
-                );
+                let q = &mut ws.quantized;
+                q8::attention(&q.kernels, &heads, &mut q.attention, &mut ws.attn);
             } else {
-                nn::attention(
-                    &ws.q,
-                    &ws.k,
-                    &ws.v,
-                    &ws.bias,
-                    c.heads,
-                    SQUARES,
-                    &mut ws.scores,
-                    &mut ws.attn,
-                );
+                nn::attention(&heads, &mut ws.scores, &mut ws.attn);
             }
             block
                 .out_proj
@@ -764,19 +755,16 @@ impl Model {
         let scale = 1.0 / (h as f32).sqrt();
         if self.int8.policy_products {
             let q = &mut ws.quantized;
-            q.x.quantize(&ws.from, SQUARES, h, h, 0);
+            q.x.quantize(&q.kernels, Matrix::new(&ws.from, h));
             q.to.quantize_into(SQUARES, h, |j, k| ws.to[j * h + k]);
             let (to, from, policy) = (&q.to, &q.x, &mut ws.policy);
-            to.for_each_sum(from, &mut q.sums, |i, j, sum| {
+            to.for_each_sum(&q.kernels, from, &mut q.sums, |i, j, sum| {
                 policy[i * SQUARES + j] =
                     q8::dequantize(sum, to.scales()[j], from.scale(i), 0.0) * scale;
             });
         } else {
-            for (i, from) in ws.from.chunks_exact(h).enumerate() {
-                for (j, to) in ws.to.chunks_exact(h).enumerate() {
-                    ws.policy[i * SQUARES + j] = nn::dot(from, to) * scale;
-                }
-            }
+            let (from, to) = (Matrix::new(&ws.from, h), Matrix::new(&ws.to, h));
+            nn::row_products(from, to, scale, &mut ws.policy[..SQUARES * SQUARES]);
         }
         let mut promo_bias = [[0.0f32; 4]; 8];
         for (to_file, biases) in promo_bias.iter_mut().enumerate() {
@@ -801,6 +789,8 @@ impl Model {
 /// row. Empty for the f32 network.
 #[derive(Clone, Debug, Default)]
 struct Quantized {
+    /// The kernels of the pass: the ones installed as it starts.
+    kernels: Kernels,
     x: Activations,
     sums: Vec<Sums>,
     attention: AttentionScratch,

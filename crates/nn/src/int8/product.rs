@@ -1,6 +1,7 @@
 //! Int8 products: the activations, the layers, and their product by the kernels.
 
-use super::{LANES, Lanes, PanelKernel, Sums, absmax, kernels, quantize, scales};
+use super::{Kernels, LANES, Lanes, Sums, absmax, quantize, scales};
+use crate::Matrix;
 
 /// Rows of int8 activations, each with its scale: the left operand of a product.
 ///
@@ -25,23 +26,27 @@ impl Activations {
         }
     }
 
-    /// Quantizes `rows` rows of `cols` values, value `c` of row `r` being
-    /// `x[r * stride + offset + c]`, each row with its own scale.
-    pub fn quantize(&mut self, x: &[f32], rows: usize, cols: usize, stride: usize, offset: usize) {
-        self.resize(rows, cols);
-        let kernel = kernels().quantize;
-        for r in 0..rows {
-            let src = &x[r * stride + offset..][..cols];
-            self.scales[r] = kernel(src, &mut self.data[r * self.blocks..][..self.blocks]);
+    /// Quantizes the rows of `x`, each with its own scale.
+    pub fn quantize(&mut self, kernels: &Kernels, x: Matrix) {
+        self.resize(x.rows(), x.cols());
+        for r in 0..self.rows {
+            let row = &mut self.data[r * self.blocks..][..self.blocks];
+            self.scales[r] = (kernels.quantize)(x.row(r), row);
         }
     }
 
     /// Sets already quantized rows (`values[r * cols + c]`) with their scales, for tests and
     /// for the board's checks.
+    ///
+    /// # Panics
+    ///
+    /// If there are not `rows × cols` values and `rows` scales.
     pub fn from_quantized(values: &[i8], rows: usize, cols: usize, scales: &[f32]) -> Activations {
+        assert_eq!(values.len(), rows * cols, "{rows} rows of {cols} values");
+        assert_eq!(scales.len(), rows, "the scales of the rows");
         let mut a = Activations::default();
         a.resize(rows, cols);
-        a.scales.copy_from_slice(&scales[..rows]);
+        a.scales.copy_from_slice(scales);
         for r in 0..rows {
             for c in 0..cols {
                 a.data[r * a.blocks + c / LANES].0[c % LANES] = values[r * cols + c];
@@ -73,7 +78,7 @@ impl Activations {
         &self.data[r * self.blocks..][..self.blocks]
     }
 
-    /// Every row, back to back, each padded to whole [`Lanes`]: a [`PanelKernel`]'s `x`.
+    /// Every row, back to back, each padded to whole [`Lanes`]: a [`super::PanelKernel`]'s `x`.
     pub fn lanes(&self) -> &[Lanes] {
         &self.data[..self.rows * self.blocks]
     }
@@ -119,6 +124,10 @@ impl std::fmt::Debug for PackedI8 {
 impl PackedI8 {
     /// Quantizes a layer of `out` × `inputs` weights (`weight(o, k)`, from input `k` to output
     /// `o`), each output with its own scale.
+    ///
+    /// # Panics
+    ///
+    /// If the biases are not one an output.
     pub fn quantize(
         out: usize,
         inputs: usize,
@@ -135,6 +144,10 @@ impl PackedI8 {
 
     /// As [`PackedI8::quantize`], in this layer's buffers (a product's right operand made at
     /// each pass: allocates nothing once they are large enough). The bias is kept.
+    ///
+    /// # Panics
+    ///
+    /// If the layer has biases, and not one an output.
     pub fn quantize_into(
         &mut self,
         out: usize,
@@ -154,6 +167,10 @@ impl PackedI8 {
     }
 
     /// A layer from its int8 weights (`weight(o, k)`) and scales, as a weights file holds them.
+    ///
+    /// # Panics
+    ///
+    /// If the scales, or the biases, are not one an output.
     pub fn from_quantized(
         out: usize,
         inputs: usize,
@@ -161,7 +178,7 @@ impl PackedI8 {
         scales: Vec<f32>,
         bias: Option<Vec<f32>>,
     ) -> PackedI8 {
-        debug_assert_eq!(scales.len(), out);
+        assert_eq!(scales.len(), out, "the scales of a layer's outputs");
         let mut layer = PackedI8 {
             bias,
             ..PackedI8::default()
@@ -188,6 +205,9 @@ impl PackedI8 {
     }
 
     fn resize(&mut self, out: usize, inputs: usize) {
+        if let Some(bias) = &self.bias {
+            assert_eq!(bias.len(), out, "the biases of a layer's outputs");
+        }
         self.out = out;
         self.inputs = inputs;
         self.padded = inputs.div_ceil(LANES) * LANES;
@@ -237,37 +257,45 @@ impl PackedI8 {
                 * std::mem::size_of::<f32>()
     }
 
-    /// The kernel: the 16 sums of panel `p` for every row of `x`, `sums[r].0[c]` for output
-    /// `16p + c` (0 for the padding's outputs), exactly as the PIE computes them (see the module):
-    /// the installed kernel's ([`kernels`]).
-    pub fn panel_product(&self, x: &Activations, p: usize, sums: &mut [Sums]) {
-        self.panel_product_with(kernels().panel, x, p, sums);
+    /// Panics if `x` is not rows of this layer's inputs, or `sums` too short for them.
+    fn check(&self, x: &Activations, sums: &[Sums]) {
+        assert!(
+            x.cols == self.inputs && x.rows <= sums.len(),
+            "{} rows of {} values for a layer of {} inputs, {} rows of sums",
+            x.rows,
+            x.cols,
+            self.inputs,
+            sums.len()
+        );
     }
 
-    #[inline]
-    fn panel_product_with(
-        &self,
-        kernel: PanelKernel,
-        x: &Activations,
-        p: usize,
-        sums: &mut [Sums],
-    ) {
-        debug_assert_eq!(x.cols, self.inputs);
-        kernel(x.lanes(), self.panel(p), &mut sums[..x.rows]);
+    /// The 16 sums of panel `p` for every row of `x`, `sums[r].0[c]` for output `16p + c` (0 for
+    /// the padding's outputs), exactly as the PIE computes them (see the module).
+    ///
+    /// # Panics
+    ///
+    /// If `x` is not rows of this layer's inputs, or `sums` too short for them.
+    pub fn panel_product(&self, kernels: &Kernels, x: &Activations, p: usize, sums: &mut [Sums]) {
+        self.check(x, sums);
+        (kernels.panel)(x.lanes(), self.panel(p), &mut sums[..x.rows]);
     }
 
     /// Every sum of the product of `x` by this layer, `each(row, output, sum)`, panel by panel
     /// (`sums`: scratch of `x.rows()` rows).
+    ///
+    /// # Panics
+    ///
+    /// As [`PackedI8::panel_product`].
     #[inline]
     pub fn for_each_sum(
         &self,
+        kernels: &Kernels,
         x: &Activations,
         sums: &mut [Sums],
         mut each: impl FnMut(usize, usize, i32),
     ) {
-        let kernel = kernels().panel;
         for p in 0..self.panels() {
-            self.panel_product_with(kernel, x, p, sums);
+            self.panel_product(kernels, x, p, sums);
             let first = p * LANES;
             let width = LANES.min(self.out - first);
             for (r, row) in sums[..x.rows].iter().enumerate() {
@@ -280,17 +308,21 @@ impl PackedI8 {
 
     /// `y = x · wᵀ + b` dequantized, for `y` of `x.rows()` × `out` (`sums`: scratch of
     /// `x.rows()` rows).
-    pub fn apply(&self, x: &Activations, y: &mut [f32], sums: &mut [Sums]) {
+    ///
+    /// # Panics
+    ///
+    /// As [`PackedI8::panel_product`], and if `y` is not as many rows of outputs.
+    pub fn apply(&self, kernels: &Kernels, x: &Activations, y: &mut [f32], sums: &mut [Sums]) {
         let out = self.out;
-        debug_assert_eq!(y.len(), x.rows * out);
+        self.check(x, sums);
+        assert_eq!(y.len(), x.rows * out, "{} rows of {out} outputs", x.rows);
         if x.rows == 0 {
             return;
         }
-        let kernels = kernels();
         // Without a bias, 0 is added: `dequantize`'s `+ bias` (which turns −0 into +0).
         let zeros = [0.0; LANES];
         for p in 0..self.panels() {
-            self.panel_product_with(kernels.panel, x, p, sums);
+            self.panel_product(kernels, x, p, sums);
             let first = p * LANES;
             let width = LANES.min(out - first);
             let bias = self

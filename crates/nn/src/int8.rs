@@ -77,11 +77,14 @@
 //! ([`dequantize_reference`], for [`PackedI8::apply`]): the board writes them in assembly too, the
 //! same operations in the same order, a few values at a time.
 //!
-//! A board hands its kernels to this module at start-up ([`install`], a [`Kernels`]); every
-//! product then runs them. Without them, the pure-Rust kernels run ([`Kernels::REFERENCE`]): on
-//! the PC, in the simulator, and on the board until it installs its own. The board's kernels are
-//! reached through this hook only, so that the `unsafe` of their foreign calls stays in the
-//! board's crate.
+//! The products are given the kernels they run ([`Kernels`]). A board hands its own to this module
+//! at start-up ([`install`]), and a network asks for them once a pass ([`kernels`]). Without them
+//! it gets the pure-Rust ones ([`Kernels::REFERENCE`]): on the PC, in the simulator, and on the
+//! board until it installs its own. The board's kernels are reached through this hook only, so
+//! that the `unsafe` of their foreign calls stays in the board's crate.
+//!
+//! A kernel checks the lengths it is given, once a call, as the board's must: they bound what
+//! its foreign code reads and writes.
 
 use std::sync::{PoisonError, RwLock};
 
@@ -135,8 +138,7 @@ pub type DequantizeKernel = fn(
     stride: usize,
 );
 
-/// The int8 kernels every product runs: the pure-Rust ones ([`Kernels::REFERENCE`]) unless a
-/// board installed its own ([`install`]).
+/// The int8 kernels a product runs: the pure-Rust ones ([`Kernels::REFERENCE`]), or a board's.
 #[derive(Clone, Copy, Debug)]
 pub struct Kernels {
     /// The panel product.
@@ -156,17 +158,24 @@ impl Kernels {
     };
 }
 
+impl Default for Kernels {
+    fn default() -> Kernels {
+        Kernels::REFERENCE
+    }
+}
+
 /// The kernels a board installed, if any.
 static INSTALLED: RwLock<Option<Kernels>> = RwLock::new(None);
 
-/// Installs a board's kernels: every product from then on runs them (`None`: the pure-Rust ones
+/// Installs a board's kernels, which [`kernels`] gives from then on (`None`: the pure-Rust ones
 /// again). A board does it once at start-up, after checking its kernels against
 /// [`Kernels::REFERENCE`]; the PC never does.
 pub fn install(kernels: Option<Kernels>) {
     *INSTALLED.write().unwrap_or_else(PoisonError::into_inner) = kernels;
 }
 
-/// The kernels the products run: the board's if it installed some, else the pure-Rust ones.
+/// The kernels for a network's products: the board's if it installed some, else the pure-Rust
+/// ones.
 pub fn kernels() -> Kernels {
     INSTALLED
         .read()
@@ -216,7 +225,17 @@ pub fn dequantize(sum: i32, weight_scale: f32, row_scale: f32, bias: f32) -> f32
 }
 
 /// The pure-Rust quantization of a row ([`QuantizeKernel`]): the reference of the board's.
+///
+/// # Panics
+///
+/// If `row` has fewer lanes than `x` has values.
 pub fn quantize_row_reference(x: &[f32], row: &mut [Lanes]) -> f32 {
+    assert!(
+        x.len() <= row.len() * LANES,
+        "quantization: {} values for {} lanes",
+        x.len(),
+        row.len() * LANES
+    );
     let (scale, inverse) = scales(absmax(x.iter().copied()));
     for (block, values) in row.iter_mut().zip(x.chunks(LANES)) {
         for (q, &v) in block.0.iter_mut().zip(values) {
@@ -228,6 +247,11 @@ pub fn quantize_row_reference(x: &[f32], row: &mut [Lanes]) -> f32 {
 
 /// The pure-Rust dequantization of a panel's sums ([`DequantizeKernel`]): the reference of the
 /// board's.
+///
+/// # Panics
+///
+/// If there are more than 16 outputs, fewer biases than outputs or row scales than rows, or if
+/// `y` is too short for the last row.
 pub fn dequantize_reference(
     sums: &[Sums],
     scales: &[f32],
@@ -236,7 +260,13 @@ pub fn dequantize_reference(
     y: &mut [f32],
     stride: usize,
 ) {
-    let width = scales.len();
+    let (rows, width) = (sums.len(), scales.len());
+    assert!(
+        width <= LANES && bias.len() >= width && row_scales.len() >= rows,
+        "dequantization: {width} outputs, {} biases, {rows} rows, {} row scales",
+        bias.len(),
+        row_scales.len()
+    );
     for (r, (row, &row_scale)) in sums.iter().zip(row_scales).enumerate() {
         let out = &mut y[r * stride..][..width];
         for (c, o) in out.iter_mut().enumerate() {
@@ -247,11 +277,19 @@ pub fn dequantize_reference(
 
 /// The pure-Rust panel product ([`PanelKernel`]): the reference of the board's PIE kernel, the
 /// kernel of the PC.
+///
+/// # Panics
+///
+/// If `panel` is not whole blocks of 16 rows, or `x` not as many blocks for each row of `sums`.
 pub fn panel_reference(x: &[Lanes], panel: &[Lanes], sums: &mut [Sums]) {
     let blocks = panel.len() / LANES;
-    debug_assert_eq!(panel.len(), blocks * LANES);
-    debug_assert_eq!(x.len(), sums.len() * blocks);
     let rows = sums.len();
+    assert!(
+        panel.len() == blocks * LANES && x.len() == rows * blocks,
+        "panel product: {} rows of inputs for {rows} rows of {blocks} blocks, a panel of {}",
+        x.len(),
+        panel.len()
+    );
     // Below this many inputs, no sum from 0 can reach the saturation: exact sums, in any order.
     // Beyond, the PIE's step-by-step saturation.
     if panel.len() <= (i32::MAX as usize) / (128 * 128) {

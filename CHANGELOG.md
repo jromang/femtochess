@@ -6,6 +6,11 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-25
+
+**More reliable USB play on Saitek Renaissance, Chessnut Air, Bauerino and Sentio,
+plus new ways to study openings and practise puzzles in FemtoChess Web.**
+
 ### Added
 
 - **FemtoChess Web, opening repertoires.** Edit a repertoire in the browser, with its variations and
@@ -26,6 +31,11 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ### Fixed
 
+- **Saitek Renaissance.** Pressing **New Game** could briefly disconnect the board between games.
+  FemtoChess waits for the board to finish resetting before sending commands. Wait for the starting
+  position to appear before playing. We tested the fix on an emulated Renaissance with the Analyst D
+  module at all four baud rates. Thanks to Luigi for the
+  [report and log](https://femtochess.discourse.group/t/17/27) (#126).
 - On Bauerino and Sentio boards, the lights for a completed move go out before the engine's reply
   lights up.
 - FemtoChess recognises moves on Chessnut Air boards that send longer USB position reports.
@@ -219,7 +229,8 @@ The first release on GitHub. Earlier development builds need a one-time USB inst
 - The Ethernet port, with Wi-Fi as a fallback, and WPA-Personal networks (#223).
 - 425 vintage opponents, including ARM machines, with faster Fidelity emulation.
 
-[Unreleased]: https://github.com/jromang/femtochess/compare/v0.2.8...main
+[Unreleased]: https://github.com/jromang/femtochess/compare/v0.2.9...main
+[0.2.9]: https://github.com/jromang/femtochess/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/jromang/femtochess/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/jromang/femtochess/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/jromang/femtochess/compare/v0.2.5...v0.2.6

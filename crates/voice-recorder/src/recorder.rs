@@ -1,25 +1,23 @@
 //! The recorder: its screens in turn, the sound that comes, the files.
 
+mod storage;
+mod view;
+
 use std::collections::{HashMap, VecDeque};
-use std::fs::{self, File};
-use std::io::{BufWriter, Result};
+use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use femtochess_audio::listen::{Listener, Problem, level, noise};
-use femtochess_i18n::{Arg, Language};
-use femtochess_ui_model::{Choice, HeardLine, HeardMark, Qr, VoiceTouch, VoiceView};
-use serde_json::{Value, json};
+use femtochess_i18n::Language;
+use femtochess_ui_model::VoiceTouch;
+use serde_json::Value;
 
-use crate::lines::{Kind, LISTS, Line, Script, slug};
-use crate::sound::{RATE, flac, resample, unflac};
-use crate::zip::{OVERHEAD, Zip};
+use self::storage::{REVIEWED, Session, count, file_name, unfinished};
+use crate::lines::{Kind, Line};
+use crate::sound::{RATE, flac, resample};
 
-/// The topic of the forum where the volunteers come forward.
-const FORUM: &str = "https://femtochess.discourse.group/t/22";
-/// The forum takes 10 MB a file.
-const LIMIT: usize = 10_000_000;
 /// The seconds listened to for the room's noise, and of silence recorded.
 const TRY: f32 = 3.0;
 const ROOM: f32 = 20.0;
@@ -29,9 +27,6 @@ const TOUCH_NOISE: Duration = Duration::from_millis(400);
 const RECENT: usize = 2;
 /// The pause between two lines heard again.
 const BETWEEN: Duration = Duration::from_millis(150);
-/// In a reading's folder, the parts heard again and approved.
-const REVIEWED: &str = "reviewed";
-const AGES: [&str; 4] = ["0-12", "13-17", "18-59", "60+"];
 
 /// How the host runs it.
 #[derive(Clone, Debug)]
@@ -45,15 +40,6 @@ pub struct Config {
     pub chance: u32,
     /// Told with the recordings: the device, its firmware, its microphone.
     pub device: Value,
-}
-
-/// A reading: who reads, what, and where it is kept.
-#[derive(Clone, Debug)]
-struct Session {
-    /// "fr-board-3F7A-B": the folder's name and the archive's.
-    name: String,
-    about: Value,
-    script: Script,
 }
 
 #[derive(Debug)]
@@ -205,18 +191,6 @@ impl Recorder {
         self.to_play = Some(sound);
     }
 
-    /// A line's recording, from the card, at the rate of the sound given.
-    fn recording(&self, index: usize) -> Option<Arc<[i16]>> {
-        let line = self.session.as_ref()?.script.lines.get(index)?;
-        let bytes = fs::read(self.folder()?.join(file_name(index, line))).ok()?;
-        let samples: Vec<f32> = unflac(&bytes)?
-            .iter()
-            .map(|&x| f32::from(x) / 32_768.0)
-            .collect();
-        let sound = resample(&samples, RATE, self.config.rate);
-        Some(sound.iter().map(|x| (x * 32_767.0) as i16).collect())
-    }
-
     /// Hears a part again, or some of its lines.
     fn review(&mut self, part: usize, only: Option<Vec<usize>>) {
         let left = only.unwrap_or_else(|| self.part(part));
@@ -250,14 +224,6 @@ impl Recorder {
                 all: lines,
             });
             self.listen(now, TOUCH_NOISE);
-        }
-    }
-
-    /// The parts approved, kept for a next time.
-    fn approve(&mut self, parts: usize) {
-        self.reviewed = parts;
-        if let Some(folder) = self.folder() {
-            let _ = fs::write(folder.join(REVIEWED), parts.to_string());
         }
     }
 
@@ -547,384 +513,4 @@ impl Recorder {
         self.stage = Stage::Room(Vec::new());
         self.quiet_until = now + TOUCH_NOISE;
     }
-
-    fn folder(&self) -> Option<PathBuf> {
-        let session = self.session.as_ref()?;
-        Some(self.config.folder.join(&session.name))
-    }
-
-    /// The reader agreed: the reading's folder, with what they answered.
-    fn begin(&mut self) -> Result<()> {
-        let language = self.config.language;
-        let list = LISTS[self.config.chance as usize % LISTS.len()];
-        let number = format!("{:04X}", self.config.chance >> 16);
-        let name = format!("{}-board-{number}-{list}", language.code());
-        let minor = self.age.is_some_and(|age| age < 2);
-        let gender = ["woman", "man"].get(self.gender);
-        let about = json!({
-            "version": 1,
-            "language": language.code(),
-            "list": list,
-            "nickname": format!("board-{number}"),
-            "native": self.native,
-            "age": self.age.and_then(|i| AGES.get(i)),
-            "gender": gender,
-            "parentAgreed": minor,
-            "publish": self.publish,
-            "device": self.config.device,
-        });
-        let folder = self.config.folder.join(&name);
-        fs::create_dir_all(&folder)?;
-        fs::write(folder.join("session.json"), format!("{about:#}\n"))?;
-        self.session = Some(Session {
-            script: Script::new(language, list),
-            name,
-            about,
-        });
-        self.recorded = 0;
-        self.approve(0);
-        self.problems.clear();
-        self.problem = false;
-        Ok(())
-    }
-
-    /// The agreement as the reader gave it.
-    fn agreement(&self, session: &Session) -> String {
-        let language = self.config.language;
-        let yes = session.about["publish"] == true;
-        let mut texts = Vec::new();
-        if session.about["parentAgreed"] == true {
-            texts.push(language.text("voice-parent"));
-        }
-        texts.extend(session.script.agreement.iter().take(2).cloned());
-        texts.push(format!(
-            "{} → {}",
-            language.text("voice-publish"),
-            language.text(if yes { "voice-yes" } else { "voice-no" })
-        ));
-        texts.push(
-            session.about["nickname"]
-                .as_str()
-                .unwrap_or_default()
-                .into(),
-        );
-        texts.join("\n\n") + "\n"
-    }
-
-    /// Makes the archive of what was read, as the web page does (`session.js`), then removes the
-    /// folder: the files' names and sizes, several when one would be too large for the forum.
-    fn archive(&self) -> Result<Vec<(String, u32)>> {
-        let (Some(session), Some(folder)) = (&self.session, self.folder()) else {
-            return Ok(Vec::new());
-        };
-        let name = &session.name;
-        let lines = &session.script.lines;
-        let mut about = session.about.clone();
-        about["lines"] = lines
-            .iter()
-            .enumerate()
-            .map(|(i, line)| {
-                json!({
-                    "file": file_name(i, line),
-                    "part": line.part + 1,
-                    "kind": line.kind.name(),
-                    "text": line.text,
-                })
-            })
-            .collect();
-        let told = [
-            ("session.json", format!("{about:#}\n")),
-            ("agreement.txt", self.agreement(session)),
-        ];
-        let cost = |file: &str, size: usize| size + 2 * (name.len() + 1 + file.len()) + OVERHEAD;
-        let least = 22 + told.iter().map(|(f, t)| cost(f, t.len())).sum::<usize>();
-        let mut groups: Vec<Vec<String>> = vec![Vec::new()];
-        let mut size = least;
-        for (i, line) in lines.iter().enumerate() {
-            let file = file_name(i, line);
-            let more = cost(&file, fs::metadata(folder.join(&file))?.len() as usize);
-            if size + more > LIMIT {
-                groups.push(Vec::new());
-                size = least;
-            }
-            size += more;
-            if let Some(group) = groups.last_mut() {
-                group.push(file);
-            }
-        }
-        let several = groups.len() > 1;
-        let mut files = Vec::new();
-        for (i, group) in groups.iter().enumerate() {
-            let file = if several {
-                format!("{name}-{}.zip", i + 1)
-            } else {
-                format!("{name}.zip")
-            };
-            let out = File::create(self.config.folder.join(&file))?;
-            let mut zip = Zip::new(BufWriter::with_capacity(32 * 1024, out));
-            for (inside, text) in &told {
-                zip.add(&format!("{name}/{inside}"), text.as_bytes())?;
-            }
-            for inside in group {
-                zip.add(&format!("{name}/{inside}"), &fs::read(folder.join(inside))?)?;
-            }
-            files.push((file, zip.finish()?));
-        }
-        fs::remove_dir_all(folder)?;
-        Ok(files)
-    }
-
-    /// What the screen shows.
-    #[expect(clippy::too_many_lines, reason = "to be split by #303")]
-    pub fn view(&self) -> VoiceView {
-        let t = |id: &str| self.config.language.text(id);
-        let problem = if self.problem {
-            t("voice-problem")
-        } else {
-            String::new()
-        };
-        let blank = VoiceView::default();
-        match &self.stage {
-            Stage::You => {
-                let row = |label: &str, options: &[&str], chosen: Option<usize>| {
-                    let options = options.iter().enumerate().map(|(i, id)| Choice {
-                        label: t(id),
-                        selected: chosen == Some(i),
-                        enabled: true,
-                    });
-                    (t(label), options.collect())
-                };
-                let native = self.native.map(|yes| usize::from(!yes));
-                let ages = ["voice-age-1", "voice-age-2", "voice-age-3", "voice-age-4"];
-                let genders = ["voice-woman", "voice-man", "voice-skip"];
-                VoiceView {
-                    title: t("voice-you"),
-                    choices: vec![
-                        row("voice-native", &["voice-yes", "voice-no"], native),
-                        row("voice-age", &ages, self.age),
-                        row("voice-gender", &genders, Some(self.gender)),
-                    ],
-                    main: t("voice-next"),
-                    ..blank
-                }
-            }
-            Stage::Agree => VoiceView {
-                title: t("voice-agreement"),
-                text: match self.age {
-                    Some(0 | 1) => t("voice-parent"),
-                    _ => t("voice-agree"),
-                },
-                note: problem,
-                problem: true,
-                switch: Some((t("voice-publish"), self.publish)),
-                main: t("voice-accept"),
-                ..blank
-            },
-            Stage::Room(_) => VoiceView {
-                title: t("voice-title"),
-                headline: t("voice-table"),
-                text: t("voice-distance"),
-                ..blank
-            },
-            Stage::Part => VoiceView {
-                title: t("voice-title"),
-                headline: self.line().map(|l| l.title.clone()).unwrap_or_default(),
-                text: self
-                    .line()
-                    .map(|l| t(&format!("voice-hint-{}", l.part + 1)))
-                    .unwrap_or_default(),
-                main: t("voice-go-on"),
-                ..blank
-            },
-            Stage::Line(hearing) => {
-                let Some(line) = self.line() else {
-                    return blank;
-                };
-                let progress = self.progress();
-                let mut bar = vec![t("voice-redo"), t("voice-pause")];
-                if hearing.stuck {
-                    bar.push(t("voice-next"));
-                }
-                match line.kind {
-                    Kind::Line => VoiceView {
-                        progress,
-                        line: line.text.clone(),
-                        said: line.said.clone(),
-                        level: Some((self.shown * 10.0).round() / 10.0),
-                        bar,
-                        ..blank
-                    },
-                    Kind::Talk => VoiceView {
-                        progress,
-                        talk: line.text.clone(),
-                        ..blank
-                    },
-                    Kind::Silence => {
-                        let seconds = hearing.samples.len() as f32 / self.config.rate as f32;
-                        VoiceView {
-                            progress,
-                            line: t("voice-quiet"),
-                            said: format!("{:.0} s", (ROOM - seconds).max(0.0).ceil()),
-                            bar,
-                            ..blank
-                        }
-                    }
-                }
-            }
-            Stage::Review(review) => {
-                let lines = self.session.as_ref().map(|s| s.script.lines.as_slice());
-                let lines = lines.unwrap_or_default();
-                let indexes = self.part(review.part);
-                let bad = self.bad(review.part);
-                let playing = review.now.is_some() || !review.left.is_empty();
-                let mut bar = vec![
-                    t(if playing { "voice-stop" } else { "voice-again" }),
-                    t("voice-all-good"),
-                ];
-                if !playing && !bad.is_empty() {
-                    let n = Arg::Number(bad.len() as i64);
-                    bar.push(self.config.language.format("voice-redo-red", &[("n", n)]));
-                }
-                let sight = if playing {
-                    review.now
-                } else {
-                    bad.first().copied()
-                };
-                VoiceView {
-                    title: t(if playing {
-                        "voice-reviewing"
-                    } else {
-                        "voice-asked"
-                    }),
-                    heard_at: indexes
-                        .iter()
-                        .position(|&i| Some(i) == sight)
-                        .unwrap_or(if playing { 0 } else { indexes.len() }),
-                    heard: indexes
-                        .iter()
-                        .map(|i| {
-                            let problem = self.problems.get(i);
-                            HeardLine {
-                                text: lines[*i].text.clone(),
-                                mark: match problem {
-                                    _ if review.now == Some(*i) => HeardMark::Now,
-                                    Some(_) => HeardMark::Bad,
-                                    None if review.heard.contains(i) => HeardMark::Heard,
-                                    None => HeardMark::None,
-                                },
-                                why: match problem {
-                                    Some(Problem::TooLoud) => t("voice-too-loud"),
-                                    Some(Problem::Faint) => t("voice-faint"),
-                                    Some(Problem::Short) => t("voice-short"),
-                                    None => String::new(),
-                                },
-                            }
-                        })
-                        .collect(),
-                    bar,
-                    ..blank
-                }
-            }
-            Stage::Paused => VoiceView {
-                progress: self.progress(),
-                headline: t("voice-paused"),
-                note: if self.problem {
-                    problem
-                } else {
-                    t("voice-paused-text")
-                },
-                problem: self.problem,
-                recordings: self.recent.iter().map(|(text, _)| text.clone()).collect(),
-                listen: t("voice-listen"),
-                bar: vec![
-                    t("voice-play"),
-                    t(if self.sure {
-                        "voice-erase-sure"
-                    } else {
-                        "voice-erase"
-                    }),
-                    t("voice-carry-on"),
-                ],
-                ..blank
-            },
-            Stage::Done(files) => VoiceView {
-                title: t("voice-thanks"),
-                said: t("voice-send"),
-                file: files.first().map(|(name, _)| {
-                    let size = files.iter().map(|(_, size)| f64::from(*size)).sum::<f64>() / 1e6;
-                    let name = match files.len() {
-                        1 => format!("voice/{name}"),
-                        n => format!("voice/{name} (1-{n})"),
-                    };
-                    let size = Arg::Decimal(size, 1);
-                    (
-                        name,
-                        self.config
-                            .language
-                            .format("voice-on-card", &[("size", size)]),
-                    )
-                }),
-                qr: Qr::new(FORUM),
-                main: t("voice-play"),
-                ..blank
-            },
-            Stage::Left => blank,
-        }
-    }
-
-    fn progress(&self) -> Option<(String, String, f32)> {
-        let lines = &self.session.as_ref()?.script.lines;
-        let at = self.at().min(lines.len() - 1);
-        Some((
-            lines[at].title.clone(),
-            format!("{}/{}", at + 1, lines.len()),
-            self.recorded as f32 / lines.len() as f32,
-        ))
-    }
-}
-
-/// "061-knight-takes-alpha-7.flac".
-fn file_name(index: usize, line: &Line) -> String {
-    let label = match line.kind {
-        Kind::Line => slug(&line.text),
-        kind => kind.name().to_string(),
-    };
-    format!("{:03}-{label}.flac", index + 1)
-}
-
-/// The reading that has a folder on the card, in the device's language.
-fn unfinished(config: &Config) -> Option<Session> {
-    fs::read_dir(&config.folder)
-        .ok()?
-        .flatten()
-        .find_map(|entry| {
-            let name = entry.file_name().to_str()?.to_string();
-            let text = fs::read_to_string(entry.path().join("session.json")).ok()?;
-            let about: Value = serde_json::from_str(&text).ok()?;
-            let list = about["list"].as_str()?;
-            (about["language"] == config.language.code() && LISTS.contains(&list)).then(|| {
-                Session {
-                    script: Script::new(config.language, list),
-                    name,
-                    about: about.clone(),
-                }
-            })
-        })
-}
-
-/// How many of its lines are recorded, from the first.
-fn count(folder: &std::path::Path, lines: usize) -> usize {
-    let names: Vec<String> = fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
-        .collect();
-    (0..lines)
-        .take_while(|i| {
-            names
-                .iter()
-                .any(|n| n.starts_with(&format!("{:03}-", i + 1)))
-        })
-        .count()
 }

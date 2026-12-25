@@ -1,0 +1,2 @@
+# The libraries stay byte for byte as published: vendor.json records their hashes.
+/vendor/*/** -text linguist-vendored

@@ -1,0 +1,207 @@
+{
+  "libraries": [
+    {
+      "name": "esp-web-tools",
+      "version": "10.5.2",
+      "licence": "Apache-2.0",
+      "source": "https://registry.npmjs.org/esp-web-tools/-/esp-web-tools-10.5.2.tgz",
+      "integrity": "sha512-i5qsHv1bnrb/9gmKEN7qIaDTMOMy6OctrgFVXStrU2s79erY2Z7IKydveNk0eDhQTarfwyR4eXspOUIF6kYawg==",
+      "obtained": "The browser build that the npm package publishes in dist/web, unchanged. THIRD-PARTY.txt collects the licences of the npm packages that the bundle contains, named by the dependencies of esp-web-tools and esptool-js.",
+      "files": [
+        {
+          "path": "esp-web-tools/LICENSE",
+          "from": "package/LICENSE",
+          "size": 11357,
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        },
+        {
+          "path": "esp-web-tools/THIRD-PARTY.txt",
+          "size": 39858,
+          "sha256": "7f714a19926b3634223f81e94ed53dd273201e246d5c9c014fd30bdc067435a8"
+        },
+        {
+          "path": "esp-web-tools/cdc-acm-CgpHa-zp.js",
+          "from": "package/dist/web/cdc-acm-CgpHa-zp.js",
+          "size": 1092,
+          "sha256": "ad0f207804567b19ffa0bc67fe8eb32d8c5adb319f98ceaaf2f2c32ac1f37936"
+        },
+        {
+          "path": "esp-web-tools/ch34x-O7hnS6Rn.js",
+          "from": "package/dist/web/ch34x-O7hnS6Rn.js",
+          "size": 1228,
+          "sha256": "5bc0a29207883051141d647c0e9d31a720ff1d140fa4a305b0ce10d9c9144599"
+        },
+        {
+          "path": "esp-web-tools/cp210x-CD3hAcBr.js",
+          "from": "package/dist/web/cp210x-CD3hAcBr.js",
+          "size": 965,
+          "sha256": "212647712fb2fbf9b5f2b20dd76c199af19e77f79a00f1c87f63031108d1a6bf"
+        },
+        {
+          "path": "esp-web-tools/esp32-BlyKoTgy.js",
+          "from": "package/dist/web/esp32-BlyKoTgy.js",
+          "size": 9122,
+          "sha256": "b3982c8963092ee9a24f07d4e65eb60b4dbfc79913f2601decf43d3d7466cbea"
+        },
+        {
+          "path": "esp-web-tools/esp32c2-Bmu-jpVE.js",
+          "from": "package/dist/web/esp32c2-Bmu-jpVE.js",
+          "size": 8258,
+          "sha256": "a1f24fc2ce757cf81715deb57d9eece4740934816f7253edd812e37cf954db75"
+        },
+        {
+          "path": "esp-web-tools/esp32c3-81Rr-aQE.js",
+          "from": "package/dist/web/esp32c3-81Rr-aQE.js",
+          "size": 8342,
+          "sha256": "6fab8199779972b2f5bbc22ca6f1febb92f16513fd96fea1467b49a90f2b22b3"
+        },
+        {
+          "path": "esp-web-tools/esp32c5-Bq6mXcb5.js",
+          "from": "package/dist/web/esp32c5-Bq6mXcb5.js",
+          "size": 11222,
+          "sha256": "a9881ea78d3742b703aedfdce62f5c63f391fb72c3e8c492f3a0ef93253b38eb"
+        },
+        {
+          "path": "esp-web-tools/esp32c6-yQoBKrxY.js",
+          "from": "package/dist/web/esp32c6-yQoBKrxY.js",
+          "size": 9718,
+          "sha256": "9a47e98dc3e0e1e9a21190d6a7ffbc320b1ce86d2aaa712ed6aa2d68c5561a94"
+        },
+        {
+          "path": "esp-web-tools/esp32c61-DmDn041x.js",
+          "from": "package/dist/web/esp32c61-DmDn041x.js",
+          "size": 9238,
+          "sha256": "efe3cdb1b1814af740af06c9809cb53fd48ca19fc91af04d754695fc97efe08c"
+        },
+        {
+          "path": "esp-web-tools/esp32h2-B8bZhHv5.js",
+          "from": "package/dist/web/esp32h2-B8bZhHv5.js",
+          "size": 8322,
+          "sha256": "3099acc7ba032419d89b00c06c18355b5043dd6ced5bc66abb2135698d01e6bd"
+        },
+        {
+          "path": "esp-web-tools/esp32h4-KyNsS-mo.js",
+          "from": "package/dist/web/esp32h4-KyNsS-mo.js",
+          "size": 8350,
+          "sha256": "9b3aff6c4192bc7a435699df140221eb6336ec88a647e63a0a9f2fcb6685c049"
+        },
+        {
+          "path": "esp-web-tools/esp32p4-o74i42i3.js",
+          "from": "package/dist/web/esp32p4-o74i42i3.js",
+          "size": 11406,
+          "sha256": "19c05d88a44666c9c26dfacd1211ff402a50e4a03a18c4cfcb9354f8ee23cef0"
+        },
+        {
+          "path": "esp-web-tools/esp32p4-rev1-DEdUM_9Q.js",
+          "from": "package/dist/web/esp32p4-rev1-DEdUM_9Q.js",
+          "size": 11406,
+          "sha256": "056013ab34b89e4b8aa2fa7f74c0eff79e685360897e802784cd0f22a47fd975"
+        },
+        {
+          "path": "esp-web-tools/esp32s2-O1Tyu6IT.js",
+          "from": "package/dist/web/esp32s2-O1Tyu6IT.js",
+          "size": 9314,
+          "sha256": "976707629707461d0ba23a6237b2413194a290cc7eb6cccc91e9cdcecaab06c1"
+        },
+        {
+          "path": "esp-web-tools/esp32s3-WXxMoV8x.js",
+          "from": "package/dist/web/esp32s3-WXxMoV8x.js",
+          "size": 16657,
+          "sha256": "298f31b5a77a9bdf42fc09ce95a9b67a846479a6129015ad5b2e39a92bcdd1b8"
+        },
+        {
+          "path": "esp-web-tools/esp32s31-Ef8NLP2_.js",
+          "from": "package/dist/web/esp32s31-Ef8NLP2_.js",
+          "size": 10026,
+          "sha256": "62b0fc81c7d4faa86c7b2da883db0b6acdf7062398441b2ce07d9cd2a9b0f8f4"
+        },
+        {
+          "path": "esp-web-tools/esp8266-DsDItw_h.js",
+          "from": "package/dist/web/esp8266-DsDItw_h.js",
+          "size": 16734,
+          "sha256": "34154df294eeb7701958a7244298813bc19cb979713e31a2bd004a43b002cce7"
+        },
+        {
+          "path": "esp-web-tools/ftdi-E6n0R6W9.js",
+          "from": "package/dist/web/ftdi-E6n0R6W9.js",
+          "size": 2173,
+          "sha256": "ee9c3ea0499db60e4cce277ae8f07fd9edd695f4827ecbe544621e84a0bbe981"
+        },
+        {
+          "path": "esp-web-tools/index-rScOpSrP.js",
+          "from": "package/dist/web/index-rScOpSrP.js",
+          "size": 2210,
+          "sha256": "b603a9211a8e77bfc43c930781d9d32f5c5178a6c19081057c331594ca4e67a6"
+        },
+        {
+          "path": "esp-web-tools/install-button.js",
+          "from": "package/dist/web/install-button.js",
+          "size": 3130,
+          "sha256": "6838875cf08da30226350e4a09c47613f08dc35173b5347231ab92b0b406f0e3"
+        },
+        {
+          "path": "esp-web-tools/install-dialog-ChRWE6GU.js",
+          "from": "package/dist/web/install-dialog-ChRWE6GU.js",
+          "size": 377407,
+          "sha256": "eafa63234f09779380ca2421c1c91e2cd4dbf3ec375a07d14541f75f317ac25a"
+        },
+        {
+          "path": "esp-web-tools/no-port-picked-DPUnbpty.js",
+          "from": "package/dist/web/no-port-picked-DPUnbpty.js",
+          "size": 7293,
+          "sha256": "a7f6dcca6c5877a1089edcdc6295e4790066144a586e2d55a1632d0c45de3acd"
+        },
+        {
+          "path": "esp-web-tools/port-3AmrEwYL.js",
+          "from": "package/dist/web/port-3AmrEwYL.js",
+          "size": 4155,
+          "sha256": "a24fbcd4455cddf8813db5498307e26f0212e04ca13dacef7afc1db1d142b921"
+        },
+        {
+          "path": "esp-web-tools/styles-BiOOVrm2.js",
+          "from": "package/dist/web/styles-BiOOVrm2.js",
+          "size": 61182,
+          "sha256": "07726c7af52ea64ae1a58472f6500509d2b6bac8456daa04e4ec8edd6c7ed814"
+        }
+      ]
+    },
+    {
+      "name": "webtorrent",
+      "version": "3.0.21",
+      "licence": "MIT",
+      "source": "https://registry.npmjs.org/webtorrent/-/webtorrent-3.0.21.tgz",
+      "integrity": "sha512-PFgLphma0dsUWmbWrZ016Cja+j+3D3DXuhk09A5u9qVAzH1T4Vj1VZd8j+zb8sDwPv7NA7+qgPtDEN4iFd6wdw==",
+      "obtained": "The browser build that the npm package publishes in dist, unchanged. THIRD-PARTY.txt collects the licences of the npm packages that the bundle contains, named by its source map.",
+      "files": [
+        {
+          "path": "webtorrent/LICENSE",
+          "from": "package/LICENSE",
+          "size": 1101,
+          "sha256": "821ea8b64b4994190b94bd629bbd897ba39cd25f7fb9747b70eec61f73dee44a"
+        },
+        {
+          "path": "webtorrent/THIRD-PARTY.txt",
+          "size": 46244,
+          "sha256": "5a23aa39216a97ce6c6ccce6b5fb97d35177c3237794734ea7d4e518ee9a5b75"
+        },
+        {
+          "path": "webtorrent/webtorrent.min.js",
+          "from": "package/dist/webtorrent.min.js",
+          "size": 222929,
+          "sha256": "db4dca98cd135c732eeffdede3cf5f8febd0585a0eba4dc4d1effa1b901f4c3d"
+        }
+      ]
+    }
+  ],
+  "remote": [
+    {
+      "name": "@helia/verified-fetch",
+      "version": "8.1.3",
+      "licence": "Apache-2.0 OR MIT",
+      "source": "https://cdn.jsdelivr.net/npm/@helia/verified-fetch@8.1.3/dist/index.min.js",
+      "integrity": "sha384-xSLJkhEKM7849dZ1wlsHjRiES2sJAQRfd3V91ZqTJ3F4RhkQopSQX7ER0/dnuMAu",
+      "size": 1368179,
+      "obtained": "Not bundled: it would more than double the size of the vendored libraries. The browser fetches it for an IPFS import only, and checks this hash before running it."
+    }
+  ]
+}

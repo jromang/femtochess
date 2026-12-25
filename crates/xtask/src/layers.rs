@@ -32,7 +32,7 @@ const LAYERS: [&[&str]; 6] = [
         "wifi",
     ],
     &["audio", "bridge", "release-tool", "ui-model", "web"],
-    &["ui", "voice"],
+    &["ui", "voice-recorder"],
     &["app"],
     &["sim"],
 ];

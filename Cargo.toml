@@ -42,7 +42,7 @@ femtochess-tablebase = { path = "crates/tablebase" }
 femtochess-ui = { path = "crates/ui" }
 femtochess-ui-model = { path = "crates/ui-model" }
 femtochess-update = { path = "crates/update" }
-femtochess-voice = { path = "crates/voice" }
+femtochess-voice-recorder = { path = "crates/voice-recorder" }
 femtochess-web = { path = "crates/web" }
 femtochess-wifi = { path = "crates/wifi" }
 anyhow = "1"
@@ -61,15 +61,27 @@ slint = { version = "1.19", default-features = false }
 slint-build = "1.19"
 libm = "0.2"
 log = "0.4"
+# The queues of the audio callback: one producer, one consumer, each done in a bounded time.
+rtrb = "0.4"
 flate2 = "1"
 serde_json = "1"
 crc32fast = "1"
 # The tests' snapshots and pictures.
 insta = "1"
 png = "0.18"
+# What a test's code allocates and frees.
+allocation-counter = "0.8"
+# Properties checked on random cases.
+proptest = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 subtle = "2.6"
+# RustCrypto's HMAC and HKDF, and X25519: a board's pairing with a computer. Without its default
+# features X25519 needs no precomputed tables either.
+hex = "0.4"
+hkdf = "0.13"
+hmac = "0.13"
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets"] }
 # Ed25519 (BSD-3-Clause), without its default features: verifying and signing need none, and the
 # boards keep their flash (no precomputed tables).
 ed25519-dalek = { version = "3", default-features = false }

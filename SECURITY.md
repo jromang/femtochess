@@ -28,9 +28,14 @@ that can play games, and the player's own games.
 - **The firmware's signature is checked when an update installs, not at each start**, for the same
   reason.
 - **Local connections are not encrypted.** Someone who can watch or alter the local network's traffic
-  can see a Web session or a remote engine's token ([ADR 3](docs/adr/0003-local-network-in-clear.md)).
+  can take over a Web session, or a remote engine's conversation once it is open: they then see the
+  moves and can change the engine's answers. They do not learn the secret that a board and a computer
+  share ([ADR 3](docs/adr/0003-local-network-in-clear.md)).
+- **Only the computer's owner confirms a pairing with a remote engine.** A computer that poses as
+  theirs can pair with the board while the real one asks nothing: a board that says "Paired" when
+  nobody accepted anything on the computer should forget it. Such a computer gains the moves of the
+  games against it, and gives bad ones.
 
 ### Being hardened
 
-The bridge's pairing (#310), the release and installation
-checks (#312).
+The release and installation checks (#312).

@@ -6,7 +6,7 @@
 //! time, without the network.
 
 use std::collections::{HashMap, VecDeque};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -375,26 +375,28 @@ impl PretendNetwork {
 
 /// A board's visit to the pretend bridge.
 fn serve(mut stream: TcpStream, answer: BridgeAnswer) -> io::Result<()> {
-    use femtochess_remote::{GREETING, VERSION};
-    writeln!(
-        stream,
-        "{GREETING} {VERSION} {COMPUTER_ID} 5eed5eed5eed5eed"
-    )?;
-    let mut reader = BufReader::new(stream.try_clone()?);
-    let mut line = String::new();
-    reader.read_line(&mut line)?;
-    match answer {
-        // Until the board hangs up.
-        BridgeAnswer::Waits => while reader.read_line(&mut line)? > 0 {},
-        BridgeAnswer::Refuses => writeln!(
-            stream,
-            "refused {}",
-            femtochess_remote::server::NOT_ACCEPTED
-        )?,
-        BridgeAnswer::TooLate => writeln!(stream, "refused not accepted in time")?,
-        BridgeAnswer::Babbles => writeln!(stream, "HTTP/1.1 400 Bad Request")?,
-        BridgeAnswer::Off => {}
+    use femtochess_remote::LineReader;
+    use femtochess_remote::server::{Answer, Bridge, admit};
+    if answer == BridgeAnswer::Babbles {
+        return writeln!(stream, "HTTP/1.1 400 Bad Request");
     }
+    let bridge = Bridge {
+        id: COMPUTER_ID,
+        name: COMPUTER,
+    };
+    let mut board = stream.try_clone()?;
+    let mut accept = |_: femtochess_remote::server::Asking<'_>| match answer {
+        // Until the board hangs up.
+        BridgeAnswer::Waits => {
+            let mut nothing = [0];
+            while !matches!(board.read(&mut nothing), Ok(0)) {}
+            Answer::NotAccepted
+        }
+        BridgeAnswer::TooLate => Answer::NotInTime,
+        BridgeAnswer::Refuses | BridgeAnswer::Babbles | BridgeAnswer::Off => Answer::NotAccepted,
+    };
+    let mut reader = LineReader::default();
+    admit(&mut stream, &mut reader, bridge, &|_| None, &mut accept)?;
     Ok(())
 }
 

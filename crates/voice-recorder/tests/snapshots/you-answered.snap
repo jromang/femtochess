@@ -1,0 +1,86 @@
+---
+source: crates/voice-recorder/tests/reading.rs
+---
+VoiceView {
+    title: "Vous",
+    progress: None,
+    line: "",
+    said: "",
+    talk: "",
+    level: None,
+    headline: "",
+    text: "",
+    note: "",
+    problem: false,
+    choices: [
+        (
+            "Le français est votre langue maternelle",
+            [
+                Choice {
+                    label: "Oui",
+                    selected: false,
+                    enabled: true,
+                },
+                Choice {
+                    label: "Non",
+                    selected: true,
+                    enabled: true,
+                },
+            ],
+        ),
+        (
+            "Votre âge",
+            [
+                Choice {
+                    label: "< 13",
+                    selected: false,
+                    enabled: true,
+                },
+                Choice {
+                    label: "13-17",
+                    selected: true,
+                    enabled: true,
+                },
+                Choice {
+                    label: "18-59",
+                    selected: false,
+                    enabled: true,
+                },
+                Choice {
+                    label: "60 et +",
+                    selected: false,
+                    enabled: true,
+                },
+            ],
+        ),
+        (
+            "Vous êtes (facultatif)",
+            [
+                Choice {
+                    label: "Femme",
+                    selected: true,
+                    enabled: true,
+                },
+                Choice {
+                    label: "Homme",
+                    selected: false,
+                    enabled: true,
+                },
+                Choice {
+                    label: "Je passe",
+                    selected: false,
+                    enabled: true,
+                },
+            ],
+        ),
+    ],
+    switch: None,
+    heard: [],
+    heard_at: 0,
+    recordings: [],
+    listen: "",
+    file: None,
+    qr: None,
+    main: "Suivant",
+    bar: [],
+}

@@ -671,6 +671,7 @@ in-use = In gebruik
 in-use-not-found = In gebruik · nu niet gevonden
 paired = Gekoppeld
 tap-to-pair = Tik om te koppelen
+tap-to-pair-again = Tik om opnieuw te koppelen
 pairing = Koppelen…
 search-again = Opnieuw zoeken
 no-computer = Start femtochess-bridge op een pc
@@ -683,6 +684,8 @@ pairing-not-in-time = niet op tijd
 pairing-refused = op de pc geweigerd
 pairing-not-found = niet gevonden
 pairing-not-a-bridge = onbekend antwoord
+pairing-old-bridge = werk femtochess-bridge bij
+pairing-old-board = werk FemtoChess bij
 
 ## Settings › Wi-Fi
 

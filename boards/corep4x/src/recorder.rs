@@ -1,4 +1,4 @@
-//! "Lend your voice" (#104): the recorder (`crates/voice`) with the board's microphones, in the
+//! "Lend your voice" (#104): the recorder (`crates/voice-recorder`) with the board's microphones, in the
 //! application's place when the settings asked for it ([`femtochess_app::VOICE_KEY`]): the
 //! microphones take 16 KB of internal RAM, of which the application leaves too little. The board
 //! restarts in the application once the reader is done.
@@ -6,17 +6,16 @@
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use femtochess_audio::player::Mixer;
+use femtochess_audio::mixer::mixer;
 use femtochess_platform::{AudioOut, Store};
 use femtochess_ui::slint::platform::WindowEvent;
 use femtochess_ui::slint::{self, ComponentHandle};
 use femtochess_ui::{DeviceWindow, Screen};
 use femtochess_ui_model::{Command, Language, View};
-use femtochess_voice::{Config, Recorder};
+use femtochess_voice_recorder::{Config, Recorder};
 use log::{info, warn};
 
 use crate::audio::{Codec, Microphones, RATE, Speaker};
@@ -50,8 +49,8 @@ pub(crate) fn run(
     let bus = board.i2c().ok_or("no I2C bus")?;
     let microphones = Microphones::start(&codec, bus, GAIN)?;
     let mut speaker = Speaker::start(codec, board.amplifier())?;
-    let mixer = Arc::new(Mixer::default());
-    speaker.play(mixer.clone());
+    let (mut mixer, playback) = mixer();
+    speaker.play(Box::new(playback));
     let recorder = Rc::new(RefCell::new(Recorder::open(Config {
         language,
         folder: Path::new(SD).join("voice"),

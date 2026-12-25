@@ -427,7 +427,7 @@ fn setup() -> Inputs {
 /// A tenth of a second of a tone, as the recorder keeps a line.
 fn recording() -> Vec<u8> {
     let tone: Vec<f32> = (0..1600).map(|n| 0.3 * (n as f32 * 0.1).sin()).collect();
-    femtochess_voice::sound::flac(&tone)
+    femtochess_voice_recorder::sound::flac(&tone)
 }
 
 /// A quarter of a second of a tone, as two clips.

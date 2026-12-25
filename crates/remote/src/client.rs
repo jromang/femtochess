@@ -9,8 +9,11 @@ use femtochess_engines::uci::{self, InfoReader};
 use femtochess_engines::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
 use femtochess_platform::Connection;
 use shakmaty::{Chess, Position};
+use subtle::ConstantTimeEq;
 
-use crate::{BOARD_OPTIONS, GREETING, LineReader, VERSION, is_word, proof};
+use crate::secret::{BoardOffer, Meeting, Side, Token, Visit};
+use crate::server::NOT_IN_TIME;
+use crate::{BOARD_OPTIONS, GREETING, LineReader, VERSION, is_word, random_hex};
 
 /// Reads give up after this, so that a stop is heard at once.
 const SLICE: Duration = Duration::from_millis(20);
@@ -24,9 +27,8 @@ const AFTER_STOP: Duration = Duration::from_secs(5);
 const RETRY: Duration = Duration::from_secs(30);
 /// And when there is no engine here to play meanwhile.
 const RETRY_ALONE: Duration = Duration::from_secs(4);
-/// A pairing given up on the board, and one the computer's owner did not accept in time.
+/// A pairing given up on the board.
 pub const CANCELLED: &str = "cancelled";
-pub const NOT_IN_TIME: &str = "not accepted in time";
 
 /// What went wrong with a computer's engine.
 #[derive(Debug)]
@@ -37,6 +39,10 @@ pub enum RemoteError {
     Refused(String),
     /// The other side does not speak the protocol.
     Protocol(String),
+    /// The bridge speaks another version of it.
+    Version(u32),
+    /// The computer that answers is not the one the board paired with.
+    Impostor,
 }
 
 impl std::fmt::Display for RemoteError {
@@ -45,6 +51,13 @@ impl std::fmt::Display for RemoteError {
             RemoteError::Io(e) => write!(f, "{e}"),
             RemoteError::Refused(why) => write!(f, "refused: {why}"),
             RemoteError::Protocol(what) => write!(f, "not a FemtoChess bridge: {what}"),
+            RemoteError::Version(version) => {
+                write!(
+                    f,
+                    "version {version} of the bridge, the board speaks {VERSION}"
+                )
+            }
+            RemoteError::Impostor => write!(f, "not the computer the board paired with"),
         }
     }
 }
@@ -68,7 +81,7 @@ pub struct Board {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Paired {
     pub bridge: String,
-    pub token: String,
+    pub token: Token,
 }
 
 fn send(conn: &mut dyn Connection, line: &str) -> io::Result<()> {
@@ -89,28 +102,53 @@ fn greeting(
         {
             Ok((id.to_string(), nonce.to_string()))
         }
-        [GREETING, version, ..] => Err(RemoteError::Protocol(format!(
-            "version {version}, the board speaks {VERSION}"
-        ))),
+        [GREETING, version, ..] => match version.parse() {
+            Ok(other) if other != VERSION => Err(RemoteError::Version(other)),
+            _ => Err(RemoteError::Protocol(line)),
+        },
+        ["refused", ..] => Err(refusal(&line)),
         _ => Err(RemoteError::Protocol(line)),
     }
 }
 
-/// Asks the bridge on `conn` to pair with `board`. Its owner accepts on the computer if the
-/// `code` it shows there is the one the board shows. `stop` gives up.
+/// What a line that is not the one awaited means.
+fn refusal(line: &str) -> RemoteError {
+    match line.strip_prefix("refused ") {
+        Some(why) => RemoteError::Refused(why.to_string()),
+        None => RemoteError::Protocol(line.to_string()),
+    }
+}
+
+/// Asks the bridge on `conn` to pair with `board`. `show` receives the code to put on the screen:
+/// the computer's owner accepts there if it is the one the computer shows. `stop` gives up.
 pub fn pair(
     mut conn: Box<dyn Connection>,
     board: &Board,
-    code: &str,
+    show: &mut dyn FnMut(&str),
     stop: &StopFlag,
 ) -> Result<Paired, RemoteError> {
     conn.set_read_timeout(Some(SLICE))?;
     let mut reader = LineReader::default();
-    let (bridge, _) = greeting(conn.as_mut(), &mut reader)?;
-    send(
-        conn.as_mut(),
-        &format!("pair {} {code} {}", board.id, board.name),
-    )?;
+    let (bridge, nonce) = greeting(conn.as_mut(), &mut reader)?;
+    send(conn.as_mut(), &format!("pair {} {}", board.id, board.name))?;
+    let line = reader.wait_line(conn.as_mut(), ANSWER)?;
+    let committed = line.strip_prefix("commit ").ok_or_else(|| refusal(&line))?;
+    let offer = BoardOffer::new()?;
+    send(conn.as_mut(), &format!("key {}", offer.key()))?;
+    let line = reader.wait_line(conn.as_mut(), ANSWER)?;
+    let (key, salt) = line
+        .strip_prefix("open ")
+        .and_then(|rest| rest.split_once(' '))
+        .ok_or_else(|| refusal(&line))?;
+    let meeting = Meeting {
+        bridge: &bridge,
+        bridge_nonce: &nonce,
+        board: &board.id,
+    };
+    let agreement = offer
+        .agree(meeting, committed, key, salt)
+        .ok_or(RemoteError::Impostor)?;
+    show(&agreement.code);
     let started = Instant::now();
     loop {
         if stop.is_stopped() {
@@ -122,16 +160,19 @@ pub fn pair(
         let Some(line) = reader.read_line(conn.as_mut())? else {
             continue;
         };
-        let (word, rest) = line.split_once(' ').unwrap_or((&line, ""));
-        return match word {
-            "paired" if is_word(rest) => Ok(Paired {
+        return match line.strip_prefix("paired ") {
+            Some(receipt) if same(receipt, &agreement.receipt) => Ok(Paired {
                 bridge,
-                token: rest.to_string(),
+                token: agreement.token,
             }),
-            "refused" => Err(RemoteError::Refused(rest.to_string())),
-            _ => Err(RemoteError::Protocol(line)),
+            Some(_) => Err(RemoteError::Impostor),
+            None => Err(refusal(&line)),
         };
     }
+}
+
+fn same(given: &str, expected: &str) -> bool {
+    given.as_bytes().ct_eq(expected.as_bytes()).into()
 }
 
 /// The engine of a computer, over UCI.
@@ -171,26 +212,37 @@ fn budget(position: &Chess, limits: &Limits) -> Duration {
 
 impl RemoteEngine {
     /// Connects as `board`, which holds `token` for the bridge on `conn`, and readies its
-    /// engine.
+    /// engine. The computer proves that it is the one the board paired with before anything else
+    /// is said to it.
     pub fn connect(
         mut conn: Box<dyn Connection>,
         board: &Board,
-        token: &str,
+        token: &Token,
     ) -> Result<RemoteEngine, RemoteError> {
         conn.set_read_timeout(Some(SLICE))?;
         let mut reader = LineReader::default();
-        let (_, nonce) = greeting(conn.as_mut(), &mut reader)?;
+        let (bridge, bridge_nonce) = greeting(conn.as_mut(), &mut reader)?;
+        let board_nonce = random_hex(16)?;
+        let visit = Visit {
+            bridge: &bridge,
+            bridge_nonce: &bridge_nonce,
+            board: &board.id,
+            board_nonce: &board_nonce,
+        };
+        let proof = visit.proof(Side::Board, token);
         send(
             conn.as_mut(),
-            &format!("auth {} {}", board.id, proof(token, &nonce, &board.id)),
+            &format!("auth {} {board_nonce} {proof}", board.id),
         )?;
         let answer = reader.wait_line(conn.as_mut(), ANSWER)?;
-        let (word, rest) = answer.split_once(' ').unwrap_or((&answer, ""));
-        let computer = match word {
-            "ok" => rest.to_string(),
-            "refused" => return Err(RemoteError::Refused(rest.to_string())),
-            _ => return Err(RemoteError::Protocol(answer)),
-        };
+        let (proof, computer) = answer
+            .strip_prefix("ok ")
+            .and_then(|rest| rest.split_once(' '))
+            .ok_or_else(|| refusal(&answer))?;
+        if !visit.proves(Side::Bridge, token, proof) {
+            return Err(RemoteError::Impostor);
+        }
+        let computer = computer.to_string();
         send(conn.as_mut(), "uci")?;
         let mut name = String::from("Engine");
         loop {

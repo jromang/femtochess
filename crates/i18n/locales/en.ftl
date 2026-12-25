@@ -823,6 +823,8 @@ in-use = In use
 in-use-not-found = In use · not found now
 paired = Paired
 tap-to-pair = Tap to pair
+# The computer was paired in a way that is no longer accepted.
+tap-to-pair-again = Tap to pair again
 pairing = Pairing…
 search-again = Search again
 no-computer = Start femtochess-bridge on a PC
@@ -839,6 +841,8 @@ pairing-not-in-time = not accepted in time
 pairing-refused = refused on the computer
 pairing-not-found = not found on the network
 pairing-not-a-bridge = not a femtochess-bridge
+pairing-old-bridge = update femtochess-bridge
+pairing-old-board = update FemtoChess
 
 ## Settings › Wi-Fi
 

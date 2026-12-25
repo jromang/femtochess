@@ -1,0 +1,35 @@
+Enable exFAT in FatFs
+
+SDXC cards (64 GB and more) are sold formatted in exFAT, and players use them as they are. ESP-IDF
+fixes FF_FS_EXFAT to 0 in ffconf.h, without a Kconfig option. The exFAT code tests FF_USE_LABEL in
+a C expression, so it needs a value when CONFIG_FATFS_USE_LABEL is not defined.
+
+Upstream: ESP-IDF leaves this to each project on purpose (its FatFs guide, "Optional exFAT
+Support"); the FF_USE_LABEL default could be proposed. See "exFAT" in README.md.
+Applied by: components/femtochess_fatfs
+
+diff --git a/components/fatfs/src/ffconf.h b/components/fatfs/src/ffconf.h
+index b8ae97bb63ba7e268c617c0ac35009f69f0a184e..b0027b3970c22ebd1445cd57a52bd69d1684bac5 100644
+--- a/components/fatfs/src/ffconf.h
++++ b/components/fatfs/src/ffconf.h
+@@ -52,7 +52,11 @@
+ /  (0:Disable or 1:Enable) Also FF_FS_READONLY needs to be 0 to enable this option. */
+ 
+ 
++#ifdef CONFIG_FATFS_USE_LABEL
+ #define FF_USE_LABEL	CONFIG_FATFS_USE_LABEL
++#else
++#define FF_USE_LABEL	0
++#endif
+ /* This option switches volume label API functions, f_getlabel() and f_setlabel().
+ /  (0:Disable or 1:Enable) */
+ 
+@@ -291,7 +295,7 @@
+ /  buffer in the filesystem object (FATFS) is used for the file data transfer. */
+ 
+ 
+-#define FF_FS_EXFAT		0
++#define FF_FS_EXFAT		1
+ /* This option switches support for exFAT filesystem. (0:Disable or 1:Enable)
+ /  To enable exFAT, also LFN needs to be enabled. (FF_USE_LFN >= 1)
+ /  Note that enabling exFAT discards ANSI C (C89) compatibility. */

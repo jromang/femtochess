@@ -1,0 +1,31 @@
+---
+source: crates/voice-recorder/tests/reading.rs
+---
+VoiceView {
+    title: "",
+    progress: Some(
+        (
+            "Partie 5 : un texte",
+            "88/89",
+            0.9775281,
+        ),
+    ),
+    line: "",
+    said: "",
+    talk: "Hier soir, j'ai joué aux échecs avec mon voisin. Il a pris ma dame au dixième coup, et j'ai cru que la partie était finie. Un moment, j'ai voulu abandonner, puis j'ai vu que son roi ne pouvait plus sortir. Ma fille a fait une photo de l'échiquier. On aurait dit deux fantômes penchés sur la table ! Il m'a demandé un indice, j'ai dit non, et on a bien ri. Demain on rejoue, à huit heures, s'il est à l'heure.",
+    level: None,
+    headline: "",
+    text: "",
+    note: "",
+    problem: false,
+    choices: [],
+    switch: None,
+    heard: [],
+    heard_at: 0,
+    recordings: [],
+    listen: "",
+    file: None,
+    qr: None,
+    main: "",
+    bar: [],
+}

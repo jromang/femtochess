@@ -6,12 +6,13 @@
 //!
 //! - [`listen`]: where a spoken phrase starts and ends.
 //! - [`voice`]: the moves said aloud, from the clips of a voice on the card.
-//! - [`player`]: what the loudspeaker plays, the cues at once and the sentences in turn, the
-//!   voice decoded on a thread of its own.
+//! - [`mixer`]: what the loudspeaker plays, the cues at once and the sentences in turn.
+//! - [`player`]: the application's side of it, the voice decoded on a thread of its own.
 
 use femtochess_core::session::Announcement;
 
 pub mod listen;
+pub mod mixer;
 pub mod player;
 pub mod synth;
 pub mod voice;

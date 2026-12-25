@@ -1,0 +1,194 @@
+---
+source: crates/voice-recorder/tests/reading.rs
+---
+VoiceView {
+    title: "Touchez une ratée",
+    progress: None,
+    line: "",
+    said: "",
+    talk: "",
+    level: None,
+    headline: "",
+    text: "",
+    note: "",
+    problem: false,
+    choices: [],
+    switch: None,
+    heard: [
+        HeardLine {
+            text: "roi",
+            mark: Now,
+            why: "",
+        },
+        HeardLine {
+            text: "dame",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "tour",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "fou",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "cavalier",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "pion",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "a",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "b",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "c",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "d",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "e",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "f",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "g",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "h",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "Alpha",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "Bravo",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "Charlie",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "Delta",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "Echo",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "Foxtrot",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "Golf",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "Hotel",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "1",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "2",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "3",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "4",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "5",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "6",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "7",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "8",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "prend",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "échec",
+            mark: None,
+            why: "",
+        },
+        HeardLine {
+            text: "Femto",
+            mark: None,
+            why: "",
+        },
+    ],
+    heard_at: 0,
+    recordings: [],
+    listen: "",
+    file: None,
+    qr: None,
+    main: "",
+    bar: [
+        "Arrêter",
+        "Tout est bon",
+    ],
+}

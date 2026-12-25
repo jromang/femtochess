@@ -49,7 +49,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 1 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
 | 2 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
 | 2 | `release-tool` | Makes, signs and checks a release |
-| 3 | `ui`, `voice` | The Slint screens; the voice recorder |
+| 3 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
 | 4 | `app` | The application |
 | 5 | `sim` | The simulator, and tools for data files |
 | – | `test-support`, `xtask` | The tests' external data; the repository's checks |
@@ -78,6 +78,7 @@ What is absent matters most, because nothing in the code points at it.
 | Hardware is reached only through `platform`'s traits | review; #286 adds a lint |
 | Protocol parsers do no I/O: bytes and time are arguments | review |
 | No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
+| The session's rules hold whatever happens (one search at a time, clocks, sides) | `crates/core/tests/session.rs` |
 | Every screen looks as it did | `crates/ui/tests/screens.rs`, `crates/ui-model/tests/snapshots.rs` |
 | Crates depend downwards only | `cargo xtask policy` |
 | No ROM, weights, recording or private key is committed | `.gitignore`, review |

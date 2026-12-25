@@ -17,8 +17,13 @@ board = ["dep:femtochess-engines", "dep:femtochess-platform", "dep:shakmaty"]
 femtochess-engines = { workspace = true, optional = true }
 femtochess-platform = { workspace = true, optional = true }
 getrandom.workspace = true
+hex.workspace = true
+hkdf.workspace = true
+hmac.workspace = true
 sha2.workspace = true
 shakmaty = { workspace = true, optional = true }
+subtle.workspace = true
+x25519-dalek.workspace = true
 
 [dev-dependencies]
 femtochess-engines.workspace = true

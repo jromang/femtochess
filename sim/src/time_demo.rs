@@ -22,7 +22,10 @@ use slint::{ComponentHandle, LogicalPosition, Model};
 use crate::demo::snapshot;
 use crate::links::lock;
 use femtochess_core::zones::ZONES;
-use femtochess_ui::DeviceWindow;
+use femtochess_ui::{
+    DeviceWindow, HomeTouches, NewGameTouches, RestTouches, ScreenId, SetValueTouches,
+    SettingsTouches, TimeZonesTouches,
+};
 use femtochess_ui_model::{Language, text};
 
 /// The delay before the clock at rest, in this demo.
@@ -30,14 +33,14 @@ pub(crate) const REST_AFTER: Duration = Duration::from_secs(3);
 /// How long a step waits before the demo gives up.
 const STALL: Duration = Duration::from_secs(30);
 
-/// The screens' numbers in `device.slint`.
-const GAME: i32 = 1;
-const NEW_GAME: i32 = 4;
-const SETTINGS: i32 = 12;
-const REST: i32 = 22;
-const TIME_ZONES: i32 = 23;
-const SET_TIME: i32 = 24;
-const HOME: i32 = 25;
+/// The screens waited for.
+const GAME: ScreenId = ScreenId::Game;
+const NEW_GAME: ScreenId = ScreenId::NewGame;
+const SETTINGS: ScreenId = ScreenId::Settings;
+const REST: ScreenId = ScreenId::Rest;
+const TIME_ZONES: ScreenId = ScreenId::TimeZones;
+const SET_TIME: ScreenId = ScreenId::SetValue;
+const HOME: ScreenId = ScreenId::Home;
 
 /// The settings list's row of the date and time, and the Date and time page's rows.
 const DATE_AND_TIME_ROW: i32 = 7;
@@ -77,7 +80,7 @@ impl TimeDemo {
         let screen = device.get_screen();
         if waited > STALL {
             eprintln!(
-                "time demo: step {} waited {} s on screen {screen}: stopped",
+                "time demo: step {} waited {} s on screen {screen:?}: stopped",
                 self.step,
                 waited.as_secs()
             );
@@ -93,7 +96,7 @@ impl TimeDemo {
             // Nothing touched: the clock at rest, without a time; its button.
             1 if screen == REST && settled => {
                 self.save(device, "01-rest-unset");
-                invoke(device, |d| d.invoke_set_time_by_hand());
+                invoke(device, |d| d.global::<RestTouches>().invoke_set_by_hand());
                 true
             }
             // Set by hand, from noon on 1 January 2026 to 14:32 on Wednesday 16 December.
@@ -102,12 +105,12 @@ impl TimeDemo {
                 invoke(device, |d| {
                     let steps = [(0, 2, true), (1, 32, true), (2, 15, true), (3, 1, false)];
                     for (field, times, up) in steps {
-                        d.invoke_time_field(field);
+                        d.global::<SetValueTouches>().invoke_pick_field(field);
                         for _ in 0..times {
                             if up {
-                                d.invoke_time_up();
+                                d.global::<SetValueTouches>().invoke_up();
                             } else {
-                                d.invoke_time_down();
+                                d.global::<SetValueTouches>().invoke_down();
                             }
                         }
                     }
@@ -116,7 +119,7 @@ impl TimeDemo {
             }
             3 if settled => {
                 self.save(device, "03-set-by-hand-done");
-                invoke(device, |d| d.invoke_save_time());
+                invoke(device, |d| d.global::<SetValueTouches>().invoke_save());
                 true
             }
             // Home with the time; then a setting on the board, the starting position with a black
@@ -149,13 +152,15 @@ impl TimeDemo {
             6 if screen == REST && settled => {
                 self.save(device, "05-rest");
                 invoke(device, |d| {
-                    d.invoke_wake();
-                    d.invoke_open_new_game();
+                    d.global::<RestTouches>().invoke_wake();
+                    d.global::<HomeTouches>().invoke_play();
                 });
                 true
             }
             7 if screen == NEW_GAME && settled => {
-                invoke(device, |d| d.invoke_open_settings());
+                invoke(device, |d| {
+                    d.global::<NewGameTouches>().invoke_open_settings();
+                });
                 true
             }
             // The settings, scrolled to their end: the row of the date and time.
@@ -171,23 +176,30 @@ impl TimeDemo {
             }
             9 if settled => {
                 self.save(device, "06-settings");
-                invoke(device, |d| d.invoke_settings_row(DATE_AND_TIME_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>()
+                        .invoke_pick_row(DATE_AND_TIME_ROW);
+                });
                 true
             }
             10 if screen == SETTINGS && settled => {
                 self.save(device, "07-date-and-time");
-                invoke(device, |d| d.invoke_settings_row(TIME_ZONE_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(TIME_ZONE_ROW);
+                });
                 true
             }
             // The time zones: Europe, on Paris; then the Americas, and New York chosen.
             11 if screen == TIME_ZONES && settled => {
                 self.save(device, "08-time-zone");
-                invoke(device, |d| d.invoke_tz_region(1));
+                invoke(device, |d| {
+                    d.global::<TimeZonesTouches>().invoke_pick_region(1);
+                });
                 true
             }
             12 if screen == TIME_ZONES && settled => {
                 self.save(device, "09-time-zone-americas");
-                let items = device.get_tz_items();
+                let items = device.get_time_zones().items;
                 let name = ZONES
                     .iter()
                     .find(|zone| zone.name == "America/New_York")
@@ -196,7 +208,9 @@ impl TimeDemo {
                 let new_york = (0..items.row_count())
                     .find(|&i| items.row_data(i).is_some_and(|item| item.name == name));
                 match new_york.and_then(|i| i32::try_from(i).ok()) {
-                    Some(row) => invoke(device, move |d| d.invoke_tz_row(row)),
+                    Some(row) => invoke(device, move |d| {
+                        d.global::<TimeZonesTouches>().invoke_pick_row(row);
+                    }),
                     None => {
                         eprintln!("time demo: no New York among the Americas' zones");
                         return false;
@@ -206,27 +220,31 @@ impl TimeDemo {
             }
             13 if screen == SETTINGS && settled => {
                 self.save(device, "10-date-and-time-new-york");
-                invoke(device, |d| d.invoke_settings_row(TIME_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(TIME_ROW);
+                });
                 true
             }
             // The time set by hand, the time known: New York's.
             14 if screen == SET_TIME && settled => {
                 self.save(device, "11-set-by-hand-known");
-                invoke(device, |d| d.invoke_close_settings());
+                invoke(device, |d| d.global::<SettingsTouches>().invoke_back());
                 true
             }
             // The format: from "as the language", 24-hour, then 12-hour (a row's touch reads the
             // view on the screen: one a tick).
             15 | 16 if screen == SETTINGS && settled => {
-                invoke(device, |d| d.invoke_settings_row(FORMAT_ROW));
+                invoke(device, |d| {
+                    d.global::<SettingsTouches>().invoke_pick_row(FORMAT_ROW);
+                });
                 true
             }
             17 if screen == SETTINGS && settled => {
                 self.save(device, "12-date-and-time-12-hour");
                 invoke(device, |d| {
-                    d.invoke_close_settings();
-                    d.invoke_close_settings();
-                    d.invoke_close_new_game();
+                    d.global::<SettingsTouches>().invoke_back();
+                    d.global::<SettingsTouches>().invoke_back();
+                    d.global::<NewGameTouches>().invoke_back();
                 });
                 true
             }

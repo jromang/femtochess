@@ -19,6 +19,7 @@ use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Chess, Color, Move, Position, Square};
 use femtochess_engines::{Analysis, Line, Score};
 use femtochess_i18n::Language;
+use femtochess_lichess::analysis::Help;
 use femtochess_lichess::service::{Account, Event};
 use femtochess_platform::{ReadSeek, TimeSource};
 use femtochess_puzzles::{Builder, Puzzles};
@@ -359,6 +360,26 @@ fn at(language: Language, commands: impl IntoIterator<Item = Command>) -> Table 
     table
 }
 
+/// Gaia's analysis of the starting position, with what Lichess says of it.
+fn analysing(language: Language, help: Help) -> Table {
+    let mut t = at(language, [Command::Analyse]);
+    t.show(&Board::new());
+    let id = t.session.analysis_id().expect("an analysis");
+    let start = t.session.game().current().clone();
+    let seen = analysis(
+        &start,
+        18,
+        &[
+            (32, "e2e4 e7e5 g1f3 b8c6 f1b5"),
+            (28, "d2d4 g8f6 c2c4 e7e6"),
+            (15, "c2c4 e7e5 b1c3"),
+        ],
+    );
+    t.ui.on_analysis(&t.session, id, seen);
+    t.ui.on_lichess_help(&t.session, id, help);
+    t
+}
+
 const HOME: [Sample; 5] = [
     ("home", Table::new),
     ("home-notice", |l| {
@@ -499,7 +520,7 @@ const PLAY: [Sample; 15] = [
     }),
 ];
 
-const STUDY: [Sample; 15] = [
+const STUDY: [Sample; 17] = [
     ("tutor-verdict", |l| {
         let mut t = Table::new(l);
         t.touch([Command::SetTutor(TutorLevel::Players)]);
@@ -535,22 +556,27 @@ const STUDY: [Sample; 15] = [
         t.touch([Command::StartFromSetup]);
         t
     }),
-    ("analysis", |l| {
-        let mut t = at(l, [Command::Analyse]);
-        t.show(&Board::new());
-        let id = t.session.analysis_id().expect("an analysis");
-        let start = t.session.game().current().clone();
-        let seen = analysis(
-            &start,
-            18,
-            &[
-                (32, "e2e4 e7e5 g1f3 b8c6 f1b5"),
-                (28, "d2d4 g8f6 c2c4 e7e6"),
-                (15, "c2c4 e7e5 b1c3"),
-            ],
-        );
-        t.ui.on_analysis(&t.session, id, seen);
-        t
+    ("analysis", |l| analysing(l, Help::default())),
+    ("analysis-lichess", |l| {
+        let explorer = r#"{"white":520,"draws":80,"black":400,"moves":[{"uci":"e2e4","san":"e4","white":320,"draws":50,"black":250},{"uci":"g1f3","san":"Nf3","white":100,"draws":15,"black":75}]}"#;
+        analysing(
+            l,
+            Help {
+                explorer: Some(serde_json::from_str(explorer).expect("an explorer's answer")),
+                ..Help::default()
+            },
+        )
+    }),
+    ("analysis-cloud", |l| {
+        let cloud =
+            r#"{"depth":60,"pvs":[{"moves":"e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4","cp":21}]}"#;
+        analysing(
+            l,
+            Help {
+                cloud: Some(serde_json::from_str(cloud).expect("a cloud evaluation")),
+                ..Help::default()
+            },
+        )
     }),
     ("games", |l| at(l, [Command::OpenGames])),
     ("replay", |l| {

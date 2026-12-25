@@ -19,7 +19,9 @@ use femtochess_core::puzzle::Stage;
 use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::shakmaty::{Board, Position};
 use femtochess_puzzles::handled;
-use femtochess_ui::DeviceWindow;
+use femtochess_ui::{
+    DeviceWindow, GamesTouches, HomeTouches, ReplayTouches, ScreenId, TrainingTouches,
+};
 use slint::{ComponentHandle, Model};
 
 use crate::demo::snapshot;
@@ -31,11 +33,11 @@ pub(crate) const SEED: u64 = 100;
 /// The puzzles solved after the first one.
 const MORE: u32 = 12;
 
-/// The screens' numbers in `device.slint`.
-const HOME: i32 = 25;
-const THEMES: i32 = 28;
-const PUZZLE: i32 = 29;
-const START: i32 = 30;
+/// The screens waited for.
+const HOME: ScreenId = ScreenId::Home;
+const THEMES: ScreenId = ScreenId::Games;
+const PUZZLE: ScreenId = ScreenId::Replay;
+const START: ScreenId = ScreenId::Training;
 
 /// The forks' row in the list of themes: after all, seven mates and two headings.
 const FORK_ROW: i32 = 10;
@@ -79,7 +81,7 @@ impl PuzzleDemo {
         let screen = device.get_screen();
         if waited > STALL {
             eprintln!(
-                "puzzle demo: step {} waited {} s on screen {screen}: stopped",
+                "puzzle demo: step {} waited {} s on screen {screen:?}: stopped",
                 self.step,
                 waited.as_secs()
             );
@@ -98,26 +100,33 @@ impl PuzzleDemo {
             }
             1 if screen == HOME && settled => {
                 self.save(device, "01-home");
-                if !device.get_hm_tiles().row_data(3).is_some_and(|t| t.enabled) {
+                if !device
+                    .get_home()
+                    .tiles
+                    .row_data(3)
+                    .is_some_and(|t| t.enabled)
+                {
                     eprintln!("puzzle demo: no puzzles on the card: stopped");
                     return false;
                 }
-                invoke(device, |d| d.invoke_home_tile(3));
+                invoke(device, |d| d.global::<HomeTouches>().invoke_pick_tile(3));
                 true
             }
             2 if screen == START && settled => {
                 self.save(device, "02-what-to-train");
-                invoke(device, |d| d.invoke_training_choose());
+                invoke(device, |d| d.global::<TrainingTouches>().invoke_choose());
                 true
             }
             3 if screen == THEMES && settled => {
                 self.save(device, "03-themes");
-                invoke(device, |d| d.invoke_games_row(FORK_ROW));
+                invoke(device, |d| {
+                    d.global::<GamesTouches>().invoke_pick_row(FORK_ROW);
+                });
                 true
             }
             4 if screen == START && settled => {
                 self.save(device, "04-forks");
-                invoke(device, |d| d.invoke_training_start());
+                invoke(device, |d| d.global::<TrainingTouches>().invoke_start());
                 true
             }
             5 if screen == PUZZLE && settled => {
@@ -129,7 +138,9 @@ impl PuzzleDemo {
             }
             6 if stage == Some(Stage::Find) && settled => {
                 self.save(device, "06-find");
-                invoke(device, |d| d.invoke_replay_action(0));
+                invoke(device, |d| {
+                    d.global::<ReplayTouches>().invoke_pick_action(0);
+                });
                 true
             }
             7 if settled => {
@@ -159,7 +170,9 @@ impl PuzzleDemo {
                 true
             }
             9 if stage == Some(Stage::Find) && settled => {
-                invoke(device, |d| d.invoke_replay_action(1));
+                invoke(device, |d| {
+                    d.global::<ReplayTouches>().invoke_pick_action(1);
+                });
                 true
             }
             10 if settled => {
@@ -256,8 +269,8 @@ impl PuzzleDemo {
 
     fn next(&self, device: &DeviceWindow) {
         invoke(device, |d| {
-            let last = d.get_rp_actions().row_count() as i32 - 1;
-            d.invoke_replay_action(last);
+            let last = d.get_replay().actions.row_count() as i32 - 1;
+            d.global::<ReplayTouches>().invoke_pick_action(last);
         });
     }
 

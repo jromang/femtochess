@@ -250,7 +250,7 @@ mod tests {
     use slint::ComponentHandle;
 
     use super::*;
-    use crate::{BootStage, DeviceWindow, HEIGHT, Screen, WIDTH, sample};
+    use crate::{BootStage, DeviceWindow, HEIGHT, Screen, ScreenId, WIDTH, sample};
 
     /// The checks, on one platform (once a process).
     #[test]
@@ -270,7 +270,7 @@ mod tests {
         let received = Rc::clone(&commands);
         let screen = Screen::new(window, move |cmd| received.borrow_mut().push(cmd));
         let device = screen.window();
-        device.set_screen(25); // Home
+        device.set_screen(ScreenId::Home);
         let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
         let play = Some(slint::LogicalPosition::new(120., 100.));
         let tap = || {

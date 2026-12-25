@@ -15,7 +15,9 @@ use slint::ComponentHandle;
 
 use crate::demo::snapshot;
 use crate::links::lock;
-use femtochess_ui::DeviceWindow;
+use femtochess_ui::{
+    AiTouches, DeviceWindow, GameTouches, HomeTouches, LobbyTouches, NewGameTouches, ScreenId,
+};
 
 /// Our moves, in this order when legal.
 const OPENING: [&str; 8] = [
@@ -93,34 +95,36 @@ impl LichessDemo {
             // Time for the saved sign-in to be checked.
             Step::Start if waited > Duration::from_secs(4) => {
                 let _ = weak.upgrade_in_event_loop(|d| {
-                    d.invoke_open_new_game();
-                    d.invoke_open_lichess();
+                    d.global::<HomeTouches>().invoke_play();
+                    d.global::<NewGameTouches>().invoke_open_lichess();
                 });
                 self.to(Step::Lobby, now);
             }
             Step::Lobby if waited > Duration::from_secs(1) => match device.get_screen() {
-                8 => {
+                ScreenId::Lobby => {
                     self.save(device, "20-lichess-lobby");
                     let _ = weak.upgrade_in_event_loop(|d| {
-                        d.invoke_open_ai();
-                        d.invoke_ai_level(1);
-                        d.invoke_ai_color(0);
+                        d.global::<LobbyTouches>().invoke_open_ai();
+                        d.global::<AiTouches>().invoke_pick_level(1);
+                        d.global::<AiTouches>().invoke_pick_color(0);
                     });
                     self.to(Step::Ai, now);
                 }
-                7 => {
+                ScreenId::Lichess => {
                     eprintln!("Lichess demo: not signed in on this PC");
                     self.save(device, "20-lichess-signed-out");
                     return false;
                 }
                 _ => {}
             },
-            Step::Ai if device.get_screen() == 9 && waited > Duration::from_millis(500) => {
+            Step::Ai
+                if device.get_screen() == ScreenId::Ai && waited > Duration::from_millis(500) =>
+            {
                 self.save(device, "21-lichess-ai");
-                let _ = weak.upgrade_in_event_loop(|d| d.invoke_start_ai());
+                let _ = weak.upgrade_in_event_loop(|d| d.global::<AiTouches>().invoke_start());
                 self.to(Step::Challenge, now);
             }
-            Step::Challenge if device.get_screen() == 10 => {
+            Step::Challenge if device.get_screen() == ScreenId::Seeking => {
                 self.save(device, "22-lichess-starting");
                 self.to(Step::Waiting, now);
             }
@@ -136,7 +140,9 @@ impl LichessDemo {
             Step::Playing => match session.phase() {
                 Phase::HumanToMove if waited > Duration::from_millis(1500) => {
                     if self.played >= MOVES {
-                        let _ = weak.upgrade_in_event_loop(|d| d.invoke_game_action(1));
+                        let _ = weak.upgrade_in_event_loop(|d| {
+                            d.global::<GameTouches>().invoke_pick_action(1);
+                        });
                         self.to(Step::Resigning, now);
                     } else {
                         self.play_ours(session);
@@ -161,7 +167,8 @@ impl LichessDemo {
             },
             Step::Resigning if waited > Duration::from_secs(1) => {
                 self.save(device, "25-lichess-resign");
-                let _ = weak.upgrade_in_event_loop(|d| d.invoke_game_action(1));
+                let _ =
+                    weak.upgrade_in_event_loop(|d| d.global::<GameTouches>().invoke_pick_action(1));
                 self.to(Step::Resigned, now);
             }
             Step::Resigned

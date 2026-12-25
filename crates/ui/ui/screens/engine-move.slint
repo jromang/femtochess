@@ -1,0 +1,83 @@
+// The engine's move, to play on the board.
+
+import { Theme, TextSize, Space, Bar } from "../theme.slint";
+import { BoardData } from "../types.slint";
+import { Banner } from "../components/bars.slint";
+import { Board } from "../components/board.slint";
+import { FlatButton } from "../components/buttons.slint";
+
+export struct EngineMoveData {
+    title: string,
+    status: string,
+    board: BoardData,
+    san: string,
+    from-to: string,
+    spoken: string,
+    // The side the player has now, after they changed sides.
+    news: string,
+    has-undo: bool,
+    undo: string,
+}
+
+export global EngineMoveTouches {
+    callback undo();
+}
+
+export component EngineMoveScreen inherits VerticalLayout {
+    in property <EngineMoveData> move;
+    Banner {
+        title: root.move.title;
+        status: root.move.status;
+    }
+    HorizontalLayout {
+        height: 320px;
+        padding: Space.large;
+        spacing: Space.large;
+        Board {
+            size: 288px;
+            board: root.move.board;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: Space.small;
+            Text {
+                text: root.move.san;
+                font-family: Theme.mono;
+                font-size: TextSize.figure;
+                font-weight: 700;
+                color: Theme.amber;
+            }
+            Text {
+                text: root.move.from-to;
+                font-family: Theme.mono;
+                font-size: TextSize.body;
+                color: Theme.text;
+            }
+            Text {
+                text: root.move.spoken;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
+            if root.move.news != "": Text {
+                text: root.move.news;
+                font-size: TextSize.body;
+                font-weight: 600;
+                color: Theme.blue-text;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if root.move.has-undo: HorizontalLayout {
+        height: Bar.foot;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-bottom: Space.large;
+        FlatButton {
+            text: root.move.undo;
+            clicked => {
+                EngineMoveTouches.undo();
+            }
+        }
+    }
+}

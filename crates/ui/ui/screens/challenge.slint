@@ -1,0 +1,95 @@
+// A challenge from another player on Lichess.
+
+import { Theme, TextSize, Space, Radius } from "../theme.slint";
+import { TitleBar } from "../components/bars.slint";
+import { FlatButton } from "../components/buttons.slint";
+
+export struct ChallengeData {
+    title: string,
+    name: string,
+    rating: string,
+    detail: string,
+    color: string,
+    accept: string,
+    decline: string,
+}
+
+export global ChallengeTouches {
+    callback back();
+    callback accept();
+    callback decline();
+}
+
+export component ChallengeScreen inherits VerticalLayout {
+    in property <ChallengeData> challenge;
+    TitleBar {
+        title: root.challenge.title;
+        back-lights: false;
+        back => {
+            ChallengeTouches.back();
+        }
+    }
+    VerticalLayout {
+        padding: Space.large;
+        spacing: Space.snug;
+        alignment: center;
+        vertical-stretch: 1;
+        HorizontalLayout {
+            alignment: center;
+            spacing: Space.medium;
+            Text {
+                text: root.challenge.name;
+                font-size: TextSize.value;
+                font-weight: 700;
+                color: Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: root.challenge.rating;
+                font-size: TextSize.lead;
+                color: Theme.muted;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            text: root.challenge.detail;
+            font-size: TextSize.lead;
+            color: Theme.text;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.challenge.color;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            horizontal-alignment: center;
+        }
+    }
+    HorizontalLayout {
+        height: 104px;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-bottom: Space.large;
+        spacing: Space.small;
+        FlatButton {
+            border-radius: Radius.control;
+            font-size: TextSize.lead;
+            text: root.challenge.decline;
+            clicked => {
+                ChallengeTouches.decline();
+            }
+        }
+        FlatButton {
+            border-radius: Radius.control;
+            base: Theme.blue;
+            pressed-base: Theme.blue-pressed-online;
+            ink: Theme.ground;
+            font-size: TextSize.lead;
+            font-weight: 700;
+            text: root.challenge.accept;
+            clicked => {
+                ChallengeTouches.accept();
+            }
+        }
+    }
+}

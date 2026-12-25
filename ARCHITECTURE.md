@@ -71,6 +71,14 @@ PC: `rv32-sim` interprets it, confined to the memories that the machine lends, a
 feature replays each entry through the processor's own interpreter and compares the two states
 (`src/rv32/tests/`, `src/jit68k/region/check.rs`).
 
+### Inside `ui`
+
+`ui/device.slint` is the window: it says which screen shows and hands each its data. Each file of
+`ui/screens/` is one screen, with the struct it takes and the global its touches go through;
+`ui/components/` holds what they share, `ui/theme.slint` every colour, size of text, space and
+corner. In Rust, `render/` turns each view into its screen's struct and `touches/` each touch into a
+command. The screens are named once, by `ScreenId`.
+
 ## Invariants
 
 What is absent matters most, because nothing in the code points at it.
@@ -86,6 +94,8 @@ What is absent matters most, because nothing in the code points at it.
 | No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
 | The session's rules hold whatever happens (one search at a time, clocks, sides) | `crates/core/tests/session.rs` |
 | Every screen looks as it did | `crates/ui/tests/screens.rs`, `crates/ui-model/tests/snapshots.rs` |
+| Every touch does what it did | `crates/ui/tests/touches.rs` |
+| A screen takes its look from the theme | `crates/ui/tests/theme.rs` |
 | Crates depend downwards only | `cargo xtask policy` |
 | No ROM, weights, recording or private key is committed | `.gitignore`, review |
 

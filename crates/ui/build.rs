@@ -12,7 +12,9 @@
 //!   18 MB, more than the flash; see the crate's documentation.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use skrifa::MetadataProvider;
 
@@ -53,7 +55,7 @@ fn main() {
          export global Glyphs {{\n    out property <string> characters: \"{literal}\";\n}}\n",
         characters.len()
     );
-    std::fs::write(out.join("glyphs.slint"), glyphs).expect("OUT_DIR is writable");
+    write_older(&out.join("glyphs.slint"), &glyphs);
     let all: String = characters.iter().collect();
     std::fs::write(out.join("characters.txt"), all).expect("OUT_DIR is writable");
 
@@ -62,4 +64,15 @@ fn main() {
         .embed_resources(slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer)
         .with_sdf_fonts(true);
     slint_build::compile_with_config("ui/main.slint", config).expect("the Slint UI compiles");
+}
+
+/// Writes a source that Slint tells Cargo to watch, dated before this build: Cargo would take a
+/// file newer than the build that made it for a change, and compile everything above again each
+/// time.
+fn write_older(path: &Path, text: &str) {
+    let dated = std::fs::File::create(path).and_then(|mut file| {
+        file.write_all(text.as_bytes())?;
+        file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_hours(24))
+    });
+    dated.expect("OUT_DIR is writable");
 }

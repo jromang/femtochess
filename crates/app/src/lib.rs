@@ -2191,7 +2191,7 @@ impl App {
     }
 
     /// Says a move or the end, after its cue.
-    fn say(&self, announcement: &Announcement) {
+    fn say(&mut self, announcement: &Announcement) {
         if self.level == Level::Off {
             return;
         }
@@ -2210,19 +2210,19 @@ impl App {
 
     /// Says clips with the voice, after what is queued: the loudspeaker's voice thread decodes
     /// them, the application does not wait.
-    fn speak(&self, ids: Vec<String>) {
+    fn speak(&mut self, ids: Vec<String>) {
         if self.level == Level::Off {
             return;
         }
-        if let (Some(_), Some(speaker)) = (&self.voice, &self.speaker) {
+        if let (Some(_), Some(speaker)) = (&self.voice, &mut self.speaker) {
             speaker.say(ids);
         }
     }
 
     /// Plays a cue at once over what the voice says, else after what is queued.
-    fn play(&self, cue: Cue) {
+    fn play(&mut self, cue: Cue) {
         if self.level != Level::Off
-            && let Some(speaker) = &self.speaker
+            && let Some(speaker) = &mut self.speaker
         {
             speaker.cue(cue);
         }

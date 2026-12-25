@@ -1,8 +1,8 @@
 //! What the loudspeaker plays: the cues at once, and the voice's sentences in turn, decoded off
 //! the application's thread. The same on every board and in the simulator.
 //!
-//! - [`Mixer`] is the platform's [`AudioSource`](femtochess_platform::AudioSource), which the
-//!   loudspeaker's own thread takes its samples from, in the order [`crate::mixer`] says.
+//! - The [mixer](crate::mixer) gives the loudspeaker's own thread its samples, and says in what
+//!   order the sounds come.
 //! - [`Player`] is the application's side, which never waits: a cue, rendered once at the start,
 //!   is handed to the mixer as it is; a sentence, as the names of its clips, to the voice's
 //!   thread ([`VOICE_THREAD`], started with the first voice where the board puts it). It holds the
@@ -19,7 +19,7 @@ use femtochess_platform::{AudioOut, ReadSeek, Threads, VOICE_THREAD};
 use log::warn;
 
 use crate::Cue;
-use crate::mixer::Mixer;
+use crate::mixer::{Clips, Mixer, mixer};
 use crate::synth;
 use crate::voice::Pack;
 
@@ -35,8 +35,8 @@ enum Request {
     Voice(Option<Box<Voice>>),
     /// Open this voice, and say with it.
     Open(OpenVoice),
-    /// Say these clips as sentence `number`.
-    Say { ids: Vec<String>, number: u64 },
+    /// Say these clips, decoded into `clips`.
+    Say { ids: Vec<String>, clips: Clips },
 }
 
 /// The application's side of the loudspeaker: its cues and its voice.
@@ -44,7 +44,7 @@ pub struct Player {
     /// The loudspeaker, playing what the mixer gives.
     _output: Box<dyn AudioOut>,
     rate: u32,
-    mixer: Arc<Mixer>,
+    mixer: Mixer,
     /// Each cue rendered once, at the loudspeaker's rate.
     cues: HashMap<Cue, Arc<[i16]>>,
     threads: Arc<dyn Threads>,
@@ -69,8 +69,8 @@ impl Player {
     /// `threads` with the first voice.
     pub fn start(mut output: Box<dyn AudioOut>, threads: Arc<dyn Threads>) -> Player {
         let rate = output.sample_rate();
-        let mixer = Arc::new(Mixer::default());
-        output.play(mixer.clone());
+        let (mixer, playback) = mixer();
+        output.play(Box::new(playback));
         let cues = Cue::ALL
             .into_iter()
             .map(|cue| (cue, synth::render(cue, rate).into()))
@@ -87,7 +87,7 @@ impl Player {
     }
 
     /// Something is queued or sounding.
-    pub fn busy(&self) -> bool {
+    pub fn busy(&mut self) -> bool {
         self.mixer.busy()
     }
 
@@ -97,7 +97,7 @@ impl Player {
     }
 
     /// Plays `cue` at once over the sentence being said, else after what is queued.
-    pub fn cue(&self, cue: Cue) {
+    pub fn cue(&mut self, cue: Cue) {
         if let Some(samples) = self.cues.get(&cue) {
             self.mixer.cue(samples.clone());
         }
@@ -124,11 +124,9 @@ impl Player {
     fn ask(&mut self, request: Request, speaks: bool) -> std::io::Result<()> {
         if self.voice.is_none() && speaks {
             let (requests, received) = mpsc::channel();
-            let (mixer, rate) = (self.mixer.clone(), self.rate);
-            self.threads.spawn(
-                VOICE_THREAD,
-                Box::new(move || speak(&received, &mixer, rate)),
-            )?;
+            let rate = self.rate;
+            self.threads
+                .spawn(VOICE_THREAD, Box::new(move || speak(&received, rate)))?;
             self.voice = Some(requests);
         }
         if let Some(thread) = &self.voice
@@ -142,30 +140,20 @@ impl Player {
 
     /// Says the clips `ids` with the voice after what is queued, if there is a voice: the voice's
     /// thread decodes them. Nothing is said if the voice lacks one.
-    pub fn say(&self, ids: Vec<String>) {
+    pub fn say(&mut self, ids: Vec<String>) {
         let Some(thread) = self.voice.as_ref().filter(|_| self.speaks) else {
             return;
         };
-        let number = self.mixer.sentence();
-        if thread.send(Request::Say { ids, number }).is_err() {
+        let clips = self.mixer.sentence(ids.len());
+        if thread.send(Request::Say { ids, clips }).is_err() {
             warn!("the voice's thread has stopped");
-            self.mixer.finish(number);
         }
     }
 }
 
-/// Ends a sentence however its decoding ends, so that what follows it is not held up.
-struct Finish<'a>(&'a Mixer, u64);
-
-impl Drop for Finish<'_> {
-    fn drop(&mut self) {
-        self.0.finish(self.1);
-    }
-}
-
-/// The voice's thread: decodes what it is asked to say, clip by clip, into the mixer, until the
-/// player is dropped.
-fn speak(requests: &Receiver<Request>, mixer: &Mixer, rate: u32) {
+/// The voice's thread: decodes what it is asked to say, clip by clip, until the player is dropped.
+/// A sentence's clips are dropped with its request, which ends it however its decoding ends.
+fn speak(requests: &Receiver<Request>, rate: u32) {
     let mut voice = None;
     for request in requests {
         match request {
@@ -176,26 +164,24 @@ fn speak(requests: &Receiver<Request>, mixer: &Mixer, rate: u32) {
                     .ok()
                     .map(Box::new);
             }
-            Request::Say { ids, number } => {
-                let _finish = Finish(mixer, number);
+            Request::Say { ids, clips } => {
                 if let Some(voice) = voice.as_mut() {
-                    say(voice, &ids, rate, mixer, number);
+                    say(voice, &ids, rate, clips);
                 }
             }
         }
     }
 }
 
-/// Decodes the clips `ids` of `voice` one after another, each handed to the mixer as soon as it
-/// is decoded.
-fn say(voice: &mut Voice, ids: &[String], rate: u32, mixer: &Mixer, number: u64) {
+/// Decodes the clips `ids` of `voice` one after another into `decoded`, each as soon as it is.
+fn say(voice: &mut Voice, ids: &[String], rate: u32, mut decoded: Clips) {
     let Some(clips) = voice.clips(ids) else {
         warn!("the voice lacks a clip of {ids:?}");
         return;
     };
     for clip in clips {
         match voice.decode(clip, rate) {
-            Ok(samples) => mixer.extend(number, &samples),
+            Ok(samples) => decoded.push(samples),
             Err(e) => {
                 warn!("the voice: {e}");
                 return;
@@ -234,14 +220,14 @@ mod tests {
     }
 
     /// A loudspeaker that keeps what it is given to play, for the test to take its samples.
-    struct Output(Arc<Mutex<Option<Arc<dyn AudioSource>>>>);
+    struct Output(Arc<Mutex<Option<Box<dyn AudioSource>>>>);
 
     impl AudioOut for Output {
         fn sample_rate(&self) -> u32 {
             RATE
         }
 
-        fn play(&mut self, source: Arc<dyn AudioSource>) {
+        fn play(&mut self, source: Box<dyn AudioSource>) {
             *self.0.lock().expect("source") = Some(source);
         }
     }
@@ -269,7 +255,7 @@ mod tests {
 
     /// A player on a test loudspeaker, with the three tones' voice (`clip0` to `clip2`), and
     /// what the loudspeaker plays; the voice is read slowly once `slow` is set.
-    fn player(slow: &Arc<AtomicBool>) -> (Player, Arc<dyn AudioSource>) {
+    fn player(slow: &Arc<AtomicBool>) -> (Player, Box<dyn AudioSource>) {
         let (file, index, _) = tones();
         let given = Arc::new(Mutex::new(None));
         let mut player = Player::start(Box::new(Output(given.clone())), Arc::new(StdThreads));
@@ -279,7 +265,7 @@ mod tests {
         });
         let voice = Pack::open(source, &index).expect("the voice");
         player.set_voice(Some(voice)).expect("the voice's thread");
-        let source = given.lock().expect("source").clone().expect("played");
+        let source = given.lock().expect("source").take().expect("played");
         (player, source)
     }
 
@@ -298,7 +284,7 @@ mod tests {
 
     /// Everything the loudspeaker plays until nothing more is to come, as it takes it: 256
     /// samples at a time, the last ones padded with silence.
-    fn take_all(source: &dyn AudioSource) -> Vec<i16> {
+    fn take_all(source: &mut dyn AudioSource) -> Vec<i16> {
         let mut out = Vec::new();
         loop {
             let mut chunk = [0i16; 256];
@@ -330,13 +316,13 @@ mod tests {
         before.extend(pack.sentence(&second, RATE).expect("read").expect("said"));
 
         // Now: handed over together, as two announcements of one tick.
-        let (player, source) = player(&Arc::default());
+        let (mut player, mut source) = player(&Arc::default());
         player.cue(Cue::EngineMove);
         player.say(first);
         player.cue(Cue::GameEnd);
         player.say(second);
         decoded(&player);
-        assert_played(&take_all(source.as_ref()), &before);
+        assert_played(&take_all(source.as_mut()), &before);
         assert!(!player.busy());
     }
 
@@ -344,7 +330,7 @@ mod tests {
     /// holds nothing up.
     #[test]
     fn a_voice_opens_on_its_thread() {
-        let (mut player, source) = player(&Arc::default());
+        let (mut player, mut source) = player(&Arc::default());
         let (file, index, _) = tones();
         let mut pack = Pack::open(Cursor::new(file.clone()), &index).expect("the voice");
         let expected = pack.sentence(&ids(&["clip1"]), RATE).expect("read");
@@ -357,18 +343,18 @@ mod tests {
             .expect("the voice's thread");
         player.say(ids(&["clip1"]));
         decoded(&player);
-        assert_played(&take_all(source.as_ref()), &expected.expect("said"));
+        assert_played(&take_all(source.as_mut()), &expected.expect("said"));
         player
             .open_voice(|| Err(std::io::Error::other("a damaged voice")))
             .expect("the voice's thread");
         player.say(ids(&["clip1"]));
         decoded(&player);
-        assert!(take_all(source.as_ref()).iter().all(|&s| s == 0));
+        assert!(take_all(source.as_mut()).iter().all(|&s| s == 0));
     }
 
     #[test]
     fn a_cue_sounds_at_once_over_the_sentence_being_said() {
-        let (player, source) = player(&Arc::default());
+        let (mut player, mut source) = player(&Arc::default());
         player.say(ids(&["clip1"]));
         decoded(&player);
         let mut said = vec![0i16; 2400];
@@ -391,29 +377,29 @@ mod tests {
             *e = e.saturating_add(*c);
         }
         expected.extend(zero);
-        assert_played(&take_all(source.as_ref()), &expected);
+        assert_played(&take_all(source.as_mut()), &expected);
     }
 
     #[test]
     fn cues_wait_for_each_other_and_for_a_sentence_not_yet_begun() {
-        let (player, source) = player(&Arc::default());
+        let (mut player, mut source) = player(&Arc::default());
         // Nothing is being said: two cues one after the other.
         player.cue(Cue::Move);
         player.cue(Cue::Check);
         let mut expected = synth::render(Cue::Move, RATE);
         expected.extend(synth::render(Cue::Check, RATE));
-        assert_played(&take_all(source.as_ref()), &expected);
+        assert_played(&take_all(source.as_mut()), &expected);
         // A sentence that lacks a clip says nothing, and holds nothing up.
         player.say(ids(&["clip0", "check"]));
         player.cue(Cue::Move);
         decoded(&player);
-        assert_played(&take_all(source.as_ref()), &synth::render(Cue::Move, RATE));
+        assert_played(&take_all(source.as_mut()), &synth::render(Cue::Move, RATE));
     }
 
     #[test]
     fn the_application_never_waits_for_the_voice() {
         let slow = Arc::new(AtomicBool::new(false));
-        let (player, source) = player(&slow);
+        let (mut player, mut source) = player(&slow);
         slow.store(true, Ordering::Relaxed);
         let begun = Instant::now();
         player.say(ids(&["clip0", "clip1", "clip2"]));

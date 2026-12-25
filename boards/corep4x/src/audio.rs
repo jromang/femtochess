@@ -370,7 +370,7 @@ pub(crate) fn bring_up(board: &Board, microphones: bool) -> Option<Codec> {
 /// The loudspeaker: the sound's thread, given what it plays through a channel.
 #[derive(Debug)]
 pub(crate) struct Speaker {
-    sources: Sender<Arc<dyn AudioSource>>,
+    sources: Sender<Box<dyn AudioSource>>,
     _thread: JoinHandle<()>,
 }
 
@@ -398,7 +398,7 @@ impl AudioOut for Speaker {
         RATE
     }
 
-    fn play(&mut self, source: Arc<dyn AudioSource>) {
+    fn play(&mut self, source: Box<dyn AudioSource>) {
         if self.sources.send(source).is_err() {
             warn!("sound: its thread has stopped");
         }
@@ -446,7 +446,7 @@ impl Amplifier {
 
 /// The sound's thread: plays what the latest source gives, the amplifier switched on before a
 /// sound and off after a silence, until the loudspeaker is dropped.
-fn play(codec: &Codec, amplifier: Option<Output>, sources: &Receiver<Arc<dyn AudioSource>>) {
+fn play(codec: &Codec, amplifier: Option<Output>, sources: &Receiver<Box<dyn AudioSource>>) {
     let mut amplifier = Amplifier {
         output: amplifier,
         on: false,

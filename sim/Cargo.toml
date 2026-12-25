@@ -40,6 +40,8 @@ femtochess-update.workspace = true
 # The Maia-3 golden positions (gzipped JSON lines), for the int8 tool.
 flate2.workspace = true
 log.workspace = true
+# The sound card's callback is given what it plays without a lock.
+rtrb.workspace = true
 fs2 = "0.4"
 # mDNS, to find the bridges of the computers of the network (pure Rust).
 mdns-sd = "0.23"

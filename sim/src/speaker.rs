@@ -1,20 +1,26 @@
 //! The PC's sound card as the board's loudspeaker: cpal's callback takes the samples it needs
-//! from what it plays (`femtochess_audio::mixer`), already decoded by the voice's
-//! thread, as the board's sound thread does; it never decodes.
-
-use std::sync::{Arc, Mutex, PoisonError};
+//! from what it plays (`femtochess_audio::mixer`), already decoded by the voice's thread, as the
+//! board's sound thread does.
 
 use cpal::SampleFormat;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use femtochess_platform::{AudioOut, AudioSource};
+use rtrb::{Consumer, Producer, RingBuffer};
 
-/// What the loudspeaker plays, if anything yet.
-type Playing = Arc<Mutex<Option<Arc<dyn AudioSource>>>>;
+type Source = Box<dyn AudioSource>;
+
+/// The sources on their way to the callback, or back from it.
+const SOURCES: usize = 4;
+
+/// The callback's own buffer, in samples.
+const CHUNK: usize = 1024;
 
 /// The default output, playing a mono source on every channel.
 pub(crate) struct Speaker {
     _stream: cpal::Stream,
-    playing: Playing,
+    /// What to play, for the callback; and what it does not play any more, freed here.
+    sources: Producer<Source>,
+    replaced: Consumer<Source>,
     rate: u32,
 }
 
@@ -30,32 +36,39 @@ fn report(e: cpal::Error) {
     eprintln!("sound: {e}");
 }
 
-/// Fills an output buffer from the source, the same sample on each channel, silence without
-/// one. `mono` is the callback's own buffer, grown to the largest buffer asked.
-fn fill<T: Copy + Default>(
-    playing: &Mutex<Option<Arc<dyn AudioSource>>>,
-    mono: &mut Vec<i16>,
-    data: &mut [T],
+/// The callback's side: it takes no lock, and neither allocates nor frees.
+struct Playing {
+    sources: Consumer<Source>,
+    replaced: Producer<Source>,
+    source: Option<Source>,
+    mono: [i16; CHUNK],
     channels: usize,
-    convert: fn(i16) -> T,
-) {
-    let frames = data.len() / channels.max(1);
-    if mono.len() < frames {
-        mono.resize(frames, 0);
-    }
-    let mono = &mut mono[..frames];
-    let source = playing
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    match source {
-        Some(source) => {
-            source.fill(mono);
+}
+
+impl Playing {
+    /// Fills an output buffer from the source, the same sample on each channel, silence without
+    /// one.
+    fn fill<T: Copy>(&mut self, data: &mut [T], convert: fn(i16) -> T) {
+        while !self.replaced.is_full()
+            && let Ok(newer) = self.sources.pop()
+        {
+            if let Some(before) = self.source.replace(newer) {
+                // There is room for it: this side alone fills that queue.
+                let _ = self.replaced.push(before);
+            }
         }
-        None => mono.fill(0),
-    }
-    for (frame, &sample) in data.chunks_mut(channels.max(1)).zip(mono.iter()) {
-        frame.fill(convert(sample));
+        for data in data.chunks_mut(self.channels * CHUNK) {
+            let mono = &mut self.mono[..data.len().div_ceil(self.channels)];
+            match &mut self.source {
+                Some(source) => {
+                    source.fill(mono);
+                }
+                None => mono.fill(0),
+            }
+            for (frame, &sample) in data.chunks_mut(self.channels).zip(mono.iter()) {
+                frame.fill(convert(sample));
+            }
+        }
     }
 }
 
@@ -66,26 +79,26 @@ impl Speaker {
             .ok_or("no sound output")?;
         let supported = device.default_output_config().map_err(|e| e.to_string())?;
         let config = supported.config();
-        let channels = usize::from(config.channels);
         let rate = config.sample_rate;
-        let playing: Playing = Arc::new(Mutex::new(None));
-        let shared = playing.clone();
-        // Room for the callback's usual buffers, so that it does not allocate.
-        let mut mono = vec![0i16; 8192];
+        let (sources, to_play) = RingBuffer::new(SOURCES);
+        let (give_back, replaced) = RingBuffer::new(SOURCES);
+        let mut playing = Playing {
+            sources: to_play,
+            replaced: give_back,
+            source: None,
+            mono: [0; CHUNK],
+            channels: usize::from(config.channels).max(1),
+        };
         let stream = match supported.sample_format() {
             SampleFormat::F32 => device.build_output_stream(
                 config,
-                move |data: &mut [f32], _| {
-                    fill(&shared, &mut mono, data, channels, |s| {
-                        f32::from(s) / 32768.0
-                    });
-                },
+                move |data: &mut [f32], _| playing.fill(data, |s| f32::from(s) / 32768.0),
                 report,
                 None,
             ),
             SampleFormat::I16 => device.build_output_stream(
                 config,
-                move |data: &mut [i16], _| fill(&shared, &mut mono, data, channels, |s| s),
+                move |data: &mut [i16], _| playing.fill(data, |s| s),
                 report,
                 None,
             ),
@@ -95,7 +108,8 @@ impl Speaker {
         stream.play().map_err(|e| e.to_string())?;
         Ok(Speaker {
             _stream: stream,
-            playing,
+            sources,
+            replaced,
             rate,
         })
     }
@@ -106,7 +120,10 @@ impl AudioOut for Speaker {
         self.rate
     }
 
-    fn play(&mut self, source: Arc<dyn AudioSource>) {
-        *self.playing.lock().unwrap_or_else(PoisonError::into_inner) = Some(source);
+    fn play(&mut self, source: Source) {
+        while self.replaced.pop().is_ok() {}
+        if self.sources.push(source).is_err() {
+            eprintln!("sound: the sound card takes nothing: what comes next is not heard");
+        }
     }
 }

@@ -1469,14 +1469,14 @@ fn the_engines_move_is_lit_on_the_board() {
 }
 
 /// A loudspeaker at 24 kHz that keeps what it is given to play, for the test to take its samples.
-struct TestSpeaker(Arc<Mutex<Option<Arc<dyn AudioSource>>>>);
+struct TestSpeaker(Arc<Mutex<Option<Box<dyn AudioSource>>>>);
 
 impl AudioOut for TestSpeaker {
     fn sample_rate(&self) -> u32 {
         24_000
     }
 
-    fn play(&mut self, source: Arc<dyn AudioSource>) {
+    fn play(&mut self, source: Box<dyn AudioSource>) {
         if let Ok(mut given) = self.0.lock() {
             *given = Some(source);
         }
@@ -1484,7 +1484,7 @@ impl AudioOut for TestSpeaker {
 }
 
 /// Everything `source` plays until nothing more is to come, 256 samples at a time.
-fn take_all(source: &dyn AudioSource) -> Vec<i16> {
+fn take_all(source: &mut dyn AudioSource) -> Vec<i16> {
     let mut out = Vec::new();
     loop {
         let mut chunk = [0i16; 256];
@@ -1537,10 +1537,10 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
         ..Config::default()
     };
     let mut app = App::new(config, parts).expect("the application");
-    let source = given
+    let mut source = given
         .lock()
         .expect("given")
-        .clone()
+        .take()
         .expect("the loudspeaker plays the application's sounds");
     assert!(app.voice.is_some());
     // The board turned round: the player has Black, the engine opens. What the start says is
@@ -1548,7 +1548,7 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
     let codes = codes_from_board(&Board::new(), Orientation::BlackBottom);
     events.send(BoardEvent::Pieces(codes)).expect("sent");
     app.tick();
-    take_all(source.as_ref());
+    take_all(source.as_mut());
     let mut longest = Duration::ZERO;
     let deadline = Instant::now() + Duration::from_secs(5);
     while !matches!(app.session().phase(), Phase::EngineMoveToPlay(_)) {
@@ -1575,7 +1575,7 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
         assert!(Instant::now() < deadline, "the voice decodes too slowly");
         std::thread::sleep(Duration::from_millis(2));
     }
-    let played = take_all(source.as_ref());
+    let played = take_all(source.as_mut());
     assert!(played.len() >= expected.len());
     assert!(
         played[..expected.len()] == expected[..],

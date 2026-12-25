@@ -6,11 +6,10 @@
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use femtochess_audio::mixer::Mixer;
+use femtochess_audio::mixer::mixer;
 use femtochess_platform::{AudioOut, Store};
 use femtochess_ui::slint::platform::WindowEvent;
 use femtochess_ui::slint::{self, ComponentHandle};
@@ -50,8 +49,8 @@ pub(crate) fn run(
     let bus = board.i2c().ok_or("no I2C bus")?;
     let microphones = Microphones::start(&codec, bus, GAIN)?;
     let mut speaker = Speaker::start(codec, board.amplifier())?;
-    let mixer = Arc::new(Mixer::default());
-    speaker.play(mixer.clone());
+    let (mut mixer, playback) = mixer();
+    speaker.play(Box::new(playback));
     let recorder = Rc::new(RefCell::new(Recorder::open(Config {
         language,
         folder: Path::new(SD).join("voice"),

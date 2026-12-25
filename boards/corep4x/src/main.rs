@@ -598,7 +598,7 @@ fn test_sound(open: OpenSpeaker) -> Option<OpenSpeaker> {
     match open() {
         Ok(mut speaker) => {
             info!("sound: the test sound played (an A, 440 Hz, 600 ms)");
-            let tone = Arc::new(femtochess_audio::player::Mixer::default());
+            let tone = Arc::new(femtochess_audio::mixer::Mixer::default());
             tone.cue(audio::test_tone().into());
             speaker.play(tone.clone());
             let deadline = Instant::now() + Duration::from_secs(3);

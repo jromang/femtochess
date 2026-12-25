@@ -151,7 +151,7 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   is resampled and nothing of the voices is lost, with half the samples of 48 kHz. The cues are
   rendered at it. The ES8311's driver has the coefficients of 6.144 MHz at 24 kHz.
 - **The loudspeaker** (`Speaker`, the platform's `AudioOut`): the application gives the `sound`
-  thread what it plays, once (an `AudioSource`: `femtochess_audio::player`'s mixer, as in the
+  thread what it plays, once (an `AudioSource`: `femtochess_audio::mixer`, as in the
   simulator, where cpal's callback takes from it). The thread takes 16-bit mono samples from it
   256 at a time and writes them to the codec, each sample on both channels in the top half of a
   32-bit slot (the ES8311 plays the left one), waiting while the DMA's buffers are full (64 ms of

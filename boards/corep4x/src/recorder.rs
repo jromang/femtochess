@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use femtochess_audio::player::Mixer;
+use femtochess_audio::mixer::Mixer;
 use femtochess_platform::{AudioOut, Store};
 use femtochess_ui::slint::platform::WindowEvent;
 use femtochess_ui::slint::{self, ComponentHandle};

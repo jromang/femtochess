@@ -1,5 +1,5 @@
 //! The PC's sound card as the board's loudspeaker: cpal's callback takes the samples it needs
-//! from what it plays (`femtochess_audio::player`'s mixer), already decoded by the voice's
+//! from what it plays (`femtochess_audio::mixer`), already decoded by the voice's
 //! thread, as the board's sound thread does; it never decodes.
 
 use std::sync::{Arc, Mutex, PoisonError};

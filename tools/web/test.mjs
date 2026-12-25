@@ -883,3 +883,100 @@ test("first departure follows the selected colour, accepts alternatives across c
   assert.equal(firstDeparture(savedGame("1. e4 e5 *"), white).ply, 0);
   assert.equal(firstDeparture(savedGame("1. d4 d5 *"), white), undefined);
 });
+
+import {
+  puzzle,
+  endgames,
+  newSession,
+  restoreSession,
+  currentPuzzle,
+  attempt,
+} from "../../crates/web/assets/puzzles.js";
+
+test("custom lines are legal, explicit about promotions and end with the trainee", () => {
+  const fen = new Chess().fen();
+  const item = puzzle(fen, "1. e4 e5 2. Nf3");
+  assert.deepEqual(item.line, ["e2e4", "e7e5", "g1f3"]);
+  assert.deepEqual(puzzle(fen, "e2e4 e7e5 g1f3"), item);
+  assert.notEqual(puzzle(fen, "e4").key, item.key);
+  for (const solution of [
+    "",
+    "e4 e5",
+    "e4 e7e4 Nf3",
+    "--",
+    "Nf3 Nf6 Ng1 Ng8 ".repeat(4) + "e4",
+  ])
+    assert.throws(() => puzzle(fen, solution));
+  const promotion = endgames[2];
+  assert.throws(() => puzzle(promotion.fen, "c7c8"));
+  assert.throws(() => puzzle(promotion.fen, "c8=Q", "Win"));
+  assert.deepEqual(promotion.line, ["c7c8r", "a7a6", "c8a8"]);
+  for (const example of endgames) {
+    const game = new Chess(example.fen);
+    for (const move of example.line) game.move(move);
+    assert.ok(example.goal === "Win" ? game.isCheckmate() : game.isDraw());
+  }
+});
+
+test("scheduled sessions restore the current ply and preserve one grade through a mistake and retry", () => {
+  const promo = endgames[2];
+  const initial = newSession([promo, endgames[0]], {}, 2, false, 12345);
+  const copy = (s) => restoreSession(JSON.parse(JSON.stringify(s)));
+  const session = copy(initial);
+  assert.equal(session.due, 12345);
+  assert.equal(attempt(session, "c7c8r").grade, undefined);
+  assert.equal(session.ply, 2);
+  const next = copy(session);
+  assert.equal(currentPuzzle(next).fen(), "2R5/8/k1K5/8/8/8/8/8 w - - 1 2");
+  assert.equal(attempt(next, "c8b8").grade, false);
+  const resumed = copy(next);
+  assert.equal(attempt(resumed, "c8a8").grade, undefined);
+  assert.deepEqual(resumed.queue, [endgames[0], promo]);
+  assert.equal(attempt(resumed, "a1a8").grade, true);
+  assert.deepEqual(resumed.queue, [promo]);
+  assert.equal(resumed.ply, 0);
+  assert.equal(attempt(resumed, null).grade, false);
+  assert.equal(resumed.queue.length, 1);
+  attempt(resumed, "c7c8r");
+  assert.equal(attempt(resumed, "c8a8").grade, true);
+  assert.equal(copy(resumed), null);
+  assert.equal(initial.ply, 0);
+});
+
+test("sessions limit work, prioritize misses and reject broken checkpoints", () => {
+  const session = newSession(
+    endgames,
+    { [endgames[1].key]: { missed: true } },
+    1,
+    true,
+  );
+  assert.deepEqual(session.queue, [endgames[1]]);
+  assert.equal(newSession(endgames, {}, 5, true), null);
+  assert.throws(() => newSession(endgames, {}, 21));
+  for (const change of [
+    { ply: 1 },
+    { ply: 2 },
+    { ply: -2 },
+    { total: 21 },
+    { missed: 1 },
+    { queue: [{ ...endgames[0], line: ["a1a7", "h8h9", "a7a8"] }] },
+  ])
+    assert.equal(restoreSession({ ...session, ...change }), null);
+});
+
+test("piece boards distinguish underpromotion while occupancy boards request a choice", () => {
+  const item = endgames[2];
+  const game = new Chess(item.fen);
+  game.move("c8=R");
+  const actual = game.fen().split(" ")[0];
+  assert.deepEqual(boardMoves(item.fen, { actual }), ["c7c8r"]);
+  const occupied = [...squares(actual)]
+    .map((p) => (p === " " ? "0" : "1"))
+    .join("");
+  assert.deepEqual(boardMoves(item.fen, { occupied }).sort(), [
+    "c7c8b",
+    "c7c8n",
+    "c7c8q",
+    "c7c8r",
+  ]);
+});

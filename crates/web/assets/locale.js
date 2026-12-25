@@ -9,6 +9,31 @@ Wait until the board is idle|Attendez que l’échiquier soit libre|Warten, bis 
 Turning points|Tournants de la partie|Wendepunkte|Momenti decisivi|Momentos clave|Keerpunten
 Alternative|Alternative|Alternative|Alternativa|Alternativa|Alternatief
 Analysis limited to 512 half-moves|Analyse limitée à 512 demi-coups|Analyse auf 512 Halbzüge begrenzt|Analisi limitata a 512 semimosse|Análisis limitado a 512 medias jugadas|Analyse beperkt tot 512 halve zetten
+Puzzle collections|Collections de problèmes|Aufgabensammlungen|Raccolte di problemi|Colecciones de problemas|Puzzelverzamelingen
+My puzzles|Mes problèmes|Meine Aufgaben|I miei problemi|Mis problemas|Mijn puzzels
+New puzzle|Nouveau problème|Neue Aufgabe|Nuovo problema|Nuevo problema|Nieuwe puzzel
+Save as puzzle|Créer un problème|Als Aufgabe speichern|Salva come problema|Guardar como problema|Opslaan als puzzel
+Goal|Objectif|Ziel|Obiettivo|Objetivo|Doel
+Find the move|Trouver le coup|Zug finden|Trova la mossa|Encontrar la jugada|Vind de zet
+Win|Gagner|Gewinnen|Vincere|Ganar|Winnen
+Defend|Défendre|Verteidigen|Difendere|Defender|Verdedigen
+Endgames|Finales|Endspiele|Finali|Finales|Eindspelen
+Solution|Solution|Lösung|Soluzione|Solución|Oplossing
+Enter both sides, ending on your move. Up to 15 half-moves.|Saisissez les coups des deux camps et terminez par votre coup. 15 demi-coups maximum.|Beide Seiten eingeben und mit dem eigenen Zug enden. Bis zu 15 Halbzüge.|Inserisci le mosse di entrambi i colori e termina con la tua. Massimo 15 semimosse.|Introduce ambos bandos y termina con tu jugada. Hasta 15 medias jugadas.|Voer beide kleuren in en eindig met je eigen zet. Maximaal 15 halve zetten.
+Invalid solution|Solution incorrecte|Ungültige Lösung|Soluzione non valida|Solución no válida|Ongeldige oplossing
+Already in collection|Déjà dans la collection|Bereits in der Sammlung|Già nella raccolta|Ya está en la colección|Al in de verzameling
+Delete puzzle?|Supprimer ce problème ?|Aufgabe löschen?|Eliminare il problema?|¿Eliminar el problema?|Puzzel verwijderen?
+Start session|Commencer la séance|Einheit starten|Inizia sessione|Iniciar sesión de práctica|Sessie starten
+Resume session|Reprendre la séance|Einheit fortsetzen|Riprendi sessione|Reanudar sesión|Sessie hervatten
+Replace the saved session?|Remplacer la séance enregistrée ?|Gespeicherte Einheit ersetzen?|Sostituire la sessione salvata?|¿Sustituir la sesión guardada?|Opgeslagen sessie vervangen?
+Discard|Abandonner|Verwerfen|Scarta|Descartar|Verwijderen
+Discard session?|Abandonner la séance ?|Einheit verwerfen?|Abbandonare la sessione?|¿Descartar la sesión?|Sessie verwijderen?
+Session length|Nombre de problèmes|Anzahl der Aufgaben|Numero di problemi|Número de problemas|Aantal puzzels
+Scheduled start|Début prévu|Geplanter Start|Inizio previsto|Inicio previsto|Geplande start
+Schedule|Planifier|Planen|Pianifica|Programar|Plannen
+Choose a future time|Choisissez une date et une heure futures|Zeitpunkt in der Zukunft wählen|Scegli un orario futuro|Elige una hora futura|Kies een tijd in de toekomst
+Reply|Réponse|Antwort|Risposta|Respuesta|Antwoord
+On screen|À l’écran|Auf dem Bildschirm|Sullo schermo|En pantalla|Op het scherm
 My games|Mes parties|Meine Partien|Le mie partite|Mis partidas|Mijn partijen
 Personal opening explorer|Mes ouvertures|Meine Eröffnungen|Le mie aperture|Mis aperturas|Mijn openingen
 Opening tree|Base d’ouvertures|Eröffnungsbaum|Albero delle aperture|Árbol de aperturas|Openingsboom

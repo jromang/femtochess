@@ -413,6 +413,100 @@ def statistics(browser):
             page.close()
 
 
+def puzzle_sessions(browser):
+    with fixture(practice=True) as (address, moves):
+        page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
+        page.set_default_timeout(12000)
+        page.on("dialog", lambda d: d.accept("R") if d.type == "prompt" else d.accept())
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        panel = page.locator("#panel")
+        library = page.locator("#page")
+        dialog = page.locator("dialog")
+
+        def click(label):
+            page.get_by_role("button", name=label, exact=True).first.click()
+
+        def square(sq):
+            page.locator(f'#board [aria-label^="{sq} "]').click()
+
+        def pieces(fen):
+            moves.write("fen " + fen + "\n")
+            moves.flush()
+
+        try:
+            page.goto(address)
+            click("Train")
+            click("Puzzle collections")
+            expect(library.locator("article")).to_have_count(3)
+            assert page.evaluate("document.body.scrollWidth <= innerWidth")
+            if folder := os.environ.get("WEB_SCREENSHOTS"):
+                page.screenshot(path=Path(folder) / "puzzles.png", full_page=True)
+            click("New puzzle")
+            dialog.get_by_label("Collection").fill("Promotions")
+            start = "8/k1P5/2K5/8/8/8/8/8 w - - 0 1"
+            dialog.get_by_label("FEN", exact=True).fill(start)
+            dialog.get_by_label("Goal").select_option("Win")
+            dialog.get_by_label("Solution").fill("c8=Q")
+            click("Save")
+            expect(dialog).to_contain_text("Invalid solution")
+            dialog.get_by_label("Solution").fill("c8=R Ka6 Ra8#")
+            click("Save")
+            expect(library.locator("article")).to_have_count(1)
+            library.get_by_label("Scheduled start").fill("2099-12-01T10:30")
+            click("Schedule")
+            expect(library).to_contain_text("2099")
+            page.reload()
+            click("Train")
+            click("Start session")
+            expect(panel).not_to_contain_text("Ra8")
+            square("c7")
+            square("c8")
+            expect(panel).to_contain_text("Reply · Ka6")
+            page.reload()
+            click("Train")
+            click("Resume session")
+            expect(panel).to_contain_text("Reply · Ka6")
+            square("c8")
+            square("b8")
+            expect(panel).to_contain_text("Try again")
+            click("Back")
+            click("Resume session")
+            square("c8")
+            square("a8")
+            expect(panel).to_contain_text("0 / 1")
+            click("Next")
+            click("Physical board")
+            pieces(start)
+            expect(panel).to_contain_text("Play your move")
+            pieces("2Q5/k7/2K5/8/8/8/8/8 b - - 0 1")
+            click("Check move")
+            expect(panel).to_contain_text("Try again")
+            pieces(start)
+            expect(panel).to_contain_text("Play your move")
+            pieces("2R5/k7/2K5/8/8/8/8/8 b - - 0 1")
+            click("Check move")
+            expect(panel).to_contain_text("Reply · Ka6")
+            pieces("2R5/8/k1K5/8/8/8/8/8 w - - 1 2")
+            expect(panel).to_contain_text("Play your move")
+            pieces("R7/8/k1K5/8/8/8/8/8 b - - 2 2")
+            click("Check move")
+            expect(panel).to_contain_text("Correct")
+            expect(panel).to_contain_text("0 / 2")
+            click("Next")
+            click("On screen")
+            square("c7")
+            square("c8")
+            square("c8")
+            square("a8")
+            expect(panel).to_contain_text("1 / 3")
+            click("Back")
+            expect(library.get_by_role("button", name="Resume session")).to_have_count(0)
+            assert not errors, errors
+        finally:
+            page.close()
+
+
 def practice(browser):
     with fixture(practice=True) as (address, moves):
         page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 800})
@@ -531,7 +625,7 @@ def game_analysis(browser):
                 click("Add to training")
                 panel.get_by_role("button", name="Train", exact=True).click()
                 expect(page.locator("article")).to_have_count(1)
-                page.locator("article button").click()
+                page.locator("article").get_by_role("button", name="Train", exact=True).click()
                 # Before g4, after f3 e5.
                 expect(page.locator('[aria-label="g2 P"]')).to_be_visible()
                 expect(page.locator('[aria-label="f3 P"]')).to_be_visible()
@@ -991,6 +1085,7 @@ if __name__ == "__main__":
             repertoire(browser)
             statistics(browser)
             practice(browser)
+            puzzle_sessions(browser)
             game_analysis(browser)
             variations(browser)
             personal_openings(browser)

@@ -3358,20 +3358,31 @@ fn web_browser_fixture() {
         server.pairing_code().expect("pin")
     );
     device.web = Some(server);
-    // The browser test can send one physical move after the setup matches.
+    // The browser test can send physical moves and complete setup positions.
     let (tx, physical) = mpsc::sync_channel(1);
     if std::env::var_os("WEB_PRACTICE_FIXTURE").is_some() {
         std::thread::spawn(move || {
-            let mut line = String::new();
-            if std::io::stdin().read_line(&mut line).unwrap() > 0 {
-                tx.send(line).unwrap();
+            for line in std::io::stdin().lines() {
+                if tx.send(line.unwrap()).is_err() {
+                    break;
+                }
             }
         });
     }
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(180) {
-        if let Ok(uci) = physical.try_recv() {
-            play_on_board(&events, &device, uci.trim());
+        if let Ok(line) = physical.try_recv() {
+            if let Some(fen) = line.strip_prefix("fen ") {
+                let position = web::diagram(fen).unwrap();
+                events
+                    .send(BoardEvent::Pieces(codes_from_board(
+                        position.board(),
+                        Orientation::WhiteBottom,
+                    )))
+                    .unwrap();
+            } else {
+                play_on_board(&events, &device, line.trim());
+            }
         }
         device.tick();
         std::thread::sleep(TICK);

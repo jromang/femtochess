@@ -241,7 +241,23 @@ dialog {
   text-align: center;
   color: var(--text-light);
 }
-#board {
+.mini-board {
+  width: min(100%, 220px);
+  margin: 0 auto 0.8rem;
+}
+.puzzle-card {
+  min-width: 0;
+  text-align: center;
+}
+.puzzle-card small {
+  display: block;
+  color: var(--text-light);
+}
+.puzzle-card .row {
+  justify-content: center;
+  margin-bottom: 0;
+}
+:is(#board, .mini-board) {
   position: relative;
   display: grid;
   grid-template-columns: repeat(8, 1fr);
@@ -250,7 +266,7 @@ dialog {
   border-radius: 8px;
   container-type: inline-size;
 }
-#board .square {
+:is(#board, .mini-board) .square {
   position: relative;
   display: grid;
   place-items: center;
@@ -266,10 +282,10 @@ dialog {
     normal 10.1cqw/1 Pieces,
     serif;
 }
-#board .dark {
+:is(#board, .mini-board) .dark {
   background: #739889;
 }
-#board .white {
+:is(#board, .mini-board) .white {
   color: #fff;
   -webkit-text-stroke: 0.23cqw #182522;
 }

@@ -1,7 +1,7 @@
 # Third-party code and data
 
-FemtoChess is under the GNU GPL, version 3 or later, and some of its programs under the AGPL (see
-the [README](README.md#license)). This file records what comes from elsewhere: where from, at which
+FemtoChess's own code is under the GNU GPL, version 3 or later. The programs that include Maia-3 are
+handed out under the AGPL as a whole (see the [README](README.md#license)). This file records what comes from elsewhere: where from, at which
 revision, under which licence, and what was changed.
 
 - [LICENSES/](LICENSES) holds the text of every licence that applies to a file of this repository,
@@ -97,8 +97,8 @@ served beside them.
 
 | What | From | Licence |
 |---|---|---|
-| `docs/hardware/corep4x.jpg` | M5Stack's photograph of the CoreP4X | © M5Stack. No permission or licence is recorded here |
-| The icons of the screens (`crates/ui/ui/icons`) | Not recorded. The outline of `bluetooth.svg` is the one of [Lucide](https://github.com/lucide-icons/lucide)'s `bluetooth` icon (ISC), and `wifi.svg` has the arcs of its `wifi` icon with rounded coordinates | |
+| `docs/hardware/corep4x.jpg` | M5Stack's photograph of the CoreP4X | © M5Stack, used with its permission, which the owner of this project holds. The project's licences do not cover it |
+| The icons of the screens (`crates/ui/ui/icons`) | Drawn for FemtoChess, says its owner. `bluetooth.svg` has the outline of [Lucide](https://github.com/lucide-icons/lucide)'s `bluetooth`, and `wifi.svg` the arcs of its `wifi`: Lucide's notice is kept for these two | GPL-3.0-or-later; ISC, Lucide Icons and Contributors |
 | The photographs of the vintage machines on the website | Wikimedia Commons: [photos.json](tools/installer/vintage/photos.json) gives each one's author, licence and address. The site's build fetches them; none is in this repository | CC BY and CC BY-SA |
 
 The sounds of the game are synthesised in code (`crates/audio`). No recording of a voice is in this

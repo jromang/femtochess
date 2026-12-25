@@ -5,7 +5,7 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 # It links Maia's port.
-license = "AGPL-3.0-or-later"
+license = "GPL-3.0-or-later"
 autobins = false
 
 [package.metadata]

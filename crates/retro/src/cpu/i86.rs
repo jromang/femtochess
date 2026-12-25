@@ -12,14 +12,17 @@
 //!   acknowledge cycle (the vector the interrupting device puts on the bus), and the 8086's S5
 //!   status pin, which shows the interrupt flag (MAME's `if_handler`).
 //!
+//! What the instructions compute is checked against real chips (SingleStepTests),
+//! which MAME's do not all follow: where they differ on a documented instruction, the chip is right.
+//!
 //! The 8086 runs its whole instruction set as MAME's `i8086_cpu_device` does, its undocumented
 //! opcodes included (0x60 to 0x6F as conditional jumps, 0xC0, 0xC1, 0xC8 and 0xC9 as returns,
 //! SALC, POP CS, 0xF1 as LOCK), with MAME's flags (MUL and IMUL set the zero flag, DIV and IDIV
 //! too) and MAME's cycle table (`m_i8086_timing`, which MAME uses for the 8088 as well, and its
 //! effective address table); MAME's timings are not the data sheet's everywhere (an interrupt
 //! costs nothing, INT n nothing, a NOP 2), and are kept as they are. The V20 runs the 8086's
-//! set with NEC's flags (MUL leaves the zero flag, DIV sets the carry and overflow flags, AAM
-//! and AAD always work in base 10, shifts by more than one leave the overflow flag), the 80186
+//! set with NEC's flags (MUL leaves the zero flag, DIV sets the carry and overflow flags, AAD
+//! always works in base 10, shifts by more than one leave the overflow flag), the 80186
 //! instructions NEC added (PUSH immediate, PUSHA, POPA, IMUL immediate, shifts by an immediate,
 //! PREPARE/ENTER, DISPOSE/LEAVE, CHKIND/BOUND, INM/INS and OUTM/OUTS, REPC and REPNC) and its
 //! own 0x0F group (TEST1, CLR1, SET1, NOT1, ADD4S, SUB4S, CMP4S, ROL4, ROR4, INS and EXT), with
@@ -385,6 +388,20 @@ impl<const NEC: bool> Default for Cpu<NEC> {
     fn default() -> Self {
         Cpu::new()
     }
+}
+
+/// A byte adjusted after an addition (`add`) or a subtraction of decimal digits, from its carry out
+/// of the low digit and out of the byte: the result, and whether each digit was corrected.
+fn adjusted(value: u8, half: bool, carry: bool, add: bool) -> (u8, bool, bool) {
+    let low = half || value & 0x0f > 9;
+    let high = carry || value > if half { 0x9f } else { 0x99 };
+    let correction = u8::from(low) * 6 + u8::from(high) * 0x60;
+    let value = if add {
+        value.wrapping_add(correction)
+    } else {
+        value.wrapping_sub(correction)
+    };
+    (value, low, high)
 }
 
 /// The segment register a prefix byte selects, if it is one.
@@ -818,59 +835,32 @@ impl<const NEC: bool> Cpu<NEC> {
         res as u16
     }
 
-    /// DAA (`add`) or DAS, MAME's `ADJ4`.
+    /// DAA (`add`) or DAS, as real 8086s and V20s do them (SingleStepTests): both digits' corrections
+    /// follow from the value before either. MAME's `ADJ4` differs where no decimal digits lead.
     fn decimal_adjust(&mut self, add: bool) {
-        let mut al = self.al();
-        if self.af() || al & 0x0f > 9 {
-            let tmp = if add {
-                u16::from(al) + 6
-            } else {
-                u16::from(al).wrapping_sub(6)
-            };
-            al = tmp as u8;
-            self.aux = 1;
-            self.carry |= u32::from(tmp & 0x100);
-        }
-        if self.cf() || al > 0x9f {
-            al = if add {
-                al.wrapping_add(0x60)
-            } else {
-                al.wrapping_sub(0x60)
-            };
-            self.carry = 1;
-        }
+        let (al, low, high) = adjusted(self.al(), self.af(), self.cf(), add);
+        self.aux = low.into();
+        self.carry = high.into();
         self.set_al(al);
         self.set_szp8(u32::from(al));
     }
 
-    /// AAA (`add`) or AAS, MAME's `ADJB`: the 8086 adds 2 to AH after AAA when AL is above
-    /// 0xF9 (subtracts 2 after AAS when AL is below 6), the V20 1.
+    /// AAA (`add`) or AAS. MAME's `ADJB` has the 8086 change AH by 2 when AL overflows; real ones
+    /// change it by 1 (SingleStepTests), as the V20 does.
     fn ascii_adjust(&mut self, add: bool) {
-        let al = self.al();
-        if self.af() || al & 0x0f > 9 {
-            let high = if NEC {
-                1
-            } else if add {
-                if al > 0xf9 { 2 } else { 1 }
-            } else if al < 6 {
-                2
-            } else {
-                1
-            };
-            if add {
-                self.set_al(al.wrapping_add(6));
-                self.set_ah(self.ah().wrapping_add(high));
-            } else {
-                self.set_al(al.wrapping_sub(6));
-                self.set_ah(self.ah().wrapping_sub(high));
-            }
-            self.aux = 1;
-            self.carry = 1;
-        } else {
-            self.aux = 0;
-            self.carry = 0;
+        let (mut al, mut ah) = (self.al(), self.ah());
+        let adjust = self.af() || al & 0x0f > 9;
+        if adjust && add {
+            al = al.wrapping_add(6);
+            ah = ah.wrapping_add(1);
+        } else if adjust {
+            al = al.wrapping_sub(6);
+            ah = ah.wrapping_sub(1);
         }
-        self.set_al(self.al() & 0x0f);
+        self.aux = adjust.into();
+        self.carry = adjust.into();
+        self.set_al(al & 0x0f);
+        self.set_ah(ah);
     }
 
     // ---- Memory ----
@@ -1192,10 +1182,8 @@ impl<const NEC: bool> Cpu<NEC> {
         if !NEC {
             // The 8086 takes its segment prefixes as instructions of their own, with no
             // interrupt between them and the next.
-            while let Some(seg) = segment_prefix(op) {
-                self.prefix = seg;
-                self.clk(t::OVERRIDE);
-                op = self.fetch8(bus);
+            if segment_prefix(op).is_some() {
+                op = self.prefixes(bus, op);
             }
         }
         self.execute(bus, op);
@@ -1534,11 +1522,7 @@ impl<const NEC: bool> Cpu<NEC> {
             }
             0x8c => {
                 self.fetch_modrm(bus);
-                // The 8086 ignores bit 5 of the ModRM byte; the V20 has no segment register
-                // there.
-                if NEC && self.modrm & 0x20 != 0 {
-                    return;
-                }
+                // Bit 5 of the ModRM byte is ignored.
                 let value = self.sregs[usize::from(self.reg_field() & 3)];
                 self.put_rm16(bus, value);
                 self.ckm(t::MOV_RS, t::MOV_MS, 2, 14);
@@ -1555,9 +1539,7 @@ impl<const NEC: bool> Cpu<NEC> {
                 self.fetch_modrm(bus);
                 let value = self.get_rm16(bus);
                 self.ckm(t::MOV_SR, t::MOV_SM, 2, 15);
-                if !(NEC && self.modrm & 0x20 != 0) {
-                    self.sregs[usize::from(self.reg_field() & 3)] = value;
-                }
+                self.sregs[usize::from(self.reg_field() & 3)] = value;
                 self.no_interrupt = 1;
             }
             0x8f => {
@@ -1784,24 +1766,21 @@ impl<const NEC: bool> Cpu<NEC> {
             }
             0xd4 => {
                 let base = self.fetch8(bus);
-                if NEC {
-                    let al = self.al();
-                    self.set_ah(al / 10);
-                    self.set_al(al % 10);
-                    self.set_szp16(u32::from(self.regs[AX]));
-                    self.clk(15);
-                } else {
-                    let al = self.al();
-                    match (al.checked_div(base), al.checked_rem(base)) {
-                        (Some(quotient), Some(remainder)) => {
-                            self.set_ah(quotient);
-                            self.set_al(remainder);
-                            self.set_szp16(u32::from(self.regs[AX]));
-                        }
-                        _ => self.interrupt(bus, Some(0)),
+                let al = self.al();
+                match (al.checked_div(base), al.checked_rem(base)) {
+                    (Some(quotient), Some(remainder)) => {
+                        self.set_ah(quotient);
+                        self.set_al(remainder);
+                        self.set_szp8(u32::from(remainder));
                     }
-                    self.clk(t::AAM);
+                    // The V20 does not trap: real ones leave this.
+                    _ if NEC => {
+                        self.set_ah(0xff);
+                        self.set_szp8(u32::from(al));
+                    }
+                    _ => self.interrupt(bus, Some(0)),
                 }
+                self.ck(t::AAM, 15);
             }
             0xd5 => {
                 let base = self.fetch8(bus);
@@ -1812,11 +1791,12 @@ impl<const NEC: bool> Cpu<NEC> {
                 self.set_szp8(u32::from(al));
                 self.ck(t::AAD, 7);
             }
-            0xd6 => {
+            0xd6 if !NEC => {
                 self.set_al(if self.cf() { 0xff } else { 0 });
                 self.ck(t::ALU_RR8, 3);
             }
-            0xd7 => {
+            // On the V20 0xD6 does the same.
+            0xd6 | 0xd7 => {
                 let offset = self.regs[BX].wrapping_add(u16::from(self.al()));
                 let value = self.read8(bus, DS, offset);
                 self.set_al(value);
@@ -2109,10 +2089,11 @@ impl<const NEC: bool> Cpu<NEC> {
     /// shift by one only; each step of a rotation by more than one 1 cycle, a shift `count`
     /// cycles; the SAL encoding (/6) does nothing.
     fn nec_shift<B: Bus>(&mut self, bus: &mut B, value: u32, count: u8, word: bool, one: bool) {
-        let operation = self.reg_field();
-        if operation == 6 {
-            return;
-        }
+        // 6 is not documented, and does what 4 does.
+        let operation = match self.reg_field() {
+            6 => 4,
+            operation => operation,
+        };
         let (sign, mask) = if word {
             (0x8000u32, 0xffffu32)
         } else {
@@ -2187,9 +2168,6 @@ impl<const NEC: bool> Cpu<NEC> {
         let value = self.get_rm8(bus);
         match self.reg_field() {
             0 | 1 => {
-                if NEC && self.reg_field() == 1 {
-                    return;
-                }
                 let src = self.fetch8(bus);
                 let res = u32::from(value & src);
                 self.carry = 0;
@@ -2223,11 +2201,7 @@ impl<const NEC: bool> Cpu<NEC> {
             5 => {
                 let res = i16::from(self.al() as i8) * i16::from(value as i8);
                 self.regs[AX] = res as u16;
-                let flag = if NEC {
-                    u32::from(res != i16::from(self.al() as i8))
-                } else {
-                    u32::from(self.ah() != 0)
-                };
+                let flag = u32::from(res != i16::from(self.al() as i8));
                 self.carry = flag;
                 self.overflow = flag;
                 if !NEC {
@@ -2300,9 +2274,6 @@ impl<const NEC: bool> Cpu<NEC> {
         let value = self.get_rm16(bus);
         match self.reg_field() {
             0 | 1 => {
-                if NEC && self.reg_field() == 1 {
-                    return;
-                }
                 let src = self.fetch16(bus);
                 let res = u32::from(value & src);
                 self.carry = 0;
@@ -2338,11 +2309,7 @@ impl<const NEC: bool> Cpu<NEC> {
                 let res = i32::from(self.regs[AX] as i16) * i32::from(value as i16);
                 self.regs[AX] = res as u16;
                 self.regs[DX] = (res >> 16) as u16;
-                let flag = if NEC {
-                    u32::from(res != i32::from(res as i16))
-                } else {
-                    u32::from(self.regs[DX] != 0)
-                };
+                let flag = u32::from(res != i32::from(res as i16));
                 self.carry = flag;
                 self.overflow = flag;
                 if !NEC {
@@ -2457,20 +2424,16 @@ impl<const NEC: bool> Cpu<NEC> {
                 self.change_pc();
                 self.ck(t::JMP_M32, 15);
             }
-            6 => {
-                // The V20 pushes SP as it is after the push.
-                let value = if NEC && self.modrm == 0xf4 {
+            // 6, and 7, which does the same.
+            _ => {
+                // SP is pushed as it is after the push.
+                let value = if matches!(self.modrm, 0xf4 | 0xfc) {
                     self.regs[SP].wrapping_sub(2)
                 } else {
                     value
                 };
                 self.push(bus, value);
                 self.ckm(t::PUSH_R16, t::PUSH_M16, 4, 4);
-            }
-            _ => {
-                if !NEC {
-                    self.clk(10);
-                }
             }
         }
     }
@@ -2585,12 +2548,8 @@ impl<const NEC: bool> Cpu<NEC> {
     /// A repeat prefix (0xF2, 0xF3; the V20's 0x64 and 0x65): its segment override, then the
     /// string instruction, repeated.
     fn rep<B: Bus>(&mut self, bus: &mut B, kind: u8) {
-        let mut next = self.fetch8(bus);
-        if let Some(seg) = segment_prefix(next) {
-            self.prefix = seg;
-            next = self.fetch8(bus);
-            self.clk(2);
-        }
+        let next = self.fetch8(bus);
+        let next = self.prefixes(bus, next);
         let string =
             matches!(next, 0xa4..=0xa7 | 0xaa..=0xaf) || (NEC && matches!(next, 0x6c..=0x6f));
         if !string {
@@ -2599,6 +2558,20 @@ impl<const NEC: bool> Cpu<NEC> {
             return;
         }
         self.repeat(bus, kind, next);
+    }
+
+    /// Takes the segment prefixes and the LOCKs from `op` on: the last segment counts. The opcode
+    /// after them.
+    fn prefixes<B: Bus>(&mut self, bus: &mut B, mut op: u8) -> u8 {
+        loop {
+            if let Some(seg) = segment_prefix(op) {
+                self.prefix = seg;
+            } else if op != 0xf0 && (NEC || op != 0xf1) {
+                return op;
+            }
+            self.clk(t::OVERRIDE);
+            op = self.fetch8(bus);
+        }
     }
 
     /// Repeats string instruction `op` under prefix `kind` while CX is not zero and the
@@ -2613,18 +2586,7 @@ impl<const NEC: bool> Cpu<NEC> {
         while c != 0 {
             self.string_op(bus, op);
             c -= 1;
-            let carry_stop = match kind {
-                0x64 => self.cf(),
-                0x65 => !self.cf(),
-                _ => false,
-            };
-            let flag_stop = compares
-                && match kind {
-                    0xf2 => self.zf(),
-                    0xf3 => !self.zf(),
-                    _ => false,
-                };
-            if carry_stop || flag_stop || self.clocks - start >= REP_BUDGET {
+            if (compares && self.compared(kind)) || self.clocks - start >= REP_BUDGET {
                 break;
             }
         }
@@ -2632,13 +2594,7 @@ impl<const NEC: bool> Cpu<NEC> {
         if c == 0 {
             return;
         }
-        let done = match kind {
-            0x64 => self.cf(),
-            0x65 => !self.cf(),
-            0xf2 => compares && self.zf(),
-            _ => compares && !self.zf(),
-        };
-        if done {
+        if compares && self.compared(kind) {
             return;
         }
         if NEC {
@@ -2650,6 +2606,16 @@ impl<const NEC: bool> Cpu<NEC> {
             });
         }
         self.ip = self.prev_ip;
+    }
+
+    /// Whether a comparison ends the repetition of a prefix.
+    fn compared(&self, prefix: u8) -> bool {
+        match prefix {
+            0x64 => self.cf(),
+            0x65 => !self.cf(),
+            0xf2 => self.zf(),
+            _ => !self.zf(),
+        }
     }
 
     // ---- The V20's own instructions ----
@@ -2674,7 +2640,8 @@ impl<const NEC: bool> Cpu<NEC> {
                 for r in [DI, SI, BP] {
                     self.regs[r] = self.pop(bus);
                 }
-                self.pop(bus);
+                // SP's own word is not read.
+                self.regs[SP] = self.regs[SP].wrapping_add(2);
                 for r in [BX, DX, CX, AX] {
                     self.regs[r] = self.pop(bus);
                 }
@@ -2721,7 +2688,13 @@ impl<const NEC: bool> Cpu<NEC> {
                 self.clk(11);
             }
             0x6c..=0x6f => self.string_op(bus, op),
-            // 0x63, 0x66, 0x67: undefined.
+            // FPO2, a coprocessor's instruction, as the 8087's: its operand is read.
+            // 0x63, undefined, has an operand too.
+            0x63 | 0x66 | 0x67 => {
+                self.fetch_modrm(bus);
+                self.get_rm16(bus);
+                self.clk(10);
+            }
             _ => self.clk(10),
         }
     }
@@ -2731,20 +2704,20 @@ impl<const NEC: bool> Cpu<NEC> {
         let size = self.fetch16(bus);
         let level = self.fetch8(bus);
         self.clk(23);
-        let bp = self.regs[BP];
-        self.push(bus, bp);
-        self.regs[BP] = self.regs[SP];
-        self.regs[SP] = self.regs[SP].wrapping_sub(size);
+        let outer = self.regs[BP];
+        self.push(bus, outer);
+        let frame = self.regs[SP];
+        // The outer frames' pointers, then this one's, above the frame's own memory.
         for i in 1..u16::from(level) {
-            let offset = self.regs[BP].wrapping_sub(i * 2);
-            let value = self.read16(bus, SS, offset);
+            let value = self.read16(bus, SS, outer.wrapping_sub(i * 2));
             self.push(bus, value);
             self.clk(16);
         }
         if level != 0 {
-            let bp = self.regs[BP];
-            self.push(bus, bp);
+            self.push(bus, frame);
         }
+        self.regs[BP] = frame;
+        self.regs[SP] = self.regs[SP].wrapping_sub(size);
     }
 
     /// The V20's 0x0F group: bit operations, packed decimal strings, nibble rotations and bit
@@ -2797,22 +2770,19 @@ impl<const NEC: bool> Cpu<NEC> {
                 self.clk(7);
             }
             0x28 => {
-                // ROL4
+                // ROL4: AL's low digit goes to its high one too, as on a real V20.
                 self.fetch_modrm(bus);
-                let value = (u32::from(self.get_rm8(bus)) << 4) | u32::from(self.al() & 0x0f);
-                let al = (self.al() & 0xf0) | ((value >> 8) as u8 & 0x0f);
-                self.set_al(al);
-                self.put_back_rm8(bus, value as u8);
+                let (value, al) = (self.get_rm8(bus), self.al());
+                self.put_back_rm8(bus, value << 4 | al & 0x0f);
+                self.set_al(al << 4 | value >> 4);
                 self.ckm(0, 0, 13, 28);
             }
             0x2a => {
-                // ROR4
+                // ROR4: AL takes the whole operand, as on a real V20.
                 self.fetch_modrm(bus);
-                let value = self.get_rm8(bus);
-                let stored = ((self.al() & 0x0f) << 4) | (value >> 4);
-                let al = (self.al() & 0xf0) | (value & 0x0f);
-                self.set_al(al);
-                self.put_back_rm8(bus, stored);
+                let (value, al) = (self.get_rm8(bus), self.al());
+                self.put_back_rm8(bus, al << 4 | value >> 4);
+                self.set_al(value);
                 self.ckm(0, 0, 17, 32);
             }
             0x31 | 0x39 => self.bit_insert(bus, op == 0x39),
@@ -2829,8 +2799,10 @@ impl<const NEC: bool> Cpu<NEC> {
     }
 
     /// ADD4S (0x20), SUB4S (0x22), CMP4S (0x26): CL digits of packed decimal at DS1:IY (ES:DI)
-    /// and DS0:IX (DS:SI), as MAME's V20 does them (the zero flag set by a non-zero byte).
+    /// and DS0:IX (DS:SI), each byte added or subtracted, then adjusted as by DAA or DAS. The zero
+    /// flag says that all are 0.
     fn packed_decimal<B: Bus>(&mut self, bus: &mut B, op: u8) {
+        let add = op == 0x20;
         let count = u16::from(self.r8(1)).div_ceil(2);
         let (mut si, mut di) = (self.regs[SI], self.regs[DI]);
         self.zero = 0;
@@ -2840,22 +2812,22 @@ impl<const NEC: bool> Cpu<NEC> {
             let s = self.read8(bus, DS, si);
             let address = self.es_address(di);
             let d = bus.read(address);
-            let v1 = u32::from(d >> 4) * 10 + u32::from(d & 0x0f);
-            let v2 = u32::from(s >> 4) * 10 + u32::from(s & 0x0f);
-            let result = if op == 0x20 {
-                let r = v1 + v2 + self.carry;
-                self.carry = u32::from(r > 99);
-                r % 100
-            } else if v1 < v2 + self.carry {
-                let r = v1 + 100 - (v2 + self.carry);
-                self.carry = 1;
-                r
+            let carry = self.cf();
+            let (sum, half, over) = if add {
+                let (sum, first) = d.overflowing_add(s);
+                let (sum, second) = sum.overflowing_add(carry.into());
+                (
+                    sum,
+                    (d & 15) + (s & 15) + u8::from(carry) > 15,
+                    first | second,
+                )
             } else {
-                let r = v1 - (v2 + self.carry);
-                self.carry = 0;
-                r
+                let (sum, first) = d.overflowing_sub(s);
+                let (sum, second) = sum.overflowing_sub(carry.into());
+                (sum, d & 15 < (s & 15) + u8::from(carry), first | second)
             };
-            let bcd = (((result / 10) << 4) | (result % 10)) as u8;
+            let (bcd, _, carry) = adjusted(sum, half, over, add);
+            self.carry = carry.into();
             if op != 0x26 {
                 bus.write(address, bcd);
             }
@@ -2879,6 +2851,8 @@ impl<const NEC: bool> Cpu<NEC> {
             u32::from(self.r8(self.reg_field()) & 0x0f) + 1
         };
         let field = (1u32 << length) - 1;
+        // Before AX is read, which may hold the offset.
+        self.set_r8(offset_reg, ((offset + length) & 0x0f) as u8);
         let ax = u32::from(self.regs[AX]);
         let address = self.es_address(self.regs[DI]);
         let old = u32::from(bus.read_word(address));
@@ -2886,6 +2860,8 @@ impl<const NEC: bool> Cpu<NEC> {
         bus.write_word(address, new as u16);
         if offset + length > 15 {
             self.regs[DI] = self.regs[DI].wrapping_add(2);
+        }
+        if offset + length > 16 {
             let rest = (1u32 << (length - (16 - offset))) - 1;
             let address = self.es_address(self.regs[DI]);
             let old = u32::from(bus.read_word(address));
@@ -2894,7 +2870,6 @@ impl<const NEC: bool> Cpu<NEC> {
                 ((old & !rest) | ((ax >> (16 - offset)) & rest)) as u16,
             );
         }
-        self.set_r8(offset_reg, ((offset + length) & 0x0f) as u8);
         self.clk(if immediate { 103 } else { 113 });
     }
 
@@ -2911,6 +2886,8 @@ impl<const NEC: bool> Cpu<NEC> {
         let mut ax = u32::from(self.read16(bus, DS, self.regs[SI])) >> offset;
         if offset + length > 15 {
             self.regs[SI] = self.regs[SI].wrapping_add(2);
+        }
+        if offset + length > 16 {
             ax |= u32::from(self.read16(bus, DS, self.regs[SI])) << (16 - offset);
         }
         self.regs[AX] = (ax & ((1u32 << length) - 1)) as u16;
@@ -3215,26 +3192,14 @@ mod tests {
 
     /// DAA and DAS as MAME's `ADJ4`.
     fn reference_daa(al: u8, flags: u16, add: bool) -> (u8, u16) {
-        let (mut al, mut cf, mut af) = (al, flags & CARRY != 0, flags & AUX != 0);
-        if af || al & 0x0f > 9 {
-            let tmp = if add {
-                u16::from(al) + 6
-            } else {
-                u16::from(al).wrapping_sub(6)
-            };
-            al = tmp as u8;
-            af = true;
-            cf |= tmp & 0x100 != 0;
-        }
-        if cf || al > 0x9f {
-            al = if add {
-                al.wrapping_add(0x60)
-            } else {
-                al.wrapping_sub(0x60)
-            };
-            cf = true;
-        }
-        let f = flags_of(u32::from(al), 8, cf, af, flags & OVERFLOW != 0);
+        let (cf, af) = (flags & CARRY != 0, flags & AUX != 0);
+        let low = af || al & 0x0f > 9;
+        // What real chips do with 0x9A to 0x9F after a half carry (cpu::i86::tests::conformance).
+        let high = cf || al > 0x9f || al > 0x99 && !af;
+        let sign = if add { 1 } else { -1 };
+        let correction = 6 * i16::from(low) + 0x60 * i16::from(high);
+        let al = (i16::from(al) + sign * correction) as u8;
+        let f = flags_of(u32::from(al), 8, high, low, flags & OVERFLOW != 0);
         (al, f)
     }
 
@@ -3268,39 +3233,28 @@ mod tests {
     }
 
     #[test]
-    fn aaa_and_aas_differ_on_the_v20() {
-        // AAA with AL 0xFA: the 8086 adds 2 to AH, the V20 1.
-        let (mut cpu, mut bus) = machine::<false>(&[0x37]);
-        cpu.set_reg(AX, 0x00fa);
-        cpu.step(&mut bus);
-        assert_eq!(cpu.reg(AX), 0x0200);
-        let (mut cpu, mut bus) = machine::<true>(&[0x37]);
-        cpu.set_reg(AX, 0x00fa);
-        cpu.step(&mut bus);
-        assert_eq!(cpu.reg(AX), 0x0100);
-        // AAA without adjust: AL masked, CF and AF clear.
-        let (mut cpu, mut bus) = machine::<false>(&[0x37]);
-        cpu.set_reg(AX, 0x0035);
-        cpu.set_flags(CARRY);
-        cpu.step(&mut bus);
-        assert_eq!(cpu.reg(AX), 0x0005);
-        assert_eq!(cpu.flags() & (CARRY | AUX), 0);
-        // AAS with AL 0x02 and AF: the 8086 takes 2 from AH, the V20 1.
-        let (mut cpu, mut bus) = machine::<false>(&[0x3f]);
-        cpu.set_reg(AX, 0x0502);
-        cpu.set_flags(AUX);
-        cpu.step(&mut bus);
-        assert_eq!(cpu.reg(AX), 0x030c);
-        let (mut cpu, mut bus) = machine::<true>(&[0x3f]);
-        cpu.set_reg(AX, 0x0502);
-        cpu.set_flags(AUX);
-        cpu.step(&mut bus);
-        assert_eq!(cpu.reg(AX), 0x040c);
+    fn aaa_and_aas_change_ah_by_one_whatever_al_is() {
+        fn run<const NEC: bool>(op: u8, ax: u16, flags: u16) -> (u16, u16) {
+            let (mut cpu, mut bus) = machine::<NEC>(&[op]);
+            cpu.set_reg(AX, ax);
+            cpu.set_flags(flags);
+            cpu.step(&mut bus);
+            (cpu.reg(AX), cpu.flags() & (CARRY | AUX))
+        }
+        for (op, ax, flags, expected) in [
+            // AL overflows; no adjustment; AL below 6 with a borrow.
+            (0x37, 0x00fa, 0, (0x0100, CARRY | AUX)),
+            (0x37, 0x0035, CARRY, (0x0005, 0)),
+            (0x3f, 0x0502, AUX, (0x040c, CARRY | AUX)),
+        ] {
+            assert_eq!(run::<false>(op, ax, flags), expected, "8086, {op:02x}");
+            assert_eq!(run::<true>(op, ax, flags), expected, "V20, {op:02x}");
+        }
     }
 
     #[test]
     fn aam_and_aad() {
-        // AAM 16, then AAD 16: the 8086 uses the base, the V20 10.
+        // AAM 16, then AAD 16: the V20 uses the base for AAM only.
         let (mut cpu, mut bus) = machine::<false>(&[0xd4, 0x10, 0xd5, 0x10]);
         cpu.set_reg(AX, 0x0037);
         cpu.step(&mut bus);
@@ -3310,15 +3264,20 @@ mod tests {
         let (mut cpu, mut bus) = machine::<true>(&[0xd4, 0x10, 0xd5, 0x10]);
         cpu.set_reg(AX, 0x0037);
         cpu.step(&mut bus);
-        assert_eq!(cpu.reg(AX), 0x0505);
+        assert_eq!(cpu.reg(AX), 0x0307);
         cpu.step(&mut bus);
-        assert_eq!(cpu.reg(AX), 0x0037);
+        assert_eq!(cpu.reg(AX), 0x0025);
         assert_eq!(cpu.flags() & (ZERO | SIGN), 0);
         // AAM 0 on the 8086: a divide error.
         let (mut cpu, mut bus) = machine::<false>(&[0xd4, 0x00]);
         bus.set_vector(0, 0x0040, 0x0000);
         cpu.step(&mut bus);
         assert_eq!(cpu.pc(), 0x400);
+        // On the V20, no error: AH all ones.
+        let (mut cpu, mut bus) = machine::<true>(&[0xd4, 0x00]);
+        cpu.set_reg(AX, 0x0037);
+        cpu.step(&mut bus);
+        assert_eq!(cpu.reg(AX), 0xff37);
     }
 
     /// Runs one instruction with AX, BX, CX set and ZF and SF set first: AX, DX, the flags.
@@ -3339,11 +3298,10 @@ mod tests {
         assert_eq!(ax, 0x0200);
         assert_eq!(f & (CARRY | OVERFLOW), CARRY | OVERFLOW);
         assert_eq!(f & ZERO != 0, NEC);
-        // IMUL CX: -2 × 3 = -6 in DX:AX. The 8086 (MAME's) sets CF and OF when DX is not zero,
-        // the V20 when the product does not fit AX.
+        // IMUL CX: -2 × 3 = -6 in DX:AX. CF and OF say that the product does not fit AX.
         let (ax, dx, f) = mul_case::<NEC>(&[0xf7, 0xe9], 0xfffe, 0, 3);
         assert_eq!((ax, dx), (0xfffa, 0xffff));
-        assert_eq!(f & CARRY != 0, !NEC);
+        assert_eq!(f & (CARRY | OVERFLOW), 0);
         // IMUL BL (F6 EB): -1 × -1 = 1.
         let (ax, _, f) = mul_case::<NEC>(&[0xf6, 0xeb], 0x00ff, 0x00ff, 0);
         assert_eq!(ax, 1);
@@ -3446,9 +3404,6 @@ mod tests {
 
     fn shifts_by_one<const NEC: bool>() {
         for operation in 0..8u8 {
-            if NEC && operation == 6 {
-                continue;
-            }
             for value in [
                 0u32, 1, 0x40, 0x80, 0x81, 0xc3, 0xff, 0x4000, 0x8000, 0xc001,
             ] {
@@ -3514,11 +3469,7 @@ mod tests {
         cpu.step(&mut bus);
         assert_eq!(cpu.reg(AX), 0);
         assert_eq!(cpu.flags() & (CARRY | ZERO), ZERO);
-        // The V20's /6 does nothing; the 8086's is SHL.
-        let (mut cpu, mut bus) = machine::<true>(&[0xd0, 0xf0]);
-        cpu.set_reg(AX, 0x0041);
-        cpu.step(&mut bus);
-        assert_eq!(cpu.reg(AX), 0x0041);
+        // /6 is SHL.
         let (mut cpu, mut bus) = machine::<false>(&[0xd0, 0xf0]);
         cpu.set_reg(AX, 0x0041);
         cpu.step(&mut bus);
@@ -3855,8 +3806,11 @@ mod tests {
         cpu.set_reg(DI, 0x10);
         cpu.step(&mut bus);
         assert_eq!(&bus.memory[0x50010..0x50012], b"xy");
-        // The V20's REPC and REPNC: MOVSB while CF is set / clear.
-        let (mut cpu, mut bus) = machine::<true>(&[0x65, 0xa4]);
+        // The V20's REPC and REPNC look at CF after a comparison only.
+        let (mut cpu, mut bus) = machine::<true>(&[0x65, 0xa4, 0x65, 0xa6]);
+        cpu.set_reg(CX, 4);
+        cpu.step(&mut bus);
+        assert_eq!(cpu.reg(CX), 0);
         cpu.set_reg(CX, 4);
         cpu.step(&mut bus);
         assert_eq!(cpu.reg(CX), 3);
@@ -4157,6 +4111,20 @@ mod tests {
     }
 
     #[test]
+    fn a_nested_frame_copies_the_outer_frames_pointers_above_its_memory() {
+        // ENTER 8,2 with BP at an outer frame, whose own pointer to a further one is below it.
+        let (mut cpu, mut bus) = machine::<true>(&[0xc8, 0x08, 0x00, 0x02]);
+        let stack = u32::from(cpu.sreg(SS)) << 4;
+        let sp = cpu.reg(SP);
+        cpu.set_reg(BP, 0x2000);
+        bus.set_word(stack + 0x1ffe, 0x3000);
+        cpu.step(&mut bus);
+        let at = |bus: &TestBus, below: u16| bus.word(stack + u32::from(sp - below));
+        assert_eq!([2, 4, 6].map(|n| at(&bus, n)), [0x2000, 0x3000, sp - 2]);
+        assert_eq!((cpu.reg(BP), cpu.reg(SP)), (sp - 2, sp - 6 - 8));
+    }
+
+    #[test]
     fn the_v20s_bit_instructions() {
         // TEST1 AL,CL (0F 10 C0); SET1 BYTE [BX],3 (0F 1C 07 03); CLR1 AX,CL (0F 13 C0);
         // NOT1 WORD [BX],15 (0F 1F 07 0F)
@@ -4198,11 +4166,11 @@ mod tests {
         cpu.set_reg(AX, 0x0034);
         cpu.step(&mut bus);
         assert_eq!(bus.memory[0x30000], 0x24);
-        assert_eq!(cpu.reg(AX), 0x0031);
+        assert_eq!(cpu.reg(AX), 0x0041);
         cpu.set_reg(BX, 0x00ab);
         cpu.step(&mut bus);
         assert_eq!(cpu.reg(BX) & 0xff, 0x1a);
-        assert_eq!(cpu.reg(AX), 0x003b);
+        assert_eq!(cpu.reg(AX), 0x00ab);
     }
 
     #[test]

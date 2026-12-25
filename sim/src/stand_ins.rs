@@ -110,6 +110,7 @@ impl Read for Lines {
 fn answer(status: u16, body: &str) -> HttpResponse {
     HttpResponse {
         status,
+        headers: Vec::new(),
         body: Box::new(io::Cursor::new(body.as_bytes().to_vec())),
     }
 }
@@ -117,6 +118,7 @@ fn answer(status: u16, body: &str) -> HttpResponse {
 fn stream(lines: Receiver<String>) -> HttpResponse {
     HttpResponse {
         status: 200,
+        headers: Vec::new(),
         body: Box::new(Lines {
             sent: lines,
             pending: Vec::new(),

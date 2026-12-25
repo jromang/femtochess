@@ -3001,7 +3001,7 @@ pub(super) fn compile(
     } else {
         layout.capture(&b.code)
     };
-    if cfg!(target_feature = "c") {
+    if crate::rv32::compact::COMPRESSED {
         let table = text.len() / 2;
         if variant.scheduled() {
             let first = table + 1;

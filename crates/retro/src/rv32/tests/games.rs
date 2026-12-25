@@ -1,0 +1,103 @@
+//! Real machines, a few moves each: first on the processor's interpreter alone, then on the emitted
+//! code, whose every entry is replayed and compared. The replies must be the same.
+
+use super::host;
+use crate::jit68k::TraceMode;
+use crate::{machines, rom};
+use femtochess_engines::Limits;
+use shakmaty::{Chess, Position, uci::UciMove};
+
+/// Black's replies to 1.Na3 and 2.d4, and to 2.Nf3 once 2.d4 is taken back.
+fn replies(set: &str, bytes: &[u8]) -> [String; 3] {
+    let mut engine = machines::engine(set, bytes).expect("a machine");
+    let mut history = vec![Chess::default()];
+    ["b1a3", "d2d4", "g1f3"].map(|played| {
+        if played == "g1f3" {
+            history.truncate(3);
+        }
+        let mut position = history.last().expect("a position").clone();
+        let played: UciMove = played.parse().expect("a move");
+        position.play_unchecked(played.to_move(&position).expect("a legal move"));
+        history.push(position.clone());
+        let reply = engine.go(&position, &history, &Limits::default());
+        let reply = reply.expect("a reply").best;
+        assert!(position.is_legal(reply));
+        position.play_unchecked(reply);
+        history.push(position);
+        UciMove::from_standard(reply).to_string()
+    })
+}
+
+/// Which translations the game must have run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tiers {
+    /// The program's search is not worth a second translation, says its compiler.
+    First,
+    Both,
+}
+
+fn plays_the_same_game(set: &str, tiers: Tiers) {
+    let archive = femtochess_test_support::rom_archive(rom::archive_set(set));
+    let bytes = rom::load_set(&archive, set).expect("a complete archive");
+    // Before `install`, the machines find no code to run. (In a process of its own, as nextest
+    // gives each test; elsewhere both games may be on the emitted code.)
+    let interpreted = replies(set, &bytes);
+    host::install();
+    let before = host::entries();
+    assert_eq!(replies(set, &bytes), interpreted, "{set}");
+    let entries = host::entries();
+    eprintln!("{set}: {interpreted:?}, {entries:?}");
+    assert!(
+        entries.first > before.first,
+        "{set}: nothing was translated"
+    );
+    let second = entries.second > before.second;
+    assert_eq!(second, tiers == Tiers::Both, "{set}: the second tier");
+}
+
+macro_rules! games {
+    ($($family:ident: $set:literal, $tiers:ident;)*) => {
+        $(
+            #[test]
+            #[ignore = "needs the ROMs"]
+            fn $family() {
+                plays_the_same_game($set, Tiers::$tiers);
+            }
+        )*
+    };
+}
+
+games! {
+    h8: "gk2000", Both;
+    h8s: "ssapphire", Both;
+    avr: "avrmax", Both;
+    arm: "risc2500", Both;
+    sparclite: "osa_sparc", Both;
+    m68000: "fdes2265", Both;
+    m68000_with_half_a_megabyte: "berl16", Both;
+    m68000_twice: "feagv5", Both;
+    m68020: "feagv7", Both;
+    m68020_with_a_megabyte: "lyon32", Both;
+    m68030_at_zero: "lyon32t", Both;
+    m68030_with_a_hash_bank: "gen32", First;
+}
+
+/// In the layout of the board, which copies with the P4's vector unit.
+#[test]
+#[ignore = "needs the ROMs"]
+fn m68040() {
+    TraceMode::Latency.select();
+    plays_the_same_game("feagv11", Tiers::Both);
+}
+
+/// The V5's two processors on two threads, which pass their time slices to each other from inside
+/// the emitted code, against the same run on one thread. In a process of its own.
+#[test]
+#[ignore = "needs the ROMs"]
+fn m68000_pair_on_two_threads() {
+    host::install();
+    let archive = femtochess_test_support::rom_archive("feagv5");
+    let bytes = rom::load_set(&archive, "feagv5").expect("a complete archive");
+    crate::eag68k::Machine::check_v5_pair(&bytes);
+    assert!(host::entries().first > 0);
+}

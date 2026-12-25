@@ -130,8 +130,8 @@ each pin set and read back).
       left. The reader logs the HID output report IDs and asks for real-time reporting
       (`21 01 00`). Report `43` selects Move lights. Other boards use regular lights (`0a`).
       This avoids the Bluetooth model query that the Air rejects over USB. Look for `sent`
-      lines of `01 24 …` (its position), then `board: connected, "Chessnut board"` and the
-      pieces. A board supporting battery queries is polled every 3 s (`2a 02 …` on an Air).
+      lines of `01 24 …` or `01 3d …` (its position), then `board: connected, "Chessnut board"`
+      and the pieces. A board supporting battery queries is polled every 3 s (`2a 02 …` on an Air).
       The engine's move lights its two fields. If "no HID interface of usage page 0xff00
       announced yet" persists, check the interface lines for the usage pages the driver found.
     - **Certabo** (`10c4:ea60`, a CP210x): `CP210x: line 38400 8N1 done, DTR off, RTS on done,

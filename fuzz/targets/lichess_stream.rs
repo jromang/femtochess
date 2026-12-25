@@ -5,7 +5,8 @@ use std::io::Cursor;
 
 use femtochess_lichess::Account;
 use femtochess_lichess::analysis::{CloudEval, Explorer, TablebaseAnswer};
-use femtochess_lichess::board::{Event, GameMessage, Stream};
+use femtochess_lichess::board::{Event, GameMessage};
+use femtochess_lichess::client::Stream;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

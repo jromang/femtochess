@@ -35,8 +35,8 @@ struct CapturePiece {
 pub struct Followed {
     /// The positions to report, in turn (`board_update`).
     pub positions: Vec<[PieceCode; Field::COUNT]>,
-    /// The fields to light, when they change: where the board differs from the position
-    /// followed; none to switch them off (`_write_led_command`).
+    /// Differences from the tracked position. An empty list clears the lights.
+    /// `None` leaves them unchanged.
     pub lights: Option<Vec<Field>>,
 }
 
@@ -88,7 +88,6 @@ impl Sentio {
         if expected == occupied {
             self.placing = false;
             self.board_update(&mut out);
-            out.lights = Some(Vec::new());
         } else if !(self.placing && first) && occupied == Board::new().occupied() {
             // The old layout at diagram selection may be the starting array.
             // Returning to it later still starts a fresh game.
@@ -96,20 +95,18 @@ impl Sentio {
             self.board = Chess::default();
             self.history.clear();
             self.board_update(&mut out);
-            out.lights = Some(Vec::new());
-        } else if self.placing || !self.take_back_move(occupied, &mut out) {
-            // Where the board differs (`_leds_for_difference`).
-            let differ = expected ^ occupied;
-            out.lights = Some(
-                differ
-                    .into_iter()
-                    .map(|s| Orientation::WhiteBottom.field(s))
-                    .collect(),
-            );
-            if !self.placing {
-                self.check_valid_move(expected, occupied, &mut out);
-            }
+        } else if !self.placing && !self.take_back_move(occupied, &mut out) {
+            self.check_valid_move(expected, occupied, &mut out);
         }
+        // Compare after accepting a move or takeback. During castling the
+        // rook may still need to move even after the king is in place.
+        let differ = self.board.board().occupied() ^ occupied;
+        out.lights = Some(
+            differ
+                .into_iter()
+                .map(|s| Orientation::WhiteBottom.field(s))
+                .collect(),
+        );
         out
     }
 
@@ -394,7 +391,7 @@ mod tests {
 
     #[test]
     fn non_capture_move() {
-        let (positions, _) = feed(
+        let (positions, lights) = feed(
             &mut Sentio::new(),
             &[
                 START,
@@ -406,6 +403,7 @@ mod tests {
             positions,
             [START, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR"]
         );
+        assert_eq!(lights, Some(Vec::new()));
     }
 
     #[test]
@@ -413,7 +411,7 @@ mod tests {
         let mut sentio = Sentio::from_position(position(
             "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2",
         ));
-        let (positions, _) = feed(
+        let (positions, lights) = feed(
             &mut sentio,
             &[
                 "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR",
@@ -429,6 +427,7 @@ mod tests {
                 "rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR",
             ]
         );
+        assert_eq!(lights, Some(Vec::new()));
     }
 
     /// d5xc6 en passant, its three lifts and drops in any of PicoChess's orders.
@@ -524,16 +523,24 @@ mod tests {
         let mut sentio = Sentio::from_position(position(
             "rnbqk2r/pppp1ppp/5n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
         ));
-        let (positions, _) = feed(
+        let (mut positions, lights) = feed(
             &mut sentio,
             &[
                 "rnbqk2r/pppp1ppp/5n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R",
                 "rnbqk2r/pppp1ppp/5n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ3R",
                 "rnbqk2r/pppp1ppp/5n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ2KR",
+            ],
+        );
+        assert_eq!(lights.map(sorted), Some(fields(&["h1", "f1"])));
+        let (rest, lights) = feed(
+            &mut sentio,
+            &[
                 "rnbqk2r/pppp1ppp/5n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ2K1",
                 "rnbqk2r/pppp1ppp/5n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1",
             ],
         );
+        positions.extend(rest);
+        assert_eq!(lights, Some(Vec::new()));
         assert_eq!(
             positions,
             [
@@ -562,7 +569,7 @@ mod tests {
             board.play_unchecked(m);
         }
         sentio.board = board;
-        let (positions, _) = feed(
+        let (positions, lights) = feed(
             &mut sentio,
             &[
                 "r2qkbnr/pp1npppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQK2R",
@@ -584,5 +591,6 @@ mod tests {
                 "rn1qkbnr/pp1bpppp/3p4/1Bp5/4P3/5N2/PPPP1PPP/RNBQK2R",
             ]
         );
+        assert_eq!(lights, Some(Vec::new()));
     }
 }

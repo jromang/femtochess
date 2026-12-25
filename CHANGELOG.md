@@ -6,6 +6,30 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+### Changed
+
+- A board and the computer that lends it an engine now recognise each other, and their secret no longer
+  crosses the network. **Update `femtochess-bridge` with the board, and pair them once more**
+  (Settings › Computer engine) (#310).
+
+### Fixed
+
+- After a takeback, the clock waits while you put the pieces back, as the screen said (#273).
+- The clock no longer starts again on a game that ended while the board was unplugged, nor on a mode
+  changed during a pause (#273).
+- When Lichess asks for fewer requests, the board leaves it alone as long as it asks, and says for how
+  long. A move held up by this or by the network is sent again; it used to be lost after a 429 (#295).
+- A connection to Lichess that died in silence no longer keeps a thread and its memory (#295).
+- `femtochess-bridge` no longer lets strangers on the network open connections, or fill its window with
+  requests, without limit (#310).
+- A damaged file on the card (the opening tree, the puzzles, Maia's weights, a voice, an archive of
+  ROMs) is refused and named in the log. Some could restart the device (#272).
+
+## [0.2.9] - 2026-12-25
+
+**More reliable USB play on Saitek Renaissance, Chessnut Air, Bauerino and Sentio,
+plus new ways to study openings and practise puzzles in FemtoChess Web.**
+
 ### Added
 
 - **FemtoChess Web, opening repertoires.** Edit a repertoire in the browser, with its variations and
@@ -21,31 +45,29 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ### Changed
 
-- A board and the computer that lends it an engine now recognise each other, and their secret no longer
-  crosses the network. **Update `femtochess-bridge` with the board, and pair them once more**
-  (Settings › Computer engine) (#310).
 - The installer page runs no script from another site (#309).
 - FemtoChess Web draws its diagrams with the Cburnett pieces (#232).
 
 ### Fixed
 
+- **Saitek Renaissance.** Pressing **New Game** could briefly disconnect the board between games.
+  FemtoChess waits for the board to finish resetting before sending commands. Wait for the starting
+  position to appear before playing. We tested the fix on an emulated Renaissance with the Analyst D
+  module at all four baud rates. Thanks to Luigi for the
+  [report and log](https://femtochess.discourse.group/t/17/27) (#126).
+- On Bauerino and Sentio boards, the lights for a completed move go out before the engine's reply
+  lights up.
+- FemtoChess recognises moves on Chessnut Air boards that send longer USB position reports.
 - A UCI engine on another computer that stops answering no longer loses the game: the clock stops, the
   screen says so and the engine is asked again. When Gaia takes over, the screen names it (#275).
 - A quote or a backslash in a book's, a voice's or a computer's name no longer resets every setting at
   the next start (#276).
 - Someone else on the network can no longer finish a Lichess sign-in: its address now holds a code that
   only the screen shows (#311).
-- `femtochess-bridge` no longer lets strangers on the network open connections, or fill its window with
-  requests, without limit (#310).
 - A slow or silent browser no longer freezes FemtoChess Web for the others (#311).
-- After a takeback, the clock waits while you put the pieces back, as the screen said (#273).
-- The clock no longer starts again on a game that ended while the board was unplugged, nor on a mode
-  changed during a pause (#273).
 - FemtoChess Web accepts file and profile names with brackets, such as `Najdorf [B90].pgn` (#277).
 - On the CoreP4X, FemtoChess Web's server runs in the large memory, and a failure to start says why
   instead of blaming a missing network address (#92).
-- A damaged file on the card (the opening tree, the puzzles, Maia's weights, a voice, an archive of
-  ROMs) is refused and named in the log. Some could restart the device (#272).
 
 ## [0.2.8] - 2026-12-24
 
@@ -226,7 +248,8 @@ The first release on GitHub. Earlier development builds need a one-time USB inst
 - The Ethernet port, with Wi-Fi as a fallback, and WPA-Personal networks (#223).
 - 425 vintage opponents, including ARM machines, with faster Fidelity emulation.
 
-[Unreleased]: https://github.com/jromang/femtochess/compare/v0.2.8...main
+[Unreleased]: https://github.com/jromang/femtochess/compare/v0.2.9...main
+[0.2.9]: https://github.com/jromang/femtochess/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/jromang/femtochess/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/jromang/femtochess/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/jromang/femtochess/compare/v0.2.5...v0.2.6

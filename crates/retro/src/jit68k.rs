@@ -6,7 +6,7 @@ pub(super) mod counted;
 mod idle;
 mod region;
 pub use crate::rv32::{Bounds, Image, Native, install_regions};
-#[cfg(feature = "board-bench")]
+#[cfg(any(feature = "board-bench", feature = "m68k-jit-check"))]
 pub use region::check_copy;
 #[cfg(feature = "m68k-jit-check")]
 pub use region::check_regions;

@@ -1348,23 +1348,9 @@ pub fn your_clock(lang: Language, clock: &str) -> String {
     lang.format("your-clock", &[("clock", clock.into())])
 }
 
-/// Why signing in to Lichess failed.
+/// Why Lichess failed: signing in, a request.
 pub fn failure(lang: Language, why: &crate::Failure) -> String {
-    match why {
-        crate::Failure::Denied => lang.text("lichess-denied"),
-        crate::Failure::NoNetwork => lang.text("lichess-no-network"),
-        crate::Failure::Unreachable => lang.text("lichess-unreachable"),
-        crate::Failure::Expired => lang.text("lichess-expired"),
-        crate::Failure::NoSignInPage(detail) => {
-            lang.format("lichess-no-page", &[("detail", detail.into())])
-        }
-        crate::Failure::NotKept(detail) => {
-            lang.format("lichess-not-kept", &[("detail", detail.into())])
-        }
-        crate::Failure::Refused(detail) => {
-            lang.format("lichess-refused", &[("detail", detail.into())])
-        }
-    }
+    why.text(lang)
 }
 
 /// The board's sign-in page, for a computer: "PC: 192.168.1.20:8645/K7QX2M".

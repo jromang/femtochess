@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex, Weak};
 mod jit;
 #[cfg(feature = "arm-jit-check")]
 pub use jit::check_blocks;
+#[cfg(all(test, feature = "jit-check"))]
+pub(crate) use jit::check_bounds;
 
 const PC: u32 = 0x03ff_fffc;
 const N: u32 = 1 << 31;

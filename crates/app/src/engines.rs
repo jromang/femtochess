@@ -11,6 +11,7 @@ use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use femtochess_bounded::read_whole;
 use femtochess_core::preferences::{self, Opponent};
 use femtochess_core::session::SearchLimits;
 use femtochess_engines::polyglot::{Book, SharedBook, WithBook};
@@ -452,9 +453,15 @@ pub(crate) fn machine_rom(sd: &Path, set: &str) -> Option<Vec<u8>> {
     card_set(sd, femtochess_retro::rom::archive_set(set))
 }
 
+/// The longest archive read into memory: a set is 2 MB at most, MAME's with its clones some more.
+const LONGEST_SET: usize = 16 * 1024 * 1024;
+
 /// A MAME set on the card (`engines/retro/<set>.zip`), its files one after the other.
 pub(crate) fn card_set(sd: &Path, set: &str) -> Option<Vec<u8>> {
-    let zip = std::fs::read(sd.join("engines/retro").join(format!("{set}.zip"))).ok()?;
+    let file = std::fs::File::open(sd.join("engines/retro").join(format!("{set}.zip"))).ok()?;
+    let zip = read_whole(file, "an archive", LONGEST_SET)
+        .map_err(|e| warn!("engines/retro/{set}.zip: {e}"))
+        .ok()?;
     let rom =
         femtochess_retro::rom::load_set_with(&zip, set, femtochess_sdpack::hash::Sha256::digest);
     if rom.is_none() {

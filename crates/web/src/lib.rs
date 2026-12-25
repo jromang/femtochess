@@ -559,7 +559,7 @@ impl Worker {
                 body.read_exact(&mut data)?;
                 // All commands are flat objects. Bound nesting before serde recurses
                 // on the small firmware stack, including malformed requests.
-                if data.iter().filter(|&&b| b == b'{' || b == b'[').count() != 1 {
+                if !flat_object(&data) {
                     return deny(&mut s);
                 }
                 let action: Value = serde_json::from_slice(&data).map_err(|_| invalid())?;
@@ -572,6 +572,22 @@ impl Worker {
         };
         result(&mut s, value)
     }
+}
+
+/// Whether `json` opens one object and nothing inside it. Braces and brackets within a string are
+/// text: a file may be called `Najdorf [B90].pgn`.
+fn flat_object(json: &[u8]) -> bool {
+    let (mut opened, mut in_string, mut escaped) = (0, false, false);
+    for &byte in json {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' if in_string => escaped = true,
+            b'"' => in_string = !in_string,
+            b'{' | b'[' if !in_string => opened += 1,
+            _ => {}
+        }
+    }
+    opened == 1 && json.trim_ascii_start().starts_with(b"{")
 }
 
 #[cfg(test)]
@@ -602,6 +618,29 @@ mod tests {
             Server::start_with(ip, port, None, |_| Err(io::Error::other("no stack"))).unwrap_err();
         assert!(err.to_string().contains("Web task"));
         let _retry = Server::start(ip, port, None).unwrap();
+    }
+
+    #[test]
+    fn a_flat_object_may_hold_brackets_in_its_strings() {
+        for flat in [
+            r#"{"op":"state"}"#,
+            r#" {"op":"trainOpening","file":"Najdorf [B90].pgn"}"#,
+            r#"{"name":"{[}] and \"[\" and \\"}"#,
+        ] {
+            assert!(flat_object(flat.as_bytes()), "{flat}");
+            assert!(serde_json::from_str::<Value>(flat).is_ok(), "{flat}");
+        }
+        for nested in [
+            r#"{"a":{}}"#,
+            r#"{"a":[1]}"#,
+            r#"{"a":"\\","b":[1]}"#,
+            "[1]",
+            "[[[[",
+            r#""{""#,
+            "",
+        ] {
+            assert!(!flat_object(nested.as_bytes()), "{nested}");
+        }
     }
 
     #[test]

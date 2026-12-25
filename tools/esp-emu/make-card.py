@@ -11,8 +11,8 @@ What goes on it (some 73 MB of the image's 128 MiB):
   (`tools/installer/sd-pack.json`, from Hugging Face's `jromanghf/femtochess-maia3`), checked by
   their SHA-256; `--no-int8` leaves the int8 file out, for the board to quantize the f32 one while
   it reads it;
-- engines/gaia/gaianet-p4b-n3200.bin, Gaia's network, when there is one (`--gaia`, else the
-  simulator's card): it is not published;
+- engines/gaia/gaianet-p4b-n3200.bin, Gaia's network: the installer's pinned file, or another one
+  (`--gaia FILE`);
 - voices/en-al.opus and .json (the English voice the preferences' "en-m" stands for),
   books/engine/h-varied.bin (the default book) and books.ini, books/openings.tsv,
   books/tree/lichess.otree (the opening tree, 40 MB): the installer's pinned files, checked by
@@ -87,7 +87,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("out", type=pathlib.Path, help="the card image to write")
     ap.add_argument("--cache", type=pathlib.Path, default=CACHE / "esp-emu")
-    ap.add_argument("--gaia", type=pathlib.Path, default=SIM_CARD / GAIA, help="Gaia's network")
+    ap.add_argument("--gaia", type=pathlib.Path, help="Gaia's network (default: the pack's)")
     vintage = ap.add_mutually_exclusive_group()
     vintage.add_argument(
         "--vintage68k",
@@ -146,10 +146,7 @@ def make_card(args: argparse.Namespace, work: pathlib.Path) -> None:
     else:
         for path in ([] if args.no_int8 else [MAIA_INT8]) + FROM_PACK:
             files[path] = fetch(by_path[path], args.cache, [SIM_CARD])
-        if args.gaia.is_file():
-            files[GAIA] = args.gaia
-        else:
-            print(f"no Gaia network at {args.gaia}: the card has none", file=sys.stderr)
+        files[GAIA] = args.gaia or fetch(by_path[GAIA], args.cache, [SIM_CARD])
         game = TUTOR_SETTINGS if args.tutor else ""
         if args.vintage68k:
             name = args.vintage68k.stem

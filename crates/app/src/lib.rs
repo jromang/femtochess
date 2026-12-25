@@ -30,12 +30,16 @@
 mod card;
 mod engines;
 mod games;
+mod journal;
+mod makers;
 mod profiles;
 mod repertoires;
+mod replies;
 mod rom_cache;
 mod secrets;
 mod tutor;
 mod variations;
+mod view;
 mod web;
 
 pub use femtochess_tablebase::{ListFolder, Listed};
@@ -88,6 +92,7 @@ use log::{info, warn};
 pub use card::{FolderFiles, FreeSpace};
 pub use engines::engine_limits;
 use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
+use journal::{log_announcement, placement};
 pub use secrets::MemorySecrets;
 
 /// How often the host feeds the session and redraws the screen.
@@ -608,7 +613,7 @@ impl App {
             seed,
             computer,
             remote,
-            makers: engines::Makers::default(),
+            makers: makers::Makers::default(),
         };
         // Gaia when its network is on the card, or a computer's engine in its place; else the
         // human-like opponent stands in.
@@ -1828,54 +1833,7 @@ impl App {
         while let Ok(policy) = self.policies.try_recv() {
             self.tutor_policy(policy);
         }
-        while let Ok(reply) = self.replies.try_recv() {
-            let now = self.now();
-            // The tutor's own searches answer nobody.
-            if self.tutor.owns(reply.id) {
-                self.tutor_searched(reply.id);
-                continue;
-            }
-            if self.hinting == Some(reply.id) {
-                self.hinting = None;
-            }
-            // A hint, not a move of the game.
-            if reply.id != 0 && reply.id == self.session.hint_id() {
-                if let Err(e) = &reply.result {
-                    warn!("hint: {e}");
-                }
-                if let Ok(Some(result)) = reply.result {
-                    let position = self.session.game().current();
-                    if position.is_legal(result.best) {
-                        info!(
-                            "game: the hint, {} ({})",
-                            SanPlus::from_move(position.clone(), result.best),
-                            result.best.to_uci(CastlingMode::Standard)
-                        );
-                    }
-                    self.ui.on_hint(&self.session, reply.id, result.best);
-                }
-                // The hint given: Maia, put away for it, comes back while the player thinks.
-                if !self.session.watching() {
-                    self.bring_back();
-                }
-                continue;
-            }
-            self.show_who_answers(reply.engine);
-            let effects = match reply.result {
-                Ok(Some(result)) => self.session.on_engine_move(reply.id, result.best, now),
-                // No move in a position that has some: the engine gives up.
-                Ok(None) => self.session.on_engine_gave_up(reply.id, now),
-                // The computer it runs on does not answer: the game waits for it.
-                Err(e) => {
-                    warn!("engine: {e}");
-                    if self.session.on_engine_failed(reply.id, now) {
-                        self.ask_again = Some(now + ASK_AGAIN);
-                    }
-                    continue;
-                }
-            };
-            self.run(effects);
-        }
+        self.follow_replies();
         let now = self.now();
         if self.ask_again.is_some_and(|at| now >= at) {
             self.ask_again = None;
@@ -2227,52 +2185,6 @@ impl App {
             speaker.cue(cue);
         }
     }
-
-    /// Shows the view on the device's screen (it is drawn again only where it changed).
-    pub fn draw(&self, screen: &Screen) {
-        screen.window().set_screen_off(self.ui.screen_off());
-        if self.ui.screen_off() {
-            return;
-        }
-        screen.show(ui_model::view(
-            &self.session,
-            &self.ui,
-            &self.opponent,
-            self.now(),
-        ));
-        screen.window().set_link_status(
-            ui_model::text::link_status(self.ui.language(), &self.link_status).into(),
-        );
-    }
-}
-
-/// A board snapshot as a FEN placement, its eighth rank first as the board sends it (`?` for a
-/// code that is no piece), for the log.
-fn placement(codes: &[PieceCode; 64]) -> String {
-    let ranks: Vec<String> = codes
-        .chunks(8)
-        .map(|rank| {
-            let mut row = String::new();
-            let mut empty = 0;
-            for &code in rank {
-                match code {
-                    PieceCode::Empty => empty += 1,
-                    code => {
-                        if empty > 0 {
-                            row.push_str(&empty.to_string());
-                            empty = 0;
-                        }
-                        row.push(code.fen_char().unwrap_or('?'));
-                    }
-                }
-            }
-            if empty > 0 {
-                row.push_str(&empty.to_string());
-            }
-            row
-        })
-        .collect();
-    ranks.join("/")
 }
 
 /// A move's squares, from then to (the king's for castling, as UCI writes it).
@@ -2280,40 +2192,6 @@ fn move_squares(m: Move) -> Vec<Square> {
     match m.to_uci(CastlingMode::Standard) {
         UciMove::Normal { from, to, .. } => vec![from, to],
         _ => Vec::new(),
-    }
-}
-
-/// Logs what happened to the game: the moves (their SAN, and their squares as UCI writes them,
-/// the engine's to be played on the board), takebacks, the end, the board's commands; the log
-/// is what a board under test or a scripted run has to go by.
-fn log_announcement(announcement: &Announcement) {
-    let uci = |m: Move| m.to_uci(CastlingMode::Standard).to_string();
-    match announcement {
-        Announcement::NewGame => info!("game: a new game"),
-        Announcement::Moved(played) => info!(
-            "game: {} ({}) on the board, by {}",
-            played.san,
-            uci(played.m),
-            if played.by_engine {
-                "the engine"
-            } else {
-                "the player"
-            }
-        ),
-        Announcement::EngineMove(played) => info!(
-            "game: the engine plays {} ({}), to be played on the board",
-            played.san,
-            uci(played.m)
-        ),
-        Announcement::BoardWrong => info!("game: the board shows another position"),
-        Announcement::BoardFixed => info!("game: the board is right again"),
-        Announcement::BoardLost => info!("game: the board's link lost"),
-        Announcement::BoardBack => info!("game: the board's link back"),
-        Announcement::GameResumed => info!("game: resumed"),
-        Announcement::TakenBack(moves) => info!("game: {moves} move(s) taken back"),
-        Announcement::GameOver(end) => info!("game: over, {end:?}"),
-        Announcement::Command(command) => info!("game: the board's command {command:?}"),
-        Announcement::TrainingDone => info!("training: done"),
     }
 }
 

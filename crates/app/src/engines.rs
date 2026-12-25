@@ -7,7 +7,6 @@
 //! own name ([`femtochess_platform::GAIA_THREAD`]) whose stack the board sizes for its
 //! construction and its searches; the small ones by the caller ([`Ready::Built`]).
 
-use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -16,12 +15,13 @@ use femtochess_core::session::SearchLimits;
 use femtochess_engines::polyglot::{Book, SharedBook, WithBook};
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::Make;
-use femtochess_engines::{Engine, Limits, StopFlag};
-use femtochess_maia3::{Int8, Maia3, Model};
+use femtochess_engines::{Engine, Limits};
 use femtochess_platform::{ENGINE_THREAD, GAIA_THREAD, LocalNetwork, ReadSeek};
 use femtochess_retro::{cartridge, machines, rom};
 use femtochess_ui_model::VintageModule;
 use log::{info, warn};
+
+use crate::makers::{MaiaWeights, Makers};
 
 pub(crate) type Error = Box<dyn std::error::Error>;
 
@@ -31,54 +31,6 @@ pub(crate) type Error = Box<dyn std::error::Error>;
 pub(crate) struct Remote {
     pub network: Arc<dyn LocalNetwork>,
     pub board: femtochess_remote::client::Board,
-}
-
-/// Builds Maia from its weights at an Elo, with a seed; the stop asks it to give up reading.
-pub(crate) type MakeMaia =
-    Arc<dyn Fn(&MaiaWeights, u32, u64, &StopFlag) -> Result<Box<dyn Engine>, String> + Send + Sync>;
-
-/// Maia's weights: a file (f32, or int8 as `femtochess-maia3 quantize` writes it), or an f32
-/// file to quantize to int8 while it is read (`quantize`: an int8 Maia asked for, `maia3-5m-int8`,
-/// whose own file is not there; #155).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct MaiaWeights {
-    pub path: PathBuf,
-    pub quantize: bool,
-}
-
-impl MaiaWeights {
-    fn file(path: PathBuf) -> MaiaWeights {
-        MaiaWeights {
-            path,
-            quantize: false,
-        }
-    }
-}
-/// Builds Gaia from its network.
-pub(crate) type MakeGaia = Arc<dyn Fn(&Path) -> Result<Box<dyn Engine>, String> + Send + Sync>;
-
-/// What builds Maia and Gaia on their threads, and tells Gaia's network: the engines themselves
-/// from the card's files; in the tests, stand-ins that count what is built and dropped.
-#[derive(Clone)]
-pub(crate) struct Makers {
-    pub maia: MakeMaia,
-    pub gaia: MakeGaia,
-    /// Whether a file is a network Gaia can load.
-    pub is_network: Arc<dyn Fn(&Path) -> bool + Send + Sync>,
-}
-
-impl Default for Makers {
-    fn default() -> Makers {
-        Makers {
-            maia: Arc::new(|weights, elo, seed, stop| {
-                read_maia(weights, elo, seed, stop).map(|maia| Box::new(maia) as Box<dyn Engine>)
-            }),
-            gaia: Arc::new(|path| {
-                femtochess_gaia::Gaia::new(path).map(|gaia| Box::new(gaia) as Box<dyn Engine>)
-            }),
-            is_network: Arc::new(femtochess_gaia::is_network),
-        }
-    }
 }
 
 /// What builds the engine for an opponent.
@@ -387,57 +339,6 @@ const DEFAULT_MAIA: &str = "maia3-5m";
 /// The name of Maia's int8 network after its f32 one's: `maia3-5m-int8`.
 pub(crate) const INT8_SUFFIX: &str = "-int8";
 
-/// Maia from its weights, tensor by tensor; `stop` makes it give up between two reads (an
-/// engine put away while it is still being read).
-fn read_maia(weights: &MaiaWeights, elo: u32, seed: u64, stop: &StopFlag) -> Result<Maia3, String> {
-    let path = &weights.path;
-    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if weights.quantize {
-        info!(
-            "Maia: no int8 file, so {} is quantized to int8 while it is read",
-            path.display()
-        );
-    }
-    let mut source = Stoppable {
-        inner: std::io::BufReader::new(file),
-        stop,
-    };
-    let model = if weights.quantize {
-        Model::read_quantized(&mut source, Int8::ALL)
-    } else {
-        Model::read_from(&mut source)
-    }
-    .map_err(|e| format!("{}: {e}", path.display()))?;
-    if model.int8().any() {
-        info!("Maia's network in int8 ({})", model.int8().to_names());
-    }
-    let mut maia = Maia3::new(model, seed);
-    maia.set_elo(elo);
-    maia.set_opponent_elo(elo);
-    Ok(maia)
-}
-
-/// A file read until its reader is told to stop.
-struct Stoppable<'a, R> {
-    inner: R,
-    stop: &'a StopFlag,
-}
-
-impl<R: Read> Read for Stoppable<'_, R> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.stop.is_stopped() {
-            return Err(std::io::Error::other("given up"));
-        }
-        self.inner.read(buf)
-    }
-}
-
-impl<R: Seek> Seek for Stoppable<'_, R> {
-    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
-        self.inner.seek(to)
-    }
-}
-
 /// The programs on ROMs, by their MAME set's name: the vintage programs but the first two.
 pub(crate) fn rom_programs() -> &'static [&'static str] {
     &preferences::VINTAGE[2..]
@@ -571,6 +472,14 @@ pub fn engine_limits(limits: SearchLimits) -> Limits {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every program offered on a ROM is played by a machine of `femtochess_retro`.
+    #[test]
+    fn every_rom_program_is_played_by_a_machine() {
+        for set in rom_programs() {
+            assert!(femtochess_retro::machines::plays(set), "{set}");
+        }
+    }
 
     /// The vintage cartridges `card` offers to the machines `installed`.
     fn cartridges(card: &Path, installed: &[&str]) -> Vec<(&'static str, &'static str, bool)> {

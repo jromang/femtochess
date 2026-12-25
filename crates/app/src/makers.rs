@@ -1,0 +1,109 @@
+//! What builds the big engines, Maia and Gaia, from the card's files.
+
+use std::io::{Read, Seek};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use femtochess_engines::{Engine, StopFlag};
+use femtochess_maia3::{Int8, Maia3, Model};
+use log::info;
+
+/// Builds Maia from its weights at an Elo, with a seed; the stop asks it to give up reading.
+pub(crate) type MakeMaia =
+    Arc<dyn Fn(&MaiaWeights, u32, u64, &StopFlag) -> Result<Box<dyn Engine>, String> + Send + Sync>;
+
+/// Maia's weights: a file (f32, or int8 as `femtochess-maia3 quantize` writes it), or an f32
+/// file to quantize to int8 while it is read (`quantize`: an int8 Maia asked for, `maia3-5m-int8`,
+/// whose own file is not there; #155).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MaiaWeights {
+    pub path: PathBuf,
+    pub quantize: bool,
+}
+
+impl MaiaWeights {
+    pub(crate) fn file(path: PathBuf) -> MaiaWeights {
+        MaiaWeights {
+            path,
+            quantize: false,
+        }
+    }
+}
+
+/// Builds Gaia from its network.
+pub(crate) type MakeGaia = Arc<dyn Fn(&Path) -> Result<Box<dyn Engine>, String> + Send + Sync>;
+
+/// What builds Maia and Gaia on their threads, and tells Gaia's network: the engines themselves
+/// from the card's files; in the tests, stand-ins that count what is built and dropped.
+#[derive(Clone)]
+pub(crate) struct Makers {
+    pub maia: MakeMaia,
+    pub gaia: MakeGaia,
+    /// Whether a file is a network Gaia can load.
+    pub is_network: Arc<dyn Fn(&Path) -> bool + Send + Sync>,
+}
+
+impl Default for Makers {
+    fn default() -> Makers {
+        Makers {
+            maia: Arc::new(|weights, elo, seed, stop| {
+                read_maia(weights, elo, seed, stop).map(|maia| Box::new(maia) as Box<dyn Engine>)
+            }),
+            gaia: Arc::new(|path| {
+                femtochess_gaia::Gaia::new(path).map(|gaia| Box::new(gaia) as Box<dyn Engine>)
+            }),
+            is_network: Arc::new(femtochess_gaia::is_network),
+        }
+    }
+}
+
+/// Maia from its weights, tensor by tensor; `stop` makes it give up between two reads (an
+/// engine put away while it is still being read).
+fn read_maia(weights: &MaiaWeights, elo: u32, seed: u64, stop: &StopFlag) -> Result<Maia3, String> {
+    let path = &weights.path;
+    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if weights.quantize {
+        info!(
+            "Maia: no int8 file, so {} is quantized to int8 while it is read",
+            path.display()
+        );
+    }
+    let mut source = Stoppable {
+        inner: std::io::BufReader::new(file),
+        stop,
+    };
+    let model = if weights.quantize {
+        Model::read_quantized(&mut source, Int8::ALL)
+    } else {
+        Model::read_from(&mut source)
+    }
+    .map_err(|e| format!("{}: {e}", path.display()))?;
+    if model.int8().any() {
+        info!("Maia's network in int8 ({})", model.int8().to_names());
+    }
+    let mut maia = Maia3::new(model, seed);
+    maia.set_elo(elo);
+    maia.set_opponent_elo(elo);
+    Ok(maia)
+}
+
+/// A file read until its reader is told to stop.
+struct Stoppable<'a, R> {
+    inner: R,
+    stop: &'a StopFlag,
+}
+
+impl<R: Read> Read for Stoppable<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.stop.is_stopped() {
+            return Err(std::io::Error::other("given up"));
+        }
+        self.inner.read(buf)
+    }
+}
+
+impl<R: Seek> Seek for Stoppable<'_, R> {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.inner.seek(to)
+    }
+}

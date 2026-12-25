@@ -180,17 +180,3 @@ fn the_parts_not_given_are_lacking() {
     assert!(lacks.card);
     let _ = std::fs::remove_dir_all(card);
 }
-
-/// The board's first snapshot is logged as a FEN placement, its eighth rank first.
-#[test]
-fn a_snapshot_is_logged_as_a_placement() {
-    let start = codes_from_board(&Board::new(), Orientation::WhiteBottom);
-    assert_eq!(
-        placement(&start),
-        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
-    );
-    let mut codes = [PieceCode::Empty; 64];
-    codes[4] = PieceCode::BlackKing;
-    codes[63] = PieceCode::Other(13);
-    assert_eq!(placement(&codes), "4k3/8/8/8/8/8/8/7?");
-}

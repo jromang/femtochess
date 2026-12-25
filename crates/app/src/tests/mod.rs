@@ -29,6 +29,6 @@ use femtochess_platform::{
     Threads, TimeSource, WallClock, WifiFailure, WifiNetwork,
 };
 
-use super::engines::{engine_limits, rom_programs};
+use super::engines::engine_limits;
 use super::*;
 use femtochess_wifi::service::State as WifiState;

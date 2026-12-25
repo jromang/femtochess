@@ -1,13 +1,4 @@
-use super::support::*;
 use super::*;
-
-/// Every program offered on a ROM is played by a machine of `femtochess_retro`.
-#[test]
-fn every_rom_program_is_played_by_a_machine() {
-    for set in rom_programs() {
-        assert!(femtochess_retro::machines::plays(set), "{set}");
-    }
-}
 
 /// Exercise the actual menu values, including non-consecutive levels.
 #[test]
@@ -191,21 +182,6 @@ fn check_menu_levels(sets: &[&str]) {
             );
         }
     }
-}
-
-/// Progress counts checked sets, even if the card is missing all of them.
-#[test]
-fn rom_scan_completes_on_an_empty_card() {
-    let mut next = 0;
-    let offered =
-        crate::rom_cache::vintages(&empty_card("rom-scan"), None, false, |checked, total| {
-            assert_eq!(total, rom_programs().len());
-            assert_eq!(checked, next);
-            next += 1;
-        });
-    assert_eq!(next, rom_programs().len() + 1);
-    assert_eq!(offered.programs, ["turochamp", "microchess"]);
-    assert!(offered.modules.is_empty());
 }
 
 /// At each request, the wall clock's time and the live machine's (none before it is live).

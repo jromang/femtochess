@@ -364,9 +364,9 @@ impl Census {
     }
 
     /// The makers of the stand-ins, counted here; Gaia's network told by its file's presence.
-    pub(super) fn makers(&self) -> crate::engines::Makers {
+    pub(super) fn makers(&self) -> crate::makers::Makers {
         let (maia, gaia) = (self.clone(), self.clone());
-        crate::engines::Makers {
+        crate::makers::Makers {
             maia: Arc::new(move |_, _, _, _| Ok(Counted::boxed("Maia", &maia))),
             gaia: Arc::new(move |_| Ok(Counted::boxed("Gaia", &gaia))),
             is_network: Arc::new(std::path::Path::exists),

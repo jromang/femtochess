@@ -153,9 +153,9 @@ impl Engine for Policied {
 }
 
 /// The tutor's makers: Maia with a policy, the Seer for Gaia (taking `pause`), counted.
-fn tutor_makers(census: &Census, pause: Duration) -> crate::engines::Makers {
+fn tutor_makers(census: &Census, pause: Duration) -> crate::makers::Makers {
     let (maia, gaia) = (census.clone(), census.clone());
-    crate::engines::Makers {
+    crate::makers::Makers {
         maia: Arc::new(move |_, _, _, _| {
             Ok(Box::new(Policied(Counted::boxed("Maia", &maia))) as Box<dyn Engine>)
         }),

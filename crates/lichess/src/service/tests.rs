@@ -1,8 +1,11 @@
 use super::*;
-use crate::fakes::{Answer, FakeLichess};
+use crate::fakes::{Answer, FakeLichess, get, header};
 use std::collections::HashMap;
 use std::io::ErrorKind;
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::Instant;
+
+use femtochess_platform::{Connection, Found};
 
 #[derive(Debug, Default)]
 struct MemorySecrets(HashMap<String, String>);
@@ -382,6 +385,72 @@ fn follows_a_game_from_the_event_stream_and_plays() {
             .iter()
             .any(|a| a.url.ends_with("/move/e7e5") && a.headers.contains(&authorized))
     );
+}
+
+/// The sign-in's network: this computer.
+struct Here;
+
+impl LocalNetwork for Here {
+    fn local_ip(&self) -> Option<IpAddr> {
+        Some(Ipv4Addr::LOCALHOST.into())
+    }
+
+    fn connect(&self, _: &str, _: u16, _: Duration) -> std::io::Result<Box<dyn Connection>> {
+        Err(ErrorKind::NotConnected.into())
+    }
+
+    fn browse(&self, _: &str, _: Duration) -> Vec<Found> {
+        Vec::new()
+    }
+}
+
+/// Secrets that keep nothing.
+struct Full;
+
+impl Secrets for Full {
+    fn get(&self, _: &str) -> Option<String> {
+        None
+    }
+    fn set(&mut self, _: &str, _: &str) -> std::io::Result<()> {
+        Err(ErrorKind::StorageFull.into())
+    }
+    fn remove(&mut self, _: &str) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Lichess grants the token, which the device cannot keep: the player is not signed in, and is
+/// told so.
+#[test]
+fn a_sign_in_that_cannot_be_kept_is_told() {
+    let lichess = FakeLichess::new(&[
+        (
+            "Post https://lichess.org/api/token",
+            200,
+            r#"{"token_type":"Bearer","access_token":"lio_new","expires_in":31536000}"#,
+        ),
+        (ACCOUNT, 200, r#"{"id":"me","username":"Me"}"#),
+    ]);
+    let http = Arc::new(lichess.clone());
+    let service = Service::start_on(http.clone(), http, Box::new(Full), 0, Some(Arc::new(Here)));
+    service.send(Request::SignIn(Language::En));
+    let seen = wait(&service, |e| {
+        matches!(e, Event::Account(Account::Waiting { .. }))
+    });
+    let Some(Event::Account(Account::Waiting { address, .. })) = seen.last() else {
+        panic!("the page's address")
+    };
+    let page = address.strip_prefix("http://").expect("a page");
+    let (to, code) = page.split_once('/').expect("a code");
+    let to = to.parse().expect("an address");
+    let answer = get(to, &format!("/{code}"));
+    let location = header(&answer, "Location").expect("Lichess's page");
+    let state = location.split('&').find_map(|p| p.strip_prefix("state="));
+    let state = state.expect("a state");
+    get(to, &format!("/callback?code=granted&state={state}"));
+    wait(&service, |e| {
+        matches!(e, Event::Account(Account::Failed(Failure::NotKept(_))))
+    });
 }
 
 #[test]

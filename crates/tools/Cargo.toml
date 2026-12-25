@@ -1,0 +1,30 @@
+[package]
+name = "femtochess-tools"
+description = "Tools for the card's files and for the boards: Maia's weights, the opening tree, the puzzles, the ROMs, an e-board by hand or for the emulator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+# Its own code. With the Maia-3 port (crates/maia3) in them, femtochess-maia3 and femtochess-memory
+# are handed out under the AGPL.
+license = "GPL-3.0-or-later"
+
+[dependencies]
+femtochess-core.workspace = true
+femtochess-eboard-proto.workspace = true
+# With the int8 weights' writer.
+femtochess-maia3 = { workspace = true, features = ["builder"] }
+femtochess-nn.workspace = true
+femtochess-otree.workspace = true
+femtochess-puzzles.workspace = true
+femtochess-retro.workspace = true
+# The Maia-3 golden positions (gzipped JSON lines).
+flate2.workspace = true
+# Niklas Fiekas's PGN reader (GPL-3.0-or-later).
+pgn-reader.workspace = true
+serde_json.workspace = true
+serialport.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

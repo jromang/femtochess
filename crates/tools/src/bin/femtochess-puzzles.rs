@@ -2,7 +2,7 @@
 //! (database.lichess.org, CC0):
 //!
 //!     zstdcat lichess_db_puzzle.csv.zst |
-//!         cargo run --release -p femtochess-sim --bin femtochess-puzzles -- [OUT.puzzles]
+//!         cargo run --release -p femtochess-tools --bin femtochess-puzzles -- [OUT.puzzles]
 //!             [--each 1000] [--source TEXT]
 //!
 //! Of the puzzles well liked (popularity of 85 or more), played (500 times or more) and whose

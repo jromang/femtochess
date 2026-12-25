@@ -5,7 +5,7 @@
 //! - **The e-board over UART1** ([`spawn_reader`]), in place of the USB host's CDC-ACM port:
 //!   esp-emu's USB-OTG is a device, never a host (espressif/esp-emulator#104), so the e-board's
 //!   USB link (bring-up step 16) cannot run. `--uart1-tcp` bridges UART1 to a TCP socket on the PC,
-//!   where the simulator's `femtochess-eboard` is the board (its pieces moved by a script), or
+//!   where `femtochess-eboard` is the board (its pieces moved by a script), or
 //!   passes the bytes on to a real e-board. The same 9600 8N1 bytes as over USB, read by the same
 //!   reader with the same protocols (`femtochess_core::reader`): only the link differs. The USB
 //!   host is still brought up (step 16), to see that it starts.

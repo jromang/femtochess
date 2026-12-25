@@ -1,6 +1,6 @@
 //! The board's way of drawing: Slint's software renderer into memory, at scale 1, in the 16-bit
 //! RGB565 of the CoreP4X's LCD, with no window system. The boards draw with it, and so do the
-//! simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`): a frame drawn
+//! simulator's scripted runs (`--snapshots`, `--capabilities-demo`): a frame drawn
 //! here is the board's pixels exactly, its pre-rendered glyphs, anti-aliasing and 16-bit colours.
 //!
 //! A window is drawn when asked ([`render`]), or when it changed ([`render_if_needed`], a board's

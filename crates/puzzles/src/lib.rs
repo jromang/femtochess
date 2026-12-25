@@ -6,7 +6,7 @@
 //! the board, among those of the right rating and theme ([`Puzzles::pick`]): some 7 pieces among
 //! two thousand.
 //!
-//! The file (`.puzzles`), little-endian, built by the simulator's `femtochess-puzzles` tool
+//! The file (`.puzzles`), little-endian, built by the `femtochess-puzzles` tool
 //! ([`Builder`]):
 //! - header: `FCPUZZLE`, version (u16), puzzles (u32), source (its length, u16, then UTF-8);
 //! - fence: where each [`STEP`] points of rating start among the records, and the last ones end

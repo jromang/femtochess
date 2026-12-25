@@ -1,0 +1,86 @@
+# The Python tools' one project: what checks them (ruff, ty, pytest) and how. It has no other
+# package: a script that needs some names them in its header (PEP 723), with its lock beside it,
+# and `uv run SCRIPT` reads both. tools/maia3 and tools/voices have projects of their own.
+
+[project]
+name = "femtochess-tools"
+version = "0.0.0"
+description = "FemtoChess's Python tooling"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.8", "ty==1.5.0"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+extend-exclude = [
+    # Replaced by #282.
+    "tools/vintage/add_roms.py",
+    "tools/vintage/catalogue.py",
+    "tools/vintage/integrate.py",
+    "tools/vintage/romsets.py",
+]
+
+[tool.ruff.lint]
+select = [
+    "ANN",     # annotated signatures
+    "B",       # likely bugs
+    "E",
+    "F",
+    "I",       # sorted imports
+    "PLW1510", # subprocess.run says whether it checks
+    "RUF100",  # no unused noqa
+    "S202",    # tarfile.extractall without a filter
+    "UP",
+    "W",
+]
+# The formatter wraps code; the rest is text (E501).
+# Any is for what a package without types gives (ANN401). Several zips stop at the shorter (B905).
+ignore = ["ANN401", "B905", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Functions defined in a loop, and called in the same turn.
+"tools/esp-emu/run.py" = ["B023"]
+"tools/web/smoke.py" = ["B023"]
+
+[tool.ty.src]
+exclude = [
+    "tools/vintage/add_roms.py",
+    "tools/vintage/catalogue.py",
+    "tools/vintage/integrate.py",
+    "tools/vintage/romsets.py",
+]
+
+[tool.ty.environment]
+# Where scripts find the shared module, and train.py its neighbour check.py.
+extra-paths = ["tools", "tools/release", "tools/voice-commands"]
+
+[tool.ty.analysis]
+# The packages of the scripts that have their own environment: torch alone is 200 MB.
+allowed-unresolved-imports = [
+    "bumble.**",
+    "chess.**",
+    "cosim_tcp.**",
+    "esp_pylib.**",
+    "fontTools.**",
+    "maia3.**",
+    "numpy.**",
+    "playwright.**",
+    "pyarrow.**",
+    "pyturochamp",
+    "safetensors.**",
+    "serial",
+    "soundfile.**",
+    "torch.**",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["tools", "tools/release"]
+testpaths = [
+    "boards/corep4x/test_pack.py",
+    "tools",
+]

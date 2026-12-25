@@ -10,37 +10,75 @@
 
     uv run open_sounds.py OUT LANGUAGE…
 
-Everything is read as it comes and only what is of use is kept, in 16 kHz FLAC, under
-OUT/{talk,words}; OUT/sources.jsonl says where each file comes from.
+The archives come from the revisions below and are checked by the hashes of open_sounds.sha256, one
+at a time. Only what is of use is kept, in 16 kHz FLAC, under OUT/{talk,words}; OUT/sources.jsonl
+says where each file comes from.
 """
 
 import argparse
 import io
 import json
 import re
+import sys
 import tarfile
-import urllib.request
 import zlib
 from collections import Counter
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
 import soundfile
 
-LINES = Path(__file__).parent.parent / "installer/voice/lines.json"
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from femtotools import ROOT, download
+
+LINES = ROOT / "tools/installer/voice/lines.json"
+HASHES = Path(__file__).with_name("open_sounds.sha256")
 RATE = 16_000
-FLEURS = "https://huggingface.co/datasets/google/fleurs/resolve/main/data/{}/audio/{}.tar.gz"
-COUNTRY = {"fr": "fr_fr", "en": "en_us", "de": "de_de", "nl": "nl_nl", "es": "es_419", "it": "it_it"}
-MSWC = "https://huggingface.co/{}datasets/MLCommons/ml_spoken_words/{}/main/data/opus/{}/{}/audio"
+# Where the first folder of each path of HASHES is.
+SOURCES = {
+    "fleurs": "https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+    "mswc": "https://huggingface.co/datasets/MLCommons/ml_spoken_words/resolve/0bc9df68e92fd6bb54176bf7eb29e2b9e97cb218",
+}
+COUNTRY = {
+    "fr": "fr_fr",
+    "en": "en_us",
+    "de": "de_de",
+    "nl": "nl_nl",
+    "es": "es_419",
+    "it": "it_it",
+}
 # As many recordings of one word at most, and as many others, of any word, that are not for the board.
 EACH = 1500
 
 
-def fetch(url):
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "curl/8"}), timeout=120)
+def archives(start: str) -> list[tuple[str, str]]:
+    """The archives whose path starts so, each with its SHA-256."""
+    lines = [line.split() for line in HASHES.read_text().splitlines()]
+    return [(path, sha256) for sha256, path in lines if path.startswith(start)]
 
 
-def to_16k(sound, rate):
+@contextmanager
+def opened(out: Path, path: str, sha256: str) -> Generator[tarfile.TarFile]:
+    """An archive, there only while it is read: hundreds of megabytes, of which little is kept."""
+    source, _, name = path.partition("/")
+    archive = download(f"{SOURCES[source]}/{name}", out / "archive.tar.gz", sha256)
+    try:
+        with tarfile.open(archive, mode="r|gz") as tar:
+            yield tar
+    finally:
+        archive.unlink()
+
+
+def read(tar: tarfile.TarFile, member: tarfile.TarInfo) -> tuple[np.ndarray, int]:
+    file = tar.extractfile(member)
+    if file is None:
+        raise ValueError(f"{member.name}: not a file")
+    return soundfile.read(io.BytesIO(file.read()))
+
+
+def to_16k(sound: np.ndarray, rate: int) -> np.ndarray:
     if sound.ndim > 1:
         sound = sound[:, 0]
     if rate == RATE:
@@ -53,57 +91,66 @@ def to_16k(sound, rate):
     return np.fft.irfft(spectrum, size) * size / len(sound)
 
 
-def keep(out, path, sound, source):
+def keep(out: Path, path: Path, sound: np.ndarray, source: dict[str, str]) -> None:
     path = out / path
     path.parent.mkdir(parents=True, exist_ok=True)
     soundfile.write(path, np.clip(sound, -1, 1), RATE, "PCM_16")
     with open(out / "sources.jsonl", "a") as f:
-        f.write(json.dumps({"file": str(path.relative_to(out)), **source}, ensure_ascii=False) + "\n")
+        f.write(
+            json.dumps({"file": str(path.relative_to(out)), **source}, ensure_ascii=False) + "\n"
+        )
 
 
-def talk(out, language):
+def talk(out: Path, language: str) -> None:
     for part in ("dev", "test"):
         folder = Path(f"talk/{language}-{part}")
         if (out / folder / "done").exists():
             continue
         seconds = 0
-        with fetch(FLEURS.format(COUNTRY[language], part)) as answer, tarfile.open(fileobj=answer, mode="r|gz") as tar:
+        [(path, sha256)] = archives(f"fleurs/data/{COUNTRY[language]}/audio/{part}.")
+        with opened(out, path, sha256) as tar:
             for member in tar:
                 if member.isfile() and member.name.endswith(".wav"):
-                    sound, rate = soundfile.read(io.BytesIO(tar.extractfile(member).read()))
+                    sound, rate = read(tar, member)
                     seconds += len(sound) / rate
-                    keep(out, folder / (Path(member.name).stem + ".flac"), to_16k(sound, rate),
-                         {"source": "FLEURS", "licence": "CC BY 4.0"})
+                    keep(
+                        out,
+                        folder / (Path(member.name).stem + ".flac"),
+                        to_16k(sound, rate),
+                        {"source": "FLEURS", "licence": "CC BY 4.0"},
+                    )
         (out / folder / "done").touch()
         print(folder, f"{seconds / 3600:.1f} h", flush=True)
 
 
-def wanted(language):
+def wanted(language: str) -> set[str]:
     """The words of the commands, as MSWC writes them: small letters, digits in full."""
     lines = json.loads(LINES.read_text())[language]
     said = " ".join(lines["words"] + lines["commands"] + lines["digits"]).lower()
     return {w for w in re.findall(r"[^\W\d_]+", said.replace("'", " ")) if len(w) > 2}
 
 
-def words(out, language, parts):
+def words(out: Path, language: str, parts: list[str]) -> None:
     want = wanted(language)
     folder = Path(f"words/{language}")
     kept = Counter(p.name for p in (out / folder).glob("*/*.flac") for p in [p.parent])
     for part in parts:
-        listing = json.load(fetch(MSWC.format("api/", "tree", language, part)))
-        for file in listing:
-            name = Path(file["path"]).name
+        for path, sha256 in archives(f"mswc/data/opus/{language}/{part}/"):
+            name = Path(path).name
             done = out / folder / f"{part}-{name}.done"
-            if not name.endswith(".tar.gz") or done.exists():
+            if done.exists():
                 continue
-            url = MSWC.format("", "resolve", language, part) + "/" + name
-            with fetch(url) as answer, tarfile.open(fileobj=answer, mode="r|gz") as tar:
+            with opened(out, path, sha256) as tar:
                 for member in tar:
                     if not member.isfile():
                         continue
                     # "…/roi/common_voice_fr_123.opus" or "roi_common_voice_fr_123.opus"
                     stem = Path(member.name).stem
-                    word = Path(member.name).parent.name if "common_voice" == stem[:12] else stem.split("_common_voice")[0]
+                    word = (
+                        Path(member.name).parent.name
+                        if "common_voice" == stem[:12]
+                        else stem.split("_common_voice")[0]
+                    )
                     # One in a hundred of the other words teaches what is not a command.
                     other = word not in want
                     if other and hash_of(stem) % 100:
@@ -111,9 +158,13 @@ def words(out, language, parts):
                     group = "other" if other else word
                     if kept[group] >= EACH * (3 if other else 1):
                         continue
-                    sound, rate = soundfile.read(io.BytesIO(tar.extractfile(member).read()))
-                    keep(out, folder / group / (stem + ".flac"), to_16k(sound, rate),
-                         {"word": word, "source": "MSWC", "licence": "CC BY 4.0"})
+                    sound, rate = read(tar, member)
+                    keep(
+                        out,
+                        folder / group / (stem + ".flac"),
+                        to_16k(sound, rate),
+                        {"word": word, "source": "MSWC", "licence": "CC BY 4.0"},
+                    )
                     kept[group] += 1
             (out / folder).mkdir(parents=True, exist_ok=True)
             done.touch()
@@ -121,15 +172,21 @@ def words(out, language, parts):
     print(language, dict(kept.most_common()), "never:", sorted(want - set(kept)), flush=True)
 
 
-def hash_of(name):
+def hash_of(name: str) -> int:
     return zlib.crc32(name.encode())
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("out", type=Path)
     parser.add_argument("languages", nargs="+", choices=COUNTRY)
-    parser.add_argument("--parts", nargs="+", default=["dev", "test"], help="of MSWC; train is ten times more")
+    parser.add_argument(
+        "--parts",
+        nargs="+",
+        choices=["dev", "test", "train"],
+        default=["dev", "test"],
+        help="of MSWC; train is ten times more",
+    )
     options = parser.parse_args()
     options.out.mkdir(parents=True, exist_ok=True)
     for language in options.languages:

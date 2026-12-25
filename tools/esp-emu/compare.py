@@ -15,13 +15,13 @@ import sys
 import zlib
 
 
-def png_pixels(path):
+def png_pixels(path: str) -> tuple[int, int, bytes]:
     """A PNG of 8-bit RGB rows with filter 0 (as esp-emulator's cosim_tcp writes them)."""
     data = open(path, "rb").read()
     at, idat, width, height = 8, b"", 0, 0
     while at < len(data):
-        length = struct.unpack(">I", data[at:at + 4])[0]
-        kind, body = data[at + 4:at + 8], data[at + 8:at + 8 + length]
+        length = struct.unpack(">I", data[at : at + 4])[0]
+        kind, body = data[at + 4 : at + 8], data[at + 8 : at + 8 + length]
         at += 12 + length
         if kind == b"IHDR":
             width, height, depth, colour = struct.unpack(">IIBB", body[:10])
@@ -33,21 +33,21 @@ def png_pixels(path):
     stride = width * 3 + 1
     rows = []
     for y in range(height):
-        row = raw[y * stride:(y + 1) * stride]
+        row = raw[y * stride : (y + 1) * stride]
         if row[0] != 0:
             sys.exit(f"{path}: row {y} filtered ({row[0]}), which this reader does not undo")
         rows.append(row[1:])
     return width, height, b"".join(rows)
 
 
-def ppm_pixels(path):
+def ppm_pixels(path: str) -> tuple[int, int, bytes]:
     data = open(path, "rb").read()
     fields, at = [], 0
     while len(fields) < 4:
-        while data[at:at + 1].isspace():
+        while data[at : at + 1].isspace():
             at += 1
         end = at
-        while not data[end:end + 1].isspace():
+        while not data[end : end + 1].isspace():
             end += 1
         fields.append(data[at:end])
         at = end
@@ -55,14 +55,16 @@ def ppm_pixels(path):
     if fields[0] != b"P6" or fields[3] != b"255":
         sys.exit(f"{path}: not a P6 PPM of 8 bits")
     width, height = int(fields[1]), int(fields[2])
-    return width, height, data[at:at + width * height * 3]
+    return width, height, data[at : at + width * height * 3]
 
 
-def rgb565(pixels):
-    return [(pixels[i] >> 3, pixels[i + 1] >> 2, pixels[i + 2] >> 3) for i in range(0, len(pixels), 3)]
+def rgb565(pixels: bytes) -> list[tuple[int, int, int]]:
+    return [
+        (pixels[i] >> 3, pixels[i + 1] >> 2, pixels[i + 2] >> 3) for i in range(0, len(pixels), 3)
+    ]
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("frame")
     ap.add_argument("pc")
@@ -80,8 +82,10 @@ def main():
         print(f"{args.frame}: the same {w1}x{h1} pixels as {args.pc}")
         return
     xs, ys = [i % w1 for i in differ], [i // w1 for i in differ]
-    print(f"{args.frame}: {len(differ)} of {w1 * h1} pixels differ from {args.pc}, "
-          f"within x {min(xs)}..{max(xs)}, y {min(ys)}..{max(ys)}")
+    print(
+        f"{args.frame}: {len(differ)} of {w1 * h1} pixels differ from {args.pc}, "
+        f"within x {min(xs)}..{max(xs)}, y {min(ys)}..{max(ys)}"
+    )
     sys.exit(1)
 
 

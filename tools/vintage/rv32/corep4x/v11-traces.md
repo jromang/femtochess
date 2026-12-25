@@ -2,7 +2,7 @@
 
 ## What would close the gap?
 
-On the [last three CoreP4X boots](p4-229-exits.csv) the median 1.Na3
+On the [last three CoreP4X boots](../../../../docs/measurements/vintage-rv32/corep4x/p4-229-exits.csv) the median 1.Na3
 search took 8.358525 s for 7.200000 guest seconds. At 400 MHz, real
 time needs 463.41 million fewer cycles, or 13.86% less elapsed time.
 1.20× needs 6.00 s, a 28.22% reduction. These are search-only targets.
@@ -21,9 +21,9 @@ separate test of code placement.
 The [current sampler](../../../../crates/retro/src/rv32/tier.rs) sees
 region entries and selected deadline exits and ranks six 64-byte guest
 ranges. It cannot see most transitions inside a long linked run. The
-[earlier cold replay](p4-229-replay.csv) spent 43 ms on promotions.
+[earlier cold replay](../../../../docs/measurements/vintage-rv32/corep4x/p4-229-replay.csv) spent 43 ms on promotions.
 Removing this alone would save very little. [Direct LLVM translation
-of one routine](../aot.md) saved 0.37% of RV32 instructions on 1.Na3.
+of one routine](../../../../docs/measurements/vintage-rv32/aot.md) saved 0.37% of RV32 instructions on 1.Na3.
 
 Under QEMU, the 1.Na3 reply ran 2,009,695,753 RV32 instructions.
 1,891,920,458 ran in dynamic mappings, including 1,877,657,609 in the
@@ -35,7 +35,7 @@ immediate clock debits followed by a negative-budget branch and
 
 ## Trial design
 
-1. Use the [39 entry offsets](v11-trace-starts.csv) as an offline
+1. Use the [39 entry offsets](../../../../docs/measurements/vintage-rv32/corep4x/v11-trace-starts.csv) as an offline
    pilot. Start with 0x18cc, 0x0292 and 0x1a88. Build from the loaded
    image at runtime and validate the text, mapping and A5 assumptions.
    The offsets are relative to the 16 KiB guest code window. They are
@@ -45,7 +45,7 @@ immediate clock debits followed by a negative-budget branch and
    cost of the selected path once. If it does not fit, enter the ordinary
    first-tier block at the same PC with its entire budget. On every
    earlier exit charge exactly the executed prefix. Avoid a reserve on
-   all calls, which [already slowed both long searches](p4-229.md).
+   all calls, which [already slowed both long searches](../../../../docs/measurements/vintage-rv32/corep4x/p4-229.md).
 3. Keep N/Z/C/V/X as expressions until a consumer or an exit needs them.
    Record how to recover the exact PC, registers, flags and clocks before
    each potentially failing access. Retain every observable bus access.
@@ -64,7 +64,7 @@ and [QEMU's translator notes](https://www.qemu.org/docs/master/devel/tcg.html).
 
 ## How much work would paths cover?
 
-The [model results](v11-trace-model.csv) report visits in the search
+The [model results](../../../../docs/measurements/vintage-rv32/corep4x/v11-trace-model.csv) report visits in the search
 phase only. Path ranking used 1.Na3. The other openings test reuse.
 The three runs returned 1...e6, 1...Nf6 and 1...e5 respectively.
 
@@ -180,7 +180,7 @@ Inline also changes branch distances and the placement of exit stubs.
 
 ### Results with duplicate entries
 
-The [paired RV32 counts](../fidelity-paths.csv) compare 0a95983 to
+The [paired RV32 counts](../../../../docs/measurements/vintage-rv32/fidelity-paths.csv) compare 0a95983 to
 grouped paths. Across the 20 legal first moves, search instruction
 counts fell 3.94% on V11 and 3.13% on V10. Boot counts increased 1.44%
 and 1.75% respectively. Only six searches on each machine used fewer

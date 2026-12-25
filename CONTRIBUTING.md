@@ -8,7 +8,7 @@ things are.
 Rust comes from `rust-toolchain.toml`. The checks also use:
 
 ```sh
-cargo install --locked cargo-nextest cargo-hack cargo-deny cargo-shear   # or their prebuilt binaries
+cargo install --locked cargo-nextest cargo-hack cargo-deny cargo-shear mdbook lychee   # or prebuilt
 # Node 24 or later, and uv (https://docs.astral.sh/uv), which fetches the Python tools
 sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev   # on Debian and Ubuntu
 ```
@@ -32,6 +32,22 @@ public runner, so **run `cargo xtask test --full` before merging a change to `cr
 `crates/m68k`**.
 
 CI runs on every push to `main` and on pull requests. It reports and does not block.
+
+## Python tools
+
+```sh
+uv run ruff format
+uv run ruff check
+uv run ty check
+uv run pytest
+```
+
+The root `pyproject.toml` configures them. A script that needs no package runs with `python3`; one
+that does names its packages in its header (PEP 723), with a lock beside it, and runs with
+`uv run SCRIPT`. After changing a header: `uv lock --script SCRIPT`. `tools/maia3` and `tools/voices`
+are projects of their own.
+
+A download names a revision and a SHA-256: `tools/femtotools.py` has what it takes.
 
 ## The bar
 

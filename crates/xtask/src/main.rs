@@ -32,7 +32,7 @@ cargo xtask <command>
   test --full       every test, those of the vintage machines' ROMs included; fails without them
   doc               the API documentation, warnings denied
   features          every feature on its own
-  scripts           the JavaScript, Python and shell tools, and the workflows
+  scripts           the JavaScript, Python and shell tools, the workflows, every file's licence
   book              the documentation's pages and their links
   parts             the lints and tests of the emulator's parts
   firmware          the firmware's lints; the first time, it fetches ESP-IDF (7 GB)
@@ -213,23 +213,24 @@ fn scripts(run: &Runner) -> Outcome {
     ] {
         run.tool(".", "node", &["--test", suite])?;
     }
-    run.python(
-        "pytest==9.2.0",
-        "pytest",
-        &[
-            "-q",
-            "boards/corep4x/test_pack.py",
-            "tools/installer/vintage/test_catalogue.py",
-            "tools/vintage/rv32/test_board.py",
-        ],
-    )?;
+    run.tool(".", "uv", &["lock", "--check"])?;
+    let files = sources::tracked(&run.root)?;
+    // A script with packages of its own has its lock beside it.
+    for script in files.iter().filter_map(|file| file.strip_suffix(".lock")) {
+        if has_extension(script, "py") {
+            run.tool(".", "uv", &["lock", "--check", "--script", script])?;
+        }
+    }
+    for check in ["ruff format --check", "ruff check", "ty check", "pytest -q"] {
+        let args = format!("run --quiet --locked {check}");
+        run.tool(".", "uv", &args.split(' ').collect::<Vec<_>>())?;
+    }
     run.tool(
         ".",
         "python3",
         &["tools/voice-commands/guides.py", "--check"],
     )?;
 
-    let files = sources::tracked(&run.root)?;
     let shell: Vec<&str> = files
         .iter()
         .map(String::as_str)
@@ -243,7 +244,8 @@ fn scripts(run: &Runner) -> Outcome {
         "zizmor==1.33.1",
         "zizmor",
         &["--offline", "--quiet", ".github"],
-    )
+    )?;
+    run.python("reuse==6.3.0", "reuse", &["lint", "--quiet"])
 }
 
 fn book(run: &Runner) -> Outcome {

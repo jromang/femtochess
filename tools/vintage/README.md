@@ -1,10 +1,11 @@
 # Vintage machines: the tables' tools
 
 The vintage opponents' tables are partly generated. These scripts keep them in step when machines
-are added (`crates/retro`). Python 3, no packages; `fetch.sh` needs the GitHub CLI.
+are added (`crates/retro`). Python 3, no packages.
 
-1. `fetch.sh DIR` downloads MAME's chess drivers (`mame-drivers.txt`), the `ggm` and
-   `intellect02` cartridge lists and Randy's `retro.ini`.
+1. `fetch.sh DIR` downloads MAME's chess drivers and cartridge lists (`mame-files.sha256`) and
+   Randy's `retro.ini`, each at a pinned commit and checked by its hash. To read a later MAME, change
+   the commit in the script, then the hashes.
 2. `romsets.py DIR/src ROMS_DIR sets.json`: every set of those drivers, its files in MAME's
    `ROM_START` order (region, offset, size, CRC, SHA-1, `ROM_CONTINUE`…), its parent, maker and
    year, and where each file is in a folder of MAME zips (`ROMS_DIR`) by CRC.

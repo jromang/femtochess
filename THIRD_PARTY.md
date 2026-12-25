@@ -53,7 +53,7 @@ The revisions are those current on 16 December 2026, but for the Pegasus, 12 Dec
 M5Stack's factory firmware is
 [M5CoreP4X-UserDemo](https://github.com/m5stack/M5CoreP4X-UserDemo) at
 `2bd4c4435ccb2d9deebe5783bf3b4fb3aed80923`. The files marked *none* were compared with their source
-on 25 December 2026 and are the same. [The board's notes](boards/corep4x/README.md#sources) say how
+on 25 December 2026 and are the same. [The board's notes](docs/book/board/drivers.md#sources) say how
 each is used.
 
 | What | From, and revision | Licence and holders | Changes |

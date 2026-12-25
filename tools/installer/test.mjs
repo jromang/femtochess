@@ -44,7 +44,7 @@ test("checksums", async () => {
   );
 });
 
-test("joins the opening lists as fetch.sh does", () => {
+test("joins the opening lists under one header", () => {
   const out = new TextDecoder().decode(
     joinTsv(["eco\tname\tpgn\nA00\tAmar\t1. Nh3\n", "eco\tname\tpgn\nB00\tOwen\t1. e4 b6\n"]),
   );

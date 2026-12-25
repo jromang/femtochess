@@ -42,7 +42,7 @@ The 68k separately checks translated text after guest writes. The H8 and
 AVR8 cache a translation of immutable ROM across snapshots.
 
 The [optimizing tier](corep4x/tier2.md) extends the earlier
-[V5 experiment](corep4x/sram.md) to all linked translators. Each
+[V5 experiment](../../../docs/measurements/vintage-rv32/corep4x/sram.md) to all linked translators. Each
 promotion can lease up to 14 KiB in 64-byte units alongside permanent
 traces. The new table is published only after verifying the SRAM copy.
 If there is no contiguous space, the optimized code can follow the new

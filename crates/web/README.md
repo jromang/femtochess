@@ -23,7 +23,7 @@ From the repository root, with Chromium available to Playwright, run
 cargo test -p femtochess-app -p femtochess-core -p femtochess-web -p femtochess-ui-model -p femtochess-update
 cargo test -p femtochess-retro --lib streamed_set_matches
 node --test tools/installer/test.mjs tools/web/test.mjs
-uv run --with playwright python tools/web/smoke.py
+uv run --locked tools/web/smoke.py
 ```
 
 To measure a comparison on Linux, set an absolute path to a card containing Gaia’s gaianet-p4b-n3200 and Maia-3 5M int8 weights. Run only this test so unrelated tests do not inflate the peak.

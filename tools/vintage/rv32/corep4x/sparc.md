@@ -57,7 +57,7 @@ the existing SPARClite translator.
 
 ## RV32 comparison
 
-The [instruction counts](../hd6301-slices.csv) include both processors
+The [instruction counts](../../../../docs/measurements/vintage-rv32/hd6301-slices.csv) include both processors
 for the OSA sets. With timer updates grouped, the two SPARC revisions
 used 9.55% fewer RV32 instructions during search after 1.Na3 and 11.02%
 fewer after 1.g4. All 20 replies and all 60 guest durations were

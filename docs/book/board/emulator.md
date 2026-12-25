@@ -6,7 +6,7 @@ included, on an emulated ESP32-P4 with 32 MB of PSRAM, and an emulated ESP32-C6 
 `tools/esp-emu/run.py` runs it headless, plays the user, and sums the [bring-up checklist](bring-up.md) up.
 
 ```sh
-tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0 with Espressif's installer, once
+tools/esp-emu/install-esp-emu.sh     # esp-emu 1.6.0, checked against its hash, once
 rustup target add wasm32-unknown-unknown
 tools/esp-emu/run.py --esp-emu ~/.local/share/femtochess/esp-emu/esp-emu [--pie-check] [--no-radio] \
     [--scenario tutor|game|update|release] [--release DIR] [--no-int8]

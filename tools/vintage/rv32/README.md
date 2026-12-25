@@ -1,16 +1,19 @@
 # Vintage machines on RV32
 
+This folder holds the benchmarks and the records that they, their tests or other pages use. The
+other records are in [docs/measurements/vintage-rv32](../../../docs/measurements/vintage-rv32).
+
 For the [physical CoreP4X measurements](corep4x/README.md), see the runs on
 all 415 programs and GaiaChess P4-B n3200. The campaigns below describe
 earlier runs in QEMU and esp-emu. Use the physical timings for hardware
-speed comparisons. The [exit counters](corep4x/chains.md#reproducing-the-counters)
+speed comparisons. The [exit counters](../../../docs/measurements/vintage-rv32/corep4x/chains.md#reproducing-the-counters)
 identify where linked code returns to the interpreter.
 
-The [Fidelity V5 and V11 campaign](fidelity.md) compares RV32 search
+The [Fidelity V5 and V11 campaign](../../../docs/measurements/vintage-rv32/fidelity.md) compares RV32 search
 costs on all 20 opening moves and checks dual-core execution in esp-emu.
-The [V5 secondary](rendezvous.md) and [primary](primary.md) measurements
+The [V5 secondary](../../../docs/measurements/vintage-rv32/rendezvous.md) and [primary](../../../docs/measurements/vintage-rv32/primary.md) measurements
 show how often both 68000s keep their registers in the JIT across
-64-clock exchanges. The [V11 profile](v11-hot.md) breaks down the
+64-clock exchanges. The [V11 profile](../../../docs/measurements/vintage-rv32/v11-hot.md) breaks down the
 effect of strided masks, RV32 bit operations, display writes and
 returning to translated RAM after ROM calls.
 
@@ -19,7 +22,7 @@ including the Mephisto RISC modules, with four replies per set under QEMU.
 The [Tasc R40 comparison](arm.md#tasc-r40) measures four more hardware
 profiles with the same R30 archives on CoreP4X at both L2 sizes.
 
-The [V11 LLVM AOT experiment](aot.md) compares five offline builds
+The [V11 LLVM AOT experiment](../../../docs/measurements/vintage-rv32/aot.md) compares five offline builds
 with the current JIT under QEMU and includes a local reproduction script.
 
 See [H8S/2000](../h8s.md#performance) for the Star Diamond JIT measurements,
@@ -35,7 +38,7 @@ See the [CoreP4X measurements](corep4x/sparc.md) for both the 512A and 518.
 The [RV32 counts](osa.csv) include Galileo and the attached module. Each
 number is a count of host instructions per guest second in the named phase.
 The table gives the peak search cost across 1.Na3 and 1.g4 in millions.
-The [firmware runs](osa-esp-emu.csv) use esp-emu 1.6.0 in fast mode with
+The [firmware runs](../../../docs/measurements/vintage-rv32/osa-esp-emu.csv) use esp-emu 1.6.0 in fast mode with
 radio off. Each speed below is the slowest search after 1.Na3, 2.d4 and
 2.Nf3 replacing 2.d4 after takeback. Times exclude boot and move entry.
 
@@ -54,7 +57,7 @@ The R65C02 also has direct RAM and ROM paths and accounts for elapsed
 cycles once per slice. The initial scheduler used fixed 16-cycle slices.
 The replies matched across both versions. See the [physical Maestro trials](corep4x/maestro.md)
 for all twelve revisions on CoreP4X, the [eight Analyst revisions](corep4x/analyst.md)
-and the [Brute Force results](corep4x/p4-229.md)
+and the [Brute Force results](../../../docs/measurements/vintage-rv32/corep4x/p4-229.md)
 for the H8 module.
 
 The `interpreter` rows use the optimized bus with H8 translation disabled.
@@ -97,7 +100,7 @@ All four Sphinx models use the interpreter. The [RV32 counts](hmcs400.csv)
 cover boot, move entry and search after 1.Na3 and 1.g4. The table gives
 the largest count over all six phases in millions of host instructions
 per guest second. The last column gives the slowest of the three
-[firmware searches](hmcs400-esp-emu.csv) after 1.Na3, 2.d4 and the
+[firmware searches](../../../docs/measurements/vintage-rv32/hmcs400-esp-emu.csv) after 1.Na3, 2.d4 and the
 replacement 2.Nf3 following takeback.
 
 | Model | Set | Peak RV32 M/s | Minimum search speed in esp-emu |
@@ -140,7 +143,7 @@ at 506.4 M/s in this single-worker run. The latter does not measure
 the P4's parallel worker. These instruction counts exclude the board
 publisher and physical cache latency.
 
-The [firmware run](protected-esp-emu.csv) uses esp-emu 1.6.0 with radio
+The [firmware run](../../../docs/measurements/vintage-rv32/protected-esp-emu.csv) uses esp-emu 1.6.0 with radio
 off and vintage speed set to fast. All 12 machines completed the game,
 takeback and PGN checks. Each row below gives the slowest of the three
 searches after 1.Na3, 2.d4 and the replacement 2.Nf3. The 21 previous
@@ -408,7 +411,7 @@ limits fit the four 52-byte traces observed during the 1.e4 game. Snapshots
 share the immutable region. See [memory and protection](sram.md) before
 building the development firmware.
 
-[New counts for the same 31 sets](m68k-regions.csv) put 19 sets under
+[New counts for the same 31 sets](../../../docs/measurements/vintage-rv32/m68k-regions.csv) put 19 sets under
 320 M/s in all six windows, up from 18. The table shows millions of RV32
 instructions per emulated second. The last column assumes one core
 sustaining 320 M/s and takes the slowest window.
@@ -456,8 +459,8 @@ the interpreter. The test does not exhaust operands or addressing modes.
 
 ### Linked code on the 68020, 68030 and 68040
 
-[The new campaign](m68k-family.csv) puts **27 of 31 sets** within the
-320 M/s budget in every window, up from 19 in [the 68040 run](m68k-regions.csv).
+[The new campaign](../../../docs/measurements/vintage-rv32/m68k-family.csv) puts **27 of 31 sets** within the
+320 M/s budget in every window, up from 19 in [the 68040 run](../../../docs/measurements/vintage-rv32/m68k-regions.csv).
 The 31 sets include ROM revisions. Values are millions of RV32 instructions
 per guest second. Boot includes any compilation in the measured interval.
 The estimates divide 320 M/s by the most expensive of the six windows.
@@ -518,7 +521,7 @@ the serial run across startup, move input and search.
 
 ### Five games on the emulated P4
 
-[Measured guest and simulated seconds](m68k-esp-emu.csv) use esp-emu
+[Measured guest and simulated seconds](../../../docs/measurements/vintage-rv32/m68k-esp-emu.csv) use esp-emu
 1.6.0 with the development firmware, radio off and vintage speed set to
 fast. Each game starts with 1.Na3. The second column of replies is the
 answer to 2.d4, then 2.Nf3 replaces 2.d4 after takeback. All 15 replies
@@ -622,7 +625,7 @@ guest second during the reply was a factor of 5.46. The highest cost was
 | MM VI | 185.1 | 47.8 | 6.70× | 8.57× |
 | GK 2100 | 203.6 | 35.9 | 8.92× | 11.31× |
 
-[Five firmware games on esp-emu](h8-esp-emu.csv) used fast mode, radio
+[Five firmware games on esp-emu](../../../docs/measurements/vintage-rv32/h8-esp-emu.csv) used fast mode, radio
 off and the same three-reply scenario as the 68k tests. All 15 replies
 matched the host interpreter, including 2.Nf3 after taking back 2.d4.
 All five games were saved to the emulated SD card. The speed column uses
@@ -707,7 +710,7 @@ for each opening. All 796 replies agreed across the 398 sets.
 | 360 M/s | 392 | 396 |
 
 The V5 runs both 68000s serially in those counts. The firmware runs
-the second processor on core 0. [Firmware timings](avr-68k-esp-emu.csv)
+the second processor on core 0. [Firmware timings](../../../docs/measurements/vintage-rv32/avr-68k-esp-emu.csv)
 cover nine games in esp-emu 1.6.0 with radio off and speed set to fast.
 The player plays 1.Na3, then 2.d4, takes that move back and plays 2.Nf3.
 All 27 replies and guest durations matched the earlier games. All nine
@@ -848,7 +851,7 @@ budget 396 fit, with V11 and the dual-CPU V5 above the limit.
 
 ### Firmware game
 
-[Full firmware timings](v11-esp-emu.csv) use esp-emu 1.6.0 with radio
+[Full firmware timings](../../../docs/measurements/vintage-rv32/v11-esp-emu.csv) use esp-emu 1.6.0 with radio
 disabled. The player starts with 1.Na3, plays 2.d4, takes it back and
 plays 2.Nf3. The timings cover the search. Cache and PSRAM latency on
 physical hardware remain unmeasured.
@@ -863,8 +866,8 @@ V10's slowest search improved from 1.97× to 2.69×. The shared call
 interface now checks the secondary bank length and alignment. The
 ATmega88 and H8 controls slowed slightly, with minimum speeds of 3.14×
 and 2.58× respectively. The Diamond II reference is from the
-[H8 campaign](h8-esp-emu.csv). Other firmware references come from the
-[AVR and 68k campaign](avr-68k-esp-emu.csv).
+[H8 campaign](../../../docs/measurements/vintage-rv32/h8-esp-emu.csv). Other firmware references come from the
+[AVR and 68k campaign](../../../docs/measurements/vintage-rv32/avr-68k-esp-emu.csv).
 
 ### Reproduction
 

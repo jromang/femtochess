@@ -11,7 +11,8 @@ import argparse
 from pathlib import Path
 
 import torch
-from maia3.model_registry import resolve_checkpoint_path, resolve_model_spec
+from checkpoints import checkpoint
+from maia3.model_registry import resolve_model_spec
 from safetensors.torch import save_file
 
 # Architecture keys written to the metadata (all values are strings in safetensors).
@@ -40,16 +41,22 @@ def load_state_dict(path: str) -> dict[str, torch.Tensor]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--model", default="maia3-5m", help="Maia-3 alias: maia3-5m, maia3-23m, maia3-79m")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--model", default="maia3-5m", help="Maia-3 alias: maia3-5m, maia3-23m, maia3-79m"
+    )
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
     spec = resolve_model_spec(args.model)
     cfg = spec.config
-    state = load_state_dict(resolve_checkpoint_path(spec))
+    state = load_state_dict(checkpoint(spec))
 
-    unsupported = [k for k in ("use_relative_bias", "use_absolute_pe", "include_time_info") if cfg.get(k)]
+    unsupported = [
+        k for k in ("use_relative_bias", "use_absolute_pe", "include_time_info") if cfg.get(k)
+    ]
     if unsupported or not cfg.get("use_gab") or cfg.get("activation") != "gelu":
         raise SystemExit(f"unsupported architecture options: {unsupported or cfg}")
 
@@ -61,7 +68,9 @@ def main() -> None:
 
     tensors = {k: v.to(torch.float32).contiguous() for k, v in sorted(state.items())}
     metadata = {"format": "femtochess-maia3", "version": "1", "model": spec.name}
-    metadata.update({k: str(cfg[k]).lower() if isinstance(cfg[k], bool) else str(cfg[k]) for k in CONFIG_KEYS})
+    metadata.update(
+        {k: str(cfg[k]).lower() if isinstance(cfg[k], bool) else str(cfg[k]) for k in CONFIG_KEYS}
+    )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     save_file(tensors, args.out, metadata=metadata)

@@ -28,6 +28,7 @@ path = [
     "docs/book/**",
     "docs/buttons/**",
     "docs/logo/**",
+    "docs/measurements/**",
     "docs/screenshots/**",
     "docs/hardware/femtochess-demo.jpg",
     "tools/*",

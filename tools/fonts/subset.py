@@ -15,12 +15,14 @@ fonts of the machine.
 import io
 import pathlib
 import sys
-import urllib.request
 import zipfile
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
+
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
+from femtotools import CACHE, ROOT, download
 
 COMMIT = "97b86ff6f36da243cc5de16185f9e82eebec2970"
 BASE = f"https://raw.githubusercontent.com/google/fonts/{COMMIT}/ofl"
@@ -28,7 +30,16 @@ DEJAVU = (
     "https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/"
     "dejavu-fonts-ttf-2.37.zip"
 )
-OUT = pathlib.Path(__file__).resolve().parents[2] / "crates" / "ui" / "ui" / "fonts"
+NOTO = "notosans/NotoSans%5Bwdth,wght%5D.ttf"
+NOTO_SYMBOLS = "notosanssymbols2/NotoSansSymbols2-Regular.ttf"
+NOTO_LICENCE = "notosans/OFL.txt"
+SHA256 = {
+    NOTO: "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d",
+    NOTO_SYMBOLS: "7d5fb73b7ca67a6798101741f5d280a3d016a56a197afcd4199dbb57b4b82a21",
+    NOTO_LICENCE: "cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a",
+    DEJAVU: "7576310b219e04159d35ff61dd4a4ec4cdba4f35c00e002a136f00e96a908b0a",
+}
+OUT = ROOT / "crates/ui/ui/fonts"
 
 # Latin for English, French and German, the opening names and players' names; punctuation,
 # arrows, the minus sign of the screens and the "about" of the vintage machines' ratings (≈).
@@ -51,18 +62,24 @@ FIGURINES = [(0x2654, 0x265F)]
 
 FONTS = [
     # (file, source, weight, characters)
-    ("NotoSans-Regular.ttf", "notosans/NotoSans%5Bwdth,wght%5D.ttf", 400, TEXT),
-    ("NotoSans-SemiBold.ttf", "notosans/NotoSans%5Bwdth,wght%5D.ttf", 600, TEXT),
-    ("NotoSans-Bold.ttf", "notosans/NotoSans%5Bwdth,wght%5D.ttf", 700, TEXT),
+    ("NotoSans-Regular.ttf", NOTO, 400, TEXT),
+    ("NotoSans-SemiBold.ttf", NOTO, 600, TEXT),
+    ("NotoSans-Bold.ttf", NOTO, 700, TEXT),
     ("DejaVuSansMono.ttf", "dejavu:DejaVuSansMono.ttf", None, TEXT + FIGURINES),
     ("DejaVuSansMono-Bold.ttf", "dejavu:DejaVuSansMono-Bold.ttf", None, TEXT + FIGURINES),
-    ("NotoSansSymbols2-Regular.ttf", "notosanssymbols2/NotoSansSymbols2-Regular.ttf", None, SYMBOLS),
+    (
+        "NotoSansSymbols2-Regular.ttf",
+        NOTO_SYMBOLS,
+        None,
+        SYMBOLS,
+    ),
 ]
 
 
-def download(url: str) -> bytes:
-    with urllib.request.urlopen(url) as response:
-        return response.read()
+def pinned(url: str, sha256: str) -> bytes:
+    """What `url` holds, kept in the cache under its hash."""
+    kept = CACHE / "fonts" / sha256
+    return (kept if kept.is_file() else download(url, kept, sha256)).read_bytes()
 
 
 def fetch(path: str, cache: dict) -> bytes:
@@ -70,13 +87,13 @@ def fetch(path: str, cache: dict) -> bytes:
     if path not in cache:
         if path.startswith("dejavu:"):
             if "dejavu" not in cache:
-                cache["dejavu"] = zipfile.ZipFile(io.BytesIO(download(DEJAVU)))
+                cache["dejavu"] = zipfile.ZipFile(io.BytesIO(pinned(DEJAVU, SHA256[DEJAVU])))
             archive = cache["dejavu"]
             name = path.removeprefix("dejavu:")
             member = next(m for m in archive.namelist() if m.endswith(f"/{name}"))
             cache[path] = archive.read(member)
         else:
-            cache[path] = download(f"{BASE}/{path}")
+            cache[path] = pinned(f"{BASE}/{path}", SHA256[path])
     return cache[path]
 
 
@@ -102,9 +119,11 @@ def main() -> int:
         font.save(target)
         names = font["name"]
         family = names.getDebugName(16) or names.getDebugName(1)
-        print(f"{name}: {family}, weight {font['OS/2'].usWeightClass}, "
-              f"{len(font.getBestCmap())} characters, {target.stat().st_size} bytes")
-    (OUT / "OFL.txt").write_bytes(fetch("notosans/OFL.txt", cache))
+        print(
+            f"{name}: {family}, weight {font['OS/2'].usWeightClass}, "
+            f"{len(font.getBestCmap())} characters, {target.stat().st_size} bytes"
+        )
+    (OUT / "OFL.txt").write_bytes(fetch(NOTO_LICENCE, cache))
     (OUT / "DejaVu-LICENSE.txt").write_bytes(fetch("dejavu:LICENSE", cache))
     return 0
 

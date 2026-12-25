@@ -1,8 +1,8 @@
 # Opening explorer
 
 The game screen and the PGN name the opening (ECO code and name), from the CC0 list of
-lichess-org/chess-openings: `tools/openings/fetch.sh ~/.local/share/femtochess/sd` puts it on the
-card as `books/openings.tsv`.
+lichess-org/chess-openings: `tools/installer/fill-card.py ~/.local/share/femtochess/sd openings` puts
+it on the card as `books/openings.tsv`.
 
 In analysis, the moves players of your rating band played most from the position, and their
 share, come from the card's opening tree, `books/tree/lichess.otree` (else from Lichess's

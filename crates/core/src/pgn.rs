@@ -57,6 +57,17 @@ pub fn result(end: Option<GameEnd>) -> &'static str {
     }
 }
 
+/// A tag on its line, `?` for an empty value.
+fn write_tag(out: &mut String, name: &str, value: &str) {
+    let value = if value.is_empty() { "?" } else { value };
+    // One line: the rest of a value read from a damaged file would be taken for moves.
+    let escaped = value
+        .replace(char::is_control, " ")
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+    let _ = writeln!(out, "[{name} \"{escaped}\"]");
+}
+
 /// The whole game as PGN text, ending with a newline.
 pub fn write(game: &Game, tags: &Tags, end: Option<GameEnd>) -> String {
     write_annotated(game, tags, end, &[])
@@ -72,11 +83,7 @@ pub fn write_annotated(
 ) -> String {
     let result = result(end);
     let mut out = String::new();
-    let mut tag = |name: &str, value: &str| {
-        let value = if value.is_empty() { "?" } else { value };
-        let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
-        let _ = writeln!(out, "[{name} \"{escaped}\"]");
-    };
+    let mut tag = |name: &str, value: &str| write_tag(&mut out, name, value);
     tag("Event", &tags.event);
     tag("Site", &tags.site);
     tag("Date", &tags.date);
@@ -257,6 +264,21 @@ mod tests {
              [TimeControl \"900+10\"]\n[ECO \"A00\"]\n[Opening \"Amar Opening\"]\n\n\
              1. f3 e5 2. g4 Qh4# 0-1\n"
         );
+    }
+
+    /// Found by the fuzzer: a name over two lines ended its tag early, and the game with it.
+    #[test]
+    fn a_name_over_two_lines_stays_in_its_tag() {
+        let mut game = Game::new();
+        play(&mut game, &["b2b3"]);
+        let tags = Tags {
+            event: "A \"club\"\n\nb4 *\r\n\0game".into(),
+            ..Tags::default()
+        };
+        let text = write(&game, &tags, None);
+        let read = crate::record::Record::read(text.as_bytes()).expect("a game");
+        assert_eq!(read.game.moves(), game.moves());
+        assert_eq!(read.tags.event, "A \"club\"  b4 *   game");
     }
 
     #[test]

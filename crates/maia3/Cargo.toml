@@ -9,10 +9,12 @@ publish.workspace = true
 license = "AGPL-3.0-or-later"
 
 [dependencies]
+femtochess-bounded.workspace = true
 femtochess-engines.workspace = true
 femtochess-nn.workspace = true
 serde_json.workspace = true
 shakmaty.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 femtochess-test-support.workspace = true

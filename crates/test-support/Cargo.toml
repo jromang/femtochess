@@ -1,6 +1,6 @@
 [package]
 name = "femtochess-test-support"
-description = "What the tests share: where their external data is, and images made for them"
+description = "What the tests share: where their external data is, and small files made up"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 sha2.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

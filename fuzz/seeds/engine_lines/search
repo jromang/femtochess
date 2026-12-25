@@ -1,0 +1,4 @@
+info depth 12 multipv 2 score cp -31 nodes 1000 pv e2e4 e7e5 g1f3
+info depth 13 multipv 1 score mate 3 pv d2d4
+info string pv e2e4
+bestmove e2e4 ponder e7e5

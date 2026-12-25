@@ -5,11 +5,16 @@ use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use femtochess_bounded::read_whole;
 use femtochess_platform::{Files, ReadSeek};
 
 /// The card's free space, in bytes, as the host can tell it: the board's file system's (FAT's),
 /// the PC's folder's.
 pub type FreeSpace = Arc<dyn Fn() -> std::io::Result<u64> + Send + Sync>;
+
+/// The longest file read whole: the openings' names are 0.4 MB, the settings and the progress less.
+/// What may be longer is opened.
+const LONGEST: usize = 4 * 1024 * 1024;
 
 /// Files under a root folder: the SD card.
 #[derive(Clone)]
@@ -84,7 +89,11 @@ impl Files for FolderFiles {
     }
 
     fn read(&self, path: &str) -> std::io::Result<Vec<u8>> {
-        std::fs::read(self.resolve(path)?)
+        let file = std::fs::File::open(self.resolve(path)?)?;
+        read_whole(file, "a file", LONGEST).map_err(|e| match e {
+            femtochess_bounded::Error::Io(e) => e,
+            e => std::io::Error::new(std::io::ErrorKind::InvalidData, e),
+        })
     }
 
     fn open(&self, path: &str) -> std::io::Result<Box<dyn ReadSeek>> {
@@ -167,6 +176,21 @@ mod tests {
         assert_eq!(card.list("games").expect("listed"), ["a.pgn"]);
         assert!(card.list("nowhere").expect("no folder").is_empty());
         assert!(card.list("..").is_err());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_too_long_to_be_read_whole() {
+        let (root, mut card) = card("long");
+        card.write("a.toml", &vec![b' '; LONGEST]).expect("written");
+        assert_eq!(card.read("a.toml").expect("read").len(), LONGEST);
+        card.write("a.toml", &vec![b' '; LONGEST + 1])
+            .expect("written");
+        let refused = card.read("a.toml").expect_err("too long");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidData);
+        assert!(card.open("a.toml").is_ok());
+        let missing = card.read("b.toml").expect_err("no such file");
+        assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
         let _ = std::fs::remove_dir_all(root);
     }
 

@@ -1,0 +1,228 @@
+[package]
+name = "femtochess-fuzz"
+description = "The readers of data nobody vouches for, fed with anything (cargo xtask fuzz)"
+version = "0.0.0"
+edition = "2024"
+publish = false
+# It links Maia's port.
+license = "AGPL-3.0-or-later"
+autobins = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# Its own workspace: built with the board's nightly, which the fuzzer's instrumentation needs, and
+# with dependencies that nothing else takes.
+[workspace]
+
+# The root manifest's policy (`cargo xtask policy` compares them), without its rule on `unsafe`:
+# `fuzz_target!` writes some.
+[workspace.lints.rust]
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Beyond pedantic.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+dbg_macro = "warn"
+exit = "warn"
+mem_forget = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+# Pedantic's that say little here. The casts: an emulated processor truncates and extends on
+# purpose (#308 turns them on where data is untrusted).
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+# Masks read as their datasheets write them, tables and opcodes as their sources do.
+decimal_bitwise_operands = "allow"
+match_same_arms = "allow"
+unreadable_literal = "allow"
+verbose_bit_mask = "allow"
+# Measured on the board: the interpreters' steps.
+inline_always = "allow"
+# The documentation is prose; the crates are not published.
+doc_markdown = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# Matters of taste.
+assert_is_empty = "allow"
+format_collect = "allow"
+items_after_statements = "allow"
+many_single_char_names = "allow"
+similar_names = "allow"
+single_match_else = "allow"
+# A chip's registers grow; a thread owns what it is given; a method stays one when it needs nothing.
+needless_pass_by_value = "allow"
+trivially_copy_pass_by_ref = "allow"
+unused_self = "allow"
+# Until the states they count are modelled (#284, #285, #287).
+struct_excessive_bools = "allow"
+
+[lints]
+workspace = true
+
+[dependencies]
+femtochess-audio = { path = "../crates/audio" }
+femtochess-core = { path = "../crates/core" }
+femtochess-eboard-proto = { path = "../crates/eboard-proto" }
+femtochess-engines = { path = "../crates/engines" }
+femtochess-lichess = { path = "../crates/lichess" }
+femtochess-maia3 = { path = "../crates/maia3" }
+femtochess-otree = { path = "../crates/otree" }
+femtochess-platform = { path = "../crates/platform" }
+femtochess-puzzles = { path = "../crates/puzzles" }
+femtochess-remote = { path = "../crates/remote" }
+femtochess-retro = { path = "../crates/retro" }
+femtochess-sdpack = { path = "../crates/sdpack" }
+femtochess-tablebase = { path = "../crates/tablebase" }
+femtochess-update = { path = "../crates/update" }
+femtochess-voice = { path = "../crates/voice" }
+femtochess-web = { path = "../crates/web" }
+femtochess-wifi = { path = "../crates/wifi" }
+libfuzzer-sys = "0.4"
+serde_json = "1"
+sha2 = "0.11"
+shakmaty = "0.30"
+
+[dev-dependencies]
+femtochess-test-support = { path = "../crates/test-support" }
+opus-pure = "0.2.6"
+
+[profile.release]
+debug = "line-tables-only"
+
+# For the seeds: as in the root manifest, without which the 68000's handlers take 10 GB to build.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package.femtochess-retro]
+opt-level = 3
+
+[profile.dev.package.femtochess-m68k]
+opt-level = 1
+
+[[bin]]
+name = "card_records"
+path = "targets/card_records.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "eboards"
+path = "targets/eboards.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "engine_lines"
+path = "targets/engine_lines.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "firmware_image"
+path = "targets/firmware_image.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lichess_stream"
+path = "targets/lichess_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "maia_weights"
+path = "targets/maia_weights.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opening_tree"
+path = "targets/opening_tree.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pack_manifest"
+path = "targets/pack_manifest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pgn"
+path = "targets/pgn.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "polyglot_book"
+path = "targets/polyglot_book.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "puzzles"
+path = "targets/puzzles.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rom_archive"
+path = "targets/rom_archive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "setup_requests"
+path = "targets/setup_requests.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tablebases"
+path = "targets/tablebases.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "voice_pack"
+path = "targets/voice_pack.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "voice_recording"
+path = "targets/voice_recording.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "web_request"
+path = "targets/web_request.rs"
+test = false
+doc = false
+bench = false

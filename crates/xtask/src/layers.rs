@@ -8,6 +8,7 @@ use toml::Table;
 /// From the bottom up.
 const LAYERS: [&[&str]; 6] = [
     &[
+        "bounded",
         "eboard-proto",
         "engines",
         "i18n",

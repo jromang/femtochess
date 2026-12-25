@@ -37,9 +37,12 @@ fn read_line<'a>(position: &Chess, words: impl Iterator<Item = &'a str>) -> Vec<
     moves
 }
 
+/// The most lines of an analysis: no position has as many moves.
+const MOST_LINES: usize = 256;
+
 /// One `info` line, `info depth 12 … multipv 2 score cp 31 … pv e2e4 e7e5 …`: its place among
 /// the lines (1 the best), its depth and the line, the moves read from `position`. `None` for
-/// the other lines, and for a score that is only a bound.
+/// the other lines, for a score that is only a bound, and for a place no line can have.
 pub fn parse_info(text: &str, position: &Chess) -> Option<(usize, u32, Line)> {
     let mut words = text.split_whitespace();
     if words.next() != Some("info") {
@@ -65,7 +68,7 @@ pub fn parse_info(text: &str, position: &Chess) -> Option<(usize, u32, Line)> {
             _ => {}
         }
     }
-    if moves.is_empty() || multipv == 0 {
+    if moves.is_empty() || !(1..=MOST_LINES).contains(&multipv) {
         return None;
     }
     Some((multipv, depth?, Line { score, moves }))
@@ -307,6 +310,17 @@ mod tests {
             .clone();
         assert_eq!((analysis.depth, analysis.lines.len()), (4, 2));
         assert!(reader.read("info nodes 5", &start).is_none());
+    }
+
+    /// The lines come from a computer on the network: a place is not a number of lines to hold.
+    #[test]
+    fn a_place_no_line_can_have() {
+        let start = Chess::default();
+        let mut reader = InfoReader::default();
+        for place in ["0", "257", "4000000000", "18446744073709551615"] {
+            let line = format!("info depth 4 multipv {place} score cp 20 pv e2e4");
+            assert!(reader.read(&line, &start).is_none(), "{place}");
+        }
     }
 
     /// The game goes as its moves, so that the engine sees repetitions; a position alone when

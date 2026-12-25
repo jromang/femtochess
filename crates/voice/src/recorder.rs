@@ -8,12 +8,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use femtochess_audio::listen::{Listener, Problem, level, noise};
+use femtochess_bounded::read_whole;
 use femtochess_i18n::{Arg, Language};
 use femtochess_ui_model::{Choice, HeardLine, HeardMark, Qr, VoiceTouch, VoiceView};
 use serde_json::{Value, json};
 
 use crate::lines::{Kind, LISTS, Line, Script, slug};
-use crate::sound::{RATE, flac, resample, unflac};
+use crate::sound::{LONGEST_FILE, RATE, flac, resample, unflac};
 use crate::zip::{OVERHEAD, Zip};
 
 /// The topic of the forum where the volunteers come forward.
@@ -208,7 +209,10 @@ impl Recorder {
     /// A line's recording, from the card, at the rate of the sound given.
     fn recording(&self, index: usize) -> Option<Arc<[i16]>> {
         let line = self.session.as_ref()?.script.lines.get(index)?;
-        let bytes = fs::read(self.folder()?.join(file_name(index, line))).ok()?;
+        let bytes = fs::File::open(self.folder()?.join(file_name(index, line)))
+            .map_err(femtochess_bounded::Error::from)
+            .and_then(|file| read_whole(file, "a recording", LONGEST_FILE))
+            .ok()?;
         let samples: Vec<f32> = unflac(&bytes)?
             .iter()
             .map(|&x| f32::from(x) / 32_768.0)

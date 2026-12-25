@@ -5,10 +5,15 @@
 //! - **Data anyone may download** (weights, tablebases, test vectors): `cargo xtask data` fetches
 //!   it, `cargo xtask test --data` runs its tests.
 //! - **ROMs**, which nobody may hand out: `cargo xtask test --full` runs their tests too.
+//!
+//! What needs no real data has made-up files: [`maia_weights`].
 
 use std::path::{Path, PathBuf};
 
 pub mod esp_image;
+pub use maia::maia_weights;
+
+mod maia;
 
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

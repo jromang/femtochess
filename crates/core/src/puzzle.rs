@@ -150,10 +150,10 @@ impl Progress {
             self.history.remove(0);
         }
         if solved {
-            self.solved += 1;
-            self.streak += 1;
+            self.solved = self.solved.saturating_add(1);
+            self.streak = self.streak.saturating_add(1);
         } else {
-            self.failed += 1;
+            self.failed = self.failed.saturating_add(1);
             self.streak = 0;
         }
         self.recent.retain(|r| r != id);
@@ -442,6 +442,15 @@ mod tests {
             Progress::from_toml("rating = nan\ndeviation = 60\nvolatility = 0.06", 900),
             Progress::new(900)
         );
+        // Counts at their most stay there.
+        let mut full = Progress::from_toml(
+            "solved = 4294967295\nfailed = 4294967295\nstreak = 4294967295",
+            900,
+        );
+        full.score("00008", 1500, true);
+        assert_eq!((full.solved, full.streak), (u32::MAX, u32::MAX));
+        full.score("00008", 1500, false);
+        assert_eq!(full.failed, u32::MAX);
     }
 
     const UNKNOWN_BEFORE: f64 = crate::rating::UNKNOWN;

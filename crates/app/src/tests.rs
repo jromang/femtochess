@@ -1565,6 +1565,7 @@ fn the_engines_move_is_heard_its_cue_then_the_voice() {
     let files = FolderFiles::new(card.clone());
     let voices = card_voices(&files);
     let mut pack = open_voice(&files, voices.pack("en-m").expect("a pack"))
+        .map_err(voice::Error::from)
         .and_then(|open| open())
         .expect("the voice");
     let ids = voice::move_clips(app.session().game().current(), m);

@@ -693,6 +693,7 @@ impl App {
         // The opening tree, for the analysis: what players do in each position.
         match files
             .open(femtochess_otree::PATH)
+            .map_err(femtochess_otree::Error::from)
             .and_then(femtochess_otree::Tree::open)
         {
             Ok(tree) => {
@@ -703,8 +704,8 @@ impl App {
                 );
                 ui.set_tree(tree);
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => warn!("opening tree: {e}"),
+            Err(e) if e.is_missing() => {}
+            Err(e) => warn!("{e}"),
         }
         // The player's rating by their games.
         if let Ok(kept) = files.read(estimate::PATH) {
@@ -713,6 +714,7 @@ impl App {
         // The puzzles, and the player's progress in them.
         match files
             .open(femtochess_puzzles::PATH)
+            .map_err(femtochess_puzzles::Error::from)
             .and_then(femtochess_puzzles::Puzzles::open)
         {
             Ok(puzzles) => {
@@ -723,8 +725,8 @@ impl App {
                     .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
                 ui.set_puzzles(puzzles, kept.as_deref());
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => warn!("puzzles: {e}"),
+            Err(e) if e.is_missing() => {}
+            Err(e) => warn!("{e}"),
         }
         // What the player knows of their openings.
         if let Ok(kept) = files.read(repertoire::PATH) {
@@ -2458,7 +2460,7 @@ fn card_voices(files: &FolderFiles) -> voice::Voices {
 fn open_voice(
     files: &FolderFiles,
     pack: &str,
-) -> std::io::Result<impl FnOnce() -> std::io::Result<Voice> + Send + 'static> {
+) -> std::io::Result<impl FnOnce() -> Result<Voice, voice::Error> + Send + 'static> {
     let (sound, json) = voice::paths(pack);
     let index = String::from_utf8_lossy(&files.read(&json)?).into_owned();
     // Its pages' headers are read one by one, some 3 KB apart, and a seek empties the buffer: with

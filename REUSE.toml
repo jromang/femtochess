@@ -83,6 +83,7 @@ SPDX-FileComment = "Origin not recorded, see THIRD_PARTY.md"
 [[annotations]]
 path = [
     "crates/app/**",
+    "fuzz/**",
     "sim/**",
     "boards/corep4x/*",
     "boards/corep4x/.cargo/**",
@@ -177,6 +178,7 @@ path = [
     "crates/retro/src/rv32.rs",
     "crates/retro/src/rv32/**",
     "crates/retro/src/turochamp.rs",
+    "crates/retro/src/zip.rs",
 ]
 SPDX-FileCopyrightText = "2026 Jean-François Romang"
 SPDX-License-Identifier = "GPL-3.0-or-later"

@@ -13,14 +13,23 @@ pub struct TimeControl {
     pub increment: Duration,
 }
 
+/// The longest time read, a week: clocks add times up.
+const LONGEST: Duration = Duration::from_hours(7 * 24);
+
+/// Reads a number of units of `seconds` each.
+fn read_time(text: &str, seconds: u64) -> Option<Duration> {
+    let time = text.trim().parse::<u64>().ok()?.checked_mul(seconds)?;
+    Some(Duration::from_secs(time)).filter(|&time| time <= LONGEST)
+}
+
 impl TimeControl {
     /// Reads "15+10" (minutes + increment in seconds).
     pub fn parse(text: &str) -> Option<TimeControl> {
         let (minutes, increment) = text.trim().split_once('+')?;
-        Some(TimeControl::fischer(
-            minutes.trim().parse().ok()?,
-            increment.trim().parse().ok()?,
-        ))
+        Some(TimeControl {
+            base: read_time(minutes, 60)?,
+            increment: read_time(increment, 1)?,
+        })
     }
 
     /// "15+10".
@@ -140,8 +149,7 @@ impl Cadence {
                 Some(seconds) => (true, seconds),
                 None => (false, seconds),
             };
-            let seconds: u64 = seconds.trim().parse().ok().filter(|&s| s > 0)?;
-            let time = Duration::from_secs(seconds);
+            let time = read_time(seconds, 1).filter(|time| !time.is_zero())?;
             return Some(if average {
                 Cadence::MoveAverage(time)
             } else {
@@ -150,15 +158,17 @@ impl Cadence {
         }
         if text.contains('/') {
             let (periods, increment) = text.split_once('+').unwrap_or((text, "0"));
-            let mut parts = periods.split('/').map(|p| p.trim().parse::<u64>().ok());
-            let (Some(Some(moves)), Some(Some(base)), Some(Some(then)), None) =
+            let mut parts = periods.split('/');
+            let (Some(moves), Some(base), Some(then), None) =
                 (parts.next(), parts.next(), parts.next(), parts.next())
             else {
                 return None;
             };
-            let increment = increment.trim().parse().ok()?;
-            return (moves > 0 && base > 0).then(|| {
-                Cadence::tournament(u32::try_from(moves).unwrap_or(40), base, then, increment)
+            return Some(Cadence::Tournament {
+                moves: moves.trim().parse().ok().filter(|&moves| moves > 0)?,
+                base: read_time(base, 60).filter(|base| !base.is_zero())?,
+                then: read_time(then, 60)?,
+                increment: read_time(increment, 1)?,
             });
         }
         TimeControl::parse(text)
@@ -441,6 +451,20 @@ mod tests {
         for wrong in ["", "fast", "0+5", "0s", "depth 0", "40/90", "40/0/30"] {
             assert_eq!(Cadence::parse(wrong), None, "{wrong}");
         }
+        // Times that clocks could not add up, or whose seconds are beyond 64 bits.
+        let most = u64::MAX;
+        for wrong in [
+            format!("{most}+0"),
+            format!("5+{most}"),
+            format!("40/{most}/30"),
+            format!("40/90/{}", most / 60),
+            format!("40/90/30+{most}"),
+            format!("{most}s"),
+            "10081+0".into(),
+        ] {
+            assert_eq!(Cadence::parse(&wrong), None, "{wrong}");
+        }
+        assert!(Cadence::parse("10080+0").is_some(), "a week");
     }
 
     /// On average: ten moves' time to begin with; what a long move took is missing for the next

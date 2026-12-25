@@ -34,6 +34,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | Layer | Crate | What it is |
 |---|---|---|
 | 0 | `platform` | The hardware traits: `BoardLink`, `Files`, `Threads`, `Http`, `Secrets`, `Store`, `AudioOut`… |
+| 0 | `bounded` | Checked reading of data nobody vouches for: sizes against what is there, lengths against a maximum |
 | 0 | `eboard-proto` | The electronic boards' protocols, bytes in and events out |
 | 0 | `engines` | The `Engine` trait, its worker thread, Polyglot books, the provisional engine |
 | 0 | `i18n` | The texts in six languages (Fluent; English is the reference) |
@@ -90,7 +91,8 @@ What is absent matters most, because nothing in the code points at it.
   the Web server each have theirs, and talk to it through channels that it polls. No lock is held
   across the two sides.
 - **Untrusted data.** The SD card, the network and the ROMs are untrusted. Readers check sizes before
-  using them; #272 fuzzes them. See [SECURITY.md](SECURITY.md).
+  using them, with `bounded`, and each has a fuzz target in `fuzz/` (`cargo xtask fuzz`). See
+  [SECURITY.md](SECURITY.md).
 
 ## Decisions
 

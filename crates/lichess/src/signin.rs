@@ -218,7 +218,9 @@ impl SignIn {
     }
 
     fn answer(&self, mut stream: TcpStream, http: &dyn Http) -> Option<Result<Signed, Error>> {
-        let (target, asked) = request_target(&stream).ok()?;
+        let (target, asked) = patient(&stream)
+            .and_then(|()| request_target(&stream))
+            .ok()?;
         // The phone's language, when the device has it; else the device's.
         let lang = asked.unwrap_or(self.language);
         let words = |id: &str| lang.text(id);
@@ -328,13 +330,17 @@ const SCAN_AGAIN: &str = "signin-page-scan-again";
 const DONE: &str = "signin-page-done";
 const NOT_FOUND: &str = "signin-page-not-found";
 
-/// The target of an HTTP request (`/callback?code=…`), and the language its `Accept-Language`
-/// asks for when the device has it; the rest of its head is read and ignored.
-fn request_target(stream: &TcpStream) -> io::Result<(String, Option<Language>)> {
+/// Waits for the phone, but no more than two seconds at a time.
+fn patient(stream: &TcpStream) -> io::Result<()> {
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(2)))?;
-    let mut reader = BufReader::new(io::Read::take(stream, 16 * 1024));
+    stream.set_write_timeout(Some(Duration::from_secs(2)))
+}
+
+/// The target of an HTTP request (`/callback?code=…`), and the language its `Accept-Language`
+/// asks for when the device has it; the rest of its head is read and ignored, up to 16 KB.
+pub fn request_target(stream: impl io::Read) -> io::Result<(String, Option<Language>)> {
+    let mut reader = BufReader::new(stream.take(16 * 1024));
     let mut line = String::new();
     reader.read_line(&mut line)?;
     let target = line
@@ -357,7 +363,8 @@ fn request_target(stream: &TcpStream) -> io::Result<(String, Option<Language>)> 
     Ok((target, language))
 }
 
-fn parse_query(query: &str) -> HashMap<String, String> {
+/// The parameters of a target's query; those that are not UTF-8 are left out.
+pub fn parse_query(query: &str) -> HashMap<String, String> {
     query
         .split('&')
         .filter_map(|pair| {

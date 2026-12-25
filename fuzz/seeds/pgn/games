@@ -1,0 +1,15 @@
+[Event "A game"]
+[White "A"]
+[Black "B"]
+[WhiteElo "1500"]
+[Result "1-0"]
+[Orientation "white"]
+
+1. e4 { Best [%clk 0:05:00] by test } e5 2. Nf3 $1 Nc6 ( 2... d6 3. d4 ( 3. Bc4 ) ) 3. Bb5 a6 ; a rest of line
+4. O-O 1-0
+
+% a line passed over
+[Event "An endgame"]
+[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]
+
+1. e4 Kd7 2. e5 *

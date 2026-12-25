@@ -27,26 +27,26 @@ impl Io80 for Io {
     fn read(&mut self, mem: &mut Memory<'_>, _: &mut Pins80, a: u16) -> u8 {
         let mut value = 0xff;
         if a & 0x8000 == 0 {
-            value &= mem.rom()[usize::from(a & 0x1fff)]
+            value &= mem.rom()[usize::from(a & 0x1fff)];
         }
         if a & 0x2000 != 0 {
             value &= !self
                 .keys
                 .get(usize::from(self.control & 15))
                 .copied()
-                .unwrap_or_default()
+                .unwrap_or_default();
         }
         if a & 0x4000 != 0 {
-            value &= mem.ram[usize::from(a & 0x7ff)]
+            value &= mem.ram[usize::from(a & 0x7ff)];
         }
         value
     }
     fn write(&mut self, mem: &mut Memory<'_>, _: &mut Pins80, a: u16, value: u8) {
         if a & 0x2000 != 0 {
-            self.control = value
+            self.control = value;
         }
         if a & 0x4000 != 0 {
-            mem.ram[usize::from(a & 0x7ff)] = value
+            mem.ram[usize::from(a & 0x7ff)] = value;
         }
     }
     fn sample(&mut self) {
@@ -254,7 +254,7 @@ impl Master {
     }
 }
 impl Engine for Master {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "Chess King Master 1983"
     }
     fn set_option(&mut self, name: &str, value: &str) {

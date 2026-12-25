@@ -88,7 +88,7 @@ impl<T: Timing> Cpu<T> {
         let sp = self.ssp.wrapping_sub(6);
         self.ssp = sp;
         self.write_mem(bus, sp.wrapping_add(4), Sz::W, pc & 0xFFFF)?;
-        self.write_mem(bus, sp, Sz::W, sr as u32)?;
+        self.write_mem(bus, sp, Sz::W, u32::from(sr))?;
         self.write_mem(bus, sp.wrapping_add(2), Sz::W, pc >> 16)?;
         self.take_vector(bus, vector)
     }
@@ -96,7 +96,7 @@ impl<T: Timing> Cpu<T> {
     /// Reads `vector` and refills the queue from the handler's address.
     fn take_vector<B: Bus>(&mut self, bus: &mut B, vector: u8) -> Result<(), Fault> {
         let fc = FunctionCode::SUPERVISOR_DATA;
-        let addr = vector as u32 * 4;
+        let addr = u32::from(vector) * 4;
         let hi = self.bus_read(bus, addr, crate::bus::Size::Word, fc, false)?;
         let lo = self.bus_read(bus, addr + 2, crate::bus::Size::Word, fc, false)?;
         self.pc = hi << 16 | lo;
@@ -164,7 +164,7 @@ impl<T: Timing> Cpu<T> {
         let info = (self.ir & 0xFFE0)
             | if write { 0 } else { 0x10 }
             | if fetch || self.in_exception { 0x08 } else { 0 }
-            | fc.0 as u16;
+            | u16::from(fc.0);
         // SingleStepTests: the PC register as it stands (the last word the instruction consumed; for a fetch at
         // a jump target, the target - 4), 4 internal clocks, then PC low, SR, PC high, IR, access address low,
         // the information word, access address high. The I/N bit is set for a program fetch.
@@ -180,11 +180,11 @@ impl<T: Timing> Cpu<T> {
             let sp = self.ssp.wrapping_sub(14);
             self.ssp = sp;
             self.write_mem(bus, sp.wrapping_add(12), Sz::W, pc & 0xFFFF)?;
-            self.write_mem(bus, sp.wrapping_add(8), Sz::W, sr as u32)?;
+            self.write_mem(bus, sp.wrapping_add(8), Sz::W, u32::from(sr))?;
             self.write_mem(bus, sp.wrapping_add(10), Sz::W, pc >> 16)?;
-            self.write_mem(bus, sp.wrapping_add(6), Sz::W, self.ir as u32)?;
+            self.write_mem(bus, sp.wrapping_add(6), Sz::W, u32::from(self.ir))?;
             self.write_mem(bus, sp.wrapping_add(4), Sz::W, addr & 0xFFFF)?;
-            self.write_mem(bus, sp, Sz::W, info as u32)?;
+            self.write_mem(bus, sp, Sz::W, u32::from(info))?;
             self.write_mem(bus, sp.wrapping_add(2), Sz::W, addr >> 16)?;
             self.take_vector(bus, vector)
         })();
@@ -232,7 +232,7 @@ impl<T: Timing> Cpu<T> {
     #[inline(never)]
     pub(crate) fn interrupt<B: Bus>(&mut self, bus: &mut B, level: u8) {
         let sr = self.enter_exception();
-        self.set_sr((self.sr() & !SR_MASK) | ((level as u16) << 8));
+        self.set_sr((self.sr() & !SR_MASK) | (u16::from(level) << 8));
         self.run = RunState::Running;
         self.in_exception = true;
         self.idle(6);

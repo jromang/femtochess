@@ -200,10 +200,10 @@ impl Program for Machine {
             self.core.run(0.1, stop)?;
             let d = self.core.board.leds.look(self.core.cycles());
             let lit = (0..8).filter(|&i| d.lit(1, i, 0.01)).count()
-                + if model != Model::Sensor {
-                    0
-                } else {
+                + if model == Model::Sensor {
                     (0..8).filter(|&i| d.lit(0, i, 0.01)).count()
+                } else {
+                    0
                 };
             if lit == level {
                 return Ok(());

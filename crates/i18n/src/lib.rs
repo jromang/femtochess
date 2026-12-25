@@ -216,7 +216,7 @@ impl Language {
                 match element {
                     ast::PatternElement::TextElement { value } => out.push(value),
                     ast::PatternElement::Placeable { expression } => {
-                        expression_texts(expression, out)
+                        expression_texts(expression, out);
                     }
                 }
             }
@@ -232,10 +232,10 @@ impl Language {
                     }
                 }
                 ast::Expression::Inline(ast::InlineExpression::StringLiteral { value }) => {
-                    out.push(value)
+                    out.push(value);
                 }
                 ast::Expression::Inline(ast::InlineExpression::Placeable { expression }) => {
-                    expression_texts(expression, out)
+                    expression_texts(expression, out);
                 }
                 ast::Expression::Inline(_) => {}
             }
@@ -506,6 +506,7 @@ mod tests {
     /// rules are CLDR 37's, older than the `many` of French, Spanish and Italian millions ("1 000
     /// 000 de parties"): those files' `[many]` variants wait for a newer `intl_pluralrules`.
     #[test]
+    #[expect(clippy::too_many_lines, reason = "a table of expectations")]
     fn every_language_chooses_its_plurals_and_writes_its_numbers() {
         let nbsp = '\u{a0}';
         let cases: [(Language, [&str; 4], &str, [&str; 3]); 6] = [

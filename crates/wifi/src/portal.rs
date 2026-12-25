@@ -4,6 +4,7 @@
 //! show it as a sign-in page.
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
@@ -129,7 +130,7 @@ impl Portal {
             }
             ("POST", "/join") => {
                 let form = parse_form(&String::from_utf8_lossy(&request.body));
-                let field = |name: &str| form.get(name).map(|v| v.trim()).unwrap_or("");
+                let field = |name: &str| form.get(name).map_or("", |v| v.trim());
                 let ssid = match field("other") {
                     "" => field("ssid"),
                     other => other,
@@ -206,26 +207,32 @@ pub fn page(lang: Language, progress: &Progress, problem: Option<&str>) -> Strin
             body.push_str(&note);
             body.push_str(r#"<form method="post" action="/join">"#);
             if networks.is_empty() {
-                body.push_str(&format!("<p>{}</p>", words("wifi-page-none-seen")));
+                let _ = write!(body, "<p>{}</p>", words("wifi-page-none-seen"));
             }
             let chosen = last.as_ref().map(|(ssid, _)| ssid.as_str());
             for (i, network) in networks.iter().enumerate() {
                 let checked = chosen.map_or(i == 0, |c| c == network.ssid);
-                body.push_str(&format!(
+                let _ = write!(
+                    body,
                     r#"<label class="network"><input type="radio" name="ssid" value="{name}"{checked}><span>{name}</span><span class="bars" aria-label="{signal}">{bars}</span></label>"#,
                     name = escape(&network.ssid),
                     checked = if checked { " checked" } else { "" },
-                    signal = text(lang, "wifi-page-signal", &[("percent", network.signal.into())]),
+                    signal = text(
+                        lang,
+                        "wifi-page-signal",
+                        &[("percent", network.signal.into())]
+                    ),
                     bars = bars(network.signal),
-                ));
+                );
             }
-            body.push_str(&format!(
+            let _ = write!(
+                body,
                 r#"<label>{other}<input name="other" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label>{password}<input id="password" name="password" type="password" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label class="show"><input type="checkbox" onclick="document.getElementById('password').type=this.checked?'text':'password'">{show}</label><button>{join}</button></form>"#,
                 other = words("wifi-page-other"),
                 password = words("wifi-page-password"),
                 show = words("wifi-page-show"),
                 join = words("wifi-page-join"),
-            ));
+            );
             (false, body)
         }
         Progress::Joining { ssid } => (

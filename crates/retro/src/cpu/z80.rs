@@ -1069,6 +1069,7 @@ impl Cpu {
     /// Runs the instruction of opcode `op`, fetched: returns its clock cycles, the fetch's
     /// among them.
     #[inline]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn execute<B: Bus>(&mut self, bus: &mut B, op: u8) -> u32 {
         match op {
             // NOP
@@ -1482,6 +1483,7 @@ impl Cpu {
     /// The DD (IX) or FD (IY) group: the instructions that use HL with IX or IY instead, H and
     /// L with the index register's halves, (HL) with (IX+d); the others run as they would
     /// without the prefix, 4 cycles later.
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn prefix_index<B: Bus>(&mut self, bus: &mut B, iy: bool) -> u32 {
         let op = self.fetch_op(bus);
         let mut xy = if iy { self.iy } else { self.ix };
@@ -1675,6 +1677,7 @@ impl Cpu {
     }
 
     /// The ED group.
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn prefix_ed<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let op = self.fetch_op(bus);
         match op {
@@ -3693,8 +3696,8 @@ mod tests {
     /// --lib cpu::z80 -- --ignored --nocapture`: Frank Cringle's exercisers (GPL: never in
     /// the repository).
     #[test]
-    #[ignore]
-    fn zexdoc_and_zexall() {
+    #[ignore = "needs the CP/M exercisers (#271)"]
+    fn measure_zexdoc_and_zexall() {
         for name in ["ZEXDOC", "ZEXALL"] {
             let Ok(path) = std::env::var(name) else {
                 println!("{name} not set");
@@ -3715,8 +3718,8 @@ mod tests {
 
     /// Instructions per second on this machine (`--ignored --nocapture`, in release).
     #[test]
-    #[ignore]
-    fn speed() {
+    #[ignore = "a measure, read by hand"]
+    fn measure_speed() {
         // The multiply loop, over and over: LD HL,0; LD B,8; loop: ADD HL,HL; RLA;
         // JR NC,skip; ADD HL,DE; skip: DJNZ loop; INC A; JR start
         let (mut cpu, mut bus) = machine(&[

@@ -101,7 +101,7 @@ impl<T: Timing> Cpu<T> {
         // The condition, known to the handler of a conditional branch.
         let known = class != class::ANY && class >> class::CONDITION_SHIFT != 0;
         let cc = if known {
-            (class >> class::CONDITION_SHIFT) as u16
+            u16::from(class >> class::CONDITION_SHIFT)
         } else {
             (op >> 8) & 0xF
         };
@@ -117,9 +117,9 @@ impl<T: Timing> Cpu<T> {
             _ => (class & 3, class & class::WORD_DISPLACEMENT == 0),
         };
         let disp = if byte {
-            sext8(op as u32)
+            sext8(u32::from(op))
         } else {
-            sext16(self.prefetch()[1] as u32)
+            sext16(u32::from(self.prefetch()[1]))
         };
         let target = self.pc.wrapping_add(2).wrapping_add(disp);
         if kind == class::BSR {
@@ -151,7 +151,7 @@ impl<T: Timing> Cpu<T> {
         let target = self
             .pc
             .wrapping_add(2)
-            .wrapping_add(sext16(self.prefetch()[1] as u32));
+            .wrapping_add(sext16(u32::from(self.prefetch()[1])));
         // DBF's condition (false) never holds.
         if class != class::DBF && self.condition((op >> 8) & 0xF) {
             self.idle(4);
@@ -160,7 +160,7 @@ impl<T: Timing> Cpu<T> {
         }
         let r = (op & 7) as usize;
         let count = (self.d[r] as u16).wrapping_sub(1);
-        self.d[r] = (self.d[r] & 0xFFFF_0000) | count as u32;
+        self.d[r] = (self.d[r] & 0xFFFF_0000) | u32::from(count);
         if count != 0xFFFF {
             return self.idle_then_jump(bus, 2, target);
         }
@@ -190,7 +190,7 @@ impl<T: Timing> Cpu<T> {
     /// target and the address of the next instruction.
     fn jump_target<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(u32, u32), Fault> {
         let (m, r) = src_field(op);
-        let ext = self.prefetch()[1] as u32;
+        let ext = u32::from(self.prefetch()[1]);
         let next = self.pc.wrapping_add(2);
         Ok(match (m, r) {
             (2, _) => (self.an(r as usize), next),
@@ -297,7 +297,7 @@ impl<T: Timing> Cpu<T> {
     /// LINK An,#d16: push An, An = SP, SP += d16.
     pub(crate) fn op_link<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(), Fault> {
         let r = (op & 7) as usize;
-        let d = sext16(self.extension(bus)? as u32);
+        let d = sext16(u32::from(self.extension(bus)?));
         let value = self.an(r);
         let sp = self.a7().wrapping_sub(4);
         self.set_a7(sp);

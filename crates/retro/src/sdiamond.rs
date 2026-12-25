@@ -54,14 +54,14 @@ impl Panel {
         } else {
             !self.shift
         };
-        self.icons.set(now, u32::from(self.enabled), lit.into())
+        self.icons.set(now, u32::from(self.enabled), lit.into());
     }
 }
 
 impl Board for Panel {
     #[cfg(test)]
     fn serial(&mut self, _now: u64, _channel: u8, byte: u8) {
-        self.output.push(byte)
+        self.output.push(byte);
     }
 
     fn pins(&self, _now: u64, port: u8) -> u8 {
@@ -93,7 +93,7 @@ impl Board for Panel {
                 let high = data & 32 != 0;
                 if high && !self.clock {
                     self.shift = self.shift << 1 | u16::from(data >> 4 & 1);
-                    self.lcd(now)
+                    self.lcd(now);
                 }
                 self.clock = high;
                 return;
@@ -240,16 +240,10 @@ impl Hands for Machine {
 }
 
 #[test]
+#[ignore = "needs the ROMs"]
 fn referee_records_both_knight_promotions_castling_and_en_passant() {
     use shakmaty::{Position, uci::UciMove};
-    let Some(dir) = std::env::var_os("FEMTOCHESS_ROMS") else {
-        return;
-    };
-    let path = std::path::Path::new(&dir).join("sdiamond.zip");
-    if !path.exists() {
-        return;
-    }
-    let data = std::fs::read(path).expect("ROM archive");
+    let data = femtochess_test_support::rom_archive("sdiamond");
     let mut machine = Machine {
         cpu: Cpu::word_swapped(&crate::rom::load_set(&data, SET).expect("Star Diamond")),
         panel: Panel::new(),

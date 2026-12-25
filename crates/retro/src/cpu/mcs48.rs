@@ -527,7 +527,8 @@ impl Cpu {
     /// The instruction after its machine cycles ([`CYCLES`]). The opcodes are matched by exact
     /// values, not ranges: values compile to one jump table, ranges to chains of comparisons.
     #[inline(always)]
-    #[allow(clippy::manual_range_patterns)]
+    #[expect(clippy::manual_range_patterns, reason = "each opcode by its name")]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn execute<B: Bus>(&mut self, bus: &mut B, op: u8) {
         match op {
             // NOP

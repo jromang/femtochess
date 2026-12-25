@@ -19,8 +19,8 @@ impl Cpu {
         carry_in: bool,
         keep_z: bool,
     ) -> u32 {
-        let m = size.mask() as u64;
-        let sum = (src as u64 & m) + (dst as u64 & m) + carry_in as u64;
+        let m = u64::from(size.mask());
+        let sum = (u64::from(src) & m) + (u64::from(dst) & m) + u64::from(carry_in);
         let r = (sum & m) as u32;
         let carry = sum > m;
         let ms = size.msb();
@@ -51,9 +51,9 @@ impl Cpu {
     ) -> u32 {
         let m = size.mask();
         let (s, d) = (src & m, dst & m);
-        let r = d.wrapping_sub(s).wrapping_sub(borrow_in as u32) & m;
+        let r = d.wrapping_sub(s).wrapping_sub(u32::from(borrow_in)) & m;
         let ms = size.msb();
-        let borrow = (s as u64 + borrow_in as u64) > d as u64;
+        let borrow = (u64::from(s) + u64::from(borrow_in)) > u64::from(d);
         let v = (s & ms != d & ms) && (r & ms != d & ms);
         self.set_flag(C, borrow);
         if x {
@@ -142,7 +142,7 @@ impl Cpu {
                         if kind == 0 {
                             // overflow if the sign changed at any point: the bits shifted out and the new sign differ
                             let all = (1u64 << (count + 1)) - 1;
-                            let top = (val as u64 >> (bits - 1 - count)) & all;
+                            let top = (u64::from(val) >> (bits - 1 - count)) & all;
                             ovf = top != 0 && top != all;
                         }
                     }
@@ -175,7 +175,7 @@ impl Cpu {
                 for _ in 0..count % (bits + 1) {
                     if left {
                         let out = v & ms != 0;
-                        v = ((v << 1) | x as u32) & m;
+                        v = ((v << 1) | u32::from(x)) & m;
                         x = out;
                     } else {
                         let out = v & 1 != 0;

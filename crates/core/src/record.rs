@@ -198,10 +198,10 @@ impl Visitor for Reading {
             b"ECO" => tags.eco = Some(value),
             b"Opening" => tags.opening = Some(value),
             b"WhiteType" if value.eq_ignore_ascii_case("program") => {
-                tags.engine = Some(shakmaty::Color::White)
+                tags.engine = Some(shakmaty::Color::White);
             }
             b"BlackType" if value.eq_ignore_ascii_case("program") => {
-                tags.engine = Some(shakmaty::Color::Black)
+                tags.engine = Some(shakmaty::Color::Black);
             }
             b"FemtoAids" => tags.aids = Some(value),
             b"FEN" => head.fen = Some(value),

@@ -36,7 +36,7 @@ impl<M: Program> Engine for Opponent<M> {
             && name.eq_ignore_ascii_case("level")
             && self.level != value
         {
-            self.level = value.trim().to_owned();
+            value.trim().clone_into(&mut self.level);
             self.new_game();
         }
     }

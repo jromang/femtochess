@@ -736,7 +736,7 @@ impl Worker {
                                             });
                                         }
                                         Err(e) => {
-                                            eprintln!("Lichess: unreadable game message: {e}")
+                                            eprintln!("Lichess: unreadable game message: {e}");
                                         }
                                     },
                                     Ok(None) => break,

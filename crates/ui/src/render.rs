@@ -1,5 +1,6 @@
 //! Draws a `View` on the device's window. Presentation only: no game logic here.
 
+use std::fmt::Write as _;
 use std::rc::Rc;
 
 use femtochess_ui_model::{
@@ -14,6 +15,7 @@ use crate::{
     StatusData, TileData, UpdateRowData, VintageItemData, VoiceChoiceData,
 };
 
+#[expect(clippy::too_many_lines, reason = "to be split by #289")]
 pub(crate) fn show(d: &DeviceWindow, view: &View) {
     match view {
         View::Home(v) => {
@@ -703,10 +705,7 @@ fn arrow_path(((x1, y1), (x2, y2)): ((f32, f32), (f32, f32))) -> String {
     ];
     let mut path = String::new();
     for (i, (x, y)) in points.iter().enumerate() {
-        path.push_str(&format!(
-            "{} {x:.3} {y:.3} ",
-            if i == 0 { "M" } else { "L" }
-        ));
+        let _ = write!(path, "{} {x:.3} {y:.3} ", if i == 0 { "M" } else { "L" });
     }
     path.push('Z');
     path

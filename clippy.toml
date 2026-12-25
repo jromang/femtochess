@@ -1,0 +1,4 @@
+# A test may stop on what it did not expect.
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true

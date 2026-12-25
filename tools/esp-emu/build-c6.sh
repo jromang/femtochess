@@ -30,9 +30,11 @@ echo "ESP-Hosted's slave $version for the ESP32-C6"
 idf="$(sed -n 's/^ESP_IDF_VERSION *= *"\(.*\)"/\1/p' "$board/.cargo/config.toml")"
 export IDF_PATH="$espressif/esp-idf/$idf"
 [ -d "$IDF_PATH/components" ] || { echo "no ESP-IDF $idf in $espressif/esp-idf: build the firmware first" >&2; exit 1; }
-export ESP_IDF_VERSION="$(echo "$idf" | sed -n 's/^v\([0-9]*\.[0-9]*\).*/\1/p')"
+ESP_IDF_VERSION="$(echo "$idf" | sed -n 's/^v\([0-9]*\.[0-9]*\).*/\1/p')"
+export ESP_IDF_VERSION
 export IDF_TOOLS_PATH="$espressif"
-export IDF_PYTHON_ENV_PATH="$(ls -d "$espressif"/python_env/idf"$ESP_IDF_VERSION"_* | head -1)"
+IDF_PYTHON_ENV_PATH="$(ls -d "$espressif"/python_env/idf"$ESP_IDF_VERSION"_* | head -1)"
+export IDF_PYTHON_ENV_PATH
 # A tool's folder at the version this ESP-IDF's tools.json recommends: another ESP-IDF's tools may
 # be installed beside them.
 tool() {
@@ -44,14 +46,16 @@ version = next(v["name"] for v in tool["versions"] if v.get("status") == "recomm
 print(os.path.join(tools, name, version, *tool["export_paths"][0]))
 ' "$IDF_PATH/tools/tools.json" "$tools" "$1"
 }
-export ESP_ROM_ELF_DIR="$(tool esp-rom-elfs)"
-export PATH="$IDF_PYTHON_ENV_PATH/bin:$(tool riscv32-esp-elf):$(tool cmake):$(tool ninja):$PATH"
+ESP_ROM_ELF_DIR="$(tool esp-rom-elfs)"
+export ESP_ROM_ELF_DIR
+PATH="$IDF_PYTHON_ENV_PATH/bin:$(tool riscv32-esp-elf):$(tool cmake):$(tool ninja):$PATH"
+export PATH
 echo "ESP-IDF $idf ($IDF_PATH)"
 
 work="$board/target/esp-emu/c6-build"
 rm -rf "$work"
 mkdir -p "$work" "$out"
-cp -r "$hosted/slave" "$work/slave"
+cp -R "$hosted/slave" "$work/slave"
 cd "$work/slave"
 python "$IDF_PATH/tools/idf.py" set-target esp32c6
 nice -n 19 python "$IDF_PATH/tools/idf.py" reconfigure

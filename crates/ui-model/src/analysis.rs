@@ -51,7 +51,7 @@ pub struct LichessRow {
 /// What to ask Lichess about the position on the board, while Gaia watches: its tablebase up
 /// to 7 pieces; else its players' moves in the opening (signed in, the player's rating group),
 /// and its cloud evaluation.
-pub fn ask(position: &Chess, signed_in: bool, elo: u32) -> Ask {
+pub(crate) fn ask(position: &Chess, signed_in: bool, elo: u32) -> Ask {
     let pieces = position.board().occupied().count();
     Ask {
         fen: femtochess_core::shakmaty::fen::Fen::from_position(position, EnPassantMode::Legal)
@@ -91,7 +91,7 @@ fn category_wdl(category: &str) -> Option<i8> {
 }
 
 /// Lichess's tablebase as an analysis: each move with its verdict for its player.
-pub fn tablebase_analysis(position: &Chess, answer: &TablebaseAnswer) -> Option<Analysis> {
+pub(crate) fn tablebase_analysis(position: &Chess, answer: &TablebaseAnswer) -> Option<Analysis> {
     category_wdl(&answer.category)?;
     let lines: Vec<Line> = answer
         .moves
@@ -297,7 +297,7 @@ pub fn white_share(score: Option<Score>, turn: Color) -> f32 {
 }
 
 /// A line's first `count` moves from `position`, numbered, in figurines.
-pub fn line_text(position: &Chess, moves: &[Move], count: usize) -> String {
+pub(crate) fn line_text(position: &Chess, moves: &[Move], count: usize) -> String {
     let mut pos = position.clone();
     let mut words = Vec::new();
     for (i, &m) in moves.iter().take(count).enumerate() {
@@ -318,7 +318,7 @@ pub fn line_text(position: &Chess, moves: &[Move], count: usize) -> String {
 }
 
 /// "Gaia · depth 22", or the tables': "Syzygy · DTZ 23".
-pub fn engine_line(lang: Language, analysis: Option<&Analysis>) -> String {
+pub(crate) fn engine_line(lang: Language, analysis: Option<&Analysis>) -> String {
     match analysis {
         Some(a) if tablebase(a).is_some() => match tablebase(a).flatten() {
             Some(dtz) => format!("{} · {} {dtz}", text::SYZYGY, text::DTZ),
@@ -330,6 +330,10 @@ pub fn engine_line(lang: Language, analysis: Option<&Analysis>) -> String {
 }
 
 /// The best line's distance to zeroing, if the analysis is the tables'.
+#[expect(
+    clippy::option_option,
+    reason = "asked or not, and what for: a type of its own comes with #285"
+)]
 fn tablebase(analysis: &Analysis) -> Option<Option<u32>> {
     match analysis.lines.first()?.score? {
         Score::Tablebase { dtz, .. } => Some(dtz),
@@ -339,7 +343,11 @@ fn tablebase(analysis: &Analysis) -> Option<Option<u32>> {
 
 /// The best move of the analysis, in figurines, and its evaluation with the depth:
 /// ("♗e7", "+0.32 · depth 22").
-pub fn best(lang: Language, position: &Chess, analysis: &Analysis) -> Option<(String, String)> {
+pub(crate) fn best(
+    lang: Language,
+    position: &Chess,
+    analysis: &Analysis,
+) -> Option<(String, String)> {
     let line = analysis.lines.first()?;
     let &m = line.moves.first()?;
     if !position.is_legal(m) {
@@ -353,7 +361,7 @@ pub fn best(lang: Language, position: &Chess, analysis: &Analysis) -> Option<(St
 }
 
 /// The evaluation with the depth: "+0.32 · depth 22"; the tables': "1-0 · DTZ 23".
-pub fn kibitz(lang: Language, position: &Chess, analysis: &Analysis) -> String {
+pub(crate) fn kibitz(lang: Language, position: &Chess, analysis: &Analysis) -> String {
     let eval = analysis
         .lines
         .first()

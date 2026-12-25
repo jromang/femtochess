@@ -725,7 +725,7 @@ pub struct Lines {
 impl Lines {
     /// The square shown: one file and one rank lit.
     pub fn square(&self) -> Option<Square> {
-        (self.files.count_ones() == 1 && self.ranks.count_ones() == 1).then(|| {
+        (self.files.is_power_of_two() && self.ranks.is_power_of_two()).then(|| {
             Square::from_coords(
                 File::new(self.files.trailing_zeros()),
                 Rank::new(self.ranks.trailing_zeros()),

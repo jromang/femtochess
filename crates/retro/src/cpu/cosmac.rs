@@ -348,6 +348,7 @@ impl Cpu {
     }
 
     /// The fetch and execute cycles of an instruction.
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn instruction<B: Bus + ?Sized>(&mut self, bus: &mut B) -> u32 {
         self.state = State::Ready;
         self.tick(bus);
@@ -606,6 +607,7 @@ impl Cpu {
 
     /// The CDP1806's instructions after the 0x68 prefix: the second fetch (its machine cycle begun
     /// by the caller) and the execute cycles.
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn extended<B: Bus + ?Sized>(&mut self, bus: &mut B) -> u32 {
         let op = self.immediate(bus);
         self.tick(bus);
@@ -1320,7 +1322,7 @@ mod tests {
     /// The conditions all true (Q, D = 0, DF, IE, EF1–4) or all false.
     fn conditions(cpu: &mut Cpu, bus: &mut TestBus, on: bool) {
         cpu.q = on;
-        cpu.d = if on { 0 } else { 1 };
+        cpu.d = u8::from(!on);
         cpu.df = on;
         cpu.ie = on;
         bus.ef = [on; 4];

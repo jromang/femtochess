@@ -151,6 +151,7 @@ fn main() {
 /// Maia and Gaia together, the microphones with the loudspeaker. Of these, the e-board's link, Wi-Fi,
 /// Bluetooth and the loudspeaker are on the board (the C6 module with it): missing, they failed at
 /// the start (the card is not: an empty slot is no failure).
+#[expect(clippy::fn_params_excessive_bools, reason = "named by #304")]
 fn capabilities(
     board: &board::Board,
     screen: bool,
@@ -215,6 +216,7 @@ fn updates() -> femtochess_app::Updates {
 }
 
 /// The application and its loop, on the application's thread.
+#[expect(clippy::too_many_lines, reason = "to be split by #304")]
 fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // The fonts and the engines' tables, unpacked on the other core while the drivers start.
     #[cfg(packed_assets)]

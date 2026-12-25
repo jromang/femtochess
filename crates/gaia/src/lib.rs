@@ -222,7 +222,7 @@ fn search_limits(position: &Chess, limits: &Limits) -> SearchLimits {
 }
 
 impl Engine for Gaia {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "Gaia"
     }
 

@@ -314,7 +314,6 @@ impl Engine for ChessCard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
 
     #[test]
     fn rejects_missing_or_silent_programs() {
@@ -339,17 +338,11 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs the ROMs"]
     fn special_moves_through_the_host_port() {
-        let Some(dir) = std::env::var_os("FEMTOCHESS_ROMS") else {
-            return;
-        };
         for set in ["fcc20", "fcc36", "fcc10", "fcc15"] {
-            let path = Path::new(&dir).join(format!("{set}.zip"));
-            if !path.exists() {
-                continue;
-            }
-            let rom =
-                crate::rom::load_set(&std::fs::read(path).expect("ROM archive"), set).expect(set);
+            let archive = femtochess_test_support::rom_archive(set);
+            let rom = crate::rom::load_set(&archive, set).expect(set);
             let fresh = Card::boot(model(set).expect(set), rom.into(), 1, &|| false).expect(set);
             for moves in [
                 "e2e4 a7a6 e4e5 d7d5 e5d6",

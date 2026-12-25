@@ -1,6 +1,7 @@
 //! A chess clock driven by explicit timestamps (`now` is the time since an arbitrary start), so
 //! that it can be tested without waiting.
 
+use std::fmt::Write as _;
 use std::time::Duration;
 
 use shakmaty::{ByColor, Color};
@@ -104,7 +105,7 @@ impl Cadence {
             } => {
                 let mut text = format!("{moves}/{}/{}", base.as_secs() / 60, then.as_secs() / 60);
                 if !increment.is_zero() {
-                    text.push_str(&format!("+{}", increment.as_secs()));
+                    let _ = write!(text, "+{}", increment.as_secs());
                 }
                 text
             }

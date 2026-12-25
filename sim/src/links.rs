@@ -17,21 +17,21 @@ use femtochess_platform::usb::{self, Parity, Serial, StopBits, Transport};
 use femtochess_platform::{BoardKind, BoardLink, LinkError};
 
 /// Locks the emulator; a panic in another holder leaves the board usable.
-pub fn lock(board: &Mutex<BoardEmulator>) -> MutexGuard<'_, BoardEmulator> {
+pub(crate) fn lock(board: &Mutex<BoardEmulator>) -> MutexGuard<'_, BoardEmulator> {
     board
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The emulated board, shared with its window.
 #[derive(Debug)]
-pub struct EmulatedLink {
+pub(crate) struct EmulatedLink {
     board: Arc<Mutex<BoardEmulator>>,
     pending: Vec<u8>,
 }
 
 impl EmulatedLink {
-    pub fn new(board: Arc<Mutex<BoardEmulator>>) -> EmulatedLink {
+    pub(crate) fn new(board: Arc<Mutex<BoardEmulator>>) -> EmulatedLink {
         EmulatedLink {
             board,
             pending: Vec::new(),
@@ -39,7 +39,7 @@ impl EmulatedLink {
     }
 
     /// The link to the emulated board, if its cable is plugged in.
-    pub fn open(board: Arc<Mutex<BoardEmulator>>) -> Result<Box<dyn BoardLink>, LinkError> {
+    pub(crate) fn open(board: Arc<Mutex<BoardEmulator>>) -> Result<Box<dyn BoardLink>, LinkError> {
         if !lock(&board).plugged() {
             return Err(LinkError::Disconnected);
         }
@@ -84,7 +84,7 @@ impl BoardLink for EmulatedLink {
 
 /// A real board plugged into the PC: where it is, which board, how its line is set.
 #[derive(Clone, Debug)]
-pub struct PcBoard {
+pub(crate) struct PcBoard {
     pub path: String,
     ids: Option<(u16, u16)>,
     pub kind: BoardKind,
@@ -97,14 +97,14 @@ pub struct PcBoard {
 }
 
 /// Manual OSA speeds, with the Saitek factory setting first.
-pub const OSA_RATES: [u32; 4] = [1200, 2400, 4800, 9600];
+pub(crate) const OSA_RATES: [u32; 4] = [1200, 2400, 4800, 9600];
 
 /// Shared with unrelated Espressif devices. Only consider a port the user
 /// selected, never pick one from the system automatically in `find`.
-pub const ESPRESSIF_SERIAL: (u16, u16) = (0x303a, 0x1001);
+pub(crate) const ESPRESSIF_SERIAL: (u16, u16) = (0x303a, 0x1001);
 
 /// The kinds `--board` names.
-pub fn parse_kind(name: &str) -> Option<BoardKind> {
+pub(crate) fn parse_kind(name: &str) -> Option<BoardKind> {
     Some(match name {
         "eboard" => BoardKind::EBoard,
         "certabo" => BoardKind::Certabo,
@@ -143,7 +143,7 @@ fn is_hid(path: &str) -> bool {
 
 impl PcBoard {
     /// Keep the OSA control lines unchanged, including at 9600 baud.
-    pub fn with_osa_baud(mut self, baud: u32) -> Self {
+    pub(crate) fn with_osa_baud(mut self, baud: u32) -> Self {
         if self.kind == BoardKind::SaitekOsa
             && let Some(line) = &mut self.serial
         {
@@ -153,7 +153,7 @@ impl PcBoard {
     }
 
     /// The board at `path`: `kind` if given, else what its USB IDs say, else the e-board.
-    pub fn at(path: &str, kind: Option<BoardKind>) -> PcBoard {
+    pub(crate) fn at(path: &str, kind: Option<BoardKind>) -> PcBoard {
         let ids = if is_hid(path) {
             hidraw_ids(path)
         } else {
@@ -162,7 +162,11 @@ impl PcBoard {
         Self::from_ids(path, kind, ids)
     }
 
-    pub fn from_ids(path: &str, kind: Option<BoardKind>, ids: Option<(u16, u16)>) -> PcBoard {
+    pub(crate) fn from_ids(
+        path: &str,
+        kind: Option<BoardKind>,
+        ids: Option<(u16, u16)>,
+    ) -> PcBoard {
         // Bauerino manual, pp. 40 and 46: 38400 baud, v1 output. Keep DTR
         // asserted as in the Windows traces that actually received data.
         if ids == Some(ESPRESSIF_SERIAL)
@@ -214,7 +218,7 @@ impl PcBoard {
 
     /// Discover candidates without opening any serial port. A generic USB adapter
     /// might be connected to something other than a chessboard.
-    pub fn candidates() -> Vec<(String, u16, u16)> {
+    pub(crate) fn candidates() -> Vec<(String, u16, u16)> {
         serialport::available_ports()
             .inspect_err(|e| diagnostics::event(format_args!("USB enumeration failed: {e}")))
             .unwrap_or_default()
@@ -230,7 +234,7 @@ impl PcBoard {
     }
 
     /// The first known board plugged in, of `kind` if given: serial ports, then HID devices.
-    pub fn find(kind: Option<BoardKind>) -> Option<PcBoard> {
+    pub(crate) fn find(kind: Option<BoardKind>) -> Option<PcBoard> {
         Self::candidates()
             .into_iter()
             .find(|&(_, vid, pid)| {
@@ -242,7 +246,7 @@ impl PcBoard {
     }
 
     /// Called both for the initial connection and for each reconnect.
-    pub fn open(&self) -> Result<Box<dyn BoardLink>, LinkError> {
+    pub(crate) fn open(&self) -> Result<Box<dyn BoardLink>, LinkError> {
         let id = self
             .ids
             .map_or_else(|| "unknown".into(), |(v, p)| format!("{v:04x}:{p:04x}"));
@@ -430,7 +434,7 @@ fn first_usage_page(descriptor: &[u8]) -> Option<u16> {
 }
 
 /// A real board on a USB serial port, at its line's settings.
-pub struct SerialLink {
+pub(crate) struct SerialLink {
     port: Box<dyn serialport::SerialPort>,
     kind: BoardKind,
     probe: &'static [BoardKind],
@@ -441,12 +445,12 @@ impl std::fmt::Debug for SerialLink {
         f.debug_struct("SerialLink")
             .field("port", &self.port.name())
             .field("kind", &self.kind)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
 impl SerialLink {
-    pub fn open(
+    pub(crate) fn open(
         path: &str,
         line: &Serial,
         kind: BoardKind,
@@ -479,7 +483,7 @@ impl BoardLink for SerialLink {
     fn set_serial(&mut self, baud: u32, dtr: bool) -> Result<(), LinkError> {
         self.port
             .set_baud_rate(baud)
-            .and_then(|_| self.port.write_data_terminal_ready(dtr))
+            .and_then(|()| self.port.write_data_terminal_ready(dtr))
             .map_err(|e| LinkError::Io(e.into()))
     }
 
@@ -516,7 +520,7 @@ const O_NONBLOCK: i32 = 0o4000;
 /// the report ID; a read is one input report (hidapi's way, as the CoreP4X's USB host does).
 #[cfg(not(any(windows, target_os = "macos")))]
 #[derive(Debug)]
-pub struct HidrawLink {
+pub(crate) struct HidrawLink {
     file: std::fs::File,
     outputs: Vec<u8>,
     kind: BoardKind,
@@ -525,7 +529,7 @@ pub struct HidrawLink {
 #[cfg(not(any(windows, target_os = "macos")))]
 impl HidrawLink {
     #[cfg(target_os = "linux")]
-    pub fn open(path: &str, kind: BoardKind) -> Result<HidrawLink, LinkError> {
+    pub(crate) fn open(path: &str, kind: BoardKind) -> Result<HidrawLink, LinkError> {
         use std::os::unix::fs::OpenOptionsExt;
         let file = std::fs::OpenOptions::new()
             .read(true)
@@ -542,8 +546,8 @@ impl HidrawLink {
             .unwrap_or_default();
         Ok(HidrawLink {
             file,
-            kind,
             outputs,
+            kind,
         })
     }
 

@@ -1082,6 +1082,7 @@ impl Model {
     /// some 30 to 40 ms on one of the ESP32-P4's cores at the 0.5 to 0.7 multiply-adds a cycle
     /// its kernel is estimated to reach). Whether it went to its end; if not, `ws` holds nothing
     /// of use.
+    #[expect(clippy::too_many_lines, reason = "to be split by #302")]
     pub fn forward_until(
         &self,
         tokens: &[f32],

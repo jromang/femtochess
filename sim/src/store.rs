@@ -8,16 +8,16 @@ use std::path::PathBuf;
 use femtochess_platform::Store;
 
 #[derive(Debug)]
-pub struct FolderStore {
+pub(crate) struct FolderStore {
     dir: PathBuf,
 }
 
 impl FolderStore {
-    pub fn new() -> FolderStore {
+    pub(crate) fn new() -> FolderStore {
         FolderStore::at(crate::storage::data_dir().join("state"))
     }
 
-    pub fn at(dir: PathBuf) -> FolderStore {
+    pub(crate) fn at(dir: PathBuf) -> FolderStore {
         FolderStore { dir }
     }
 

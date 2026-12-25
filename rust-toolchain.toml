@@ -1,0 +1,6 @@
+# The host's toolchain. Pinned: a new release's lints would otherwise turn CI red by themselves.
+# The board has its own (boards/corep4x/rust-toolchain.toml).
+[toolchain]
+channel = "1.99.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

@@ -166,11 +166,8 @@ mod tests {
         path
     }
 
-    fn two() -> Option<RomDirectory> {
-        Some(RomDirectory::from([
-            ("rebel5".into(), (200, 1)),
-            ("chmate".into(), (100, 2)),
-        ]))
+    fn two() -> RomDirectory {
+        RomDirectory::from([("rebel5".into(), (200, 1)), ("chmate".into(), (100, 2))])
     }
 
     #[test]
@@ -245,7 +242,7 @@ mod tests {
     fn only_added_or_changed_sets_are_verified_in_catalogue_order() {
         let sd = card("changes");
         let index = sd.join("engines/retro/femtochess.idx");
-        let initial = scan(&sd, Some(two), false, |_, _| {}, |_| true);
+        let initial = scan(&sd, Some(|| Some(two())), false, |_, _| {}, |_| true);
         assert_eq!(
             initial.programs,
             ["turochamp", "microchess", "chmate", "rebel5"]
@@ -253,7 +250,13 @@ mod tests {
         assert_eq!(fs::metadata(&index).expect("index").len(), 64);
         assert_eq!(
             initial,
-            scan(&sd, Some(two), false, |_, _| {}, |_| panic!("cache hit"))
+            scan(
+                &sd,
+                Some(|| Some(two())),
+                false,
+                |_, _| {},
+                |_| panic!("cache hit")
+            )
         );
 
         let changed = || {
@@ -341,22 +344,11 @@ mod tests {
         fs::remove_dir_all(sd).expect("cleanup");
     }
 
-    /// With the real archives (`$FEMTOCHESS_ROMS`, else the simulator's card): the cartridge is
-    /// found with its machine, then from the index.
+    /// With the real archives: the cartridge is found with its machine, then from the index.
     #[test]
+    #[ignore = "needs the ROMs"]
     fn a_real_cartridge_is_offered_with_its_machine() {
-        let roms = std::env::var_os("FEMTOCHESS_ROMS")
-            .map(std::path::PathBuf::from)
-            .or_else(|| {
-                let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
-                Some(home.join(".local/share/femtochess/sd/engines/retro"))
-            });
-        let Some(roms) =
-            roms.filter(|d| ["mm4.zip", "hg440.zip"].iter().all(|f| d.join(f).exists()))
-        else {
-            eprintln!("no mm4.zip and hg440.zip: skipped");
-            return;
-        };
+        let roms = femtochess_test_support::roms();
         let sd = card("real-cartridge");
         for file in ["mm4.zip", "hg440.zip"] {
             fs::copy(roms.join(file), sd.join("engines/retro").join(file)).expect("copy");
@@ -385,14 +377,20 @@ mod tests {
         let sd = card("damage");
         let index = sd.join("engines/retro/femtochess.idx");
         fs::write(&index, b"torn write").expect("corrupt index");
-        let offered = scan(&sd, Some(two), false, |_, _| {}, |set| set == "rebel5");
+        let offered = scan(
+            &sd,
+            Some(|| Some(two())),
+            false,
+            |_, _| {},
+            |set| set == "rebel5",
+        );
         assert_eq!(offered.programs, ["turochamp", "microchess", "rebel5"]);
         let saved = fs::read(&index).expect("rebuilt");
         assert_eq!(saved.len(), 32);
         let mut verified = 0;
         scan(
             &sd,
-            Some(two),
+            Some(|| Some(two())),
             true,
             |_, _| {},
             |_| {
@@ -404,7 +402,7 @@ mod tests {
         assert_eq!(fs::read(&index).expect("untouched"), saved);
         let offered = scan(
             &sd,
-            Some(two),
+            Some(|| Some(two())),
             false,
             |_, _| {},
             |set| {

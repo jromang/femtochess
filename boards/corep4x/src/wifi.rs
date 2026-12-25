@@ -30,7 +30,7 @@ use femtochess_platform::{Wifi, WifiFailure, WifiNetwork};
 use log::{info, warn};
 
 /// The board's own network's address, its DHCP server's, and the phones' DNS.
-pub const AP_ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 168, 4, 1);
+pub(crate) const AP_ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 168, 4, 1);
 /// Its channel when the station is on no network.
 const AP_CHANNEL: u8 = 1;
 /// Phones at once on the board's own network.
@@ -55,7 +55,7 @@ enum Event {
 }
 
 /// The module's Wi-Fi, started in station mode.
-pub struct Radio {
+pub(crate) struct Radio {
     wifi: EspWifi<'static>,
     events: Receiver<Event>,
     _subscriptions: [EspSubscription<'static, System>; 2],
@@ -69,7 +69,7 @@ impl Radio {
     /// Starts the module's Wi-Fi: its driver (`esp_wifi_init`, forwarded to the module), the
     /// station's and the access point's network interfaces, station mode. On an error the
     /// driver is not dropped (its drop panics when the module does not answer): it stays, unused.
-    pub fn start(sysloop: &EspSystemEventLoop) -> Result<Radio, EspError> {
+    pub(crate) fn start(sysloop: &EspSystemEventLoop) -> Result<Radio, EspError> {
         // SAFETY: the modem is a marker for the Wi-Fi driver, taken nowhere else (the firmware
         // never takes the peripherals); on the CoreP4X it stands for the C6 module.
         let modem = unsafe { esp_idf_svc::hal::modem::Modem::steal() };
@@ -100,6 +100,7 @@ impl Radio {
         let (sta, ap) = match netifs {
             Ok(netifs) => netifs,
             Err(e) => {
+                #[expect(clippy::mem_forget, reason = "its drop panics without the module")]
                 std::mem::forget(driver);
                 return Err(e);
             }
@@ -127,6 +128,7 @@ impl Radio {
         let subscriptions = match subscribed {
             Ok(subscriptions) => subscriptions,
             Err(e) => {
+                #[expect(clippy::mem_forget, reason = "its drop panics without the module")]
                 std::mem::forget(wifi);
                 return Err(e);
             }
@@ -142,6 +144,7 @@ impl Radio {
             .prepare_access_point()
             .and_then(|()| radio.wifi.start())
         {
+            #[expect(clippy::mem_forget, reason = "its drop panics without the module")]
             std::mem::forget(radio);
             return Err(e);
         }
@@ -171,14 +174,16 @@ impl Radio {
             let mut raw = wifi_config_t { ap: config };
             // SAFETY: ESP-IDF's Wi-Fi API, initialised, its mode with an access point; `raw` is
             // an access point's configuration and lives across the call, which copies it.
-            esp!(unsafe { sys::esp_wifi_set_config(sys::wifi_interface_t_WIFI_IF_AP, &mut raw) })
+            esp!(unsafe {
+                sys::esp_wifi_set_config(sys::wifi_interface_t_WIFI_IF_AP, &raw mut raw)
+            })
         });
         self.access_point = false;
         prepared.and_then(|()| self.set_mode())
     }
 
     /// The station's MAC address, the module's (the factory firmware reads it the same way).
-    pub fn mac(&self) -> Result<[u8; 6], EspError> {
+    pub(crate) fn mac(&self) -> Result<[u8; 6], EspError> {
         let mut mac = [0u8; 6];
         // SAFETY: ESP-IDF's Wi-Fi API (forwarded to the module), the driver started; it writes
         // the 6 bytes of `mac`.
@@ -190,7 +195,7 @@ impl Radio {
 
     /// The networks in range, as the module reports them: each access point, its name, its
     /// signal (dBm), whether it asks for a password.
-    pub fn scan_raw(&mut self) -> Result<Vec<Seen>, EspError> {
+    pub(crate) fn scan_raw(&mut self) -> Result<Vec<Seen>, EspError> {
         let mut tries = 0;
         loop {
             tries += 1;
@@ -253,14 +258,14 @@ impl Radio {
     fn station_channel(&self) -> Option<u8> {
         let mut info = sys::wifi_ap_record_t::default();
         // SAFETY: ESP-IDF fills `info` when the station is joined; an error otherwise.
-        esp!(unsafe { sys::esp_wifi_sta_get_ap_info(&mut info) }).ok()?;
+        esp!(unsafe { sys::esp_wifi_sta_get_ap_info(&raw mut info) }).ok()?;
         Some(info.primary)
     }
 }
 
 /// An access point a scan found.
 #[derive(Clone, Debug)]
-pub struct Seen {
+pub(crate) struct Seen {
     pub ssid: String,
     pub rssi: i8,
     pub secure: bool,
@@ -270,15 +275,15 @@ pub struct Seen {
 fn scan_once() -> Result<Vec<Seen>, EspError> {
     let config = sys::wifi_scan_config_t::default();
     // SAFETY: ESP-IDF's Wi-Fi API, the driver started; `config` lives across the blocking call.
-    esp!(unsafe { sys::esp_wifi_scan_start(&config, true) })?;
+    esp!(unsafe { sys::esp_wifi_scan_start(&raw const config, true) })?;
     let mut count: u16 = 0;
     // SAFETY: ESP-IDF writes the number of access points found.
-    esp!(unsafe { sys::esp_wifi_scan_get_ap_num(&mut count) })?;
+    esp!(unsafe { sys::esp_wifi_scan_get_ap_num(&raw mut count) })?;
     let mut records = vec![sys::wifi_ap_record_t::default(); usize::from(count)];
     let mut fetched = count;
     // SAFETY: `records` holds `fetched` entries; ESP-IDF writes at most that many and says how
     // many it wrote (and frees its own list).
-    esp!(unsafe { sys::esp_wifi_scan_get_ap_records(&mut fetched, records.as_mut_ptr()) })?;
+    esp!(unsafe { sys::esp_wifi_scan_get_ap_records(&raw mut fetched, records.as_mut_ptr()) })?;
     records.truncate(usize::from(fetched));
     Ok(records
         .iter()
@@ -447,12 +452,13 @@ impl Wifi for Radio {
         let mut raw = wifi_config_t { sta: config };
         // SAFETY: ESP-IDF's Wi-Fi API, the driver started; `raw` is a station configuration and
         // lives across the call, which copies it.
-        let configured =
-            esp!(unsafe { sys::esp_wifi_set_config(sys::wifi_interface_t_WIFI_IF_STA, &mut raw) })
-                .and_then(|()| {
-                    // SAFETY: as above.
-                    esp!(unsafe { sys::esp_wifi_connect() })
-                });
+        let configured = esp!(unsafe {
+            sys::esp_wifi_set_config(sys::wifi_interface_t_WIFI_IF_STA, &raw mut raw)
+        })
+        .and_then(|()| {
+            // SAFETY: as above.
+            esp!(unsafe { sys::esp_wifi_connect() })
+        });
         if let Err(e) = configured {
             return Err(WifiFailure::Other(format!("the module: {e}")));
         }
@@ -524,7 +530,9 @@ impl Wifi for Radio {
         let started = self.set_mode().and_then(|()| {
             // SAFETY: ESP-IDF's Wi-Fi API, the driver started, the mode with an access point;
             // `raw` is an access point's configuration and lives across the call, which copies it.
-            esp!(unsafe { sys::esp_wifi_set_config(sys::wifi_interface_t_WIFI_IF_AP, &mut raw) })
+            esp!(unsafe {
+                sys::esp_wifi_set_config(sys::wifi_interface_t_WIFI_IF_AP, &raw mut raw)
+            })
         });
         if let Err(e) = started {
             self.access_point = false;
@@ -541,8 +549,7 @@ impl Wifi for Radio {
             .wifi
             .ap_netif()
             .get_ip_info()
-            .map(|info| info.ip)
-            .unwrap_or(AP_ADDRESS);
+            .map_or(AP_ADDRESS, |info| info.ip);
         info!(
             "wifi: the board's network \"{ssid}\" on channel {}, at {ip}",
             config.channel

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-pub fn data_dir() -> PathBuf {
+pub(crate) fn data_dir() -> PathBuf {
     #[cfg(windows)]
     let base = std::env::var_os("LOCALAPPDATA")
         .filter(|s| !s.is_empty())
@@ -18,6 +18,6 @@ pub fn data_dir() -> PathBuf {
     base.expect("no user data directory").join("femtochess")
 }
 
-pub fn default_root() -> PathBuf {
+pub(crate) fn default_root() -> PathBuf {
     data_dir().join("sd")
 }

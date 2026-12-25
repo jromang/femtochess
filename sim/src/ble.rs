@@ -19,7 +19,7 @@ use tokio::sync::mpsc as async_mpsc;
 
 /// The UUIDs of the service and its two characteristics.
 #[derive(Clone, Copy, Debug)]
-pub struct UartUuids {
+pub(crate) struct UartUuids {
     pub service: Uuid,
     /// Written by the central.
     pub rx: Uuid,
@@ -29,14 +29,14 @@ pub struct UartUuids {
 
 /// A BLE peripheral on the PC's default adapter.
 #[derive(Debug)]
-pub struct BluezUart {
+pub(crate) struct BluezUart {
     events: Receiver<BleEvent>,
     outgoing: async_mpsc::UnboundedSender<Vec<u8>>,
 }
 
 impl BluezUart {
     /// Powers the adapter, registers the service and advertises it under `name`.
-    pub fn start(name: &str, uuids: UartUuids) -> Result<BluezUart, String> {
+    pub(crate) fn start(name: &str, uuids: UartUuids) -> Result<BluezUart, String> {
         let (events_tx, events) = mpsc::channel();
         let (outgoing, outgoing_rx) = async_mpsc::unbounded_channel();
         let (ready_tx, ready_rx) = mpsc::channel();

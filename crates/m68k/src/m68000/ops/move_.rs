@@ -84,8 +84,8 @@ impl<T: Timing> Cpu<T> {
             // (xxx).L after a memory source (not immediate): the low address word is used from the queue and the queue refilled
             // after the write.
             (7, 1) if src_mem => {
-                let hi = self.extension(bus)? as u32;
-                let addr = hi << 16 | self.prefetch[1] as u32;
+                let hi = u32::from(self.extension(bus)?);
+                let addr = hi << 16 | u32::from(self.prefetch[1]);
                 self.write_mem(bus, addr, sz, v)?;
                 self.extension(bus)?;
                 self.prefetch_next(bus)
@@ -120,7 +120,7 @@ impl<T: Timing> Cpu<T> {
 
     #[inline(always)]
     pub(crate) fn op_moveq<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(), Fault> {
-        let v = sext8(op as u32);
+        let v = sext8(u32::from(op));
         self.d[((op >> 9) & 7) as usize] = v;
         self.set_logic_flags(v, Sz::L);
         self.prefetch_next(bus)

@@ -39,6 +39,7 @@ impl StopFlag {
     }
 
     /// This flag, raised by `other` too.
+    #[must_use]
     pub fn or(&self, other: &StopFlag) -> StopFlag {
         StopFlag {
             raised: self.raised.clone(),

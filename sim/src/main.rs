@@ -128,6 +128,10 @@ struct Args {
     elo: Option<u32>,
     sounds: Option<Level>,
     /// `--voice NAME|off`, over the preferences.
+    #[expect(
+        clippy::option_option,
+        reason = "asked or not, and what for: a type of its own comes with #285"
+    )]
     voice: Option<Option<String>>,
     /// An opening book file, over the preferences.
     book: Option<std::path::PathBuf>,
@@ -154,6 +158,7 @@ const USAGE: &str = "usage: femtochess-sim [--chooser] [--trace-board] [--port /
 [--book FILE.bin] [--voice nl-dirkjan|en-m|…|off] [--language en|fr|de|nl|es|it] \
 [--ble] [--ble-name NAME] [--update-base URL] [--update-test-key]";
 
+#[expect(clippy::too_many_lines, reason = "to be split by #292")]
 fn parse_args() -> Result<Args, String> {
     let mut parsed = Args {
         baud: None,
@@ -229,7 +234,7 @@ fn parse_args() -> Result<Args, String> {
             },
             "--language" => {
                 parsed.language =
-                    Some(Language::from_code(&value()?).ok_or_else(|| USAGE.to_string())?)
+                    Some(Language::from_code(&value()?).ok_or_else(|| USAGE.to_string())?);
             }
             "--engine" => parsed.engine = Some(value()?),
             "--elo" => parsed.elo = Some(value()?.parse().map_err(|_| USAGE.to_string())?),
@@ -241,7 +246,7 @@ fn parse_args() -> Result<Args, String> {
                 parsed.voice = Some(match value()?.as_str() {
                     "off" => None,
                     name => Some(name.to_string()),
-                })
+                });
             }
             "--sounds" => {
                 parsed.sounds = Some(match value()?.as_str() {
@@ -249,7 +254,7 @@ fn parse_args() -> Result<Args, String> {
                     "essential" => Level::Essential,
                     "all" => Level::All,
                     _ => return Err(USAGE.to_string()),
-                })
+                });
             }
             _ => return Err(USAGE.to_string()),
         }
@@ -316,6 +321,7 @@ impl log::Log for Stderr {
 
 static STDERR: Stderr = Stderr;
 
+#[expect(clippy::too_many_lines, reason = "to be split by #292")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if log::set_logger(&STDERR).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
@@ -785,7 +791,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let timer = slint::Timer::default();
     {
         let app = app.clone();
-        let eboard_weak = eboard_window.as_ref().map(|w| w.as_weak());
+        let eboard_weak = eboard_window.as_ref().map(slint::ComponentHandle::as_weak);
         timer.start(
             slint::TimerMode::Repeated,
             femtochess_app::TICK,
@@ -799,7 +805,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let device = screen.window();
                 if let (Some(demo), Some(eboard)) = (
                     demo.as_mut(),
-                    eboard_weak.as_ref().and_then(|w| w.upgrade()),
+                    eboard_weak.as_ref().and_then(slint::Weak::upgrade),
                 ) && !demo.advance(app.session(), app.ui(), app.now(), device, &eboard)
                 {
                     let _ = slint::quit_event_loop();

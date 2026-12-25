@@ -40,6 +40,7 @@ shakmaty.workspace = true
 workspace = true
 
 [dev-dependencies]
+femtochess-test-support.workspace = true
 # The 6502 core of cpu::m65's differential test.
 mos6502 = "0.10.1"
 serde_json.workspace = true

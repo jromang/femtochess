@@ -473,7 +473,7 @@ impl Bus for Bus68k<'_> {
             && let Some(&word) = words.get(off >> 1)
         {
             self.pins.waits += self.ram_wait;
-            return Ok(u16::from_be(word) as u32);
+            return Ok(u32::from(u16::from_be(word)));
         }
         self.read(address, Size::Word, fc)
     }

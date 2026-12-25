@@ -55,20 +55,20 @@ mod ffi {
 
     // `components/m5stack_display/femtochess_display/shim.c`.
     unsafe extern "C" {
-        pub fn fc_touch_start(
+        pub(super) fn fc_touch_start(
             bus: i2c_master_bus_handle_t,
             timeout_ms: u32,
             step: *mut c_int,
         ) -> esp_err_t;
-        pub fn fc_touch_interrupts() -> u32;
-        pub fn fc_touch_interrupt_level() -> c_int;
-        pub fn fc_touch_read(count: *mut u8, x: *mut u16, y: *mut u16) -> esp_err_t;
+        pub(super) fn fc_touch_interrupts() -> u32;
+        pub(super) fn fc_touch_interrupt_level() -> c_int;
+        pub(super) fn fc_touch_read(count: *mut u8, x: *mut u16, y: *mut u16) -> esp_err_t;
     }
 }
 
 /// Why the touch panel did not start, at which step (`shim.c`'s order).
 #[derive(Debug)]
-pub struct TouchError {
+pub(crate) struct TouchError {
     pub step: usize,
     pub error: EspError,
 }
@@ -92,7 +92,7 @@ impl std::error::Error for TouchError {}
 
 /// The touch panel, and the finger down.
 #[derive(Debug)]
-pub struct Touch {
+pub(crate) struct Touch {
     /// Where the finger down was last reported, in the window's coordinates.
     down: Option<LogicalPosition>,
     /// The interrupts counted when the panel was last read.
@@ -115,11 +115,11 @@ impl Touch {
     /// device, its driver (which logs the chip's channels, resolution, ids and firmware as
     /// "CST3XX"), its interrupt. A failure of the interrupt alone leaves the panel read at every
     /// tick.
-    pub fn start(bus: &Bus) -> Result<Touch, TouchError> {
+    pub(crate) fn start(bus: &Bus) -> Result<Touch, TouchError> {
         let mut step = 0;
         // SAFETY: the bus handle is ESP-IDF's master bus, valid for the program's life; the shim
         // writes `step`; it is called once (again: ESP_ERR_INVALID_STATE).
-        let code = unsafe { ffi::fc_touch_start(bus.handle(), TIMEOUT_MS, &mut step) };
+        let code = unsafe { ffi::fc_touch_start(bus.handle(), TIMEOUT_MS, &raw mut step) };
         let interrupt = match EspError::convert(code) {
             Ok(()) => true,
             Err(error) if step == 3 => {
@@ -147,7 +147,7 @@ impl Touch {
     }
 
     /// Its interrupt line's level, for the log: high when idle.
-    pub fn interrupt_level(&self) -> bool {
+    pub(crate) fn interrupt_level(&self) -> bool {
         // SAFETY: reads a GPIO's level.
         unsafe { ffi::fc_touch_interrupt_level() != 0 }
     }
@@ -159,7 +159,7 @@ impl Touch {
 
     /// Reads the panel on a thread of its own from now on (`touch`, see the module's notes):
     /// the window's pointer events wait in the channel returned for the application's loop.
-    pub fn read_on_thread(mut self) -> std::io::Result<Receiver<WindowEvent>> {
+    pub(crate) fn read_on_thread(mut self) -> std::io::Result<Receiver<WindowEvent>> {
         femtochess_ui::touch::read_on_thread(
             move || self.events(),
             PERIOD,
@@ -179,7 +179,9 @@ impl Touch {
         }
         let (mut count, mut x, mut y) = (0u8, 0u16, 0u16);
         // SAFETY: the shim writes the three values, valid for the call; the panel was set up.
-        let read = EspError::convert(unsafe { ffi::fc_touch_read(&mut count, &mut x, &mut y) });
+        let read = EspError::convert(unsafe {
+            ffi::fc_touch_read(&raw mut count, &raw mut x, &raw mut y)
+        });
         if let Err(e) = read {
             self.errors = self.errors.saturating_add(1);
             if self.errors.is_power_of_two() {

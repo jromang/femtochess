@@ -172,7 +172,8 @@ uv run --with playwright python tools/web/smoke.py
 To measure a comparison on Linux, set an absolute path to a card containing Gaia’s gaianet-p4b-n3200 and Maia-3 5M int8 weights. Run only this test so unrelated tests do not inflate the peak.
 
 ```sh
-FEMTO_WEB_MODELS=/path/to/card cargo test -p femtochess-app --lib web_comparison_memory -- --ignored --nocapture
+cargo xtask data
+cargo test -p femtochess-app --lib web_comparison_memory -- --ignored --nocapture
 ```
 
 With the starting position at Elo 1600, a debug run measured 8,460 KiB resident before app creation and a peak of 47,916 KiB with both engines. This covers the Linux test process without a GUI. Measure free heap separately on the CoreP4X.

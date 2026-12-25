@@ -573,8 +573,8 @@ pub trait LocalNetwork: Send + Sync {
     fn browse(&self, service: &str, wait: Duration) -> Vec<Found>;
 }
 
-/// Small secrets (the Lichess token, Wi-Fi passwords): the encrypted NVS on a board, a private
-/// file on the PC. Never on the SD card, never in logs.
+/// Small secrets (the Lichess token, Wi-Fi passwords): the NVS on a board, in plain text
+/// (docs/adr/0002-no-efuses.md), a private file on the PC. Never on the SD card, never in logs.
 pub trait Secrets: Send {
     fn get(&self, key: &str) -> Option<String>;
     fn set(&mut self, key: &str, value: &str) -> std::io::Result<()>;

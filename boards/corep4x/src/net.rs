@@ -43,17 +43,18 @@ use crate::wifi::Radio;
 /// How long after its start the module's bring-up may take, before the boot goes on without it:
 /// the reset (1.3 s), ESP-Hosted's own wait for the module (its card, a second reset if it does
 /// not answer: some 6 s without a module), Wi-Fi's start.
-pub const LINK_WAIT: Duration = Duration::from_secs(12);
+pub(crate) const LINK_WAIT: Duration = Duration::from_secs(12);
 /// How long after the radio's start Bluetooth LE's bring-up may take: after Wi-Fi's, the
 /// controller's two requests (5 s at most each, when the module does not know them) or NimBLE's
 /// sync (5 s at most); a fraction of a second when all goes well.
-pub const BLUETOOTH_WAIT: Duration = Duration::from_secs(20);
+pub(crate) const BLUETOOTH_WAIT: Duration = Duration::from_secs(20);
 /// The radio's thread: what ESP-IDF's and `esp-idf-svc`'s Wi-Fi calls need, a scan's records.
 const RADIO_STACK: usize = 12 * 1024;
 const STEP: u8 = 18;
 const WHAT: &str = "C6 module and Wi-Fi (ESP-Hosted, SDIO slot 1)";
 
 /// The module's link, up.
+#[expect(clippy::struct_field_names, reason = "the time the link took")]
 struct Link {
     reset_pin: i32,
     /// From the reset's start to the module's first answer.
@@ -74,7 +75,7 @@ struct Up {
 }
 
 /// The module's bring-up, under way on its thread.
-pub struct Pending {
+pub(crate) struct Pending {
     sysloop: EspSystemEventLoop,
     outcome: Receiver<Result<Up, String>>,
     bluetooth: Receiver<Result<ble::Up, String>>,
@@ -82,7 +83,7 @@ pub struct Pending {
 }
 
 /// Bluetooth LE's bring-up, under way on the radio's thread after Wi-Fi's.
-pub struct Bluetooth {
+pub(crate) struct Bluetooth {
     outcome: Receiver<Result<ble::Up, String>>,
     started: Instant,
     /// Why it is not waited for (the module was not up in time).
@@ -90,7 +91,7 @@ pub struct Bluetooth {
 }
 
 /// Starts the module's bring-up on its own thread; `None` without a thread (logged as step 18).
-pub fn start() -> Option<Pending> {
+pub(crate) fn start() -> Option<Pending> {
     let sysloop = EspSystemEventLoop::take()
         .and_then(|loop_| {
             esp_idf_svc::netif::NetifStack::initialize()?;
@@ -122,6 +123,7 @@ pub fn start() -> Option<Pending> {
                              Wi-Fi from the next start",
                             up.took
                         );
+                        #[expect(clippy::mem_forget, reason = "its drop panics")]
                         std::mem::forget(up);
                     }
                     Err(e) => warn!("radio: {e}"),
@@ -219,7 +221,7 @@ impl Pending {
     /// Waits for the module's bring-up (until [`LINK_WAIT`] after its start), logs step 18, and
     /// gives the application's network and the network's time; and Bluetooth LE's
     /// bring-up, to wait for next.
-    pub fn finish(self) -> ((femtochess_app::Network, Clock), Bluetooth) {
+    pub(crate) fn finish(self) -> ((femtochess_app::Network, Clock), Bluetooth) {
         let left = LINK_WAIT.saturating_sub(self.started.elapsed());
         let (up, skipped) = match self.outcome.recv_timeout(left) {
             Ok(Ok(up)) => (Some(up), None),
@@ -255,7 +257,7 @@ impl Pending {
 impl Bluetooth {
     /// Waits for Bluetooth LE's bring-up (until [`BLUETOOTH_WAIT`] after the radio's start) and
     /// logs step 19 (`ble::finish`): Bluetooth LE ready for the application, or nothing.
-    pub fn finish(self) -> Option<ble::Ready> {
+    pub(crate) fn finish(self) -> Option<ble::Ready> {
         if let Some(why) = self.skipped {
             board::skipped(ble::STEP, ble::WHAT, why);
             return None;
@@ -295,10 +297,9 @@ fn network(up: Option<Up>, sysloop: EspSystemEventLoop) -> (femtochess_app::Netw
         Box::new(|| {
             let mut driver = std::ptr::null_mut();
             // SAFETY: single start after network initialization, with a writable handle slot.
-            let result = unsafe { fc_ethernet_start(&mut driver) };
+            let result = unsafe { fc_ethernet_start(&raw mut driver) };
             if let Some(e) = esp_idf_svc::sys::EspError::from(result) {
                 warn!("ethernet: unavailable ({e})");
-                return;
             }
             #[cfg(feature = "emu-ethernet")]
             {
@@ -331,15 +332,15 @@ fn network(up: Option<Up>, sysloop: EspSystemEventLoop) -> (femtochess_app::Netw
 
 /// Step 18's line: the module's reset and link, the versions, Wi-Fi, mDNS and SNTP.
 fn describe(up: &Up, mdns: bool, sntp: bool) -> String {
-    let mac = up
-        .mac
-        .map(|m| {
+    let mac = up.mac.map_or_else(
+        || "unknown".into(),
+        |m| {
             m.iter()
                 .map(|b| format!("{b:02x}"))
                 .collect::<Vec<_>>()
                 .join(":")
-        })
-        .unwrap_or_else(|| "unknown".into());
+        },
+    );
     let mdns = if mdns { "mDNS" } else { "NO mDNS" };
     let sntp = if sntp { "SNTP" } else { "NO SNTP" };
     format!(
@@ -353,7 +354,7 @@ fn describe(up: &Up, mdns: bool, sntp: bool) -> String {
 }
 
 /// The network's time, for the board's clock.
-pub struct Clock {
+pub(crate) struct Clock {
     times: Option<Receiver<u64>>,
     _sntp: Option<EspSntp<'static>>,
     _sysloop: EspSystemEventLoop,
@@ -363,7 +364,7 @@ pub struct Clock {
 impl Clock {
     /// Sets the board's clock (the RTC and the system's time, `clock::BoardClock`) from SNTP's
     /// latest synchronisation, if one came since the last call; never blocks.
-    pub fn poll(&mut self, clock: &BoardClock) {
+    pub(crate) fn poll(&mut self, clock: &BoardClock) {
         let Some(seconds) = self.times.as_ref().and_then(|t| t.try_iter().last()) else {
             return;
         };

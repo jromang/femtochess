@@ -112,7 +112,7 @@ fn render(w: &EboardWindow, hand: &Hand) {
 }
 
 /// Opens the emulated board's window, with the pieces in the starting position.
-pub fn open(board: Arc<Mutex<BoardEmulator>>) -> Result<EboardWindow, slint::PlatformError> {
+pub(crate) fn open(board: Arc<Mutex<BoardEmulator>>) -> Result<EboardWindow, slint::PlatformError> {
     let w = EboardWindow::new()?;
     let hand = Rc::new(RefCell::new(Hand { board, held: None }));
     hand.borrow_mut()
@@ -130,10 +130,10 @@ pub fn open(board: Arc<Mutex<BoardEmulator>>) -> Result<EboardWindow, slint::Pla
         }
     };
     w.on_start_position(on(|h| {
-        h.set_all(&codes_from_board(&Board::new(), Orientation::WhiteBottom))
+        h.set_all(&codes_from_board(&Board::new(), Orientation::WhiteBottom));
     }));
     w.on_reversed_start(on(|h| {
-        h.set_all(&codes_from_board(&Board::new(), Orientation::BlackBottom))
+        h.set_all(&codes_from_board(&Board::new(), Orientation::BlackBottom));
     }));
     w.on_clear_board(on(|h| h.set_all(&[PieceCode::Empty; Field::COUNT])));
     w.on_drop_held(on(|h| h.held = None));

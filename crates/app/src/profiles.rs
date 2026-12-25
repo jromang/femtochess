@@ -1,6 +1,6 @@
 //! Shared playing profiles on the card. Names, pack IDs and clock text are
 //! stable across restarts, book reordering and device language changes.
-use super::*;
+use super::{App, Files, Opponent, preferences, ui_model, warn};
 use femtochess_core::{
     clock::Cadence,
     preferences::{CADENCES, ColorChoice, TutorLevel},
@@ -20,6 +20,10 @@ fn name(v: &Value) -> Option<String> {
     .then(|| n.to_owned())
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "asked or not, and what for: a type of its own comes with #285"
+)]
 fn asset(v: &Value) -> Option<Option<String>> {
     let s = v.as_str()?;
     if s.is_empty() {

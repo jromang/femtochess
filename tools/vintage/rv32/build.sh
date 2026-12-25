@@ -87,7 +87,8 @@ opt-level = 3
 opt-level = 3
 PROFILE
 fi
-cc -shared -fPIC $(pkg-config --cflags glib-2.0) "$here/phases.c" -o phases.so
+read -ra glib < <(pkg-config --cflags glib-2.0)
+cc -shared -fPIC "${glib[@]}" "$here/phases.c" -o phases.so
 cat > linker <<'LINKER'
 #!/usr/bin/env bash
 exec zig cc -target riscv32-linux-musl "$@"

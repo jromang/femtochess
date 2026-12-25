@@ -39,8 +39,9 @@ use crate::board;
 use crate::usb::hex;
 
 /// The bring-up's step.
-pub const STEP: u8 = 19;
-pub const WHAT: &str = "Bluetooth LE (NimBLE, the C6 module's controller over ESP-Hosted's HCI)";
+pub(crate) const STEP: u8 = 19;
+pub(crate) const WHAT: &str =
+    "Bluetooth LE (NimBLE, the C6 module's controller over ESP-Hosted's HCI)";
 
 /// How long NimBLE may take to sync with the controller once its host runs (it sends the
 /// controller a dozen commands: a fraction of a second over SDIO).
@@ -50,8 +51,8 @@ const SYNC_WAIT: Duration = Duration::from_secs(5);
 const MESSAGE: usize = 512;
 
 /// How long a board is looked for each time, and how often while no board is connected.
-pub const SCAN: Duration = Duration::from_secs(3);
-pub const LOOK_EVERY: Duration = Duration::from_secs(10);
+pub(crate) const SCAN: Duration = Duration::from_secs(3);
+pub(crate) const LOOK_EVERY: Duration = Duration::from_secs(10);
 /// How long a board found may take to connect, its characteristics to be found and subscribed
 /// to (NimBLE gives up connecting after 8 s).
 const CONNECT_WAIT: Duration = Duration::from_secs(15);
@@ -63,9 +64,9 @@ const SUMMARY_EVERY: Duration = Duration::from_secs(10);
 
 /// The phone's events, as `shim.c` numbers them (each message's first byte).
 mod uart {
-    pub const CONNECTED: u8 = 1;
-    pub const DISCONNECTED: u8 = 2;
-    pub const RECEIVED: u8 = 3;
+    pub(super) const CONNECTED: u8 = 1;
+    pub(super) const DISCONNECTED: u8 = 2;
+    pub(super) const RECEIVED: u8 = 3;
 }
 
 mod ffi {
@@ -76,7 +77,7 @@ mod ffi {
     /// The controller (`fc_ble_info_t`).
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default)]
-    pub struct Info {
+    pub(super) struct Info {
         pub address: [u8; 6],
         pub address_type: u8,
         pub hci_version: u8,
@@ -89,8 +90,8 @@ mod ffi {
 
     // `components/femtochess_ble/shim.c`.
     unsafe extern "C" {
-        pub fn fc_ble_controller_start(step: *mut c_int) -> esp_err_t;
-        pub fn fc_ble_host_start(
+        pub(super) fn fc_ble_controller_start(step: *mut c_int) -> esp_err_t;
+        pub(super) fn fc_ble_host_start(
             name: *const c_char,
             service: *const c_char,
             rx: *const c_char,
@@ -100,17 +101,17 @@ mod ffi {
             resets: *mut c_int,
             reason: *mut c_int,
         ) -> esp_err_t;
-        pub fn fc_ble_info(info: *mut Info) -> esp_err_t;
-        pub fn fc_ble_dropped() -> u32;
-        pub fn fc_ble_uart_advertise(rc: *mut c_int) -> esp_err_t;
-        pub fn fc_ble_uart_poll(buf: *mut u8, cap: usize) -> usize;
-        pub fn fc_ble_uart_notify(
+        pub(super) fn fc_ble_info(info: *mut Info) -> esp_err_t;
+        pub(super) fn fc_ble_dropped() -> u32;
+        pub(super) fn fc_ble_uart_advertise(rc: *mut c_int) -> esp_err_t;
+        pub(super) fn fc_ble_uart_poll(buf: *mut u8, cap: usize) -> usize;
+        pub(super) fn fc_ble_uart_notify(
             data: *const u8,
             len: usize,
             mtu: *mut u16,
             rc: *mut c_int,
         ) -> esp_err_t;
-        pub fn fc_ble_board_find(
+        pub(super) fn fc_ble_board_find(
             name_part: *const c_char,
             scan_ms: u32,
             name: *mut c_char,
@@ -119,7 +120,7 @@ mod ffi {
             rssi: *mut i8,
             rc: *mut c_int,
         ) -> esp_err_t;
-        pub fn fc_ble_board_connect(
+        pub(super) fn fc_ble_board_connect(
             data: *const c_char,
             write: *const c_char,
             replies: *const c_char,
@@ -128,20 +129,20 @@ mod ffi {
             status: *mut c_int,
             mtu: *mut u16,
         ) -> esp_err_t;
-        pub fn fc_ble_board_write(
+        pub(super) fn fc_ble_board_write(
             data: *const u8,
             len: usize,
             timeout_ms: u32,
             status: *mut c_int,
         ) -> esp_err_t;
-        pub fn fc_ble_board_read(
+        pub(super) fn fc_ble_board_read(
             buf: *mut u8,
             cap: usize,
             timeout_ms: u32,
             len: *mut usize,
             reason: *mut c_int,
         ) -> esp_err_t;
-        pub fn fc_ble_board_close();
+        pub(super) fn fc_ble_board_close();
     }
 }
 
@@ -149,7 +150,7 @@ mod ffi {
 const HCI_TIMEOUT: c_int = 19;
 
 /// What the radio's thread brought up.
-pub struct Up {
+pub(crate) struct Up {
     info: Result<ffi::Info, EspError>,
     /// From the controller's start to NimBLE's sync.
     synced: Duration,
@@ -168,7 +169,7 @@ impl fmt::Debug for Up {
 }
 
 /// Bluetooth LE ready for the application: the Pegasus emulation and the boards.
-pub struct Ready {
+pub(crate) struct Ready {
     pub uart: Uart,
     pub boards: Boards,
 }
@@ -182,13 +183,13 @@ fn free(caps: u32) -> isize {
 /// up: the controller initialised and enabled (ESP-Hosted's requests), NimBLE's port, the Pegasus's
 /// service and the name, the host's task, its sync with the controller (up to [`SYNC_WAIT`]); our
 /// address and the controller's version. Advertising waits for [`finish`].
-pub fn bring_up() -> Result<Up, String> {
+pub(crate) fn bring_up() -> Result<Up, String> {
     let started = Instant::now();
     let (internal, psram) = (free(MALLOC_CAP_INTERNAL), free(MALLOC_CAP_SPIRAM));
     let mut step = 0;
     // SAFETY: ESP-Hosted's requests to the module, its link up (net.rs); they block this thread
     // only (5 s at most each).
-    let code = unsafe { ffi::fc_ble_controller_start(&mut step) };
+    let code = unsafe { ffi::fc_ble_controller_start(&raw mut step) };
     if let Err(e) = EspError::convert(code) {
         return Err(match step {
             1 => format!(
@@ -217,9 +218,9 @@ pub fn bring_up() -> Result<Up, String> {
             rx.as_ptr(),
             tx.as_ptr(),
             SYNC_WAIT.as_millis() as u32,
-            &mut step,
-            &mut resets,
-            &mut reason,
+            &raw mut step,
+            &raw mut resets,
+            &raw mut reason,
         )
     };
     if let Err(e) = EspError::convert(code) {
@@ -246,7 +247,7 @@ pub fn bring_up() -> Result<Up, String> {
     let mut info = ffi::Info::default();
     // SAFETY: the shim writes `info`; NimBLE is in sync. It sends an HCI command and waits for its
     // answer (NimBLE's lock), from this thread.
-    let info = EspError::convert(unsafe { ffi::fc_ble_info(&mut info) }).map(|()| info);
+    let info = EspError::convert(unsafe { ffi::fc_ble_info(&raw mut info) }).map(|()| info);
     Ok(Up {
         info,
         synced,
@@ -258,7 +259,7 @@ pub fn bring_up() -> Result<Up, String> {
 
 /// Step 19, on the application's thread: what the radio's thread brought up (or why not); the
 /// Pegasus emulation's advertising started. `None` when Bluetooth LE is not there.
-pub fn finish(outcome: Result<Up, String>) -> Option<Ready> {
+pub(crate) fn finish(outcome: Result<Up, String>) -> Option<Ready> {
     let up = match outcome {
         Ok(up) => up,
         Err(why) => {
@@ -268,7 +269,7 @@ pub fn finish(outcome: Result<Up, String>) -> Option<Ready> {
     };
     let mut rc = 0;
     // SAFETY: NimBLE is up; the shim writes NimBLE's error.
-    let advertising = match EspError::convert(unsafe { ffi::fc_ble_uart_advertise(&mut rc) }) {
+    let advertising = match EspError::convert(unsafe { ffi::fc_ble_uart_advertise(&raw mut rc) }) {
         Ok(()) => format!(
             "advertising as \"{}\" (the Pegasus emulation, the Nordic UART service)",
             pegasus::DEFAULT_NAME
@@ -346,7 +347,7 @@ fn describe(info: &ffi::Info) -> String {
 /// The Pegasus emulation: a Bluetooth LE peripheral with the Nordic UART service, advertised as
 /// `pegasus::DEFAULT_NAME` while no phone is connected (again after each disconnection). A phone
 /// app is connected once it subscribed to the notifications.
-pub struct Uart {
+pub(crate) struct Uart {
     buf: Box<[u8; MESSAGE + 1]>,
     dropped: u32,
 }
@@ -395,7 +396,9 @@ impl BleUart for Uart {
     fn notify(&mut self, data: &[u8]) {
         let (mut mtu, mut rc) = (0, 0);
         // SAFETY: the shim reads `data`, valid for the call, and writes the two numbers.
-        let code = unsafe { ffi::fc_ble_uart_notify(data.as_ptr(), data.len(), &mut mtu, &mut rc) };
+        let code = unsafe {
+            ffi::fc_ble_uart_notify(data.as_ptr(), data.len(), &raw mut mtu, &raw mut rc)
+        };
         match code {
             ESP_OK => {}
             ESP_ERR_INVALID_STATE => debug!("bluetooth: no phone to notify"),
@@ -410,11 +413,11 @@ impl BleUart for Uart {
 /// The e-boards over Bluetooth LE, as a central: Chessnut's (their name, their characteristics:
 /// `femtochess_eboard_proto::chessnut`), one at a time, for the e-board's reader.
 #[derive(Clone, Copy, Debug)]
-pub struct Boards(());
+pub(crate) struct Boards(());
 
 impl Boards {
     /// Looks for a Chessnut board for `scan` and connects to it: its link, or why not.
-    pub fn find(&self, scan: Duration) -> Result<BleLink, String> {
+    pub(crate) fn find(&self, scan: Duration) -> Result<BleLink, String> {
         let part = CString::new(chessnut::BLE_NAME).map_err(|e| e.to_string())?;
         let mut name = [0u8; 32];
         let mut address = [0u8; 6];
@@ -429,8 +432,8 @@ impl Boards {
                 name.as_mut_ptr().cast::<c_char>(),
                 name.len(),
                 address.as_mut_ptr(),
-                &mut rssi,
-                &mut rc,
+                &raw mut rssi,
+                &raw mut rc,
             )
         };
         match code {
@@ -462,9 +465,9 @@ impl Boards {
                 write.as_ptr(),
                 replies.as_ptr(),
                 CONNECT_WAIT.as_millis() as u32,
-                &mut step,
-                &mut status,
-                &mut mtu,
+                &raw mut step,
+                &raw mut status,
+                &raw mut mtu,
             )
         };
         if code != ESP_OK {
@@ -531,7 +534,7 @@ fn text(bytes: &[u8]) -> String {
 /// characteristic (with a response, as PicoChess writes them), its notifications read (its
 /// position and its replies), with the same protocol as over USB HID. Closed when dropped.
 #[derive(Debug)]
-pub struct BleLink {
+pub(crate) struct BleLink {
     name: String,
     open: bool,
     chunks: u32,
@@ -604,7 +607,7 @@ impl BoardLink for BleLink {
                 bytes.as_ptr(),
                 bytes.len(),
                 WRITE_WAIT.as_millis() as u32,
-                &mut status,
+                &raw mut status,
             )
         };
         match code {
@@ -642,8 +645,9 @@ impl BoardLink for BleLink {
         let (mut n, mut reason) = (0, 0);
         let ms = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
         // SAFETY: the shim writes at most `buf.len()` bytes into `buf`, and the two numbers.
-        let code =
-            unsafe { ffi::fc_ble_board_read(buf.as_mut_ptr(), buf.len(), ms, &mut n, &mut reason) };
+        let code = unsafe {
+            ffi::fc_ble_board_read(buf.as_mut_ptr(), buf.len(), ms, &raw mut n, &raw mut reason)
+        };
         if code != ESP_OK {
             return Err(self.lost(reason));
         }

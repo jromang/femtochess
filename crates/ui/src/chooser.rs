@@ -1,5 +1,13 @@
 //! The desktop simulator's board picker. Only the Slint-generated code needs unsafe.
-#![allow(unsafe_code, missing_debug_implementations, clippy::unwrap_used)]
+#![allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::restriction,
+    missing_debug_implementations,
+    unreachable_pub,
+    unsafe_code,
+    reason = "Slint writes this code"
+)]
 
 slint::slint! {
     #[edition = "1.19"]

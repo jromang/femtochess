@@ -14,8 +14,21 @@ const ONE_MACHINE: [&str; 7] = [
 ];
 
 /// A machine of the crate plays the program of MAME's set `set`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "to be replaced by the registry of #296"
+)]
 pub fn plays(set: &str) -> bool {
-    use crate::*;
+    use crate::{
+        arb, avrmax, boris, brikett, cc1, cexpert, challenger, chesscard, chessking, chessmst,
+        chesster, chesstrv, companion2, compuchess, computachess, conchess, cp2000, csc, cyrus,
+        debut, delta1, desdis, diablo, dominator, eag68k, elegance, elite, europa, excalibur,
+        exechess, fidelity, ggm, gk2000, hmcs_keypad, im01, intel02, ivan, leonardo, mark5, mattel,
+        mephisto, mephisto68k, minichess, mm1, modular, mondial, mondial68k, montec, nmicro, novag,
+        novag6301, novagh8, polgar, primo, risc, robotadv, roma2, savant, sc2, sc9, sc12, scc,
+        scisys, sdiamond, sensory48, senterprise, sexpert, sphinx40, sphinx400, ssapphire,
+        ssystem3, stratos, superstar, triomphe, tryom, tschess, turbo16k, vip, y301xl, yeno,
+    };
     polgar::risc::plays(set)
         || risc::Model::of_set(set).is_some()
         || arb::Model::of_set(set).is_some()
@@ -117,8 +130,23 @@ pub fn plays(set: &str) -> bool {
 /// the wall clock's: `off` (as fast as the host allows, the default), `real` or `live`
 /// ([`crate::follow::Speed`]); a live machine runs on in the engine's idle time
 /// (`Engine::idle`).
+#[expect(
+    clippy::too_many_lines,
+    reason = "to be replaced by the registry of #296"
+)]
 pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
-    use crate::*;
+    use crate::{
+        arb, avrmax, blitz, boris, brikett, cc1, cexpert, challenger, chess3008, chesscard,
+        chessking, chessmate, chessmst, chesster, chesstrv, companion, companion2, compuchess,
+        computachess, conchess, conic, cp2000, csc, cyrus, debut, delta1, desdis, diablo,
+        dominator, eag68k, elegance, elite, europa, excalibur, exechess, fidelity, ggm, gk2000,
+        h8pressure, hmcs_keypad, im01, intchess, intel02, ivan, korchnoi, leonardo, mark5, master,
+        mattel, mephisto, mephisto68k, minichess, mm1, mm6, modular, mondial, mondial68k, montec,
+        nmicro, novag, novag6301, novagh8, opponent, polgar, primo, prodigy, risc, robotadv, roma2,
+        savant, sc2, sc9, sc12, scc, scisys, sdiamond, sensory48, senterprise, sexpert, sphinx40,
+        sphinx400, ssapphire, ssystem3, stratos, superstar, triomphe, tryom, tschess, turbo16k,
+        vip, y301xl, yeno,
+    };
     if polgar::risc::plays(set) {
         return opponent::engine(set, polgar::risc::Machine::new(rom)?);
     }

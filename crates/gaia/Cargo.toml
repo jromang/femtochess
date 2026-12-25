@@ -3,8 +3,7 @@ name = "femtochess-gaia"
 description = "Gaia, the strong opponent"
 version.workspace = true
 edition.workspace = true
-# gaiachess's own minimum.
-rust-version = "1.98"
+rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
@@ -17,6 +16,9 @@ shakmaty.workspace = true
 # P4-B (`nnue-p4`: about 3 MB, loaded from the card; its plain-Rust kernels, the P4's, on the PC
 # too, unless the build targets AVX2).
 gaiachess = { git = "https://github.com/jromang/gaiachess.git", tag = "v4.5.2", default-features = false, features = ["nnue-p4", "embedded"] }
+
+[dev-dependencies]
+femtochess-test-support.workspace = true
 
 [lints]
 workspace = true

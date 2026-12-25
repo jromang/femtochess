@@ -480,8 +480,8 @@ impl Machine {
         let leds = self.leds();
         let (files, ranks) = self.lit_lines(&leds);
         match (files, ranks) {
-            (0, r) if r.count_ones() == 1 => Some(char::from(b'1' + r.trailing_zeros() as u8)),
-            (f, 0) if f.count_ones() == 1 => Some(char::from(b'A' + f.trailing_zeros() as u8)),
+            (0, r) if r.is_power_of_two() => Some(char::from(b'1' + r.trailing_zeros() as u8)),
+            (f, 0) if f.is_power_of_two() => Some(char::from(b'A' + f.trailing_zeros() as u8)),
             _ => None,
         }
     }

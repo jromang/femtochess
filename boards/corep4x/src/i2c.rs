@@ -29,10 +29,10 @@ mod ffi {
 
     // `components/m5stack_tools/shim.cpp`.
     unsafe extern "C" {
-        pub fn fc_i2c_tools_init(sda: c_int, scl: c_int, hz: u32, port: c_int) -> esp_err_t;
-        pub fn fc_i2c_tools_scan() -> esp_err_t;
-        pub fn fc_i2c_tools_found(addr: u8) -> bool;
-        pub fn fc_i2c_tools_master() -> i2c_master_bus_handle_t;
+        pub(super) fn fc_i2c_tools_init(sda: c_int, scl: c_int, hz: u32, port: c_int) -> esp_err_t;
+        pub(super) fn fc_i2c_tools_scan() -> esp_err_t;
+        pub(super) fn fc_i2c_tools_found(addr: u8) -> bool;
+        pub(super) fn fc_i2c_tools_master() -> i2c_master_bus_handle_t;
     }
 }
 
@@ -42,10 +42,10 @@ static TOOLS: Mutex<()> = Mutex::new(());
 
 /// Runs `call` under [`TOOLS`] (a poisoned lock is taken all the same: the tools hold no Rust
 /// state).
-pub fn locked<T>(call: impl FnOnce() -> T) -> T {
+pub(crate) fn locked<T>(call: impl FnOnce() -> T) -> T {
     let _guard = TOOLS
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     call()
 }
 
@@ -54,7 +54,7 @@ static BUS: OnceLock<Bus> = OnceLock::new();
 
 /// The internal I2C bus.
 #[derive(Debug)]
-pub struct Bus(i2c_master_bus_handle_t);
+pub(crate) struct Bus(i2c_master_bus_handle_t);
 
 // SAFETY: the handle is ESP-IDF's master bus, never deleted; the driver serialises the
 // transactions of its devices under the bus's lock, from any task.
@@ -65,7 +65,7 @@ unsafe impl Sync for Bus {}
 impl Bus {
     /// The bus, created on the first call (`set_i2c_config()` and `init()` of the factory
     /// firmware's tools); the error if it could not be created.
-    pub fn get() -> Result<&'static Bus, EspError> {
+    pub(crate) fn get() -> Result<&'static Bus, EspError> {
         if let Some(bus) = BUS.get() {
             return Ok(bus);
         }
@@ -81,13 +81,13 @@ impl Bus {
     }
 
     /// The bus's handle, for the C drivers: it stays valid for the program's life.
-    pub fn handle(&self) -> i2c_master_bus_handle_t {
+    pub(crate) fn handle(&self) -> i2c_master_bus_handle_t {
         self.0
     }
 
     /// Scans the bus as the factory firmware does (`scan_and_add_i2c_bus_devices()`: each chip
     /// that answers is registered); the addresses registered so far.
-    pub fn scan(&self) -> Result<Vec<u8>, EspError> {
+    pub(crate) fn scan(&self) -> Result<Vec<u8>, EspError> {
         // SAFETY: the shim's functions, under the tools' lock.
         locked(|| unsafe {
             esp!(ffi::fc_i2c_tools_scan())?;

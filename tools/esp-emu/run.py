@@ -46,7 +46,7 @@ the board as they are announced:
   given at build time (`FEMTOCHESS_EMU_VERSION`, `FEMTOCHESS_EMU_PANIC`), never in the package;
   each image saved with our bootloader, as a release must be. A server on
   this PC (port 8649, which the emulated network reaches at 10.0.2.1, its gateway) serves
-  releases made by `femtochess-pack release` and signed with the test key, each with its
+  releases made by `release-tool release` and signed with the test key, each with its
   firmware and a changed card file; the card is small, with that file and its record. Four
   sessions, each a power-on (both emulators started again on the flash the last one saved,
   `--save-state`: under esp-emu the C6 module's network works in the first start of its emulator
@@ -893,7 +893,7 @@ def card_item(version, folder):
 
 def publish(out, version, image):
     """Release `version` in the releases' folder: its firmware (`image`), its card file, its
-    manifest `latest.json` made by `femtochess-pack release` and signed with the test key."""
+    manifest `latest.json` made by `release-tool release` and signed with the test key."""
     folder = out / "releases"
     folder.mkdir(exist_ok=True)
     item = card_item(version, folder)
@@ -1571,7 +1571,7 @@ def release_summary(out, run, folder, manifest, verified):
     checks = [
         ("the release", f"{manifest['release']}, firmware {manifest['firmware']['version']} "
                         f"({manifest['firmware']['size']} bytes) at {manifest['firmware']['url']}"),
-        ("signed by the release key (femtochess-pack verify)",
+        ("signed by the release key (release-tool verify)",
          verified.split(": ", 1)[-1] if "by the release key" in verified else None),
         ("starts, in order", " → ".join(s.split()[1] for s in starts) or None),
         ("v1 checks the release's signature", found(r"updates: a release signed by the \S+ key")),

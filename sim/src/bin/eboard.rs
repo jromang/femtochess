@@ -76,7 +76,9 @@ fn connect(address: &str) -> Result<TcpStream, Error> {
 }
 
 fn lock(board: &Mutex<BoardEmulator>) -> MutexGuard<'_, BoardEmulator> {
-    board.lock().unwrap_or_else(|p| p.into_inner())
+    board
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Sends what the board has to say, and prints it.
@@ -159,6 +161,7 @@ fn emulate(stream: TcpStream) -> Result<(), Error> {
                 let n = match reading.read(&mut buf) {
                     Ok(0) | Err(_) => {
                         println!("the emulator closed UART1");
+                        #[expect(clippy::exit, reason = "nothing is left to play with")]
                         std::process::exit(0);
                     }
                     Ok(n) => n,
@@ -247,7 +250,7 @@ fn play(
             );
             set(&changes, stream)
         }
-        ["lift", f] | ["clear", f] => set(&[(field(f)?, PieceCode::Empty)], stream),
+        ["lift" | "clear", f] => set(&[(field(f)?, PieceCode::Empty)], stream),
         ["put", f, piece] => {
             let c = piece.chars().next().ok_or("a piece letter")?;
             let piece =

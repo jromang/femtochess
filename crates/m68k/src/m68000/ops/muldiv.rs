@@ -43,7 +43,7 @@ fn divs_clocks(dividend: i32, divisor: i16) -> u32 {
         clocks += 2;
     }
     let adividend = dividend.unsigned_abs();
-    let adivisor = (divisor as i32).unsigned_abs();
+    let adivisor = i32::from(divisor).unsigned_abs();
     if adividend >> 15 >= adivisor {
         return clocks + 4;
     }
@@ -79,7 +79,8 @@ impl<T: Timing> Cpu<T> {
         let s = self.read_loc(bus, src, Sz::W)?;
         let dn = ((op >> 9) & 7) as usize;
         let (v, n) = if signed {
-            let v = (s as u16 as i16 as i32).wrapping_mul(self.d[dn] as u16 as i16 as i32) as u32;
+            let v =
+                i32::from(s as u16 as i16).wrapping_mul(i32::from(self.d[dn] as u16 as i16)) as u32;
             (v, (((s << 1) ^ s) as u16).count_ones())
         } else {
             (s.wrapping_mul(self.d[dn] & 0xFFFF), s.count_ones())
@@ -111,7 +112,7 @@ impl<T: Timing> Cpu<T> {
         let ccr_x = self.sr() & 0x10;
         let result = if signed {
             self.idle(divs_clocks(dividend as i32, s as u16 as i16));
-            let divisor = s as u16 as i16 as i32;
+            let divisor = i32::from(s as u16 as i16);
             // The hardware's early test |dividend| >> 15 >= |divisor| also refuses a quotient of -32768. Past it the
             // quotient's magnitude is below 32768, so it fits and 32-bit division cannot overflow (rc-m68k 0.4.2
             // divided on 64 bits, which the ESP32-P4 does in software).

@@ -105,7 +105,7 @@ impl EngineWorker {
         let name = engine.name().to_string();
         let (requests, inbox) = mpsc::channel();
         let thread = start(Box::new(move || {
-            serve(engine.as_mut(), &inbox, &replies, min_time)
+            serve(engine.as_mut(), &inbox, &replies, min_time);
         }))?;
         Ok(EngineWorker {
             requests,
@@ -472,7 +472,7 @@ mod tests {
     }
 
     impl Engine for Where {
-        fn name(&self) -> &str {
+        fn name(&self) -> &'static str {
             "where"
         }
 
@@ -498,7 +498,7 @@ mod tests {
     }
 
     impl Engine for Slow {
-        fn name(&self) -> &str {
+        fn name(&self) -> &'static str {
             "slow"
         }
 
@@ -599,7 +599,7 @@ mod tests {
     }
 
     impl Engine for Busy {
-        fn name(&self) -> &str {
+        fn name(&self) -> &'static str {
             "busy"
         }
 
@@ -711,7 +711,7 @@ mod tests {
     struct Human(Provisional);
 
     impl Engine for Human {
-        fn name(&self) -> &str {
+        fn name(&self) -> &'static str {
             "human"
         }
 

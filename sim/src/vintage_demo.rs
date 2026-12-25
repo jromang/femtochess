@@ -52,7 +52,7 @@ struct Finger {
 }
 
 #[derive(Debug)]
-pub struct VintageDemo {
+pub(crate) struct VintageDemo {
     dir: PathBuf,
     step: usize,
     since: Duration,
@@ -60,7 +60,7 @@ pub struct VintageDemo {
 }
 
 impl VintageDemo {
-    pub fn new(dir: PathBuf) -> VintageDemo {
+    pub(crate) fn new(dir: PathBuf) -> VintageDemo {
         VintageDemo {
             dir,
             step: 0,
@@ -71,7 +71,13 @@ impl VintageDemo {
 
     /// Advances the script; returns `false` once it is over.
     /// `language`: the screens', whose texts the script looks for.
-    pub fn advance(&mut self, now: Duration, language: Language, device: &DeviceWindow) -> bool {
+    #[expect(clippy::too_many_lines, reason = "to be split by #292")]
+    pub(crate) fn advance(
+        &mut self,
+        now: Duration,
+        language: Language,
+        device: &DeviceWindow,
+    ) -> bool {
         if self.finger.is_some() {
             self.move_finger(device);
             self.since = now;

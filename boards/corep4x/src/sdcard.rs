@@ -41,18 +41,18 @@ use esp_idf_svc::sys::{
 const _: () = assert!(sys::FF_FS_EXFAT == 1 && size_of::<sys::FSIZE_t>() == 8);
 
 /// Where the card is mounted.
-pub const MOUNT: &CStr = c"/sdcard";
+pub(crate) const MOUNT: &CStr = c"/sdcard";
 /// The card's pins.
 const CS: gpio_num_t = 50;
 const MOSI: gpio_num_t = 7;
 const MISO: gpio_num_t = 8;
 const SCK: gpio_num_t = 10;
 /// The most files open at once.
-pub const MAX_FILES: i32 = 32;
+pub(crate) const MAX_FILES: i32 = 32;
 /// The largest SPI transfer (`sd_tools`' `spi_max_transfer_sz`).
 const MAX_TRANSFER: i32 = 2048;
 /// What is read of the card at its high speed before it is trusted: some 0.2 s.
-pub const CHECKED: usize = 512 * 1024;
+pub(crate) const CHECKED: usize = 512 * 1024;
 /// And how much at a time, as a large file's reads.
 const CHECKED_AT_ONCE: usize = 32 * 1024;
 /// `sd_tools`' allocation unit (used only to format, which is never done).
@@ -65,7 +65,7 @@ const NO_PIN: gpio_num_t = -1;
 
 /// The card, mounted.
 #[derive(Debug)]
-pub struct Card {
+pub(crate) struct Card {
     /// The card's name (its CID's), its capacity in bytes and its clock in kHz.
     pub name: String,
     pub capacity: u64,
@@ -90,13 +90,13 @@ fn walk(path: &std::path::Path, mut each: impl FnMut(&str, &sys::FILINFO)) -> Op
     let path = std::ffi::CString::new(format!("{}:{folder}", DRIVE.get()?)).ok()?;
     let mut dir = sys::FF_DIR::default();
     // SAFETY: the drive is mounted, the path terminated and dir writable.
-    if unsafe { sys::f_opendir(&mut dir, path.as_ptr()) } != sys::FRESULT_FR_OK {
+    if unsafe { sys::f_opendir(&raw mut dir, path.as_ptr()) } != sys::FRESULT_FR_OK {
         return None;
     }
     let mut entry = sys::FILINFO::default();
     let result = loop {
         // SAFETY: dir is open and entry is writable for the call.
-        if unsafe { sys::f_readdir(&mut dir, &mut entry) } != sys::FRESULT_FR_OK {
+        if unsafe { sys::f_readdir(&raw mut dir, &raw mut entry) } != sys::FRESULT_FR_OK {
             break None;
         }
         if entry.fname[0] == 0 {
@@ -109,7 +109,7 @@ fn walk(path: &std::path::Path, mut each: impl FnMut(&str, &sys::FILINFO)) -> Op
         }
     };
     // SAFETY: close the directory exactly once after either loop exit.
-    unsafe { sys::f_closedir(&mut dir) };
+    unsafe { sys::f_closedir(&raw mut dir) };
     result
 }
 
@@ -119,7 +119,7 @@ fn is_folder(entry: &sys::FILINFO) -> bool {
 }
 
 /// The endgame tables' folders, with their files' sizes.
-pub fn list_folder(path: &std::path::Path) -> Option<Vec<femtochess_app::Listed>> {
+pub(crate) fn list_folder(path: &std::path::Path) -> Option<Vec<femtochess_app::Listed>> {
     let mut entries = Vec::new();
     walk(path, |name, entry| {
         entries.push(femtochess_app::Listed {
@@ -132,7 +132,7 @@ pub fn list_folder(path: &std::path::Path) -> Option<Vec<femtochess_app::Listed>
 }
 
 /// The ROMs' archives: their size and FAT modification time.
-pub fn rom_directory() -> Option<femtochess_app::RomDirectory> {
+pub(crate) fn rom_directory() -> Option<femtochess_app::RomDirectory> {
     let mut entries = femtochess_app::RomDirectory::new();
     walk(
         std::path::Path::new("/sdcard/engines/retro"),
@@ -163,7 +163,7 @@ fn filesystem(card: &sdmmc_card_t) -> &'static str {
     let mut clusters = 0;
     let mut fs = ptr::null_mut();
     // SAFETY: path is terminated and both output pointers are writable.
-    let status = unsafe { sys::f_getfree(path.as_ptr().cast(), &mut clusters, &mut fs) };
+    let status = unsafe { sys::f_getfree(path.as_ptr().cast(), &raw mut clusters, &raw mut fs) };
     if status != sys::FRESULT_FR_OK || fs.is_null() {
         return "unknown";
     }
@@ -180,7 +180,7 @@ fn filesystem(card: &sdmmc_card_t) -> &'static str {
 /// Mounts the card at [`MOUNT`]: the SPI bus, the SD SPI host (`SDSPI_HOST_DEFAULT()` and
 /// `SDSPI_DEVICE_CONFIG_DEFAULT()` with the board's pins and host), the FAT file system; at 40 MHz
 /// when the card and the board can, else at 20 MHz.
-pub fn mount() -> Result<Card, EspError> {
+pub(crate) fn mount() -> Result<Card, EspError> {
     // After a warm reset the detect switch can be closed while the card still
     // rejects SEND_IF_COND. Give the card time to settle without cycling L3B,
     // which also powers other peripherals. Never retry a filesystem error. The
@@ -234,7 +234,7 @@ fn mount_once(khz: u32) -> Result<Card, EspError> {
         MOSI, MISO, SCK, NO_PIN, NO_PIN, NO_PIN, NO_PIN, NO_PIN, NO_PIN,
     ];
     // SAFETY: `bus` is a complete configuration, read during the call.
-    esp!(unsafe { spi_bus_initialize(host, &bus, spi_common_dma_t_SPI_DMA_CH_AUTO) })?;
+    esp!(unsafe { spi_bus_initialize(host, &raw const bus, spi_common_dma_t_SPI_DMA_CH_AUTO) })?;
 
     let mut sd = sdmmc_host_t {
         flags: HOST_FLAG_SPI | HOST_FLAG_DEINIT_ARG,
@@ -276,8 +276,15 @@ fn mount_once(khz: u32) -> Result<Card, EspError> {
     let mut card: *mut sdmmc_card_t = ptr::null_mut();
     // SAFETY: the SPI bus is initialised; the configurations are complete and read during the
     // call; `card` receives the driver's card, which lives as long as the mount (never undone).
-    let mounted =
-        esp!(unsafe { esp_vfs_fat_sdspi_mount(MOUNT.as_ptr(), &sd, &slot, &fat, &mut card) });
+    let mounted = esp!(unsafe {
+        esp_vfs_fat_sdspi_mount(
+            MOUNT.as_ptr(),
+            &raw const sd,
+            &raw const slot,
+            &raw const fat,
+            &raw mut card,
+        )
+    });
     if let Err(e) = mounted {
         // SAFETY: the bus initialised above, no device left on it after the failed mount.
         if let Err(freed) = esp!(unsafe { spi_bus_free(host) }) {
@@ -293,9 +300,9 @@ fn mount_once(khz: u32) -> Result<Card, EspError> {
                 log::warn!(
                     "SD card: {e} while reading at {khz} kHz, back to {SDMMC_FREQ_DEFAULT} kHz"
                 );
-                // SAFETY: the card mounted above, no file open on it yet; then its bus, without a
-                // device any more.
+                // SAFETY: the card mounted above, no file open on it yet.
                 esp!(unsafe { esp_vfs_fat_sdcard_unmount(MOUNT.as_ptr(), card) })?;
+                // SAFETY: no device is left on the bus.
                 esp!(unsafe { spi_bus_free(host) })?;
                 return mount_once(SDMMC_FREQ_DEFAULT);
             }
@@ -305,7 +312,8 @@ fn mount_once(khz: u32) -> Result<Card, EspError> {
     };
     let (mut total, mut free) = (0, 0);
     // SAFETY: the file system is mounted at MOUNT; the call writes the two sizes.
-    if let Err(e) = esp!(unsafe { esp_vfs_fat_info(MOUNT.as_ptr(), &mut total, &mut free) }) {
+    if let Err(e) = esp!(unsafe { esp_vfs_fat_info(MOUNT.as_ptr(), &raw mut total, &raw mut free) })
+    {
         log::warn!("the card's free space: {e}");
     }
     // SAFETY: the mount succeeded, so `card` points to the driver's card, which stays.
@@ -330,11 +338,11 @@ fn mount_once(khz: u32) -> Result<Card, EspError> {
 }
 
 /// The FAT file system's free space now, in bytes (the updates check it before a download).
-pub fn free_space() -> std::io::Result<u64> {
+pub(crate) fn free_space() -> std::io::Result<u64> {
     let (mut total, mut free) = (0, 0);
     // SAFETY: `MOUNT` is a C string; the call writes the two sizes, and fails if nothing is
     // mounted there.
-    esp!(unsafe { esp_vfs_fat_info(MOUNT.as_ptr(), &mut total, &mut free) })
+    esp!(unsafe { esp_vfs_fat_info(MOUNT.as_ptr(), &raw mut total, &raw mut free) })
         .map_err(std::io::Error::other)?;
     Ok(free)
 }

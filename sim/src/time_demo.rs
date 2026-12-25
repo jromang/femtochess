@@ -26,7 +26,7 @@ use femtochess_ui::DeviceWindow;
 use femtochess_ui_model::{Language, text};
 
 /// The delay before the clock at rest, in this demo.
-pub const REST_AFTER: Duration = Duration::from_secs(3);
+pub(crate) const REST_AFTER: Duration = Duration::from_secs(3);
 /// How long a step waits before the demo gives up.
 const STALL: Duration = Duration::from_secs(30);
 
@@ -46,7 +46,7 @@ const TIME_ROW: i32 = 1;
 const FORMAT_ROW: i32 = 2;
 
 #[derive(Debug)]
-pub struct TimeDemo {
+pub(crate) struct TimeDemo {
     dir: PathBuf,
     board: Arc<Mutex<BoardEmulator>>,
     /// The screens' language, in which New York is found.
@@ -56,7 +56,11 @@ pub struct TimeDemo {
 }
 
 impl TimeDemo {
-    pub fn new(dir: PathBuf, board: Arc<Mutex<BoardEmulator>>, language: Language) -> TimeDemo {
+    pub(crate) fn new(
+        dir: PathBuf,
+        board: Arc<Mutex<BoardEmulator>>,
+        language: Language,
+    ) -> TimeDemo {
         TimeDemo {
             dir,
             board,
@@ -67,7 +71,8 @@ impl TimeDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, now: Duration, device: &DeviceWindow) -> bool {
+    #[expect(clippy::too_many_lines, reason = "to be split by #292")]
+    pub(crate) fn advance(&mut self, now: Duration, device: &DeviceWindow) -> bool {
         let waited = now.saturating_sub(self.since);
         let screen = device.get_screen();
         if waited > STALL {
@@ -160,7 +165,7 @@ impl TimeDemo {
                         position: LogicalPosition::new(240.0, 280.0),
                         delta_x: 0.0,
                         delta_y: -800.0,
-                    })
+                    });
                 });
                 true
             }

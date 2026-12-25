@@ -46,7 +46,7 @@ The release key, Ed25519, public half (hexadecimal):
 ```
 
 FemtoChess's own tool checks a release as the boards do, with that key:
-`femtochess-pack verify latest.json` (`sim/src/bin/pack.rs` in the repository).
+`release-tool verify latest.json` (`crates/release-tool` in the repository).
 
 ## Files
 

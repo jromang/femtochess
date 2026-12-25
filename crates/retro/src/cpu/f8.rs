@@ -158,7 +158,8 @@ impl Cpu {
     /// restores no host registers; each call site is a copy of the core, so a machine calls it
     /// from its loop only.
     #[inline(always)]
-    #[allow(clippy::manual_range_patterns)]
+    #[expect(clippy::manual_range_patterns, reason = "each opcode by its name")]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let op = self.immediate(bus);
         let cycles = match op {
@@ -684,6 +685,7 @@ const PRESCALER: i32 = 31;
 /// the 3856's and 38T56's pulse-width and event-counter modes, the 38T56's choice of the
 /// external input's active level.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[expect(clippy::struct_field_names, reason = "the datasheet's names")]
 pub struct Timer {
     chip: Chip,
     vector: u16,

@@ -2,6 +2,7 @@
 //! what an engine answers (`info`, `bestmove`). FemtoChess speaks it to an engine on a computer
 //! of the network, and the computer's bridge speaks it for Gaia.
 
+use std::fmt::Write as _;
 use std::time::Duration;
 
 use shakmaty::fen::Fen;
@@ -159,16 +160,17 @@ pub fn go_command(limits: &Limits) -> String {
     }
     let mut out = String::from("go");
     if let Some(depth) = limits.depth {
-        out += &format!(" depth {depth}");
+        let _ = write!(out, " depth {depth}");
     }
     if let Some(nodes) = limits.nodes {
-        out += &format!(" nodes {nodes}");
+        let _ = write!(out, " nodes {nodes}");
     }
     if let Some(movetime) = limits.movetime {
-        out += &format!(" movetime {}", ms(movetime));
+        let _ = write!(out, " movetime {}", ms(movetime));
     }
     if let Some(clock) = limits.clock {
-        out += &format!(
+        let _ = write!(
+            out,
             " wtime {} btime {} winc {} binc {}",
             ms(clock.white),
             ms(clock.black),
@@ -176,7 +178,7 @@ pub fn go_command(limits: &Limits) -> String {
             ms(clock.increment)
         );
         if let Some(n) = clock.moves_to_go {
-            out += &format!(" movestogo {n}");
+            let _ = write!(out, " movestogo {n}");
         }
     }
     if out == "go" {

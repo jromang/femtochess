@@ -250,6 +250,7 @@ mod tests {
     /// Signatures made by hand, as an attacker would, checked by `verify_strict` and by ours
     /// (its SHA-512 sha2's, directly and through the hook): the same verdicts.
     #[test]
+    #[expect(clippy::too_many_lines, reason = "a table of expectations")]
     fn checks_as_verify_strict_does() {
         use curve25519_dalek::constants::ED25519_BASEPOINT_POINT;
         use curve25519_dalek::scalar::Scalar;

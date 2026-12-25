@@ -42,7 +42,7 @@ enum News {
 }
 
 /// The application's side of Improv: the installer's requests in, the Wi-Fi's news out.
-pub struct Console {
+pub(crate) struct Console {
     actions: Receiver<Action>,
     news: Sender<News>,
     /// The Wi-Fi's state last told.
@@ -51,13 +51,13 @@ pub struct Console {
 
 /// Installs the console's driver and starts reading it on a thread of its own; `None` (logged)
 /// when either fails: the board then has no Improv, the rest works.
-pub fn start() -> Option<Console> {
+pub(crate) fn start() -> Option<Console> {
     let mut config = sys::usb_serial_jtag_driver_config_t {
         tx_buffer_size: SEND_BUFFER,
         rx_buffer_size: RECEIVE_BUFFER,
     };
     // SAFETY: installed once, at the start, before any other task reads the console.
-    if let Err(e) = esp!(unsafe { sys::usb_serial_jtag_driver_install(&mut config) }) {
+    if let Err(e) = esp!(unsafe { sys::usb_serial_jtag_driver_install(&raw mut config) }) {
         warn!("improv: no USB-Serial-JTAG driver ({e}): no Wi-Fi set-up from the installer");
         return None;
     }
@@ -145,7 +145,7 @@ fn ticks(duration: Duration) -> u32 {
 impl Console {
     /// From the application's loop: the installer's requests to the Wi-Fi service (or, without
     /// Wi-Fi, their failure), and the service's news to the installer.
-    pub fn tick(&mut self, app: &App) {
+    pub(crate) fn tick(&mut self, app: &App) {
         let service = app.wifi();
         while let Ok(action) = self.actions.try_recv() {
             match (service, action) {
@@ -166,7 +166,7 @@ impl Console {
             self.told = Some(state.clone());
             let _ = self.news.send(News::Wifi(state.clone()));
         }
-        if let Some(networks) = service.and_then(|service| service.networks()) {
+        if let Some(networks) = service.and_then(femtochess_wifi::service::Service::networks) {
             let _ = self.news.send(News::Networks(networks));
         }
     }

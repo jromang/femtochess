@@ -573,6 +573,7 @@ impl Matching {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "to be split by #292")]
 fn humans(a: &Args) -> Result<(), Error> {
     let [_, weights, pgns @ ..] = a.positional.as_slice() else {
         return Err(USAGE.into());

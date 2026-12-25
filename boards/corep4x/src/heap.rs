@@ -35,7 +35,7 @@ const TOLD_FROM: usize = 64 * 1024;
 /// Has ESP-IDF's heap tell, on the console, of every failed allocation of [`TOLD_FROM`] or more:
 /// its size, where it was asked for, and the PSRAM's free bytes and largest block then (an
 /// engine's memory missing on the board, before Rust's abort on it).
-pub fn log_failures() {
+pub(crate) fn log_failures() {
     // SAFETY: registers a function of the right signature, which ESP-IDF calls after an
     // allocation failed, outside its heap's lock.
     unsafe { heap_caps_register_failed_alloc_callback(Some(failed)) };
@@ -109,6 +109,10 @@ fn tlsf_class_start(size: usize) -> usize {
 /// # Safety
 ///
 /// `layout`'s alignment is a power of two (a `Layout`'s), above [`HEAP_ALIGN`].
+#[expect(
+    clippy::cast_ptr_alignment,
+    reason = "the block is aligned for a pointer, and the address lies just before it"
+)]
 unsafe fn roomy(layout: Layout, caps: u32) -> *mut u8 {
     // The block's address before the aligned block, which the alignment (8 bytes or more) leaves
     // room for at a pointer's alignment.
@@ -142,6 +146,10 @@ unsafe fn roomy(layout: Layout, caps: u32) -> *mut u8 {
 /// # Safety
 ///
 /// `block` comes from [`roomy`].
+#[expect(
+    clippy::cast_ptr_alignment,
+    reason = "the block is aligned for a pointer, and the address lies just before it"
+)]
 unsafe fn roomy_free(block: *mut u8) {
     // SAFETY: the plain block's address, written by `roomy` just before the block.
     unsafe { heap_caps_free(block.cast::<*mut c_void>().sub(1).read()) }
@@ -153,7 +161,7 @@ fn is_roomy(layout: Layout) -> bool {
 }
 
 /// Rust's allocator: ESP-IDF's heap, the PSRAM first.
-pub struct PsramFirst;
+pub(crate) struct PsramFirst;
 
 // SAFETY: every block comes from ESP-IDF's heap, which is thread-safe, with at least the layout's
 // alignment (its own 4 bytes, or `heap_caps_aligned_alloc` for more, or [`roomy`] for a large

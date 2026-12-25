@@ -376,13 +376,13 @@ impl Sampler {
 
 /// The lamps of a matrix lit over a look.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Lit {
+pub(crate) struct Lit {
     rows: [u32; 16],
 }
 
 impl Lit {
     /// The columns lit in `row` (bit n for column n).
-    pub fn row(&self, row: usize) -> u32 {
+    pub(crate) fn row(&self, row: usize) -> u32 {
         self.rows[row & 15]
     }
 }

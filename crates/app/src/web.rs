@@ -1,5 +1,9 @@
 //! Bridge between the HTTP worker and the same commands used by the touchscreen.
-use super::*;
+use super::{
+    App, BoardRequest, CastlingMode, Color, Command, Duration, Files, Opponent, Phase, Position,
+    SanPlus, SoundLevel, Speak, UciMove, UpdateState, engines, pgn, preferences, repertoire,
+    rom_cache, ui_model, zones,
+};
 use femtochess_core::{
     game::Game,
     preferences::{CADENCES, TutorLevel},
@@ -136,11 +140,11 @@ impl App {
         let mut data = json!({
             "id":s.game_id(),"ply":g.ply_count(),"fen":Fen::from_position(g.current(),EnPassantMode::Always).to_string(),
             "clock":[remaining(Color::White),remaining(Color::Black)],
-            "running":s.clock().running().map(|c|if c==Color::White{0}else{1}),
+            "running":s.clock().running().map(|c|i32::from(c != Color::White)),
             "timed":s.clock().timed(),"phase":phase,"paused":s.suspended(),
             "opening":self.ui.opening(s).map(|o|format!("{} · {}",o.eco,o.name)),
             "last":g.last_san().map(|s|s.to_string()),"opponent":self.opponent,
-            "human":if s.human()==Color::White{0}else{1},"online":s.remote(),"guest":guest,
+            "human":i32::from(s.human() != Color::White),"online":s.remote(),"guest":guest,
             "result":match s.phase(){Phase::Over(end)=>pgn::result(Some(end)),_=>"*"},
         });
         if let Some(m) = g.moves().last() {
@@ -192,7 +196,7 @@ impl App {
         data["clockKeys"] = json!(
             CADENCES
                 .iter()
-                .flat_map(|group| group.iter().map(|c| c.text()))
+                .flat_map(|group| group.iter().map(femtochess_core::clock::Cadence::text))
                 .collect::<Vec<_>>()
         );
         data["clock"] = json!(p.cadence.text());
@@ -332,6 +336,7 @@ impl App {
         Some(json!(true))
     }
 
+    #[expect(clippy::too_many_lines, reason = "to be split by #293")]
     pub(super) fn browser_action(&mut self, a: &Value, guest: bool) -> Option<Value> {
         let op = a["op"].as_str()?;
         if op == "state" {

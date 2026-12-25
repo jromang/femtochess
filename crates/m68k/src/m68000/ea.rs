@@ -43,12 +43,12 @@ pub(crate) fn is_reg_or_imm(op: u16, class: u8) -> bool {
 
 #[inline(always)]
 pub(crate) fn sext8(v: u32) -> u32 {
-    v as u8 as i8 as i32 as u32
+    i32::from(v as u8 as i8) as u32
 }
 
 #[inline(always)]
 pub(crate) fn sext16(v: u32) -> u32 {
-    v as u16 as i16 as i32 as u32
+    i32::from(v as u16 as i16) as u32
 }
 
 impl<T: Timing> Cpu<T> {
@@ -139,7 +139,7 @@ impl<T: Timing> Cpu<T> {
                 a
             }
             5 => {
-                let d = sext16(self.extension(bus)? as u32);
+                let d = sext16(u32::from(self.extension(bus)?));
                 self.an(r).wrapping_add(d)
             }
             6 => {
@@ -147,15 +147,15 @@ impl<T: Timing> Cpu<T> {
                 self.indexed(bus, base)?
             }
             _ => match reg {
-                0 => sext16(self.extension(bus)? as u32),
+                0 => sext16(u32::from(self.extension(bus)?)),
                 1 => {
-                    let hi = self.extension(bus)? as u32;
-                    let lo = self.extension(bus)? as u32;
+                    let hi = u32::from(self.extension(bus)?);
+                    let lo = u32::from(self.extension(bus)?);
                     hi << 16 | lo
                 }
                 2 => {
                     let base = self.pc.wrapping_add(2);
-                    let d = sext16(self.extension(bus)? as u32);
+                    let d = sext16(u32::from(self.extension(bus)?));
                     base.wrapping_add(d)
                 }
                 _ => {
@@ -170,7 +170,7 @@ impl<T: Timing> Cpu<T> {
     #[inline(always)]
     fn indexed<B: Bus>(&mut self, bus: &mut B, base: u32) -> Result<u32, Fault> {
         // The index is added while the queue refills (SingleStepTests): the 2 internal clocks come first.
-        let ext = self.extension_after(bus, 2)? as u32;
+        let ext = u32::from(self.extension_after(bus, 2)?);
         let r = ((ext >> 12) & 7) as usize;
         let x = if ext & 0x8000 != 0 {
             self.an(r)
@@ -185,11 +185,11 @@ impl<T: Timing> Cpu<T> {
     #[inline(always)]
     pub(crate) fn immediate<B: Bus>(&mut self, bus: &mut B, sz: Sz) -> Result<u32, Fault> {
         Ok(match sz {
-            Sz::B => self.extension(bus)? as u32 & 0xFF,
-            Sz::W => self.extension(bus)? as u32,
+            Sz::B => u32::from(self.extension(bus)?) & 0xFF,
+            Sz::W => u32::from(self.extension(bus)?),
             Sz::L => {
-                let hi = self.extension(bus)? as u32;
-                hi << 16 | self.extension(bus)? as u32
+                let hi = u32::from(self.extension(bus)?);
+                hi << 16 | u32::from(self.extension(bus)?)
             }
         })
     }
@@ -304,7 +304,7 @@ impl<T: Timing> Cpu<T> {
     pub(crate) fn set_logic_flags(&mut self, v: u32, sz: Sz) {
         let v = v & sz.mask();
         let n = (v >> sz.sign_bit()) as u16;
-        let z = (v == 0) as u16;
+        let z = u16::from(v == 0);
         self.set_ccr((self.sr() & 0x10) | n << 3 | z << 2);
     }
 }

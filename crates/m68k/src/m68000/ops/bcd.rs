@@ -13,7 +13,7 @@ pub(crate) const VECTOR_TRAP0: u8 = 32;
 
 impl<T: Timing> Cpu<T> {
     fn x(&self) -> u32 {
-        ((self.sr() >> 4) & 1) as u32
+        u32::from((self.sr() >> 4) & 1)
     }
 
     /// Sets X, N, Z (only cleared), V, C after a BCD operation.
@@ -99,7 +99,7 @@ impl<T: Timing> Cpu<T> {
         self.write_loc(bus, dst, Sz::B, v)
     }
 
-    /// CHK <ea>,Dn: traps (vector 6) when Dn.W < 0 (N set) or Dn.W > <ea> (N cleared).
+    /// CHK `<ea>`,Dn: traps (vector 6) when Dn.W < 0 (N set) or Dn.W > `<ea>` (N cleared).
     pub(crate) fn op_chk<B: Bus>(&mut self, bus: &mut B, op: u16) -> Result<(), Fault> {
         let (m, r) = src_field(op);
         let src = self.ea(bus, m, r, Sz::W, false)?;

@@ -30,38 +30,38 @@ use crate::touch::Touch;
 /// The expander's pins (IO1–IO14 as 0–13, the factory firmware's `M5IOE1_PIN_n` being n − 1).
 mod pin {
     /// The audio chips' power (ES8311, ES7210): `Pin_PYB_AU_PWR_EN`, IO1.
-    pub const AUDIO_POWER: u8 = 0;
+    pub(super) const AUDIO_POWER: u8 = 0;
     /// The USB-A host port's 5 V output: `Pin_PYB_USBA_OUT_EN`, IO2.
-    pub const USB_A_POWER: u8 = 1;
+    pub(super) const USB_A_POWER: u8 = 1;
     /// The loudspeaker's amplifier (AW8737A): `Pin_PYB_SPK_PWR_EN`, IO3.
-    pub const AMPLIFIER: u8 = 2;
+    pub(super) const AMPLIFIER: u8 = 2;
     /// The USB-C host port's 5 V output: `Pin_PYB_P4USBC_OUT_EN`, IO4.
-    pub const USB_C_POWER: u8 = 3;
+    pub(super) const USB_C_POWER: u8 = 3;
     /// The Grove port's power: `Pin_PYB_GROVE_PWR_EN`, IO5.
-    pub const GROVE_POWER: u8 = 4;
+    pub(super) const GROVE_POWER: u8 = 4;
     /// The charger's status: `Pin_PY_CHG_STAT`, IO6 (the factory firmware never reads it).
-    pub const CHARGE_STATUS: u8 = 5;
+    pub(super) const CHARGE_STATUS: u8 = 5;
     /// The touch panel's reset (open drain, low: reset): `Pin_PYB_TP_RST`, IO8.
-    pub const TOUCH_RESET: u8 = 7;
+    pub(super) const TOUCH_RESET: u8 = 7;
     /// The LCD's backlight, PWM channel 0: `Pin_PYB_LCD_BL_PWM`, IO9.
-    pub const BACKLIGHT: u8 = 8;
+    pub(super) const BACKLIGHT: u8 = 8;
     /// The LCD's power: `Pin_PYB_LCD_PWR_EN`, IO10.
-    pub const LCD_POWER: u8 = 9;
+    pub(super) const LCD_POWER: u8 = 9;
     /// The LCD's reset (open drain, low: reset): `Pin_PYB_LCD_RST`, IO11.
-    pub const LCD_RESET: u8 = 10;
+    pub(super) const LCD_RESET: u8 = 10;
     /// The peripherals' 3.3 V rail, L3B (the SD card among them): `Pin_PYB_L3B_EN`, IO12.
-    pub const L3B_POWER: u8 = 11;
+    pub(super) const L3B_POWER: u8 = 11;
     /// The SD card's detect switch (low: a card): `Pin_PYB_SD_DECT`, IO13.
-    pub const SD_DETECT: u8 = 12;
+    pub(super) const SD_DETECT: u8 = 12;
 }
 
 /// The power management chip's GPIOs (`PYG0_IMU_INT`, `PYG1_CHG_PROG`, `PYG2_IRQ`).
 mod pmic_pin {
-    pub const IMU_INTERRUPT: u8 = 0;
+    pub(super) const IMU_INTERRUPT: u8 = 0;
     /// The charger's current: driven low 650 mA, high impedance 180 mA.
-    pub const CHARGE_CURRENT: u8 = 1;
+    pub(super) const CHARGE_CURRENT: u8 = 1;
     /// The chip's interrupt output, to the ESP32-P4's GPIO 0.
-    pub const INTERRUPT: u8 = 2;
+    pub(super) const INTERRUPT: u8 = 2;
 }
 
 /// The backlight's PWM channel and frequency (`set_lcd_brightness()`).
@@ -77,7 +77,7 @@ const TOUCH_ADDRESS: u8 = 0x58;
 
 /// What the bring-up found.
 #[derive(Debug, Default)]
-pub struct Board {
+pub(crate) struct Board {
     pmic: Option<Pmic>,
     expander: Option<Expander>,
     card: Option<Card>,
@@ -94,17 +94,17 @@ pub struct Board {
 type Step<'a> = (&'static str, &'a dyn Fn() -> Result<(), ChipError>);
 
 /// Logs step `n`.
-pub fn step(n: u8, what: &str, found: impl std::fmt::Display) {
+pub(crate) fn step(n: u8, what: &str, found: impl std::fmt::Display) {
     info!("bring-up {n}/{STEPS} {what}: {found}");
 }
 
 /// Logs step `n`'s failure.
-pub fn failed(n: u8, what: &str, error: impl std::fmt::Display) {
+pub(crate) fn failed(n: u8, what: &str, error: impl std::fmt::Display) {
     warn!("bring-up {n}/{STEPS} {what}: FAILED: {error}");
 }
 
 /// Logs step `n`, skipped.
-pub fn skipped(n: u8, what: &str, why: &str) {
+pub(crate) fn skipped(n: u8, what: &str, why: &str) {
     warn!("bring-up {n}/{STEPS} {what}: skipped ({why})");
 }
 
@@ -145,7 +145,11 @@ fn pulse(expander: &Expander, pin: u8, low: Duration, after: Duration) -> Result
 
 /// Runs the bring-up, logging each step; `rails_up` is called once the L3B rail is on (step 3),
 /// for what starts in the background from there (the C6 module, step 18).
-pub fn bring_up(rails_up: impl FnOnce()) -> Board {
+#[expect(
+    clippy::too_many_lines,
+    reason = "one step after the other, each checked: the factory firmware's order"
+)]
+pub(crate) fn bring_up(rails_up: impl FnOnce()) -> Board {
     let mut board = Board::default();
 
     // 1. The I2C bus (`init()`: the bus tools at 400 kHz, then a scan, each chip found
@@ -481,8 +485,7 @@ pub fn bring_up(rails_up: impl FnOnce()) -> Board {
                             gigabytes(card.capacity),
                             card.khz,
                             card.read_kbs
-                                .map(|kbs| format!(", read at {kbs} KB/s"))
-                                .unwrap_or_default(),
+                                .map_or_default(|kbs| format!(", read at {kbs} KB/s")),
                             card.filesystem,
                             sdcard::MOUNT.to_string_lossy(),
                             gigabytes(card.free),
@@ -566,32 +569,32 @@ pub fn bring_up(rails_up: impl FnOnce()) -> Board {
 
 impl Board {
     /// The card is mounted.
-    pub fn card(&self) -> bool {
+    pub(crate) fn card(&self) -> bool {
         self.card.is_some()
     }
 
     /// The LCD, for the screen, when it started (step 13).
-    pub fn take_lcd(&mut self) -> Option<Lcd> {
+    pub(crate) fn take_lcd(&mut self) -> Option<Lcd> {
         self.lcd.take()
     }
 
     /// The touch panel, for the application's loop, when it started (step 14).
-    pub fn take_touch(&mut self) -> Option<Touch> {
+    pub(crate) fn take_touch(&mut self) -> Option<Touch> {
         self.touch.take()
     }
 
     /// Whether the USB-A port has its 5 V (step 7).
-    pub fn usb_a_power(&self) -> bool {
+    pub(crate) fn usb_a_power(&self) -> bool {
         self.usb_a_power
     }
 
     /// The power management chip's voltage readings, when it started (step 4).
-    pub fn voltmeter(&self) -> Option<Voltmeter> {
+    pub(crate) fn voltmeter(&self) -> Option<Voltmeter> {
         self.pmic.as_ref().map(Pmic::voltmeter)
     }
 
     /// Cuts the power through the power management chip; false without it.
-    pub fn power_off(&self) -> bool {
+    pub(crate) fn power_off(&self) -> bool {
         match &self.pmic {
             Some(pmic) => match pmic.shutdown() {
                 Ok(()) => true,
@@ -606,7 +609,7 @@ impl Board {
 
     /// The backlight in percent, as the factory firmware's `set_lcd_brightness()`: the PWM at
     /// 50 kHz, channel 0's duty (off at 0 %), its pin push-pull.
-    pub fn set_backlight(&self, percent: u8) -> Result<(), ChipError> {
+    pub(crate) fn set_backlight(&self, percent: u8) -> Result<(), ChipError> {
         let expander = self.expander.as_ref().ok_or(NO_EXPANDER)?;
         let percent = percent.min(100);
         expander.set_pwm_frequency(BACKLIGHT_HZ)?;
@@ -618,19 +621,19 @@ impl Board {
     /// started: for the sound's thread (`audio.rs`), which switches it on before a sound and off
     /// after a silence (the factory firmware turns it on 500 ms after the codec's DAC is set up,
     /// against a noise, and leaves it on).
-    pub fn amplifier(&self) -> Option<Output> {
+    pub(crate) fn amplifier(&self) -> Option<Output> {
         self.expander
             .as_ref()
             .map(|expander| expander.output(pin::AMPLIFIER))
     }
 
     /// The I2C bus's handle, for the C drivers (the codec's).
-    pub fn i2c(&self) -> Option<&'static Bus> {
+    pub(crate) fn i2c(&self) -> Option<&'static Bus> {
         Bus::get().ok()
     }
 
     /// Whether `address` answered the scan with every rail up (step 10); `None` without it.
-    pub fn answered(&self, address: u8) -> Option<bool> {
+    pub(crate) fn answered(&self, address: u8) -> Option<bool> {
         self.answering
             .as_ref()
             .map(|found| found.contains(&address))
@@ -638,7 +641,7 @@ impl Board {
 
     /// The clock, when it started: for the wall clock (`clock::BoardClock`), which sets it from
     /// the network's time (SNTP, `net.rs`) and by hand.
-    pub fn clock(&self) -> Option<Clock> {
+    pub(crate) fn clock(&self) -> Option<Clock> {
         self.clock
     }
 }

@@ -859,6 +859,7 @@ impl Cpu {
 
     /// Runs the instruction at the PC: its cycles. Dispatch on the decoded operation.
     #[inline(always)]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn execute<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let Decoded { op, kind, arg } = self.flash[self.pc as usize & (FLASH_WORDS - 1)];
         self.pc = (self.pc + 1) & PC_MASK;
@@ -1315,6 +1316,7 @@ impl Cpu {
 
     /// `$94xx`–`$95xx`: one-operand instructions, the flag settings, jumps and returns.
     #[inline(always)]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn op_94<B: Bus>(&mut self, bus: &mut B, op: u16) -> u32 {
         let d = rd5(op);
         let rd = self.mem[d];

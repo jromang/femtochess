@@ -689,7 +689,10 @@ impl Ui {
             custom: None,
             voices: Vec::new(),
             books: Books::default(),
-            vintages: VINTAGE[..2].iter().map(|v| v.to_string()).collect(),
+            vintages: VINTAGE[..2]
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect(),
             vintage_modules: Vec::new(),
             vintage_picker: None,
             notice: None,
@@ -703,7 +706,7 @@ impl Ui {
             hint: None,
             show_analysis: false,
             lichess_help: None,
-            lichess_ratings: Default::default(),
+            lichess_ratings: femtochess_lichess::Ratings::default(),
             tree: None,
             tree_moves: None,
             computers: Vec::new(),
@@ -723,10 +726,10 @@ impl Ui {
             puzzles: None,
             progress: None,
             room: None,
-            repertoires: Default::default(),
+            repertoires: femtochess_core::repertoire::Progress::default(),
             study: None,
             more: None,
-            estimate: Default::default(),
+            estimate: femtochess_core::estimate::Estimate::default(),
             over: None,
             guest: false,
             sure: false,
@@ -1431,6 +1434,7 @@ impl Ui {
 
     /// Applies a command to the screens and the session; one that needs a part the device lacks
     /// does nothing (its entry is greyed).
+    #[expect(clippy::too_many_lines, reason = "to be split by #287")]
     pub fn apply(&mut self, session: &mut Session, command: Command, now: Duration) -> Applied {
         let lang = self.language();
         let mut applied = Applied::default();
@@ -1497,7 +1501,7 @@ impl Ui {
                 if level > 0 && usize::from(level) <= vintage_levels(&d.vintage).len().max(1) =>
             {
                 d.vintage_module = module.to_string();
-                d.vintage_level = level
+                d.vintage_level = level;
             }
             (Command::Weaker, Some(d)) if d.opponent == Opponent::Vintage => {
                 d.vintage_level = d.vintage_level.saturating_sub(1).max(1);
@@ -1555,7 +1559,8 @@ impl Ui {
                 if let Some(program) = femtochess_core::vintage::PROGRAMS.get(i) {
                     self.prefs.toggle_favourite(program.set);
                     if let Some(d) = draft {
-                        d.vintage_favourites = self.prefs.vintage_favourites.clone();
+                        d.vintage_favourites
+                            .clone_from(&self.prefs.vintage_favourites);
                     }
                     applied.preferences_changed = true;
                 }
@@ -1570,9 +1575,13 @@ impl Ui {
             }
             (Command::OpenCustom, _) => self.open_custom(),
             (Command::CloseCustom, _) => self.custom = None,
-            (Command::CustomField(_), _)
-            | (Command::CustomAverage(_), _)
-            | (Command::CustomDown | Command::CustomUp, _) => {
+            (
+                Command::CustomField(_)
+                | Command::CustomAverage(_)
+                | Command::CustomDown
+                | Command::CustomUp,
+                _,
+            ) => {
                 if let Some(custom) = self.custom.as_mut() {
                     match command {
                         Command::CustomField(field) => custom.pick(field),
@@ -1723,7 +1732,7 @@ impl Ui {
             (Command::LichessAction, _) => match self.lichess {
                 Account::SignedIn { .. } => applied.online.push(OnlineRequest::SignOut),
                 Account::SignedOut | Account::Failed(_) => {
-                    applied.online.push(OnlineRequest::SignIn(lang))
+                    applied.online.push(OnlineRequest::SignIn(lang));
                 }
                 Account::Checking | Account::Waiting { .. } => {}
             },
@@ -2534,6 +2543,7 @@ pub enum Mark {
 }
 
 /// The view for the session's state at `now`; `opponent` is the engine's name.
+#[expect(clippy::too_many_lines, reason = "to be split by #287")]
 pub fn view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View {
     let lang = ui.language();
     if let Some(lights) = &ui.phone {
@@ -2901,7 +2911,7 @@ fn lichess_view(lang: Language, status: &Account) -> LichessView {
         }
         Account::SignedIn { user } => {
             view.status = text::signed_in(lang);
-            view.headline = user.clone();
+            view.headline.clone_from(user);
             view.text = text::ready_online(lang);
             view.action = Some(text::sign_out(lang));
         }
@@ -2914,6 +2924,7 @@ fn lichess_view(lang: Language, status: &Account) -> LichessView {
     view
 }
 
+#[expect(clippy::too_many_lines, reason = "to be split by #287")]
 fn game_view(
     lang: Language,
     session: &Session,
@@ -3192,7 +3203,7 @@ fn interrupted_view(lang: Language, kept: &Interrupted) -> InterruptedView {
 }
 
 /// Corrections in words, with the squares to mark and the pieces that miss.
-#[allow(clippy::type_complexity)]
+#[expect(clippy::type_complexity, reason = "a table of cases")]
 fn correction_lines(
     lang: Language,
     corrections: &[Correction],
@@ -3503,7 +3514,7 @@ mod tests {
     fn an_interrupted_game_is_offered() {
         let t = Duration::from_secs;
         let (mut s, effects) = started(Color::White);
-        assert!(searches(&effects) == 0);
+        assert_eq!(searches(&effects), 0);
         let mut board = Board::new();
         let pawn = board.remove_piece_at(Square::E2).expect("pawn");
         board.set_piece_at(Square::E4, pawn);
@@ -3921,7 +3932,12 @@ mod tests {
             ..Preferences::default()
         };
         let mut ui = Ui::new(prefs, vec![Opponent::Vintage], 1);
-        ui.set_vintages(VINTAGE.iter().map(|v| v.to_string()).collect());
+        ui.set_vintages(
+            VINTAGE
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect(),
+        );
         let t = Duration::ZERO;
         ui.apply(&mut s, Command::OpenNewGame, t);
         ui.apply(&mut s, Command::OpenVintagePicker, t);

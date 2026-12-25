@@ -326,7 +326,9 @@ impl Engine for Maia3 {
             let think = think_time(position, &evaluation.candidates, limits, spread);
             // Thinking, as a human would; a stop ends it.
             while started.elapsed() < think && !limits.stop.is_stopped() {
-                std::thread::sleep(Duration::from_millis(10).min(think - started.elapsed()));
+                std::thread::sleep(
+                    Duration::from_millis(10).min(think.saturating_sub(started.elapsed())),
+                );
             }
         }
         Some(SearchResult {

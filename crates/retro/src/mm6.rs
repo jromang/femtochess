@@ -416,7 +416,7 @@ impl Mm6 {
     }
 }
 impl Engine for Mm6 {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "Mephisto MM VI 1996"
     }
     fn set_option(&mut self, name: &str, value: &str) {

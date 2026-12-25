@@ -1,0 +1,350 @@
+//! `cargo xtask`: the repository's checks behind one command.
+//!
+//! The workflows call these same subcommands, so that what passes here passes there. On a
+//! developer's machine every cargo command runs with two jobs, inside a memory limit where systemd
+//! offers one: building the emulators otherwise exhausts a small machine.
+
+mod data;
+mod layers;
+mod manifests;
+mod ratchet;
+mod sources;
+
+use anyhow::{Result, bail};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+/// What a check returns: nothing, or what is wrong and how to put it right.
+type Outcome = Result<()>;
+
+const USAGE: &str = "\
+cargo xtask <command>
+
+  ci                the whole of what the workflow checks
+  fmt               the formatting of the three workspaces
+  policy            the lints reach every crate, the crates depend downwards, no `unsafe` strays,
+                    and the ratcheted counts have not moved
+  policy --update   store today's counts
+  clippy            the lints, warnings denied
+  test              the tests that need no external data, and the documentation's
+  data              fetch the data that some tests need and that anyone may download (240 MB)
+  test --data       the tests that need that data
+  test --full       every test, those of the vintage machines' ROMs included; fails without them
+  doc               the API documentation, warnings denied
+  features          every feature on its own
+  scripts           the JavaScript, Python and shell tools, and the workflows
+  parts             the lints and tests of the emulator's parts
+  firmware          the firmware's lints; the first time, it fetches ESP-IDF (7 GB)
+  deps              the dependencies' licences, sources and advisories, and the unused ones
+
+FEMTOCHESS_JOBS and FEMTOCHESS_MEMORY change the limits of a local build (2 and 5G).";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let Some(root) = root() else {
+        eprintln!("xtask: not in the repository");
+        return ExitCode::FAILURE;
+    };
+    let run = Runner::new(root);
+    let outcome = match args.as_slice() {
+        ["ci"] => ci(&run),
+        ["fmt"] => fmt(&run),
+        ["policy"] => policy(&run, false),
+        ["policy", "--update"] => policy(&run, true),
+        ["clippy"] => clippy(&run),
+        ["data"] => data::fetch(&run.root),
+        ["test"] => test(&run, Tests::Hermetic),
+        ["test", "--data"] => test(&run, Tests::Data),
+        ["test", "--full"] => test(&run, Tests::Full),
+        ["doc"] => doc(&run),
+        ["features"] => features(&run),
+        ["scripts"] => scripts(&run),
+        ["parts"] => parts(&run),
+        ["firmware"] => firmware(&run),
+        ["deps"] => deps(&run),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(problem) => {
+            eprintln!("\nxtask: {problem:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The repository's root, two folders above this crate.
+fn root() -> Option<PathBuf> {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .map(Path::to_path_buf)
+}
+
+fn ci(run: &Runner) -> Outcome {
+    fmt(run)?;
+    policy(run, false)?;
+    scripts(run)?;
+    deps(run)?;
+    clippy(run)?;
+    test(run, Tests::Hermetic)?;
+    doc(run)?;
+    features(run)?;
+    parts(run)
+}
+
+fn fmt(run: &Runner) -> Outcome {
+    for workspace in manifests::WORKSPACES {
+        run.tool(workspace, "cargo", &["fmt", "--all", "--", "--check"])?;
+    }
+    Ok(())
+}
+
+fn policy(run: &Runner, update: bool) -> Outcome {
+    let files = sources::tracked(&run.root)?;
+    manifests::check(&run.root, &files)?;
+    layers::check(&run.root, &files)?;
+    sources::check_unsafe(&run.root, &files)?;
+    ratchet::check(&run.root, &files, update)
+}
+
+fn clippy(run: &Runner) -> Outcome {
+    run.cargo(&[
+        "clippy",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings",
+    ])
+}
+
+/// Which tests to run. One that needs external data is ignored by default and fails without it;
+/// one named `measure_…` times something or searches for a position, and is run by hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tests {
+    /// Those that need nothing from outside the repository.
+    Hermetic,
+    /// Those that need what `cargo xtask data` fetches.
+    Data,
+    /// All of them.
+    Full,
+}
+
+/// The packages whose ignored tests need the fetched data and nothing else, and the application's.
+const DATA_PACKAGES: &str = "package(femtochess-audio) | package(femtochess-gaia) \
+    | package(femtochess-m68k) | package(femtochess-maia3) | package(femtochess-tablebase) \
+    | test(the_engines_move_is_heard) | test(web_comparison_memory)";
+
+fn test(run: &Runner, tests: Tests) -> Outcome {
+    let measures = "(test(/(^|::)measure_[a-z0-9_]+$/) | test(web_browser_fixture))";
+    let mut nextest = vec![
+        "nextest",
+        "run",
+        "--locked",
+        "--workspace",
+        "--no-fail-fast",
+    ];
+    let filter = match tests {
+        Tests::Hermetic => String::new(),
+        Tests::Data => format!("({DATA_PACKAGES}) & not {measures}"),
+        Tests::Full => format!("not {measures}"),
+    };
+    match tests {
+        Tests::Hermetic => {}
+        Tests::Data => nextest.extend(["--run-ignored", "only", "-E", &filter]),
+        Tests::Full => nextest.extend(["--run-ignored", "all", "-E", &filter]),
+    }
+    run.cargo(&nextest)?;
+    if tests == Tests::Data {
+        return Ok(());
+    }
+    run.cargo(&["test", "--locked", "--workspace", "--doc"])
+}
+
+fn doc(run: &Runner) -> Outcome {
+    run.cargo_with(
+        &[
+            "doc",
+            "--locked",
+            "--workspace",
+            "--no-deps",
+            "--document-private-items",
+            "--keep-going",
+        ],
+        // For whoever works on the code: private items are documented, so links to them are welcome.
+        &[(
+            "RUSTDOCFLAGS",
+            "-D warnings -A rustdoc::private_intra_doc_links",
+        )],
+    )
+}
+
+fn features(run: &Runner) -> Outcome {
+    // `m68k-p4` and `bench-waits` hold code for the board's chip alone, and crates/ui without its
+    // default feature is built with the firmware.
+    run.cargo(&[
+        "hack",
+        "check",
+        "--locked",
+        "--each-feature",
+        "--exclude-features",
+        "m68k-p4,bench-waits",
+        "-p",
+        "femtochess-retro",
+        "-p",
+        "femtochess-sdpack",
+    ])
+}
+
+fn scripts(run: &Runner) -> Outcome {
+    for suite in [
+        "tools/web/test.mjs",
+        "tools/installer/test.mjs",
+        "tools/installer/voice/test.mjs",
+    ] {
+        run.tool(".", "node", &["--test", suite])?;
+    }
+    run.python(
+        "pytest==9.2.0",
+        "pytest",
+        &[
+            "-q",
+            "boards/corep4x/test_pack.py",
+            "tools/installer/vintage/test_catalogue.py",
+            "tools/vintage/rv32/test_board.py",
+        ],
+    )?;
+    run.tool(
+        ".",
+        "python3",
+        &["tools/voice-commands/guides.py", "--check"],
+    )?;
+
+    let files = sources::tracked(&run.root)?;
+    let shell: Vec<&str> = files
+        .iter()
+        .map(String::as_str)
+        .filter(|f| has_extension(f, "sh"))
+        .collect();
+    let mut shellcheck = vec!["--severity=warning"];
+    shellcheck.extend(shell);
+    run.python("shellcheck-py==0.12.0.1", "shellcheck", &shellcheck)?;
+    run.python("actionlint-py==1.7.12.25", "actionlint", &[])?;
+    run.python(
+        "zizmor==1.33.1",
+        "zizmor",
+        &["--offline", "--quiet", ".github"],
+    )
+}
+
+fn parts(run: &Runner) -> Outcome {
+    let folder = "tools/esp-emu/parts";
+    let clippy = "clippy --locked --workspace --all-targets -- -D warnings";
+    run.cargo_in(folder, clippy)?;
+    run.cargo_in(folder, "test --locked --workspace")
+}
+
+fn firmware(run: &Runner) -> Outcome {
+    run.cargo_in("boards/corep4x", "clippy --locked -- -D warnings")
+}
+
+fn deps(run: &Runner) -> Outcome {
+    run.tool(".", "cargo", &["deny", "--locked", "check"])?;
+    run.tool(".", "cargo", &["shear", "--locked"])
+}
+
+fn has_extension(path: &str, extension: &str) -> bool {
+    Path::new(path).extension().is_some_and(|e| e == extension)
+}
+
+/// Runs the tools from the repository, and cargo's builds within the machine's limits.
+#[derive(Debug)]
+struct Runner {
+    root: PathBuf,
+    /// `None` in CI, whose runners are ours alone.
+    limits: Option<Limits>,
+}
+
+#[derive(Debug)]
+struct Limits {
+    jobs: String,
+    memory: String,
+}
+
+impl Runner {
+    fn new(root: PathBuf) -> Self {
+        let or = |name: &str, default: &str| std::env::var(name).unwrap_or_else(|_| default.into());
+        let limits = std::env::var_os("CI").is_none().then(|| Limits {
+            jobs: or("FEMTOCHESS_JOBS", "2"),
+            memory: or("FEMTOCHESS_MEMORY", "5G"),
+        });
+        Self { root, limits }
+    }
+
+    /// A build of the main workspace.
+    fn cargo(&self, args: &[&str]) -> Outcome {
+        self.build(".", args, &[])
+    }
+
+    fn cargo_with(&self, args: &[&str], env: &[(&str, &str)]) -> Outcome {
+        self.build(".", args, env)
+    }
+
+    /// A build of the workspace in `folder`.
+    fn cargo_in(&self, folder: &str, args: &str) -> Outcome {
+        let args: Vec<&str> = args.split(' ').collect();
+        self.build(folder, &args, &[])
+    }
+
+    fn build(&self, folder: &str, args: &[&str], env: &[(&str, &str)]) -> Outcome {
+        let mut command = match &self.limits {
+            Some(limits) if has_systemd() => {
+                let mut command = Command::new("systemd-run");
+                command.args(["--user", "--scope", "--quiet", "-p"]);
+                command.arg(format!("MemoryMax={}", limits.memory));
+                command.args(["-p", "MemorySwapMax=512M", "cargo"]);
+                command
+            }
+            _ => Command::new("cargo"),
+        };
+        if let Some(limits) = &self.limits {
+            command.env("CARGO_BUILD_JOBS", &limits.jobs);
+            command.env("CARGO_INCREMENTAL", "0");
+        }
+        command.envs(env.iter().copied());
+        self.finish(command.args(args), folder, "cargo", args)
+    }
+
+    /// A tool from PyPI at a pinned version, which uv fetches.
+    fn python(&self, package: &str, name: &str, args: &[&str]) -> Outcome {
+        let mut all = vec!["tool", "run", "--quiet", "--from", package, name];
+        all.extend(args);
+        self.tool(".", "uv", &all)
+    }
+
+    fn tool(&self, folder: &str, name: &str, args: &[&str]) -> Outcome {
+        self.finish(Command::new(name).args(args), folder, name, args)
+    }
+
+    fn finish(&self, command: &mut Command, folder: &str, name: &str, args: &[&str]) -> Outcome {
+        let line = format!("{name} {}", args.join(" "));
+        eprintln!("\n> {line}");
+        match command.current_dir(self.root.join(folder)).status() {
+            Ok(status) if status.success() => Ok(()),
+            Ok(status) => bail!("`{line}` in {folder}: {status}"),
+            Err(e) => {
+                bail!("`{name}` did not start ({e}); CONTRIBUTING.md lists the tools to install")
+            }
+        }
+    }
+}
+
+fn has_systemd() -> bool {
+    Path::new("/run/systemd/system").exists() && std::env::var_os("XDG_RUNTIME_DIR").is_some()
+}

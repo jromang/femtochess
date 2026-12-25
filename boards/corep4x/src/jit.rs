@@ -15,7 +15,12 @@ unsafe extern "C" {
     fn femto_publish_code_both_cores(address: *mut u32, source: *const u32, length: usize) -> bool;
 }
 
-pub fn execute_68k(code: &Arc<Program>, d: &mut [u32; 8], ram: &mut Ram, n: u32) -> Option<u32> {
+pub(crate) fn execute_68k(
+    code: &Arc<Program>,
+    d: &mut [u32; 8],
+    ram: &mut Ram,
+    n: u32,
+) -> Option<u32> {
     let mut programs = PROGRAMS.lock().ok()?;
     let ptr = (&raw mut ARENA).cast::<u32>();
     // Never rewrite an entry point. Identical functions (including after a
@@ -61,7 +66,7 @@ pub fn execute_68k(code: &Arc<Program>, d: &mut [u32; 8], ram: &mut Ram, n: u32)
 }
 
 /// Each mapping owns both sections until its last snapshot is gone.
-pub mod region {
+pub(crate) mod region {
     use super::{ARENA, femto_publish_code_both_cores, femto_regions, pool::Lease};
     use femtochess_retro::rv32::{Call, Entry, Image, Native};
     use std::sync::Arc;
@@ -81,7 +86,7 @@ pub mod region {
         }
     }
 
-    pub fn publish(image: &mut Image) -> Option<Arc<dyn Native>> {
+    pub(crate) fn publish(image: &mut Image) -> Option<Arc<dyn Native>> {
         let mut hot = None;
         let mut sram = None;
         if let Some(words) = image.hot_words()

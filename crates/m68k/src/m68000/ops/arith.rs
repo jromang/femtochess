@@ -17,7 +17,7 @@ const X: u16 = 0x10;
 impl<T: Timing> Cpu<T> {
     #[inline(always)]
     fn x_flag(&self) -> u32 {
-        ((self.sr() >> 4) & 1) as u32
+        u32::from((self.sr() >> 4) & 1)
     }
 
     /// `d + s (+ x)` at `sz`, setting the flags. `extend`: ADDX, where Z is only ever cleared.
@@ -28,7 +28,7 @@ impl<T: Timing> Cpu<T> {
         let (r, carry) = if sz == Sz::L {
             let t = d.wrapping_add(s);
             let r = t.wrapping_add(x);
-            (r, (t < d) as u32 | (r < t) as u32)
+            (r, u32::from(t < d) | u32::from(r < t))
         } else {
             let full = d + s + x;
             (full & sz.mask(), full >> (sz.sign_bit() + 1))
@@ -53,7 +53,7 @@ impl<T: Timing> Cpu<T> {
         // The borrow into the top bit: the bit above it for a byte or a word, the wrap-around for a long.
         let (r, borrow) = if sz == Sz::L {
             let t = d.wrapping_sub(s);
-            (t.wrapping_sub(x), (d < s) as u32 | (t < x) as u32)
+            (t.wrapping_sub(x), u32::from(d < s) | u32::from(t < x))
         } else {
             let full = d.wrapping_sub(s).wrapping_sub(x);
             (full & sz.mask(), full >> (sz.sign_bit() + 1) & 1)
@@ -76,7 +76,7 @@ impl<T: Timing> Cpu<T> {
     ) {
         let old = self.sr();
         let x = if set_x { carry << 4 } else { old & X };
-        let zero = (r == 0) as u16;
+        let zero = u16::from(r == 0);
         let z = if extend { zero & (old >> 2) } else { zero };
         let n = (r >> sz.sign_bit()) as u16;
         self.set_ccr(x | n << 3 | z << 2 | overflow << 1 | carry);
@@ -236,7 +236,7 @@ impl<T: Timing> Cpu<T> {
         if matches!(dst, Loc::D(_)) && sz == Sz::L {
             return self
                 .prefetch_then_idle(bus, 4)
-                .and_then(|_| self.write_loc_rmw(bus, dst, sz, v));
+                .and_then(|()| self.write_loc_rmw(bus, dst, sz, v));
         }
         self.prefetch_next(bus)?;
         self.write_loc_rmw(bus, dst, sz, v)
@@ -253,7 +253,7 @@ impl<T: Timing> Cpu<T> {
         class: u8,
     ) -> Result<(), Fault> {
         // 1-8, 8 encoded as 0.
-        let q = ((op as u32 >> 9).wrapping_sub(1) & 7) + 1;
+        let q = ((u32::from(op) >> 9).wrapping_sub(1) & 7) + 1;
         let dst = self.ea_class(bus, op, sz, class)?;
         if let Loc::A(r) = dst {
             let a = self.an(r);
@@ -271,7 +271,7 @@ impl<T: Timing> Cpu<T> {
         if is_dn(op, class) && sz == Sz::L {
             return self
                 .prefetch_then_idle(bus, 4)
-                .and_then(|_| self.write_loc_rmw(bus, dst, sz, v));
+                .and_then(|()| self.write_loc_rmw(bus, dst, sz, v));
         }
         self.prefetch_next(bus)?;
         self.write_loc_rmw(bus, dst, sz, v)
@@ -358,7 +358,7 @@ impl<T: Timing> Cpu<T> {
         if is_dn(op, class) && sz == Sz::L {
             return self
                 .prefetch_then_idle(bus, 2)
-                .and_then(|_| self.write_loc_rmw(bus, dst, sz, v));
+                .and_then(|()| self.write_loc_rmw(bus, dst, sz, v));
         }
         self.prefetch_next(bus)?;
         self.write_loc_rmw(bus, dst, sz, v)

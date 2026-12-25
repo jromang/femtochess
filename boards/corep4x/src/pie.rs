@@ -22,16 +22,15 @@ use femtochess_nn::int8::{Kernels, LANES, Lanes, Sums};
 mod ffi {
     // `components/femtochess_pie/int8_panel.S`, `int8_scale.S` and `cycles.c`.
     unsafe extern "C" {
-        pub fn femtochess_pie_panel_s8(
+        pub(super) fn femtochess_pie_panel_s8(
             x: *const i8,
             panel: *const i8,
             sums: *mut i32,
             rows: u32,
             blocks: u32,
         );
-        pub fn femtochess_pie_quantize_row(x: *const f32, row: *mut i8, n: u32) -> f32;
-        #[allow(clippy::too_many_arguments)]
-        pub fn femtochess_pie_dequantize(
+        pub(super) fn femtochess_pie_quantize_row(x: *const f32, row: *mut i8, n: u32) -> f32;
+        pub(super) fn femtochess_pie_dequantize(
             sums: *const i32,
             scales: *const f32,
             row_scales: *const f32,
@@ -42,30 +41,37 @@ mod ffi {
             stride: u32,
         );
         // `components/femtochess_pie/gaia_rows.S` and `gaia_head.S`.
-        pub fn femtochess_pie_gaia_add_sub(
+        pub(super) fn femtochess_pie_gaia_add_sub(
             dst: *mut i16,
             src: *const i16,
             a: *const i8,
             s: *const i8,
         );
-        pub fn femtochess_pie_gaia_add_sub2(
+        pub(super) fn femtochess_pie_gaia_add_sub2(
             dst: *mut i16,
             src: *const i16,
             a: *const i8,
             s0: *const i8,
             s1: *const i8,
         );
-        pub fn femtochess_pie_gaia_add_row(v: *mut i16, row: *const i8);
-        pub fn femtochess_pie_gaia_sub_row(v: *mut i16, row: *const i8);
-        pub fn femtochess_pie_gaia_activate(first: *const i16, second: *const i16, out: *mut u8);
-        pub fn femtochess_pie_gaia_forward(ft: *const u8, head: *const super::GaiaHead) -> i32;
+        pub(super) fn femtochess_pie_gaia_add_row(v: *mut i16, row: *const i8);
+        pub(super) fn femtochess_pie_gaia_sub_row(v: *mut i16, row: *const i8);
+        pub(super) fn femtochess_pie_gaia_activate(
+            first: *const i16,
+            second: *const i16,
+            out: *mut u8,
+        );
+        pub(super) fn femtochess_pie_gaia_forward(
+            ft: *const u8,
+            head: *const super::GaiaHead,
+        ) -> i32;
         #[cfg(feature = "pie-check")]
         pub fn femtochess_pie_cycles() -> u32;
     }
 }
 
 /// The board's kernels.
-pub const KERNELS: Kernels = Kernels {
+pub(crate) const KERNELS: Kernels = Kernels {
     panel,
     quantize,
     dequantize,
@@ -76,7 +82,7 @@ pub const KERNELS: Kernels = Kernels {
 ///
 /// Panics if the lengths do not fit together (`panel` a whole number of blocks of 16 rows, `x`
 /// as many blocks per row as `panel` has), as the reference would read out of bounds.
-pub fn panel(x: &[Lanes], panel: &[Lanes], sums: &mut [Sums]) {
+pub(crate) fn panel(x: &[Lanes], panel: &[Lanes], sums: &mut [Sums]) {
     let blocks = panel.len() / LANES;
     let rows = sums.len();
     assert!(
@@ -114,7 +120,7 @@ pub fn panel(x: &[Lanes], panel: &[Lanes], sums: &mut [Sums]) {
 /// `femtochess_nn::int8::quantize_row_reference` computes it, bit for bit.
 ///
 /// Panics if `row` has fewer lanes than `x` has values.
-pub fn quantize(x: &[f32], row: &mut [Lanes]) -> f32 {
+pub(crate) fn quantize(x: &[f32], row: &mut [Lanes]) -> f32 {
     assert!(
         x.len() <= row.len() * LANES,
         "quantization: {} values for {} lanes",
@@ -134,7 +140,7 @@ pub fn quantize(x: &[f32], row: &mut [Lanes]) -> f32 {
 ///
 /// Panics where the reference would index out of bounds: more than 16 outputs, fewer biases
 /// than outputs or row scales than rows, `y` too short for the last row.
-pub fn dequantize(
+pub(crate) fn dequantize(
     sums: &[Sums],
     scales: &[f32],
     row_scales: &[f32],
@@ -189,7 +195,7 @@ pub fn dequantize(
 /// PIE's int16 sums saturate where the reference's wrap, `gaia_rows.S`); given arrays that are
 /// not 16-byte aligned (gaiachess aligns its own under `embedded`), it runs the reference
 /// instead.
-pub static GAIA_KERNELS: GaiaKernels = GaiaKernels {
+pub(crate) static GAIA_KERNELS: GaiaKernels = GaiaKernels {
     add_sub: Some(gaia_add_sub),
     add_sub2: Some(gaia_add_sub2),
     add_row: Some(gaia_add_row),
@@ -199,7 +205,7 @@ pub static GAIA_KERNELS: GaiaKernels = GaiaKernels {
 
 /// Whether `x` is 16-byte aligned, as the PIE's 128-bit loads and stores need.
 fn aligned<T>(x: &T) -> bool {
-    (x as *const T as usize).is_multiple_of(16)
+    (std::ptr::from_ref::<T>(x) as usize).is_multiple_of(16)
 }
 
 /// The calls of Gaia's kernels that ran the reference instead (arrays not 16-byte aligned, or
@@ -216,7 +222,7 @@ fn fall_back() {
 
 /// `dst = src + a - s` on the PIE: gaiachess's reference `add_sub`, bit for bit where no sum
 /// leaves the int16 range (none of P4-B's does), saturated beyond.
-pub fn gaia_add_sub(
+pub(crate) fn gaia_add_sub(
     dst: &mut [i16; L1_SIZE],
     src: &[i16; L1_SIZE],
     a: &[i8; L1_SIZE],
@@ -237,7 +243,7 @@ pub fn gaia_add_sub(
 }
 
 /// `dst = src + a - s0 - s1` on the PIE: gaiachess's reference `add_sub2`, as [`gaia_add_sub`].
-pub fn gaia_add_sub2(
+pub(crate) fn gaia_add_sub2(
     dst: &mut [i16; L1_SIZE],
     src: &[i16; L1_SIZE],
     a: &[i8; L1_SIZE],
@@ -261,7 +267,7 @@ pub fn gaia_add_sub2(
 }
 
 /// `v += row` on the PIE: gaiachess's reference `add_row`, as [`gaia_add_sub`].
-pub fn gaia_add_row(v: &mut [i16; L1_SIZE], row: &[i8; L1_SIZE]) {
+pub(crate) fn gaia_add_row(v: &mut [i16; L1_SIZE], row: &[i8; L1_SIZE]) {
     if !(aligned(v) && aligned(row)) {
         fall_back();
         return gaia::reference::add_row(v, row);
@@ -272,7 +278,7 @@ pub fn gaia_add_row(v: &mut [i16; L1_SIZE], row: &[i8; L1_SIZE]) {
 }
 
 /// `v -= row` on the PIE: gaiachess's reference `sub_row`, as [`gaia_add_sub`].
-pub fn gaia_sub_row(v: &mut [i16; L1_SIZE], row: &[i8; L1_SIZE]) {
+pub(crate) fn gaia_sub_row(v: &mut [i16; L1_SIZE], row: &[i8; L1_SIZE]) {
     if !(aligned(v) && aligned(row)) {
         fall_back();
         return gaia::reference::sub_row(v, row);
@@ -393,7 +399,7 @@ pub fn gaia_forward_cycles(
 /// The head `stack`'s output from both perspectives' sums on the PIE, the pairwise product then
 /// the head: gaiachess's reference `forward(params, &activate(values, stm), stack)`, bit for bit
 /// while its sums stay within the int32 range. The hook's `output`, once an evaluation.
-pub fn gaia_output(
+pub(crate) fn gaia_output(
     params: &NNUEParams,
     values: &[[i16; L1_SIZE]; 2],
     stm: Color,

@@ -494,6 +494,7 @@ impl Cpu {
 
     /// Runs the instruction of opcode `op`, fetched: returns its clock cycles.
     #[inline]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn execute<B: Bus>(&mut self, bus: &mut B, op: u8) -> u32 {
         match op {
             // NOP, and its undocumented copies
@@ -1575,8 +1576,8 @@ mod tests {
     /// --ignored --nocapture`: the usual 8080 test programs (TST8080.COM, 8080PRE.COM,
     /// CPUTEST.COM, 8080EXM.COM) from a directory, never from the repository.
     #[test]
-    #[ignore]
-    fn cpm_exercisers() {
+    #[ignore = "needs the CP/M exercisers (#271)"]
+    fn measure_cpm_exercisers() {
         let Ok(dir) = std::env::var("I8080_TESTS") else {
             println!("I8080_TESTS not set");
             return;
@@ -1603,8 +1604,8 @@ mod tests {
 
     /// Instructions per second on this machine (`--ignored --nocapture`, in release).
     #[test]
-    #[ignore]
-    fn speed() {
+    #[ignore = "a measure, read by hand"]
+    fn measure_speed() {
         // The multiply loop, over and over.
         let (mut cpu, mut bus) = machine(&[
             0x21, 0x00, 0x00, 0x06, 0x08, 0x29, 0x17, 0xd2, 0x0c, 0x00, 0x19, 0x00, 0x05, 0xc2,

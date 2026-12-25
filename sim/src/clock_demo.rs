@@ -31,7 +31,7 @@ const CLOCK: i32 = 14;
 const CUSTOM: i32 = 24;
 
 #[derive(Debug)]
-pub struct ClockDemo {
+pub(crate) struct ClockDemo {
     dir: PathBuf,
     board: Sender<BoardEvent>,
     _requests: Receiver<BoardRequest>,
@@ -43,7 +43,7 @@ pub struct ClockDemo {
 }
 
 impl ClockDemo {
-    pub fn new(
+    pub(crate) fn new(
         dir: PathBuf,
         board: Sender<BoardEvent>,
         requests: Receiver<BoardRequest>,
@@ -60,7 +60,8 @@ impl ClockDemo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
+    #[expect(clippy::too_many_lines, reason = "to be split by #292")]
+    pub(crate) fn advance(&mut self, app: &App, device: &DeviceWindow) -> bool {
         let now = app.now();
         let waited = now.saturating_sub(self.since);
         let screen = device.get_screen();

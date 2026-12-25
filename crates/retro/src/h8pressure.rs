@@ -10,7 +10,7 @@ use crate::{
     opponent::{self, Program},
     pressure::{self, PressureBoard},
 };
-use Model::*;
+use Model::{Academy, Legend, Prisma};
 use shakmaty::{Bitboard, Chess, Move, Role, Square};
 
 #[derive(Clone, Copy, PartialEq)]

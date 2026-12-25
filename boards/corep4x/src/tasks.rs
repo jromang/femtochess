@@ -50,19 +50,19 @@ use log::info;
 
 /// The application's stack: Slint's drawing, the session, the small engines built (a machine's
 /// ROM unpacked).
-pub const APP_STACK: usize = 96 * 1024;
+pub(crate) const APP_STACK: usize = 96 * 1024;
 /// An engine's stack: Maia's weights read and its inference (its buffers are on the heap: 5 KB of
 /// stack on the PC with the firmware's optimisation), a vintage machine's emulation and its
 /// snapshots. With a 256 KiB L2 the Ethernet DMA buffers leave too little
 /// contiguous internal RAM for this stack. Like Gaia, the engine can read
 /// the card and compute from PSRAM. Flash updates run on the app thread.
-pub const ENGINE_STACK: usize = 64 * 1024;
+pub(crate) const ENGINE_STACK: usize = 64 * 1024;
 /// Gaia's stack: Gaia's construction (its per-thread data built on the stack) and its searches
 /// (`femtochess_gaia::STACK`: 466 KB and up to 320 KB measured, 735 KB for the deepest search
 /// it allows), and the endgame tables' probes before them (130 KB, on the PC with the firmware's
 /// optimisation). In PSRAM, where Gaia's 15 MB are, and only while Gaia is there; the thread
 /// never writes the flash.
-pub const GAIA_STACK: usize = femtochess_gaia::STACK;
+pub(crate) const GAIA_STACK: usize = femtochess_gaia::STACK;
 /// The settings of the threads `gaia` starts (each search's helper, gaiachess's reporter), which
 /// they pass on: Gaia's core and priority, their stacks (their own sizes) in PSRAM.
 const GAIA_CHILDREN: &CStr = c"gaia-helper";
@@ -71,21 +71,21 @@ const GAIA_CHILDREN: &CStr = c"gaia-helper";
 /// a margin. In PSRAM, where it costs nothing of the scarce internal RAM: the thread reads the
 /// card and decodes, never writes the flash (which turns the caches off), as ESP-IDF requires of
 /// a stack there (`CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM`, on by default).
-pub const VOICE_STACK: usize = 64 * 1024;
+pub(crate) const VOICE_STACK: usize = 64 * 1024;
 /// The start's reading thread, in PSRAM too: gone once the start is over.
 const LOAD_STACK: usize = 64 * 1024;
 /// The voice's priority on the second core: above the engines and the threads ESP-IDF places on
 /// either core at 5 (Gaia's search, the services'), which it holds up while it decodes a
 /// sentence (some 0.2 s), so that a search does not hold the voice up; the first core, the
 /// application's, is left alone.
-pub const VOICE_PRIORITY: u8 = 6;
+pub(crate) const VOICE_PRIORITY: u8 = 6;
 
 /// The updates' stack: a release's manifest checked (its Ed25519 signature, its JSON), each file
 /// streamed to the card with its SHA-256, over HTTPS on the board (the HTTP client runs on this
 /// thread: mbedTLS's handshake, some 6 KB more). Under esp-emu, over plain HTTP, 12.8 KB of 16 KB
 /// were used (#58); twice that, in PSRAM, where it costs no internal RAM: the thread reads the
 /// network and writes the card, never the flash (which turns the caches off).
-pub const UPDATE_STACK: usize = 32 * 1024;
+pub(crate) const UPDATE_STACK: usize = 32 * 1024;
 
 /// The threads started here, by their FreeRTOS task, while they run.
 static RUNNING: Mutex<Vec<(&'static str, usize)>> = Mutex::new(Vec::new());
@@ -109,7 +109,7 @@ fn current_task() -> TaskHandle_t {
 
 /// Starts `run` on a thread named `name`, on `core`, at `priority`, with a stack of `stack`
 /// bytes in internal RAM, kept in [`RUNNING`] while it runs.
-pub fn spawn(
+pub(crate) fn spawn(
     name: &'static CStr,
     core: Core,
     priority: u8,
@@ -120,7 +120,7 @@ pub fn spawn(
 }
 
 /// The same, with the stack in PSRAM: for a thread that never writes the flash.
-pub fn spawn_in_psram(
+pub(crate) fn spawn_in_psram(
     name: &'static CStr,
     core: Core,
     priority: u8,
@@ -197,14 +197,16 @@ const CHILD_STACK: usize = 16 * 1024;
 /// PSRAM; another
 /// engine's on the second core, under everything else.
 #[derive(Debug)]
-pub struct AppThreads;
+pub(crate) struct AppThreads;
 
 impl Threads for AppThreads {
     fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
         match name {
             VOICE_THREAD => spawn_in_psram(c"voice", Core::Core1, VOICE_PRIORITY, VOICE_STACK, run),
             LOAD_THREAD => spawn_in_psram(c"load", Core::Core1, 2, LOAD_STACK, run),
-            femtochess_platform::WEB_THREAD => spawn_in_psram(c"web", Core::Core0, 5, 48 * 1024, run),
+            femtochess_platform::WEB_THREAD => {
+                spawn_in_psram(c"web", Core::Core0, 5, 48 * 1024, run)
+            }
             UPDATE_THREAD => spawn_in_psram(c"update", Core::Core0, 5, UPDATE_STACK, run),
             GAIA_THREAD => spawn_in(
                 c"gaia",
@@ -227,7 +229,7 @@ impl Threads for AppThreads {
 /// On the dual-core P4, uxTaskGetSystemState scans the stacks with the
 /// kernel critical section held. The LCD needs an interrupt to restart
 /// DMA every 16 ms. Keep that scan and the heap walk out of the UI loop and startup screen.
-pub fn report_live(when: &str) {
+pub(crate) fn report_live(when: &str) {
     if cfg!(any(feature = "emu", feature = "stack-report")) {
         report(when);
     } else {
@@ -242,7 +244,7 @@ pub fn report_live(when: &str) {
 
 /// Logs the free heap (internal RAM and PSRAM: now, at its lowest since the boot, its largest
 /// block) and the stacks' high-water marks: the calling task's and the threads' started here.
-pub fn report(when: &str) {
+pub(crate) fn report(when: &str) {
     let heap = |caps: u32| {
         // SAFETY: read-only queries of ESP-IDF's heap, callable from any task at any time.
         unsafe {
@@ -319,7 +321,7 @@ fn every_task(when: &str) {
 }
 
 /// The heap free now, in bytes: internal RAM, PSRAM.
-pub fn heap() -> (usize, usize) {
+pub(crate) fn heap() -> (usize, usize) {
     // SAFETY: read-only queries of ESP-IDF's heap, callable from any task at any time.
     unsafe {
         (
@@ -330,7 +332,7 @@ pub fn heap() -> (usize, usize) {
 }
 
 /// The PSRAM free for the engines now, in bytes.
-pub fn free_psram() -> usize {
+pub(crate) fn free_psram() -> usize {
     // SAFETY: a read-only query of ESP-IDF's heap, callable from any task at any time.
     unsafe { heap_caps_get_free_size(MALLOC_CAP_SPIRAM) }
 }

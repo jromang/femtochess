@@ -491,7 +491,7 @@ impl Machine {
     pub fn new(model: Model, set: &[u8]) -> Machine {
         let (image, bank) = model.image(set);
         let board = model.board();
-        let mut banks = Box::new([0xff; 0x8000]);
+        let mut banks = crate::image::exact::<0x8000>(Vec::new(), 0xff);
         fidel::put(&mut banks[..], 0, &bank);
         let io = Io {
             lines: Lines {

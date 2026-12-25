@@ -33,7 +33,7 @@ const PSA_ALG_SHA_512: psa_algorithm_t = 0x0200_000b;
 const PSA_SUCCESS: i32 = 0;
 
 /// SHA-256 and SHA-512 on the accelerator.
-pub const HASHES: Hashes = Hashes {
+pub(crate) const HASHES: Hashes = Hashes {
     sha256: Some(sha256),
     sha512: Some(sha512),
 };
@@ -71,7 +71,7 @@ impl Psa {
             ok: true,
         });
         // SAFETY: an operation in its initial state (zeros), alive until `Drop` aborts it.
-        let status = unsafe { psa_hash_setup(&mut hash.operation, algorithm) };
+        let status = unsafe { psa_hash_setup(&raw mut hash.operation, algorithm) };
         if status != PSA_SUCCESS {
             warn!("sha: PSA's hash 0x{algorithm:08x} not started (status {status})");
             hash.ok = false;
@@ -88,7 +88,7 @@ impl Hasher for Psa {
         // SAFETY: an operation set up and not finished; PSA reads `data`, valid for its length,
         // during the call only (by DMA from PSRAM or internal RAM, its caches written back first
         // by the driver).
-        let status = unsafe { psa_hash_update(&mut self.operation, data.as_ptr(), data.len()) };
+        let status = unsafe { psa_hash_update(&raw mut self.operation, data.as_ptr(), data.len()) };
         if status != PSA_SUCCESS {
             warn!(
                 "sha: PSA's hash refused {} bytes (status {status})",
@@ -107,10 +107,10 @@ impl Hasher for Psa {
         // `out`, and the digest's length into `length`.
         let status = unsafe {
             psa_hash_finish(
-                &mut self.operation,
+                &raw mut self.operation,
                 out.as_mut_ptr(),
                 out.len(),
-                &mut length,
+                &raw mut length,
             )
         };
         if status != PSA_SUCCESS || length != self.size {
@@ -125,13 +125,13 @@ impl Drop for Psa {
     fn drop(&mut self) {
         // SAFETY: aborting an operation in any state frees its context; one finished (or never
         // set up) is left as it is.
-        unsafe { psa_hash_abort(&mut self.operation) };
+        unsafe { psa_hash_abort(&raw mut self.operation) };
     }
 }
 
 /// The updates' hashes to install at start: the accelerator's. Built for esp-emu or with
 /// `pie-check`, its known answers checked and timed first.
-pub fn hashes() -> Hashes {
+pub(crate) fn hashes() -> Hashes {
     #[cfg(any(feature = "emu", feature = "pie-check"))]
     return check::run();
     #[cfg(not(any(feature = "emu", feature = "pie-check")))]

@@ -1,5 +1,5 @@
-//! The networks the board remembers, newest first, in the secrets ([`KEY`]): the encrypted NVS
-//! on a board. Their passwords never reach a log.
+//! The networks the board remembers, newest first, in the secrets ([`KEY`]): the NVS on a
+//! board. Their passwords never reach a log.
 
 use std::fmt;
 

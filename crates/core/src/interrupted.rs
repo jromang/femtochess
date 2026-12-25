@@ -217,7 +217,7 @@ mod tests {
             mode: Mode::Brain,
             time: ByColor {
                 white: Duration::from_millis(5_398_500),
-                black: Duration::from_millis(5_371_000),
+                black: Duration::from_secs(5371),
             },
             moves: ByColor { white: 4, black: 3 },
             engine_move: Some(reply),
@@ -274,8 +274,8 @@ mod tests {
             cadence: Cadence::Game(TimeControl::fischer(15, 10)),
             mode: Mode::Normal,
             time: ByColor {
-                white: Duration::from_secs(900),
-                black: Duration::from_secs(900),
+                white: Duration::from_mins(15),
+                black: Duration::from_mins(15),
             },
             moves: ByColor { white: 0, black: 0 },
             engine_move: None,

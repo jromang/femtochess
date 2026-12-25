@@ -797,7 +797,11 @@ pub(crate) mod tests {
             r#""clips":{"nothing":[500,500],"backwards":[500,400],"#,
         );
         let mut pack = Pack::open(Cursor::new(file), &index).expect("pack");
-        let ids = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        let ids = |ids: &[&str]| {
+            ids.iter()
+                .map(std::string::ToString::to_string)
+                .collect::<Vec<_>>()
+        };
         let alone = pack.sentence(&ids(&["clip2"]), 24_000).expect("read");
         assert!(alone.as_ref().is_some_and(|s| !s.is_empty()));
         assert_eq!(

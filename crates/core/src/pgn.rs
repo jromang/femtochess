@@ -358,7 +358,7 @@ mod tests {
             fn begin_tags(&mut self) -> ControlFlow<Read, ()> {
                 ControlFlow::Continue(())
             }
-            fn begin_movetext(&mut self, _: ()) -> ControlFlow<Read, Read> {
+            fn begin_movetext(&mut self, (): ()) -> ControlFlow<Read, Read> {
                 ControlFlow::Continue(Read::default())
             }
             fn san(&mut self, read: &mut Read, san: SanPlus) -> ControlFlow<Read> {

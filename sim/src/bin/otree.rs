@@ -58,6 +58,10 @@ struct Tags {
     white: Option<u32>,
     black: Option<u32>,
     /// The result: the winner, none for a draw.
+    #[expect(
+        clippy::option_option,
+        reason = "asked or not, and what for: a type of its own comes with #285"
+    )]
     result: Option<Option<Color>>,
     speed: Option<&'static str>,
     /// Another variant, a set-up position, an abandoned game…
@@ -96,7 +100,7 @@ impl Counter {
         match &mut self.pass {
             Pass::Sketch(sketch) => sketch.add_game(&game.moves),
             Pass::Count(builder) => {
-                builder.add_game(&game.moves, game.white, game.black, game.winner)
+                builder.add_game(&game.moves, game.white, game.black, game.winner);
             }
         }
     }
@@ -112,7 +116,10 @@ impl Counter {
         for input in inputs {
             let (source, mut child): (Box<dyn Read>, _) = if input == "-" {
                 (Box::new(std::io::stdin().lock()), None)
-            } else if input.ends_with(".zst") {
+            } else if std::path::Path::new(input)
+                .extension()
+                .is_some_and(|e| e == "zst")
+            {
                 let mut child = std::process::Command::new("zstd")
                     .args(["-dcq", input])
                     .stdout(std::process::Stdio::piped())
@@ -215,6 +222,7 @@ impl Visitor for Counter {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "to be split by #292")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let usage = "usage: femtochess-otree PGN... (\"-\": standard input) [--plies 24] \
                  [--min-games 10] [--speeds rapid,classical] [--sketch-mb 2048] \

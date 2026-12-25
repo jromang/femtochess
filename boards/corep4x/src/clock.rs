@@ -39,9 +39,13 @@ mod ffi {
 
     // `components/m5stack_tools/shim.cpp`.
     unsafe extern "C" {
-        pub fn fc_rtc_begin() -> esp_err_t;
-        pub fn fc_rtc_registers(flags: *mut u8, control0: *mut u8, control1: *mut u8) -> esp_err_t;
-        pub fn fc_rtc_get_time(
+        pub(super) fn fc_rtc_begin() -> esp_err_t;
+        pub(super) fn fc_rtc_registers(
+            flags: *mut u8,
+            control0: *mut u8,
+            control1: *mut u8,
+        ) -> esp_err_t;
+        pub(super) fn fc_rtc_get_time(
             year: *mut c_int,
             month: *mut c_int,
             day: *mut c_int,
@@ -49,9 +53,9 @@ mod ffi {
             minute: *mut c_int,
             second: *mut c_int,
         ) -> esp_err_t;
-        pub fn fc_rtc_init_backup(control1: *mut u8) -> esp_err_t;
-        pub fn fc_rtc_clear_interrupt_flags() -> esp_err_t;
-        pub fn fc_rtc_set_time(
+        pub(super) fn fc_rtc_init_backup(control1: *mut u8) -> esp_err_t;
+        pub(super) fn fc_rtc_clear_interrupt_flags() -> esp_err_t;
+        pub(super) fn fc_rtc_set_time(
             year: c_int,
             month: c_int,
             day: c_int,
@@ -65,7 +69,7 @@ mod ffi {
 
 /// What the clock said at boot.
 #[derive(Clone, Copy, Debug)]
-pub struct Reading {
+pub(crate) struct Reading {
     /// The time in its registers, if they hold a date.
     pub time: Option<DateTime>,
     /// The flags (0x1D) and control registers 0 and 1 (0x1E, 0x1F), as read.
@@ -80,18 +84,18 @@ pub struct Reading {
 
 impl Reading {
     /// The clock lost its time (its supply fell too low while the board was off).
-    pub fn lost(&self) -> bool {
+    pub(crate) fn lost(&self) -> bool {
         self.flags & VLF != 0
     }
 
-    pub fn stopped(&self) -> bool {
+    pub(crate) fn stopped(&self) -> bool {
         self.control0 & STOP != 0
     }
 }
 
 /// The clock, started.
 #[derive(Clone, Copy, Debug)]
-pub struct Clock(());
+pub(crate) struct Clock(());
 
 /// Sets the system's time to `seconds` since 1970 (UTC).
 fn set_system_time(seconds: u64) -> std::io::Result<()> {
@@ -100,7 +104,7 @@ fn set_system_time(seconds: u64) -> std::io::Result<()> {
         tv_usec: 0,
     };
     // SAFETY: `time` is read during the call; no time zone is given.
-    if unsafe { settimeofday(&time, ptr::null()) } == 0 {
+    if unsafe { settimeofday(&raw const time, ptr::null()) } == 0 {
         Ok(())
     } else {
         Err(std::io::Error::last_os_error())
@@ -111,15 +115,15 @@ impl Clock {
     /// Starts the clock (the scans must have found it), reads it, and sets the system's time from
     /// it when it holds one; then its backup supply and its interrupt flags as the factory
     /// firmware sets them.
-    pub fn start() -> Result<(Clock, Reading), EspError> {
+    pub(crate) fn start() -> Result<(Clock, Reading), EspError> {
         // SAFETY: the shim's functions, under the tools' lock, writing only the locals given.
         let (flags, control0, control1, fields) = locked(|| unsafe {
             esp!(ffi::fc_rtc_begin())?;
             let (mut flags, mut control0, mut control1) = (0, 0, 0);
             esp!(ffi::fc_rtc_registers(
-                &mut flags,
-                &mut control0,
-                &mut control1
+                &raw mut flags,
+                &raw mut control0,
+                &raw mut control1
             ))?;
             let mut f: [c_int; 6] = [0; 6];
             let [year, month, day, hour, minute, second] = &mut f;
@@ -158,7 +162,7 @@ impl Clock {
         // SAFETY: the shim's functions, under the tools' lock, writing only the local given.
         let after = locked(|| unsafe {
             let mut control1 = 0;
-            esp!(ffi::fc_rtc_init_backup(&mut control1))?;
+            esp!(ffi::fc_rtc_init_backup(&raw mut control1))?;
             esp!(ffi::fc_rtc_clear_interrupt_flags())?;
             Ok::<_, EspError>(control1)
         });
@@ -171,7 +175,7 @@ impl Clock {
 
     /// Sets the clock and the system's time to `seconds` since 1970 (UTC), and clears the
     /// clock's lost-time flag: from the network's time (SNTP) or the phone's page.
-    pub fn set(&self, seconds: u64) -> Result<(), Error> {
+    pub(crate) fn set(&self, seconds: u64) -> Result<(), Error> {
         let time = DateTime::from_unix(seconds);
         let weekday = time.weekday().ok_or("no weekday for this date")?;
         // SAFETY: the shim's function, under the tools' lock; it checks its arguments.
@@ -194,7 +198,7 @@ impl Clock {
 /// and which the network's time (SNTP) or the player sets since, the RTC with it. Its copies share
 /// whether the time was set by hand.
 #[derive(Clone)]
-pub struct BoardClock(Arc<Shared>);
+pub(crate) struct BoardClock(Arc<Shared>);
 
 struct Shared {
     /// The RTC, when it started: else only the system's time is set.
@@ -206,7 +210,7 @@ struct Shared {
 impl BoardClock {
     /// The wall clock over the RTC, if it started, and the NVS, if it opened (without it, a time
     /// set by hand is said to be the network's after a restart).
-    pub fn new(rtc: Option<Clock>, store: Option<NvsStore>) -> BoardClock {
+    pub(crate) fn new(rtc: Option<Clock>, store: Option<NvsStore>) -> BoardClock {
         let hand = store.as_ref().and_then(|s| s.get(HAND)).is_some();
         BoardClock(Arc::new(Shared {
             rtc,
@@ -215,7 +219,7 @@ impl BoardClock {
     }
 
     /// The network's time (SNTP): the RTC and the system's time set to it, no longer by hand.
-    pub fn set_from_network(&self, seconds: u64) -> Result<(), Error> {
+    pub(crate) fn set_from_network(&self, seconds: u64) -> Result<(), Error> {
         self.write(seconds)?;
         self.by_hand(false)
     }
@@ -252,7 +256,7 @@ impl WallClock for BoardClock {
 
     fn source(&self) -> Option<TimeSource> {
         self.now()?;
-        let hand = self.0.hand.lock().map(|kept| kept.0).unwrap_or(false);
+        let hand = self.0.hand.lock().is_ok_and(|kept| kept.0);
         Some(if hand {
             TimeSource::Hand
         } else {

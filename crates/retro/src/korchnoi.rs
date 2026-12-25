@@ -310,14 +310,14 @@ impl Korchnoi {
 }
 
 impl Engine for Korchnoi {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "Computer Chess 7013 (Conic) 1981"
     }
     fn set_option(&mut self, name: &str, value: &str) {
         self.follower.set_option(name, value);
     }
     fn new_game(&mut self) {
-        self.follower.clear()
+        self.follower.clear();
     }
     fn idle(&mut self) -> Option<Duration> {
         self.follower.idle()

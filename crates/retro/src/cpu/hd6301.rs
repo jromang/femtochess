@@ -146,7 +146,12 @@ impl Variant {
 
     /// What each of the addresses $00 to $3F is.
     fn registers(self) -> [Reg; 0x40] {
-        use Reg::*;
+        use Reg::{
+            CounterHigh, CounterLow, Ddr1, Ddr1Bit, Ddr2, Ddr2TwoBits, Ddr3, Ddr3Bit, Ddr4, Ddr5,
+            Ddr6, External, IcrHigh, IcrLow, Ocr1High, Ocr1Low, Ocr2High, Ocr2Low, P3csr, P6csr,
+            Port1, Port2, Port3, Port4, Port5, Port6, Port7, Rcr, Rdr, Rmcr, T2cnt, Tconr, Tcsr,
+            Tcsr2, Tcsr3, Tdr, Trcsr,
+        };
         let mut map = [External; 0x40];
         let mut set = |entries: &[(usize, Reg)]| {
             for &(address, reg) in entries {
@@ -1394,6 +1399,7 @@ impl Cpu {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn write_internal<B: Bus>(&mut self, bus: &mut B, address: u16, value: u8) {
         if address >= self.ram_start {
             self.ram[usize::from(address - self.ram_start)] = value;
@@ -1597,15 +1603,7 @@ impl Cpu {
         if self.trcsr & TE != 0 {
             let sci = &mut self.sci;
             let mut send = true;
-            if !sci.tx_ready {
-                // Ten idle bits after TE is set.
-                sci.tx = true;
-                sci.tx_bits += 1;
-                if sci.tx_bits == 10 {
-                    sci.tx_ready = true;
-                    sci.tx_bits = 0;
-                }
-            } else {
+            if sci.tx_ready {
                 match sci.tx_bits {
                     0 if self.trcsr & TDRE != 0 => send = false,
                     0 => {
@@ -1624,6 +1622,14 @@ impl Cpu {
                         sci.shift >>= 1;
                         sci.tx_bits += 1;
                     }
+                }
+            } else {
+                // Ten idle bits after TE is set.
+                sci.tx = true;
+                sci.tx_bits += 1;
+                if sci.tx_bits == 10 {
+                    sci.tx_ready = true;
+                    sci.tx_bits = 0;
                 }
             }
             if send {
@@ -2000,7 +2006,7 @@ impl Cpu {
     /// N, Z, C from a shift's result and carry; V = N xor C.
     fn shifted(&mut self, r: u8, carry: u8) -> u8 {
         let n = r >> 7;
-        self.cc = (self.cc & !NZVC) | nz8(r) | carry | if n != carry { V } else { 0 };
+        self.cc = (self.cc & !NZVC) | nz8(r) | carry | if n == carry { 0 } else { V };
         r
     }
 
@@ -2082,7 +2088,8 @@ impl Cpu {
     /// Runs the instruction at PC; returns its cycles. The opcodes are matched by exact values,
     /// not ranges: values compile to one jump table, ranges to chains of comparisons.
     #[inline(always)]
-    #[allow(clippy::manual_range_patterns)]
+    #[expect(clippy::manual_range_patterns, reason = "each opcode by its name")]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn execute<B: Bus>(&mut self, bus: &mut B) -> u32 {
         let op = self.fetch(bus);
         let mut cycles = u32::from(CYCLES[usize::from(op)]);
@@ -2665,7 +2672,7 @@ mod tests {
         let kept = cc & (0xc0 | H | I);
         let shifted = |r: u8, carry: u8| {
             let n = r >> 7;
-            kept | nz(r) | carry | if n != carry { V } else { 0 }
+            kept | nz(r) | carry | if n == carry { 0 } else { V }
         };
         match low {
             0x0 => {
@@ -3030,7 +3037,7 @@ mod tests {
             one(&mut cpu, &mut bus, &[0x05]);
             let r = d << 1;
             let (n, c) = ((r >> 15) as u8, (d >> 15) as u8);
-            let flags = nz16_reference(r) | c | if n != c { V } else { 0 };
+            let flags = nz16_reference(r) | c | if n == c { 0 } else { V };
             assert_eq!((cpu.d(), cpu.cc), (r, 0xc0 | H | flags), "ASLD {d:04x}");
             // MUL: A × B in D, C = bit 7 of the product, the other flags kept.
             let [a, b] = d.to_be_bytes();
@@ -3590,7 +3597,7 @@ mod tests {
             let (mut cpu, mut bus) = machine(Variant::Hd6301V1, &code);
             bus.set_vector(VECTOR_IRQ1, HANDLER);
             cpu.set_irq1(true);
-            for _ in 0..clear.len() + 1 {
+            for _ in 0..=clear.len() {
                 cpu.step(&mut bus);
             }
             assert_eq!(cpu.a, 1, "the instruction after {clear:x?} ran");

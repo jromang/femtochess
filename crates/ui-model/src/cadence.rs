@@ -2,6 +2,7 @@
 
 use femtochess_core::clock::Cadence;
 use femtochess_core::preferences::CADENCES;
+use std::fmt::Write as _;
 
 use crate::{Choice, Language, text};
 
@@ -38,7 +39,7 @@ fn tile(lang: Language, cadence: Cadence, chosen: Cadence) -> ClockTile {
         } => {
             let mut sub = format!("+{}'", then.as_secs() / 60);
             if !increment.is_zero() {
-                sub.push_str(&format!(" · +{}s", increment.as_secs()));
+                let _ = write!(sub, " · +{}s", increment.as_secs());
             }
             (format!("{moves}/{}'", base.as_secs() / 60), sub)
         }
@@ -66,7 +67,7 @@ pub(crate) fn summary(lang: Language, cadence: Cadence) -> (String, String) {
         } => {
             let [_, mut name, ..] = text::clock_modes(lang);
             if !increment.is_zero() {
-                name.push_str(&format!(" +{} s", increment.as_secs()));
+                let _ = write!(name, " +{} s", increment.as_secs());
             }
             let value = format!("{moves}/{}+{}", base.as_secs() / 60, then.as_secs() / 60);
             (name, value)

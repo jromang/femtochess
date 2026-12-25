@@ -10,7 +10,7 @@ use std::time::Duration;
 use femtochess_platform::{Wifi, WifiFailure, WifiNetwork};
 
 #[derive(Debug, Default)]
-pub struct SimWifi;
+pub(crate) struct SimWifi;
 
 fn address() -> IpAddr {
     femtochess_lichess::signin::local_ip().unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST))

@@ -47,7 +47,7 @@ const NO_BOARD_COMMANDS: &str = "no e-board: no 15-book-from-the-board, 15-level
                                  15c-home-after-the-game";
 
 #[derive(Debug)]
-pub struct Demo {
+pub(crate) struct Demo {
     dir: PathBuf,
     board: Arc<Mutex<BoardEmulator>>,
     step: usize,
@@ -55,7 +55,7 @@ pub struct Demo {
 }
 
 impl Demo {
-    pub fn new(dir: PathBuf, board: Arc<Mutex<BoardEmulator>>) -> Demo {
+    pub(crate) fn new(dir: PathBuf, board: Arc<Mutex<BoardEmulator>>) -> Demo {
         Demo {
             dir,
             board,
@@ -65,7 +65,8 @@ impl Demo {
     }
 
     /// Advances the script; returns `false` once it is over.
-    pub fn advance(
+    #[expect(clippy::too_many_lines, reason = "to be split by #292")]
+    pub(crate) fn advance(
         &mut self,
         session: &Session,
         ui: &Ui,
@@ -703,7 +704,7 @@ impl Demo {
 }
 
 /// Saves a window as `DIR/NAME.ppm`: as the board draws it (RGB565, scale 1) when headless.
-pub fn snapshot(window: &impl ComponentHandle, dir: &std::path::Path, name: &str) {
+pub(crate) fn snapshot(window: &impl ComponentHandle, dir: &std::path::Path, name: &str) {
     let path = dir.join(format!("{name}.ppm"));
     let pixels = match board_pixels(window.window()) {
         Some(pixels) => Ok(pixels),

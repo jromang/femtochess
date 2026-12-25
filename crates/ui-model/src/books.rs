@@ -8,7 +8,7 @@ use femtochess_core::preferences::{Opponent, Preferences};
 use crate::{Choice, ClockTile, Language, text};
 
 /// Books on a page: two columns of four.
-pub const PER_PAGE: usize = 8;
+pub(crate) const PER_PAGE: usize = 8;
 const COLUMNS: usize = 2;
 
 /// The opening book screen.

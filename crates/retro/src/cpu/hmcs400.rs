@@ -357,6 +357,7 @@ impl Cpu {
     }
     /// Execute through the next instruction boundary. Return the opcode
     /// on a reserved instruction or unsupported peripheral operation.
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     pub fn step(&mut self, bus: &mut impl Bus) -> Result<(), u16> {
         if self.stopped {
             self.now += 1;

@@ -15,21 +15,21 @@ use femtochess_remote::server::{Admission, Program, admit, prepare, serve_progra
 use femtochess_remote::{LineReader, PORT, SERVICE, random_hex, spaced};
 use serde::{Deserialize, Serialize};
 
-pub type Error = Box<dyn std::error::Error + Send + Sync>;
+pub(crate) type Error = Box<dyn std::error::Error + Send + Sync>;
 
 /// The owner answers a pairing within this; the board waits a little longer.
 const ASKING: Duration = Duration::from_secs(110);
 
 /// A paired board.
 #[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct PairedBoard {
+pub(crate) struct PairedBoard {
     pub name: String,
     pub token: String,
 }
 
 /// The engine: its program, its arguments, and the options its owner sets.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
-pub struct EngineConfig {
+pub(crate) struct EngineConfig {
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
@@ -38,7 +38,7 @@ pub struct EngineConfig {
 }
 
 impl EngineConfig {
-    pub fn program(&self) -> Program {
+    pub(crate) fn program(&self) -> Program {
         Program {
             command: self.command.clone(),
             args: self.args.clone(),
@@ -52,7 +52,7 @@ impl EngineConfig {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
-pub struct Config {
+pub(crate) struct Config {
     /// This bridge, for the boards: made once.
     #[serde(default)]
     pub id: String,
@@ -68,7 +68,7 @@ pub struct Config {
 }
 
 /// The user's configuration folder.
-pub fn config_dir() -> PathBuf {
+pub(crate) fn config_dir() -> PathBuf {
     let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
     let base = if cfg!(windows) {
         var("APPDATA")
@@ -81,7 +81,7 @@ pub fn config_dir() -> PathBuf {
 }
 
 /// The computer's name.
-pub fn computer_name() -> String {
+pub(crate) fn computer_name() -> String {
     let named = std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .ok()
@@ -91,7 +91,7 @@ pub fn computer_name() -> String {
     named.unwrap_or_else(|| "FemtoChess bridge".to_string())
 }
 
-pub fn load(path: &Path) -> Result<Config, Error> {
+pub(crate) fn load(path: &Path) -> Result<Config, Error> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
@@ -100,7 +100,7 @@ pub fn load(path: &Path) -> Result<Config, Error> {
 }
 
 /// Saves the configuration, readable by its owner only (it holds the boards' tokens).
-pub fn save(path: &Path, config: &Config) -> Result<(), Error> {
+pub(crate) fn save(path: &Path, config: &Config) -> Result<(), Error> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -117,7 +117,7 @@ pub fn save(path: &Path, config: &Config) -> Result<(), Error> {
 }
 
 /// Starts the engine once, to check it and learn its name.
-pub fn engine_name(program: &Program) -> Result<String, Error> {
+pub(crate) fn engine_name(program: &Program) -> Result<String, Error> {
     let mut child = Command::new(&program.command)
         .args(&program.args)
         .stdin(Stdio::piped())
@@ -137,14 +137,14 @@ pub fn engine_name(program: &Program) -> Result<String, Error> {
 
 /// Who answers the pairings: the window, or the terminal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Owner {
+pub(crate) enum Owner {
     Window,
     Terminal,
 }
 
 /// A board that asks to pair, waiting for the owner.
 #[derive(Debug)]
-pub struct Asking {
+pub(crate) struct Asking {
     pub board: String,
     pub code: String,
     pub since: Instant,
@@ -153,7 +153,7 @@ pub struct Asking {
 
 /// What the window shows, and what the bridge works with.
 #[derive(Debug)]
-pub struct State {
+pub(crate) struct State {
     pub config: Config,
     path: PathBuf,
     /// The engine's name once checked; none while there is no engine, or it fails.
@@ -171,7 +171,7 @@ pub struct State {
 }
 
 /// The bridge: its state, its announcement, and a way to wake the window.
-pub struct Bridge {
+pub(crate) struct Bridge {
     state: Mutex<State>,
     mdns: Option<mdns_sd::ServiceDaemon>,
     announced: Mutex<Option<String>>,
@@ -189,7 +189,11 @@ impl std::fmt::Debug for Bridge {
 
 impl Bridge {
     /// The bridge of `config` (saved at `path`), listening; its engine checked on a thread.
-    pub fn start(mut config: Config, path: PathBuf, owner: Owner) -> Result<Arc<Bridge>, Error> {
+    pub(crate) fn start(
+        mut config: Config,
+        path: PathBuf,
+        owner: Owner,
+    ) -> Result<Arc<Bridge>, Error> {
         let mut changed = false;
         if config.id.is_empty() {
             config.id = random_hex(8)?;
@@ -235,23 +239,33 @@ impl Bridge {
         Ok(bridge)
     }
 
-    pub fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    pub(crate) fn state(&self) -> MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// The window redraws itself with `wake` when something changes.
-    pub fn on_change(&self, wake: Box<dyn Fn() + Send>) {
-        *self.wake.lock().unwrap_or_else(|e| e.into_inner()) = Some(wake);
+    pub(crate) fn on_change(&self, wake: Box<dyn Fn() + Send>) {
+        *self
+            .wake
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(wake);
     }
 
     fn changed(&self) {
-        if let Some(wake) = self.wake.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if let Some(wake) = self
+            .wake
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+        {
             wake();
         }
     }
 
     /// Notes what happened, for the window and the terminal.
-    pub fn note(&self, text: impl Into<String>) {
+    pub(crate) fn note(&self, text: impl Into<String>) {
         let text = text.into();
         println!("{text}");
         let mut state = self.state();
@@ -264,7 +278,7 @@ impl Bridge {
     }
 
     /// Checks `engine` on a thread: once it answers, it is served and announced.
-    pub fn check_engine(self: &Arc<Self>, engine: EngineConfig) {
+    pub(crate) fn check_engine(self: &Arc<Self>, engine: EngineConfig) {
         self.state().checking = true;
         self.changed();
         let bridge = self.clone();
@@ -295,7 +309,7 @@ impl Bridge {
     }
 
     /// Renames the bridge, as the boards show it.
-    pub fn rename(&self, name: &str) {
+    pub(crate) fn rename(&self, name: &str) {
         let name = name.trim();
         if name.is_empty() {
             return;
@@ -311,7 +325,7 @@ impl Bridge {
     }
 
     /// Forgets the board `id`: it must pair again.
-    pub fn forget(&self, id: &str) {
+    pub(crate) fn forget(&self, id: &str) {
         let mut state = self.state();
         let Some(board) = state.config.boards.remove(id) else {
             return;
@@ -325,7 +339,7 @@ impl Bridge {
     }
 
     /// The owner's answer to the board asking with `code`.
-    pub fn answer(&self, code: &str, accepted: bool) {
+    pub(crate) fn answer(&self, code: &str, accepted: bool) {
         let mut state = self.state();
         if let Some(at) = state.asking.iter().position(|a| a.code == code) {
             let asking = state.asking.remove(at);
@@ -355,7 +369,10 @@ impl Bridge {
             ][..],
         );
         drop(state);
-        let mut announced = self.announced.lock().unwrap_or_else(|e| e.into_inner());
+        let mut announced = self
+            .announced
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(old) = announced.take() {
             let _ = mdns.unregister(&old);
         }
@@ -448,7 +465,7 @@ impl Bridge {
                         match saved {
                             Ok(()) => bridge.note(format!("Paired with {name}.")),
                             Err(e) => {
-                                bridge.note(format!("Paired with {name}, but not saved: {e}"))
+                                bridge.note(format!("Paired with {name}, but not saved: {e}"));
                             }
                         }
                     }

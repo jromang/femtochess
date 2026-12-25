@@ -39,34 +39,34 @@ const ADDRESSES: [u8; 6] = [IOE, PMIC, RTC, CODEC, ADC, IMU];
 
 /// The expander's registers (M5Stack's M5IOE1 driver).
 mod ioe {
-    pub const UID: u8 = 0x00;
-    pub const REV: u8 = 0x02;
-    pub const MODE: u8 = 0x03;
-    pub const OUT: u8 = 0x05;
-    pub const IN: u8 = 0x07;
-    pub const PWM1: u8 = 0x1B;
-    pub const PWM_FREQ: u8 = 0x25;
+    pub(crate) const UID: u8 = 0x00;
+    pub(crate) const REV: u8 = 0x02;
+    pub(crate) const MODE: u8 = 0x03;
+    pub(crate) const OUT: u8 = 0x05;
+    pub(crate) const IN: u8 = 0x07;
+    pub(crate) const PWM1: u8 = 0x1B;
+    pub(crate) const PWM_FREQ: u8 = 0x25;
     /// Its firmware letter: `'A'` at 0x6F–0x76.
-    pub const REVISION: u8 = b'A';
+    pub(crate) const REVISION: u8 = b'A';
 }
 
 /// The power management chip's registers (M5Stack's M5PM1 driver).
 mod pmic {
-    pub const ID: u8 = 0x00;
-    pub const SOURCE: u8 = 0x04;
-    pub const WAKE: u8 = 0x05;
-    pub const VBAT: u8 = 0x22;
-    pub const VIN: u8 = 0x24;
-    pub const V5OUT: u8 = 0x26;
-    pub const COMMAND: u8 = 0x0C;
+    pub(crate) const ID: u8 = 0x00;
+    pub(crate) const SOURCE: u8 = 0x04;
+    pub(crate) const WAKE: u8 = 0x05;
+    pub(crate) const VBAT: u8 = 0x22;
+    pub(crate) const VIN: u8 = 0x24;
+    pub(crate) const V5OUT: u8 = 0x26;
+    pub(crate) const COMMAND: u8 = 0x0C;
     /// `sysCmd`'s power off.
-    pub const OFF: u8 = 0xA1;
+    pub(crate) const OFF: u8 = 0xA1;
 }
 
 /// The clock's registers (Epson's RX8130CE manual): seconds to years, BCD.
 mod rtc {
-    pub const TIME: u8 = 0x10;
-    pub const TIME_LEN: u8 = 7;
+    pub(crate) const TIME: u8 = 0x10;
+    pub(crate) const TIME_LEN: u8 = 7;
 }
 
 /// One chip: its 256 registers and its register pointer.
@@ -125,6 +125,7 @@ impl Chip {
 struct Chips {
     scl: Option<u32>,
     sda: Option<u32>,
+    #[expect(clippy::struct_field_names, reason = "the chips of the chips' part")]
     chips: Vec<Chip>,
     /// The clock: its time in seconds at `clock_ns` of emulated time.
     epoch: u64,

@@ -21,7 +21,7 @@ impl<T: Timing> Cpu<T> {
     ) -> Result<(), Fault> {
         let kind = (op >> 6) & 3;
         let bit = if is_static {
-            self.extension(bus)? as u32
+            u32::from(self.extension(bus)?)
         } else {
             self.d[((op >> 9) & 7) as usize]
         };

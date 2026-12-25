@@ -754,24 +754,11 @@ impl Engine for Fidelity {
 mod tests {
     use super::*;
 
-    /// The user's ROM: `$FEMTOCHESS_ROMS/fexcelp.zip`, else the simulator's card.
-    fn rom() -> Option<Vec<u8>> {
-        let dir = std::env::var_os("FEMTOCHESS_ROMS")
-            .map(std::path::PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME").map(|h| {
-                    std::path::PathBuf::from(h).join(".local/share/femtochess/sd/engines/retro")
-                })
-            })?;
-        crate::rom::load_set(&std::fs::read(dir.join("fexcelp.zip")).ok()?, "fexcelp")
-    }
-
     #[test]
+    #[ignore = "needs the ROMs"]
     fn sets_its_level() {
-        let Some(rom) = rom() else {
-            eprintln!("no ROM for the Par Excellence: skipped");
-            return;
-        };
+        let archive = femtochess_test_support::rom_archive("fexcelp");
+        let rom = crate::rom::load_set(&archive, "fexcelp").expect("the Par Excellence's ROM");
         let never = || false;
         for level in [1, 8, 11] {
             let mut m = switched_on(&Machine::new(Model::ParExcellence, &rom), level, &never)

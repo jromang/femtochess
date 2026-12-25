@@ -223,7 +223,7 @@ mod tests {
         b.receive(b"B");
         let dump = b.take_notifications().remove(0);
         assert_eq!(&dump[..3], &[134, 0, 67]);
-        assert_eq!(dump[3..].iter().filter(|&&o| o == 1).count(), 32);
+        assert_eq!(dump[3..].iter().map(|&o| u32::from(o)).sum::<u32>(), 32);
 
         // e2-e4 seen at once: e2 (field 52) emptied, e4 (field 36) filled.
         let mut codes = start();

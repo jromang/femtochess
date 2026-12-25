@@ -24,7 +24,7 @@ const MAX_FOUND: usize = 16;
 const ADDRESS_WAIT: Duration = Duration::from_secs(1);
 
 /// Starts Espressif's mDNS (its task, its sockets on the network interfaces as they come up).
-pub fn start_mdns() -> Result<(), EspError> {
+pub(crate) fn start_mdns() -> Result<(), EspError> {
     // SAFETY: called once, after ESP-IDF's network interfaces and default event loop exist.
     esp!(unsafe { sys::mdns_init() })?;
     // SAFETY: mDNS copies the NUL-terminated host name.
@@ -33,7 +33,7 @@ pub fn start_mdns() -> Result<(), EspError> {
 
 /// TCP and mDNS on the board's networks.
 #[derive(Debug)]
-pub struct LocalNet {
+pub(crate) struct LocalNet {
     /// Whether mDNS started.
     pub mdns: bool,
 }
@@ -49,15 +49,15 @@ impl LocalNetwork for LocalNet {
         if let Some(ip) = self.ethernet_ip() {
             return Some(ip.into());
         }
-        // SAFETY: the installed station lives until reboot. Never advertise
-        // the setup AP or reuse a cached address from a down station.
+        // Never advertise the setup AP or reuse a cached address from a down station.
         let mut info = sys::esp_netif_ip_info_t::default();
+        // SAFETY: the installed station lives until reboot, and `info` outlives the calls.
         unsafe {
             let netif = sys::esp_netif_get_handle_from_ifkey(c"WIFI_STA_DEF".as_ptr());
             if netif.is_null() || !sys::esp_netif_is_netif_up(netif) {
                 return None;
             }
-            esp!(sys::esp_netif_get_ip_info(netif, &mut info)).ok()?;
+            esp!(sys::esp_netif_get_ip_info(netif, &raw mut info)).ok()?;
         }
         let ip = Ipv4Addr::from(info.ip.addr.to_ne_bytes());
         (!ip.is_unspecified()).then_some(ip.into())
@@ -99,7 +99,7 @@ impl LocalNetwork for LocalNet {
                 proto.as_ptr(),
                 wait.as_millis().try_into().unwrap_or(u32::MAX),
                 MAX_FOUND,
-                &mut results,
+                &raw mut results,
             )
         });
         if let Err(e) = queried {
@@ -179,7 +179,11 @@ fn query_address(host: &str) -> Option<Ipv4Addr> {
     // SAFETY: mDNS's query, blocking up to its timeout; `host` lives across it, which writes
     // `address`.
     esp!(unsafe {
-        sys::mdns_query_a(host.as_ptr(), ADDRESS_WAIT.as_millis() as u32, &mut address)
+        sys::mdns_query_a(
+            host.as_ptr(),
+            ADDRESS_WAIT.as_millis() as u32,
+            &raw mut address,
+        )
     })
     .ok()?;
     Some(Ipv4Addr::from(address.addr.to_le_bytes()))

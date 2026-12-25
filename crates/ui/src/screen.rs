@@ -61,6 +61,7 @@ fn index(i: i32) -> Option<usize> {
 }
 
 /// Each callback of the window, turned into its command.
+#[expect(clippy::too_many_lines, reason = "to be split by #289")]
 fn connect(d: &DeviceWindow, shown: &Rc<RefCell<Option<View>>>, run: Rc<dyn Fn(Command)>) {
     // A button that always does the same.
     let on = |command: Command| {

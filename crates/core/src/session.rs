@@ -696,7 +696,8 @@ impl Session {
         // A setting asked on the board: passed on once, and the board is not a move meanwhile.
         // Not the switch-off or the restart a board shows when it is plugged in (PicoChess).
         let command = commands::recognize(&seen).filter(|c| {
-            !remote_game && !(first && matches!(c, BoardCommand::PowerOff | BoardCommand::Restart))
+            let at_plug_in = first && matches!(c, BoardCommand::PowerOff | BoardCommand::Restart);
+            !remote_game && !at_plug_in
         });
         match command {
             Some(command) => {
@@ -1882,7 +1883,7 @@ impl Session {
                     since: now,
                     corrections,
                     shown: false,
-                })
+                });
             }
         }
     }
@@ -2661,7 +2662,7 @@ mod tests {
         assert_eq!(s.clock().running(), None);
         assert_eq!(
             s.clock().remaining(Color::White, T(20_000)),
-            Duration::from_secs(15 * 60)
+            Duration::from_mins(15)
         );
         s.on_board(&codes(&board_after(&s, "e2e4")), T(30_000));
         assert_eq!(s.clock().running(), Some(Color::Black));
@@ -2929,7 +2930,7 @@ mod tests {
         for color in [Color::White, Color::Black] {
             assert_eq!(
                 s.clock().remaining(color, minute(20)),
-                Duration::from_secs(15 * 60)
+                Duration::from_mins(15)
             );
         }
         assert!(s.game_in_progress().is_none(), "nothing to save");
@@ -2943,7 +2944,7 @@ mod tests {
         );
         assert_eq!(
             s.clock().remaining(Color::Black, minute(21)),
-            Duration::from_secs(14 * 60)
+            Duration::from_mins(14)
         );
     }
 

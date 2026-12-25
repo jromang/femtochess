@@ -471,6 +471,7 @@ impl<'a> Reader<'a> {
 
     /// A session with the board: its protocol started, its readings turned into events, the
     /// application's lights sent.
+    #[expect(clippy::too_many_lines, reason = "to be split by #284")]
     fn session(
         &mut self,
         link: &mut dyn BoardLink,

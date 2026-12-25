@@ -14,6 +14,7 @@ pub mod service;
 pub mod signin;
 
 use std::fmt;
+use std::fmt::Write as _;
 use std::io::Read;
 
 use femtochess_platform::{Http, HttpRequest, HttpResponse, Method};
@@ -175,7 +176,7 @@ pub(crate) fn percent_encode(text: &str) -> String {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
             out.push(char::from(b));
         } else {
-            out.push_str(&format!("%{b:02X}"));
+            let _ = write!(out, "%{b:02X}");
         }
     }
     out
@@ -217,18 +218,18 @@ pub(crate) mod tests {
     use std::sync::Mutex;
 
     /// A request as the fake server saw it: method, URL, headers, body.
-    pub type Asked = (Method, String, Vec<(String, String)>, String);
+    pub(crate) type Asked = (Method, String, Vec<(String, String)>, String);
 
     /// Answers requests from a list of (method and URL start, status, body), and keeps what was
     /// asked.
     #[derive(Debug, Default)]
-    pub struct FakeHttp {
+    pub(crate) struct FakeHttp {
         pub answers: Vec<(String, u16, String)>,
         pub asked: Mutex<Vec<Asked>>,
     }
 
     impl FakeHttp {
-        pub fn new(answers: &[(&str, u16, &str)]) -> FakeHttp {
+        pub(crate) fn new(answers: &[(&str, u16, &str)]) -> FakeHttp {
             FakeHttp {
                 answers: answers
                     .iter()

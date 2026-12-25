@@ -46,7 +46,7 @@ fn icon() -> egui::IconData {
 }
 
 /// Opens the window; serving stops when it closes.
-pub fn run(bridge: Arc<Bridge>) -> Result<(), Error> {
+pub(crate) fn run(bridge: Arc<Bridge>) -> Result<(), Error> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("FemtoChess bridge")

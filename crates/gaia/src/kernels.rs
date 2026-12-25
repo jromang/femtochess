@@ -3,7 +3,7 @@
 //! gaiachess's hook (`embedded`, which FemtoChess builds it with): the ESP32-P4's on its PIE,
 //! in assembly (`boards/corep4x/src/pie.rs`). A board's kernels give the reference's integers to
 //! the bit, on every input. Here: the hook ([`install`], [`Kernels`] and its kernels' types), the
-//! reference kernels ([`reference`]), what the kernels take ([`NNUEParams`], [`Color`], the
+//! reference kernels ([`mod@reference`]), what the kernels take ([`NNUEParams`], [`Color`], the
 //! sizes), and what a board's check of them needs: the evaluations of many positions
 //! ([`evaluations`]) and searches to a fixed depth ([`crate::Gaia::nodes_to_depth`]).
 //!
@@ -96,19 +96,19 @@ mod tests {
     static COUNTED: Kernels = Kernels {
         add_sub: Some(|d, s, a, r| {
             CALLS[0].fetch_add(1, Relaxed);
-            reference::add_sub(d, s, a, r)
+            reference::add_sub(d, s, a, r);
         }),
         add_sub2: Some(|d, s, a, r0, r1| {
             CALLS[1].fetch_add(1, Relaxed);
-            reference::add_sub2(d, s, a, r0, r1)
+            reference::add_sub2(d, s, a, r0, r1);
         }),
         add_row: Some(|v, row| {
             CALLS[2].fetch_add(1, Relaxed);
-            reference::add_row(v, row)
+            reference::add_row(v, row);
         }),
         sub_row: Some(|v, row| {
             CALLS[3].fetch_add(1, Relaxed);
-            reference::sub_row(v, row)
+            reference::sub_row(v, row);
         }),
         output: Some(|params, values, stm, stack| {
             CALLS[4].fetch_add(1, Relaxed);

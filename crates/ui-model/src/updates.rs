@@ -349,6 +349,7 @@ impl Ui {
     }
 
     /// Share the device's choices and explanations without changing its language.
+    #[expect(clippy::too_many_lines, reason = "to be split by #287")]
     pub fn updates_view_in(&self, session: &Session, lang: Language) -> UpdatesView {
         let updates = &self.updates;
         let version = updates.version.as_str();

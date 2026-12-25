@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use femtochess_platform::{KNOWN_FROM, TimeSource, WallClock};
 
 #[derive(Debug)]
-pub struct PcClock {
+pub(crate) struct PcClock {
     /// What is added to the PC's time; none while the time is not set.
     offset: Option<i64>,
     /// The time was set by hand.
@@ -16,7 +16,7 @@ pub struct PcClock {
 
 impl PcClock {
     /// The PC's time, or none until it is set by hand (`set` false).
-    pub fn new(set: bool) -> PcClock {
+    pub(crate) fn new(set: bool) -> PcClock {
         PcClock {
             offset: set.then_some(0),
             hand: false,

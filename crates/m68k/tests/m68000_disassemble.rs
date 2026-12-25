@@ -12,8 +12,8 @@ impl Bus for Ram {
     fn read(&mut self, addr: u32, size: Size, _fc: FunctionCode) -> Result<u32, BusFault> {
         let a = addr as usize;
         Ok(match size {
-            Size::Byte => self.0[a] as u32,
-            Size::Word => u16::from_be_bytes([self.0[a], self.0[a + 1]]) as u32,
+            Size::Byte => u32::from(self.0[a]),
+            Size::Word => u32::from(u16::from_be_bytes([self.0[a], self.0[a + 1]])),
             Size::Long => unreachable!("the 68000 has a 16-bit bus"),
         })
     }

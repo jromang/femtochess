@@ -2,7 +2,7 @@
 //! table and flag operations of the ordinary CPU. Load each opcode afresh
 //! so even a store to the next instruction takes effect immediately.
 
-use super::*;
+use super::{BYTE, Cpu, DECODE, H, LONG, WORD};
 
 #[inline(always)]
 fn read<const N: usize>(ram: &[u8], off: u32) -> Option<[u8; N]> {
@@ -49,7 +49,7 @@ impl Cpu {
             let Some([a, b, x, y]) = read(ram, from.wrapping_sub(base)) else {
                 break;
             };
-            let addr = high | u16::from_be_bytes([a, b]) as u32;
+            let addr = high | u32::from(u16::from_be_bytes([a, b]));
             if addr & 1 != 0
                 || addr.wrapping_sub(entry) < 10
                 || write(ram, addr.wrapping_sub(base), [x, y]).is_none()
@@ -58,7 +58,7 @@ impl Cpu {
             }
             from = from.wrapping_add(4);
             dest = addr;
-            last = u16::from_be_bytes([x, y]) as u32;
+            last = u32::from(u16::from_be_bytes([x, y]));
             done += 1;
         }
         if done != 0 {
@@ -74,6 +74,7 @@ impl Cpu {
     /// The caller guarantees a flat bus, validated address range and a
     /// constant IRQ level up to the deadline. Return clocks and steps.
     #[inline(never)]
+    #[expect(clippy::too_many_lines, reason = "to be split by #298")]
     pub fn run_ram(
         &mut self,
         ram: &mut [u8],
@@ -99,7 +100,7 @@ impl Cpu {
         // handles the last few cycles and any unsupported instruction.
         while budget - clocks >= 12 {
             let Some(bytes) = read(ram, pc) else { break };
-            let op = u16::from_be_bytes(bytes) as u32;
+            let op = u32::from(u16::from_be_bytes(bytes));
             let h = DECODE[op as usize];
             let r = (op & 7) as usize;
             let d = ((op >> 9) & 7) as usize;
@@ -108,7 +109,7 @@ impl Cpu {
             match h {
                 H::ShortBranch => {
                     if self.cond(op >> 8) {
-                        next = next.wrapping_add_signed(op as i8 as i32);
+                        next = next.wrapping_add_signed(i32::from(op as i8));
                     }
                 }
                 H::Dbra => {
@@ -121,7 +122,7 @@ impl Cpu {
                     next = if n == 65535 {
                         next + 2
                     } else {
-                        next.wrapping_add_signed(i16::from_be_bytes(ext) as i32)
+                        next.wrapping_add_signed(i32::from(i16::from_be_bytes(ext)))
                     };
                     cost = 8;
                     // The backedge proves this DBRA has at least one more
@@ -136,7 +137,7 @@ impl Cpu {
                             u16::from_be_bytes([c, d]),
                             u16::from_be_bytes([e, f]),
                         ];
-                        let limit = (n as u32 + 1).min((budget - clocks - 8) / 32);
+                        let limit = (u32::from(n) + 1).min((budget - clocks - 8) / 32);
                         let done =
                             self.scatter_words(ram, base, base.wrapping_add(next), body, r, limit);
                         let left = n.wrapping_sub(done as u16);
@@ -153,7 +154,7 @@ impl Cpu {
                     let Some(b) = read(ram, next) else {
                         break;
                     };
-                    self.sub_flags::<WORD, false>(u16::from_be_bytes(b) as u32, self.d[d]);
+                    self.sub_flags::<WORD, false>(u32::from(u16::from_be_bytes(b)), self.d[d]);
                     cost = 8;
                     next += 2;
                 }
@@ -177,7 +178,7 @@ impl Cpu {
                 H::MoveAddressD => self.a[d] = self.d[r],
                 H::MoveAddressA => self.a[d] = self.a[r],
                 H::Moveq => {
-                    self.d[d] = op as i8 as i32 as u32;
+                    self.d[d] = i32::from(op as i8) as u32;
                     self.nz::<LONG>(self.d[d]);
                 }
                 H::MoveLongA => {
@@ -194,7 +195,7 @@ impl Cpu {
                     {
                         next += 2;
                         if self.cond(u32::from(cc)) {
-                            next = next.wrapping_add_signed(disp as i8 as i32);
+                            next = next.wrapping_add_signed(i32::from(disp as i8));
                         }
                         cost += 4;
                         steps += 1;
@@ -234,13 +235,13 @@ impl Cpu {
                     } else {
                         cost = 8;
                         if let Some(&v) = ram.get(self.a[r].wrapping_sub(base) as usize) {
-                            v as u32
+                            u32::from(v)
                         } else if let Some(&v) = rom.get(self.a[r] as usize) {
                             cost += rom_wait;
                             if cost > budget - clocks {
                                 break;
                             }
-                            v as u32
+                            u32::from(v)
                         } else {
                             break;
                         }
@@ -261,7 +262,7 @@ impl Cpu {
                     } else {
                         break;
                     };
-                    let v = u16::from_be_bytes(b) as u32;
+                    let v = u32::from(u16::from_be_bytes(b));
                     if h == H::PopWordToMem {
                         if d == r || write(ram, self.a[d].wrapping_sub(base), b).is_none() {
                             break;
@@ -307,7 +308,7 @@ impl Cpu {
                             break;
                         }
                         at = at.wrapping_add_signed(
-                            self.d[(ext >> 12) as usize] as i16 as i32 + ext as i8 as i32,
+                            i32::from(self.d[(ext >> 12) as usize] as i16) + i32::from(ext as i8),
                         );
                         next += 2;
                         cost = 12;
@@ -340,7 +341,7 @@ impl Cpu {
                     let Some([_, imm]) = read(ram, next) else {
                         break;
                     };
-                    self.d[d] &= !255 | imm as u32;
+                    self.d[d] &= !255 | u32::from(imm);
                     self.nz::<BYTE>(self.d[d]);
                     next += 2;
                     cost = 8;

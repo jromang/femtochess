@@ -496,7 +496,7 @@ mod tests {
     }
 
     fn ids(clips: &[&str]) -> Vec<String> {
-        clips.iter().map(|c| c.to_string()).collect()
+        clips.iter().map(std::string::ToString::to_string).collect()
     }
 
     /// Waits until the voice's thread has decoded every sentence handed over.

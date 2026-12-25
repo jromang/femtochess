@@ -208,22 +208,7 @@ fn getpos(position: &Chess, compc: Color) -> f64 {
         if piece.color != compc {
             continue;
         }
-        if piece.role != Role::Pawn {
-            ppv += rounded_sqrt(reach(board, board.attacks_from(sq), playc));
-            if piece.role != Role::Queen && piece.role != Role::King {
-                let defenders = board.attacks_to(sq, compc, occupied).count();
-                if defenders == 1 {
-                    ppv += 1.0;
-                }
-                if defenders > 1 {
-                    ppv += 1.5;
-                }
-            }
-            if piece.role == Role::King {
-                // The king's exposure: a queen's mobility from its square.
-                ppv -= rounded_sqrt(reach(board, attacks::queen_attacks(sq, occupied), playc));
-            }
-        } else {
+        if piece.role == Role::Pawn {
             let rank = i32::from(u8::from(sq.rank()));
             ppv += 0.2
                 * f64::from(if compc == Color::White {
@@ -237,6 +222,21 @@ fn getpos(position: &Chess, compc: Color) -> f64 {
                 .any(|at| board.role_at(at) != Some(Role::Pawn));
             if defended {
                 ppv += 0.3;
+            }
+        } else {
+            ppv += rounded_sqrt(reach(board, board.attacks_from(sq), playc));
+            if piece.role != Role::Queen && piece.role != Role::King {
+                let defenders = board.attacks_to(sq, compc, occupied).count();
+                if defenders == 1 {
+                    ppv += 1.0;
+                }
+                if defenders > 1 {
+                    ppv += 1.5;
+                }
+            }
+            if piece.role == Role::King {
+                // The king's exposure: a queen's mobility from its square.
+                ppv -= rounded_sqrt(reach(board, attacks::queen_attacks(sq, occupied), playc));
             }
         }
     }

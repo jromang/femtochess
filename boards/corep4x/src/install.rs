@@ -46,7 +46,7 @@ use crate::update::{self, LastReset, VERSION};
 use crate::{SD, display, tasks};
 
 /// The third failed start in a row puts the previous firmware back.
-pub const RESCUE_AFTER: u32 = 3;
+pub(crate) const RESCUE_AFTER: u32 = 3;
 
 /// The previous image on the card, and its record.
 const PREVIOUS_IMAGE: &str = "update/previous.bin";
@@ -83,7 +83,7 @@ unsafe extern "C" {
 
 /// What installs at this start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Source {
+pub(crate) enum Source {
     /// The downloaded image, `update/femtochess.bin`, and its signed manifest.
     Update,
     /// The image that ran before the last install: the rescue.
@@ -92,14 +92,14 @@ pub enum Source {
 
 /// What the start's beginning found: the install asked for, the failed starts in a row.
 #[derive(Debug)]
-pub struct Early {
+pub(crate) struct Early {
     asked: Option<Source>,
     failed_starts: u32,
 }
 
 impl Early {
     /// Whether this start may install something: the radio waits until it is known.
-    pub fn may_install(&self) -> bool {
+    pub(crate) fn may_install(&self) -> bool {
         self.asked.is_some() || self.failed_starts >= RESCUE_AFTER
     }
 }
@@ -107,7 +107,7 @@ impl Early {
 /// Early in the start, before the drivers: counts this start as a failed one if the last ended in
 /// a crash (else the count starts again), and reads the install asked for. An install asked for
 /// while the last start crashed is forgotten: the install mode itself may have crashed.
-pub fn early(store: &mut NvsStore) -> Early {
+pub(crate) fn early(store: &mut NvsStore) -> Early {
     let reset = update::last_reset();
     let failed_starts = match reset {
         LastReset::Crash => update::failed_starts(store) + 1,
@@ -161,7 +161,7 @@ fn forget(store: &mut NvsStore, why: &str) {
 /// The install mode, once the card is mounted: returns only when nothing installs at this start
 /// (none asked, or no previous image for the rescue). Otherwise the flasher restarts the chip with
 /// the new firmware; or, when something is wrong before it writes, the board restarts as it was.
-pub fn run(early: &Early, board: &mut Board, store: &mut NvsStore) {
+pub(crate) fn run(early: &Early, board: &mut Board, store: &mut NvsStore) {
     let source = match early.asked {
         Some(source) => source,
         None if early.failed_starts >= RESCUE_AFTER => match previous_record() {
@@ -213,6 +213,7 @@ pub fn run(early: &Early, board: &mut Board, store: &mut NvsStore) {
 enum Never {}
 
 /// The install, up to the flasher; why not, when it stops before.
+#[expect(clippy::too_many_lines, reason = "to be split by #304")]
 fn install(
     source: Source,
     failed_starts: u32,
@@ -340,7 +341,7 @@ fn install(
     // flasher reads them, and writes only the frame shown and the factory partition, which it
     // checks against the partition table. It runs on this thread, whose stack is in internal RAM
     // (`tasks::spawn`).
-    let code = unsafe { fc_flasher_install(&job) };
+    let code = unsafe { fc_flasher_install(&raw const job) };
     drop(screen);
     Err(format!("the flasher refused the image (error {code})"))
 }
@@ -629,11 +630,12 @@ fn check_app_image(image: &[u8], len: usize) -> Result<(), String> {
 
 /// The screens' language, from the card's preferences (English without them).
 fn language() -> String {
-    fs::read_to_string(card(femtochess_core::preferences::PATH))
-        .map(|text| {
+    fs::read_to_string(card(femtochess_core::preferences::PATH)).map_or_else(
+        |_| "en".into(),
+        |text| {
             femtochess_core::preferences::Preferences::from_toml(&text)
                 .0
                 .language
-        })
-        .unwrap_or_else(|_| "en".into())
+        },
+    )
 }

@@ -172,6 +172,10 @@ fn cases() -> usize {
         .unwrap_or(30_000)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario, told from start to end"
+)]
 fn one_case(rng: &mut Rng, model: m68k::Model) -> Result<(), String> {
     let mut mem = Mem::default();
     let mut words = Vec::new();

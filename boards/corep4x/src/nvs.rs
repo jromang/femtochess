@@ -74,10 +74,10 @@ impl Namespace {
 }
 
 /// The game in progress, across a power cut.
-pub struct NvsStore(Namespace);
+pub(crate) struct NvsStore(Namespace);
 
 impl NvsStore {
-    pub fn open(partition: EspDefaultNvsPartition) -> io::Result<NvsStore> {
+    pub(crate) fn open(partition: EspDefaultNvsPartition) -> io::Result<NvsStore> {
         Namespace::open(partition, STORE).map(NvsStore)
     }
 }
@@ -98,10 +98,10 @@ impl platform::Store for NvsStore {
 
 /// The secrets (the Lichess token, Wi-Fi passwords, the computers' tokens), unencrypted. Without
 /// its namespace (the NVS full or broken), none is kept and every write fails.
-pub struct NvsSecrets(Option<Namespace>);
+pub(crate) struct NvsSecrets(Option<Namespace>);
 
 impl NvsSecrets {
-    pub fn open(partition: EspDefaultNvsPartition) -> NvsSecrets {
+    pub(crate) fn open(partition: EspDefaultNvsPartition) -> NvsSecrets {
         match Namespace::open(partition, SECRETS) {
             Ok(namespace) => NvsSecrets(Some(namespace)),
             Err(e) => {

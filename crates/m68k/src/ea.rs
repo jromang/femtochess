@@ -59,7 +59,7 @@ impl Cpu {
         let value = if ext & 0x0800 != 0 {
             value
         } else {
-            value as u16 as i16 as i32 as u32
+            i32::from(value as u16 as i16) as u32
         };
         if !self.model.at_least_020() || ext & 0x0100 == 0 {
             // brief format: 8-bit displacement, no scale before the 68020
@@ -68,7 +68,7 @@ impl Cpu {
             } else {
                 0
             };
-            let disp = ext as u8 as i8 as i32 as u32;
+            let disp = i32::from(ext as u8 as i8) as u32;
             let b = if pc_relative { pc_of_ext } else { base };
             return Ok(b.wrapping_add(disp).wrapping_add(value << scale));
         }
@@ -79,7 +79,7 @@ impl Cpu {
         let bd = match (ext >> 4) & 3 {
             0 => return Err(self.illegal()),
             1 => 0,
-            2 => self.fetch_word(bus)? as i16 as i32 as u32,
+            2 => i32::from(self.fetch_word(bus)? as i16) as u32,
             _ => self.fetch_long(bus)?,
         };
         let iis = ext & 7;
@@ -96,7 +96,7 @@ impl Cpu {
         let idx = if index_suppress { 0 } else { value << scale };
         let od = |s: &mut Self, bus: &mut B| -> Result<u32, Exc> {
             match iis & 3 {
-                2 => Ok(s.fetch_word(bus)? as i16 as i32 as u32),
+                2 => Ok(i32::from(s.fetch_word(bus)? as i16) as u32),
                 3 => s.fetch_long(bus),
                 _ => Ok(0),
             }
@@ -150,7 +150,7 @@ impl Cpu {
                 Ea::Mem(a)
             }
             5 => {
-                let d = self.fetch_word(bus)? as i16 as i32 as u32;
+                let d = i32::from(self.fetch_word(bus)? as i16) as u32;
                 Ea::Mem(self.a[r].wrapping_add(d))
             }
             6 => {
@@ -159,11 +159,11 @@ impl Cpu {
                 Ea::Mem(self.index_mode(bus, base, pc_ext, false)?)
             }
             _ => match reg {
-                0 => Ea::Mem(self.fetch_word(bus)? as i16 as i32 as u32),
+                0 => Ea::Mem(i32::from(self.fetch_word(bus)? as i16) as u32),
                 1 => Ea::Mem(self.fetch_long(bus)?),
                 2 => {
                     let pc_ext = self.pc;
-                    let d = self.fetch_word(bus)? as i16 as i32 as u32;
+                    let d = i32::from(self.fetch_word(bus)? as i16) as u32;
                     Ea::Mem(pc_ext.wrapping_add(d))
                 }
                 3 => {
@@ -171,8 +171,8 @@ impl Cpu {
                     Ea::Mem(self.index_mode(bus, 0, pc_ext, true)?)
                 }
                 4 => Ea::Imm(match size {
-                    Size::Byte => self.fetch_word(bus)? as u32 & 0xFF,
-                    Size::Word => self.fetch_word(bus)? as u32,
+                    Size::Byte => u32::from(self.fetch_word(bus)?) & 0xFF,
+                    Size::Word => u32::from(self.fetch_word(bus)?),
                     Size::Long => self.fetch_long(bus)?,
                 }),
                 _ => return Err(self.illegal()),

@@ -202,6 +202,7 @@ fn choice(label: impl Into<String>, selected: bool, enabled: bool) -> Choice {
 /// and the voice without a loudspeaker; Wi-Fi, Lichess and the computers of the network without
 /// Wi-Fi), and so are the opening books when the card has none; the preferences they show stay
 /// as they are, to be used again on a device that has the part.
+#[expect(clippy::too_many_lines, reason = "to be split by #287")]
 pub(crate) fn list_view(ui: &crate::Ui) -> SettingsView {
     let (prefs, books, voices) = (&ui.prefs, &ui.books, ui.voices.as_slice());
     let (rating, date_time) = (ui.rating_row(), ui.date_time_summary());

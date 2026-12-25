@@ -200,6 +200,7 @@ impl Ui {
         None
     }
 
+    #[expect(clippy::too_many_lines, reason = "to be split by #287")]
     pub(crate) fn opening_command(
         &mut self,
         session: &mut Session,
@@ -588,6 +589,7 @@ impl Ui {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "to be split by #287")]
     fn line_view(&self, session: &Session, line: &Exercise<Guide>) -> ReplayView {
         let lang = self.language();
         let back = Command::CloseOpenings;
@@ -791,9 +793,9 @@ mod tests {
             let mut request = applied.repertoire;
             while let Some(asked) = request {
                 request = self.ui.on_repertoire(match asked {
-                    RepertoireRequest::Files => {
-                        RepertoireNews::Files(files.iter().map(|f| f.to_string()).collect())
-                    }
+                    RepertoireRequest::Files => RepertoireNews::Files(
+                        files.iter().map(std::string::ToString::to_string).collect(),
+                    ),
                     RepertoireRequest::Open(source) => {
                         let opened = match &source {
                             Source::File(name) if name.starts_with("bad") => Opened::Unreadable,

@@ -37,7 +37,7 @@ pub(super) enum Width {
     Word,
     Long,
 }
-use Width::*;
+use Width::{Byte, Long, Word};
 impl Width {
     pub(super) fn bits(self) -> u32 {
         8 << (self as u32)
@@ -162,7 +162,7 @@ impl Cpu {
                 return;
             }
         };
-        *r = (*r & !(w.mask() << shift)) | ((v & w.mask()) << shift)
+        *r = (*r & !(w.mask() << shift)) | ((v & w.mask()) << shift);
     }
 
     #[inline(always)]
@@ -237,7 +237,7 @@ impl Cpu {
             self.write_bus(b, a, Word, v >> 16);
             self.write_bus(b, (a + 2) & MASK, Word, v);
         } else {
-            self.write_bus(b, a, w, v)
+            self.write_bus(b, a, w, v);
         }
     }
 
@@ -254,20 +254,20 @@ impl Cpu {
                 let i = (a - IO) as usize;
                 let now = self.now();
                 if w == Byte {
-                    self.devices.write(b, now, i, v as u8)
+                    self.devices.write(b, now, i, v as u8);
                 } else {
                     self.devices.write(b, now, i & !1, (v >> 8) as u8);
-                    self.devices.write(b, now, i | 1, v as u8)
+                    self.devices.write(b, now, i | 1, v as u8);
                 }
                 self.next = self.elapsed;
             }
             return;
         };
         if w == Byte {
-            ram[i] = v as u8
+            ram[i] = v as u8;
         } else {
             ram[i & !1] = (v >> 8) as u8;
-            ram[i | 1] = v as u8
+            ram[i | 1] = v as u8;
         }
     }
 
@@ -295,7 +295,7 @@ impl Cpu {
                 self.exr = 0x78 | self.devices.priority(vector);
             }
         } else {
-            self.ccr |= I
+            self.ccr |= I;
         }
         self.pc = self.read(b, u32::from(vector) * 4, Long) & MASK;
     }
@@ -303,7 +303,7 @@ impl Cpu {
     /// Deliver a completed byte on SCI0 or SCI1 at the current boundary.
     /// The sender controls frame timing. Disabled receivers discard input.
     pub fn receive(&mut self, channel: u8, byte: u8) {
-        self.devices.receive(channel.into(), byte)
+        self.devices.receive(channel.into(), byte);
     }
 
     /// Latch a non-maskable edge (the Star Diamond power switch).
@@ -373,7 +373,7 @@ impl Cpu {
             _ => v,
         };
         if ext {
-            *r |= 0x78
+            *r |= 0x78;
         }
         self.defer = true;
         self.next = self.elapsed;
@@ -400,7 +400,7 @@ impl Cpu {
         let x = self.read(b, a, Byte) as u8;
         let y = self.bitop(op, n >> 4, x)?;
         if store {
-            self.write(b, a, Byte, y.into())
+            self.write(b, a, Byte, y.into());
         }
         Ok(3 + u32::from(store))
     }
@@ -475,14 +475,14 @@ impl Cpu {
                 let size = w.bits() / 8;
                 if store {
                     address = address.wrapping_sub(size);
-                    self.er[base] = address
+                    self.er[base] = address;
                 } else {
-                    self.er[base] = address.wrapping_add(size)
+                    self.er[base] = address.wrapping_add(size);
                 }
                 clocks += 1;
             }
             0x6e | 0x6f => {
-                address = address.wrapping_add_signed(self.fetch(b) as i16 as i32);
+                address = address.wrapping_add_signed(i32::from(self.fetch(b) as i16));
                 clocks += 1;
             }
             _ => return Err(Halt::Crashed),
@@ -495,11 +495,11 @@ impl Cpu {
         };
         if let Some(p) = control {
             if !store {
-                self.status(p == 0x41, 7, (v >> 8) as u8)
+                self.status(p == 0x41, 7, (v >> 8) as u8);
             }
         } else {
             if !store {
-                self.put(w, n, v)
+                self.put(w, n, v);
             }
             self.nz(w, v);
             // MOV.B @aa:16,Rn followed by a taken branch back polls RAM.
@@ -545,7 +545,7 @@ impl Cpu {
                         let v = self.pop(b);
                         self.put(Long, r - i, v);
                         if r - i == 7 {
-                            self.er[7] = v.wrapping_add(4)
+                            self.er[7] = v.wrapping_add(4);
                         }
                     }
                 } else {
@@ -557,7 +557,7 @@ impl Cpu {
                 return Ok(1 + self.multiply(op, n, true));
             }
             (0xf0, 0x64..=0x66) if n & 0x88 == 0 => {
-                self.logical(Long, n, self.reg(Long, n >> 4), op & 7)
+                self.logical(Long, n, self.reg(Long, n >> 4), op & 7);
             }
             (0xe0, 0x7b) if n & 0xaf == 12 => {
                 let a = self.reg(Long, n >> 4);
@@ -585,11 +585,11 @@ impl Cpu {
                 let v = self.pop(b);
                 if rte {
                     self.ccr = (v >> 24) as u8;
-                    self.next = self.elapsed
+                    self.next = self.elapsed;
                 }
                 v
             }
-            0x55 => self.pc.wrapping_add_signed(n as i8 as i32),
+            0x55 => self.pc.wrapping_add_signed(i32::from(n as i8)),
             0x57 if n & 0xcf == 0 => {
                 self.exception(b, 8 + (n >> 4));
                 return Ok(8);
@@ -615,13 +615,14 @@ impl Cpu {
         };
         if op == 0x55 || op >= 0x5c {
             self.push(b, self.pc);
-            clocks += 2
+            clocks += 2;
         }
         self.pc = dest & MASK;
         Ok(clocks)
     }
 
     #[inline(always)]
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn step(&mut self, b: &mut impl Board) -> Result<u32, Halt> {
         let [op, n] = self.fetch(b).to_be_bytes();
         let h = n >> 4;
@@ -638,7 +639,7 @@ impl Cpu {
             }
             0x0a | 0x1a if h == 0 => self.inc(Byte, n, 1, sub),
             0x0a | 0x1a | 0x1f if h >= 8 && n & 8 == 0 => {
-                self.arithmetic(Long, n, self.reg(Long, h), sub, false, op != 0x1f)
+                self.arithmetic(Long, n, self.reg(Long, h), sub, false, op != 0x1f);
             }
             0x0b | 0x1b => match h {
                 0 | 8 | 9 if n & 8 == 0 => {
@@ -665,7 +666,7 @@ impl Cpu {
             0x10..=0x13 | 0x17 => self.unary(op, n)?,
             0x14..=0x16 | 0x64..=0x66 => {
                 let w = if op < 0x20 { Byte } else { Word };
-                self.logical(w, n, self.reg(w, h), op & 7)
+                self.logical(w, n, self.reg(w, h), op & 7);
             }
             0x20..=0x3f => {
                 let a = 0xffff00 | u32::from(n);
@@ -683,7 +684,7 @@ impl Cpu {
             }
             0x40..=0x4f => {
                 if h8_flags::condition(self.ccr, op) {
-                    self.pc = self.pc.wrapping_add_signed(n as i8 as i32) & MASK;
+                    self.pc = self.pc.wrapping_add_signed(i32::from(n as i8)) & MASK;
                 }
                 return Ok(2);
             }
@@ -691,7 +692,7 @@ impl Cpu {
             0x54..=0x5f => return self.jump(b, op, n),
             0x60..=0x63 | 0x67 | 0x70..=0x77 => {
                 let v = self.bitop(op, h, self.reg(Byte, n) as u8)?;
-                self.put(Byte, n, v.into())
+                self.put(Byte, n, v.into());
             }
             // Register indirect byte loads dominate board scans and search.
             // Keep the common case out of the full displacement decoder.
@@ -706,9 +707,9 @@ impl Cpu {
                 let w = if op == 0x79 { Word } else { Long };
                 let v = self.immediate(b, w == Long);
                 if (1..=3).contains(&h) {
-                    self.arithmetic(w, n, v, h != 1, false, h != 2)
+                    self.arithmetic(w, n, v, h != 1, false, h != 2);
                 } else {
-                    self.logical(w, n, v, h)
+                    self.logical(w, n, v, h);
                 }
                 return Ok(if w == Long { 3 } else { 2 });
             }
@@ -720,7 +721,7 @@ impl Cpu {
                     let v = self.read(b, self.er[5], Byte);
                     self.write(b, self.er[6], Byte, v);
                     self.er[5] = self.er[5].wrapping_add(1);
-                    self.er[6] = self.er[6].wrapping_add(1)
+                    self.er[6] = self.er[6].wrapping_add(1);
                 }
                 self.put(w, counter, 0);
                 return Ok(count * 2 + 2);

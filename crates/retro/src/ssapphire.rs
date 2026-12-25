@@ -245,28 +245,22 @@ mod tests {
         assert_eq!(panel.shown.take(), Some([0x64, 0x44, 1]));
     }
 
-    fn cold() -> Option<Machine> {
-        let path =
-            std::path::PathBuf::from(std::env::var_os("FEMTOCHESS_ROMS")?).join("ssapphire.zip");
-        if !path.exists() {
-            return None;
-        }
-        let bytes = crate::rom::load_set(&std::fs::read(path).expect("read ssapphire.zip"), SET)
-            .expect("load Star Sapphire V1.01");
-        Some(Machine::new(&bytes))
+    fn cold() -> Machine {
+        let archive = femtochess_test_support::rom_archive("ssapphire");
+        Machine::new(&crate::rom::load_set(&archive, SET).expect("Star Sapphire V1.01"))
     }
 
-    fn started() -> Option<Machine> {
-        let mut m = cold()?;
+    fn started() -> Machine {
+        let mut m = cold();
         m.start("b2", &|| false).expect("select B2");
         assert!(m.panel.serial.starts_with(b"New Game"));
-        Some(m)
+        m
     }
 
     #[test]
-    #[ignore = "exhaustive SCI0 probe, requires FEMTOCHESS_ROMS/ssapphire.zip"]
-    fn star_sapphire_sweep_panel_bytes() {
-        let mut m = cold().expect("ssapphire.zip");
+    #[ignore = "an exhaustive SCI0 probe, read by hand"]
+    fn measure_star_sapphire_sweep_panel_bytes() {
+        let mut m = cold();
         let stop = || false;
         // Skip the reset pulses. Stop on the first display request before
         // providing its external clock, so every candidate sees the same CPU.
@@ -318,8 +312,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs the ROMs"]
     fn star_sapphire_lcd_confirms_the_selected_time_control() {
-        let Some(cold) = cold() else { return };
+        let cold = cold();
         for (key, label) in [
             ("b2", "Av: 5s/mv"),
             ("b3", "Av:10s/mv"),
@@ -346,8 +341,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs the ROMs"]
     fn star_sapphire_can_start_as_white() {
-        let Some(mut m) = started() else { return };
+        let mut m = started();
         m.go(&|| false).expect("tap Go");
         let reply = m
             .answer_within(&Chess::default(), 10., &|| false)
@@ -356,8 +352,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs the ROMs"]
     fn star_sapphire_referee_echoes_special_moves_and_promotions() {
-        let Some(mut m) = started() else { return };
+        let mut m = started();
         let stop = || false;
         for _ in 0..2 {
             m.tap(0xa0, &stop).expect("toggle referee mode");

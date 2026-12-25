@@ -324,6 +324,7 @@ impl Cpu {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn execute(&mut self, b: &mut impl Bus, op: u8) -> u32 {
         let hi = op >> 4;
         let lo = op & 15;

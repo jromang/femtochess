@@ -43,7 +43,7 @@ impl Bus {
     }
 
     fn long(&self, a: u32) -> u32 {
-        (self.word(a) as u32) << 16 | self.word(a + 2) as u32
+        u32::from(self.word(a)) << 16 | u32::from(self.word(a + 2))
     }
 }
 
@@ -53,8 +53,8 @@ impl M68kBus for Bus {
             return Err(BusFault);
         }
         Ok(match size {
-            Size::Byte => self.mem[addr as usize] as u32,
-            Size::Word => self.word(addr) as u32,
+            Size::Byte => u32::from(self.mem[addr as usize]),
+            Size::Word => u32::from(self.word(addr)),
             Size::Long => unreachable!("the 68000 has a 16-bit bus"),
         })
     }
@@ -334,7 +334,10 @@ fn jumps_near_the_top_of_the_address_space_wrap() {
     cpu.pc = 0xFFFF_FFFA;
     cpu.set_prefetch([0x4EB9, 0x0000]);
     cpu.step(&mut bus);
-    assert_eq!(cpu.pc & 0xFF_FFFF, (bus.word(0xFF_FFFE) as u32) & 0xFF_FFFE);
+    assert_eq!(
+        cpu.pc & 0xFF_FFFF,
+        u32::from(bus.word(0xFF_FFFE)) & 0xFF_FFFE
+    );
 }
 
 #[test]

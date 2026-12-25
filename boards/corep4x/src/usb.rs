@@ -61,10 +61,10 @@ const SUMMARY_EVERY: Duration = Duration::from_secs(10);
 mod transport {
     use std::ffi::c_int;
 
-    pub const CDC_ACM: c_int = 0;
-    pub const CP210X: c_int = 1;
-    pub const CH34X: c_int = 2;
-    pub const FTDI: c_int = 3;
+    pub(super) const CDC_ACM: c_int = 0;
+    pub(super) const CP210X: c_int = 1;
+    pub(super) const CH34X: c_int = 2;
+    pub(super) const FTDI: c_int = 3;
 }
 
 mod ffi {
@@ -75,7 +75,8 @@ mod ffi {
     /// A device attached (`fc_usb_device_t`).
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default)]
-    pub struct Device {
+    #[expect(clippy::struct_field_names, reason = "the descriptor's names")]
+    pub(super) struct Device {
         pub address: u8,
         pub speed: u8,
         pub vid: u16,
@@ -96,7 +97,7 @@ mod ffi {
     /// A serial line (`fc_usb_line_t`).
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default)]
-    pub struct Line {
+    pub(super) struct Line {
         pub baud: u32,
         pub data_bits: u8,
         pub parity: u8,
@@ -108,7 +109,7 @@ mod ffi {
     /// What opening a link did (`fc_usb_opened_t`).
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default)]
-    pub struct Opened {
+    pub(super) struct Opened {
         pub line_coding: esp_err_t,
         pub control_lines: esp_err_t,
         pub line_coding_read: esp_err_t,
@@ -122,10 +123,10 @@ mod ffi {
 
     // `components/femtochess_usb/shim.c`.
     unsafe extern "C" {
-        pub fn fc_usb_start(step: *mut c_int, hid: *mut esp_err_t) -> esp_err_t;
-        pub fn fc_usb_phy_sel() -> c_int;
-        pub fn fc_usb_devices(out: *mut Device, max: usize) -> usize;
-        pub fn fc_usb_open_serial(
+        pub(super) fn fc_usb_start(step: *mut c_int, hid: *mut esp_err_t) -> esp_err_t;
+        pub(super) fn fc_usb_phy_sel() -> c_int;
+        pub(super) fn fc_usb_devices(out: *mut Device, max: usize) -> usize;
+        pub(super) fn fc_usb_open_serial(
             transport: c_int,
             vid: u16,
             pid: u16,
@@ -134,7 +135,7 @@ mod ffi {
             opened: *mut Opened,
             link: *mut u32,
         ) -> esp_err_t;
-        pub fn fc_usb_open_hid(
+        pub(super) fn fc_usb_open_hid(
             vid: u16,
             pid: u16,
             usage_page: u16,
@@ -143,31 +144,36 @@ mod ffi {
             descriptor: *mut u8,
             capacity: usize,
         ) -> esp_err_t;
-        pub fn fc_usb_ftdi_serial(link: u32, baud: u32, dtr: bool) -> esp_err_t;
-        pub fn fc_usb_write(link: u32, data: *const u8, len: usize, timeout_ms: u32) -> esp_err_t;
-        pub fn fc_usb_read(
+        pub(super) fn fc_usb_ftdi_serial(link: u32, baud: u32, dtr: bool) -> esp_err_t;
+        pub(super) fn fc_usb_write(
+            link: u32,
+            data: *const u8,
+            len: usize,
+            timeout_ms: u32,
+        ) -> esp_err_t;
+        pub(super) fn fc_usb_read(
             link: u32,
             buf: *mut u8,
             len: usize,
             timeout_ms: u32,
             read: *mut usize,
         ) -> esp_err_t;
-        pub fn fc_usb_close(link: u32);
-        pub fn fc_usb_counters(failure: *mut c_int, dropped: *mut u32);
+        pub(super) fn fc_usb_close(link: u32);
+        pub(super) fn fc_usb_counters(failure: *mut c_int, dropped: *mut u32);
     }
 }
 
 /// The USB host, started.
 #[derive(Debug)]
-pub struct Usb(());
+pub(crate) struct Usb(());
 
 /// The bring-up's step 16: the USB host on the USB-A port's controller and its drivers. Logs what
 /// it did; `None` when it could not start (the e-board is then left out, the boot goes on).
-pub fn bring_up(board: &Board) -> Option<Usb> {
+pub(crate) fn bring_up(board: &Board) -> Option<Usb> {
     const WHAT: &str = "USB host (USB-A port)";
     let (mut step, mut hid) = (0, ESP_OK);
     // SAFETY: the shim writes both values; it is called once (again: ESP_ERR_INVALID_STATE).
-    let code = unsafe { ffi::fc_usb_start(&mut step, &mut hid) };
+    let code = unsafe { ffi::fc_usb_start(&raw mut step, &raw mut hid) };
     if let Err(e) = EspError::convert(code) {
         let at = match step {
             1 => "its locks and receive buffer",
@@ -208,7 +214,7 @@ pub fn bring_up(board: &Board) -> Option<Usb> {
 /// board at first), read, and opened again whenever it fails, its events sent to `events`, the
 /// application's `requests` (the board's lights) sent to the board. While no board is on the USB
 /// port, a Bluetooth board is looked for too, once `bluetooth` is set (Bluetooth LE up).
-pub fn spawn_reader(
+pub(crate) fn spawn_reader(
     _usb: &Usb,
     voltmeter: Option<Voltmeter>,
     bluetooth: Arc<OnceLock<Boards>>,
@@ -288,7 +294,9 @@ static OPEN_FAILED: Mutex<Option<(u8, esp_err_t)>> = Mutex::new(None);
 
 /// Logs the devices attached that are not known e-boards, once each.
 fn report_unknown(devices: &[ffi::Device]) {
-    let mut said = UNKNOWN.lock().unwrap_or_else(|p| p.into_inner());
+    let mut said = UNKNOWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     said.retain(|&(address, vid, pid)| {
         devices
             .iter()
@@ -367,7 +375,7 @@ fn outcome(code: esp_err_t) -> String {
 
 /// The link to a USB e-board.
 #[derive(Debug)]
-pub struct UsbLink {
+pub(crate) struct UsbLink {
     /// The shim's number for it, 0 once closed.
     link: u32,
     board: &'static KnownBoard,
@@ -413,6 +421,7 @@ impl UsbLink {
     }
 
     /// Opens `board`, attached as `device`, and logs what was done.
+    #[expect(clippy::too_many_lines, reason = "to be split by #304")]
     fn open(
         device: &ffi::Device,
         board: &'static KnownBoard,
@@ -431,8 +440,8 @@ impl UsbLink {
                         device.vid,
                         device.pid,
                         usage_page.unwrap_or(0),
-                        &mut opened,
-                        &mut link,
+                        &raw mut opened,
+                        &raw mut link,
                         descriptor.as_mut_ptr(),
                         descriptor.len(),
                     )
@@ -472,15 +481,17 @@ impl UsbLink {
                         device.vid,
                         device.pid,
                         OPEN_TIMEOUT_MS,
-                        &line,
-                        &mut opened,
-                        &mut link,
+                        &raw const line,
+                        &raw mut opened,
+                        &raw mut link,
                     )
                 }
             }
         };
         if let Err(e) = EspError::convert(code) {
-            let mut last = OPEN_FAILED.lock().unwrap_or_else(|p| p.into_inner());
+            let mut last = OPEN_FAILED
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if *last != Some((device.address, code)) {
                 *last = Some((device.address, code));
                 let why = if code == ESP_ERR_NOT_FOUND
@@ -504,7 +515,9 @@ impl UsbLink {
             }
             return Err(format!("{}: could not be opened ({e})", board.name));
         }
-        *OPEN_FAILED.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        *OPEN_FAILED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         log_opened(device, board, &opened, voltmeter);
         let hid_outputs = (!descriptor.is_empty()).then(|| {
             descriptor.truncate(usize::from(opened.report_descriptor));
@@ -536,7 +549,7 @@ impl UsbLink {
     fn fail(&mut self, code: esp_err_t) -> LinkError {
         let (mut failure, mut dropped) = (0, 0);
         // SAFETY: the shim writes both values.
-        unsafe { ffi::fc_usb_counters(&mut failure, &mut dropped) };
+        unsafe { ffi::fc_usb_counters(&raw mut failure, &raw mut dropped) };
         self.close();
         match code {
             ESP_ERR_NOT_FOUND => {
@@ -632,7 +645,8 @@ impl BoardLink for UsbLink {
         let mut n = 0;
         let ms = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
         // SAFETY: the shim writes at most `buf.len()` bytes into `buf`, and `n`.
-        let code = unsafe { ffi::fc_usb_read(self.link, buf.as_mut_ptr(), buf.len(), ms, &mut n) };
+        let code =
+            unsafe { ffi::fc_usb_read(self.link, buf.as_mut_ptr(), buf.len(), ms, &raw mut n) };
         if code != ESP_OK {
             return Err(self.fail(code));
         }
@@ -641,7 +655,7 @@ impl BoardLink for UsbLink {
             self.log_received(&buf[..n]);
             let (mut failure, mut dropped) = (0, 0);
             // SAFETY: the shim writes both values.
-            unsafe { ffi::fc_usb_counters(&mut failure, &mut dropped) };
+            unsafe { ffi::fc_usb_counters(&raw mut failure, &raw mut dropped) };
             if dropped != self.dropped {
                 warn!(
                     "e-board: {} bytes received found no room (read too slowly)",
@@ -671,7 +685,7 @@ fn board_usage(board: &KnownBoard) -> Option<u16> {
 }
 
 /// Bytes in hexadecimal, and as text where they are printable.
-pub fn hex(data: &[u8]) -> String {
+pub(crate) fn hex(data: &[u8]) -> String {
     let hex: Vec<String> = data.iter().map(|b| format!("{b:02x}")).collect();
     let text: String = data
         .iter()

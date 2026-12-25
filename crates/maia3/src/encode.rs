@@ -42,7 +42,7 @@ pub fn encode(window: &[Chess], history: usize, out: &mut [f32]) {
     for slot in 0..history {
         let position = &window[slot.saturating_sub(pad)];
         let mirror = position.turn() == Color::Black;
-        for (square, piece) in position.board().iter() {
+        for (square, piece) in position.board() {
             let (square, color) = if mirror {
                 (square.flip_vertical(), !piece.color)
             } else {
@@ -150,6 +150,6 @@ mod tests {
         // opponent pawn on e5, Black's e7 pawn an own pawn on e2.
         assert_eq!(out[Square::E5.to_usize() * width + 2 * PLANES + 6], 1.0);
         assert_eq!(out[Square::E2.to_usize() * width + 2 * PLANES], 1.0);
-        assert_eq!(out.iter().filter(|&&v| v == 1.0).count(), 32 * 3);
+        assert_eq!(out.iter().filter(|&&v| v > 0.0).count(), 32 * 3);
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "femtochess-release-tool"
-description = "Build the release tool on CI without the desktop simulator's dependencies"
+description = "Makes, signs and checks the releases' manifests, and checks the firmware's image"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,8 +9,7 @@ license.workspace = true
 
 [[bin]]
 name = "release-tool"
-path = "../../sim/src/bin/pack.rs"
-test = false
+path = "src/main.rs"
 
 [dependencies]
 ed25519-dalek = { workspace = true, features = ["zeroize"] }

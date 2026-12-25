@@ -93,7 +93,7 @@ impl Worker {
         part: &str,
         progress: &mut Progress,
     ) -> Result<(), Stop> {
-        progress.file = file.path.clone();
+        progress.file.clone_from(&file.path);
         self.tell(progress, true);
         let out = self.files.create(part).map_err(|e| {
             warn!("updates: {part}: {e}");

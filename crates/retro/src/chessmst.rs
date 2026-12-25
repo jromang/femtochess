@@ -846,7 +846,7 @@ impl ChessMaster {
     /// The machine from its set's ROM (`rom::load_set`), at `level`: `0` (the quickest) to `7`
     /// on the Chess-Master, `9` on the Diamond.
     pub fn new(model: Model, set: &[u8], level: &str) -> ChessMaster {
-        let n = level_number(model, level).unwrap_or(if model == Model::Diamond { 1 } else { 0 });
+        let n = level_number(model, level).unwrap_or(u8::from(model == Model::Diamond));
         ChessMaster {
             model,
             fresh: Machine::new(model, set),

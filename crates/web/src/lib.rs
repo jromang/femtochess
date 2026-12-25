@@ -251,7 +251,7 @@ impl Worker {
                     let _ = self.handle(s);
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(25))
+                    thread::sleep(Duration::from_millis(25));
                 }
                 Err(_) => thread::sleep(Duration::from_millis(100)),
             }
@@ -271,10 +271,7 @@ impl Worker {
                         }
                         match ws.read() {
                             Err(tungstenite::Error::Io(e))
-                                if e.kind() == io::ErrorKind::WouldBlock =>
-                            {
-                                ()
-                            }
+                                if e.kind() == io::ErrorKind::WouldBlock => {}
                             Ok(Message::Ping(_) | Message::Pong(_)) => (),
                             _ => return false,
                         }
@@ -285,6 +282,7 @@ impl Worker {
             }
         }
     }
+    #[expect(clippy::too_many_lines, reason = "to be split by #293")]
     fn handle(&mut self, mut s: TcpStream) -> io::Result<()> {
         // Speculative browser connections may not send a request at all.
         s.set_read_timeout(Some(Duration::from_millis(300)))?;

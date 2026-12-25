@@ -12,7 +12,7 @@ use femtochess_platform::{AudioOut, AudioSource};
 type Playing = Arc<Mutex<Option<Arc<dyn AudioSource>>>>;
 
 /// The default output, playing a mono source on every channel.
-pub struct Speaker {
+pub(crate) struct Speaker {
     _stream: cpal::Stream,
     playing: Playing,
     rate: u32,
@@ -60,7 +60,7 @@ fn fill<T: Copy + Default>(
 }
 
 impl Speaker {
-    pub fn open() -> Result<Speaker, String> {
+    pub(crate) fn open() -> Result<Speaker, String> {
         let device = cpal::default_host()
             .default_output_device()
             .ok_or("no sound output")?;
@@ -78,7 +78,7 @@ impl Speaker {
                 move |data: &mut [f32], _| {
                     fill(&shared, &mut mono, data, channels, |s| {
                         f32::from(s) / 32768.0
-                    })
+                    });
                 },
                 report,
                 None,

@@ -1,7 +1,7 @@
 //! The instruction set.
 
 use crate::bus::{Bus, CoprocessorResult, Size};
-use crate::cpu::{C, Cpu, Exc, N, SR_M, SR_S, SR_T0, SR_T1, V, X, Z};
+use crate::cpu::{C, Cpu, Exc, N, SR_M, V, X, Z};
 use crate::ea::{self, Ea};
 
 type R = Result<(), Exc>;
@@ -17,8 +17,8 @@ fn size_of(bits: u16) -> Option<Size> {
 
 fn sign_extend(v: u32, size: Size) -> u32 {
     match size {
-        Size::Byte => v as u8 as i8 as i32 as u32,
-        Size::Word => v as u16 as i16 as i32 as u32,
+        Size::Byte => i32::from(v as u8 as i8) as u32,
+        Size::Word => i32::from(v as u16 as i16) as u32,
         Size::Long => v,
     }
 }
@@ -61,7 +61,7 @@ impl Cpu {
                 if op & 0x100 != 0 {
                     return Err(self.illegal());
                 }
-                let v = op as u8 as i8 as i32 as u32;
+                let v = i32::from(op as u8 as i8) as u32;
                 self.d[((op >> 9) & 7) as usize] = v;
                 self.set_nz(v, Size::Long);
                 self.set_flag(V, false);
@@ -214,7 +214,7 @@ impl Cpu {
         match sub {
             4 => {
                 // static bit operations
-                let n = self.fetch_word(bus)? as u32;
+                let n = u32::from(self.fetch_word(bus)?);
                 return self.bit_op(bus, (op >> 6) & 3, mode, reg, n, true);
             }
             // $0E00-$0EBF is MOVES; $0EC0-$0EFF (size field 11 in CAS's 1ss) is CAS.L and CAS2.L
@@ -268,8 +268,8 @@ impl Cpu {
             return Err(self.illegal());
         }
         let imm = match size {
-            Size::Byte => self.fetch_word(bus)? as u32 & 0xFF,
-            Size::Word => self.fetch_word(bus)? as u32,
+            Size::Byte => u32::from(self.fetch_word(bus)?) & 0xFF,
+            Size::Word => u32::from(self.fetch_word(bus)?),
             Size::Long => self.fetch_long(bus)?,
         };
         let ok = if sub == 6 {
@@ -331,15 +331,12 @@ impl Cpu {
             return Ok(());
         }
         let ok = if kind == 0 {
-            ea::data(mode, reg) && (mode != 7 || reg != 4 || !imm && false)
-                || (mode == 7 && reg == 4 && !imm)
+            // BTST reads an immediate operand too, but not with an immediate bit number.
+            ea::data(mode, reg) && !(mode == 7 && reg == 4 && imm)
         } else {
             ea::memory_alterable(mode, reg)
         };
-        if !ok && !(kind == 0 && ea::data(mode, reg)) {
-            return Err(self.illegal());
-        }
-        if kind == 0 && mode == 7 && reg == 4 && imm {
+        if !ok {
             return Err(self.illegal());
         }
         let e = self.decode_ea(bus, mode, reg, Size::Byte)?;
@@ -358,7 +355,7 @@ impl Cpu {
     fn movep<B: Bus>(&mut self, bus: &mut B, op: u16) -> R {
         let dreg = ((op >> 9) & 7) as usize;
         let areg = (op & 7) as usize;
-        let disp = self.fetch_word(bus)? as i16 as i32 as u32;
+        let disp = i32::from(self.fetch_word(bus)? as i16) as u32;
         let addr = self.a[areg].wrapping_add(disp);
         let long = op & 0x40 != 0;
         let to_mem = op & 0x80 != 0;
@@ -438,22 +435,22 @@ impl Cpu {
         };
         let signed = |v: u32| -> i64 {
             match size {
-                Size::Byte => v as u8 as i8 as i64,
-                Size::Word => v as u16 as i16 as i64,
-                Size::Long => v as i32 as i64,
+                Size::Byte => i64::from(v as u8 as i8),
+                Size::Word => i64::from(v as u16 as i16),
+                Size::Long => i64::from(v as i32),
             }
         };
         let (l, h) = (signed(lo), signed(hi));
         let v = if ext & 0x8000 != 0 {
-            val as i32 as i64
+            i64::from(val as i32)
         } else {
             signed(val)
         };
         let out = if l <= h {
             v < l || v > h
         } else {
-            (v as u64 & size.mask() as u64) < (lo as u64)
-                || (v as u64 & size.mask() as u64) > hi as u64
+            (v as u64 & u64::from(size.mask())) < u64::from(lo)
+                || (v as u64 & u64::from(size.mask())) > u64::from(hi)
         };
         self.set_flag(Z, v == l || v == h);
         self.set_flag(C, out);
@@ -563,6 +560,7 @@ impl Cpu {
 
     // ---- line 4 ----
 
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn line4<B: Bus>(&mut self, bus: &mut B, op: u16) -> R {
         let (mode, reg) = (((op >> 3) & 7) as u8, (op & 7) as u8);
         match op {
@@ -585,7 +583,7 @@ impl Cpu {
                 if !self.model.at_least_010() {
                     return Err(self.illegal());
                 }
-                let d = self.fetch_word(bus)? as i16 as i32 as u32;
+                let d = i32::from(self.fetch_word(bus)? as i16) as u32;
                 let pc = self.pop_long(bus)?;
                 self.a[7] = self.a[7].wrapping_add(d);
                 self.pc = pc;
@@ -614,7 +612,7 @@ impl Cpu {
             return Err(self.trap_exc(32 + (op & 15) as u8, false, false));
         }
         if op & 0xFFF8 == 0x4E50 {
-            let d = self.fetch_word(bus)? as i16 as i32 as u32;
+            let d = i32::from(self.fetch_word(bus)? as i16) as u32;
             return self.link(bus, reg, d);
         }
         if op & 0xFFF8 == 0x4808 {
@@ -659,16 +657,16 @@ impl Cpu {
             let r = reg as usize;
             let (v, size) = if op & 0xFFF8 == 0x4880 {
                 (
-                    self.d[r] as u8 as i8 as i16 as u16 as u32 | self.d[r] & 0xFFFF_0000,
+                    u32::from(i16::from(self.d[r] as u8 as i8) as u16) | self.d[r] & 0xFFFF_0000,
                     Size::Word,
                 )
             } else if op & 0xFFF8 == 0x48C0 {
-                (self.d[r] as u16 as i16 as i32 as u32, Size::Long)
+                (i32::from(self.d[r] as u16 as i16) as u32, Size::Long)
             } else {
                 if !self.model.at_least_020() {
                     return Err(self.illegal());
                 }
-                (self.d[r] as u8 as i8 as i32 as u32, Size::Long)
+                (i32::from(self.d[r] as u8 as i8) as u32, Size::Long)
             };
             self.d[r] = v;
             self.set_nz(v, size);
@@ -740,7 +738,7 @@ impl Cpu {
                 return Err(self.illegal());
             }
             let e = self.decode_ea(bus, mode, reg, Size::Word)?;
-            let sr = self.sr as u32;
+            let sr = u32::from(self.sr);
             return self.write_ea(bus, e, Size::Word, sr);
         }
         if op & 0xFFC0 == 0x42C0 {
@@ -748,7 +746,7 @@ impl Cpu {
                 return Err(self.illegal());
             }
             let e = self.decode_ea(bus, mode, reg, Size::Word)?;
-            let ccr = (self.sr & 0x1F) as u32;
+            let ccr = u32::from(self.sr & 0x1F);
             return self.write_ea(bus, e, Size::Word, ccr);
         }
         if op & 0xFFC0 == 0x44C0 {
@@ -935,8 +933,8 @@ impl Cpu {
                 0x805 if m040 => self.regs040.mmusr,
                 0x806 if m040 => self.regs040.urp,
                 0x807 if m040 => self.regs040.srp,
-                0x000 => self.sfc as u32,
-                0x001 => self.dfc as u32,
+                0x000 => u32::from(self.sfc),
+                0x001 => u32::from(self.dfc),
                 0x800 => self.usp,
                 0x801 => self.vbr,
                 0x002 if m020 => self.cacr,
@@ -996,16 +994,16 @@ impl Cpu {
                 0x802 if m020 && !m040 => self.caar = v,
                 0x803 if m020 => {
                     if self.sr & SR_M != 0 {
-                        self.a[7] = v
+                        self.a[7] = v;
                     } else {
-                        self.msp = v
+                        self.msp = v;
                     }
                 }
                 0x804 if m020 => {
                     if self.sr & SR_M == 0 {
-                        self.a[7] = v
+                        self.a[7] = v;
                     } else {
-                        self.isp = v
+                        self.isp = v;
                     }
                 }
                 _ => return Err(self.illegal()),
@@ -1085,9 +1083,8 @@ impl Cpu {
             self.a[reg as usize] = addr;
             return Ok(());
         }
-        let mut addr = match self.decode_ea(bus, mode, reg, size)? {
-            Ea::Mem(a) => a,
-            _ => return Err(self.illegal()),
+        let Ea::Mem(mut addr) = self.decode_ea(bus, mode, reg, size)? else {
+            return Err(self.illegal());
         };
         for i in 0..16 {
             if mask & (1 << i) != 0 {
@@ -1115,9 +1112,9 @@ impl Cpu {
             // multiply: Dl * src -> Dl (or Dh:Dl)
             let a = self.d[dl];
             let r: u64 = if signed {
-                (a as i32 as i64 * src as i32 as i64) as u64
+                (i64::from(a as i32) * i64::from(src as i32)) as u64
             } else {
-                a as u64 * src as u64
+                u64::from(a) * u64::from(src)
             };
             if wide {
                 self.d[dh] = (r >> 32) as u32;
@@ -1128,7 +1125,7 @@ impl Cpu {
             } else {
                 self.d[dl] = r as u32;
                 let overflow = if signed {
-                    (r as i64) != (r as u32 as i32 as i64)
+                    (r as i64) != i64::from(r as u32 as i32)
                 } else {
                     r >> 32 != 0
                 };
@@ -1146,26 +1143,26 @@ impl Cpu {
         let dr = dh;
         let (quot, rem, overflow);
         if signed {
-            let divisor = src as i32 as i128;
+            let divisor = i128::from(src as i32);
             let dividend: i128 = if wide {
-                (((self.d[dr] as u64) << 32 | self.d[dq] as u64) as i64) as i128
+                i128::from((u64::from(self.d[dr]) << 32 | u64::from(self.d[dq])) as i64)
             } else {
-                self.d[dq] as i32 as i128
+                i128::from(self.d[dq] as i32)
             };
             let q = dividend / divisor;
             let r = dividend % divisor;
-            overflow = q > i32::MAX as i128 || q < i32::MIN as i128;
+            overflow = q > i128::from(i32::MAX) || q < i128::from(i32::MIN);
             quot = q as u32;
             rem = r as u32;
         } else {
-            let divisor = src as u128;
+            let divisor = u128::from(src);
             let dividend: u128 = if wide {
-                (self.d[dr] as u128) << 32 | self.d[dq] as u128
+                u128::from(self.d[dr]) << 32 | u128::from(self.d[dq])
             } else {
-                self.d[dq] as u128
+                u128::from(self.d[dq])
             };
             let q = dividend / divisor;
-            overflow = q > u32::MAX as u128;
+            overflow = q > u128::from(u32::MAX);
             quot = q as u32;
             rem = (dividend % divisor) as u32;
         }
@@ -1207,7 +1204,7 @@ impl Cpu {
 
     /// `dst + src + X` in BCD, digit by digit as the hardware corrects it (also for digits above 9).
     fn bcd_add(&mut self, src: u32, dst: u32) -> u32 {
-        let x = self.flag(X) as u32;
+        let x = u32::from(self.flag(X));
         let ss = dst + src + x;
         let bc = ((dst & src) | (!ss & dst) | (!ss & src)) & 0x88;
         let dc = (((ss + 0x66) ^ ss) & 0x110) >> 1;
@@ -1221,7 +1218,7 @@ impl Cpu {
 
     /// `dst - src - X` in BCD: a digit that borrowed in binary gets 6 subtracted.
     fn bcd_sub(&mut self, src: u32, dst: u32) -> u32 {
-        let x = self.flag(X) as u32;
+        let x = u32::from(self.flag(X));
         let dd = dst.wrapping_sub(src).wrapping_sub(x);
         let bc = ((!dst & src) | (dd & !dst) | (dd & src)) & 0x88;
         let corf = bc - (bc >> 2);
@@ -1241,11 +1238,11 @@ impl Cpu {
             if mode == 1 {
                 // DBcc
                 let base = self.pc;
-                let disp = self.fetch_word(bus)? as i16 as i32 as u32;
+                let disp = i32::from(self.fetch_word(bus)? as i16) as u32;
                 if !self.condition(cc) {
                     let d = self.d[reg as usize];
                     let n = (d as u16).wrapping_sub(1);
-                    self.d[reg as usize] = (d & 0xFFFF_0000) | n as u32;
+                    self.d[reg as usize] = (d & 0xFFFF_0000) | u32::from(n);
                     if n != 0xFFFF {
                         self.pc = base.wrapping_add(disp);
                     }
@@ -1278,7 +1275,7 @@ impl Cpu {
             return self.write_ea(bus, e, Size::Byte, v);
         }
         let size = size_of(op >> 6).ok_or_else(|| self.illegal())?;
-        let mut q = ((op >> 9) & 7) as u32;
+        let mut q = u32::from((op >> 9) & 7);
         if q == 0 {
             q = 8;
         }
@@ -1313,9 +1310,9 @@ impl Cpu {
     fn line6<B: Bus>(&mut self, bus: &mut B, op: u16) -> R {
         let base = self.pc;
         let cc = ((op >> 8) & 15) as u8;
-        let mut disp = op as u8 as i8 as i32 as u32;
+        let mut disp = i32::from(op as u8 as i8) as u32;
         if op & 0xFF == 0 {
-            disp = self.fetch_word(bus)? as i16 as i32 as u32;
+            disp = i32::from(self.fetch_word(bus)? as i16) as u32;
         } else if op & 0xFF == 0xFF && self.model.at_least_020() {
             disp = self.fetch_long(bus)?;
         }
@@ -1350,7 +1347,7 @@ impl Cpu {
             }
             let dividend = self.d[dn];
             let result = if signed {
-                let (n, d) = (dividend as i32 as i64, src as u16 as i16 as i64);
+                let (n, d) = (i64::from(dividend as i32), i64::from(src as u16 as i16));
                 // the hardware's early test also refuses a quotient of -32768
                 let early = (dividend as i32).unsigned_abs() >> 15 >= (d as i32).unsigned_abs();
                 let q = n / d;
@@ -1400,7 +1397,7 @@ impl Cpu {
         let x = (op & 7) as usize;
         let y = ((op >> 9) & 7) as usize;
         let mem = op & 8 != 0;
-        let adj = self.fetch_word(bus)? as u32;
+        let adj = u32::from(self.fetch_word(bus)?);
         if pack {
             let src = if mem {
                 let a = self.a[x].wrapping_sub(2);
@@ -1643,7 +1640,7 @@ impl Cpu {
             let s = self.read_ea(bus, e, Size::Word)?;
             let d = self.d[dn] & 0xFFFF;
             let r = if op & 0x100 != 0 {
-                (s as u16 as i16 as i32 * d as u16 as i16 as i32) as u32
+                (i32::from(s as u16 as i16) * i32::from(d as u16 as i16)) as u32
             } else {
                 s * d
             };
@@ -1699,7 +1696,7 @@ impl Cpu {
         let size = size_of(op >> 6).ok_or_else(|| self.illegal())?;
         let kind = ((op >> 3) & 3) as u8;
         let left = op & 0x100 != 0;
-        let c = ((op >> 9) & 7) as u32;
+        let c = u32::from((op >> 9) & 7);
         let count = if op & 0x20 != 0 {
             self.d[c as usize] & 63
         } else if c == 0 {
@@ -1714,6 +1711,7 @@ impl Cpu {
         Ok(())
     }
 
+    #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
     fn bit_field<B: Bus>(&mut self, bus: &mut B, op: u16) -> R {
         let (mode, reg) = (((op >> 3) & 7) as u8, (op & 7) as u8);
         let ext = self.fetch_word(bus)?;
@@ -1722,13 +1720,13 @@ impl Cpu {
         let offset: i32 = if ext & 0x800 != 0 {
             self.d[((ext >> 6) & 7) as usize] as i32
         } else {
-            ((ext >> 6) & 31) as i32
+            i32::from((ext >> 6) & 31)
         };
         let width: u32 = {
             let w = if ext & 0x20 != 0 {
                 self.d[(ext & 7) as usize] & 31
             } else {
-                (ext & 31) as u32
+                u32::from(ext & 31)
             };
             if w == 0 { 32 } else { w }
         };
@@ -1764,7 +1762,7 @@ impl Cpu {
             let nbytes = (bit + width).div_ceil(8);
             let mut acc = 0u64;
             for i in 0..nbytes {
-                acc = acc << 8 | self.rd(bus, a.wrapping_add(i), Size::Byte)? as u64;
+                acc = acc << 8 | u64::from(self.rd(bus, a.wrapping_add(i), Size::Byte)?);
             }
             let total = nbytes * 8;
             field = ((acc >> (total - bit - width)) & ((1u64 << width) - 1)) as u32;
@@ -1847,11 +1845,11 @@ impl Cpu {
                 let total = nbytes * 8;
                 let mut acc = 0u64;
                 for i in 0..nbytes {
-                    acc = acc << 8 | self.rd(bus, a.wrapping_add(i), Size::Byte)? as u64;
+                    acc = acc << 8 | u64::from(self.rd(bus, a.wrapping_add(i), Size::Byte)?);
                 }
                 let shift = total - bit - width;
                 let m = ((1u64 << width) - 1) << shift;
-                acc = (acc & !m) | ((new_field as u64) << shift);
+                acc = (acc & !m) | (u64::from(new_field) << shift);
                 for i in 0..nbytes {
                     let b = (acc >> (8 * (nbytes - 1 - i))) & 0xFF;
                     self.wr(bus, a.wrapping_add(i), Size::Byte, b as u32)?;
@@ -1861,6 +1859,3 @@ impl Cpu {
         Ok(())
     }
 }
-
-#[allow(dead_code)]
-const _UNUSED: (u16, u16, u16) = (SR_S, SR_T0, SR_T1);

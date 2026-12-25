@@ -591,7 +591,7 @@ mod tests {
         assert!(lines.ack);
         assert_eq!(lines.requests, 1);
 
-        let mut slot = Slot::new(Module::MaestroA, &[0; 0x8000], 3_000_000).expect("A");
+        let mut slot = Slot::new(Module::MaestroA, &vec![0; 0x8000], 3_000_000).expect("A");
         slot.lines().drive_strobe(true, false);
         assert_eq!(slot.poll(0), Ok(None));
         slot.control(0, 8, false);

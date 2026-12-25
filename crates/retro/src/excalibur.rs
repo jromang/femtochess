@@ -94,7 +94,7 @@ impl Io {
             },
             0x05c000..=0x05ffff if a & 1 != 0 => {
                 if let Written::A(out) = self.pia.write((a >> 1) as u16, v) {
-                    self.lcd.set_common(now, out & 1 != 0)
+                    self.lcd.set_common(now, out & 1 != 0);
                 }
             }
             0x200000..=0x2fffff if a & 1 == 0 => self.mux = v,

@@ -142,7 +142,9 @@ impl Ui {
                 }
             }
             Command::PickTheme(theme) => {
-                let theme = theme.and_then(|i| THEMES.get(i)).map(|t| t.to_string());
+                let theme = theme
+                    .and_then(|i| THEMES.get(i))
+                    .map(std::string::ToString::to_string);
                 self.puzzle_choice(applied, |progress| progress.theme = theme);
             }
             Command::PuzzleLevel(i) => {

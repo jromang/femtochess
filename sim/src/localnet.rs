@@ -6,12 +6,12 @@ use std::time::{Duration, Instant};
 
 use femtochess_platform::{Connection, Found, LocalNetwork};
 
-pub struct PcNetwork {
+pub(crate) struct PcNetwork {
     mdns: Option<mdns_sd::ServiceDaemon>,
 }
 
 impl PcNetwork {
-    pub fn new() -> PcNetwork {
+    pub(crate) fn new() -> PcNetwork {
         PcNetwork {
             mdns: mdns_sd::ServiceDaemon::new()
                 .map_err(|e| eprintln!("mDNS: {e}"))
@@ -79,10 +79,10 @@ mod tests {
     use super::*;
 
     /// A service announced on this computer is heard, with its TXT record. Needs a network
-    /// with multicast: `cargo test -p femtochess-sim -- --ignored hears`.
+    /// with multicast.
     #[test]
-    #[ignore]
-    fn hears_a_bridge_on_this_computer() {
+    #[ignore = "needs a network with multicast"]
+    fn measure_hears_a_bridge_on_this_computer() {
         let daemon = mdns_sd::ServiceDaemon::new().expect("mDNS");
         let service = mdns_sd::ServiceInfo::new(
             "_femtochess-test._tcp.local.",

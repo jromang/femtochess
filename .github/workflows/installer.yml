@@ -54,7 +54,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libudev-dev libclang-dev ninja-build python3-venv
-          cargo install --locked ldproxy
+          cargo install --locked ldproxy --version 0.3.5
           cargo install --locked espflash --version 4.7.0
           tools/installer/build-firmware.sh
       - name: Validate the USB image and extract the OTA application

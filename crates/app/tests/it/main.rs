@@ -2,8 +2,10 @@
 //! public interface.
 
 mod games;
+mod online;
 mod opponents;
 mod osa;
+mod phone;
 mod profiles;
 mod screens;
 mod sound;
@@ -14,3 +16,4 @@ mod vintage;
 mod web;
 mod web_study;
 mod web_updates;
+mod window;

@@ -2,9 +2,10 @@
 
 use femtochess_core::board::Orientation;
 use femtochess_core::estimate::{self, Estimate};
-use femtochess_core::exercise::Exercise;
+use femtochess_core::exercise::{Exercise, Stage};
 use femtochess_core::interrupted;
 use femtochess_core::reader::BoardRequest;
+use femtochess_core::repertoire;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{Board, Color, Position, Role, Square};
 use femtochess_engines::provisional::Provisional;
@@ -163,6 +164,48 @@ fn a_puzzle_is_solved_and_the_progress_kept() {
         first.ui().puzzle_progress(),
         "kept"
     );
+}
+
+/// A line of the card's repertoire learnt on the board: the moves found, the replies played as
+/// asked; known, it is kept on the card for the next application, and the game goes on from its
+/// end.
+#[test]
+fn a_line_of_the_repertoire_is_learnt_and_played_on() {
+    const FILE: &str = "Short.pgn";
+    const KNOWN: Option<(Color, u32, u32)> = Some((Color::White, 1, 1));
+    let card = Card::new("repertoire");
+    card.add_engines();
+    card.write(&format!("{}/{FILE}", repertoire::DIR), "1. e4 e5 2. Nf3 *");
+    let mut device = Setup::on(&card).play();
+    device.touch(Command::OpenOpenings);
+    device.touch(Command::NextLine);
+    device.until(|device| device.ui().opening_line().is_some());
+    let place = |device: &Device| {
+        let line = device.ui().opening_line().expect("a line");
+        (line.game().ply_count(), line.stage())
+    };
+    while place(&device).1 != Stage::Solved {
+        let line = device.ui().opening_line().expect("a line");
+        let board = match line.answer() {
+            Some(found) => {
+                let mut after = line.game().current().clone();
+                after.play_unchecked(found);
+                after.board().clone()
+            }
+            None => line.expected(),
+        };
+        let before = place(&device);
+        device.show(&board);
+        device.until(|device| place(device) != before);
+    }
+    assert_eq!(device.ui().repertoires().of_file(FILE), KNOWN);
+    device.touch(Command::PlayOn);
+    assert!(device.ui().opening_line().is_none());
+    assert_eq!(device.plies(), 3, "the line's moves");
+    device.until(Device::engine_moved);
+
+    let next = Setup::on(&card).start();
+    assert_eq!(next.ui().repertoires().of_file(FILE), KNOWN);
 }
 
 /// A game is named and dated by the local time of the player's zone (Paris by default: 00:30 on

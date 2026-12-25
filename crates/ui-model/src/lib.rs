@@ -2993,6 +2993,7 @@ fn game_view(
         _ => match (ui.notice(now), session.note(now)) {
             (Some(notice), _) => notice.to_string(),
             (None, Some(note)) => text::note(lang, note),
+            (None, None) if session.engine_lost() => text::engine_lost(lang, opponent),
             (None, None) if session.phase() == Phase::EngineThinking => {
                 text::thinking(lang, opponent)
             }
@@ -3032,7 +3033,10 @@ fn game_view(
         (side, true) => format!("{side} · {}", text::to_move(lang)),
         (side, false) => side,
     };
-    let hurry = playing && session.phase() == Phase::EngineThinking && ui.moves_now();
+    let hurry = playing
+        && session.phase() == Phase::EngineThinking
+        && !session.engine_lost()
+        && ui.moves_now();
     let mut actions = match online {
         Some(game) if !over => {
             let mut actions = vec![
@@ -4326,8 +4330,8 @@ mod tests {
             &mut ui,
             &mut s,
             Account::Waiting {
-                qr_text: "HTTP://192.168.1.20:8645/".into(),
-                address: "http://192.168.1.20:8645/".into(),
+                qr_text: "HTTP://192.168.1.20:8645/K7QX2M".into(),
+                address: "http://192.168.1.20:8645/K7QX2M".into(),
             },
         );
         let View::Lichess(l) = view(&s, &ui, "Maia", t) else {
@@ -4339,7 +4343,7 @@ mod tests {
             "a version 2 code: big modules on a small screen"
         );
         assert_eq!(qr.dark.len(), 25 * 25);
-        assert_eq!(l.address, "On a computer: 192.168.1.20:8645");
+        assert_eq!(l.address, "On a computer: 192.168.1.20:8645/K7QX2M");
         assert_eq!(l.action, None);
         assert!(
             ui.apply(&mut s, Command::LichessAction, t)

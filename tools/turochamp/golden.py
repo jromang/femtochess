@@ -5,8 +5,7 @@
 """PyTuroChamp's moves on varied positions, for crates/retro's tests: the reconstruction of
 Turing and Champernowne's program (mdoege/PyTuroChamp, public domain) at its defaults.
 
-    git clone https://github.com/mdoege/PyTuroChamp /tmp/ptc   # commit 8a605e3
-    uv run tools/turochamp/golden.py /tmp/ptc > crates/retro/tests/turochamp.tsv
+    uv run tools/turochamp/golden.py > crates/retro/tests/it/turochamp.tsv
 
 Each line: a FEN (no game history), the move PyTuroChamp plays, and its value (the
 positional value plus the searched material value, Python's repr).
@@ -16,16 +15,20 @@ import contextlib
 import io
 import random
 import sys
+from collections.abc import Iterator
+from pathlib import Path
 
 import chess
 
-sys.path.insert(0, sys.argv[1])
-import pyturochamp as ptc  # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from femtotools import CACHE, checkout
 
+PYTUROCHAMP = "https://github.com/mdoege/PyTuroChamp"
+COMMIT = "8a605e3fdaf7c1f605115306c30e3433b39ff8c8"
 COUNT = 150
 
 
-def positions(rng: random.Random):
+def positions(rng: random.Random) -> Iterator[chess.Board]:
     """Positions reached by random play, half of the moves captures when there are some."""
     while True:
         board = chess.Board()
@@ -39,7 +42,10 @@ def positions(rng: random.Random):
             yield chess.Board(board.fen())
 
 
-def main():
+def main() -> None:
+    sys.path.insert(0, str(checkout(PYTUROCHAMP, COMMIT, CACHE / f"pyturochamp-{COMMIT[:12]}")))
+    import pyturochamp as ptc
+
     rng = random.Random(1948)
     for n, board in zip(range(COUNT), positions(rng)):
         # A fresh engine, as when the program starts: the side it last played is Black.

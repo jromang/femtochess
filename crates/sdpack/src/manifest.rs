@@ -81,7 +81,7 @@ pub struct File {
 #[serde(rename_all = "lowercase")]
 pub enum Join {
     /// Tab-separated lists: the first part's header line once, then each part without its own
-    /// (the installer's `joinTsv`, `tools/openings/fetch.sh`).
+    /// (the installer's `joinTsv`, `tools/installer/fill-card.py`).
     Tsv,
 }
 

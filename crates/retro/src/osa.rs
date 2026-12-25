@@ -1,5 +1,5 @@
 //! Saitek Open Systems Architecture parallel expansion bus. Pin levels and
-//! module maps follow MAME devices/bus/saitek_osa (BSD-3-Clause, hap).
+//! module maps follow MAME devices/bus/saitek_osa (BSD-3-Clause, Dirk Best, hap).
 //! The host and the module each run their own ROM. Both CPUs, the game
 //! state and the wire states belong to the same takeback snapshot.
 use crate::{

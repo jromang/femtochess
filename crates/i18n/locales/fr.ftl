@@ -347,6 +347,7 @@ you-play-black = Vous jouez les Noirs
 you-played = Vous avez joué · coup { $move }
 played = { $who } a joué · coup { $move }
 thinking = { $who } réfléchit…
+engine-lost = { $who } ne répond pas : nouvel essai…
 note-taken-back =
     { $count ->
         [one] Un coup repris

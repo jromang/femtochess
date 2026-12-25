@@ -1,26 +1,41 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["playwright>=1.55"]
+# ///
 """Run a real App and its HTTP server with a fake board in headless Chromium.
 
 From the workspace root, after installing Playwright and its Chromium shell:
-    uv run --with playwright python tools/web/smoke.py
+    uv run tools/web/smoke.py
 """
-from contextlib import contextmanager
-from functools import cache
+
 import json
 import os
 import re
-from pathlib import Path
 import subprocess
+from collections.abc import Generator
+from contextlib import contextmanager
+from functools import cache
+from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
 
 
 @cache
-def binary():
+def binary() -> str:
     if path := os.environ.get("WEB_FIXTURE_BINARY"):
         return path
     built = subprocess.check_output(
-        ["cargo", "test", "-p", "femtochess-app", "--lib", "--no-run", "--message-format=json-render-diagnostics"],
+        [
+            "cargo",
+            "test",
+            "-p",
+            "femtochess-app",
+            "--lib",
+            "--no-run",
+            "--message-format=json-render-diagnostics",
+        ],
         text=True,
     )
     for line in built.splitlines():
@@ -31,7 +46,14 @@ def binary():
 
 
 @contextmanager
-def fixture(personal=False, updates=False, occupancy=False, variation=False, practice=False, progress=False):
+def fixture(
+    personal: bool = False,
+    updates: bool = False,
+    occupancy: bool = False,
+    variation: bool = False,
+    practice: bool = False,
+    progress: bool = False,
+) -> Generator[Any]:
     with TemporaryDirectory() as temp:
         proc = subprocess.Popen(
             [binary(), "web_browser_fixture", "--ignored", "--nocapture"],
@@ -50,7 +72,7 @@ def fixture(personal=False, updates=False, occupancy=False, variation=False, pra
             },
         )
         try:
-            for line in proc.stdout:
+            for line in proc.stdout or ():
                 if "WEB_FIXTURE " in line:
                     url = line.split("WEB_FIXTURE ")[1].strip()
                     yield (url, proc.stdin) if practice else url
@@ -62,7 +84,7 @@ def fixture(personal=False, updates=False, occupancy=False, variation=False, pra
             proc.wait()
 
 
-def smoke(page, url):
+def smoke(page: Page, url: str) -> None:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: print(m.type, m.text) if m.type in ["warning", "error"] else None)
@@ -118,7 +140,8 @@ def smoke(page, url):
         })""")
         if folder := os.environ.get("WEB_SCREENSHOTS"):
             page.screenshot(path=Path(folder) / f"web-{w}.png", full_page=True)
-    def click(text):
+
+    def click(text: str) -> None:
         page.get_by_role("button", name=text, exact=True).first.click()
 
     click("Pause")
@@ -138,16 +161,24 @@ def smoke(page, url):
     spectator.goto(watch)
     expect(spectator.locator("#board .square")).to_have_count(64)
     expect(spectator.get_by_role("button", name="New game")).to_have_count(0)
-    assert spectator.evaluate("""async () => (await fetch('/api/v1/settings', {
+    assert (
+        spectator.evaluate("""async () => (await fetch('/api/v1/settings', {
         headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access')}
-    })).status""") == 403
-    assert spectator.evaluate("""async () => (await fetch('/api/v1/personal', {
+    })).status""")
+        == 403
+    )
+    assert (
+        spectator.evaluate("""async () => (await fetch('/api/v1/personal', {
         headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access'), 'X-Collection':'config'}
-    })).status""") == 403
+    })).status""")
+        == 403
+    )
     click("Close")
     click("Games")
     click("Import")
-    page.locator("textarea").fill('[White "Alice"]\n[Black "Bob"]\n\n1. e4 {Better: d4} (1. d4) e5 2. Nf3 *')
+    page.locator("textarea").fill(
+        '[White "Alice"]\n[Black "Bob"]\n\n1. e4 {Better: d4} (1. d4) e5 2. Nf3 *'
+    )
     page.locator("dialog button").first.click()
     expect(page.locator("article")).to_contain_text("Alice")
     click("★")
@@ -166,7 +197,7 @@ def smoke(page, url):
     click("Replay")
     click("▶")
     page.locator("#panel").get_by_role("button", name="Analyse", exact=True).click()
-    expect(page.locator('[placeholder="FEN"]')).to_have_value(re.compile('.*4P3.* b .*'))
+    expect(page.locator('[placeholder="FEN"]')).to_have_value(re.compile(".*4P3.* b .*"))
     with page.expect_download() as image:
         click("PNG")
     assert image.value.path().read_bytes().startswith(b"\x89PNG")
@@ -186,9 +217,12 @@ def smoke(page, url):
     # Wait for the new game's first live snapshot before issuing another
     # position-sensitive command. Old game IDs are deliberately rejected.
     frames = []
-    page.on("websocket", lambda stream: stream.on(
-        "framereceived", lambda payload: frames.append(json.loads(payload))
-    ))
+    page.on(
+        "websocket",
+        lambda stream: stream.on(
+            "framereceived", lambda payload: frames.append(json.loads(payload))
+        ),
+    )
     page.reload()
     expect(page.locator("#status")).to_have_text("Connected")
     click("New game")
@@ -211,7 +245,7 @@ def smoke(page, url):
     assert not errors, errors
 
 
-def manual_pin_vintage(page, address):
+def manual_pin_vintage(page: Page, address: str) -> None:
     url, pin = address.split("#pair=")
     page.goto(url)
     page.locator("#code").fill(pin)
@@ -225,18 +259,18 @@ def manual_pin_vintage(page, address):
     expect(page.locator("#bottomSide")).to_contain_text("MicroChess", timeout=12000)
     expect(page.locator("#panel .corrections")).to_be_visible(timeout=12000)
     for width, height in [(390, 844), (1250, 850)]:
-        page.set_viewport_size({"width":width, "height":height})
+        page.set_viewport_size({"width": width, "height": height})
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
         if folder := os.environ.get("WEB_SCREENSHOTS"):
             page.screenshot(path=Path(folder) / f"fr-{width}.png", full_page=True)
 
 
-def transfer(browser):
+def transfer(browser: Browser) -> None:
     """Move two collections to a new board with an independent browser."""
     from hashlib import sha256
     from zipfile import ZipFile
 
-    def button(page, name):
+    def button(page: Page, name: str) -> Locator:
         return page.get_by_role("button", name=name, exact=True).first
 
     with TemporaryDirectory() as folder:
@@ -250,7 +284,8 @@ def transfer(browser):
                 page.goto(address)
                 button(page, "Games").click()
                 for collection, text, player in [
-                    ("games", game, "Alice"), ("repertoires", study, "Study")
+                    ("games", game, "Alice"),
+                    ("repertoires", study, "Study"),
                 ]:
                     button(page, "Import").click()
                     page.locator("dialog textarea").fill(text)
@@ -291,7 +326,7 @@ def transfer(browser):
             finally:
                 context.close()
         with fixture() as address:
-            context = browser.new_context(locale="en-US", viewport={"width":390, "height":844})
+            context = browser.new_context(locale="en-US", viewport={"width": 390, "height": 844})
             try:
                 page = context.new_page()
                 page.goto(address)
@@ -324,12 +359,14 @@ def transfer(browser):
                 button(page, "Play").click()
                 button(page, "New game").click()
                 button(page, "blitz").click()
-                expect(page.locator("dialog select:has(option[value=Black])")).to_have_value("Black")
+                expect(page.locator("dialog select:has(option[value=Black])")).to_have_value(
+                    "Black"
+                )
             finally:
                 context.close()
 
 
-def lichess_import(browser):
+def lichess_import(browser: Browser) -> None:
     with fixture() as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
@@ -337,15 +374,21 @@ def lichess_import(browser):
         cards = page.locator("article")
         errors, requests = [], []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        first = ('[Event "Book"]\n[ChapterName "First"]\n\n'
-                 '1. e4 {Plan} { [%cal Ge2e4] } e5 (1... c5 $1 {Sicilian}) 2. Nf3 *')
+        first = (
+            '[Event "Book"]\n[ChapterName "First"]\n\n'
+            "1. e4 {Plan} { [%cal Ge2e4] } e5 (1... c5 $1 {Sicilian}) 2. Nf3 *"
+        )
         second = '[Event "Book"]\n[ChapterName "Second"]\n\n1. d4 d5 *'
-        study = "\n\n".join([
-            first, second, '[Event "Intro"]\n\n{Introduction} *',
-            '[Event "Ending"]\n[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 *',
-        ])
+        study = "\n\n".join(
+            [
+                first,
+                second,
+                '[Event "Intro"]\n\n{Introduction} *',
+                '[Event "Ending"]\n[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 *',
+            ]
+        )
 
-        def export(route):
+        def export(route: Route) -> None:
             request = route.request
             requests.append(request.url)
             assert request.method == "GET"
@@ -357,13 +400,17 @@ def lichess_import(browser):
                 status, body = 429, ""
             if "Game1234" in request.url:
                 body = '[White "Ada"]\n[Black "Bob"]\n\n1. c4 e5 *'
-            route.fulfill(status=status, headers={"access-control-allow-origin": "*"},
-                          content_type="application/x-chess-pgn", body=body)
+            route.fulfill(
+                status=status,
+                headers={"access-control-allow-origin": "*"},
+                content_type="application/x-chess-pgn",
+                body=body,
+            )
 
-        def click(text):
+        def click(text: str) -> None:
             page.get_by_role("button", name=text, exact=True).first.click()
 
-        def preview(path):
+        def preview(path: str) -> None:
             dialog.locator("input[type=url]").fill("https://lichess.org/" + path)
             click("Preview")
 
@@ -427,16 +474,19 @@ def lichess_import(browser):
             page.close()
 
 
-def repertoire(browser):
+def repertoire(browser: Browser) -> None:
     with fixture() as address:
         page = browser.new_page(locale="fr-FR", viewport={"width": 390, "height": 850})
         page.set_default_timeout(12000)
-        page.on("dialog", lambda dialog: dialog.accept("Blancs") if dialog.type == "prompt" else dialog.accept())
+        page.on(
+            "dialog",
+            lambda dialog: dialog.accept("Blancs") if dialog.type == "prompt" else dialog.accept(),
+        )
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         panel = page.locator("#panel")
 
-        def click(text):
+        def click(text: str) -> None:
             page.get_by_role("button", name=text, exact=True).first.click()
 
         try:
@@ -446,7 +496,8 @@ def repertoire(browser):
             click("Importer")
             page.locator("textarea").fill(
                 '[Event "Italienne"]\n[Orientation "white"]\n\n1. e4 e5 (1... c5 {Sicilienne}) 2. Nf3 *\n\n'
-                '[Event "Française"]\n\n1. e4 e6 2. d4 *')
+                '[Event "Française"]\n\n1. e4 e6 2. d4 *'
+            )
             page.locator("dialog button").first.click()
             expect(page.locator("article")).to_have_count(2)
             click("Modifier le répertoire")
@@ -494,14 +545,14 @@ def repertoire(browser):
             page.close()
 
 
-def statistics(browser):
+def statistics(browser: Browser) -> None:
     with fixture(progress=True) as address:
         page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 810})
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.set_default_timeout(12000)
 
-        def click(name):
+        def click(name: str) -> None:
             page.get_by_role("button", name=name, exact=True).first.click()
 
         try:
@@ -511,10 +562,11 @@ def statistics(browser):
             page.locator("textarea").fill(
                 '[White "Player"]\n[Black "Maia"]\n[Date "2026.11.20"]\n[WhiteElo "1460"]\n'
                 '[BlackType "program"]\n[FemtoAids "hint"]\n[Opening "Bird"]\n[Result "0-1"]\n\n'
-                '1. f4? {[%clk 00:04:59] [%emt 0:00:02.5] Mieux : e4.} e5 0-1\n\n'
+                "1. f4? {[%clk 00:04:59] [%emt 0:00:02.5] Mieux : e4.} e5 0-1\n\n"
                 '[White "Bob"]\n[Black "Player"]\n[Date "2026.11.21"]\n[BlackElo "1470"]\n'
                 '[FemtoAids "none"]\n[Result "0-1"]\n\n1. d4 d5 0-1\n\n'
-                '[White "Player"]\n[Black "Guest"]\n[Result "*"]\n\n1. e4 *')
+                '[White "Player"]\n[Black "Guest"]\n[Result "*"]\n\n1. e4 *'
+            )
             page.locator("dialog button").first.click()
             expect(page.locator("article")).to_have_count(3)
             click("Résultats")
@@ -522,7 +574,8 @@ def statistics(browser):
             expect(box).to_contain_text("Date inconnue 1")
             expect(box).to_contain_text("1470 (+10)")
             expect(box.locator("table").first.locator("tr").last.locator("td")).to_have_text(
-                ["Tous", "1", "0", "1", "1"])
+                ["Tous", "1", "0", "1", "1"]
+            )
             if folder := os.environ.get("WEB_SCREENSHOTS"):
                 expect(page.locator("#notice")).to_be_hidden()
                 page.screenshot(path=Path(folder) / "stats.png", full_page=True)
@@ -544,14 +597,16 @@ def statistics(browser):
             expect(box).to_contain_text("Bird")
             box.locator("summary", has_text="Rejouer").click()
             box.locator(".game-log button").click()
-            expect(page.locator("#panel")).to_contain_text("Temps du coup 0:00:02.5 · Pendule 00:04:59")
+            expect(page.locator("#panel")).to_contain_text(
+                "Temps du coup 0:00:02.5 · Pendule 00:04:59"
+            )
             expect(page.locator("#panel")).to_contain_text("Mieux")
             assert not errors, errors
         finally:
             page.close()
 
 
-def puzzle_sessions(browser):
+def puzzle_sessions(browser: Browser) -> None:
     with fixture(practice=True) as (address, moves):
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
@@ -562,13 +617,13 @@ def puzzle_sessions(browser):
         library = page.locator("#page")
         dialog = page.locator("dialog")
 
-        def click(label):
+        def click(label: str) -> None:
             page.get_by_role("button", name=label, exact=True).first.click()
 
-        def square(sq):
+        def square(sq: str) -> None:
             page.locator(f'#board [aria-label^="{sq} "]').click()
 
-        def pieces(fen):
+        def pieces(fen: str) -> None:
             moves.write("fen " + fen + "\n")
             moves.flush()
 
@@ -646,16 +701,19 @@ def puzzle_sessions(browser):
             page.close()
 
 
-def practice(browser):
+def practice(browser: Browser) -> None:
     with fixture(practice=True) as (address, moves):
         page = browser.new_page(locale="fr-FR", viewport={"width": 360, "height": 800})
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.on("dialog", lambda dialog: dialog.accept("Léo") if dialog.type == "prompt" else dialog.accept())
+        page.on(
+            "dialog",
+            lambda dialog: dialog.accept("Léo") if dialog.type == "prompt" else dialog.accept(),
+        )
         page.set_default_timeout(12000)
         panel = page.locator("#panel")
 
-        def click(name):
+        def click(name: str) -> None:
             page.get_by_role("button", name=name, exact=True).first.click()
 
         try:
@@ -664,7 +722,8 @@ def practice(browser):
             click("Importer")
             page.locator("textarea").fill(
                 '[White "Alice"]\n[Black "Bob"]\n\n1. e4 {Mieux : d4 (+0.2).} *\n\n'
-                '[White "Alice"]\n[Black "Bob"]\n\n1. f3 {Better: d4.} *')
+                '[White "Alice"]\n[Black "Bob"]\n\n1. f3 {Better: d4.} *'
+            )
             page.locator("dialog button").first.click()
             expect(page.locator("article")).to_have_count(2)
             click("Entraînement")
@@ -708,18 +767,22 @@ def practice(browser):
             page.close()
 
 
-def game_analysis(browser):
-    raw = ('[White "Alice"]\n[Black "Bob"]\n[Result "0-1"]\n\n'
-           '1. f3 {First note} e5 (1... d5) 2. g4 $2 Qh4# 0-1')
+def game_analysis(browser: Browser) -> None:
+    raw = (
+        '[White "Alice"]\n[Black "Bob"]\n[Result "0-1"]\n\n'
+        "1. f3 {First note} e5 (1... d5) 2. g4 $2 Qh4# 0-1"
+    )
     for engine in (False, True):
         with fixture(variation=engine) as address:
-            page = browser.new_page(locale="en-US" if engine else "fr-FR", viewport={"width": 390, "height": 844})
+            page = browser.new_page(
+                locale="en-US" if engine else "fr-FR", viewport={"width": 390, "height": 844}
+            )
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.set_default_timeout(12000)
             panel = page.locator("#panel")
 
-            def click(name):
+            def click(name: str) -> None:
                 page.get_by_role("button", name=name, exact=True).first.click()
 
             try:
@@ -777,7 +840,7 @@ def game_analysis(browser):
                 page.close()
 
 
-def personal_openings(browser):
+def personal_openings(browser: Browser) -> None:
     with fixture(variation=True) as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
@@ -788,14 +851,17 @@ def personal_openings(browser):
         panel = page.locator("#panel")
         box = panel.locator(".personal")
 
-        def click(name):
+        def click(name: str) -> None:
             page.get_by_role("button", name=name, exact=True).click()
 
-        def upload(folder, pgn):
-            assert page.evaluate("""async ([folder,pgn]) => (await fetch('/api/v1/'+folder, {
+        def upload(folder: str, pgn: str) -> None:
+            assert page.evaluate(
+                """async ([folder,pgn]) => (await fetch('/api/v1/'+folder, {
                 method:'POST', body:pgn, headers:{'X-Name':'study',
                 Authorization:'Bearer '+sessionStorage.getItem('access')}
-            })).ok""", [folder,pgn])
+            })).ok""",
+                [folder, pgn],
+            )
 
         try:
             expect(panel.get_by_role("button", name="Pause")).to_be_visible()
@@ -805,8 +871,14 @@ def personal_openings(browser):
             expect(box).to_contain_text("No games")
             click("Return to game")
             expect(panel.get_by_role("button", name="Pause")).to_be_visible()
-            upload("games", '[White "Ada"]\n[Black "Bob"]\n[Result "1-0"]\n\n1. e4 e5 2. d4 exd4 1-0\n\n[White "Leo"]\n[Black "Ada"]\n\n1. e4 e5 2. Nf3 *')
-            upload("repertoires", '[Event "King pawn"]\n[Orientation "white"]\n\n1. e4 e5 2. Nf3 (2. Bc4) *')
+            upload(
+                "games",
+                '[White "Ada"]\n[Black "Bob"]\n[Result "1-0"]\n\n1. e4 e5 2. d4 exd4 1-0\n\n[White "Leo"]\n[Black "Ada"]\n\n1. e4 e5 2. Nf3 *',
+            )
+            upload(
+                "repertoires",
+                '[Event "King pawn"]\n[Orientation "white"]\n\n1. e4 e5 2. Nf3 (2. Bc4) *',
+            )
             click("Games")
             click("Personal opening explorer")
             expect(box).to_contain_text("Position · 2 / 2")
@@ -827,13 +899,16 @@ def personal_openings(browser):
             expect(box.get_by_role("row").filter(has_text="e5")).to_contain_text("0 / 0 / 1")
             expect(box).to_contain_text("No games")
             box.locator(".match select").select_option("f1c4")
-            box.get_by_role("button",name="Add to training").click()
+            box.get_by_role("button", name="Add to training").click()
             expect(page.locator("#notice")).to_contain_text("Changes saved")
-            assert page.evaluate("JSON.parse(localStorage['femto.practiceReviews'])[0].answer") == "f1c4"
+            assert (
+                page.evaluate("JSON.parse(localStorage['femto.practiceReviews'])[0].answer")
+                == "f1c4"
+            )
             assert page.evaluate("document.body.scrollWidth <= innerWidth")
             if folder := os.environ.get("WEB_SCREENSHOTS"):
                 page.screenshot(path=Path(folder) / "personal.png", full_page=True)
-            box.get_by_role("button",name="2. d4",exact=True).click()
+            box.get_by_role("button", name="2. d4", exact=True).click()
             expect(panel).to_contain_text("2 / 4")
             click("Train")
             expect(page.locator("#page")).to_contain_text("Ada · White · 2.")
@@ -842,7 +917,7 @@ def personal_openings(browser):
             page.close()
 
 
-def variations(browser):
+def variations(browser: Browser) -> None:
     with fixture(variation=True) as address:
         page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
@@ -852,13 +927,13 @@ def variations(browser):
         page.goto(address)
         panel = page.locator("#panel")
 
-        def button(name):
+        def button(name: str) -> Locator:
             return panel.get_by_role("button", name=name, exact=True)
 
-        def square(name):
+        def square(name: str) -> None:
             page.locator(f'#board [aria-label^="{name} "]').click()
 
-        def pgn():
+        def pgn() -> str:
             return page.evaluate("""async () => (await (await fetch('/api/v1/pgn', {
                 headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access')}
             })).json())""")
@@ -936,7 +1011,7 @@ def variations(browser):
             page.close()
 
 
-def diagrams(browser):
+def diagrams(browser: Browser) -> None:
     """Edit a draft, check the board both ways and explicitly accept a new game."""
     for occupancy in (False, True):
         with fixture(occupancy=occupancy) as address:
@@ -947,10 +1022,10 @@ def diagrams(browser):
             panel = page.locator("#panel")
             fen = page.get_by_placeholder("FEN")
 
-            def button(name):
+            def button(name: str) -> Locator:
                 return panel.get_by_role("button", name=name, exact=True)
 
-            def square(name):
+            def square(name: str) -> Locator:
                 return page.locator(f'#board [aria-label^="{name} "]')
 
             try:
@@ -1001,7 +1076,9 @@ def diagrams(browser):
                 square("e4").click()
                 expect(fen).to_have_value(re.compile(" b KQkq e3 0 1$"))
                 button("Flip").click()
-                expect(page.locator("#board > :first-child")).to_have_attribute("aria-label", "h1 R")
+                expect(page.locator("#board > :first-child")).to_have_attribute(
+                    "aria-label", "h1 R"
+                )
                 page.once("dialog", lambda prompt: prompt.accept())
                 button("Guide placement").click()
                 expect(button("Resume")).to_be_visible()
@@ -1026,14 +1103,14 @@ def diagrams(browser):
                 page.close()
 
 
-def updates(browser):
+def updates(browser: Browser) -> None:
     """Use a signed local release, shared choices and an explicit device handoff."""
     with fixture(updates=True) as address:
         page = browser.new_page(locale="fr-FR", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
         dialog = page.locator("dialog")
 
-        def button(name):
+        def button(name: str) -> Locator:
             return page.get_by_role("button", name=name, exact=True).first
 
         try:
@@ -1072,22 +1149,22 @@ def updates(browser):
             page.close()
 
 
-def playing_profiles(browser):
+def playing_profiles(browser: Browser) -> None:
     """Card profiles stay separate from local profiles and never auto-start."""
     with fixture() as address:
-        page = browser.new_page(locale="en-US", viewport={"width":390, "height":844})
+        page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
         page.set_default_timeout(12000)
         dialog = page.locator("dialog")
 
-        def button(name):
+        def button(name: str) -> Locator:
             return page.get_by_role("button", name=name, exact=True).first
 
-        def save(action, name):
+        def save(action: str, name: str) -> None:
             page.once("dialog", lambda prompt: prompt.accept(name))
             button(action).click()
             expect(button(name)).to_be_visible()
 
-        def select(value):
+        def select(value: str) -> Locator:
             return dialog.locator(f"select:has(option[value='{value}'])")
 
         try:
@@ -1116,7 +1193,7 @@ def playing_profiles(browser):
             expect(select("Black")).to_have_value("White")
             expect(select("5+3")).to_have_value("3+2")
             page.once("dialog", lambda prompt: prompt.accept())
-            button("Blitz 3+2").locator("..").get_by_role("button",name="Delete").click()
+            button("Blitz 3+2").locator("..").get_by_role("button", name="Delete").click()
             expect(button("Blitz 3+2")).to_have_count(0)
             button("Close").click()
             page.evaluate("""localStorage.setItem('femto.profiles', JSON.stringify({
@@ -1138,18 +1215,18 @@ def playing_profiles(browser):
             page.close()
 
 
-def personal_transfer(browser):
+def personal_transfer(browser: Browser) -> None:
     """Check optional data on two unrelated cards and verify live settings."""
     from zipfile import ZipFile
 
-    def button(name):
+    def button(name: str) -> Locator:
         return page.get_by_role("button", name=name, exact=True).first
 
     with TemporaryDirectory() as folder:
         backup = Path(folder) / "personal.zip"
         for source in [True, False]:
             with fixture(personal=source) as address:
-                page = browser.new_page(locale="en-US", viewport={"width":390, "height":844})
+                page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
                 try:
                     page.set_default_timeout(12000)
                     page.goto(address)
@@ -1186,9 +1263,12 @@ def personal_transfer(browser):
                     expect(page.locator("#page select:has(option[value=fr])")).to_have_value("fr")
                     button("Preview").click()
                     expect(dialog).to_contain_text("Identical 4")
-                    assert page.evaluate("""async () => (await (await fetch('/api/v1/settings', {
+                    assert (
+                        page.evaluate("""async () => (await (await fetch('/api/v1/settings', {
                         headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access')}
-                    })).json()).language""") == "fr"
+                    })).json()).language""")
+                        == "fr"
+                    )
                 finally:
                     page.close()
 
@@ -1205,7 +1285,8 @@ def personal_transfer(browser):
                 with ZipFile(backup) as z:
                     progress = z.read("config/puzzles.toml").decode()
                 # A valid record is refused once the engine has played a move.
-                assert page.evaluate("""async body => {
+                assert page.evaluate(
+                    """async body => {
                     const headers = {Authorization: 'Bearer ' + sessionStorage.getItem('access')};
                     const r = await fetch('/api/v1/record', {
                         method:'POST', headers:{...headers,'X-Name':'puzzles.toml'}, body
@@ -1214,7 +1295,9 @@ def personal_transfer(browser):
                         headers:{...headers,'X-Collection':'config'}
                     })).json();
                     return r.status === 409 && !files.includes('puzzles.toml');
-                }""", progress)
+                }""",
+                    progress,
+                )
             finally:
                 page.close()
 

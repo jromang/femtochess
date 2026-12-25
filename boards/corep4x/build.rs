@@ -1,8 +1,9 @@
 use std::fs;
 use std::path::Path;
 
-/// ESP-IDF's calls that write eFuses. FemtoChess never writes an eFuse (README, "eFuses"): the
-/// build fails if one of them appears in our code or in the components we build.
+/// ESP-IDF's calls that write eFuses. FemtoChess never writes an eFuse
+/// (`docs/book/board/updates.md`, "eFuses"): the build fails if one of them appears in our code or
+/// in the components we build.
 const EFUSE_WRITES: &[&str] = &[
     "esp_efuse_write",
     "esp_efuse_batch_write",

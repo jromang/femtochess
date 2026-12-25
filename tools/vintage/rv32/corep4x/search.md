@@ -22,7 +22,7 @@ a warm replay and a replay on the first tier alone.
 | sdiamond | 1.435× | 1.455× | 1.460× | 1.435× | 1.455× | 1.459× |
 | avrmax | 4.895× | 5.221× | 5.688× | 5.495× | 5.979× | 6.477× |
 
-[The 54 searches](search.csv) total 82.065 s cold, 81.321 s warm and
+[The 54 searches](../../../../docs/measurements/vintage-rv32/corep4x/search.csv) total 82.065 s cold, 81.321 s warm and
 80.862 s on the first tier alone. All 21 optimizations placed their
 bodies in SRAM. Summed promotion time was 539.756 ms. The warm replay
 took 0.57% longer overall than the first tier alone, with higher times
@@ -33,11 +33,11 @@ had 2.4% more core 1 instruction cache misses than the first-only replay.
 V5 had 5.7% fewer on this opening and saved 183 ms. That gain reversed
 after 1.g4.
 
-[Fresh timing data](search-timing.csv) include reset and input.
-Across the 14 games comparable with [the earlier V5 SRAM build](sram.md),
+[Fresh timing data](../../../../docs/measurements/vintage-rv32/corep4x/search-timing.csv) include reset and input.
+Across the 14 games comparable with [the earlier V5 SRAM build](../../../../docs/measurements/vintage-rv32/corep4x/sram.md),
 total time through the first reply went from 145.567 s to 151.475 s.
 The previous [selective build](tier2.md) took 151.798 s. The faster game
-image remains the reference. The [follow-up](chains.md) measures guest instructions
+image remains the reference. The [follow-up](../../../../docs/measurements/vintage-rv32/corep4x/chains.md) measures guest instructions
 between exits and identifies frequent returns to the interpreter.
 
 The diagnostic image occupied 10,932,352 bytes, SHA-256

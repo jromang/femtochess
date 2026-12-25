@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a signed OTA release locally. See boards/corep4x/README.md.
+# Build a signed OTA release locally. See docs/book/board/updates.md.
 #   tools/release.sh [--out DIR] [--key PATH] [--jobs N] [--no-build]
 #   tools/release.sh --check-published DIR
 # The board reads metadata on GitHub Pages and the versioned image on GitHub Releases.
@@ -10,6 +10,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 board="$root/boards/corep4x"
 build="$board/target/riscv32imafc-esp-espidf/release"
 template="$root/tools/release/notes.md"
+changelog="$root/CHANGELOG.md"
 base="https://jromang.github.io/femtochess/updates"
 downloads="https://github.com/jromang/femtochess/releases/download"
 key="$HOME/.config/femtochess/release.key"
@@ -79,8 +80,8 @@ version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$board/Cargo.toml" | head -n 1)
 workspace="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -n 1)"
 [ -n "$version" ] && [ "$version" = "$workspace" ] ||
     fail "boards/corep4x/Cargo.toml says $version, Cargo.toml $workspace: bump both"
-grep -q "^### $version\b" "$template" ||
-    fail "tools/release/notes.md has no notes for $version (a '### $version' heading)"
+grep -qF "## [$version] - " "$changelog" ||
+    fail "CHANGELOG.md has no section for $version (a '## [$version] - DATE' heading)"
 [ -z "$(git -C "$root" status --porcelain --untracked-files=no)" ] ||
     fail "the tree has changes: a release is built from a commit"
 commit="$(git -C "$root" rev-parse HEAD)"
@@ -138,40 +139,9 @@ pack release --pack "$root/tools/installer/sd-pack.json" --firmware "$out/$image
 pack sign --key "$key" "$out/latest.json"
 pack verify "$out/latest.json"
 
-# 6. Release notes.
-python3 -I - "$template" "$out" "$version" "$commit" "$image_name" "$firmware_url" \
-    "$root/crates/sdpack/keys/release.pub" <<'PY'
-import datetime, hashlib, pathlib, sys
-
-template, out, version, commit, image, url, public = sys.argv[1:]
-out = pathlib.Path(out)
-key = next(l.strip() for l in pathlib.Path(public).read_text().splitlines()
-           if l.strip() and not l.startswith("#"))
-what = {
-    "latest.json": "the manifest of the latest release",
-    "latest.json.sig": "its Ed25519 signature, 64 raw bytes",
-    image: f"FemtoChess {version}'s application image for the CoreP4X",
-}
-rows = ["| File | What | Size | SHA-256 |", "|---|---|---|---|"]
-for name in ("latest.json", "latest.json.sig", image):
-    data = (out / name).read_bytes()
-    rows.append(f"| `{name}` | {what[name]} | {len(data):,} bytes | `{hashlib.sha256(data).hexdigest()}` |")
-text = pathlib.Path(template).read_text()
-for name, value in {
-    "version": version,
-    "date": datetime.date.today().isoformat(),
-    "commit": commit,
-    "short": commit[:7],
-    "image": image,
-    "firmware_url": url,
-    "public_key": key,
-    "files": "\n".join(rows),
-}.items():
-    text = text.replace("{{" + name + "}}", value)
-if "{{" in text:
-    sys.exit("the card's template has a placeholder left: " + text[text.index("{{"):][:40])
-(out / "README.md").write_text(text)
-PY
+# 6. Release notes: the changelog's section in the template.
+python3 -I "$root/tools/release/notes.py" "$template" "$changelog" "$out" "$version" "$commit" \
+    "$image_name" "$firmware_url" "$root/crates/sdpack/keys/release.pub"
 
 say "the release, in $out:"
 for file in latest.json latest.json.sig "$image_name" README.md; do

@@ -198,7 +198,8 @@ const PORT_B: u8 = 2;
 const CA2: u8 = 4;
 const CB2: u8 = 8;
 
-/// A Motorola 6821 PIA, as the machine uses it (after MAME's `6821pia.cpp`).
+/// A Motorola 6821 PIA, as the machine uses it (after MAME's `src/devices/machine/6821pia.cpp`,
+/// BSD-3-Clause, copyright Aaron Giles, Nathan Woods).
 #[derive(Clone, Debug, Default)]
 struct Pia {
     out_a: u8,

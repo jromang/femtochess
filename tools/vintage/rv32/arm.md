@@ -67,7 +67,7 @@ reached at least 6.443× and 1.472× respectively.
 For King 2.23 after 1.Na3, median search time dropped from 11.329 s to
 6.739 s (40.5%). Median instruction requests from L1 to L2 stayed near
 47 million. Requests from L2 to external memory fell from 9,014,030 to
-445,252. The [counter definitions](corep4x/v11-cache.md#what-the-counters-measure)
+445,252. The [counter definitions](../../../docs/measurements/vintage-rv32/corep4x/v11-cache.md#what-the-counters-measure)
 explain the scope of these measurements.
 
 ### Reproduction
@@ -95,13 +95,13 @@ python3 "$bench/cache_trials.py" --r40 --out target/p4-229-r40.csv \
 
 ## Tasc R30 follow-up on 2026-12-21
 
-The [previous board runs](corep4x/p4-229-vintage.csv) put King 2.23 and
+The [previous board runs](../../../docs/measurements/vintage-rv32/corep4x/p4-229-vintage.csv) put King 2.23 and
 2.20 below real time after 1.Na3. Both emulated 12.40 seconds of play.
 
 ### Physical CoreP4X results
 
 All 48 replies matched QEMU across three independent boots. All 144
-[phase timings and hardware counters](corep4x/p4-229-tasc.csv) passed
+[phase timings and hardware counters](../../../docs/measurements/vintage-rv32/corep4x/p4-229-tasc.csv) passed
 the checks for coverage, positive duration and complete counter records.
 Each emulated duration matched the RV32 run within one microsecond.
 The slowest individual reply ran at 1.289× real time. Boot and input
@@ -136,7 +136,7 @@ speed build using `FIRST_MOVE` and the same local ROM.
 ### QEMU instruction counts
 
 The following measurements compare a fresh build of `7ea4535` with
-the [updated ARM run](arm-tasc.csv). Each row covers the reply to
+the [updated ARM run](../../../docs/measurements/vintage-rv32/arm-tasc.csv). Each row covers the reply to
 1.Na3, including the board handshake. Counts are in millions for the
 entire reply. The cache model uses 16 KiB, four ways, 64-byte lines
 and LRU replacement.
@@ -244,7 +244,7 @@ for 1× and 2.41 for 1.2×. Boot and input peak at 162.8 and 161.1 M/s,
 so a 1.2× target would require about 2.05 and 2.07 cycles per instruction
 respectively. These budgets assume comparable code and counts on the P4.
 
-As a rough comparison, matching the [68k RV32 counts](corep4x/jit68k-rv32.csv)
+As a rough comparison, matching the [68k RV32 counts](../../../docs/measurements/vintage-rv32/corep4x/jit68k-rv32.csv)
 to the [board runs](corep4x/jit68k.csv) by set, opening and reply
 gives a median effective throughput of 199.6 M/s for the 19 replies
 to 1.Na3. Multiply each `reply_after` by its `search_x`. At that rate
@@ -342,7 +342,7 @@ Saitek and Tasc move detection uses LEDs and assumes a queen when
 the machine promotes without indicating the piece on the board.
 
 Hardware references include MAME's [Saitek](https://github.com/mamedev/mame/blob/master/src/mame/saitek/risc2500.cpp),
-[Tasc](https://github.com/mamedev/mame/blob/master/src/mame/tasc/tasc.cpp),
+[Tasc](https://github.com/mamedev/mame/blob/master/src/mame/chess/tasc.cpp),
 [SmartBoard](https://github.com/mamedev/mame/blob/master/src/devices/machine/smartboard.cpp),
 [Mephisto](https://github.com/mamedev/mame/blob/master/src/mame/hegenerglaser/risc.cpp)
 and [ChessMachine](https://github.com/mamedev/mame/blob/master/src/devices/machine/chessmachine.cpp)

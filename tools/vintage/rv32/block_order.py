@@ -1,17 +1,22 @@
 """Generate an ordered list of guest offsets from a private RV32 search profile."""
+
 import argparse
 from bisect import bisect_right
 from collections import Counter
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
+# How often one block goes to another, by guest offsets.
+Edges = Counter[tuple[int, int]]
 
-def rows(path):
+
+def rows(path: Path) -> Iterator[list[str]]:
     with path.open() as source:
         for line in source:
             yield line.split()
 
 
-def chains(heat, size, edges):
+def chains(heat: Mapping[int, int], size: Mapping[int, int], edges: Edges) -> list[list[int]]:
     """Join hot tail-to-head transfers without breaking an existing chain."""
     used = {pc for pc in heat if heat[pc] >= 1000 * size[pc]}
     groups = {pc: [pc] for pc in used}
@@ -28,13 +33,13 @@ def chains(heat, size, edges):
             owner[pc] = i
         groups[i].extend(groups.pop(j))
 
-    def density(group):
+    def density(group: list[int]) -> float:
         return sum(heat[pc] for pc in group) / sum(size[pc] for pc in group)
 
     return sorted(groups.values(), key=density, reverse=True)
 
 
-def profile(labels, blocks, transfers):
+def profile(labels: Path, blocks: Path, transfers: Path) -> tuple[list[list[int]], Edges]:
     # The first pass emits increasing guest PCs, followed by another
     # increasing run for extension words and other standalone entries.
     tags = {int(addr, 16): int(pc, 16) for pc, addr in rows(labels)}
@@ -60,7 +65,7 @@ def profile(labels, blocks, transfers):
     return chains(heat, size, edges), edges
 
 
-def confidence(groups, edges):
+def confidence(groups: list[list[int]], edges: Edges) -> Iterator[int]:
     """Minimum of forward and backward edge shares, rounded down in percent."""
     incoming, outgoing = Counter(), Counter()
     for (a, b), count in edges.items():
@@ -72,7 +77,7 @@ def confidence(groups, edges):
         yield 0
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("labels", type=Path, help="hex guest PC offset and hex native address")
     parser.add_argument("blocks", type=Path, help="hex native address, bytes, instructions, visits")

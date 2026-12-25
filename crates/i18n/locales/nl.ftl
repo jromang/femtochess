@@ -345,6 +345,7 @@ you-play-black = U speelt met zwart
 you-played = U speelde · zet { $move }
 played = { $who } speelde · zet { $move }
 thinking = { $who } denkt na…
+engine-lost = { $who } antwoordt niet: nieuwe poging…
 note-taken-back =
     { $count ->
         [one] Eén zet teruggenomen

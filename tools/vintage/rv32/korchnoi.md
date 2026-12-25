@@ -39,7 +39,7 @@ FEMTOCHESS_ROMS="$PWD/rom" cargo test --release -p femtochess-retro --test korch
 ## CoreP4X measurements
 
 The [RV32 reference](korchnoi.csv) covers all 20 legal first moves.
-The [board data](corep4x/p4-229-korchnoi.csv) cover four of them at
+The [board data](../../../docs/measurements/vintage-rv32/corep4x/p4-229-korchnoi.csv) cover four of them at
 level 1 in Fast mode on three separate boots. Each game starts fresh
 after archive loading. Speed is emulated 6502 time divided by wall time.
 Search includes receiving the move. These speeds apply to the model

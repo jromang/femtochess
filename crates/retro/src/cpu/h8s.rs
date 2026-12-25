@@ -1,6 +1,6 @@
 //! H8S/2000 in advanced mode, with the H8S/2312 memory and peripheral map.
 //! Instruction formats and clock model follow MAME's H8 core (Olivier
-//! Galibert, BSD-3-Clause). A fetch or data word costs one system clock.
+//! Galibert and hap, BSD-3-Clause). A fetch or data word costs one system clock.
 //! Board wait states are not modelled. Unsupported opcodes stop the CPU.
 use super::h8_flags::{self, C, H, I, N, V, Z};
 use crate::follow::Halt;

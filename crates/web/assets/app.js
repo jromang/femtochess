@@ -622,7 +622,7 @@ async function setup(machine, profile, source, selectedName = "") {
     if (!name) return;
     if (
       Array.from(name).length > 24 ||
-      /[\p{Cc}\[{]/u.test(name) ||
+      /\p{Cc}/u.test(name) ||
       Object.hasOwn(Object.prototype, name) ||
       name === "prototype"
     ) {

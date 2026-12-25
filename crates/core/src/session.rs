@@ -311,6 +311,8 @@ pub struct Session {
     hint_id: u64,
     /// Brain: the engine thinks on the player's time.
     pondering: bool,
+    /// The engine failed over its move: the game and its clock wait until it is asked again.
+    engine_lost: bool,
     /// The link to the board is lost: the board is not read, and the clock waits (`paused`).
     lost: bool,
     /// The snapshot being read is the first since the link came back.
@@ -361,6 +363,7 @@ impl Session {
             analysis_id: 0,
             hint_id: 0,
             pondering: false,
+            engine_lost: false,
             lost: false,
             back: false,
             cadence: settings_cadence,
@@ -809,6 +812,32 @@ impl Session {
         self.phase = Phase::Over(end);
         self.announce(Announcement::GameOver(end));
         let effects = vec![self.finished(Some(end))];
+        self.flush(effects)
+    }
+
+    /// The engine failed over the search `id` (the computer it runs on does not answer), which
+    /// is no resignation: the game waits, its clock stopped, until [`Session::ask_again`].
+    /// Whether it does: not for a search the session no longer waits for.
+    pub fn on_engine_failed(&mut self, id: u64, now: Duration) -> bool {
+        if self.phase != Phase::EngineThinking || id != self.search_id {
+            return false;
+        }
+        self.clock.stop(now);
+        self.engine_lost = true;
+        true
+    }
+
+    /// The game waits for an engine that failed.
+    pub fn engine_lost(&self) -> bool {
+        self.engine_lost
+    }
+
+    /// Asks the engine that failed for its move again.
+    pub fn ask_again(&mut self, now: Duration) -> Vec<Effect> {
+        if !self.engine_lost {
+            return Vec::new();
+        }
+        let effects = self.continue_play(now);
         self.flush(effects)
     }
 
@@ -1693,6 +1722,7 @@ impl Session {
 
     /// Hands the move to the side to move and starts its clock.
     fn continue_play(&mut self, now: Duration) -> Vec<Effect> {
+        self.engine_lost = false;
         let turn = self.game.current().turn();
         // A hint asked for in the position before is no longer one.
         self.hint_id = 0;
@@ -1865,6 +1895,7 @@ impl Session {
     }
 
     fn cancel_search(&mut self) -> Vec<Effect> {
+        self.engine_lost = false;
         if self.phase == Phase::EngineThinking {
             self.search_id += 1;
             vec![Effect::CancelSearch]
@@ -2434,6 +2465,45 @@ mod tests {
             })
         );
         assert!(effects.iter().any(|e| matches!(e, Effect::GameFinished(_))));
+    }
+
+    #[test]
+    fn a_failing_engine_does_not_resign() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(1000)));
+        assert!(!s.on_engine_failed(id + 1, T(1500)), "a stale search");
+        assert!(s.ask_again(T(1500)).is_empty(), "nothing failed");
+
+        // The game waits, and so does the engine's clock.
+        assert!(s.on_engine_failed(id, T(2000)));
+        assert!(s.engine_lost());
+        assert_eq!(s.phase(), Phase::EngineThinking);
+        let left = s.clock().remaining(Color::Black, T(2000));
+        assert_eq!(s.clock().remaining(Color::Black, T(60_000)), left);
+        assert!(s.on_tick(T(60_000)).is_empty());
+
+        // Asked again, it plays; the answer to the search that failed no longer counts.
+        let again = search_id(&s.ask_again(T(60_000)));
+        assert!(!s.engine_lost());
+        assert_ne!(again, id);
+        assert_eq!(s.clock().running(), Some(Color::Black));
+        let reply = s.game().current().legal_moves()[0];
+        assert!(s.on_engine_move(id, reply, T(61_000)).is_empty());
+        s.on_engine_move(again, reply, T(61_000));
+        assert_eq!(s.phase(), Phase::EngineMoveToPlay(reply));
+    }
+
+    #[test]
+    fn a_move_taken_back_forgets_the_engine_that_failed() {
+        let mut s = Session::new(Settings::default());
+        s.on_board(&codes(&Board::new()), T(0));
+        let id = search_id(&s.on_board(&codes(&board_after(&s, "e2e4")), T(1000)));
+        assert!(s.on_engine_failed(id, T(2000)));
+        s.on_board(&codes(&Board::new()), T(3000));
+        assert!(!s.engine_lost());
+        assert_eq!(s.phase(), Phase::HumanToMove);
+        assert!(s.ask_again(T(4000)).is_empty());
     }
 
     #[test]

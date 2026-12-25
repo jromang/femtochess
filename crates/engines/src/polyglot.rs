@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use shakmaty::zobrist::Zobrist64;
 use shakmaty::{Chess, EnPassantMode, Move, Position, Role, Square};
 
-use crate::{Engine, Limits, SearchResult};
+use crate::{Engine, EngineError, Limits, SearchResult};
 
 const ENTRY: u64 = 16;
 
@@ -245,6 +245,10 @@ impl<E: Engine, R: Read + Seek + Send> Engine for WithBook<E, R> {
 
     fn hurried_by(&mut self, hurry: &crate::StopFlag) -> bool {
         self.engine.hurried_by(hurry)
+    }
+
+    fn failure(&self) -> Option<EngineError> {
+        self.engine.failure()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

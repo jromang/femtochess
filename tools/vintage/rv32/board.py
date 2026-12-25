@@ -1,26 +1,57 @@
 """Decode the CoreP4X board-bench serial trace. Keep private board logs out of the CSV."""
+
 import argparse
 import csv
-from pathlib import Path
 import re
 import sys
+from collections.abc import Collection, Iterable, Iterator
+from pathlib import Path
+from typing import Any
 
 from run import DEFAULT_OPENINGS, parse_openings
 
 HERE = Path(__file__).resolve().parent
 PHASES = ("boot", "input", "search")
+# A set and its first move.
+Opening = tuple[str, str]
+# The guest's and the board's microseconds of each phase.
+Phases = dict[str, tuple[int, int]]
+# The reply, its phases, and the whole search as the board saw it.
+Games = dict[Opening, tuple[str, Phases, int]]
+# By opening and mode: the reply, the search, its counters and the compilations.
+Replays = dict[Any, tuple[str, tuple[int, int], tuple[int, ...], list[int]]]
 
 
-def references(openings=DEFAULT_OPENINGS):
+def references(openings: Collection[str] = DEFAULT_OPENINGS) -> dict[Opening, str]:
     """The last RV32 run for each set, for checking replies independently of speed."""
     replies = {}
-    for stem, build in (("protected", ""), ("h8s-jit", ""), ("hmcs400", ""),
-                        ("arm", ""), ("r40", ""), ("z8", ""), ("u880", ""), ("korchnoi", ""),
-                        ("osa", "optimized"), ("maestro", ""), ("analyst", ""),
-                        ("sparc", ""), ("conchess", ""), ("milano", ""), ("saitek-dpp", ""),
-                        ("conic", ""), ("cc1", ""), ("berlin24", ""), ("modular24", ""),
-                        ("genius66", ""), ("elite2265", ""), ("ssapphire-openings", ""),
-                        ("elite2325", ""), ("elitev9", ""), ("chesscard", "")):
+    for stem, build in (
+        ("protected", ""),
+        ("h8s-jit", ""),
+        ("hmcs400", ""),
+        ("arm", ""),
+        ("r40", ""),
+        ("z8", ""),
+        ("u880", ""),
+        ("korchnoi", ""),
+        ("osa", "optimized"),
+        ("maestro", ""),
+        ("analyst", ""),
+        ("sparc", ""),
+        ("conchess", ""),
+        ("milano", ""),
+        ("saitek-dpp", ""),
+        ("conic", ""),
+        ("cc1", ""),
+        ("berlin24", ""),
+        ("modular24", ""),
+        ("genius66", ""),
+        ("elite2265", ""),
+        ("ssapphire-openings", ""),
+        ("elite2325", ""),
+        ("elitev9", ""),
+        ("chesscard", ""),
+    ):
         with (HERE / f"{stem}.csv").open() as source:
             for row in csv.DictReader(source):
                 if row["played"] not in openings:
@@ -30,8 +61,19 @@ def references(openings=DEFAULT_OPENINGS):
     return replies
 
 
-def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, linked=None, *,
-               text=None, cache=None):
+def read_trace(
+    path: Path,
+    games: Games,
+    gaia: dict[tuple[int, int], tuple[str, int, int]],
+    lines: dict[tuple[str, int], tuple[str, str, Phases]],
+    counters: dict[Any, dict[str, tuple[int, ...]]],
+    replays: Replays | None = None,
+    waits: list[list] | None = None,
+    linked: list[list] | None = None,
+    *,
+    text: str | None = None,
+    cache: dict[tuple[Any, str], tuple[int, ...]] | None = None,
+) -> None:
     active = None
     mode = None
     compile_us = []
@@ -47,7 +89,9 @@ def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, lin
                     phases, samples, compile_us = {}, {}, []
                 case ["END", name, move, kind, reply] if (name, move) == active and kind == mode:
                     if tuple(phases) != ("search",) or (active, mode) in replays:
-                        raise ValueError(f"{path}:{n}: missing search or duplicate replay for {active}")
+                        raise ValueError(
+                            f"{path}:{n}: missing search or duplicate replay for {active}"
+                        )
                     replays[active, mode] = reply, phases["search"], samples["search"], compile_us
                     active = mode = None
                 case _:
@@ -56,7 +100,9 @@ def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, lin
         if replays is not None and "P4PROMOTE " in line:
             cpu, duration, ok = line.split("P4PROMOTE ", 1)[1].split()
             if not active or mode != "cold" or tuple(phases) != PHASES[:2] or ok != "true":
-                raise ValueError(f"{path}:{n}: failed or unexpected promotion of {cpu} for {active}")
+                raise ValueError(
+                    f"{path}:{n}: failed or unexpected promotion of {cpu} for {active}"
+                )
             compile_us.append(int(duration))
             continue
         if active and linked is not None and "P4LINKED " in line:
@@ -79,8 +125,13 @@ def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, lin
             continue
         if cache is not None and "P4CACHE " in line:
             phase, *values = line.split("P4CACHE ", 1)[1].split()
-            if (not active or phase not in samples or (active, phase) in cache
-                    or len(values) != 10 or phase in phases):
+            if (
+                not active
+                or phase not in samples
+                or (active, phase) in cache
+                or len(values) != 10
+                or phase in phases
+            ):
                 raise ValueError(f"{path}:{n}: malformed or duplicate cache record")
             cache[active, phase] = tuple(map(int, values))
             continue
@@ -92,7 +143,9 @@ def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, lin
                 gaia[int(depth), int(index)] = reply, int(nodes), int(wall)
             case ["BEGIN", name, move]:
                 if active or (name, move) in games:
-                    raise ValueError(f"{path}:{n}: overlapping or duplicate trial for {name} {move}")
+                    raise ValueError(
+                        f"{path}:{n}: overlapping or duplicate trial for {name} {move}"
+                    )
                 active = name, move
                 mode, compile_us = "cold", []
                 phases = {}
@@ -111,7 +164,12 @@ def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, lin
                     games[active] = reply, phases, int(wall)
                     counters[active] = samples
                     if replays is not None:
-                        replays[active, mode] = reply, phases["search"], samples["search"], compile_us
+                        replays[active, mode] = (
+                            reply,
+                            phases["search"],
+                            samples["search"],
+                            compile_us,
+                        )
                 else:
                     raise ValueError(f"{path}:{n}: incomplete timing for {active}")
                 active = None
@@ -127,14 +185,14 @@ def read_trace(path, games, gaia, lines, counters, replays=None, waits=None, lin
                 active = None
 
 
-def write_csv(path, header, rows):
+def write_csv(path: Path, header: Iterable[str], rows: Iterable[Iterable]) -> None:
     with path.open("w", newline="") as out:
         writer = csv.writer(out, lineterminator="\n")
         writer.writerow(header)
         writer.writerows(rows)
 
 
-def replay_rows(games, replays):
+def replay_rows(games: Games, replays: Replays) -> Iterator[list]:
     modes = ("cold", "warm", "first")
     if replays.keys() != {(key, mode) for key in games for mode in modes}:
         raise ValueError("expected a fresh search and both replays per opening")
@@ -142,11 +200,20 @@ def replay_rows(games, replays):
         best, phases, _ = games[key]
         if reply != best or guest != phases["search"][0]:
             raise ValueError(f"replay changed move or guest time for {key} {mode}")
-        yield [*key, mode, reply, guest, wall, f"{guest / wall:.6f}", len(durations),
-               sum(durations), *counters]
+        yield [
+            *key,
+            mode,
+            reply,
+            guest,
+            wall,
+            f"{guest / wall:.6f}",
+            len(durations),
+            sum(durations),
+            *counters,
+        ]
 
 
-def write_positions(source, path):
+def write_positions(source: Path, path: Path) -> None:
     """Use the benchmark positions of the GaiaChess revision pinned by this board."""
     text = source.read_text().split("const POSITIONS:")[1].split("];")[0]
     fens = re.findall(r'^    "([^"]+)",', text, re.M)
@@ -155,17 +222,31 @@ def write_positions(source, path):
     path.write_text("\n".join(fens) + "\n")
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("logs", nargs="*", type=Path)
-    parser.add_argument("--positions", type=Path, help="extract positions from GaiaChess src/bench.rs")
+    parser.add_argument(
+        "--positions", type=Path, help="extract positions from GaiaChess src/bench.rs"
+    )
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--sets", help="expected ROMs for a filtered run, as in FEMTOCHESS_BENCH_SETS")
-    parser.add_argument("--openings", type=parse_openings, default=DEFAULT_OPENINGS,
-                        help="expected first moves, as in FEMTOCHESS_BENCH_OPENINGS")
-    parser.add_argument("--gaia", action="store_true", help="require Gaia in a filtered run (FEMTOCHESS_BENCH_GAIA=1)")
+    parser.add_argument(
+        "--sets", help="expected ROMs for a filtered run, as in FEMTOCHESS_BENCH_SETS"
+    )
+    parser.add_argument(
+        "--openings",
+        type=parse_openings,
+        default=DEFAULT_OPENINGS,
+        help="expected first moves, as in FEMTOCHESS_BENCH_OPENINGS",
+    )
+    parser.add_argument(
+        "--gaia",
+        action="store_true",
+        help="require Gaia in a filtered run (FEMTOCHESS_BENCH_GAIA=1)",
+    )
     parser.add_argument("--line", help="expected set and White moves, as in FEMTOCHESS_BENCH_LINE")
-    parser.add_argument("--replay", action="store_true", help="verify FEMTOCHESS_BENCH_REPLAY=1 runs")
+    parser.add_argument(
+        "--replay", action="store_true", help="verify FEMTOCHESS_BENCH_REPLAY=1 runs"
+    )
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     if args.positions:
@@ -180,23 +261,61 @@ def main():
     for path in args.logs:
         read_trace(path, games, gaia, lines, counters, replays, waits, linked)
     if linked:
-        write_csv(args.out / "linked.csv",
-                  ["set", "played", "mode", "phase", "entries", "early_exits", "interpreter_steps"], linked)
+        write_csv(
+            args.out / "linked.csv",
+            ["set", "played", "mode", "phase", "entries", "early_exits", "interpreter_steps"],
+            linked,
+        )
     if waits:
-        write_csv(args.out / "waits.csv",
-                  ["set", "played", "mode", "phase", "role", "native_work_cycles",
-                   "native_wait_cycles", "rust_wait_cycles", "fallback_cycles"], waits)
+        write_csv(
+            args.out / "waits.csv",
+            [
+                "set",
+                "played",
+                "mode",
+                "phase",
+                "role",
+                "native_work_cycles",
+                "native_wait_cycles",
+                "rust_wait_cycles",
+                "fallback_cycles",
+            ],
+            waits,
+        )
     if replays is not None:
         rows = list(replay_rows(games, replays))
-        write_csv(args.out / "replay.csv",
-                  ["set", "played", "mode", "reply", "guest_us", "wall_us", "x", "promotions",
-                   "compile_us_sum", "cycles", "i0", "i1", "d0", "d1"], rows)
+        write_csv(
+            args.out / "replay.csv",
+            [
+                "set",
+                "played",
+                "mode",
+                "reply",
+                "guest_us",
+                "wall_us",
+                "x",
+                "promotions",
+                "compile_us_sum",
+                "cycles",
+                "i0",
+                "i1",
+                "d0",
+                "d1",
+            ],
+            rows,
+        )
     if any(counters.values()):
         # Older firmware reports only the low 32 bits of cycles.
-        rows = [(key[0], key[1] if len(key) == 3 else None, key[-1], phase, *values)
-                for key, samples in counters.items() for phase, values in samples.items()]
-        write_csv(args.out / "counters.csv",
-                  ["set", "turn", "played", "phase", "cycles", "i0", "i1", "d0", "d1"], rows)
+        rows = [
+            (key[0], key[1] if len(key) == 3 else None, key[-1], phase, *values)
+            for key, samples in counters.items()
+            for phase, values in samples.items()
+        ]
+        write_csv(
+            args.out / "counters.csv",
+            ["set", "turn", "played", "phase", "cycles", "i0", "i1", "d0", "d1"],
+            rows,
+        )
 
     if args.line:
         name, *moves = args.line.split()
@@ -209,16 +328,24 @@ def main():
         for key, (move, reply, phases) in sorted(lines.items()):
             guest, wall = phases["search"]
             rows.append([*key, move, reply, guest, wall, f"{guest / wall:.6f}"])
-        write_csv(args.out / "line.csv",
-                  ["set", "turn", "played", "reply", "search_guest_us", "search_wall_us", "search_x"], rows)
+        write_csv(
+            args.out / "line.csv",
+            ["set", "turn", "played", "reply", "search_guest_us", "search_wall_us", "search_x"],
+            rows,
+        )
 
-    write_csv(args.out / "gaia.csv", ["depth", "position", "reply", "nodes", "wall_us"],
-              [(*key, *row) for key, row in sorted(gaia.items())])
+    write_csv(
+        args.out / "gaia.csv",
+        ["depth", "position", "reply", "nodes", "wall_us"],
+        [(*key, *row) for key, row in sorted(gaia.items())],
+    )
     for depth in sorted({depth for depth, _ in gaia}):
         rows = [v for k, v in gaia.items() if k[0] == depth]
         nodes = sum(n for _, n, _ in rows)
         wall = sum(us for _, _, us in rows) / 1e6
-        print(f"Gaia depth {depth}: {len(rows)} positions, {nodes} nodes / {wall:.3f}s = {nodes / wall:.1f} nps")
+        print(
+            f"Gaia depth {depth}: {len(rows)} positions, {nodes} nodes / {wall:.3f}s = {nodes / wall:.1f} nps"
+        )
 
     refs = references(args.openings)
     prefs = (HERE.parents[2] / "crates/core/src/preferences.rs").read_text()
@@ -245,14 +372,23 @@ def main():
     header += [f"{phase}_{unit}" for phase in PHASES for unit in ("guest_us", "wall_us", "x")]
     write_csv(args.out / "vintage.csv", header, rows)
     missing = expected - games.keys()
-    print(f"{len(games)}/{len(expected)} vintage replies, {len(refs.keys() & games.keys())} comparable, {len(differences)} differences")
+    print(
+        f"{len(games)}/{len(expected)} vintage replies, {len(refs.keys() & games.keys())} comparable, {len(differences)} differences"
+    )
     for item in differences:
         print("reply mismatch:", *item)
     if missing:
-        print("Missing sets:", " ".join(name for name in names if any((name, m) in missing for m in args.openings)))
-    expected_gaia = set() if args.sets and not args.gaia else {(9, i) for i in range(27)} | {(12, 0)}
+        print(
+            "Missing sets:",
+            " ".join(name for name in names if any((name, m) in missing for m in args.openings)),
+        )
+    expected_gaia = (
+        set() if args.sets and not args.gaia else {(9, i) for i in range(27)} | {(12, 0)}
+    )
     if set(gaia) != expected_gaia:
-        print(f"Gaia rows: expected {len(expected_gaia)}, found {len(gaia)}. Check the --gaia flag and capture.")
+        print(
+            f"Gaia rows: expected {len(expected_gaia)}, found {len(gaia)}. Check the --gaia flag and capture."
+        )
     if missing or differences or games.keys() - expected or set(gaia) != expected_gaia:
         sys.exit(1)
 

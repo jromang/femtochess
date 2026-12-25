@@ -98,6 +98,8 @@ pub const MIN_THINKING: Duration = Duration::from_millis(800);
 pub const POWER_DELAY: Duration = Duration::from_millis(1500);
 /// How long Gaia thinks over a hint.
 const HINT_TIME: Duration = Duration::from_millis(1500);
+/// How long after an engine failed it is asked for its move again.
+const ASK_AGAIN: Duration = Duration::from_secs(5);
 /// How long the application runs on a new firmware's first start before it confirms it works.
 pub const CONFIRM_AFTER: Duration = Duration::from_secs(30);
 /// The least time between two checks for a release that the application makes by itself.
@@ -334,6 +336,8 @@ pub struct App {
     /// The hint Gaia is searching, until it answers (or its Gaia is gone): the tutor's judge
     /// waits for it on the same Gaia.
     hinting: Option<u64>,
+    /// When the opponent, which failed, is asked for its move again.
+    ask_again: Option<Duration>,
     policies_tx: Sender<Policy>,
     policies: Receiver<Policy>,
     /// The engine's opening book (none for Maia, which plays its own openings).
@@ -829,6 +833,7 @@ impl App {
             judge: None,
             tutor_maia: None,
             hinting: None,
+            ask_again: None,
             policies_tx,
             policies,
             book: engine_book,
@@ -1066,6 +1071,16 @@ impl App {
             }
         }
         self.analyst.as_mut()
+    }
+
+    /// In Gaia's place, a computer's engine and the device's own take turns as the computer
+    /// answers or not: the screen names the one that plays.
+    fn show_who_answers(&mut self, engine: String) {
+        let shared = self.kind.0 == Opponent::Strong && self.engines.computer.is_some();
+        if shared && engine != self.opponent {
+            info!("engine: {engine} plays, in {}'s place", self.opponent);
+            self.opponent = engine;
+        }
     }
 
     /// The opponent in memory, for the log of an engine built beside it.
@@ -1825,7 +1840,10 @@ impl App {
             }
             // A hint, not a move of the game.
             if reply.id != 0 && reply.id == self.session.hint_id() {
-                if let Some(result) = reply.result {
+                if let Err(e) = &reply.result {
+                    warn!("hint: {e}");
+                }
+                if let Ok(Some(result)) = reply.result {
                     let position = self.session.game().current();
                     if position.is_legal(result.best) {
                         info!(
@@ -1842,11 +1860,26 @@ impl App {
                 }
                 continue;
             }
+            self.show_who_answers(reply.engine);
             let effects = match reply.result {
-                Some(result) => self.session.on_engine_move(reply.id, result.best, now),
+                Ok(Some(result)) => self.session.on_engine_move(reply.id, result.best, now),
                 // No move in a position that has some: the engine gives up.
-                None => self.session.on_engine_gave_up(reply.id, now),
+                Ok(None) => self.session.on_engine_gave_up(reply.id, now),
+                // The computer it runs on does not answer: the game waits for it.
+                Err(e) => {
+                    warn!("engine: {e}");
+                    if self.session.on_engine_failed(reply.id, now) {
+                        self.ask_again = Some(now + ASK_AGAIN);
+                    }
+                    continue;
+                }
             };
+            self.run(effects);
+        }
+        let now = self.now();
+        if self.ask_again.is_some_and(|at| now >= at) {
+            self.ask_again = None;
+            let effects = self.session.ask_again(now);
             self.run(effects);
         }
         self.serve_phone();

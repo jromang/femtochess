@@ -1,9 +1,11 @@
 """Count RV32 instructions per emulated second on local MAME sets."""
+
 import argparse
 import csv
 import os
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -12,7 +14,11 @@ MOVES = [f"{file}2{file}{rank}" for rank in "34" for file in "abcdefgh"]
 MOVES += ["b1a3", "b1c3", "g1f3", "g1h3"]
 
 
-def parse_openings(value):
+# For each phase: host instructions, and guest seconds.
+Timings = list[tuple[int, float]]
+
+
+def parse_openings(value: str) -> list[str]:
     moves = value.split()
     if not moves or len(set(moves)) != len(moves) or set(moves) - set(MOVES):
         raise argparse.ArgumentTypeError("expected distinct legal first moves separated by spaces")
@@ -48,7 +54,7 @@ SHARED_ARCHIVES = {
 }
 
 
-def measure(build, rom, game=None):
+def measure(build: Path, rom: Path, game: str | None = None) -> list | None:
     phases = phase_names(game)
     env = None
     if game:
@@ -64,7 +70,9 @@ def measure(build, rom, game=None):
     return row
 
 
-def measure_phases(build, rom, phases, env):
+def measure_phases(
+    build: Path, rom: Path, phases: Sequence[str], env: Mapping[str, str] | None
+) -> tuple[Timings, str | None] | None:
     """Keep raw instruction counts for aggregate or paired measurements."""
     archive = rom
     if rom.stem in ("tascr40", "tascr40a", "tascr40b", "tascr40g"):
@@ -74,8 +82,12 @@ def measure_phases(build, rom, phases, env):
     with archive.open("rb") as data:
         run = subprocess.run(
             ["qemu-riscv32", "-plugin", build / "phases.so", build / "bench", rom.stem],
-            stdin=data, capture_output=True, text=True, timeout=180,
+            stdin=data,
+            capture_output=True,
+            text=True,
+            timeout=180,
             env=env,
+            check=False,
         )
     if run.returncode == 77:
         return None
@@ -88,11 +100,11 @@ def measure_phases(build, rom, phases, env):
         raise ValueError(f"{rom}: unexpected number of timestamps")
     timings = []
     for i, phase in enumerate(phases):
-        start, end = markers[2*i:2*i+2]
+        start, end = markers[2 * i : 2 * i + 2]
         if start != f"start {phase}" or not end.startswith("end "):
             raise ValueError(f"{rom}: unexpected markers")
         elapsed = float(end.split()[1])
-        timings.append((counts[2*i+1] - counts[2*i], elapsed))
+        timings.append((counts[2 * i + 1] - counts[2 * i], elapsed))
     reply = None
     if with_reply:
         if not markers[-1].startswith("move "):
@@ -101,7 +113,7 @@ def measure_phases(build, rom, phases, env):
     return timings, reply
 
 
-def phase_names(game):
+def phase_names(game: str | None) -> tuple[str, str, str]:
     if game in DEFAULT_OPENINGS:
         return ("boot", "input", "reply")
     if game:
@@ -109,43 +121,72 @@ def phase_names(game):
     return ("boot", "poll", "play")
 
 
-def write_references(args, sets, moves):
+def write_references(args: argparse.Namespace, sets: Sequence[str], moves: Sequence[str]) -> None:
     """One fresh game per model and opening, with raw counts and guest durations."""
-    def measure_one(pair):
+
+    def measure_one(pair: tuple[str, str]) -> list:
         name, move = pair
         env = dict(os.environ, FIRST_MOVE=move)
         for key in ("ARM_GAME", "JIT_EXITS"):
             env.pop(key, None)
-        result = measure_phases(args.build, args.roms / f"{name}.zip",
-                                ("boot", "input", "reply"), env)
+        result = measure_phases(
+            args.build, args.roms / f"{name}.zip", ("boot", "input", "reply"), env
+        )
         if result is None:
             raise ValueError(f"{args.build} does not support {name}")
         timings, reply = result
-        return [name, move, reply, *(f"{t:.8f}".rstrip("0").rstrip(".") for _, t in timings),
-                *(n for n, _ in timings)]
+        return [
+            name,
+            move,
+            reply,
+            *(f"{t:.8f}".rstrip("0").rstrip(".") for _, t in timings),
+            *(n for n, _ in timings),
+        ]
 
     pairs = [(name, move) for move in moves for name in sets]
     out = csv.writer(sys.stdout, lineterminator="\n")
-    out.writerow(["set", "played", "reply", "boot_s", "input_s", "search_s",
-                  "boot_rv32", "input_rv32", "search_rv32"])
+    out.writerow(
+        [
+            "set",
+            "played",
+            "reply",
+            "boot_s",
+            "input_s",
+            "search_s",
+            "boot_rv32",
+            "input_rv32",
+            "search_rv32",
+        ]
+    )
     with ThreadPoolExecutor(args.j) as pool:
         out.writerows(pool.map(measure_one, pairs))
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
     parser.add_argument("roms", type=Path)
     parser.add_argument("sets", nargs="*")
     parser.add_argument("-j", type=int, default=4)
-    parser.add_argument("--openings", type=parse_openings, help="first moves for --references, as in FEMTOCHESS_BENCH_OPENINGS")
+    parser.add_argument(
+        "--openings",
+        type=parse_openings,
+        help="first moves for --references, as in FEMTOCHESS_BENCH_OPENINGS",
+    )
     scenario = parser.add_mutually_exclusive_group()
-    scenario.add_argument("--references", action="store_true",
-                          help="record board references (default 1.Na3 and 1.g4)")
-    scenario.add_argument("--first-move", choices=DEFAULT_OPENINGS,
-                          help="time startup, move input and a complete reply (h8, avr, sparc or arm build)")
-    scenario.add_argument("--v10-game", choices=("e4", "na3"),
-                        help="time the three Fidelity V10 replies from the board scenario")
+    scenario.add_argument(
+        "--references", action="store_true", help="record board references (default 1.Na3 and 1.g4)"
+    )
+    scenario.add_argument(
+        "--first-move",
+        choices=DEFAULT_OPENINGS,
+        help="time startup, move input and a complete reply (h8, avr, sparc or arm build)",
+    )
+    scenario.add_argument(
+        "--v10-game",
+        choices=("e4", "na3"),
+        help="time the three Fidelity V10 replies from the board scenario",
+    )
     args = parser.parse_args()
     if args.openings and not args.references:
         parser.error("--openings requires --references")

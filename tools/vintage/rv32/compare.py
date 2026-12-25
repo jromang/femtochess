@@ -1,4 +1,5 @@
 """Check replies and compare two RV32 first-move campaigns."""
+
 import argparse
 import csv
 import sys
@@ -8,7 +9,7 @@ OPENINGS = ("b1a3", "g2g4")
 PHASES = ("boot", "input", "reply")
 
 
-def read(path):
+def read(path: Path) -> dict[str, tuple[str, list[int]]]:
     rows = {}
     with path.open(newline="") as src:
         for row in csv.DictReader(src):
@@ -24,7 +25,7 @@ def read(path):
     return rows
 
 
-def compare(before, after):
+def compare(before: Path, after: Path) -> tuple[list[list], dict[str, list[int]]]:
     results = []
     peaks = {}
     for move in OPENINGS:
@@ -46,7 +47,7 @@ def compare(before, after):
     return results, peaks
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for variant in ("before", "after"):
         parser.add_argument(variant, type=Path, help="directory with b1a3.csv and g2g4.csv")

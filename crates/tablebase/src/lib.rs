@@ -12,7 +12,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use femtochess_engines::{Analysis, Engine, Limits, Line, Score, SearchResult};
+use femtochess_engines::{Analysis, Engine, EngineError, Limits, Line, Score, SearchResult};
 use shakmaty::{CastlingMode, Chess, Move, Position};
 use shakmaty_syzygy::filesystem::{Filesystem, OsFilesystem, RandomAccessFile};
 use shakmaty_syzygy::{AmbiguousWdl, Dtz, MaybeRounded, Tablebase};
@@ -270,6 +270,10 @@ impl<E: Engine> Engine for WithTablebases<E> {
 
     fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
         self.engine.hurried_by(hurry)
+    }
+
+    fn failure(&self) -> Option<EngineError> {
+        self.engine.failure()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

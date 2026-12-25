@@ -1088,6 +1088,11 @@ pub fn thinking(lang: Language, who: &str) -> String {
     lang.format("thinking", &[("who", who.into())])
 }
 
+/// The computer the engine runs on does not answer: the game waits.
+pub fn engine_lost(lang: Language, who: &str) -> String {
+    lang.format("engine-lost", &[("who", who.into())])
+}
+
 pub fn note(lang: Language, note: Note) -> String {
     match note {
         Note::NewGame => new_game(lang),
@@ -1362,7 +1367,7 @@ pub fn failure(lang: Language, why: &crate::Failure) -> String {
     }
 }
 
-/// The board's sign-in page, for a computer: "On a computer: 192.168.1.20:8645".
+/// The board's sign-in page, for a computer: "On a computer: 192.168.1.20:8645/K7QX2M".
 pub fn or_open(lang: Language, address: &str) -> String {
     let short = address.trim_start_matches("http://").trim_end_matches('/');
     lang.format("or-open", &[("address", short.into())])

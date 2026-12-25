@@ -2,7 +2,7 @@
 //! program ROM, ports and internal timers (IRQ4/5). No external data RAM,
 //! serial device or external interrupt sources are connected here.
 //! References: Zilog Z8 CPU User Manual UM0016 and MAME src/devices/cpu/z8
-//! (Curt Coder, BSD-3-Clause). Instruction times are CPU cycles. The
+//! (Curt Coder, AJR, BSD-3-Clause). Instruction times are CPU cycles. The
 //! oscillator runs twice as fast.
 
 pub(crate) trait Bus {

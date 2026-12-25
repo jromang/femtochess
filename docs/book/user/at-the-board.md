@@ -1,0 +1,26 @@
+# At the board
+
+Set up the starting position with White facing you to play White. Turn the position
+around to play Black. To start from a diagram in a book, put the pieces on the board,
+select the side to move and set castling rights on the touchscreen.
+
+- **Clocks** cover sudden death, Fischer increment, tournament stages and fixed time
+  per move. Set your own of each kind with **Custom**, or have a time per move kept on
+  average: more for the hard moves, less for the easy ones. You can also limit an engine by search depth or node count. In Brain mode
+  the engine thinks on your time too.
+- **Board controls** let you change settings with extra queens, just as in PicoChess.
+  For example, add a black queen on a3 through h3 to choose among the first eight books.
+  On boards with LEDs, the lights guide replies, hints and corrections.
+- **Six languages** are available for both the interface and spoken moves. Choose
+  Dutch, English, French, German, Italian or Spanish. PicoChess contributors recorded
+  the voices. Listen to both
+  sides, just your opponent, or play in silence.
+- **Move now** hurries an opponent that thinks for too long: it plays the best move it has
+  found. **Switch sides**, in the game's **…** menu, gives it your side of the position and
+  you the other. The pieces stay where they are and each colour keeps its clock. Vintage
+  machines do both with their own keys, when they have them.
+- **Interrupted games** can resume after a power cut. If a board disconnects during
+  local play, the clock pauses. The screen shows which pieces need putting back.
+  Games are saved as PGN on the microSD card, with opening names and ECO codes.
+- **Between games** the display doubles as a clock. Choose the time zone, how soon
+  the clock appears and when the backlight turns off.

@@ -140,7 +140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 names.heap_bytes(4) as f64 / 1024.0
             );
         }
-        None => println!("  opening names: {openings_path} missing (tools/openings/fetch.sh)"),
+        None => println!("  opening names: {openings_path} missing (tools/installer/fill-card.py)"),
     }
     drop((model, ws));
 

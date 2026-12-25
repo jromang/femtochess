@@ -77,7 +77,7 @@ all three played 2...exd4. Taking back the second move pair and playing
 2.Nf3 produced 2...e4. The interpreter and compiler agreed on every
 move and phase duration in this sequence.
 
-The [LCD regression test](../../../../crates/retro/tests/modular.rs)
+The [LCD regression test](../../../../crates/retro/tests/it/modular.rs)
 checks the clock on each faster machine after acknowledging 1...e5.
 At 14 emulated seconds all three showed 14 seconds on the player's clock.
 The [compiler test](../../../../crates/retro/tests/berlin_jit.rs)

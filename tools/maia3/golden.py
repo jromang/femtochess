@@ -24,8 +24,8 @@ from pathlib import Path
 
 import chess
 import torch
+from checkpoints import checkpoint
 from maia3.dataset import get_historical_tokens, tokenize_board
-from maia3.model_registry import resolve_checkpoint_path
 from maia3.uci import load_model, parse_args
 from maia3.utils import get_all_possible_moves, mirror_move
 
@@ -33,17 +33,23 @@ ELOS = (600, 900, 1200, 1500, 1800, 2100, 2400, 2600)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--model", default="maia3-5m")
     parser.add_argument("--positions", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--no-history-share", type=float, default=0.2,
-                        help="share of positions encoded without history")
+    parser.add_argument(
+        "--no-history-share",
+        type=float,
+        default=0.2,
+        help="share of positions encoded without history",
+    )
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
     cfg = parse_args(["--model", args.model, "--device", "cpu", "--no-use-amp"])
-    cfg.checkpoint_path = resolve_checkpoint_path(cfg.model_spec)
+    cfg.checkpoint_path = checkpoint(cfg.model_spec)
     model = load_model(cfg)
     index = {m: i for i, m in enumerate(get_all_possible_moves())}
     rng = random.Random(args.seed)
@@ -59,12 +65,16 @@ def main() -> None:
             for _ in range(rng.randint(8, 90)):
                 if board.is_game_over() or written >= args.positions:
                     break
-                window = boards[-cfg.history:] if rng.random() >= args.no_history_share else boards[-1:]
+                window = (
+                    boards[-cfg.history :] if rng.random() >= args.no_history_share else boards[-1:]
+                )
                 history = deque((tokenize_board(b) for b in window), maxlen=cfg.history)
                 tokens = get_historical_tokens(history, cfg, 0.0, 0.0, 0.0, 0.0).unsqueeze(0)
                 self_elo, oppo_elo = elos[board.turn], elos[not board.turn]
                 with torch.no_grad():
-                    logits, value, _ = model(tokens, torch.tensor([self_elo]), torch.tensor([oppo_elo]))
+                    logits, value, _ = model(
+                        tokens, torch.tensor([self_elo]), torch.tensor([oppo_elo])
+                    )
 
                 legal = {}
                 for move in board.legal_moves:

@@ -13,11 +13,8 @@ const MAX_BYTES: usize = 16 * 1024;
 
 fn name(v: &Value) -> Option<String> {
     let n = v.as_str()?.trim();
-    (!n.is_empty()
-        && n.chars().count() <= 24
-        && !n.chars().any(char::is_control)
-        && !n.contains(['{', '[']))
-    .then(|| n.to_owned())
+    (!n.is_empty() && n.chars().count() <= 24 && !n.chars().any(char::is_control))
+        .then(|| n.to_owned())
 }
 
 #[expect(
@@ -31,7 +28,7 @@ fn asset(v: &Value) -> Option<Option<String>> {
     }
     (s.len() <= 255
         && !s.starts_with('.')
-        && !s.contains(['/', '\\', ':', '[', '{'])
+        && !s.contains(['/', '\\', ':'])
         && !s.chars().any(char::is_control))
     .then(|| Some(s.to_owned()))
 }

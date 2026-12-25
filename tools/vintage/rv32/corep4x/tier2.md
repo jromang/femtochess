@@ -1,6 +1,6 @@
 # CoreP4X optimizing JIT work log
 
-The [previous run](sram.md) is the baseline. A point needs an executable
+The [previous run](../../../../docs/measurements/vintage-rv32/corep4x/sram.md) is the baseline. A point needs an executable
 check or a measurement. Reaching real time is tracked separately.
 
 | # | Scope | Acceptance check | State |
@@ -131,7 +131,7 @@ export FEMTOCHESS_BENCH_SETS="feagv5 osa_bforce osa_sparc feagv11 feagv10 fdes22
 python3 tools/vintage/rv32/board.py --out "$results" --sets "$FEMTOCHESS_BENCH_SETS" "$results/test.log"
 ```
 
-[Measured runs](tier2.csv) use the following build names.
+[Measured runs](../../../../docs/measurements/vintage-rv32/corep4x/tier2.csv) use the following build names.
 
 * `warm` sampled all calls and switched the whole image to the new table.
 * `compact` compressed the new entry sequence and added jump threading
@@ -143,7 +143,7 @@ The CSV sums compiler events and published code sizes across promotions
 within each game. These are counts of compile-time transformations.
 The SRAM and PSRAM byte columns count optimized bodies, excluding tables,
 alignment, temporary data and the first generation. Search counter
-columns follow the [hardware counter protocol](hot-blocks.md#reproduction-and-checks).
+columns follow the [hardware counter protocol](../../../../docs/measurements/vintage-rv32/corep4x/hot-blocks.md#reproduction-and-checks).
 The 32-bit cycle counter wraps every 10.74 seconds at 400 MHz.
 Use elapsed time for ratios. One run per cell cannot establish small gains.
 

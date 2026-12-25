@@ -8,7 +8,7 @@ things are.
 Rust comes from `rust-toolchain.toml`. The checks also use:
 
 ```sh
-cargo install --locked cargo-nextest cargo-hack cargo-deny cargo-shear   # or their prebuilt binaries
+cargo install --locked cargo-nextest cargo-hack cargo-deny cargo-shear mdbook lychee   # or prebuilt
 # Node 24 or later, and uv (https://docs.astral.sh/uv), which fetches the Python tools
 sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev   # on Debian and Ubuntu
 ```
@@ -33,6 +33,22 @@ public runner, so **run `cargo xtask test --full` before merging a change to `cr
 
 CI runs on every push to `main` and on pull requests. It reports and does not block.
 
+## Python tools
+
+```sh
+uv run ruff format
+uv run ruff check
+uv run ty check
+uv run pytest
+```
+
+The root `pyproject.toml` configures them. A script that needs no package runs with `python3`; one
+that does names its packages in its header (PEP 723), with a lock beside it, and runs with
+`uv run SCRIPT`. After changing a header: `uv lock --script SCRIPT`. `tools/maia3` and `tools/voices`
+are projects of their own.
+
+A download names a revision and a SHA-256: `tools/femtotools.py` has what it takes.
+
 ## The bar
 
 1. **Errors have a type.** No `Result<_, String>` in a library. A dropped error is logged, or a
@@ -53,6 +69,20 @@ CI runs on every push to `main` and on pull requests. It reports and does not bl
 10. **Dependencies** are few, with a licence compatible with GPL-3.0-or-later. No hand-written
     cryptography.
 
+## Third-party code and data
+
+Whatever comes from elsewhere has its entry in [THIRD_PARTY.md](THIRD_PARTY.md) (source, revision,
+licence, changes), its licence's text in `LICENSES/`, and its annotation in `REUSE.toml`, in the
+commit that brings it in. This checks that every file has a licence and that its text is there:
+
+```sh
+uvx --from reuse==6.3.0 reuse lint
+```
+
+A file that follows a MAME source names it, its revision and its copyright holders in its header, and
+gets a line in [crates/retro/UPSTREAM.md](crates/retro/UPSTREAM.md). A change to `crates/m68k` gets one
+in [crates/m68k/UPSTREAM.md](crates/m68k/UPSTREAM.md).
+
 ## Restructuring
 
 - **A safety net first**: tests that record today's behaviour land before the change they protect.
@@ -66,3 +96,11 @@ CI runs on every push to `main` and on pull requests. It reports and does not bl
 - One branch per issue. Subjects are imperative sentences that end with the issue: `Split the
   session's state by kind of game (#284)`.
 - Issues are titled `Area: sentence-case phrase`, with one type label and one to three `area:*` ones.
+
+## The book and the changelog
+
+- The manual, the design notes and the board's notes are a [book](docs/README.md): `mdbook serve docs`
+  shows it. A new page goes in `docs/SUMMARY.md`. A link to a file outside `docs/` is its whole
+  address on GitHub, so that it works in the book too.
+- A change that a player notices adds a line to `CHANGELOG.md`, under "Unreleased", in the player's
+  words.

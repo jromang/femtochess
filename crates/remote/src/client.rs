@@ -6,7 +6,7 @@ use std::io;
 use std::time::{Duration, Instant};
 
 use femtochess_engines::uci::{self, InfoReader};
-use femtochess_engines::{Analysis, Engine, Limits, SearchResult, StopFlag};
+use femtochess_engines::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
 use femtochess_platform::Connection;
 use shakmaty::{Chess, Position};
 
@@ -22,6 +22,8 @@ const PAIRING: Duration = Duration::from_secs(120);
 const AFTER_STOP: Duration = Duration::from_secs(5);
 /// After the computer failed, it is tried again after this; the board's engine plays meanwhile.
 const RETRY: Duration = Duration::from_secs(30);
+/// And when there is no engine here to play meanwhile.
+const RETRY_ALONE: Duration = Duration::from_secs(4);
 /// A pairing given up on the board, and one the computer's owner did not accept in time.
 pub const CANCELLED: &str = "cancelled";
 pub const NOT_IN_TIME: &str = "not accepted in time";
@@ -140,7 +142,8 @@ pub struct RemoteEngine {
     name: String,
     computer: String,
     lines: usize,
-    broken: bool,
+    /// Why the connection failed, once it has.
+    broken: Option<String>,
 }
 
 impl std::fmt::Debug for RemoteEngine {
@@ -205,7 +208,7 @@ impl RemoteEngine {
             name,
             computer,
             lines: 1,
-            broken: false,
+            broken: None,
         };
         engine.ready()?;
         Ok(engine)
@@ -218,13 +221,13 @@ impl RemoteEngine {
 
     /// The connection failed: the engine answers no more.
     pub fn is_broken(&self) -> bool {
-        self.broken
+        self.broken.is_some()
     }
 
     fn send(&mut self, line: &str) -> io::Result<()> {
         let sent = send(self.conn.as_mut(), line);
-        if sent.is_err() {
-            self.broken = true;
+        if let Err(e) = &sent {
+            self.broken = Some(e.to_string());
         }
         sent
     }
@@ -251,13 +254,13 @@ impl RemoteEngine {
         lines: usize,
         report: &mut dyn FnMut(Analysis),
     ) -> Option<SearchResult> {
-        if self.broken {
+        if self.is_broken() {
             return None;
         }
         match self.try_search(position, history, limits, lines, report) {
             Ok(result) => result,
-            Err(_) => {
-                self.broken = true;
+            Err(e) => {
+                self.broken = Some(e.to_string());
                 None
             }
         }
@@ -336,9 +339,13 @@ impl Engine for RemoteEngine {
     }
 
     fn new_game(&mut self) {
-        if self.send("ucinewgame").and_then(|()| self.ready()).is_err() {
-            self.broken = true;
+        if let Err(e) = self.send("ucinewgame").and_then(|()| self.ready()) {
+            self.broken = Some(e.to_string());
         }
+    }
+
+    fn failure(&self) -> Option<EngineError> {
+        self.broken.clone().map(EngineError::Unreachable)
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
@@ -369,7 +376,7 @@ impl Engine for RemoteEngine {
 
 impl Drop for RemoteEngine {
     fn drop(&mut self) {
-        if !self.broken {
+        if !self.is_broken() {
             let _ = send(self.conn.as_mut(), "quit");
         }
     }
@@ -423,13 +430,22 @@ impl RemoteOrLocal {
         self.trouble.as_deref()
     }
 
+    /// How long until the computer is tried again.
+    fn wait(&self) -> Duration {
+        if self.local.is_some() {
+            RETRY
+        } else {
+            RETRY_ALONE
+        }
+    }
+
     /// The computer's engine, connected if it can be now.
     fn remote(&mut self) -> Option<&mut RemoteEngine> {
         let now = Instant::now();
         if self.remote.as_ref().is_some_and(RemoteEngine::is_broken) {
-            self.remote = None;
-            self.retry = Some(now + RETRY);
-            self.trouble = Some("the computer stopped answering".into());
+            let broken = self.remote.take().and_then(|remote| remote.broken.clone());
+            self.retry = Some(now + self.wait());
+            self.trouble = broken;
         }
         if self.remote.is_none() && self.retry.is_none_or(|at| now >= at) {
             match (self.connect)() {
@@ -439,7 +455,7 @@ impl RemoteOrLocal {
                 }
                 Err(e) => {
                     self.trouble = Some(e.to_string());
-                    self.retry = Some(now + RETRY);
+                    self.retry = Some(now + self.wait());
                 }
             }
         }
@@ -496,6 +512,14 @@ impl Engine for RemoteOrLocal {
         if let Some(local) = self.local.as_mut() {
             local.new_game();
         }
+    }
+
+    /// The computer failed, and there is no engine here to play in its place.
+    fn failure(&self) -> Option<EngineError> {
+        if self.local.is_some() || self.is_remote() {
+            return None;
+        }
+        self.trouble.clone().map(EngineError::Unreachable)
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {

@@ -1,4 +1,8 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["bumble>=0.0.220,<0.1"]
+# ///
 """A phone app on the firmware's Pegasus emulation, under esp-emu: Google Bumble's virtual
 Bluetooth LE controller for the emulated C6 module (`esp-emu --chip esp32c6 ... --ble-hci
 tcp:127.0.0.1:PORT`), and on the same virtual link a central that does what the phone apps do
@@ -6,7 +10,7 @@ first: finds the board advertising as `PCS-REVII-081500`, connects, finds the No
 service, subscribes to its notifications, writes the developer key, asks for the trademark and a
 board dump, and prints them.
 
-  uv run --with 'bumble>=0.0.220,<0.1' tools/esp-emu/pegasus_central.py PORT [--wait S] [--go]
+  uv run tools/esp-emu/pegasus_central.py PORT [--wait S] [--go]
 
 With `--go`, the phone looks for the board only once a line is read on the standard input (run.py
 tells it after Wi-Fi's checks and the game). It asks again for the trademark and the board dump
@@ -23,6 +27,8 @@ import argparse
 import asyncio
 import logging
 import sys
+from types import ModuleType
+from typing import Any
 
 NAME = "PCS-REVII-081500"
 SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
@@ -33,15 +39,15 @@ DEVELOPER_KEY = bytes([99, 7, 190, 245, 174, 221, 169, 95, 0])
 BOARD_DUMP, TRADEMARK = 134, 146
 
 
-def say(text):
+def say(text: str) -> None:
     print(f"pegasus-central: {text}", flush=True)
 
 
-def patch_controller(controller_class, hci):
+def patch_controller(controller_class: type, hci: ModuleType) -> None:
     """Acknowledges the commands NimBLE sends at its start that Bumble's controller lacks, as
     Espressif's bumble_test.py does."""
 
-    def ack_ok(self, command):
+    def ack_ok(self: Any, command: Any) -> Any:
         params = hci.HCI_GenericReturnParameters(data=bytes([0]))
         if isinstance(command, hci.HCI_SyncCommand):
             return params
@@ -62,7 +68,7 @@ def patch_controller(controller_class, hci):
             setattr(controller_class, name, ack_ok)
 
 
-def messages(data):
+def messages(data: bytes | bytearray) -> list[tuple[int, bytes]]:
     """The board's messages in notified bytes: type, then the total length in two 7-bit bytes
     (the USB e-board's framing), then the data."""
     out = []
@@ -75,7 +81,7 @@ def messages(data):
     return out
 
 
-async def run(port, wait, go):
+async def run(port: int, wait: float, go: bool) -> int:
     from bumble import hci
     from bumble.controller import Controller
     from bumble.core import UUID
@@ -110,7 +116,7 @@ async def run(port, wait, go):
     seen = set()
     service = UUID(SERVICE)
 
-    def on_advertisement(advertisement):
+    def on_advertisement(advertisement: Any) -> None:
         # The name is in the scan response, the service's UUID in the advertisement.
         name = advertisement.data.get(0x09) or advertisement.data.get(0x08) or b""
         if isinstance(name, bytes):
@@ -131,7 +137,7 @@ async def run(port, wait, go):
     say(f"scanning for {NAME} (up to {wait} s)")
     try:
         address = await asyncio.wait_for(found, wait)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         say(f"FAILED: no {NAME} advertising in {wait} s")
         return 1
     await phone.stop_scanning()
@@ -154,7 +160,7 @@ async def run(port, wait, go):
     received = bytearray()
     got = asyncio.Event()
 
-    def on_notification(value):
+    def on_notification(value: bytes) -> None:
         received.extend(value)
         got.set()
 
@@ -175,7 +181,7 @@ async def run(port, wait, go):
         got.clear()
         try:
             await asyncio.wait_for(got.wait(), 2)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
         for kind, data in messages(received):
             if kind == TRADEMARK and trademark is None:
@@ -188,13 +194,13 @@ async def run(port, wait, go):
         return 1
     say("board dump (occupancy, the eighth rank first):")
     for rank in range(8):
-        say("  " + "".join("x" if b else "." for b in dump[rank * 8:rank * 8 + 8]))
+        say("  " + "".join("x" if b else "." for b in dump[rank * 8 : rank * 8 + 8]))
     await connection.disconnect()
     say("disconnected: done")
     return 0
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("port", type=int)
     ap.add_argument("--wait", type=float, default=600, help="seconds to wait for each step")

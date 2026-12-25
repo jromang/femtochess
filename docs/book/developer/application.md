@@ -1,0 +1,26 @@
+# Application and display
+
+The application itself is one crate for the boards and the simulator, `crates/app`: the e-board's
+events and the screen's touches given to the game's session, the engines and their books, the
+endgame tables, the voices and sounds, the preferences, the games saved and the game in progress
+kept, Lichess, Ethernet, Wi-Fi and the computers of the network. It knows the hardware only through the
+traits of `crates/platform`, and does without what a board declares it lacks (no e-board link:
+the board is lost; no network: no Lichess); the screens grey what needs it, saying why, and the
+preferences that need it (the computer of the network, the strong opponent it plays) are kept as
+they are, for another device or for when it comes back (Wi-Fi up late starts its services). The
+simulator is one more board: its own parts are the PC's (folders for the SD card, the NVS and the
+secrets, the sound card, BlueZ, serial ports and the emulated e-board, the windows), its command
+line and its scripted runs.
+
+The device's screen is one crate for the boards and the simulator, `crates/ui`: its Slint UI, the
+model's views drawn on it, its touches turned into commands, and the drawing into memory with
+Slint's software renderer. Its glyphs are rendered when it is built, from the fonts it bundles
+(`crates/ui/ui/fonts/`, made by `uv run tools/fonts/subset.py`): every character of the text
+fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
+the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
+`--capabilities-demo`, `--time-demo`, `--screens-demo`, `--tutor-demo`, `--replay-demo`,
+`--puzzle-demo`, `--opening-demo`, `--switch-demo`, `--clock-demo`, `--update-demo`) draw with no window, at 480 × 480 into a
+16-bit RGB565 buffer like the board's: their snapshots are the board's pixels. They leave the card
+as they found it.
+`cargo run --release -p femtochess-ui --example start_screen` draws the board's boot screen and
+prints its time and checksum.

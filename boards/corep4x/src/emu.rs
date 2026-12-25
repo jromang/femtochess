@@ -41,7 +41,8 @@ use crate::tasks;
 
 /// The UART `--uart1-tcp` bridges.
 const PORT: uart_port_t = 1;
-/// Its pins: any, the emulator bridging the UART itself; none of the board's (README, "Pins").
+/// Its pins: any, the emulator bridging the UART itself; none of the board's
+/// (`docs/book/board/architecture.md`, "Pins and settings").
 const TX_PIN: i32 = 20;
 const RX_PIN: i32 = 21;
 /// The e-board's line, as over USB (`femtochess_platform::usb`: 9600 8N1).

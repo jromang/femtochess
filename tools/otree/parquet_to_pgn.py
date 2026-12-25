@@ -27,7 +27,7 @@ UNWANTED = {"Abandoned", "Rules infraction"}
 MOVE_NUMBER = re.compile(r"^\d+\.(\.\.)?$")
 
 
-def speed(time_control):
+def speed(time_control: str | None) -> str | None:
     """Lichess's speed of a time control, as femtochess-otree sorts it (base + 40 × increment)."""
     if time_control == "-":
         return "correspondence"
@@ -44,7 +44,7 @@ def speed(time_control):
     return "classical"
 
 
-def first_moves(movetext, plies):
+def first_moves(movetext: str, plies: int) -> str:
     """The first `plies` moves, numbered, without comments, numbers of Black's moves or result."""
     out, count = [], 0
     for token in movetext.split():
@@ -59,7 +59,7 @@ def first_moves(movetext, plies):
     return " ".join(out)
 
 
-def convert(job):
+def convert(job: tuple[str, str, set[str], int]) -> tuple[str, int, int]:
     source, target, speeds, plies = job
     kept = read = 0
     speeds_of = {}
@@ -97,7 +97,7 @@ def convert(job):
     return source, read, kept
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("out_dir")
     parser.add_argument("files", nargs="+")

@@ -1239,7 +1239,7 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
             .recv_timeout(Duration::from_secs(120))
             .expect("the machine's move");
         took.push(now().checked_sub(asked).unwrap().as_secs_f64());
-        let best = reply.result.expect("a move").best;
+        let best = reply.result.expect("no failure").expect("a move").best;
         session.on_engine_move(id, best, now());
         session.on_board(&board(&session.expected_board()), now());
     }
@@ -1741,6 +1741,78 @@ fn play_on_board(events: &Sender<BoardEvent>, app: &App, uci: &str) {
         Orientation::WhiteBottom,
     );
     events.send(BoardEvent::Pieces(codes)).expect("sent");
+}
+
+/// An engine whose computer answers only once `failures` searches have failed.
+struct Failing {
+    failures: usize,
+    engine: femtochess_engines::provisional::Provisional,
+    failed: bool,
+}
+
+impl Engine for Failing {
+    fn name(&self) -> &'static str {
+        "Failing"
+    }
+
+    fn go(
+        &mut self,
+        position: &femtochess_core::shakmaty::Chess,
+        history: &[femtochess_core::shakmaty::Chess],
+        limits: &femtochess_engines::Limits,
+    ) -> Option<femtochess_engines::SearchResult> {
+        self.failed = self.failures > 0;
+        if self.failed {
+            self.failures -= 1;
+            return None;
+        }
+        self.engine.go(position, history, limits)
+    }
+
+    fn failure(&self) -> Option<femtochess_engines::EngineError> {
+        self.failed
+            .then(|| femtochess_engines::EngineError::Unreachable("cut".into()))
+    }
+}
+
+/// A computer lost during its engine's search ends no game: the game waits and says so, asks
+/// again, and goes on once the computer answers.
+#[test]
+fn an_engine_out_of_reach_does_not_lose_the_game() {
+    let census = Census::default();
+    let (events, board) = mpsc::channel();
+    let (mut app, card) = counted_app("out-of-reach", &census, Opponent::HumanLike, board, &events);
+    app.engines.makers.maia = Arc::new(|_, _, _, _| {
+        Ok(Box::new(Failing {
+            failures: 1,
+            engine: femtochess_engines::provisional::Provisional::new(1),
+            failed: false,
+        }))
+    });
+    let kind = (
+        Opponent::HumanLike,
+        app.kind.1.clone(),
+        app.kind.2,
+        app.kind.3.clone(),
+    );
+    app.replace_opponent(kind, 1500);
+    play_on_board(&events, &app, "e2e4");
+    tick_until(&mut app, |app| app.session().engine_lost());
+    assert_eq!(app.session().phase(), Phase::EngineThinking);
+    let now = app.now();
+    let ui_model::View::Game(view) = ui_model::view(&app.session, &app.ui, &app.opponent, now)
+    else {
+        panic!("the game's screen");
+    };
+    assert!(view.detail.contains(&app.opponent), "{}", view.detail);
+    assert!(!view.hurry);
+
+    app.ask_again = Some(Duration::ZERO);
+    tick_until(&mut app, |app| {
+        matches!(app.session().phase(), Phase::EngineMoveToPlay(_))
+    });
+    assert!(!app.session().engine_lost());
+    let _ = std::fs::remove_dir_all(card);
 }
 
 /// A hint during a game against Maia: Maia is put away before Gaia is built for it, and comes
@@ -2855,7 +2927,7 @@ fn shared_profiles_survive_restart_and_only_start_replaces_play() {
         .browser_action(&json!({"op":"state"}), false)
         .expect("state");
     let mut save = json!({
-        "op":"saveProfile","value":"Rapide","revision":0,"engine":"HumanLike",
+        "op":"saveProfile","value":"Rapide [B90] {x}","revision":0,"engine":"HumanLike",
         "elo":1650,"color":"Black","clock":"5+3","tutor":"mistakes",
         "id":status["id"],"ply":status["ply"],"position":status["fen"]
     });

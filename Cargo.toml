@@ -43,6 +43,7 @@ femtochess-voice = { path = "crates/voice" }
 femtochess-web = { path = "crates/web" }
 femtochess-wifi = { path = "crates/wifi" }
 anyhow = "1"
+thiserror = "2"
 shakmaty = "0.30"
 pgn-reader = "0.29"
 shakmaty-syzygy = "0.28"
@@ -62,6 +63,7 @@ serde_json = "1"
 crc32fast = "1"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
+subtle = "2.6"
 # Ed25519 (BSD-3-Clause), without its default features: verifying and signing need none, and the
 # boards keep their flash (no precomputed tables).
 ed25519-dalek = { version = "3", default-features = false }

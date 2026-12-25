@@ -26,7 +26,7 @@ Open the [web installer](https://jromang.github.io/femtochess/) in Chrome or Edg
 | `engines/maia3/maia3-5m-int8.safetensors` | [jromanghf/femtochess-maia3](https://huggingface.co/jromanghf/femtochess-maia3): CSSLab's Maia-3 5M in 8-bit integers, the board's (its PIE computes it, #155), made by `femtochess-maia3 quantize` (`crates/maia3/README.md`) |
 | `engines/maia3/maia3-5m.safetensors`, off by default | the same repository: Maia-3 5M in 32-bit floats, converted by `tools/maia3/convert.py`; the simulator's and the reference's (the board, without the int8 file, quantizes it while it reads it) |
 | `engines/gaia/gaianet-p4b-n3200.bin` | [jromanghf/femtochess-gaia](https://huggingface.co/jromanghf/femtochess-gaia): Gaia's network, gaiachess's GaiaNet P4-B, the one sized for the board, which `crates/gaia` reads on the board as in the simulator (the strong opponent, the analysis, the hints) |
-| `books/openings.tsv` | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), `a.tsv`…`e.tsv` joined as `tools/openings/fetch.sh` does |
+| `books/openings.tsv` | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), `a.tsv`…`e.tsv` joined under one header (`joinTsv`) |
 | `books/engine/*.bin`, `books.ini` | [jromanghf/femtochess-books](https://huggingface.co/datasets/jromanghf/femtochess-books): PicoChess's 40 books and its empty no-book file, from its release v4.2.0 (a web page cannot fetch a GitHub release asset) |
 | `books/tree/lichess.otree` | [jromanghf/femtochess-opening-tree](https://huggingface.co/datasets/jromanghf/femtochess-opening-tree): the opening tree of 13.5 million Lichess games (September 2025, CC0), built by `tools/otree/parquet_to_pgn.py` and `femtochess-otree` |
 | `puzzles/lichess.puzzles` | [jromanghf/femtochess-puzzles](https://huggingface.co/datasets/jromanghf/femtochess-puzzles): 399,729 puzzles of the Lichess puzzle database (1 December 2026, CC0), chosen by `femtochess-puzzles` |
@@ -67,7 +67,7 @@ writes `femtochess-corep4x.bin`, including the bootloader, partition table and a
 From version 0.2.1, **Settings › Updates** reads the signed manifest from
 [GitHub Pages](https://jromang.github.io/femtochess/updates/latest.json) and fetches the
 versioned application from GitHub Releases. The SD files keep their original sources.
-See [release instructions](../../boards/corep4x/README.md#releases-how-a-board-finds-them-how-one-is-made-58).
+See [release instructions](../../docs/book/board/updates.md#releases-how-a-board-finds-them-how-one-is-made-58).
 
 ## The user's ROMs
 
@@ -87,7 +87,7 @@ Include the file path when the CID refers to a directory. A regular HTTPS gatewa
 uses the ordinary HTTPS downloader. Use the CID form for IPFS block verification.
 
 On an IPFS download, the page loads [Helia Verified Fetch](https://github.com/ipfs/helia-verified-fetch)
-from jsDelivr. It can contact both Pinata and Filebase over HTTPS. Both gateways can
+from this site. It can contact both Pinata and Filebase over HTTPS. Both gateways can
 see the reader's IP address and requested block identifiers. The browser verifies the
 blocks against the supplied CID and does not discover peers, seed or pin files.
 The publisher must keep the content available. A CID alone cannot establish authorship.
@@ -102,7 +102,7 @@ through the same ROM checks before any files can be included on the card.
 Paste a magnet in the ROM link field and click **Download via P2P**. Only use trusted links
 for files you can redistribute. Peers and trackers can see your IP address, and other peers
 can receive pieces of the ZIP during the transfer. The browser loads
-[WebTorrent](https://webtorrent.io/) from jsDelivr only after the click. Cancel stops the
+[WebTorrent](https://webtorrent.io/) from this site only after the click. Cancel stops the
 transfer. The client also closes on success, error or 90 seconds without progress.
 
 To share an archive:
@@ -122,6 +122,28 @@ To share an archive:
 Opening that link fills the field and removes the fragment from the address bar. It does
 not start the transfer. If no peers connect, check the tracker and WebRTC support or use
 a separate client and choose the downloaded ZIP. The same ROM checks apply to all inputs.
+
+## Libraries and content security policy
+
+The page gets the serial port and the card's files, so the site serves the libraries it runs:
+[`vendor/`](vendor) holds the browser builds of ESP Web Tools, WebTorrent and Helia as npm publishes
+them, with their licences. [`vendor/vendor.json`](vendor/vendor.json) gives each one's version, source and
+licence, and the SHA-256 of every file. WebTorrent and Helia load when a link needs them.
+
+The policy in the head of `index.html`, `vintage/index.html` and `voice/index.html` refuses any other
+script. The inline script of `index.html` is allowed by its hash: when it changes, the failing test
+prints the new one.
+
+To update a library, compare its npm tarball with `dist.integrity` (`npm view <name>@<version> dist`),
+replace the files and their entries in the manifest, collect the licences of what it bundles in
+`THIRD-PARTY.txt`, then check them against npm:
+
+```sh
+FEMTOCHESS_ONLINE=1 node --test tools/installer/integrity.test.mjs
+```
+
+`test.mjs` runs these checks without the network, and checks that both publishing workflows copy
+every file the pages load.
 
 ## Change the pack
 

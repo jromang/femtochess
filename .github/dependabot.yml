@@ -1,0 +1,26 @@
+# One pull request a month for each kind of dependency, once a release has had time to be withdrawn.
+# Security fixes come at once.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: ["/", "/boards/corep4x", "/tools/esp-emu/parts"]
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      cargo: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      # The m68k crate's references: the versions it is compared with.
+      - dependency-name: m68k
+      - dependency-name: rc-m68k
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      python: { patterns: ["*"] }

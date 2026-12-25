@@ -357,6 +357,7 @@ you-play-black = Lei ha il Nero
 you-played = Lei ha giocato · mossa { $move }
 played = { $who } ha giocato · mossa { $move }
 thinking = { $who } sta pensando…
+engine-lost = { $who } non risponde: nuovo tentativo…
 note-taken-back =
     { $count ->
         [one] Una mossa annullata

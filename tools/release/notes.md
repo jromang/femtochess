@@ -1,26 +1,8 @@
-### 0.2.8
-
-**Tabutronic Bauerino USB support on desktop and new analysis and training tools in FemtoChess Web.**
+{{changes}}
 
 - [Download for Windows x64](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-Windows-x64.zip)
 - [Download for macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-macOS-universal.zip)
-
-**Tabutronic Bauerino.** The desktop simulator now recognises the board’s USB
-reports and follows moves from the occupied squares. On the Bauerino, select
-**Settings › Board › Input › v1**, open **eBoard** and disconnect any Bluetooth
-app. In FemtoChess, choose the board’s port and leave **Automatic** selected.
-**Certabo** also works with this port. Wait for the starting position before
-moving. This release uses classic v1 lights. eBoard Pro requires v2.
-
-Thanks to Eric (Tibono2) for the four USB logs. In both recordings with board data,
-the simulator now recognises 1. e4 and Turochamp responds 1… e6. We still need a test
-on the physical board to confirm the USB connection and lights.
-
-**FemtoChess Web.** Explore variations while a local game is paused. Review
-a finished game with an evaluation graph, save turning points as exercises
-and practise missed moves on screen or on a physical board. Open **Games › Results**
-to compare results by player, opponent or opening and follow rating and puzzle progress.
-[Read the Web guide](https://github.com/jromang/femtochess/blob/v{{version}}/crates/web/README.md).
+- [Read the guide](https://github.com/jromang/femtochess/blob/v{{version}}/docs/README.md)
 
 The desktop packages have no publisher signature or Apple notarization. Your system may warn
 you or block launch. Vintage ROMs are supplied by the user.
@@ -71,5 +53,5 @@ Slint (GPL-3.0), plays with Maia-3 (CSSLab, University of Toronto) and Gaia
 ([gaiachess](https://github.com/jromang/gaiachess), GPL-3.0), runs M5Stack's drivers for the
 CoreP4X (MIT, Apache-2.0), reads the e-boards' protocols ported from
 [PicoChess](https://github.com/JohanSjoblom/picochess) (GPL-3.0), and emulates the vintage chess
-computers after MAME's drivers (BSD-3-Clause). Each keeps its own terms; the repository's README
-lists them all.
+computers after MAME's drivers (BSD-3-Clause). Each keeps its own terms; the repository's
+[THIRD_PARTY.md](https://github.com/jromang/femtochess/blob/{{commit}}/THIRD_PARTY.md) lists them all.

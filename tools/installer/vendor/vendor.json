@@ -191,17 +191,45 @@
           "sha256": "db4dca98cd135c732eeffdede3cf5f8febd0585a0eba4dc4d1effa1b901f4c3d"
         }
       ]
-    }
-  ],
-  "remote": [
+    },
     {
       "name": "@helia/verified-fetch",
       "version": "8.1.3",
       "licence": "Apache-2.0 OR MIT",
-      "source": "https://cdn.jsdelivr.net/npm/@helia/verified-fetch@8.1.3/dist/index.min.js",
-      "integrity": "sha384-xSLJkhEKM7849dZ1wlsHjRiES2sJAQRfd3V91ZqTJ3F4RhkQopSQX7ER0/dnuMAu",
-      "size": 1368179,
-      "obtained": "Not bundled: it would more than double the size of the vendored libraries. The browser fetches it for an IPFS import only, and checks this hash before running it."
+      "source": "https://registry.npmjs.org/@helia/verified-fetch/-/verified-fetch-8.1.3.tgz",
+      "integrity": "sha512-zcBXVqH+mdJzidpBRl7ix9JiwlYBD3n2VlPmlQ+hbc/4gJ5IsSqFIrQ4LXBAsIR/XWbGxL8B+9KtgCIEpcRIvw==",
+      "obtained": "The browser build that the npm package publishes in dist, unchanged. The package has no licence file: they come from the release's commit in its repository. THIRD-PARTY.txt collects the licences of the npm packages that the bundle contains, named by its source map.",
+      "files": [
+        {
+          "path": "helia/LICENSE",
+          "from": "https://raw.githubusercontent.com/ipfs/helia-verified-fetch/84171f4139edfe1c58aae601a70a2525a59def6c/LICENSE",
+          "size": 158,
+          "sha256": "9c17f5c830232d45eab60e1bdc8f5cb4df631ddf56fe29aeced3009256e544b0"
+        },
+        {
+          "path": "helia/LICENSE-APACHE",
+          "from": "https://raw.githubusercontent.com/ipfs/helia-verified-fetch/84171f4139edfe1c58aae601a70a2525a59def6c/LICENSE-APACHE",
+          "size": 520,
+          "sha256": "30fdfde4dbde73c66123aba24487366771ffc54bba09566b313338199c3eb7dc"
+        },
+        {
+          "path": "helia/LICENSE-MIT",
+          "from": "https://raw.githubusercontent.com/ipfs/helia-verified-fetch/84171f4139edfe1c58aae601a70a2525a59def6c/LICENSE-MIT",
+          "size": 1046,
+          "sha256": "8f71659370c5268d9a1dc962a46232540e8fca63462586d8efaa95aab492a208"
+        },
+        {
+          "path": "helia/THIRD-PARTY.txt",
+          "size": 65547,
+          "sha256": "35fe26de3e8da94c7948d433938cc035a4ec8de408a67cb53a09beb38a90ed3b"
+        },
+        {
+          "path": "helia/index.min.js",
+          "from": "package/dist/index.min.js",
+          "size": 1368179,
+          "sha256": "05270eb85d350dc4a262d7084b17d33c8f7e9701ef1b386d26e029ba320c409b"
+        }
+      ]
     }
   ]
 }

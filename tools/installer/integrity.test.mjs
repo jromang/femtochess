@@ -83,7 +83,7 @@ test("the vendored files are those of the manifest", () => {
   }
 });
 
-test("the vendored files are npm's", { skip: !process.env.FEMTOCHESS_ONLINE }, async (t) => {
+test("the vendored files are as published", { skip: !process.env.FEMTOCHESS_ONLINE }, async (t) => {
   for (const { name, source, integrity, files } of vendor.libraries) {
     const folder = temporary(t);
     const archive = Buffer.from(await (await fetch(source)).arrayBuffer());
@@ -91,20 +91,16 @@ test("the vendored files are npm's", { skip: !process.env.FEMTOCHESS_ONLINE }, a
     writeFileSync(join(folder, "package.tgz"), archive);
     execFileSync("tar", ["xzf", "package.tgz"], { cwd: folder });
     for (const { path, from } of files.filter((file) => file.from)) {
-      assert.ok(readFileSync(join(folder, from)).equals(readFileSync(join(here, "vendor", path))), path);
+      const published = from.startsWith("https:")
+        ? Buffer.from(await (await fetch(from)).arrayBuffer())
+        : readFileSync(join(folder, from));
+      assert.ok(published.equals(readFileSync(join(here, "vendor", path))), path);
     }
-  }
-  for (const { name, source, integrity } of vendor.remote) {
-    assert.equal(`sha384-${digest("sha384", Buffer.from(await (await fetch(source)).arrayBuffer()))}`, integrity, name);
   }
 });
 
-test("the only script from elsewhere is the manifest's, with its hash", () => {
-  const { remote } = loaded(here, pages);
-  assert.deepEqual([...remote], vendor.remote.map((library) => library.source));
-  for (const { source, integrity } of vendor.remote) {
-    assert.ok(read("sources.js").includes(`script.src = "${source}";\n    script.integrity = "${integrity}";`), source);
-  }
+test("no script comes from another site", () => {
+  assert.deepEqual([...loaded(here, pages).remote], []);
 });
 
 test("each page's policy lets it run its own scripts alone", () => {
@@ -114,8 +110,7 @@ test("each page's policy lets it run its own scripts alone", () => {
     assert.deepEqual(directives.get("base-uri"), ["'none'"], page);
     const inline = [...read(page).matchAll(/<script\b(?![^>]*\ssrc=)[^>]*>(.*?)<\/script>/gs)]
       .map(([, script]) => `'sha256-${digest("sha256", script)}'`);
-    const remote = page === "index.html" ? vendor.remote.map((library) => library.source) : [];
-    assert.deepEqual(directives.get("script-src"), ["'self'", ...inline, ...remote], page);
+    assert.deepEqual(directives.get("script-src"), ["'self'", ...inline], page);
     // A policy in a <meta> does not cover what comes before it.
     const html = read(page);
     assert.ok(html.indexOf("Content-Security-Policy") < html.search(/<(script|link|style)\b/), page);
@@ -139,7 +134,7 @@ test("the published site has every file its pages load", (t) => {
     const released = /for name in ([\w. -]+); do\s+git show /.exec(text)?.[1].split(" ") ?? [];
     assert.deepEqual(missing.sort(), ["firmware/manifest.json", ...released].sort(), workflow);
     for (const file of ["index.html", "installer.js", "vendor/esp-web-tools/esp32p4-o74i42i3.js",
-      "vendor/webtorrent/webtorrent.min.js", "voice/worklet.js", "vintage/messages.js"]) {
+      "vendor/webtorrent/webtorrent.min.js", "vendor/helia/index.min.js", "voice/worklet.js", "vintage/messages.js"]) {
       assert.ok(files.has(file), `${workflow}: ${file}`);
     }
   }

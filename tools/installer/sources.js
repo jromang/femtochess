@@ -21,9 +21,7 @@ function loadHelia(signal) {
   if (globalThis.HeliaVerifiedFetch) return globalThis.HeliaVerifiedFetch;
   return new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/npm/@helia/verified-fetch@8.1.3/dist/index.min.js";
-    script.integrity = "sha384-xSLJkhEKM7849dZ1wlsHjRiES2sJAQRfd3V91ZqTJ3F4RhkQopSQX7ER0/dnuMAu";
-    script.crossOrigin = "anonymous";
+    script.src = new URL("./vendor/helia/index.min.js", import.meta.url);
     const cleanup = () => {
       signal?.removeEventListener("abort", abort);
       script.remove();

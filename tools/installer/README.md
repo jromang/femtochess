@@ -87,7 +87,7 @@ Include the file path when the CID refers to a directory. A regular HTTPS gatewa
 uses the ordinary HTTPS downloader. Use the CID form for IPFS block verification.
 
 On an IPFS download, the page loads [Helia Verified Fetch](https://github.com/ipfs/helia-verified-fetch)
-from jsDelivr, at a fixed version whose hash the browser checks. It can contact both Pinata and Filebase over HTTPS. Both gateways can
+from this site. It can contact both Pinata and Filebase over HTTPS. Both gateways can
 see the reader's IP address and requested block identifiers. The browser verifies the
 blocks against the supplied CID and does not discover peers, seed or pin files.
 The publisher must keep the content available. A CID alone cannot establish authorship.
@@ -126,10 +126,9 @@ a separate client and choose the downloaded ZIP. The same ROM checks apply to al
 ## Libraries and content security policy
 
 The page gets the serial port and the card's files, so the site serves the libraries it runs:
-[`vendor/`](vendor) holds the browser builds of ESP Web Tools and WebTorrent as npm publishes them,
-with their licences. [`vendor/vendor.json`](vendor/vendor.json) gives each one's version, source and
-licence, and the SHA-256 of every file. Helia, larger than both together, stays on jsDelivr behind
-its integrity hash.
+[`vendor/`](vendor) holds the browser builds of ESP Web Tools, WebTorrent and Helia as npm publishes
+them, with their licences. [`vendor/vendor.json`](vendor/vendor.json) gives each one's version, source and
+licence, and the SHA-256 of every file. WebTorrent and Helia load when a link needs them.
 
 The policy in the head of `index.html`, `vintage/index.html` and `voice/index.html` refuses any other
 script. The inline script of `index.html` is allowed by its hash: when it changes, the failing test

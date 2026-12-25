@@ -152,6 +152,11 @@ impl Service {
         self.states.try_recv().ok()
     }
 
+    /// The next news, waiting for it at most `timeout` (for the tests and the scripted runs).
+    pub fn wait(&self, timeout: Duration) -> Option<State> {
+        self.states.recv_timeout(timeout).ok()
+    }
+
     /// The networks a [`Request::Scan`] found, if it is done; never blocks.
     pub fn networks(&self) -> Option<Vec<WifiNetwork>> {
         self.scans.try_recv().ok()

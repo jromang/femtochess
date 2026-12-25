@@ -32,6 +32,7 @@ mod engines;
 mod games;
 mod journal;
 mod makers;
+mod news;
 mod profiles;
 mod repertoires;
 mod replies;
@@ -93,6 +94,7 @@ pub use card::{FolderFiles, FreeSpace};
 pub use engines::engine_limits;
 use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
 use journal::{log_announcement, placement};
+pub use news::NewsFrom;
 pub use secrets::MemorySecrets;
 
 /// How often the host feeds the session and redraws the screen.
@@ -142,6 +144,8 @@ pub struct Config {
     pub list_folder: Option<ListFolder>,
     pub overrides: Overrides,
     pub updates: Updates,
+    /// The port FemtoChess Web listens on: none, [`femtochess_web::PORT`]; 0, any free one.
+    pub web_port: Option<u16>,
 }
 
 /// Where the releases come from, and whether the application looks for them by itself.
@@ -367,6 +371,7 @@ pub struct App {
     computers: Option<femtochess_remote::service::Service>,
     /// Optional local companion, disabled at boot. Its LED test expires even after disconnect.
     web: Option<femtochess_web::Server>,
+    web_port: u16,
     web_lights: Duration,
     variations: variations::Explorer,
     profile_revision: Option<u64>,
@@ -443,6 +448,7 @@ impl App {
             list_folder,
             overrides,
             updates: update_config,
+            web_port,
         } = config;
         let Parts {
             mut capabilities,
@@ -878,6 +884,7 @@ impl App {
             computers,
             wifi,
             web: None,
+            web_port: web_port.unwrap_or(femtochess_web::PORT),
             web_lights: Duration::ZERO,
             variations: variations::Explorer::default(),
             profile_revision: None,
@@ -1118,7 +1125,7 @@ impl App {
     }
 
     /// The opponent, brought back if it was put away.
-    fn opponent(&mut self) -> Option<&mut EngineWorker> {
+    fn opponents_engine(&mut self) -> Option<&mut EngineWorker> {
         self.bring_back();
         self.engine.as_mut()
     }
@@ -1222,7 +1229,7 @@ impl App {
                     }
                     let infos = self.infos_tx.clone();
                     self.answer_from = self.now() + MIN_THINKING;
-                    if let Some(engine) = self.opponent() {
+                    if let Some(engine) = self.opponents_engine() {
                         let limits = engine_limits(limits);
                         if heard {
                             engine.search_reporting(id, position, history, limits, infos);
@@ -1879,12 +1886,7 @@ impl App {
             .as_ref()
             .and_then(femtochess_lichess::service::Service::poll)
         {
-            let now = self.now();
-            let applied = self.ui.on_lichess(&mut self.session, event, now);
-            self.run(applied.effects);
-            for request in applied.online {
-                self.online(request);
-            }
+            self.follow_lichess(event);
         }
         let effects = self.session.on_tick(self.now());
         self.run(effects);

@@ -732,6 +732,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             automatic: !scripted || update_demo.is_some(),
         },
+        web_port: None,
     };
     let update = update::SimUpdate::new(sd.clone(), memory);
     let space_of = sd.clone();

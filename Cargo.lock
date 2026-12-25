@@ -1827,6 +1827,7 @@ version = "0.2.8"
 dependencies = [
  "ed25519-dalek",
  "femtochess-audio",
+ "femtochess-bounded",
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",
@@ -1857,6 +1858,7 @@ version = "0.2.8"
 dependencies = [
  "allocation-counter",
  "crc32fast",
+ "femtochess-bounded",
  "femtochess-core",
  "femtochess-platform",
  "femtochess-test-support",
@@ -1865,6 +1867,14 @@ dependencies = [
  "rtrb",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "femtochess-bounded"
+version = "0.2.8"
+dependencies = [
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1951,12 +1961,14 @@ dependencies = [
 name = "femtochess-maia3"
 version = "0.2.8"
 dependencies = [
+ "femtochess-bounded",
  "femtochess-engines",
  "femtochess-nn",
  "femtochess-test-support",
  "flate2",
  "serde_json",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1970,8 +1982,10 @@ dependencies = [
 name = "femtochess-otree"
 version = "0.2.8"
 dependencies = [
+ "femtochess-bounded",
  "femtochess-engines",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1982,8 +1996,10 @@ version = "0.2.8"
 name = "femtochess-puzzles"
 version = "0.2.8"
 dependencies = [
+ "femtochess-bounded",
  "femtochess-engines",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2017,6 +2033,7 @@ name = "femtochess-retro"
 version = "0.2.8"
 dependencies = [
  "bytemuck",
+ "femtochess-bounded",
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",
@@ -2098,6 +2115,9 @@ dependencies = [
 [[package]]
 name = "femtochess-test-support"
 version = "0.2.8"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "femtochess-ui"
@@ -2140,6 +2160,7 @@ dependencies = [
  "femtochess-sdpack",
  "log",
  "sha2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2148,6 +2169,7 @@ version = "0.2.8"
 dependencies = [
  "crc32fast",
  "femtochess-audio",
+ "femtochess-bounded",
  "femtochess-i18n",
  "femtochess-ui-model",
  "insta",

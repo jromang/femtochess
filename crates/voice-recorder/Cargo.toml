@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 crc32fast.workspace = true
 femtochess-audio.workspace = true
+femtochess-bounded.workspace = true
 femtochess-i18n.workspace = true
 femtochess-ui-model.workspace = true
 log.workspace = true

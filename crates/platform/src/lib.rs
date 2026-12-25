@@ -276,7 +276,7 @@ pub trait Files: Send {
     /// Writes a whole file, creating its folders.
     fn write(&mut self, path: &str, data: &[u8]) -> std::io::Result<()>;
 
-    /// Reads a whole file.
+    /// Reads a whole file, a small one: what may be long is opened.
     fn read(&self, path: &str) -> std::io::Result<Vec<u8>>;
 
     /// Opens a file to read it in parts, without loading it.

@@ -266,3 +266,4 @@ pub mod vip;
 pub mod y301xl;
 pub mod yeno;
 mod z80pio;
+mod zip;

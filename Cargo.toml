@@ -1,8 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "sim"]
-# The boards have their own workspaces (built for their chips).
-exclude = ["boards"]
+# The boards have their own workspaces (built for their chips), and so have the fuzz targets (built
+# with the board's nightly).
+exclude = ["boards", "fuzz"]
 
 [workspace.package]
 version = "0.2.8"
@@ -16,6 +17,7 @@ license = "GPL-3.0-or-later"
 [workspace.dependencies]
 femtochess-app = { path = "crates/app" }
 femtochess-audio = { path = "crates/audio" }
+femtochess-bounded = { path = "crates/bounded" }
 femtochess-core = { path = "crates/core" }
 femtochess-eboard-proto = { path = "crates/eboard-proto" }
 # The 68k family's cores: rc-m68k 0.4.2 (GPL-3.0-or-later), brought in and modified (crates/m68k).

@@ -5,6 +5,7 @@
 //! offers one: building the emulators otherwise exhausts a small machine.
 
 mod data;
+mod fuzz;
 mod layers;
 mod manifests;
 mod ratchet;
@@ -21,15 +22,18 @@ const USAGE: &str = "\
 cargo xtask <command>
 
   ci                the whole of what the workflow checks
-  fmt               the formatting of the three workspaces
+  fmt               the formatting of the four workspaces
   policy            the lints reach every crate, the crates depend downwards, no `unsafe` strays,
                     and the ratcheted counts have not moved
   policy --update   store today's counts
-  clippy            the lints, warnings denied
+  clippy            the lints, warnings denied; the fuzz targets' too
   test              the tests that need no external data, and the documentation's
   data              fetch the data that some tests need and that anyone may download (240 MB)
   test --data       the tests that need that data
   test --full       every test, those of the vintage machines' ROMs included; fails without them
+  fuzz [TARGET] [--seconds N]
+                    feed the readers of outside data with anything, a minute each unless told
+                    (needs cargo-fuzz)
   doc               the API documentation, warnings denied
   features          every feature on its own
   scripts           the JavaScript, Python and shell tools, the workflows, every file's licence
@@ -58,6 +62,7 @@ fn main() -> ExitCode {
         ["test"] => test(&run, Tests::Hermetic),
         ["test", "--data"] => test(&run, Tests::Data),
         ["test", "--full"] => test(&run, Tests::Full),
+        ["fuzz", rest @ ..] => fuzz::run(&run, rest),
         ["doc"] => doc(&run),
         ["features"] => features(&run),
         ["scripts"] => scripts(&run),
@@ -124,7 +129,12 @@ fn clippy(run: &Runner) -> Outcome {
         "--",
         "-D",
         "warnings",
-    ])
+    ])?;
+    // In the main workspace's folder: most of what the targets depend on is built already.
+    run.cargo_in(
+        "fuzz",
+        "clippy --locked --all-targets --target-dir ../target -- -D warnings",
+    )
 }
 
 /// Which tests to run. One that needs external data is ignored by default and fails without it;
@@ -324,7 +334,11 @@ impl Runner {
     /// A build of the workspace in `folder`.
     fn cargo_in(&self, folder: &str, args: &str) -> Outcome {
         let args: Vec<&str> = args.split(' ').collect();
-        self.build(folder, &args, &[])
+        self.cargo_args_in(folder, &args)
+    }
+
+    fn cargo_args_in(&self, folder: &str, args: &[&str]) -> Outcome {
+        self.build(folder, args, &[])
     }
 
     fn build(&self, folder: &str, args: &[&str], env: &[(&str, &str)]) -> Outcome {

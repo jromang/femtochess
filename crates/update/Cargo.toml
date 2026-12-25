@@ -12,6 +12,7 @@ femtochess-platform.workspace = true
 # Its hashes, a board's when it installs its own.
 femtochess-sdpack.workspace = true
 log.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 # Releases signed with the test key, in the tests, checked in software; their files' sums made

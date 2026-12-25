@@ -1,0 +1,12 @@
+4black_moves = 1
+black_ms = 890000
+bottom = "white"
+cadence = "40/90/30+30"
+engine_move = "g1f3"
+human = "white"
+mode = "normal"
+moves = "e2e4 e7e5"
+start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+version = 1
+white_moves = 1
+white_ms = 900000

@@ -5,13 +5,14 @@ use std::io::{BufWriter, Error, ErrorKind, Result};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use femtochess_bounded::read_whole;
 use femtochess_i18n::Language;
 use log::warn;
 use serde_json::{Value, json};
 
 use super::Config;
 use crate::lines::{Kind, LISTS, Line, Script, slug};
-use crate::sound::{RATE, flac, resample, unflac};
+use crate::sound::{LONGEST_FILE, RATE, flac, resample, unflac};
 use crate::zip::{OVERHEAD, Zip};
 
 /// The forum takes 10 MB a file.
@@ -160,8 +161,11 @@ impl Session {
 
     /// A line's recording, from the card, at `rate`.
     pub(super) fn recording(&self, index: usize, rate: u32) -> Result<Arc<[i16]>> {
-        let samples = unflac(&fs::read(self.file(index)?)?)
-            .ok_or_else(|| Error::new(ErrorKind::InvalidData, "not a recording of ours"))?;
+        let samples = unflac(
+            &read_whole(File::open(self.file(index)?)?, "a recording", LONGEST_FILE)
+                .map_err(Error::other)?,
+        )
+        .ok_or_else(|| Error::new(ErrorKind::InvalidData, "not a recording of ours"))?;
         let samples: Vec<f32> = samples.iter().map(|&x| f32::from(x) / 32_768.0).collect();
         let sound = resample(&samples, RATE, rate);
         Ok(sound.iter().map(|x| (x * 32_767.0) as i16).collect())

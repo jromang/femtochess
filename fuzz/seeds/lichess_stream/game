@@ -1,0 +1,3 @@
+{"type":"gameFull","id":"a","speed":"blitz","white":{"id":"a","name":"A","rating":716},"black":{"aiLevel":2},"initialFen":"startpos","clock":{"initial":300000,"increment":0},"state":{"type":"gameState","moves":"","wtime":300000,"btime":300000,"status":"started"}}
+{"type":"gameState","moves":"e2e4 e7e5","wtime":299000,"btime":300000,"winc":0,"binc":0,"status":"resign","winner":"black","bdraw":true}
+{"type":"opponentGone","gone":true,"claimWinInSeconds":8}

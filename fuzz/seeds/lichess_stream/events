@@ -1,0 +1,3 @@
+{"type":"gameStart","game":{"gameId":"a","color":"white","speed":"blitz","rated":true,"compat":{"board":true}}}
+
+{"type":"challenge","challenge":{"id":"b","challenger":{"name":"A","id":"a","rating":737},"destUser":{"name":"Me","id":"me"},"variant":{"key":"standard"},"speed":"rapid","timeControl":{"type":"clock","limit":600,"increment":5},"color":"random"}}

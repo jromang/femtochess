@@ -20,6 +20,7 @@
 //! The service checks and downloads only when asked: when to ask (once a day with Wi-Fi up,
 //! never during a game, the player's yes to every download and install) is the application's.
 
+pub mod image;
 pub mod service;
 
 mod fetch;

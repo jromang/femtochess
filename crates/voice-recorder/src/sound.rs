@@ -226,7 +226,13 @@ impl Reader<'_> {
     }
 }
 
-/// The samples of a file of [`flac`]'s; `None` for another one, or one cut short.
+/// The longest recording read: two minutes, for a line of a few words.
+const LONGEST: usize = RATE as usize * 120;
+/// The longest file of one: samples that no predictor makes shorter, and the frames' headers.
+pub(crate) const LONGEST_FILE: usize = LONGEST * 2 + LONGEST / 8;
+
+/// The samples of a file of [`flac`]'s; `None` for another one, one cut short, or one longer than
+/// any line. The arithmetic wraps: samples that a damaged file makes up may be of any size.
 pub fn unflac(bytes: &[u8]) -> Option<Vec<i16>> {
     let mut bits = Reader { bytes, at: 0 };
     if bits.get(32)? != 0x664c_6143 {
@@ -236,7 +242,10 @@ pub fn unflac(bytes: &[u8]) -> Option<Vec<i16>> {
     bits.get(4)?;
     let total = bits.get(32)? as usize;
     bits.at += 128;
-    let mut out: Vec<i32> = Vec::with_capacity(total.min(RATE as usize * 120));
+    if total > LONGEST {
+        return None;
+    }
+    let mut out: Vec<i32> = Vec::with_capacity(total);
     while out.len() < total {
         if bits.get(32)? != 0xfff8_7008 {
             return None;
@@ -255,21 +264,28 @@ pub fn unflac(bytes: &[u8]) -> Option<Vec<i16>> {
             out.push(i32::from(bits.get(16)? as u16 as i16));
         }
         let split = bits.get(6)?;
+        // Beyond, another way to write the residuals.
+        if split > 15 {
+            return None;
+        }
         for part in 0..1usize << split {
             let k = bits.get(4)?;
             for _ in if part == 0 { order } else { 0 }..size >> split {
                 let folded = bits.zeros()? << k | bits.get(k as usize)?;
                 let residual = (folded >> 1) as i32 ^ -((folded & 1) as i32);
                 let p = |n: usize| out[out.len() - n];
+                let times = |n: i32, sample: i32| sample.wrapping_mul(n);
                 let guess = match order {
                     0 => 0,
                     1 => p(1),
-                    2 => 2 * p(1) - p(2),
-                    3 => 3 * p(1) - 3 * p(2) + p(3),
-                    4 => 4 * p(1) - 6 * p(2) + 4 * p(3) - p(4),
+                    2 => times(2, p(1)).wrapping_sub(p(2)),
+                    3 => times(3, p(1).wrapping_sub(p(2))).wrapping_add(p(3)),
+                    4 => times(4, p(1).wrapping_add(p(3)))
+                        .wrapping_sub(times(6, p(2)))
+                        .wrapping_sub(p(4)),
                     _ => return None,
                 };
-                out.push(guess + residual);
+                out.push(guess.wrapping_add(residual));
             }
         }
         if out.len() != start + size {
@@ -283,6 +299,28 @@ pub fn unflac(bytes: &[u8]) -> Option<Vec<i16>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_recording_is_no_sound_and_no_panic() {
+        let voice = tone(300.0, RATE, 0.4);
+        let good = flac(&voice);
+        assert!(unflac(&good).is_some());
+        assert_eq!(unflac(&good[..good.len() - 3]), None, "cut short");
+        // The number of samples, at its most: 2^32 of them.
+        let mut long = good.clone();
+        long[22..26].fill(0xff);
+        assert_eq!(unflac(&long), None);
+        // Any byte of the first frame, any way: what comes out is as long as the file says.
+        for at in 42..200 {
+            for bit in 0..8 {
+                let mut damaged = good.clone();
+                damaged[at] ^= 1 << bit;
+                damaged[at + 1..at + 9].fill(0xff);
+                let read = unflac(&damaged);
+                assert!(read.is_none_or(|samples| samples.len() >= voice.len()));
+            }
+        }
+    }
 
     fn tone(hz: f32, rate: u32, seconds: f32) -> Vec<f32> {
         (0..(rate as f32 * seconds) as usize)

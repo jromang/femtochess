@@ -9,9 +9,11 @@
 //! The reference implementation is AGPL-3.0; this port follows its architecture closely and is
 //! licensed the same way.
 
+mod config;
 pub mod encode;
 pub mod engine;
 pub mod model;
+mod weights;
 
 pub use engine::Maia3;
 pub use model::{Config, Int8, LoadError, Model, Workspace};

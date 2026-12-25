@@ -63,15 +63,20 @@ pub struct ExplorerMove {
     pub black: u64,
 }
 
+/// The games of these results; Lichess's own counts, which are only claims.
+fn sum(white: u64, draws: u64, black: u64) -> u64 {
+    white.saturating_add(draws).saturating_add(black)
+}
+
 impl Explorer {
     pub fn games(&self) -> u64 {
-        self.white + self.draws + self.black
+        sum(self.white, self.draws, self.black)
     }
 }
 
 impl ExplorerMove {
     pub fn games(&self) -> u64 {
-        self.white + self.draws + self.black
+        sum(self.white, self.draws, self.black)
     }
 }
 

@@ -1,0 +1,6 @@
+0POST /join HTTP/1.1
+Host: 192.168.4.1
+Accept-Language: fr-FR,en;q=0.5
+Content-Length: 24
+
+ssid=a%20b&password=c+d%

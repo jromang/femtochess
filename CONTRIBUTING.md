@@ -9,6 +9,7 @@ Rust comes from `rust-toolchain.toml`. The checks also use:
 
 ```sh
 cargo install --locked cargo-nextest cargo-hack cargo-deny cargo-shear mdbook lychee   # or prebuilt
+cargo install --locked cargo-fuzz   # for `cargo xtask fuzz`, with the nightly of boards/corep4x
 # Node 24 or later, and uv (https://docs.astral.sh/uv), which fetches the Python tools
 sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev   # on Debian and Ubuntu
 ```
@@ -21,6 +22,8 @@ cargo xtask clippy        # or one part: fmt, policy, clippy, test, doc, feature
 cargo xtask data          # fetches the free data that some tests need (weights, tablebases, vectors)
 cargo xtask test --data   # those tests
 cargo xtask test --full   # every test, the vintage machines' included: needs their ROMs
+cargo xtask fuzz          # the readers of outside data fed with anything, a minute each
+cargo xtask fuzz pgn --seconds 300
 cargo xtask firmware      # the firmware's lints; the first time, it fetches ESP-IDF
 ```
 
@@ -70,7 +73,9 @@ A download names a revision and a SHA-256: `tools/femtotools.py` has what it tak
 4. **Reuse before writing.** Look for an existing helper, chip or fake. Move it where both can use
    it rather than copy it.
 5. **Small units.** Files under 1,000 lines, functions under 100.
-6. **Untrusted input is checked** before it sizes an allocation or an index.
+6. **Untrusted input is checked** before it sizes an allocation or an index: `crates/bounded` has
+   what it takes. A new reader of a file or of the network gets a target in `fuzz/targets/`, with
+   its first inputs in `fuzz/seeds/`; what the fuzzer finds becomes a test of the crate.
 7. **Tests check behaviour** through the public interface, on injected time. A test without its data
    is ignored with a reason, never passed. A fix comes with the test that fails without it.
 8. **Lints are policy.** An exception is `#[expect(lint, reason = "…")]`.

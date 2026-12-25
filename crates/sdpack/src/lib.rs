@@ -42,7 +42,7 @@ mod version;
 pub use card::{CARD_RECORD, CardRecord};
 pub use changes::{Changes, Running, changes};
 pub use keys::{RELEASE_KEY, Signer, TEST_KEY, Trusted, hex, parse_key, verify, verify_using};
-pub use manifest::{File, Firmware, Item, Join, KEPT_OFF, Manifest, SCHEMA, Source};
+pub use manifest::{File, Firmware, Item, Join, KEPT_OFF, LONGEST, Manifest, SCHEMA, Source};
 pub use version::Version;
 
 /// Why a manifest, a record or a signature is refused.
@@ -50,6 +50,8 @@ pub use version::Version;
 pub enum Error {
     /// Not JSON, or not a manifest's shape: what the reader said.
     Json(String),
+    /// Longer than [`LONGEST`]: its bytes.
+    TooLong(usize),
     /// A schema this build does not read: a later FemtoChess's.
     Schema(u32),
     /// Read, but wrong: what is wrong.
@@ -66,6 +68,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::Json(why) => write!(f, "not a manifest: {why}"),
+            Error::TooLong(size) => write!(f, "a manifest of {size} bytes, over {LONGEST}"),
             Error::Schema(schema) => write!(f, "manifest schema {schema}, for a later FemtoChess"),
             Error::Invalid(why) => write!(f, "invalid manifest: {why}"),
             Error::Version(text) => write!(f, "not a version: {text:?}"),

@@ -1,10 +1,12 @@
 //! The card's own record of its content, `femtochess/pack.json`: plain and unsigned, written by
 //! the web installer and, after an update, by the board.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
-use crate::manifest::{Manifest, Raw, to_json};
+use crate::manifest::{Manifest, Raw, from_json, to_json};
 
 /// Where the card keeps its record, from its root.
 pub const CARD_RECORD: &str = "femtochess/pack.json";
@@ -30,10 +32,11 @@ impl CardRecord {
     /// The record of a card filled with `installed`, items of `manifest` (any others are left
     /// out: the manifest knows nothing of them).
     pub fn new<S: AsRef<str>>(manifest: Manifest, installed: &[S]) -> CardRecord {
+        let installed: HashSet<&str> = installed.iter().map(AsRef::as_ref).collect();
         let installed = manifest
             .items
             .iter()
-            .filter(|item| installed.iter().any(|id| id.as_ref() == item.id))
+            .filter(|item| installed.contains(item.id.as_str()))
             .map(|item| item.id.clone())
             .collect();
         CardRecord {
@@ -45,8 +48,7 @@ impl CardRecord {
     /// Reads the card's record. Ids its manifest does not have are dropped: the record describes
     /// the card, it does not command it.
     pub fn parse(json: &[u8]) -> Result<CardRecord, Error> {
-        let raw: RawRecord =
-            serde_json::from_slice(json).map_err(|e| Error::Json(e.to_string()))?;
+        let raw: RawRecord = from_json(json)?;
         let manifest = Manifest::from_raw(raw.manifest)?;
         Ok(CardRecord::new(manifest, &raw.installed))
     }

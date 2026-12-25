@@ -10,6 +10,9 @@ use crate::{Error, Trusted, Version, keys};
 /// The newest schema this build reads and writes.
 pub const SCHEMA: u32 = 2;
 
+/// The longest manifest read, and the longest record of a card: the releases' are some 30 KB.
+pub const LONGEST: usize = 1 << 20;
+
 /// The card's folders an update never touches: the user's (settings, games, openings, Syzygy tables, the
 /// vintage machines' ROMs) and the updater's own (the card's record, the firmware's download). A
 /// manifest listing a file there is refused.
@@ -130,8 +133,7 @@ impl Manifest {
     /// Reads and checks a manifest (`latest.json`, `sd-pack.json`). Unsigned: a manifest from the
     /// network goes through [`Manifest::verified`].
     pub fn parse(json: &[u8]) -> Result<Manifest, Error> {
-        let raw: Raw = serde_json::from_slice(json).map_err(|e| Error::Json(e.to_string()))?;
-        Manifest::from_raw(raw)
+        Manifest::from_raw(from_json(json)?)
     }
 
     /// Checks `signature` (`latest.json.sig`: 64 raw bytes) over `json`'s exact bytes with the
@@ -246,6 +248,14 @@ impl Manifest {
     }
 }
 
+/// Reads JSON of a length a manifest may have.
+pub(crate) fn from_json<T: serde::de::DeserializeOwned>(json: &[u8]) -> Result<T, Error> {
+    if json.len() > LONGEST {
+        return Err(Error::TooLong(json.len()));
+    }
+    serde_json::from_slice(json).map_err(|e| Error::Json(e.to_string()))
+}
+
 pub(crate) fn to_json<T: Serialize>(value: &T) -> Vec<u8> {
     let mut json = serde_json::to_vec_pretty(value).unwrap_or_default();
     json.push(b'\n');
@@ -342,6 +352,15 @@ mod tests {
   ]
 }
 "#
+    }
+
+    #[test]
+    fn a_manifest_of_megabytes_is_not_read() {
+        let mut json = release().as_bytes().to_vec();
+        json.resize(LONGEST, b' ');
+        assert!(Manifest::parse(&json).is_ok());
+        json.push(b' ');
+        assert_eq!(Manifest::parse(&json), Err(Error::TooLong(LONGEST + 1)));
     }
 
     #[test]

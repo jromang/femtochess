@@ -71,16 +71,24 @@ mod tests {
     #[test]
     fn only_the_page_s_files_are_served() {
         for path in [
+            "/chess.d.ts",
             "/index.html",
             "/views",
             "/views/",
             "/../build.rs",
             "/none.js",
+            "/chess.d.ts",
             "",
         ] {
             assert!(find(path).is_none(), "{path}");
         }
-        for path in ["/app.js", "/roms.json", "/chess.LICENSE", "/pieces.svg"] {
+        for path in [
+            "/app.js",
+            "/locale/en.js",
+            "/roms.json",
+            "/chess.LICENSE",
+            "/pieces.svg",
+        ] {
             assert!(find(path).is_some(), "{path}");
         }
     }
@@ -105,10 +113,9 @@ mod tests {
         for script in found {
             let text = std::fs::read_to_string(&script).expect("a script should be text");
             let folder = script.parent().expect("a script should be in a folder");
-            for literal in text
-                .split('"')
-                .filter(|text| text.starts_with("./") || text.starts_with("../"))
-            {
+            for literal in text.split('"').filter(|text| {
+                (text.starts_with("./") || text.starts_with("../")) && text.ends_with(".js")
+            }) {
                 let mut path = folder
                     .strip_prefix(&root)
                     .expect("in the assets")

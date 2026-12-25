@@ -4,76 +4,74 @@
 use flate2::{Compression, write::GzEncoder};
 use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::Write as _;
+use std::io::{Error, Result, Write as _};
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
 const INSTALLER: &str = "../../tools/installer";
 const SHARED: [&str; 3] = ["roms.js", "roms.json", "sources.js"];
 
-fn main() {
+fn main() -> Result<()> {
     println!("cargo:rerun-if-changed=assets");
-    let mut files: Vec<(String, PathBuf)> = SHARED
-        .iter()
-        .map(|name| ((*name).to_owned(), Path::new(INSTALLER).join(name)))
-        .collect();
-    for (_, path) in &files {
+    let mut files = Vec::new();
+    for name in SHARED {
+        let path = Path::new(INSTALLER).join(name);
         println!("cargo:rerun-if-changed={}", path.display());
+        files.push((format!("/{name}"), path));
     }
-    walk(Path::new("assets"), "", &mut files);
-    for (name, _) in &mut files {
-        *name = match name.as_str() {
-            "index.html" => "/".to_owned(),
-            other => format!("/{other}"),
-        };
-    }
+    walk(Path::new("assets"), "/", &mut files)?;
+    // The server looks a path up by dichotomy.
     files.sort();
 
-    let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo should set OUT_DIR"));
+    let out = PathBuf::from(env::var_os("OUT_DIR").ok_or_else(|| Error::other("no OUT_DIR"))?);
     let mut table = String::from("[\n");
-    for (i, (name, path)) in files.iter().enumerate() {
-        let source = fs::read(path).expect("an asset should be readable");
+    for (i, (served, path)) in files.iter().enumerate() {
         let mut gz = GzEncoder::new(Vec::new(), Compression::best());
-        gz.write_all(&source).expect("a Vec should take the bytes");
-        let body = gz.finish().expect("a Vec should take the bytes");
-        fs::write(out.join(format!("{i}.gz")), &body).expect("OUT_DIR should be writable");
+        gz.write_all(&fs::read(path)?)?;
+        let body = gz.finish()?;
+        fs::write(out.join(format!("{i}.gz")), &body)?;
         let mut hash = DefaultHasher::new();
         body.hash(&mut hash);
+        let (mime, etag) = (mime(path)?, format!("\"{:016x}\"", hash.finish()));
         writeln!(
             table,
-            "Asset {{ path: {name:?}, mime: {:?}, etag: {:?}, body: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{i}.gz\")) }},",
-            mime(path),
-            format!("\"{:016x}\"", hash.finish()),
+            "Asset {{ path: {served:?}, mime: {mime:?}, etag: {etag:?}, \
+             body: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{i}.gz\")) }},",
         )
-        .expect("a String should take the text");
+        .map_err(Error::other)?;
     }
     table.push(']');
-    fs::write(out.join("assets.rs"), table).expect("OUT_DIR should be writable");
+    fs::write(out.join("assets.rs"), table)
 }
 
-/// Adds the files of `folder` under their path from `assets/`.
-fn walk(folder: &Path, prefix: &str, files: &mut Vec<(String, PathBuf)>) {
-    for entry in fs::read_dir(folder).expect("the assets' folder should be readable") {
-        let path = entry.expect("an asset should be readable").path();
-        let name = path.file_name().and_then(|name| name.to_str());
-        let name = format!("{prefix}{}", name.expect("an asset's name should be UTF-8"));
+/// Adds the files of `folder`, each under the path it is served at.
+fn walk(folder: &Path, prefix: &str, files: &mut Vec<(String, PathBuf)>) -> Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
         if path.is_dir() {
-            walk(&path, &format!("{name}/"), files);
-        } else if !name.ends_with(".d.ts") {
-            // What is left out are the types, for the checker alone.
-            files.push((name, path));
+            walk(&path, &format!("{prefix}{name}/"), files)?;
+        } else if path == Path::new("assets/index.html") {
+            files.push(("/".to_owned(), path));
+        } else if !name.ends_with(".d.ts") && !name.starts_with('.') {
+            // Neither the scripts' types, for their checker alone, nor what an editor hides there.
+            files.push((format!("{prefix}{name}"), path));
         }
     }
+    Ok(())
 }
 
-fn mime(path: &Path) -> &'static str {
+fn mime(path: &Path) -> Result<&'static str> {
     match path.extension().and_then(|extension| extension.to_str()) {
-        Some("html") => "text/html; charset=utf-8",
-        Some("js") => "text/javascript",
-        Some("css") => "text/css",
-        Some("json") => "application/json",
-        Some("svg") => "image/svg+xml",
-        Some("LICENSE") => "text/plain",
-        _ => panic!("{} has no known type", path.display()),
+        Some("html") => Ok("text/html; charset=utf-8"),
+        Some("js") => Ok("text/javascript"),
+        Some("css") => Ok("text/css"),
+        Some("json") => Ok("application/json"),
+        Some("svg") => Ok("image/svg+xml"),
+        Some("LICENSE") => Ok("text/plain"),
+        _ => Err(Error::other(format!(
+            "{} has no known type",
+            path.display()
+        ))),
     }
 }

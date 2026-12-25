@@ -2214,7 +2214,9 @@ name = "femtochess-web"
 version = "0.2.9"
 dependencies = [
  "femtochess-core",
+ "femtochess-platform",
  "femtochess-retro",
+ "femtochess-storage",
  "flate2",
  "getrandom 0.4.4",
  "httparse",

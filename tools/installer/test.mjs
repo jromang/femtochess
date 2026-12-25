@@ -32,6 +32,7 @@ import {
 import { downloadSource, sourceKind } from "./sources.js";
 import { browserMagnet, downloadMagnet, sharedMagnet } from "./webtorrent.js";
 import { deflateRawSync } from "node:zlib";
+import "./integrity.test.mjs";
 
 const bytes = (text) => new TextEncoder().encode(text);
 

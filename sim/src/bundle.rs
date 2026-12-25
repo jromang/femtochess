@@ -9,7 +9,7 @@ use femtochess_core::books;
 #[cfg(test)]
 const MAIA: &str = "engines/maia3/maia3-5m-int8.safetensors";
 
-pub fn install(card: &Path) -> io::Result<()> {
+pub(crate) fn install(card: &Path) -> io::Result<()> {
     macro_rules! copy {
         ($path:expr) => {
             install_file(
@@ -131,7 +131,7 @@ mod tests {
         let card = tempfile::tempdir()?;
         install(card.path())?;
         let file = std::fs::File::open(card.path().join(femtochess_puzzles::PATH))?;
-        let mut puzzles = femtochess_puzzles::Puzzles::open(file)?;
+        let mut puzzles = femtochess_puzzles::Puzzles::open(file).map_err(io::Error::other)?;
         assert!(puzzles.len() > 300_000);
         let wanted = femtochess_puzzles::Wanted {
             rating: 1500,
@@ -139,7 +139,9 @@ mod tests {
             pieces: None,
         };
         let board = femtochess_core::shakmaty::Board::new();
-        let puzzle = puzzles.pick(&wanted, &board, &|_| false, &mut 7)?;
+        let puzzle = puzzles
+            .pick(&wanted, &board, &|_| false, &mut 7)
+            .map_err(io::Error::other)?;
         assert!(puzzle.is_some_and(|p| p.rating.abs_diff(1500) < 100));
         Ok(())
     }

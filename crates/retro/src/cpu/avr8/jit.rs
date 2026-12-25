@@ -151,6 +151,17 @@ pub fn check_opcodes() -> usize {
     assert_eq!(cpu.run_native(3), 3);
     assert_eq!(cpu.run_native(4), 4);
     assert_eq!((cpu.pc, cpu.sp), (3, 0x4ff));
+    // ST X+,R0 and LDD R0,Z+63 on both sides of both ends of the RAM.
+    image[..2].copy_from_slice(&[0x920d, 0xac07]);
+    let mut cpu = Cpu::new(Arc::new(image));
+    for (pc, pointer, displacement) in [(0, 26, 0), (1, 30, 63)] {
+        for address in [0xff, 0x100, 0x4ff, 0x500, 0x501, 0xfff] {
+            cpu.pc = pc;
+            cpu.set_pair(pointer, address - displacement);
+            let inside = (0x100..0x500).contains(&address);
+            assert_eq!(cpu.run_native(1) != 0, inside, "{pc} at {address:#x}");
+        }
+    }
     assert!(count > 0);
     count
 }

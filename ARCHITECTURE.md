@@ -51,7 +51,8 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 3 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
 | 4 | `app` | The application |
 | 5 | `sim` | The simulator, and tools for data files |
-| – | `test-support`, `xtask` | The tests' external data; the repository's checks |
+| – | `test-support`, `rv32-sim` | For the tests: where their external data is; an interpreter of the board's instructions |
+| – | `xtask` | The repository's checks |
 
 `boards/corep4x` is a workspace of its own, on `app`: it is built for the chip, with ESP-IDF.
 `tools/` prepares data (weights, books, voices, the web installer) and tests the firmware in
@@ -63,6 +64,11 @@ Espressif's emulator.
 the board, one file per machine (or family) wires a core to its chips, keys and lamps, and `follow`
 makes a machine play a game: it enters the moves on the machine's own board and reads its answer.
 `rom` is the catalogue of known ROMs. No ROM is in the repository.
+
+The simulator is built without the JITs, whose code only the board can run. The tests run it on the
+PC: `rv32-sim` interprets it, confined to the memories that the machine lends, and the `jit-check`
+feature replays each entry through the processor's own interpreter and compares the two states
+(`src/rv32/tests/`, `src/jit68k/region/check.rs`).
 
 ## Invariants
 

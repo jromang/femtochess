@@ -581,8 +581,13 @@ primary RAM bank. It requires at least one native call. Run directly under
 QEMU without the counter plugin. The host unit tests compare bulk loops at
 different budgets and try every opcode word on each of the three CPU models.
 
+`cargo xtask test` also runs the checks below on the PC, for every JIT, on an interpreter of these
+instructions (`crates/rv32-sim`) that refuses any access outside the guest's memories. With `--full`
+it plays a few moves of a real machine for each. QEMU stays the reference for that interpreter, and
+measures.
+
 ```sh
-cargo test --release -p femtochess-retro --features m68k-jit-check --lib jit68k
+cargo test --release -p femtochess-retro --features jit-check --lib -- jit68k rv32
 BENCH_FEATURES=na3,jit-check bash "$tools/build.sh" "$work/build"
 for set in gen32 gen32a gen32l berlinp lond32t8 van32t8 feagv7 feagv10 feagv11 lyon32t lyon32t8 port32t; do
     NA3_MS=250 qemu-riscv32 "$work/build/bench" "$set" < "$FEMTOCHESS_ROMS/$set.zip"

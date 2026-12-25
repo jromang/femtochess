@@ -115,7 +115,9 @@ impl Portal {
     }
 
     fn answer(&self, mut stream: TcpStream, progress: &Progress) -> Option<Visit> {
-        let request = read_request(&stream).ok()?;
+        let request = patient(&stream)
+            .and_then(|()| Request::read(&stream))
+            .ok()?;
         if request.host != self.host {
             // A phone checking for the Internet: show it the board's page.
             let _ = redirect(&mut stream, &self.address());
@@ -129,7 +131,7 @@ impl Portal {
                 Some(Visit::Seen)
             }
             ("POST", "/join") => {
-                let form = parse_form(&String::from_utf8_lossy(&request.body));
+                let form = request.form();
                 let field = |name: &str| form.get(name).map_or("", |v| v.trim());
                 let ssid = match field("other") {
                     "" => field("ssid"),
@@ -269,59 +271,85 @@ const STYLE: &str = ":root{--ground:#f7f5f0;--surface:#fff;--line:#dedad2;--text
 /// The logo: a chessboard on a chip (docs/logo/).
 const LOGO: &str = r#"<svg viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" d="M26 20H74A6 6 0 0 1 80 26V74A6 6 0 0 1 74 80H26A6 6 0 0 1 20 74V26A6 6 0 0 1 26 20Z M28 28H39V39H28Z M50 28H61V39H50Z M39 39H50V50H39Z M61 39H72V50H61Z M28 50H39V61H28Z M50 50H61V61H50Z M39 61H50V72H39Z M61 61H72V72H61Z"/><path d="M32 9h6v11h-6zM47 9h6v11h-6zM62 9h6v11h-6zM32 80h6v11h-6zM47 80h6v11h-6zM62 80h6v11h-6zM9 32h11v6H9zM9 47h11v6H9zM9 62h11v6H9zM80 32h11v6H80zM80 47h11v6H80zM80 62h11v6H80z"/></svg>"#;
 
-struct Request {
-    method: String,
-    path: String,
-    host: String,
+/// What a phone's browser asks.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Request {
+    pub method: String,
+    pub path: String,
+    pub host: String,
     /// The language its `Accept-Language` asks for, when the device has it.
-    language: Option<Language>,
-    body: Vec<u8>,
+    pub language: Option<Language>,
+    pub body: Vec<u8>,
+}
+
+/// The body may hold a password: only its length is told.
+impl std::fmt::Debug for Request {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Request")
+            .field("method", &self.method)
+            .field("path", &self.path)
+            .field("host", &self.host)
+            .field("body", &self.body.len())
+            .finish_non_exhaustive()
+    }
 }
 
 /// Bodies larger than this are not a network's name and password.
 const MAX_BODY: usize = 4096;
 
-fn read_request(stream: &TcpStream) -> io::Result<Request> {
+/// Waits for the phone, but no more than two seconds at a time.
+fn patient(stream: &TcpStream) -> io::Result<()> {
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(2)))?;
-    let mut reader = BufReader::new(stream.take(16 * 1024));
-    let mut line = String::new();
-    reader.read_line(&mut line)?;
-    let mut parts = line.split_whitespace();
-    let (Some(method), Some(target)) = (parts.next(), parts.next()) else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "not an HTTP request",
-        ));
-    };
-    let path = target.split('?').next().unwrap_or("/").to_string();
-    let mut host = String::new();
-    let mut language = None;
-    let mut length = 0usize;
-    loop {
-        let mut header = String::new();
-        if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
-            break;
-        }
-        if let Some((name, value)) = header.split_once(':') {
-            match name.trim().to_ascii_lowercase().as_str() {
-                "host" => host = value.trim().to_ascii_lowercase(),
-                "accept-language" => language = Language::from_accept_language(value),
-                "content-length" => length = value.trim().parse().unwrap_or(0),
-                _ => {}
+    stream.set_write_timeout(Some(Duration::from_secs(2)))
+}
+
+impl Request {
+    /// Reads a request: no more than 16 KB, whatever length it claims.
+    pub fn read(stream: impl Read) -> io::Result<Request> {
+        let mut reader = BufReader::new(stream.take(16 * 1024));
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        let mut parts = line.split_whitespace();
+        let (Some(method), Some(target)) = (parts.next(), parts.next()) else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "not an HTTP request",
+            ));
+        };
+        let path = target.split('?').next().unwrap_or("/").to_string();
+        let mut host = String::new();
+        let mut language = None;
+        let mut length = 0usize;
+        loop {
+            let mut header = String::new();
+            if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
+                break;
+            }
+            if let Some((name, value)) = header.split_once(':') {
+                match name.trim().to_ascii_lowercase().as_str() {
+                    "host" => host = value.trim().to_ascii_lowercase(),
+                    "accept-language" => language = Language::from_accept_language(value),
+                    "content-length" => length = value.trim().parse().unwrap_or(0),
+                    _ => {}
+                }
             }
         }
+        let mut body = vec![0; length.min(MAX_BODY)];
+        reader.read_exact(&mut body)?;
+        Ok(Request {
+            method: method.to_string(),
+            path,
+            host,
+            language,
+            body,
+        })
     }
-    let mut body = vec![0; length.min(MAX_BODY)];
-    reader.read_exact(&mut body)?;
-    Ok(Request {
-        method: method.to_string(),
-        path,
-        host,
-        language,
-        body,
-    })
+
+    /// The fields of a form, percent-decoded; those that are not UTF-8 are left out.
+    pub fn form(&self) -> HashMap<String, String> {
+        parse_form(&String::from_utf8_lossy(&self.body))
+    }
 }
 
 fn respond(stream: &mut TcpStream, html: &str) -> io::Result<()> {

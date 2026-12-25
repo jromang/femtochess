@@ -3,9 +3,11 @@
 mod connection;
 mod library;
 mod personal;
+pub mod request;
 use connection::{Asked, Connections};
 use library::{Collection, Upload};
 pub use personal::{RecordData, StagedRecord};
+use request::Head;
 use serde_json::{Value, json};
 use std::{
     io::{self, Read, Write},
@@ -27,7 +29,6 @@ use tungstenite::{
 
 pub const PORT: u16 = 8647;
 const TIMEOUT: Duration = Duration::from_secs(3);
-const HEADER: usize = 4096;
 const MAX_COMMAND: usize = 8192;
 
 #[derive(Debug)]
@@ -214,20 +215,6 @@ impl<R: Read> Read for Transfer<'_, R> {
     }
 }
 
-struct Head<'a> {
-    method: &'a str,
-    path: &'a str,
-    headers: &'a [httparse::Header<'a>],
-}
-impl Head<'_> {
-    fn get(&self, key: &str) -> &str {
-        self.headers
-            .iter()
-            .find(|h| h.name.eq_ignore_ascii_case(key))
-            .and_then(|h| std::str::from_utf8(h.value).ok())
-            .unwrap_or("")
-    }
-}
 impl Worker {
     fn ask(&self, action: Value, spectator: bool) -> Value {
         self.send(action, spectator, None)
@@ -313,17 +300,7 @@ impl Worker {
             read: buf,
             end,
         } = asked;
-        let used = buf.len();
-        let mut headers = [httparse::EMPTY_HEADER; 40];
-        let mut req = httparse::Request::new(&mut headers);
-        if req.parse(&buf[..end]).map_err(|_| invalid())?.is_partial() {
-            return Err(invalid());
-        }
-        let h = Head {
-            method: req.method.ok_or_else(invalid)?,
-            path: req.path.ok_or_else(invalid)?,
-            headers: req.headers,
-        };
+        let h = Head::parse(&buf[..end])?;
         let host = h.get("host");
         let origin = h.get("origin");
         let local = s.local_addr()?;
@@ -331,15 +308,12 @@ impl Worker {
             || host == format!("femtochess.local:{}", local.port())
             || (local.ip().is_loopback() && host == format!("localhost:{}", local.port())))
             || (!origin.is_empty() && origin != format!("http://{host}"))
-            || !h.get("transfer-encoding").is_empty()
-            || h.headers
-                .iter()
-                .filter(|x| x.name.eq_ignore_ascii_case("content-length"))
-                .count()
-                > 1
         {
             return deny(&mut s);
         }
+        let Some(length) = h.body_length() else {
+            return deny(&mut s);
+        };
         macro_rules! asset {
             ($name:literal,$mime:literal) => {{
                 let body = include_bytes!(concat!(env!("OUT_DIR"), "/", $name));
@@ -409,8 +383,7 @@ impl Worker {
             ));
             return Ok(());
         }
-        let length = h.get("content-length").parse::<usize>().unwrap_or(0);
-        let reader = (&buf[end..used]).chain(&s).take(length as u64);
+        let reader = (&buf[end..]).chain(&s).take(length as u64);
         let mut body = Transfer {
             reader,
             deadline: Instant::now() + Duration::from_secs(90),
@@ -768,7 +741,7 @@ mod tests {
             assert!(ask(&addr, &wrong).starts_with("HTTP/1.1 403"), "{wrong}");
         }
         // Too long a head is not even answered.
-        let long = format!("{bearer}X-Long: {}\r\n", "x".repeat(HEADER));
+        let long = format!("{bearer}X-Long: {}\r\n", "x".repeat(request::LONGEST));
         assert_eq!(ask(&addr, &long), "");
     }
 

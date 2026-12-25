@@ -575,6 +575,9 @@ or-open = PC: { $address }
 lichess-denied = Access was refused on Lichess.
 lichess-no-network = The board is not on a network.
 lichess-unreachable = Lichess cannot be reached.
+# $minutes: how long Lichess takes no request.
+lichess-limited = Too many requests to Lichess. Try again in { $minutes } min.
+lichess-unexpected = Lichess gave an unexpected answer.
 lichess-expired = The sign-in is no longer valid.
 # $detail: the system's words, in English.
 lichess-no-page = The sign-in page could not open: { $detail }

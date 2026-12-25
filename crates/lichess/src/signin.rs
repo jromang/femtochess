@@ -16,11 +16,13 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
 
 use femtochess_i18n::Language;
-use femtochess_platform::{Http, HttpRequest, Method};
+use log::debug;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::{Account, CLIENT_ID, Error, HOST, SCOPES, account, form, json, percent_decode};
+use crate::client::{Call, Client};
+use crate::service::Failure;
+use crate::{Account, CLIENT_ID, Error, HOST, SCOPES, account, form, percent_decode};
 
 /// The port the board listens on while a sign-in is open.
 pub const PORT: u16 = 8645;
@@ -79,13 +81,22 @@ impl Pkce {
     }
 }
 
-/// The board's address on its local network, as the phone will reach it.
+/// The board's address on its local network, as the phone will reach it; none without a route
+/// out.
 pub fn local_ip() -> Option<IpAddr> {
     // Connecting a UDP socket sends nothing: it only picks the interface of the route out.
-    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
-    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
-    let ip = socket.local_addr().ok()?.ip();
-    (!ip.is_unspecified()).then_some(ip)
+    let address = || -> io::Result<IpAddr> {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
+        Ok(socket.local_addr()?.ip())
+    };
+    match address() {
+        Ok(ip) => (!ip.is_unspecified()).then_some(ip),
+        Err(e) => {
+            debug!("no address on a network: {e}");
+            None
+        }
+    }
 }
 
 /// A finished sign-in.
@@ -197,12 +208,12 @@ impl SignIn {
 
     /// Serves the browsers that come within `wait`. Returns once Lichess sent the player back:
     /// the token and account, or why not; `None` if nothing decisive happened yet.
-    pub fn serve(&mut self, http: &dyn Http, wait: Duration) -> Option<Result<Signed, Error>> {
+    pub fn serve(&mut self, client: &Client, wait: Duration) -> Option<Result<Signed, Error>> {
         let deadline = Instant::now() + wait;
         loop {
             match self.listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(done) = self.answer(stream, http) {
+                    if let Some(done) = self.answer(stream, client) {
                         return Some(done);
                     }
                 }
@@ -217,7 +228,7 @@ impl SignIn {
         }
     }
 
-    fn answer(&self, mut stream: TcpStream, http: &dyn Http) -> Option<Result<Signed, Error>> {
+    fn answer(&self, mut stream: TcpStream, client: &Client) -> Option<Result<Signed, Error>> {
         let (target, asked) = patient(&stream)
             .and_then(|()| request_target(&stream))
             .ok()?;
@@ -250,7 +261,7 @@ impl SignIn {
                     );
                     return Some(Err(match error.as_str() {
                         "access_denied" => Error::Denied,
-                        _ => Error::Lichess {
+                        _ => Error::Refused {
                             status: 400,
                             message: params.get("error_description").unwrap_or(error).clone(),
                         },
@@ -260,9 +271,9 @@ impl SignIn {
                     let _ = page(&mut stream, lang, 400, &words(OUTDATED), &words(SCAN_AGAIN));
                     return None;
                 };
-                let result = self.exchange(http, code).and_then(|token| {
+                let result = self.exchange(client, code).and_then(|token| {
                     Ok(Signed {
-                        account: account(http, &token)?,
+                        account: account(client, &token)?,
                         token,
                     })
                 });
@@ -277,7 +288,13 @@ impl SignIn {
                         ),
                         &words(DONE),
                     ),
-                    Err(e) => page(&mut stream, lang, 502, &words(FAILED), &e.to_string()),
+                    Err(e) => page(
+                        &mut stream,
+                        lang,
+                        502,
+                        &words(FAILED),
+                        &Failure::from(e).text(lang),
+                    ),
                 };
                 Some(result)
             }
@@ -295,7 +312,7 @@ impl SignIn {
     }
 
     /// Trades the code for a token.
-    fn exchange(&self, http: &dyn Http, code: &str) -> Result<String, Error> {
+    fn exchange(&self, client: &Client, code: &str) -> Result<String, Error> {
         #[derive(Deserialize)]
         struct Granted {
             access_token: String,
@@ -308,17 +325,11 @@ impl SignIn {
             ("redirect_uri", &redirect),
             ("client_id", CLIENT_ID),
         ]);
-        let url = format!("{HOST}/api/token");
-        let response = http.send(&HttpRequest {
-            method: Method::Post,
-            url: &url,
-            headers: &[
-                ("Content-Type", "application/x-www-form-urlencoded"),
-                ("Accept", "application/json"),
-            ],
-            body: body.as_bytes(),
+        let granted: Granted = client.ask_json(Call {
+            token: None,
+            ..Call::post("", "/api/token", &body)
         })?;
-        Ok(json::<Granted>(response)?.access_token)
+        Ok(granted.access_token)
     }
 }
 
@@ -424,7 +435,7 @@ fn page(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::FakeHttp;
+    use crate::fakes::{Answer, FakeLichess};
     use std::io::Read;
     use std::net::SocketAddr;
 
@@ -486,7 +497,7 @@ mod tests {
         let to: SocketAddr = to.parse().expect("address");
         let code = code.to_lowercase();
         assert_eq!(code.len(), 6);
-        let http = FakeHttp::new(&[
+        let lichess = FakeLichess::new(&[
             (
                 "Post https://lichess.org/api/token",
                 200,
@@ -527,7 +538,7 @@ mod tests {
             (location, done)
         });
         let signed = sign_in
-            .serve(&http, Duration::from_secs(10))
+            .serve(&lichess.client(), Duration::from_secs(10))
             .expect("finished")
             .expect("signed in");
         let (location, done) = phone.join().expect("phone");
@@ -547,8 +558,7 @@ mod tests {
         assert!(location.contains("code_challenge_method=S256"));
         assert!(location.contains(&format!("code_challenge={}", sign_in.pkce.challenge)));
         assert!(location.contains("scope=board%3Aplay%20challenge%3Aread%20challenge%3Awrite"));
-        let asked = http.asked.lock().expect("lock");
-        let (_, _, _, body) = &asked[0];
+        let body = &lichess.asked()[0].body;
         assert!(body.contains("grant_type=authorization_code&code=granted"));
         assert!(body.contains(&format!("code_verifier={}", sign_in.pkce.verifier)));
         assert!(body.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A"));
@@ -572,12 +582,36 @@ mod tests {
                 ),
             )
         });
-        let http = FakeHttp::new(&[]);
+        let http = FakeLichess::default().client();
         let result = sign_in
             .serve(&http, Duration::from_secs(10))
             .expect("finished");
         assert!(matches!(result, Err(Error::Denied)));
         assert!(phone.join().expect("phone").contains("Sign-in cancelled"));
         assert!(sign_in.serve(&http, Duration::from_millis(50)).is_none());
+    }
+
+    /// Lichess's failure is told on the phone in its language, not in the log's words.
+    #[test]
+    fn a_failure_is_told_in_the_phones_language() {
+        let mut sign_in =
+            SignIn::start(IpAddr::V4(Ipv4Addr::LOCALHOST), 0, Language::En).expect("listen");
+        let address = sign_in.base.trim_start_matches("http://").to_string();
+        let to: SocketAddr = address.parse().expect("address");
+        let callback = format!("/callback?code=granted&state={}", sign_in.state);
+        let phone = std::thread::spawn(move || get_in(to, &callback, "fr"));
+        let lichess = FakeLichess::default();
+        lichess.answer(
+            "Post https://lichess.org/api/token",
+            [Answer::limited(Some("120"))],
+        );
+        let result = sign_in
+            .serve(&lichess.client(), Duration::from_secs(10))
+            .expect("finished");
+        let Err(error @ Error::Limited { .. }) = result else {
+            panic!("{result:?}")
+        };
+        let page = phone.join().expect("phone");
+        assert!(page.contains(&escape(&Failure::from(&error).text(Language::Fr))));
     }
 }

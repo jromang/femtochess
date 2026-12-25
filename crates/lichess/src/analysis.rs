@@ -2,14 +2,13 @@
 //! its tablebase (up to 7 pieces) and its opening explorer (the account's token). Never during
 //! an online game: the session asks for no analysis there (fair play).
 
-use femtochess_platform::{Http, HttpRequest, Method};
+use femtochess_platform::Method;
+use log::warn;
 use serde::Deserialize;
 
-use crate::{Error, json, percent_encode};
-
-const CLOUD: &str = "https://lichess.org/api/cloud-eval";
-const TABLEBASE: &str = "https://tablebase.lichess.ovh/standard";
-const EXPLORER: &str = "https://explorer.lichess.ovh/lichess";
+use crate::client::{Call, Client};
+use crate::pace::Server;
+use crate::{Error, percent_encode};
 
 /// The cloud evaluation of a position: its depth and its best lines.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -27,12 +26,31 @@ pub struct CloudLine {
     pub mate: Option<i32>,
 }
 
+/// The tablebase's verdict, for the side to move.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Category {
+    Win,
+    /// Won, but for the fifty-move rule.
+    CursedWin,
+    /// Won, unless the fifty-move rule comes first: the counter was rounded.
+    MaybeWin,
+    Draw,
+    MaybeLoss,
+    /// Lost, but for the fifty-move rule.
+    BlessedLoss,
+    Loss,
+    Unknown,
+    /// Anything newer.
+    #[serde(untagged)]
+    Other(String),
+}
+
 /// The tablebase's answer: the result for the side to move, its distance to zeroing, and each
 /// move with the result for the side that then moves.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct TablebaseAnswer {
-    /// "win", "cursed-win", "maybe-win", "draw", "maybe-loss", "blessed-loss", "loss", "unknown".
-    pub category: String,
+    pub category: Category,
     pub dtz: Option<i32>,
     pub moves: Vec<TablebaseMove>,
 }
@@ -41,7 +59,7 @@ pub struct TablebaseAnswer {
 pub struct TablebaseMove {
     pub uci: String,
     /// The result for the opponent, who moves next.
-    pub category: String,
+    pub category: Category,
     pub dtz: Option<i32>,
 }
 
@@ -89,59 +107,58 @@ pub fn rating_group(elo: u32) -> (u32, Option<u32>) {
     (RATING_GROUPS[at], RATING_GROUPS.get(at + 1).map(|g| g - 1))
 }
 
+/// A question about a position: `None` when Lichess knows nothing of it (a 404: not analysed in
+/// the cloud, not in the tables).
 fn get<T: serde::de::DeserializeOwned>(
-    http: &dyn Http,
-    url: &str,
+    client: &Client,
+    server: Server,
+    path: &str,
     token: Option<&str>,
 ) -> Result<Option<T>, Error> {
-    let auth = token.map(|t| format!("Bearer {t}"));
-    let mut headers = vec![("Accept", "application/json")];
-    if let Some(auth) = auth.as_deref() {
-        headers.push(("Authorization", auth));
-    }
-    let response = http.send(&HttpRequest {
+    let call = Call {
+        server,
         method: Method::Get,
-        url,
-        headers: &headers,
-        body: &[],
-    })?;
-    // Not analysed in the cloud, not in the tables.
-    if response.status == 404 {
-        return Ok(None);
+        path,
+        token,
+        form: "",
+    };
+    match client.ask_json(call) {
+        Ok(answer) => Ok(Some(answer)),
+        Err(Error::Refused { status: 404, .. }) => Ok(None),
+        Err(e) => Err(e),
     }
-    json(response).map(Some)
 }
 
 /// The cloud evaluation of `fen`, its `lines` best lines; `None` if Lichess has none.
-pub fn cloud_eval(http: &dyn Http, fen: &str, lines: usize) -> Result<Option<CloudEval>, Error> {
-    let url = format!(
-        "{CLOUD}?fen={}&multiPv={}",
+pub fn cloud_eval(client: &Client, fen: &str, lines: usize) -> Result<Option<CloudEval>, Error> {
+    let path = format!(
+        "/api/cloud-eval?fen={}&multiPv={}",
         percent_encode(fen),
         lines.max(1)
     );
-    get(http, &url, None)
+    get(client, Server::Site, &path, None)
 }
 
 /// The tablebase's answer for `fen` (7 pieces at most).
-pub fn tablebase(http: &dyn Http, fen: &str) -> Result<Option<TablebaseAnswer>, Error> {
-    let url = format!("{TABLEBASE}?fen={}", percent_encode(fen));
-    get(http, &url, None)
+pub fn tablebase(client: &Client, fen: &str) -> Result<Option<TablebaseAnswer>, Error> {
+    let query = format!("?fen={}", percent_encode(fen));
+    get(client, Server::Tablebase, &query, None)
 }
 
 /// What Lichess players of the rating group of `elo` played from `fen`, in rapid and classical
 /// games.
 pub fn explorer(
-    http: &dyn Http,
+    client: &Client,
     token: &str,
     fen: &str,
     elo: u32,
 ) -> Result<Option<Explorer>, Error> {
     let (group, _) = rating_group(elo);
-    let url = format!(
-        "{EXPLORER}?fen={}&speeds=rapid,classical&ratings={group}&moves=4&topGames=0&recentGames=0",
+    let query = format!(
+        "?fen={}&speeds=rapid,classical&ratings={group}&moves=4&topGames=0&recentGames=0",
         percent_encode(fen)
     );
-    get(http, &url, Some(token))
+    get(client, Server::Explorer, &query, Some(token))
 }
 
 /// One position's help from Lichess, all that it gave.
@@ -162,37 +179,46 @@ pub struct Ask {
     pub explorer: Option<u32>,
 }
 
-/// Asks Lichess what `ask` says; a service that fails gives nothing.
-pub fn help(http: &dyn Http, token: Option<&str>, ask: &Ask) -> Help {
+/// Asks Lichess what `ask` says. A service that fails gives nothing, and is not asked again: the
+/// board's own analysis is there.
+pub fn help(client: &Client, token: Option<&str>, ask: &Ask) -> Help {
     let tablebase = ask
         .tablebase
-        .then(|| tablebase(http, &ask.fen).ok().flatten())
+        .then(|| given("tablebase", tablebase(client, &ask.fen)))
         .flatten();
     Help {
         // The tablebase knows better than the cloud.
         cloud: match tablebase {
             Some(_) => None,
-            None => cloud_eval(http, &ask.fen, 3).ok().flatten(),
+            None => given("cloud", cloud_eval(client, &ask.fen, 3)),
         },
         explorer: match (token, ask.explorer) {
-            (Some(token), Some(elo)) => explorer(http, token, &ask.fen, elo).ok().flatten(),
+            (Some(token), Some(elo)) => given("explorer", explorer(client, token, &ask.fen, elo)),
             _ => None,
         },
         tablebase,
     }
 }
 
+/// What a service gave; its failure is logged.
+fn given<T>(service: &str, answer: Result<Option<T>, Error>) -> Option<T> {
+    answer.unwrap_or_else(|e| {
+        warn!("Lichess: no help from the {service}: {e}");
+        None
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::FakeHttp;
+    use crate::fakes::{Answer, FakeLichess};
 
     const START_E4: &str = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
 
     /// The answers as Lichess gave them (2026-12-14).
     #[test]
     fn reads_lichess_answers() {
-        let http = FakeHttp::new(&[
+        let lichess = FakeLichess::new(&[
             (
                 "Get https://lichess.org/api/cloud-eval",
                 200,
@@ -209,6 +235,7 @@ mod tests {
                 r#"{"white":10,"draws":5,"black":5,"moves":[{"uci":"e7e5","san":"e5","white":6,"draws":2,"black":2,"averageRating":1500}],"opening":null}"#,
             ),
         ]);
+        let http = lichess.client();
         let cloud = cloud_eval(&http, START_E4, 3)
             .expect("answer")
             .expect("an evaluation");
@@ -218,14 +245,14 @@ mod tests {
         let tb = tablebase(&http, "8/8/8/4k3/8/8/2P5/R2K3r w - - 0 1")
             .expect("answer")
             .expect("in the tables");
-        assert_eq!((tb.category.as_str(), tb.dtz), ("loss", Some(-2)));
-        assert_eq!(tb.moves[0].category, "win");
+        assert_eq!((&tb.category, tb.dtz), (&Category::Loss, Some(-2)));
+        assert_eq!(tb.moves[0].category, Category::Win);
         let explorer = explorer(&http, "token", START_E4, 1500)
             .expect("answer")
             .expect("games");
         assert_eq!((explorer.games(), explorer.moves[0].games()), (20, 10));
-        let asked = http.asked.lock().expect("asked");
-        let (_, url, headers, _) = &asked[2];
+        let asked = lichess.asked();
+        let (url, headers) = (&asked[2].url, &asked[2].headers);
         assert!(url.contains("ratings=1400"), "{url}");
         assert!(url.contains("fen=rnbqkbnr%2Fpppppppp"), "{url}");
         assert!(
@@ -237,14 +264,15 @@ mod tests {
 
     #[test]
     fn nothing_known_is_none() {
-        let http = FakeHttp::new(&[("Get https://lichess.org/api/cloud-eval", 404, "")]);
-        assert_eq!(cloud_eval(&http, START_E4, 3).expect("answer"), None);
+        let lichess = FakeLichess::new(&[("Get https://lichess.org/api/cloud-eval", 404, "")]);
+        let client = lichess.client();
+        assert_eq!(cloud_eval(&client, START_E4, 3).expect("answer"), None);
     }
 
     /// The tablebase first; then no cloud. Without a token, no explorer.
     #[test]
     fn help_asks_what_is_worth_asking() {
-        let http = FakeHttp::new(&[
+        let lichess = FakeLichess::new(&[
             (
                 "Get https://tablebase.lichess.ovh/standard",
                 200,
@@ -257,9 +285,29 @@ mod tests {
             tablebase: true,
             explorer: Some(1500),
         };
-        let help = help(&http, None, &ask);
+        let help = help(&lichess.client(), None, &ask);
         assert!(help.tablebase.is_some() && help.cloud.is_none() && help.explorer.is_none());
-        assert_eq!(http.asked.lock().expect("asked").len(), 1);
+        assert_eq!(lichess.asked().len(), 1);
+    }
+
+    /// Each service fails on its own: what the others gave is shown.
+    #[test]
+    fn a_service_that_fails_gives_nothing() {
+        let lichess = FakeLichess::default();
+        lichess.answer("Get https://tablebase", [Answer::limited(None)]);
+        lichess.answer("Get https://explorer", [Answer::text(502, "")]);
+        lichess.answer(
+            "Get https://lichess.org/api/cloud-eval",
+            [Answer::text(200, r#"{"depth":20,"pvs":[]}"#)],
+        );
+        let ask = Ask {
+            fen: "8/8/8/4k3/8/8/8/R2K4 w - - 0 1".into(),
+            tablebase: true,
+            explorer: Some(1500),
+        };
+        let help = help(&lichess.client(), Some("t"), &ask);
+        assert_eq!(help.cloud.map(|c| c.depth), Some(20));
+        assert_eq!((help.tablebase, help.explorer), (None, None));
     }
 
     #[test]

@@ -6,13 +6,13 @@
 //! Bodies are read as they come: Lichess's streams (a game's moves, NDJSON) last a whole game, and
 //! each line must reach the application when it arrives. ESP-IDF's `esp_http_client_read` fills
 //! the whole buffer it is given, waiting up to its timeout for the rest; so a read here waits for
-//! one byte (as long as the stream is silent, up to [`SILENCE`]), then takes what has already
+//! one byte (as long as the stream is silent, up to the request's limit), then takes what has already
 //! come without waiting (the client's timeout set to 0 for that read).
 //!
 //! Timeouts: the PC's (`sim/src/net.rs`), 10 s to connect, and 10 s here for the response's
-//! headers and each write; a body may be silent [`SILENCE`] (the application's own limits are
-//! shorter: `femtochess_lichess::board::IDLE`, `SEEK_IDLE`), so that a connection the network lost
-//! does not hold its thread for ever. TCP keep-alives notice a dead connection sooner.
+//! headers and each write; a body may be silent as long as its request says
+//! ([`HttpRequest::silence`]), else [`HTTP_SILENCE`], so that a connection the network lost does
+//! not hold its thread for ever. TCP keep-alives may notice a dead connection sooner.
 //!
 //! Redirects (#58): a GET follows them here, not in ESP-IDF's client, which refuses a relative
 //! `Location` from an HTTPS server (`esp_http_client_set_redirection`: only `https://…` targets),
@@ -43,13 +43,14 @@ use esp_idf_svc::handle::RawHandle;
 use esp_idf_svc::http::Method as EspMethod;
 use esp_idf_svc::http::client::{Configuration, EspHttpConnection, FollowRedirectsPolicy};
 use esp_idf_svc::sys::{self, EspError};
-use femtochess_platform::{Http, HttpRequest, HttpResponse, Method, REDIRECTS, redirect_target};
+use femtochess_platform::{
+    HTTP_SILENCE, Http, HttpRequest, HttpResponse, Method, REDIRECTS, redirect_target,
+    response_headers,
+};
 use log::info;
 
 /// Connecting, the response's headers, each write (the PC's connect timeout).
 const TIMEOUT: Duration = Duration::from_secs(10);
-/// How long a body may be silent before its read gives up.
-const SILENCE: Duration = Duration::from_secs(90);
 /// The client's buffers: received (what each read of the connection takes; not a bound on the
 /// headers), sent (the request line whole, then the headers in turn: a CDN's signed URL is some
 /// 1.1 KB).
@@ -95,8 +96,10 @@ impl Http for Https {
                 }
                 return Ok(HttpResponse {
                     status,
+                    headers: response_headers(|name| connection.header(name).map(str::to_owned)),
                     body: Box::new(Body {
                         connection,
+                        silence: request.silence.unwrap_or(HTTP_SILENCE),
                         done: false,
                     }),
                 });
@@ -172,6 +175,8 @@ fn open(
 /// A response's body, read as it arrives.
 struct Body {
     connection: EspHttpConnection,
+    /// How long a read waits for the first byte.
+    silence: Duration,
     done: bool,
 }
 
@@ -212,15 +217,17 @@ impl io::Read for Body {
         // The first byte, waiting as long as the stream is silent.
         let silent_since = Instant::now();
         let first = loop {
-            match self.read_with(&mut buf[..1], TIMEOUT.as_millis() as i32)? {
-                Some(n) => break n,
-                None if silent_since.elapsed() >= SILENCE => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        format!("no data for {} s", SILENCE.as_secs()),
-                    ));
-                }
-                None => {}
+            let left = self.silence.saturating_sub(silent_since.elapsed());
+            if left.is_zero() {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!("no data for {} s", self.silence.as_secs()),
+                ));
+            }
+            // At least a millisecond: 0 would not wait at all.
+            let wait = left.min(TIMEOUT).as_millis().max(1) as i32;
+            if let Some(n) = self.read_with(&mut buf[..1], wait)? {
+                break n;
             }
         };
         if first == 0 {

@@ -268,6 +268,7 @@ pub fn spawn_network_check(
                 url: NEUTRAL_URL,
                 headers: &[],
                 body: &[],
+                silence: None,
             };
             match http.send(&request) {
                 Ok(mut response) => {

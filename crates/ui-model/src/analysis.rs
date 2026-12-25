@@ -6,7 +6,9 @@ use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Chess, Color, EnPassantMode, Move, Position};
 use femtochess_engines::{Analysis, Line, Score};
-use femtochess_lichess::analysis::{Ask, CloudEval, Explorer, Help, TablebaseAnswer, rating_group};
+use femtochess_lichess::analysis::{
+    Ask, Category, CloudEval, Explorer, Help, TablebaseAnswer, rating_group,
+};
 use femtochess_otree::{Header as TreeHeader, Results as TreeResults, TreeMove};
 
 use crate::{Action, Language, figurine, text};
@@ -79,14 +81,14 @@ fn uci_moves(position: &Chess, ucis: impl IntoIterator<Item = impl AsRef<str>>) 
 }
 
 /// A tablebase category as the tables' verdict: 2 a win … −2 a loss.
-fn category_wdl(category: &str) -> Option<i8> {
+fn category_wdl(category: &Category) -> Option<i8> {
     Some(match category {
-        "win" => 2,
-        "cursed-win" | "maybe-win" => 1,
-        "draw" => 0,
-        "blessed-loss" | "maybe-loss" => -1,
-        "loss" => -2,
-        _ => return None,
+        Category::Win => 2,
+        Category::CursedWin | Category::MaybeWin => 1,
+        Category::Draw => 0,
+        Category::BlessedLoss | Category::MaybeLoss => -1,
+        Category::Loss => -2,
+        Category::Unknown | Category::Other(_) => return None,
     })
 }
 
@@ -601,11 +603,11 @@ mod tests {
 
         let ending = position("8/8/8/4k3/8/8/2P5/R2K3r w - - 0 1");
         let answer = TablebaseAnswer {
-            category: "loss".into(),
+            category: Category::Loss,
             dtz: Some(-2),
             moves: vec![TablebaseMove {
                 uci: "d1d2".into(),
-                category: "win".into(),
+                category: Category::Win,
                 dtz: Some(1),
             }],
         };

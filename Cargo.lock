@@ -1887,7 +1887,6 @@ dependencies = [
  "mdns-sd",
  "png",
  "serde",
- "shakmaty",
  "toml",
 ]
 

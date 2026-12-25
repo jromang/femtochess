@@ -119,7 +119,7 @@ pub struct Int8 {
     pub token: bool,
     /// The attention-bias generator's layers and the shared bias matrix.
     pub gab: bool,
-    /// The attention's two products: the scores and the values ([`q8::attention`]).
+    /// The attention's two products: the scores and the values (`q8::attention`).
     pub attention: bool,
     /// The policy head's two projections (origin and destination squares).
     pub policy: bool,

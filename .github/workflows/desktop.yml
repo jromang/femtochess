@@ -1,7 +1,17 @@
 name: Desktop simulator
 on:
   push:
-    branches: ['feat/desktop-*']
+    # On `main` too: CI runs on Linux, and never compiles the desktop's bundle.
+    branches: [main, 'feat/desktop-*']
+    paths:
+      - .github/workflows/desktop.yml
+      - tools/desktop/**
+      - tools/installer/sd-pack.json
+      - sim/**
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
   workflow_dispatch:
   pull_request:
     paths:
@@ -19,6 +29,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   build:

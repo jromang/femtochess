@@ -26,7 +26,7 @@ npm run generated   # the texts and the third-party files are what their sources
 | --- | --- |
 | [Simple.css 2.3.8](https://simplecss.org/) | Typography, forms and controls with local layout overrides |
 | [chess.js 1.4.0](https://github.com/jhlywa/chess.js) | PGN replay, FEN and legal local moves. The local bundle also exports the package's parser, as `parsePgn`, for move marks and clocks. |
-| [@noble/hashes 2.0.1](https://github.com/paulmillr/noble-hashes) | SHA-256 for local HTTP pages where Web Crypto may be unavailable |
+| [@noble/hashes 2.5.1](https://github.com/paulmillr/noble-hashes) | SHA-256 for local HTTP pages where Web Crypto may be unavailable |
 | [Cburnett](https://github.com/jromang/rookstudio/tree/1523887bad7063195d2aa85d8bd71b29eb0b100c/gui/assets/pieces/cburnett) | Black and white SVG pieces by Colin M.L. Burnett (BSD 3-Clause). The board, editor and PNG exports share one sheet with six columns (KQRBNP) and two rows (White, Black). |
 
 From the repository root, with Chromium available to Playwright, run

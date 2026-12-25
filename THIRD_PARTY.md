@@ -75,7 +75,7 @@ each is used.
 | What | From, and revision | Licence and holders | Changes |
 |---|---|---|---|
 | `chess.js` | [jhlywa/chess.js](https://github.com/jhlywa/chess.js) 1.4.0 | [BSD-2-Clause](crates/web/assets/chess.LICENSE), Jeff Hlywa | Bundled and minified; exports `Chess`, and the package's PGN parser as `parsePgn` |
-| `hash.min.js` | [@noble/hashes](https://github.com/paulmillr/noble-hashes) 2.0.1 | [MIT](crates/web/assets/hash.LICENSE), Paul Miller | Bundled and minified, SHA-256 only |
+| `hash.min.js` | [@noble/hashes](https://github.com/paulmillr/noble-hashes) 2.5.1 | [MIT](crates/web/assets/hash.LICENSE), Paul Miller | Bundled and minified, SHA-256 only |
 | `simple.min.css` | [Simple.css](https://github.com/kevquirk/simple.css) 2.3.8 (npm `simpledotcss`) | [MIT](crates/web/assets/simple.LICENSE), Kev Quirk | None |
 | `pieces.svg` | [Cburnett's pieces](https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces), optimised by Lichess, through [RookStudio](https://github.com/jromang/rookstudio/tree/1523887bad7063195d2aa85d8bd71b29eb0b100c/gui/assets/pieces/cburnett) at `1523887b` | [BSD-3-Clause](crates/web/assets/pieces.LICENSE), Colin M.L. Burnett | The twelve drawings in one file, scaled to 96 %, centred, highlights white |
 

@@ -249,7 +249,7 @@ function connect(key) {
 }
 const pieces = "KQRBNPkqrbnp";
 let refreshGuide;
-// The device's figures, in two rows of six. Share the tile coordinates
+// Cburnett figures, in two rows of six. Share the tile coordinates
 // between live positions, thumbnails, the setup palette and PNG exports.
 function tile(piece) {
   const i = pieces.indexOf(piece);

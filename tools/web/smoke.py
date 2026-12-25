@@ -84,14 +84,22 @@ def smoke(page, url):
             ctx.drawImage(image, i % 6 * 100, i < 6 ? 0 : 100, 100, 100, 0, 0, 100, 100);
             const pixels = ctx.getImageData(0, 0, 100, 100).data;
             let left = 100, top = 100, right = 0, bottom = 0;
+            let black = 0, white = 0;
             for (let j = 0; j < 10000; j++) {
                 if (pixels[4*j + 3] < 128) continue;
+                if (pixels[4*j + 3] === 255) {
+                    if (pixels[4*j] === 0) black++;
+                    if (pixels[4*j] === 255) white++;
+                }
                 const x = j % 100, y = Math.floor(j/100);
                 left = Math.min(left, x); right = Math.max(right, x);
                 top = Math.min(top, y); bottom = Math.max(bottom, y);
             }
             if (bottom - top < 60 || Math.abs(left + right - 99) > 1 ||
                 Math.abs(top + bottom - 99) > 1) return false;
+            // The fills and highlights must not show the square through them.
+            // Only Cburnett's black pawn has no white detail.
+            if (black < 100 || (i !== 11 && white < 100)) return false;
         }
         return true;
     }""")

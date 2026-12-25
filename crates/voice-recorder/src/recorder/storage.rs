@@ -161,11 +161,13 @@ impl Session {
 
     /// A line's recording, from the card, at `rate`.
     pub(super) fn recording(&self, index: usize, rate: u32) -> Result<Arc<[i16]>> {
-        let samples = unflac(
-            &read_whole(File::open(self.file(index)?)?, "a recording", LONGEST_FILE)
-                .map_err(Error::other)?,
-        )
-        .ok_or_else(|| Error::new(ErrorKind::InvalidData, "not a recording of ours"))?;
+        let file = File::open(self.file(index)?)?;
+        let bytes = read_whole(file, "a recording", LONGEST_FILE).map_err(|e| match e {
+            femtochess_bounded::Error::Io(e) => e,
+            e => Error::new(ErrorKind::InvalidData, e),
+        })?;
+        let samples = unflac(&bytes)
+            .ok_or_else(|| Error::new(ErrorKind::InvalidData, "not a recording of ours"))?;
         let samples: Vec<f32> = samples.iter().map(|&x| f32::from(x) / 32_768.0).collect();
         let sound = resample(&samples, RATE, rate);
         Ok(sound.iter().map(|x| (x * 32_767.0) as i16).collect())

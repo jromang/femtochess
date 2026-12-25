@@ -17,6 +17,7 @@ license = "GPL-3.0-or-later"
 [workspace.dependencies]
 femtochess-app = { path = "crates/app" }
 femtochess-audio = { path = "crates/audio" }
+femtochess-board-logic = { path = "crates/board-logic" }
 femtochess-bounded = { path = "crates/bounded" }
 femtochess-core = { path = "crates/core" }
 femtochess-eboard-proto = { path = "crates/eboard-proto" }

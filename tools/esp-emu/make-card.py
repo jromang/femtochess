@@ -4,6 +4,7 @@ a small useful part of the SD pack.
 
   tools/esp-emu/make-card.py OUT.img [--cache DIR] [--gaia FILE] [--tutor] [--no-int8]
   tools/esp-emu/make-card.py OUT.img --update PACK.json [--cache DIR]
+  tools/esp-emu/make-card.py OUT.img --bare
 
 What goes on it (some 73 MB of the image's 128 MiB):
 - engines/maia3/maia3-5m-int8.safetensors (Maia in int8, #155, the board's) and
@@ -11,8 +12,8 @@ What goes on it (some 73 MB of the image's 128 MiB):
   (`tools/installer/sd-pack.json`, from Hugging Face's `jromanghf/femtochess-maia3`), checked by
   their SHA-256; `--no-int8` leaves the int8 file out, for the board to quantize the f32 one while
   it reads it;
-- engines/gaia/gaianet-p4b-n3200.bin, Gaia's network, when there is one (`--gaia`, else the
-  simulator's card): it is not published;
+- engines/gaia/gaianet-p4b-n3200.bin, Gaia's network: the installer's pinned file, or another one
+  (`--gaia FILE`);
 - voices/en-al.opus and .json (the English voice the preferences' "en-m" stands for),
   books/engine/h-varied.bin (the default book) and books.ini, books/openings.tsv,
   books/tree/lichess.otree (the opening tree, 40 MB): the installer's pinned files, checked by
@@ -27,6 +28,9 @@ With `--update PACK.json` (the update's scenario, #58), a small card instead: th
 `source` beside its `sha256`), with the card's record, `femtochess/pack.json`: PACK.json, its
 items installed, as the web installer writes it. The firmware's images and their copies
 (`update/`, some 45 MB at most) take the room left.
+
+With `--bare` (the short scenario, for CI), the preferences only, without a clock at rest: nothing
+is downloaded, and the firmware plays its provisional engine.
 
 A file already on the simulator's card (~/.local/share/femtochess/sd) or in the cache with the
 expected SHA-256 is taken from there; the others are downloaded into the cache (by default
@@ -81,13 +85,15 @@ time = "10s"
 [device]
 clock_at_rest = "never"
 """
+# Where a tap on the clock at rest would only wake the screen.
+NO_CLOCK = '\n[device]\nclock_at_rest = "never"\n'
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("out", type=pathlib.Path, help="the card image to write")
     ap.add_argument("--cache", type=pathlib.Path, default=CACHE / "esp-emu")
-    ap.add_argument("--gaia", type=pathlib.Path, default=SIM_CARD / GAIA, help="Gaia's network")
+    ap.add_argument("--gaia", type=pathlib.Path, help="Gaia's network (default: the pack's)")
     vintage = ap.add_mutually_exclusive_group()
     vintage.add_argument(
         "--vintage68k",
@@ -112,6 +118,7 @@ def main() -> None:
         metavar="PACK.json",
         help="the update's small card: PACK.json's files and its record",
     )
+    ap.add_argument("--bare", action="store_true", help="the preferences only")
     args = ap.parse_args()
 
     # Share downloaded assets, but keep generated files private until mcopy
@@ -140,16 +147,15 @@ def make_card(args: argparse.Namespace, work: pathlib.Path) -> None:
         record = work / "pack-record.json"
         record.write_text(json.dumps(update, indent=2) + "\n")
         files["femtochess/pack.json"] = record
-        # No clock at rest: a tap on it would only wake the screen.
-        settings.write_text(SETTINGS + '\n[device]\nclock_at_rest = "never"\n')
+        settings.write_text(SETTINGS + NO_CLOCK)
+        files["config/settings.toml"] = settings
+    elif args.bare:
+        settings.write_text(SETTINGS + NO_CLOCK)
         files["config/settings.toml"] = settings
     else:
         for path in ([] if args.no_int8 else [MAIA_INT8]) + FROM_PACK:
             files[path] = fetch(by_path[path], args.cache, [SIM_CARD])
-        if args.gaia.is_file():
-            files[GAIA] = args.gaia
-        else:
-            print(f"no Gaia network at {args.gaia}: the card has none", file=sys.stderr)
+        files[GAIA] = args.gaia or fetch(by_path[GAIA], args.cache, [SIM_CARD])
         game = TUTOR_SETTINGS if args.tutor else ""
         if args.vintage68k:
             name = args.vintage68k.stem

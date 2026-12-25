@@ -13,10 +13,9 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from run import HERE, configure_board
-
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from femtotools import sha256
+from harness.builds import HERE, configure_board
 
 
 def check(args: argparse.Namespace, kind: str) -> None:

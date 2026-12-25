@@ -32,7 +32,7 @@ pub(crate) fn execute_68k(
         (start.offset() / size_of::<u32>(), false)
     } else {
         let words = code.words();
-        let lease = pool::Lease::sram(size_of_val(words))?;
+        let lease = pool::sram(size_of_val(words))?;
         let start = lease.offset() / size_of::<u32>();
         programs.try_reserve(1).ok()?;
         // SAFETY: the lock serializes publication into fresh cache lines.
@@ -67,7 +67,10 @@ pub(crate) fn execute_68k(
 
 /// Each mapping owns both sections until its last snapshot is gone.
 pub(crate) mod region {
-    use super::{ARENA, femto_publish_code_both_cores, femto_regions, pool::Lease};
+    use super::{
+        ARENA, femto_publish_code_both_cores, femto_regions,
+        pool::{self, Lease},
+    };
     use femtochess_retro::rv32::{Call, Entry, Image, Native};
     use std::sync::Arc;
 
@@ -90,7 +93,7 @@ pub(crate) mod region {
         let mut hot = None;
         let mut sram = None;
         if let Some(words) = image.hot_words()
-            && let Some(lease) = Lease::sram(size_of_val(words))
+            && let Some(lease) = pool::sram(size_of_val(words))
         {
             let ptr = (&raw mut ARENA)
                 .cast::<u8>()
@@ -105,7 +108,7 @@ pub(crate) mod region {
         }
         let bytes = image.publication_bytes(hot.is_some());
         let mapping = Mapping {
-            main: Lease::acquire(bytes)?,
+            main: pool::psram(bytes)?,
             hot,
         };
         image.bind(mapping.address().addr() as u32, sram)?;

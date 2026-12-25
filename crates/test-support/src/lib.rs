@@ -10,6 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
+pub mod esp_image;
 pub use maia::maia_weights;
 
 mod maia;

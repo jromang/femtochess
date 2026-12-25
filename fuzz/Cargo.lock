@@ -424,6 +424,7 @@ name = "femtochess-test-support"
 version = "0.2.9"
 dependencies = [
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

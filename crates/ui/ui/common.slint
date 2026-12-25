@@ -1,38 +1,6 @@
-// The fonts the screens use, bundled as the board will have them (tools/fonts/subset.py).
-// Noto Sans Regular comes last: Slint 1.19 pre-renders the windows' default family from the file
-// of that family imported last, and would then leave that file's own weight out.
-import "fonts/NotoSans-SemiBold.ttf";
-import "fonts/NotoSans-Bold.ttf";
-import "fonts/NotoSans-Regular.ttf";
-import "fonts/DejaVuSansMono.ttf";
-import "fonts/DejaVuSansMono-Bold.ttf";
-import "fonts/NotoSansSymbols2-Regular.ttf";
+// What the screens share: the buttons, the board, the rows of a list.
 
-// Shared look: colours, fonts, the flat button and the board.
-
-export global Theme {
-    out property <color> ground: #0D1012;
-    out property <color> surface: #1F252A;
-    out property <color> surface-pressed: #2A323A;
-    out property <color> line: #20262B;
-    out property <color> text: #EEE9DF;
-    out property <color> muted: #A9AEA6;
-    out property <color> dim: #5E655E;
-    out property <color> amber: #F2B544;
-    out property <color> blue: #67B7EA;
-    out property <color> coral: #FF8A75;
-    out property <color> light-square: #D5CDBC;
-    out property <color> dark-square: #7A8B98;
-    out property <color> light-last: #E6C47C;
-    out property <color> dark-last: #B3995B;
-    out property <color> white-piece: #FAF6EC;
-    out property <color> black-piece: #15171A;
-    out property <string> sans: "Noto Sans";
-    // Has the chess figurines, for notation.
-    out property <string> mono: "DejaVu Sans Mono";
-    // Figures drawn on the boards (on the device: bitmaps at the square size).
-    out property <string> pieces: "Noto Sans Symbols 2";
-}
+import { Theme, TextSize, Space, Radius, Line } from "theme.slint";
 
 // One square of a board. `mark`: 0 none, 1 last move, 2 move to play, 3 square to fix.
 export struct SquareData {
@@ -169,26 +137,26 @@ export component StatusBar inherits Rectangle {
     in property <bool> line: true;
     height: 48px;
     HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
-        spacing: 12px;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        spacing: Space.medium;
         if root.status.time != "": Text {
             text: root.status.time;
             font-family: Theme.mono;
-            font-size: 24px;
+            font-size: TextSize.body;
             font-weight: 700;
             color: Theme.text;
             vertical-alignment: center;
         }
         if root.status.date != "": Text {
             text: root.status.date;
-            font-size: 24px;
+            font-size: TextSize.body;
             color: Theme.muted;
             vertical-alignment: center;
         }
         if root.status.title != "": Text {
             text: root.status.title;
-            font-size: 24px;
+            font-size: TextSize.body;
             font-weight: 600;
             color: Theme.text;
             vertical-alignment: center;
@@ -199,7 +167,7 @@ export component StatusBar inherits Rectangle {
         // The icons (`icons/`, drawn when the firmware is built, as the glyphs): their pixels are
         // the same whether the screen is drawn whole or in part.
         HorizontalLayout {
-            spacing: 16px;
+            spacing: Space.large;
             // The board: lit when it answers.
             if root.status.board != 0: VerticalLayout {
                 alignment: center;
@@ -254,26 +222,26 @@ export component Tile inherits Rectangle {
     in property <string> sub;
     in property <bool> mono: true;
     in property <bool> selected;
-    in property <length> label-size: 32px;
+    in property <length> label-size: TextSize.title;
     callback clicked();
-    border-radius: 12px;
-    border-width: 2px;
+    border-radius: Radius.control;
+    border-width: Line.border;
     border-color: root.selected ? Theme.blue : transparent;
-    background: root.selected ? #1A2E3B : (touch.pressed ? Theme.surface-pressed : Theme.surface);
+    background: root.selected ? Theme.chosen : (touch.pressed ? Theme.surface-pressed : Theme.surface);
     VerticalLayout {
         alignment: center;
-        spacing: 2px;
+        spacing: Space.thin;
         Text {
             text: root.label;
             font-family: root.mono ? Theme.mono : Theme.sans;
-            font-size: root.mono ? root.label-size : 26px;
+            font-size: root.mono ? root.label-size : TextSize.strong;
             font-weight: 700;
             color: Theme.text;
             horizontal-alignment: center;
         }
         Text {
             text: root.sub;
-            font-size: 24px;
+            font-size: TextSize.body;
             color: Theme.muted;
             horizontal-alignment: center;
         }
@@ -290,16 +258,16 @@ export component SegmentButton inherits Rectangle {
     in property <bool> selected;
     in property <bool> enabled: true;
     callback clicked();
-    border-radius: 12px;
-    border-width: 2px;
+    border-radius: Radius.control;
+    border-width: Line.border;
     border-color: root.selected ? Theme.blue : transparent;
-    background: root.selected ? #1A2E3B : (touch.pressed ? Theme.surface-pressed : Theme.surface);
+    background: root.selected ? Theme.chosen : (touch.pressed ? Theme.surface-pressed : Theme.surface);
     Text {
         width: parent.width;
         height: parent.height;
         text: root.text;
         font-family: Theme.sans;
-        font-size: 24px;
+        font-size: TextSize.body;
         font-weight: root.selected ? 600 : 400;
         color: root.enabled ? Theme.text : Theme.dim;
         horizontal-alignment: center;
@@ -316,13 +284,13 @@ export component SegmentButton inherits Rectangle {
 export component FlatButton inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
-    in property <length> font-size: 24px;
+    in property <length> font-size: TextSize.body;
     in property <int> font-weight: 400;
     in property <color> base: Theme.surface;
     in property <color> ink: Theme.text;
     callback clicked();
     background: touch.pressed ? Theme.surface-pressed : root.base;
-    border-radius: 0px;
+    border-radius: Radius.none;
     Text {
         width: parent.width;
         height: parent.height;
@@ -349,14 +317,14 @@ export component StepButton inherits Rectangle {
     callback clicked();
     property <bool> running;
     width: 88px;
-    border-radius: 12px;
+    border-radius: Radius.control;
     background: touch.pressed ? Theme.surface-pressed : Theme.surface;
     Text {
         width: parent.width;
         height: parent.height;
         text: root.text;
         font-family: Theme.sans;
-        font-size: 48px;
+        font-size: TextSize.figure;
         color: Theme.text;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -400,16 +368,16 @@ export component BarButton inherits Rectangle {
     in property <bool> main;
     min-width: max(root.finger, label.min-width + 2 * root.margin);
     preferred-width: max(root.finger, label.preferred-width + 2 * root.margin);
-    background: touch.pressed ? Theme.surface-pressed : (root.main ? #1A2E3B : Theme.surface);
+    background: touch.pressed ? Theme.surface-pressed : (root.main ? Theme.chosen : Theme.surface);
     if root.dots: HorizontalLayout {
         alignment: center;
-        spacing: 6px;
+        spacing: Space.tight;
         for i in 3: VerticalLayout {
             alignment: center;
             Rectangle {
                 width: 6px;
                 height: 6px;
-                border-radius: 3px;
+                border-radius: Radius.bar;
                 background: Theme.text;
             }
         }
@@ -420,9 +388,9 @@ export component BarButton inherits Rectangle {
         height: parent.height;
         text: root.dots ? "" : root.text;
         font-family: Theme.sans;
-        font-size: 24px;
+        font-size: TextSize.body;
         font-weight: root.main ? 600 : 400;
-        color: root.main ? #9FD2F2 : Theme.text;
+        color: root.main ? Theme.blue-text : Theme.text;
         horizontal-alignment: center;
         vertical-alignment: center;
         wrap: word-wrap;
@@ -474,7 +442,7 @@ export component Board inherits Rectangle {
         Rectangle {
             width: parent.width;
             height: parent.height;
-            border-width: sq.mark >= 2 ? 3px : 0px;
+            border-width: sq.mark >= 2 ? Line.strong : Line.none;
             border-color: sq.mark == 3 ? Theme.coral : Theme.amber;
         }
     }
@@ -497,15 +465,15 @@ export component ChoiceRow inherits VerticalLayout {
     in property <[ChoiceData]> choices;
     in property <length> row-height: 72px;
     callback picked(int);
-    spacing: 4px;
+    spacing: Space.close;
     Text {
         text: root.label;
-        font-size: 24px;
+        font-size: TextSize.body;
         color: Theme.muted;
     }
     HorizontalLayout {
         height: root.row-height;
-        spacing: 8px;
+        spacing: Space.small;
         for choice[i] in root.choices: SegmentButton {
             text: choice.label;
             selected: choice.selected;
@@ -533,32 +501,32 @@ export component MachineRow inherits Rectangle {
     callback clicked();
     callback side-clicked();
     height: 84px;
-    border-radius: root.card ? 12px : 0px;
-    background: touch.pressed ? Theme.surface-pressed : (root.selected ? #1A2E3B : (root.card ? Theme.surface : transparent));
+    border-radius: root.card ? Radius.control : Radius.none;
+    background: touch.pressed ? Theme.surface-pressed : (root.selected ? Theme.chosen : (root.card ? Theme.surface : transparent));
     touch := TouchArea {
         clicked => {
             root.clicked();
         }
     }
     HorizontalLayout {
-        padding-left: 16px;
-        padding-right: root.card ? 12px : 0px;
-        spacing: root.card ? 12px : 0px;
+        padding-left: Space.large;
+        padding-right: root.card ? Space.medium : Space.none;
+        spacing: root.card ? Space.medium : Space.none;
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
             Text {
                 text: root.name;
-                font-size: 32px;
+                font-size: TextSize.title;
                 font-weight: root.card ? 600 : 400;
                 color: root.missing ? Theme.dim : Theme.text;
                 overflow: elide;
             }
             HorizontalLayout {
-                spacing: 12px;
+                spacing: Space.medium;
                 Text {
                     text: root.detail;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: root.missing ? Theme.dim : Theme.muted;
                     overflow: elide;
                     horizontal-stretch: 1;
@@ -566,8 +534,8 @@ export component MachineRow inherits Rectangle {
                 Text {
                     text: root.elo;
                     font-family: Theme.mono;
-                    font-size: 24px;
-                    color: root.missing ? Theme.dim : #D9D5CC;
+                    font-size: TextSize.body;
+                    color: root.missing ? Theme.dim : Theme.soft;
                 }
             }
         }
@@ -583,7 +551,7 @@ export component MachineRow inherits Rectangle {
                 commands: "M12 3 L14.7 8.6 L20.8 9.5 L16.4 13.8 L17.4 19.9 L12 17 L6.6 19.9 L7.6 13.8 L3.2 9.5 L9.3 8.6 Z";
                 fill: root.side == 2 ? Theme.text : transparent;
                 stroke: root.side == 2 ? Theme.text : Theme.dim;
-                stroke-width: 2px;
+                stroke-width: Line.border;
             }
             // The chosen one.
             if root.side == 3: Path {
@@ -593,15 +561,15 @@ export component MachineRow inherits Rectangle {
                 viewbox-height: 24;
                 commands: "M5 12.5 L9.5 17 L19 7.5";
                 stroke: Theme.blue;
-                stroke-width: 2.5px;
+                stroke-width: Line.stroke;
             }
             // Its versions, or a list.
             if root.side == 4 || root.side == 5: HorizontalLayout {
                 alignment: center;
-                spacing: 2px;
+                spacing: Space.thin;
                 if root.side == 4: Text {
                     text: root.count;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: root.missing ? Theme.dim : Theme.muted;
                     vertical-alignment: center;
                 }
@@ -614,7 +582,7 @@ export component MachineRow inherits Rectangle {
                         viewbox-height: 24;
                         commands: "M9 5 L16 12 L9 19";
                         stroke: root.missing ? Theme.dim : Theme.muted;
-                        stroke-width: 2px;
+                        stroke-width: Line.border;
                     }
                 }
             }
@@ -629,7 +597,7 @@ export component MachineRow inherits Rectangle {
     if !root.card: Rectangle {
         y: parent.height - 1px;
         height: 1px;
-        background: #1A2025;
+        background: Theme.row-line;
     }
 }
 
@@ -677,7 +645,7 @@ export component VintageList inherits Rectangle {
                     width: parent.width - 32px;
                     height: parent.height - 6px;
                     text: item.name;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     font-weight: 600;
                     color: Theme.muted;
                     vertical-alignment: bottom;
@@ -689,7 +657,7 @@ export component VintageList inherits Rectangle {
                     width: parent.width - 32px;
                     height: parent.height - 24px;
                     text: item.name;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     wrap: word-wrap;
                 }
@@ -704,7 +672,7 @@ export component VintageList inherits Rectangle {
         y: 8px + (self.track - self.bar) * (-list.content-y) / (list.content-height - list.height);
         width: 4px;
         height: self.bar;
-        border-radius: 2px;
-        background: #3A4248;
+        border-radius: Radius.scroll-bar;
+        background: Theme.scroll-bar;
     }
 }

@@ -1,6 +1,7 @@
 // The device's 480×480 screen, following the mockups (glance view, engine move, board to fix).
 
-import { Theme, SquareData, FlatButton, StepButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, MenuRowData, RatedGameData, VoiceChoiceData, HeardLineData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar, UpdateRowData } from "common.slint";
+import { Theme, TextSize, Space, Radius, Line } from "theme.slint";
+import { SquareData, FlatButton, StepButton, BarButton, Board, ChoiceData, SegmentButton, Tile, TileData, HomeTileData, MenuRowData, RatedGameData, VoiceChoiceData, HeardLineData, RowData, ChoiceRow, ClockTileData, ClockRowData, AnalysisLineData, LichessRowData, VintageItemData, MachineRow, VintageList, StatusData, StatusBar, UpdateRowData } from "common.slint";
 
 export struct FixLine {
     verb: string,
@@ -14,7 +15,7 @@ component TitleBar inherits Rectangle {
     callback back();
     height: 72px;
     HorizontalLayout {
-        spacing: 4px;
+        spacing: Space.close;
         Rectangle {
             width: 72px;
             background: back-touch.pressed ? Theme.surface-pressed : transparent;
@@ -22,7 +23,7 @@ component TitleBar inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 text: "‹";
-                font-size: 48px;
+                font-size: TextSize.figure;
                 color: Theme.text;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -35,7 +36,7 @@ component TitleBar inherits Rectangle {
         }
         Text {
             text: root.title;
-            font-size: 32px;
+            font-size: TextSize.title;
             font-weight: 600;
             color: Theme.text;
             vertical-alignment: center;
@@ -44,7 +45,7 @@ component TitleBar inherits Rectangle {
         }
         if root.status != "": Text {
             text: root.status;
-            font-size: 24px;
+            font-size: TextSize.body;
             color: Theme.muted;
             vertical-alignment: center;
         }
@@ -68,8 +69,8 @@ component HomeTileButton inherits Rectangle {
     // Two tiles of a row share it equally, whatever their texts.
     preferred-width: 0px;
     horizontal-stretch: 1;
-    border-radius: 14px;
-    background: touch.pressed ? Theme.surface-pressed : #171C20;
+    border-radius: Radius.card;
+    background: touch.pressed ? Theme.surface-pressed : Theme.card;
     touch := TouchArea {
         enabled: root.tile.enabled;
         clicked => {
@@ -77,9 +78,9 @@ component HomeTileButton inherits Rectangle {
         }
     }
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 8px;
-        spacing: 12px;
+        padding-left: Space.medium;
+        padding-right: Space.small;
+        spacing: Space.medium;
         VerticalLayout {
             alignment: center;
             Image {
@@ -95,7 +96,7 @@ component HomeTileButton inherits Rectangle {
             Text {
                 height: 36px;
                 text: root.tile.label;
-                font-size: 28px;
+                font-size: TextSize.lead;
                 font-weight: 600;
                 color: root.tile.enabled ? Theme.text : Theme.dim;
                 vertical-alignment: center;
@@ -104,7 +105,7 @@ component HomeTileButton inherits Rectangle {
             Text {
                 height: 32px;
                 text: root.tile.detail;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: root.tile.enabled ? Theme.muted : Theme.dim;
                 vertical-alignment: center;
                 overflow: elide;
@@ -123,8 +124,8 @@ component ReplayButton inherits Rectangle {
     callback clicked();
     // Held long enough: the moves follow one another, and letting go adds none.
     property <bool> running;
-    border-radius: 12px;
-    background: root.main ? (touch.pressed ? #4E9CCF : Theme.blue) : (touch.pressed ? Theme.surface-pressed : Theme.surface);
+    border-radius: Radius.control;
+    background: root.main ? (touch.pressed ? Theme.blue-pressed : Theme.blue) : (touch.pressed ? Theme.surface-pressed : Theme.surface);
     // As a bar's buttons: the label's room, then a share of what is left.
     min-width: root.text == "" ? 0px : label.min-width + 24px;
     preferred-width: root.text == "" ? 0px : label.preferred-width + 24px;
@@ -133,7 +134,7 @@ component ReplayButton inherits Rectangle {
         width: parent.width - 24px;
         height: parent.height;
         text: root.text;
-        font-size: 24px;
+        font-size: TextSize.body;
         font-weight: 600;
         color: root.main ? Theme.ground : Theme.text;
         horizontal-alignment: center;
@@ -149,7 +150,7 @@ component ReplayButton inherits Rectangle {
         viewbox-height: 24;
         commands: root.arrow;
         stroke: root.enabled ? Theme.text : Theme.dim;
-        stroke-width: 2.5px;
+        stroke-width: Line.stroke;
     }
     touch := TouchArea {
         enabled: root.enabled;
@@ -201,13 +202,13 @@ export component DeviceWindow inherits Window {
         // version need to be visible until the language and the current operation are known.
         Rectangle {
             x: 184px; y: 92px; width: 112px; height: 112px;
-            border-radius: 24px;
+            border-radius: Radius.mark;
             background: Theme.amber;
             Text {
                 y: 14px; width: parent.width; height: parent.height;
                 text: "♞";
                 font-family: Theme.pieces;
-                font-size: 88px;
+                font-size: TextSize.mark;
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 color: Theme.ground;
@@ -216,7 +217,7 @@ export component DeviceWindow inherits Window {
         Text {
             y: 224px; width: parent.width; height: 64px;
             text: "FemtoChess";
-            font-size: 46px; font-weight: 700;
+            font-size: TextSize.reading; font-weight: 700;
             horizontal-alignment: center;
             vertical-alignment: center;
             color: Theme.text;
@@ -224,27 +225,27 @@ export component DeviceWindow inherits Window {
         Text {
             y: 284px; width: parent.width; height: 32px;
             text: root.boot-version;
-            font-size: 21px;
+            font-size: TextSize.boot;
             horizontal-alignment: center;
             vertical-alignment: center;
             color: Theme.muted;
         }
         for i in 4: Rectangle {
             x: 76px + i * 84px; y: 344px; width: 76px; height: 6px;
-            border-radius: 3px;
+            border-radius: Radius.bar;
             background: Theme.surface-pressed;
             Rectangle {
                 height: parent.height;
                 x: 0px;
                 width: parent.width * (i < root.boot-stage ? 1 : i == root.boot-stage ? root.boot-progress : 0);
-                border-radius: 3px;
+                border-radius: Radius.bar;
                 background: Theme.amber;
             }
         }
         Text {
             y: 368px; width: parent.width; height: 36px;
             text: root.boot-label;
-            font-size: 21px;
+            font-size: TextSize.boot;
             horizontal-alignment: center;
             vertical-alignment: center;
             color: Theme.muted;
@@ -683,35 +684,35 @@ export component DeviceWindow inherits Window {
         }
         VerticalLayout {
             vertical-stretch: 1;
-            padding-top: 8px;
-            padding-left: 12px;
-            padding-right: 12px;
-            padding-bottom: 12px;
-            spacing: 10px;
+            padding-top: Space.small;
+            padding-left: Space.medium;
+            padding-right: Space.medium;
+            padding-bottom: Space.medium;
+            spacing: Space.snug;
             Rectangle {
                 height: 136px;
-                border-radius: 14px;
-                border-width: 2px;
+                border-radius: Radius.card;
+                border-width: Line.border;
                 border-color: Theme.blue;
-                background: play-touch.pressed ? Theme.surface-pressed : #1A2228;
+                background: play-touch.pressed ? Theme.surface-pressed : Theme.card-main;
                 play-touch := TouchArea {
                     clicked => {
                         root.open-new-game();
                     }
                 }
                 HorizontalLayout {
-                    padding-left: 20px;
-                    padding-right: 20px;
-                    padding-top: 8px;
-                    padding-bottom: 8px;
-                    spacing: 12px;
+                    padding-left: Space.wide;
+                    padding-right: Space.wide;
+                    padding-top: Space.small;
+                    padding-bottom: Space.small;
+                    spacing: Space.medium;
                     VerticalLayout {
                         alignment: center;
                         horizontal-stretch: 1;
                         Text {
                             height: 52px;
                             text: root.hm-play;
-                            font-size: 48px;
+                            font-size: TextSize.figure;
                             font-weight: 700;
                             color: Theme.text;
                             vertical-alignment: center;
@@ -719,7 +720,7 @@ export component DeviceWindow inherits Window {
                         if root.hm-notice == "": Text {
                             height: 30px;
                             text: root.hm-opponent;
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: Theme.muted;
                             vertical-alignment: center;
                             overflow: elide;
@@ -727,7 +728,7 @@ export component DeviceWindow inherits Window {
                         if root.hm-notice == "": Text {
                             height: 30px;
                             text: root.hm-set-up;
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: root.hm-can-set-up ? Theme.blue : Theme.dim;
                             vertical-alignment: center;
                             overflow: elide;
@@ -737,7 +738,7 @@ export component DeviceWindow inherits Window {
                         if root.hm-notice != "": Text {
                             height: 66px;
                             text: root.hm-notice;
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: Theme.text;
                             vertical-alignment: center;
                             wrap: word-wrap;
@@ -765,7 +766,7 @@ export component DeviceWindow inherits Window {
             }
             HorizontalLayout {
                 vertical-stretch: 1;
-                spacing: 10px;
+                spacing: Space.snug;
                 HomeTileButton {
                     tile: root.hm-tiles[0];
                     icon: @image-url("icons/analyse.svg");
@@ -783,7 +784,7 @@ export component DeviceWindow inherits Window {
             }
             HorizontalLayout {
                 vertical-stretch: 1;
-                spacing: 10px;
+                spacing: Space.snug;
                 HomeTileButton {
                     tile: root.hm-tiles[2];
                     icon: @image-url("icons/online.svg");
@@ -801,7 +802,7 @@ export component DeviceWindow inherits Window {
             }
             HorizontalLayout {
                 vertical-stretch: 1;
-                spacing: 10px;
+                spacing: Space.snug;
                 HomeTileButton {
                     tile: root.hm-tiles[4];
                     icon: @image-url("icons/openings.svg");
@@ -830,26 +831,26 @@ export component DeviceWindow inherits Window {
         }
         VerticalLayout {
             vertical-stretch: 1;
-            padding: 32px;
-            spacing: 16px;
+            padding: Space.vast;
+            spacing: Space.large;
             alignment: center;
             Text {
                 text: root.setup-hint;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: Theme.muted;
                 horizontal-alignment: center;
                 wrap: word-wrap;
             }
             Text {
                 text: root.link-status;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: Theme.coral;
                 horizontal-alignment: center;
                 wrap: word-wrap;
             }
             FlatButton {
                 height: 80px;
-                border-radius: 12px;
+                border-radius: Radius.control;
                 text: root.setup-button;
                 clicked => {
                     root.open-setup();
@@ -875,62 +876,62 @@ export component DeviceWindow inherits Window {
             VerticalLayout {
                 vertical-stretch: 1;
                 alignment: center;
-                spacing: 8px;
+                spacing: Space.small;
                 HorizontalLayout {
                     alignment: center;
-                    spacing: 8px;
+                    spacing: Space.small;
                     Text {
                         text: root.rs-time;
                         font-family: Theme.mono;
-                        font-size: 136px;
-                        letter-spacing: -3px;
+                        font-size: TextSize.rest;
+                        letter-spacing: TextSize.rest-spacing;
                         color: root.rs-known ? Theme.text : Theme.dim;
                         vertical-alignment: center;
                     }
                     // AM, PM ("p. m." in Spanish): small, so that "12:32" keeps a margin.
                     if root.rs-suffix != "": Text {
                         text: root.rs-suffix;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.muted;
                         vertical-alignment: center;
                     }
                 }
                 Text {
                     text: root.rs-date;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     color: Theme.muted;
                     horizontal-alignment: center;
                 }
             }
             if root.rs-known: VerticalLayout {
                 height: 112px;
-                padding-left: 24px;
-                padding-right: 24px;
-                padding-bottom: 20px;
-                spacing: 4px;
+                padding-left: Space.broad;
+                padding-right: Space.broad;
+                padding-bottom: Space.wide;
+                spacing: Space.close;
                 alignment: end;
                 Text {
                     text: root.rs-status;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.text;
                     horizontal-alignment: center;
                     overflow: elide;
                 }
                 Text {
                     text: root.rs-hint;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     horizontal-alignment: center;
                 }
             }
             if !root.rs-known: VerticalLayout {
-                padding-left: 24px;
-                padding-right: 24px;
-                padding-bottom: 16px;
-                spacing: 12px;
+                padding-left: Space.broad;
+                padding-right: Space.broad;
+                padding-bottom: Space.large;
+                spacing: Space.medium;
                 if root.rs-hint != "": Text {
                     text: root.rs-hint;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     horizontal-alignment: center;
                 }
@@ -939,7 +940,7 @@ export component DeviceWindow inherits Window {
                     FlatButton {
                         width: 240px;
                         height: 56px;
-                        border-radius: 12px;
+                        border-radius: Radius.control;
                         ink: Theme.blue;
                         text: root.rs-button;
                         clicked => {
@@ -970,11 +971,11 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 64px;
             HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                padding-top: 8px;
-                padding-bottom: 8px;
-                spacing: 8px;
+                padding-left: Space.medium;
+                padding-right: Space.medium;
+                padding-top: Space.small;
+                padding-bottom: Space.small;
+                spacing: Space.small;
                 for tab[i] in root.tz-tabs: SegmentButton {
                     text: tab.label;
                     selected: tab.selected;
@@ -1010,25 +1011,25 @@ export component DeviceWindow inherits Window {
             }
         }
         VerticalLayout {
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 8px;
-            padding-bottom: 16px;
-            spacing: 12px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.small;
+            padding-bottom: Space.large;
+            spacing: Space.medium;
             VerticalLayout {
                 height: 128px;
                 alignment: center;
                 Text {
                     text: root.sh-time;
                     font-family: Theme.mono;
-                    font-size: 56px;
+                    font-size: TextSize.set-time;
                     font-weight: 700;
                     color: Theme.text;
                     horizontal-alignment: center;
                 }
                 Text {
                     text: root.sh-date;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     horizontal-alignment: center;
                     wrap: word-wrap;
@@ -1040,7 +1041,7 @@ export component DeviceWindow inherits Window {
             }
             if root.sh-fields.length > 0: HorizontalLayout {
                 height: 64px;
-                spacing: 8px;
+                spacing: Space.small;
                 for field[i] in root.sh-fields: SegmentButton {
                     text: field.label;
                     selected: field.selected;
@@ -1051,7 +1052,7 @@ export component DeviceWindow inherits Window {
             }
             HorizontalLayout {
                 height: 80px;
-                spacing: 12px;
+                spacing: Space.medium;
                 StepButton {
                     text: "−";
                     clicked => {
@@ -1061,18 +1062,18 @@ export component DeviceWindow inherits Window {
                 HorizontalLayout {
                     horizontal-stretch: 1;
                     alignment: center;
-                    spacing: 10px;
+                    spacing: Space.snug;
                     Text {
                         text: root.sh-value;
                         font-family: Theme.mono;
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         font-weight: 700;
                         color: Theme.text;
                         vertical-alignment: center;
                     }
                     if root.sh-unit != "": Text {
                         text: root.sh-unit;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.muted;
                         vertical-alignment: center;
                     }
@@ -1087,11 +1088,11 @@ export component DeviceWindow inherits Window {
             FlatButton {
                 vertical-stretch: 1;
                 min-height: 76px;
-                border-radius: 12px;
+                border-radius: Radius.control;
                 base: Theme.blue;
                 ink: Theme.ground;
                 text: root.sh-save;
-                font-size: 32px;
+                font-size: TextSize.title;
                 font-weight: 700;
                 clicked => {
                     root.save-time();
@@ -1104,12 +1105,12 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 80px;
             HorizontalLayout {
-                padding-left: 20px;
-                padding-right: 20px;
-                spacing: 12px;
+                padding-left: Space.wide;
+                padding-right: Space.wide;
+                spacing: Space.medium;
                 Text {
                     text: root.opp-name;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -1117,7 +1118,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.opp-detail;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
@@ -1125,7 +1126,7 @@ export component DeviceWindow inherits Window {
                 Text {
                     text: root.opp-clock;
                     font-family: Theme.mono;
-                    font-size: 48px;
+                    font-size: TextSize.figure;
                     color: root.opp-running ? Theme.text : Theme.muted;
                     horizontal-alignment: right;
                     vertical-alignment: center;
@@ -1140,15 +1141,15 @@ export component DeviceWindow inherits Window {
         VerticalLayout {
             height: 215px;
             alignment: center;
-            spacing: 4px;
+            spacing: Space.close;
             // Who played the last move: a long name (a vintage machine's) elided, as the news
             // below.
             HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
+                padding-left: Space.large;
+                padding-right: Space.large;
                 Text {
                     text: root.caption;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     horizontal-alignment: center;
                     overflow: elide;
@@ -1157,17 +1158,17 @@ export component DeviceWindow inherits Window {
             Text {
                 text: root.headline;
                 font-family: Theme.mono;
-                font-size: 112px;
+                font-size: TextSize.move;
                 font-weight: 700;
                 color: Theme.text;
                 horizontal-alignment: center;
             }
             HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
+                padding-left: Space.large;
+                padding-right: Space.large;
                 Text {
                     text: root.detail;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: root.game-over ? Theme.amber : Theme.muted;
                     horizontal-alignment: center;
                     overflow: elide;
@@ -1176,42 +1177,42 @@ export component DeviceWindow inherits Window {
         }
         Rectangle {
             height: 97px;
-            background: root.you-running ? #131A1F : transparent;
+            background: root.you-running ? Theme.strip : transparent;
             Rectangle {
                 x: 0;
                 width: 6px;
                 background: root.you-running ? Theme.blue : transparent;
             }
             HorizontalLayout {
-                padding-left: 20px;
-                padding-right: 20px;
+                padding-left: Space.wide;
+                padding-right: Space.wide;
                 VerticalLayout {
                     alignment: center;
                     Text {
                         text: root.you-name;
-                        font-size: 32px;
+                        font-size: TextSize.title;
                         font-weight: 600;
                         color: Theme.text;
                     }
                     if root.you-rating == "": Text {
                         text: root.you-detail;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.blue;
                     }
                     // The game over: the player's rating before and after, or why it is as it was.
                     if root.you-rating != "": Text {
                         text: root.you-rating;
                         font-family: root.you-counted ? Theme.mono : Theme.sans;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         font-weight: root.you-counted ? 700 : 400;
-                        color: root.you-counted ? #9FD2F2 : Theme.muted;
+                        color: root.you-counted ? Theme.blue-text : Theme.muted;
                         overflow: elide;
                     }
                 }
                 Text {
                     text: root.you-clock;
                     font-family: Theme.mono;
-                    font-size: root.you-rating == "" ? 64px : 40px;
+                    font-size: root.you-rating == "" ? TextSize.clock : TextSize.value;
                     font-weight: 700;
                     color: Theme.text;
                     horizontal-alignment: right;
@@ -1227,7 +1228,7 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 88px;
-            spacing: 1px;
+            spacing: Space.hair;
             for action[i] in root.actions: BarButton {
                 text: action;
                 main: root.hurry && i == 0;
@@ -1240,7 +1241,7 @@ export component DeviceWindow inherits Window {
 
     // Who played the game just over (mockup "Oublié ?").
     if root.screen == 1 && root.who-title != "": Rectangle {
-        background: #0D1012A6;
+        background: Theme.veil;
         TouchArea {
             clicked => {
                 root.close-who();
@@ -1249,17 +1250,17 @@ export component DeviceWindow inherits Window {
         Rectangle {
             y: parent.height - self.height;
             height: 248px;
-            border-top-left-radius: 16px;
-            border-top-right-radius: 16px;
-            background: #161B1F;
+            border-top-left-radius: Radius.sheet;
+            border-top-right-radius: Radius.sheet;
+            background: Theme.sheet;
             TouchArea { }
             VerticalLayout {
-                padding: 16px;
-                spacing: 8px;
+                padding: Space.large;
+                spacing: Space.small;
                 Text {
                     height: 40px;
                     text: root.who-title;
-                    font-size: 28px;
+                    font-size: TextSize.lead;
                     font-weight: 600;
                     color: Theme.text;
                     horizontal-alignment: center;
@@ -1269,21 +1270,21 @@ export component DeviceWindow inherits Window {
                 Text {
                     height: 36px;
                     text: root.who-detail;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                     overflow: elide;
                 }
                 HorizontalLayout {
-                    spacing: 12px;
+                    spacing: Space.medium;
                     for label[i] in [root.who-me, root.who-guest]: FlatButton {
                         horizontal-stretch: 1;
                         preferred-width: 0px;
-                        border-radius: 12px;
-                        base: i == 0 ? Theme.blue : #222A30;
+                        border-radius: Radius.control;
+                        base: i == 0 ? Theme.blue : Theme.sheet-surface;
                         ink: i == 0 ? Theme.ground : Theme.text;
-                        font-size: 28px;
+                        font-size: TextSize.lead;
                         font-weight: i == 0 ? 700 : 600;
                         text: label;
                         clicked => {
@@ -1297,7 +1298,7 @@ export component DeviceWindow inherits Window {
 
     // The game's menu (mockup "Le menu ⋯"): over the game, closed by a touch above it.
     if root.screen == 1 && root.menu.length > 0: Rectangle {
-        background: #0D1012A6;
+        background: Theme.veil;
         TouchArea {
             clicked => {
                 root.close-menu();
@@ -1306,17 +1307,17 @@ export component DeviceWindow inherits Window {
         Rectangle {
             y: parent.height - self.height;
             height: 48px + root.menu.length * 116px;
-            border-top-left-radius: 16px;
-            border-top-right-radius: 16px;
-            background: #161B1F;
+            border-top-left-radius: Radius.sheet;
+            border-top-right-radius: Radius.sheet;
+            background: Theme.sheet;
             // Between the rows, a touch does nothing.
             TouchArea { }
             Rectangle {
                 y: 13px;
                 width: 48px;
                 height: 6px;
-                border-radius: 3px;
-                background: #3A434A;
+                border-radius: Radius.bar;
+                background: Theme.outline;
             }
             TouchArea {
                 y: 0px;
@@ -1330,17 +1331,17 @@ export component DeviceWindow inherits Window {
                 y: 44px + i * 116px;
                 width: parent.width - 32px;
                 height: 104px;
-                border-radius: 12px;
-                background: menu-touch.pressed ? Theme.surface-pressed : #222A30;
+                border-radius: Radius.control;
+                background: menu-touch.pressed ? Theme.surface-pressed : Theme.sheet-surface;
                 menu-touch := TouchArea {
                     clicked => {
                         root.menu-row(i);
                     }
                 }
                 HorizontalLayout {
-                    padding-left: 20px;
-                    padding-right: 16px;
-                    spacing: 20px;
+                    padding-left: Space.wide;
+                    padding-right: Space.large;
+                    spacing: Space.wide;
                     VerticalLayout {
                         alignment: center;
                         Image {
@@ -1356,7 +1357,7 @@ export component DeviceWindow inherits Window {
                         Text {
                             height: 38px;
                             text: row.label;
-                            font-size: 28px;
+                            font-size: TextSize.lead;
                             font-weight: 600;
                             color: Theme.text;
                             vertical-alignment: center;
@@ -1365,7 +1366,7 @@ export component DeviceWindow inherits Window {
                         Text {
                             height: 34px;
                             text: row.detail;
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: Theme.muted;
                             vertical-alignment: center;
                             overflow: elide;
@@ -1376,14 +1377,14 @@ export component DeviceWindow inherits Window {
                         Rectangle {
                             width: 56px;
                             height: 32px;
-                            border-radius: 16px;
-                            background: row.on == 1 ? Theme.blue : #3A434A;
+                            border-radius: Radius.sheet;
+                            background: row.on == 1 ? Theme.blue : Theme.outline;
                             Rectangle {
                                 x: row.on == 1 ? 28px : 4px;
                                 y: 4px;
                                 width: 24px;
                                 height: 24px;
-                                border-radius: 12px;
+                                border-radius: Radius.control;
                                 background: row.on == 1 ? Theme.ground : Theme.text;
                             }
                         }
@@ -1396,23 +1397,23 @@ export component DeviceWindow inherits Window {
     if root.screen == 2: VerticalLayout {
         Rectangle {
             height: 64px;
-            background: #2A2214;
+            background: Theme.amber-ground;
             HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                spacing: 12px;
+                padding-left: Space.large;
+                padding-right: Space.large;
+                spacing: Space.medium;
                 Text {
                     text: root.em-title;
                     overflow: elide;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     font-weight: 600;
                     color: Theme.amber;
                     vertical-alignment: center;
                 }
                 Text {
                     text: root.em-status;
-                    font-size: 24px;
-                    color: #D9D5CC;
+                    font-size: TextSize.body;
+                    color: Theme.soft;
                     horizontal-alignment: right;
                     vertical-alignment: center;
                 }
@@ -1425,8 +1426,8 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 320px;
-            padding: 16px;
-            spacing: 16px;
+            padding: Space.large;
+            spacing: Space.large;
             Board {
                 size: 288px;
                 squares: root.board;
@@ -1435,40 +1436,40 @@ export component DeviceWindow inherits Window {
             }
             VerticalLayout {
                 alignment: center;
-                spacing: 8px;
+                spacing: Space.small;
                 Text {
                     text: root.em-san;
                     font-family: Theme.mono;
-                    font-size: 48px;
+                    font-size: TextSize.figure;
                     font-weight: 700;
                     color: Theme.amber;
                 }
                 Text {
                     text: root.em-from-to;
                     font-family: Theme.mono;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.text;
                 }
                 Text {
                     text: root.em-spoken;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     wrap: word-wrap;
                 }
                 if root.em-news != "": Text {
                     text: root.em-news;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     font-weight: 600;
-                    color: #9FD2F2;
+                    color: Theme.blue-text;
                     wrap: word-wrap;
                 }
             }
         }
         if root.em-undo != "": HorizontalLayout {
             height: 96px;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-bottom: 16px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-bottom: Space.large;
             FlatButton {
                 text: root.em-undo;
                 clicked => {
@@ -1482,14 +1483,14 @@ export component DeviceWindow inherits Window {
     if root.screen == 21: VerticalLayout {
         Rectangle {
             height: 64px;
-            background: #2A2214;
+            background: Theme.amber-ground;
             HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
+                padding-left: Space.large;
+                padding-right: Space.large;
                 Text {
                     text: root.it-title;
                     overflow: elide;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     font-weight: 600;
                     color: Theme.amber;
                     vertical-alignment: center;
@@ -1503,8 +1504,8 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 320px;
-            padding: 16px;
-            spacing: 16px;
+            padding: Space.large;
+            spacing: Space.large;
             Board {
                 size: 288px;
                 squares: root.board;
@@ -1513,16 +1514,16 @@ export component DeviceWindow inherits Window {
             }
             VerticalLayout {
                 alignment: center;
-                spacing: 12px;
+                spacing: Space.medium;
                 Text {
                     text: root.it-detail;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.text;
                     wrap: word-wrap;
                 }
                 Text {
                     text: root.it-hint;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     wrap: word-wrap;
                 }
@@ -1530,10 +1531,10 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 96px;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-bottom: 16px;
-            spacing: 8px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-bottom: Space.large;
+            spacing: Space.small;
             for action[i] in root.it-actions: FlatButton {
                 text: action;
                 clicked => {
@@ -1550,22 +1551,22 @@ export component DeviceWindow inherits Window {
     if root.screen == 26: VerticalLayout {
         Rectangle {
             height: 72px;
-            background: #2E1A16;
+            background: Theme.coral-ground;
             HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                spacing: 12px;
+                padding-left: Space.large;
+                padding-right: Space.large;
+                spacing: Space.medium;
                 Text {
                     text: root.tu-mark;
                     font-family: Theme.mono;
-                    font-size: 48px;
+                    font-size: TextSize.figure;
                     font-weight: 700;
                     color: Theme.coral;
                     vertical-alignment: center;
                 }
                 Text {
                     text: root.tu-name;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -1575,8 +1576,8 @@ export component DeviceWindow inherits Window {
                 Text {
                     text: root.tu-eval;
                     font-family: Theme.mono;
-                    font-size: 24px;
-                    color: #D9D5CC;
+                    font-size: TextSize.body;
+                    color: Theme.soft;
                     horizontal-alignment: right;
                     vertical-alignment: center;
                 }
@@ -1589,8 +1590,8 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 304px;
-            padding: 16px;
-            spacing: 16px;
+            padding: Space.large;
+            spacing: Space.large;
             alignment: LayoutAlignment.start;
             Board {
                 size: 216px;
@@ -1601,32 +1602,32 @@ export component DeviceWindow inherits Window {
             }
             VerticalLayout {
                 alignment: LayoutAlignment.start;
-                spacing: 12px;
+                spacing: Space.medium;
                 horizontal-stretch: 1;
                 VerticalLayout {
                     Text {
                         text: root.tu-san;
                         font-family: Theme.mono;
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         font-weight: 700;
                         color: Theme.text;
                     }
                     Text {
                         text: root.tu-reason;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.text;
                         wrap: word-wrap;
                     }
                 }
                 if root.tu-line != "": Text {
                     text: root.tu-line;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: root.tu-threat ? Theme.coral : Theme.amber;
                     wrap: word-wrap;
                 }
                 if root.tu-players != "": Text {
                     text: root.tu-players;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     wrap: word-wrap;
                 }
@@ -1634,24 +1635,24 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 104px;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-bottom: 16px;
-            spacing: 16px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-bottom: Space.large;
+            spacing: Space.large;
             // Two buttons of the same width, whatever their labels.
             for action[i] in root.tu-actions: Rectangle {
                 horizontal-stretch: 1;
                 preferred-width: 0px;
                 min-width: 0px;
-                border-radius: 12px;
-                background: i == 0 ? (touch.pressed ? #4E9CCF : Theme.blue) : (touch.pressed ? Theme.surface-pressed : transparent);
-                border-width: i == 0 ? 0px : 2px;
-                border-color: #3A434A;
+                border-radius: Radius.control;
+                background: i == 0 ? (touch.pressed ? Theme.blue-pressed : Theme.blue) : (touch.pressed ? Theme.surface-pressed : transparent);
+                border-width: i == 0 ? Line.none : Line.border;
+                border-color: Theme.outline;
                 Text {
                     width: parent.width;
                     height: parent.height;
                     text: action;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: i == 0 ? 700 : 600;
                     color: i == 0 ? Theme.ground : Theme.text;
                     horizontal-alignment: center;
@@ -1670,23 +1671,23 @@ export component DeviceWindow inherits Window {
     if root.screen == 3: VerticalLayout {
         Rectangle {
             height: 64px;
-            background: #2E1A16;
+            background: Theme.coral-ground;
             HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                spacing: 12px;
+                padding-left: Space.large;
+                padding-right: Space.large;
+                spacing: Space.medium;
                 Text {
                     text: root.fix-title;
                     overflow: elide;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     font-weight: 600;
                     color: Theme.coral;
                     vertical-alignment: center;
                 }
                 Text {
                     text: root.fix-status;
-                    font-size: 24px;
-                    color: #D9D5CC;
+                    font-size: TextSize.body;
+                    color: Theme.soft;
                     horizontal-alignment: right;
                     vertical-alignment: center;
                 }
@@ -1699,25 +1700,25 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 320px;
-            padding: 16px;
-            spacing: 16px;
+            padding: Space.large;
+            spacing: Space.large;
             Board {
                 size: 288px;
                 squares: root.board;
             }
             VerticalLayout {
                 alignment: center;
-                spacing: 16px;
+                spacing: Space.large;
                 for line in root.fixes: VerticalLayout {
                     Text {
                         text: line.verb;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.muted;
                     }
                     Text {
                         text: line.target;
                         font-family: Theme.mono;
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         font-weight: 700;
                         color: Theme.text;
                     }
@@ -1726,12 +1727,12 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 96px;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-bottom: 16px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-bottom: Space.large;
             Text {
                 text: root.fix-hint;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: Theme.muted;
                 wrap: word-wrap;
                 vertical-alignment: center;
@@ -1743,14 +1744,14 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 72px;
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -1764,7 +1765,7 @@ export component DeviceWindow inherits Window {
                 // The title has the room the link to Lichess leaves; cut, if longer still.
                 Text {
                     text: root.ng-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -1782,7 +1783,7 @@ export component DeviceWindow inherits Window {
                         viewbox-height: 24;
                         commands: "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4";
                         stroke: Theme.text;
-                        stroke-width: 2px;
+                        stroke-width: Line.border;
                     }
                     settings-touch := TouchArea {
                         clicked => {
@@ -1795,11 +1796,11 @@ export component DeviceWindow inherits Window {
                     horizontal-stretch: 0;
                     background: online-touch.pressed ? Theme.surface-pressed : transparent;
                     HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
+                        padding-left: Space.large;
+                        padding-right: Space.large;
                         Text {
                             text: root.ng-online + " ›";
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: Theme.blue;
                             vertical-alignment: center;
                         }
@@ -1818,15 +1819,15 @@ export component DeviceWindow inherits Window {
             }
         }
         VerticalLayout {
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 8px;
-            padding-bottom: 8px;
-            spacing: root.ng-program-module != "" ? 5px : 12px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.small;
+            padding-bottom: Space.small;
+            spacing: root.ng-program-module != "" ? Space.squeezed : Space.medium;
             alignment: LayoutAlignment.start;
             HorizontalLayout {
                 height: 80px;
-                spacing: 8px;
+                spacing: Space.small;
                 for choice[i] in root.ng-opponents: SegmentButton {
                     text: choice.label;
                     selected: choice.selected;
@@ -1838,11 +1839,11 @@ export component DeviceWindow inherits Window {
             }
             if root.ng-program != "": VerticalLayout {
                 height: 116px;
-                spacing: 6px;
+                spacing: Space.tight;
                 Text {
                     height: 48px;
                     text: root.ng-program;
-                    font-size: 34px;
+                    font-size: TextSize.program;
                     font-weight: 700;
                     color: Theme.text;
                     horizontal-alignment: center;
@@ -1850,7 +1851,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.ng-program-detail;
-                    font-size: 20px;
+                    font-size: TextSize.fine;
                     color: Theme.muted;
                     horizontal-alignment: center;
                     wrap: word-wrap;
@@ -1859,7 +1860,7 @@ export component DeviceWindow inherits Window {
             // A vintage opponent (mockup "New game · Vintage"): its card opens the picker; its
             // level, quicker or slower, is its clock.
             if root.ng-vintage: VerticalLayout {
-                spacing: root.ng-program-module != "" ? 5px : 12px;
+                spacing: root.ng-program-module != "" ? Space.squeezed : Space.medium;
                 MachineRow {
                     card: true;
                     name: root.ng-machine.name;
@@ -1873,12 +1874,12 @@ export component DeviceWindow inherits Window {
                 }
                 if root.ng-program-level != "": HorizontalLayout {
                     height: 80px;
-                    spacing: 12px;
+                    spacing: Space.medium;
                     FlatButton {
                         width: 80px;
-                        border-radius: 12px;
+                        border-radius: Radius.control;
                         text: "−";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         clicked => {
                             root.weaker();
                         }
@@ -1888,14 +1889,14 @@ export component DeviceWindow inherits Window {
                         horizontal-stretch: 1;
                         Text {
                             text: root.ng-program-level;
-                            font-size: 32px;
+                            font-size: TextSize.title;
                             font-weight: 600;
                             color: Theme.text;
                             horizontal-alignment: center;
                         }
                         Text {
                             text: root.ng-program-pace;
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: Theme.muted;
                             horizontal-alignment: center;
                             overflow: elide;
@@ -1903,9 +1904,9 @@ export component DeviceWindow inherits Window {
                     }
                     FlatButton {
                         width: 80px;
-                        border-radius: 12px;
+                        border-radius: Radius.control;
                         text: "+";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         clicked => {
                             root.stronger();
                         }
@@ -1913,9 +1914,9 @@ export component DeviceWindow inherits Window {
                 }
                 if root.ng-program-module != "": FlatButton {
                     height: 48px;
-                    border-radius: 12px;
+                    border-radius: Radius.control;
                     text: root.ng-program-module + "  ›";
-                    font-size: 22px;
+                    font-size: TextSize.note;
                     clicked => { root.next-vintage-module(); }
                 }
                 // No levels (Turochamp), or no ROM: what it is, or how to add it, in the room
@@ -1923,7 +1924,7 @@ export component DeviceWindow inherits Window {
                 if root.ng-program-level == "": Text {
                     height: 112px;
                     text: root.ng-program-note;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: root.ng-program-missing ? Theme.coral : Theme.muted;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -1933,26 +1934,26 @@ export component DeviceWindow inherits Window {
             }
             if root.ng-program == "" && !root.ng-vintage: VerticalLayout {
                 height: 116px;
-                spacing: 12px;
+                spacing: Space.medium;
                 HorizontalLayout {
                     height: 80px;
-                    spacing: 12px;
+                    spacing: Space.medium;
                     FlatButton {
                         width: 80px;
-                        border-radius: 12px;
+                        border-radius: Radius.control;
                         text: "−";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         clicked => {
                             root.weaker();
                         }
                     }
                     HorizontalLayout {
                         alignment: center;
-                        spacing: 10px;
+                        spacing: Space.snug;
                         Text {
                             text: root.ng-elo;
                             font-family: Theme.mono;
-                            font-size: 64px;
+                            font-size: TextSize.clock;
                             font-weight: 700;
                             color: Theme.text;
                             vertical-alignment: center;
@@ -1961,21 +1962,21 @@ export component DeviceWindow inherits Window {
                             alignment: center;
                             Text {
                                 text: root.ng-elo-unit;
-                                font-size: 24px;
+                                font-size: TextSize.body;
                                 color: Theme.muted;
                             }
                             if root.ng-player != "": Text {
                                 text: root.ng-player;
-                                font-size: 20px;
+                                font-size: TextSize.fine;
                                 color: Theme.blue;
                             }
                         }
                     }
                     FlatButton {
                         width: 80px;
-                        border-radius: 12px;
+                        border-radius: Radius.control;
                         text: "+";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         clicked => {
                             root.stronger();
                         }
@@ -1986,22 +1987,22 @@ export component DeviceWindow inherits Window {
                     Rectangle {
                         y: 9px;
                         height: 6px;
-                        border-radius: 3px;
-                        background: #2B3339;
+                        border-radius: Radius.bar;
+                        background: Theme.groove;
                     }
                     Rectangle {
                         x: 0;
                         y: 9px;
                         width: parent.width * root.ng-elo-fraction;
                         height: 6px;
-                        border-radius: 3px;
+                        border-radius: Radius.bar;
                         background: Theme.blue;
                     }
                     Rectangle {
                         x: parent.width * root.ng-elo-fraction - 12px;
                         width: 24px;
                         height: 24px;
-                        border-radius: 12px;
+                        border-radius: Radius.control;
                         background: Theme.text;
                     }
                     slider := TouchArea {
@@ -2018,20 +2019,20 @@ export component DeviceWindow inherits Window {
             }
             HorizontalLayout {
                 height: 80px;
-                spacing: 12px;
+                spacing: Space.medium;
                 HorizontalLayout {
-                    spacing: 8px;
+                    spacing: Space.small;
                     for choice[i] in root.ng-colors: Rectangle {
                         width: 80px;
-                        border-radius: 12px;
-                        border-width: 2px;
+                        border-radius: Radius.control;
+                        border-width: Line.border;
                         border-color: choice.selected ? Theme.blue : transparent;
-                        background: choice.selected ? #1A2E3B : Theme.surface;
+                        background: choice.selected ? Theme.chosen : Theme.surface;
                         Rectangle {
                             width: 36px;
                             height: 36px;
-                            border-radius: 18px;
-                            border-width: i == 0 ? 0px : 2px;
+                            border-radius: self.height / 2;
+                            border-width: i == 0 ? Line.none : Line.border;
                             border-color: Theme.muted;
                             background: i == 0 ? Theme.white-piece : (i == 2 ? Theme.black-piece : @linear-gradient(90deg, Theme.white-piece 50%, Theme.black-piece 50%));
                         }
@@ -2043,32 +2044,32 @@ export component DeviceWindow inherits Window {
                     }
                 }
                 if root.ng-vintage: FlatButton {
-                    border-radius: 12px;
+                    border-radius: Radius.control;
                     enabled: root.ng-can-start;
                     base: root.ng-can-start ? Theme.blue : Theme.surface;
                     ink: Theme.ground;
                     text: root.ng-start;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 700;
                     clicked => {
                         root.start();
                     }
                 }
                 if !root.ng-vintage: Rectangle {
-                    border-radius: 12px;
+                    border-radius: Radius.control;
                     background: time-touch.pressed ? Theme.surface-pressed : Theme.surface;
                     VerticalLayout {
-                        padding-left: 16px;
+                        padding-left: Space.large;
                         alignment: center;
                         Text {
                             text: root.ng-clock-label;
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: Theme.muted;
                         }
                         Text {
                             text: root.ng-time;
                             font-family: Theme.mono;
-                            font-size: 32px;
+                            font-size: TextSize.title;
                             font-weight: 700;
                             color: Theme.text;
                         }
@@ -2082,12 +2083,12 @@ export component DeviceWindow inherits Window {
             }
             if !root.ng-vintage: FlatButton {
                 height: 80px;
-                border-radius: 12px;
+                border-radius: Radius.control;
                 enabled: root.ng-can-start;
                 base: root.ng-can-start ? Theme.blue : Theme.surface;
                 ink: Theme.ground;
                 text: root.ng-start;
-                font-size: 32px;
+                font-size: TextSize.title;
                 font-weight: 700;
                 clicked => {
                     root.start();
@@ -2119,11 +2120,11 @@ export component DeviceWindow inherits Window {
             Rectangle {
                 height: 72px;
                 HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    padding-top: 8px;
-                    padding-bottom: 8px;
-                    spacing: 8px;
+                    padding-left: Space.large;
+                    padding-right: Space.large;
+                    padding-top: Space.small;
+                    padding-bottom: Space.small;
+                    spacing: Space.small;
                     for tab[i] in root.vp-tabs: SegmentButton {
                         text: tab.label;
                         selected: tab.selected;
@@ -2142,49 +2143,49 @@ export component DeviceWindow inherits Window {
             if root.vp-elo != "": Rectangle {
                 height: 72px;
                 HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    padding-top: 4px;
-                    padding-bottom: 4px;
-                    spacing: 12px;
+                    padding-left: Space.large;
+                    padding-right: Space.large;
+                    padding-top: Space.close;
+                    padding-bottom: Space.close;
+                    spacing: Space.medium;
                     FlatButton {
                         width: 88px;
-                        border-radius: 12px;
+                        border-radius: Radius.control;
                         text: "−";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         clicked => {
                             root.vintage-weaker();
                         }
                     }
                     HorizontalLayout {
                         alignment: center;
-                        spacing: 10px;
+                        spacing: Space.snug;
                         Text {
                             text: root.vp-near;
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: Theme.muted;
                             vertical-alignment: center;
                         }
                         Text {
                             text: root.vp-elo;
                             font-family: Theme.mono;
-                            font-size: 48px;
+                            font-size: TextSize.figure;
                             font-weight: 700;
                             color: Theme.text;
                             vertical-alignment: center;
                         }
                         Text {
                             text: root.vp-elo-unit;
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: Theme.muted;
                             vertical-alignment: center;
                         }
                     }
                     FlatButton {
                         width: 88px;
-                        border-radius: 12px;
+                        border-radius: Radius.control;
                         text: "+";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         clicked => {
                             root.vintage-stronger();
                         }
@@ -2254,14 +2255,14 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 64px;
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Space.close;
                 Rectangle {
                     width: 64px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -2274,7 +2275,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.su-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -2287,35 +2288,35 @@ export component DeviceWindow inherits Window {
             }
         }
         HorizontalLayout {
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 12px;
-            spacing: 16px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.medium;
+            spacing: Space.large;
             VerticalLayout {
                 width: 216px;
-                spacing: 8px;
+                spacing: Space.small;
                 Board {
                     size: 216px;
                     squares: root.board;
                 }
                 Text {
                     text: root.su-message;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: root.su-error ? Theme.coral : Theme.muted;
                     wrap: word-wrap;
                 }
             }
             VerticalLayout {
-                spacing: 8px;
+                spacing: Space.small;
                 alignment: LayoutAlignment.start;
                 Text {
                     text: root.su-turn-label;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                 }
                 HorizontalLayout {
                     height: 56px;
-                    spacing: 8px;
+                    spacing: Space.small;
                     for choice[i] in root.su-turns: SegmentButton {
                         text: choice.label;
                         selected: choice.selected;
@@ -2326,17 +2327,17 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.su-castling-label;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                 }
                 HorizontalLayout {
                     height: 52px;
-                    spacing: 8px;
+                    spacing: Space.small;
                     Text {
                         width: 24px;
                         text: "♔";
                         font-family: Theme.pieces;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.text;
                         vertical-alignment: center;
                     }
@@ -2350,12 +2351,12 @@ export component DeviceWindow inherits Window {
                 }
                 HorizontalLayout {
                     height: 52px;
-                    spacing: 8px;
+                    spacing: Space.small;
                     Text {
                         width: 24px;
                         text: "♚";
                         font-family: Theme.pieces;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.text;
                         vertical-alignment: center;
                     }
@@ -2371,22 +2372,22 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 96px;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-bottom: 16px;
-            spacing: 16px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-bottom: Space.large;
+            spacing: Space.large;
             FlatButton {
-                border-radius: 12px;
+                border-radius: Radius.control;
                 text: root.su-flip;
                 clicked => {
                     root.flip-board();
                 }
             }
             FlatButton {
-                border-radius: 12px;
+                border-radius: Radius.control;
                 base: Theme.blue;
                 ink: Theme.ground;
-                font-size: 32px;
+                font-size: TextSize.title;
                 font-weight: 700;
                 text: root.su-start;
                 clicked => {
@@ -2400,19 +2401,19 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 64px;
             HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                spacing: 12px;
+                padding-left: Space.large;
+                padding-right: Space.large;
+                spacing: Space.medium;
                 Text {
                     text: root.ph-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
                 }
                 Text {
                     text: root.ph-status;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.blue;
                     horizontal-alignment: right;
                     vertical-alignment: center;
@@ -2426,8 +2427,8 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 320px;
-            padding: 16px;
-            spacing: 16px;
+            padding: Space.large;
+            spacing: Space.large;
             Board {
                 size: 288px;
                 squares: root.board;
@@ -2436,24 +2437,24 @@ export component DeviceWindow inherits Window {
             }
             VerticalLayout {
                 alignment: center;
-                spacing: 4px;
+                spacing: Space.close;
                 Text {
                     text: root.ph-asks;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     wrap: word-wrap;
                 }
                 Text {
                     text: root.ph-from;
                     font-family: Theme.mono;
-                    font-size: 48px;
+                    font-size: TextSize.figure;
                     font-weight: 700;
                     color: Theme.amber;
                 }
                 Text {
                     text: root.ph-to;
                     font-family: Theme.mono;
-                    font-size: 48px;
+                    font-size: TextSize.figure;
                     font-weight: 700;
                     color: Theme.amber;
                 }
@@ -2461,12 +2462,12 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 96px;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-bottom: 16px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-bottom: Space.large;
             Text {
                 text: root.ph-hint;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: Theme.muted;
                 wrap: word-wrap;
                 vertical-alignment: center;
@@ -2478,15 +2479,15 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 72px;
             HorizontalLayout {
-                padding-right: 16px;
-                spacing: 4px;
+                padding-right: Space.large;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -2499,14 +2500,14 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.lc-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
                 }
                 Text {
                     text: root.lc-status;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.blue;
                     horizontal-alignment: right;
                     vertical-alignment: center;
@@ -2520,11 +2521,11 @@ export component DeviceWindow inherits Window {
             }
         }
         VerticalLayout {
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 12px;
-            padding-bottom: 12px;
-            spacing: 10px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.medium;
+            padding-bottom: Space.medium;
+            spacing: Space.snug;
             alignment: center;
             vertical-stretch: 1;
             if root.lc-has-qr: HorizontalLayout {
@@ -2538,7 +2539,7 @@ export component DeviceWindow inherits Window {
             }
             Text {
                 text: root.lc-headline;
-                font-size: 32px;
+                font-size: TextSize.title;
                 font-weight: 600;
                 color: Theme.text;
                 horizontal-alignment: center;
@@ -2546,14 +2547,14 @@ export component DeviceWindow inherits Window {
             }
             if root.lc-text != "": Text {
                 text: root.lc-text;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: Theme.muted;
                 horizontal-alignment: center;
                 wrap: word-wrap;
             }
             if root.lc-address != "": Text {
                 text: root.lc-address;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: Theme.muted;
                 horizontal-alignment: center;
                 wrap: word-wrap;
@@ -2572,14 +2573,14 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 72px;
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -2592,7 +2593,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.lb-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -2602,11 +2603,11 @@ export component DeviceWindow inherits Window {
                     min-width: 120px;
                     background: user-touch.pressed ? Theme.surface-pressed : transparent;
                     HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 16px;
+                        padding-left: Space.medium;
+                        padding-right: Space.large;
                         Text {
                             text: root.lb-user + " ›";
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: Theme.blue;
                             vertical-alignment: center;
                         }
@@ -2625,14 +2626,14 @@ export component DeviceWindow inherits Window {
             }
         }
         VerticalLayout {
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 8px;
-            padding-bottom: 12px;
-            spacing: 8px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.small;
+            padding-bottom: Space.medium;
+            spacing: Space.small;
             HorizontalLayout {
                 height: 100px;
-                spacing: 8px;
+                spacing: Space.small;
                 for tile[i] in root.lb-times-top: Tile {
                     label: tile.label;
                     sub: tile.sub;
@@ -2643,7 +2644,7 @@ export component DeviceWindow inherits Window {
             }
             HorizontalLayout {
                 height: 100px;
-                spacing: 8px;
+                spacing: Space.small;
                 for tile[i] in root.lb-times-bottom: Tile {
                     label: tile.label;
                     sub: tile.sub;
@@ -2662,7 +2663,7 @@ export component DeviceWindow inherits Window {
             }
             HorizontalLayout {
                 height: 72px;
-                spacing: 8px;
+                spacing: Space.small;
                 for choice in root.lb-modes: SegmentButton {
                     text: choice.label;
                     selected: choice.selected;
@@ -2675,7 +2676,7 @@ export component DeviceWindow inherits Window {
             }
             Text {
                 text: root.lb-note;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: root.lb-problem ? Theme.coral : Theme.muted;
                 wrap: word-wrap;
                 vertical-alignment: center;
@@ -2688,14 +2689,14 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 72px;
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -2708,7 +2709,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.ai-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -2722,11 +2723,11 @@ export component DeviceWindow inherits Window {
             }
         }
         VerticalLayout {
-            padding: 16px;
-            spacing: 8px;
+            padding: Space.large;
+            spacing: Space.small;
             HorizontalLayout {
                 height: 72px;
-                spacing: 8px;
+                spacing: Space.small;
                 for choice[i] in root.ai-levels-top: SegmentButton {
                     text: choice.label;
                     selected: choice.selected;
@@ -2737,7 +2738,7 @@ export component DeviceWindow inherits Window {
             }
             HorizontalLayout {
                 height: 72px;
-                spacing: 8px;
+                spacing: Space.small;
                 for choice[i] in root.ai-levels-bottom: SegmentButton {
                     text: choice.label;
                     selected: choice.selected;
@@ -2748,7 +2749,7 @@ export component DeviceWindow inherits Window {
             }
             HorizontalLayout {
                 height: 72px;
-                spacing: 8px;
+                spacing: Space.small;
                 for choice[i] in root.ai-colors: SegmentButton {
                     text: choice.label;
                     selected: choice.selected;
@@ -2759,7 +2760,7 @@ export component DeviceWindow inherits Window {
             }
             HorizontalLayout {
                 height: 88px;
-                spacing: 8px;
+                spacing: Space.small;
                 Tile {
                     width: 160px;
                     label: root.ai-time;
@@ -2769,13 +2770,13 @@ export component DeviceWindow inherits Window {
                     }
                 }
                 Rectangle {
-                    border-radius: 12px;
-                    background: start-touch.pressed ? #4F9ACB : Theme.blue;
+                    border-radius: Radius.control;
+                    background: start-touch.pressed ? Theme.blue-pressed-online : Theme.blue;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: root.ai-start;
-                        font-size: 32px;
+                        font-size: TextSize.title;
                         font-weight: 700;
                         color: Theme.ground;
                         horizontal-alignment: center;
@@ -2795,14 +2796,14 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 72px;
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -2815,7 +2816,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.sk-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -2829,13 +2830,13 @@ export component DeviceWindow inherits Window {
             }
         }
         VerticalLayout {
-            padding: 16px;
-            spacing: 12px;
+            padding: Space.large;
+            spacing: Space.medium;
             alignment: center;
             vertical-stretch: 1;
             Text {
                 text: root.sk-headline;
-                font-size: 32px;
+                font-size: TextSize.title;
                 font-weight: 600;
                 color: Theme.text;
                 horizontal-alignment: center;
@@ -2843,7 +2844,7 @@ export component DeviceWindow inherits Window {
             }
             Text {
                 text: root.sk-detail;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: Theme.muted;
                 horizontal-alignment: center;
                 wrap: word-wrap;
@@ -2862,14 +2863,14 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 72px;
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -2882,7 +2883,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.ch-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -2896,16 +2897,16 @@ export component DeviceWindow inherits Window {
             }
         }
         VerticalLayout {
-            padding: 16px;
-            spacing: 10px;
+            padding: Space.large;
+            spacing: Space.snug;
             alignment: center;
             vertical-stretch: 1;
             HorizontalLayout {
                 alignment: center;
-                spacing: 12px;
+                spacing: Space.medium;
                 Text {
                     text: root.ch-name;
-                    font-size: 40px;
+                    font-size: TextSize.value;
                     font-weight: 700;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -2913,38 +2914,38 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.ch-rating;
-                    font-size: 28px;
+                    font-size: TextSize.lead;
                     color: Theme.muted;
                     vertical-alignment: center;
                 }
             }
             Text {
                 text: root.ch-detail;
-                font-size: 28px;
+                font-size: TextSize.lead;
                 color: Theme.text;
                 horizontal-alignment: center;
             }
             Text {
                 text: root.ch-color;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: Theme.muted;
                 horizontal-alignment: center;
             }
         }
         HorizontalLayout {
             height: 104px;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-bottom: 16px;
-            spacing: 8px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-bottom: Space.large;
+            spacing: Space.small;
             Rectangle {
-                border-radius: 12px;
+                border-radius: Radius.control;
                 background: decline-touch.pressed ? Theme.surface-pressed : Theme.surface;
                 Text {
                     width: parent.width;
                     height: parent.height;
                     text: root.ch-decline;
-                    font-size: 28px;
+                    font-size: TextSize.lead;
                     color: Theme.text;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -2956,13 +2957,13 @@ export component DeviceWindow inherits Window {
                 }
             }
             Rectangle {
-                border-radius: 12px;
-                background: accept-touch.pressed ? #4F9ACB : Theme.blue;
+                border-radius: Radius.control;
+                background: accept-touch.pressed ? Theme.blue-pressed-online : Theme.blue;
                 Text {
                     width: parent.width;
                     height: parent.height;
                     text: root.ch-accept;
-                    font-size: 28px;
+                    font-size: TextSize.lead;
                     font-weight: 700;
                     color: Theme.ground;
                     horizontal-alignment: center;
@@ -2981,14 +2982,14 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 72px;
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -3001,7 +3002,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.st-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -3032,33 +3033,33 @@ export component DeviceWindow inherits Window {
                         height: row.hint == "" ? 80px : 112px;
                         background: row-touch.pressed ? Theme.surface-pressed : transparent;
                         HorizontalLayout {
-                            padding-left: 20px;
-                            padding-right: 16px;
+                            padding-left: Space.wide;
+                            padding-right: Space.large;
                             VerticalLayout {
                                 alignment: center;
                                 horizontal-stretch: 1;
                                 Text {
                                     text: row.label;
-                                    font-size: 32px;
+                                    font-size: TextSize.title;
                                     color: row.enabled ? Theme.text : Theme.dim;
                                 }
                                 // No value: the label alone, in the middle of its row.
                                 if row.value != "": Text {
                                     text: row.value;
-                                    font-size: 24px;
+                                    font-size: TextSize.body;
                                     color: row.enabled ? Theme.muted : Theme.dim;
                                     overflow: elide;
                                 }
                                 if row.hint != "": Text {
                                     text: row.hint;
-                                    font-size: 24px;
+                                    font-size: TextSize.body;
                                     color: Theme.blue;
                                     overflow: elide;
                                 }
                             }
                             Text {
                                 text: "›";
-                                font-size: 40px;
+                                font-size: TextSize.value;
                                 color: row.enabled ? Theme.dim : transparent;
                                 vertical-alignment: center;
                             }
@@ -3084,8 +3085,8 @@ export component DeviceWindow inherits Window {
                 y: 8px + (self.track - self.bar) * (-settings-list.content-y) / (settings-list.content-height - settings-list.height);
                 width: 4px;
                 height: self.bar;
-                border-radius: 2px;
-                background: #3A4248;
+                border-radius: Radius.scroll-bar;
+                background: Theme.scroll-bar;
             }
         }
     }
@@ -3094,14 +3095,14 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 72px;
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -3114,7 +3115,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.sv-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -3126,10 +3127,10 @@ export component DeviceWindow inherits Window {
                     background: try-touch.pressed ? Theme.surface-pressed : transparent;
                     HorizontalLayout {
                         alignment: center;
-                        spacing: 6px;
+                        spacing: Space.tight;
                         Text {
                             text: root.sv-try;
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: Theme.blue;
                             vertical-alignment: center;
                         }
@@ -3137,7 +3138,7 @@ export component DeviceWindow inherits Window {
                         Text {
                             text: "▶";
                             font-family: Theme.pieces;
-                            font-size: 16px;
+                            font-size: TextSize.sign;
                             color: Theme.blue;
                             vertical-alignment: center;
                         }
@@ -3156,10 +3157,10 @@ export component DeviceWindow inherits Window {
             }
         }
         VerticalLayout {
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 8px;
-            spacing: 10px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.small;
+            spacing: Space.snug;
             ChoiceRow {
                 label: root.sv-sounds-label;
                 choices: root.sv-sounds;
@@ -3185,14 +3186,14 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 72px;
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -3205,7 +3206,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.ck-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -3213,32 +3214,32 @@ export component DeviceWindow inherits Window {
                 }
                 VerticalLayout {
                     alignment: center;
-                    padding-right: 16px;
+                    padding-right: Space.large;
                     Rectangle {
                         height: 56px;
-                        border-radius: 12px;
-                        border-width: 2px;
+                        border-radius: Radius.control;
+                        border-width: Line.border;
                         border-color: root.ck-custom.selected ? Theme.blue : transparent;
-                        background: custom-touch.pressed ? Theme.surface-pressed : (root.ck-custom.selected ? #1A2E3B : transparent);
+                        background: custom-touch.pressed ? Theme.surface-pressed : (root.ck-custom.selected ? Theme.chosen : transparent);
                         custom-touch := TouchArea {
                             clicked => {
                                 root.open-custom();
                             }
                         }
                         HorizontalLayout {
-                            padding-left: 12px;
-                            padding-right: 8px;
-                            spacing: 8px;
+                            padding-left: Space.medium;
+                            padding-right: Space.small;
+                            spacing: Space.small;
                             Text {
                                 text: root.ck-custom.label;
-                                font-size: 24px;
+                                font-size: TextSize.body;
                                 font-weight: root.ck-custom.selected ? 700 : 400;
                                 color: root.ck-custom.selected ? Theme.text : Theme.blue;
                                 vertical-alignment: center;
                             }
                             Text {
                                 text: "›";
-                                font-size: 28px;
+                                font-size: TextSize.lead;
                                 color: Theme.blue;
                                 vertical-alignment: center;
                             }
@@ -3253,13 +3254,13 @@ export component DeviceWindow inherits Window {
             }
         }
         VerticalLayout {
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 8px;
-            spacing: 8px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.small;
+            spacing: Space.small;
             HorizontalLayout {
                 height: 64px;
-                spacing: 6px;
+                spacing: Space.tight;
                 for mode[i] in root.ck-modes: SegmentButton {
                     text: mode.label;
                     selected: mode.selected;
@@ -3270,9 +3271,9 @@ export component DeviceWindow inherits Window {
             }
             for row[r] in root.ck-rows: HorizontalLayout {
                 height: 72px;
-                spacing: 8px;
+                spacing: Space.small;
                 for tile[c] in row.tiles: Tile {
-                    label-size: 28px;
+                    label-size: TextSize.lead;
                     label: tile.label;
                     sub: tile.sub;
                     selected: tile.selected;
@@ -3291,14 +3292,14 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 72px;
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -3311,7 +3312,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.bk-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -3325,13 +3326,13 @@ export component DeviceWindow inherits Window {
             }
         }
         VerticalLayout {
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 8px;
-            spacing: 8px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.small;
+            spacing: Space.small;
             HorizontalLayout {
                 height: 64px;
-                spacing: 6px;
+                spacing: Space.tight;
                 for page[i] in root.bk-pages: SegmentButton {
                     text: page.label;
                     selected: page.selected;
@@ -3342,11 +3343,11 @@ export component DeviceWindow inherits Window {
             }
             for row[r] in root.bk-rows: HorizontalLayout {
                 height: 72px;
-                spacing: 8px;
+                spacing: Space.small;
                 for tile[c] in row.tiles: Tile {
                     // Equal columns, whatever the names' lengths.
                     width: (parent.width - (root.bk-columns - 1) * 8px) / root.bk-columns;
-                    label-size: 28px;
+                    label-size: TextSize.lead;
                     label: tile.label;
                     sub: tile.sub;
                     selected: tile.selected;
@@ -3365,14 +3366,14 @@ export component DeviceWindow inherits Window {
         Rectangle {
             height: 72px;
             HorizontalLayout {
-                spacing: 4px;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -3385,7 +3386,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.wf-title;
-                    font-size: 32px;
+                    font-size: TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -3399,8 +3400,8 @@ export component DeviceWindow inherits Window {
             }
         }
         HorizontalLayout {
-            padding: 20px;
-            spacing: 20px;
+            padding: Space.wide;
+            spacing: Space.wide;
             vertical-stretch: 1;
             if root.wf-has-qr: VerticalLayout {
                 alignment: LayoutAlignment.start;
@@ -3413,24 +3414,24 @@ export component DeviceWindow inherits Window {
             }
             VerticalLayout {
                 alignment: LayoutAlignment.start;
-                spacing: 10px;
+                spacing: Space.snug;
                 horizontal-stretch: 1;
                 Text {
                     text: root.wf-headline;
-                    font-size: root.wf-has-qr ? 26px : 32px;
+                    font-size: root.wf-has-qr ? TextSize.strong : TextSize.title;
                     font-weight: 600;
                     color: Theme.text;
                     wrap: word-wrap;
                 }
                 Text {
                     text: root.wf-text;
-                    font-size: root.wf-has-qr ? 20px : 24px;
+                    font-size: root.wf-has-qr ? TextSize.fine : TextSize.body;
                     color: root.wf-problem ? Theme.coral : Theme.muted;
                     wrap: word-wrap;
                 }
                 if root.wf-detail != "": Text {
                     text: root.wf-detail;
-                    font-size: 20px;
+                    font-size: TextSize.fine;
                     color: Theme.text;
                     wrap: word-wrap;
                 }
@@ -3438,7 +3439,7 @@ export component DeviceWindow inherits Window {
         }
         if root.wf-actions.length > 0: HorizontalLayout {
             height: 88px;
-            spacing: 1px;
+            spacing: Space.hair;
             for action[i] in root.wf-actions: BarButton {
                 text: action;
                 clicked => {
@@ -3452,12 +3453,12 @@ export component DeviceWindow inherits Window {
         // The evaluation, the engine and its depth, the side to move.
         HorizontalLayout {
             height: 96px;
-            padding-left: 16px;
-            padding-right: 16px;
+            padding-left: Space.large;
+            padding-right: Space.large;
             Text {
                 text: root.an-eval;
                 font-family: Theme.mono;
-                font-size: 64px;
+                font-size: TextSize.clock;
                 font-weight: 700;
                 color: Theme.text;
                 vertical-alignment: center;
@@ -3466,13 +3467,13 @@ export component DeviceWindow inherits Window {
                 alignment: center;
                 Text {
                     text: root.an-engine;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.text;
                     horizontal-alignment: right;
                 }
                 Text {
                     text: root.an-to-move;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     horizontal-alignment: right;
                 }
@@ -3481,12 +3482,12 @@ export component DeviceWindow inherits Window {
         // The evaluation bar: White's share from the left, a mark at the middle.
         HorizontalLayout {
             height: 22px;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-bottom: 8px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-bottom: Space.small;
             Rectangle {
-                border-radius: 4px;
-                background: #2B3339;
+                border-radius: Radius.gauge;
+                background: Theme.groove;
                 clip: true;
                 Rectangle {
                     x: 0px;
@@ -3509,17 +3510,17 @@ export component DeviceWindow inherits Window {
         }
         // The best lines.
         VerticalLayout {
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 8px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.small;
             for line[i] in root.an-lines: HorizontalLayout {
                 height: root.an-lichess-title == "" ? 56px : 48px;
-                spacing: 12px;
+                spacing: Space.medium;
                 Text {
                     width: 84px;
                     text: line.score;
                     font-family: Theme.mono;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     font-weight: i == 0 ? 700 : 400;
                     color: i == 0 ? Theme.text : Theme.muted;
                     vertical-alignment: center;
@@ -3527,8 +3528,8 @@ export component DeviceWindow inherits Window {
                 Text {
                     text: line.moves;
                     font-family: Theme.mono;
-                    font-size: 24px;
-                    color: i == 0 ? Theme.text : #D9D5CC;
+                    font-size: TextSize.body;
+                    color: i == 0 ? Theme.text : Theme.soft;
                     vertical-alignment: center;
                     overflow: elide;
                     horizontal-stretch: 1;
@@ -3539,27 +3540,27 @@ export component DeviceWindow inherits Window {
             vertical-stretch: 1;
         }
         if root.an-lichess-title != "": Rectangle {
-            background: #131A1F;
+            background: Theme.strip;
             VerticalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 6px;
-                padding-bottom: 6px;
-                spacing: 2px;
+                padding-left: Space.large;
+                padding-right: Space.large;
+                padding-top: Space.tight;
+                padding-bottom: Space.tight;
+                spacing: Space.thin;
                 Text {
                     text: root.an-lichess-title;
-                    font-size: 22px;
+                    font-size: TextSize.note;
                     color: Theme.blue;
                     overflow: elide;
                 }
                 for row in root.an-lichess-rows: HorizontalLayout {
                     height: 34px;
-                    spacing: 12px;
+                    spacing: Space.medium;
                     Text {
                         width: 84px;
                         text: row.label;
                         font-family: Theme.mono;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.text;
                         vertical-alignment: center;
                     }
@@ -3568,13 +3569,13 @@ export component DeviceWindow inherits Window {
                         Rectangle {
                             y: (parent.height - 16px) / 2;
                             height: 16px;
-                            border-radius: 4px;
-                            background: #222A30;
+                            border-radius: Radius.gauge;
+                            background: Theme.sheet-surface;
                             Rectangle {
                                 x: 0px;
                                 width: parent.width * clamp(row.share, 0, 1);
                                 height: 16px;
-                                border-radius: 4px;
+                                border-radius: Radius.gauge;
                                 background: Theme.blue;
                             }
                         }
@@ -3584,7 +3585,7 @@ export component DeviceWindow inherits Window {
                         width: 76px;
                         text: row.text;
                         font-family: Theme.mono;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.text;
                         horizontal-alignment: right;
                         vertical-alignment: center;
@@ -3593,8 +3594,8 @@ export component DeviceWindow inherits Window {
                         horizontal-stretch: 1;
                         text: row.text;
                         font-family: Theme.mono;
-                        font-size: 24px;
-                        color: #D9D5CC;
+                        font-size: TextSize.body;
+                        color: Theme.soft;
                         vertical-alignment: center;
                         overflow: elide;
                     }
@@ -3603,7 +3604,7 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 88px;
-            spacing: 1px;
+            spacing: Space.hair;
             for action[i] in root.an-actions: BarButton {
                 text: action;
                 clicked => {
@@ -3626,33 +3627,33 @@ export component DeviceWindow inherits Window {
         VerticalLayout {
             vertical-stretch: 0;
             alignment: LayoutAlignment.start;
-            padding-left: 20px;
-            padding-right: 20px;
-            padding-top: 14px;
-            padding-bottom: 14px;
-            spacing: 8px;
+            padding-left: Space.wide;
+            padding-right: Space.wide;
+            padding-top: Space.loose;
+            padding-bottom: Space.loose;
+            spacing: Space.small;
             Text {
                 text: root.up-headline;
-                font-size: 28px;
+                font-size: TextSize.lead;
                 font-weight: 600;
                 color: Theme.text;
                 wrap: word-wrap;
             }
             if root.up-text != "": Text {
                 text: root.up-text;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: root.up-problem ? Theme.coral : Theme.muted;
                 wrap: word-wrap;
             }
             if root.up-progress >= 0: Rectangle {
                 height: 10px;
-                border-radius: 5px;
+                border-radius: Radius.progress;
                 background: Theme.surface;
                 Rectangle {
                     x: 0;
                     width: parent.width * clamp(root.up-progress, 0, 1);
                     height: parent.height;
-                    border-radius: 5px;
+                    border-radius: Radius.progress;
                     background: Theme.blue;
                 }
             }
@@ -3673,21 +3674,21 @@ export component DeviceWindow inherits Window {
                         height: row.tick == 0 ? 76px : 90px;
                         background: update-touch.pressed ? Theme.surface-pressed : transparent;
                         HorizontalLayout {
-                            padding-left: 20px;
-                            padding-right: 16px;
-                            spacing: 12px;
+                            padding-left: Space.wide;
+                            padding-right: Space.large;
+                            spacing: Space.medium;
                             VerticalLayout {
                                 alignment: center;
                                 horizontal-stretch: 1;
                                 Text {
                                     text: row.label;
-                                    font-size: 28px;
+                                    font-size: TextSize.lead;
                                     color: Theme.text;
                                     overflow: elide;
                                 }
                                 if row.value != "": Text {
                                     text: row.value;
-                                    font-size: 24px;
+                                    font-size: TextSize.body;
                                     color: Theme.muted;
                                     overflow: elide;
                                 }
@@ -3698,8 +3699,8 @@ export component DeviceWindow inherits Window {
                                 Rectangle {
                                     width: 36px;
                                     height: 36px;
-                                    border-radius: 6px;
-                                    border-width: 2px;
+                                    border-radius: Radius.box;
+                                    border-width: Line.border;
                                     border-color: row.tick == 2 ? Theme.blue : Theme.dim;
                                     background: row.tick == 2 ? Theme.blue : transparent;
                                     if row.tick == 2: Path {
@@ -3709,7 +3710,7 @@ export component DeviceWindow inherits Window {
                                         viewbox-height: 24;
                                         commands: "M5 12.5 L9.5 17 L19 7.5";
                                         stroke: Theme.ground;
-                                        stroke-width: 3px;
+                                        stroke-width: Line.strong;
                                     }
                                 }
                             }
@@ -3735,13 +3736,13 @@ export component DeviceWindow inherits Window {
                 y: 8px + (self.track - self.bar) * (-updates-list.content-y) / (updates-list.content-height - updates-list.height);
                 width: 4px;
                 height: self.bar;
-                border-radius: 2px;
-                background: #3A4248;
+                border-radius: Radius.scroll-bar;
+                background: Theme.scroll-bar;
             }
         }
         if root.up-actions.length > 0: HorizontalLayout {
             height: 88px;
-            spacing: 1px;
+            spacing: Space.hair;
             for action[i] in root.up-actions: BarButton {
                 text: action;
                 clicked => {
@@ -3768,11 +3769,11 @@ export component DeviceWindow inherits Window {
         if root.gm-tabs.length > 0: Rectangle {
             height: 72px;
             HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                padding-top: 8px;
-                padding-bottom: 8px;
-                spacing: 8px;
+                padding-left: Space.medium;
+                padding-right: Space.medium;
+                padding-top: Space.small;
+                padding-bottom: Space.small;
+                spacing: Space.small;
                 for tab[i] in root.gm-tabs: SegmentButton {
                     text: tab.label;
                     selected: tab.selected;
@@ -3800,13 +3801,13 @@ export component DeviceWindow inherits Window {
     // up before the replay"): the board, the move with its mark and comment; under them the
     // arrows and what to do from here.
     if root.screen == 29: replay := VerticalLayout {
-        property <color> tone: root.rp-tone == 1 ? Theme.amber : (root.rp-tone == 2 ? Theme.coral : (root.rp-tone == 3 ? #9FD2F2 : Theme.text));
+        property <color> tone: root.rp-tone == 1 ? Theme.amber : (root.rp-tone == 2 ? Theme.coral : (root.rp-tone == 3 ? Theme.blue-text : Theme.text));
         Rectangle {
             height: 72px;
-            background: root.rp-tone == 1 ? #2A2214 : (root.rp-tone == 2 ? #2E1A16 : (root.rp-tone == 3 ? #14242E : transparent));
+            background: root.rp-tone == 1 ? Theme.amber-ground : (root.rp-tone == 2 ? Theme.coral-ground : (root.rp-tone == 3 ? Theme.blue-ground : transparent));
             HorizontalLayout {
-                padding-right: 16px;
-                spacing: 4px;
+                padding-right: Space.large;
+                spacing: Space.close;
                 Rectangle {
                     width: 72px;
                     background: back-touch.pressed ? Theme.surface-pressed : transparent;
@@ -3814,7 +3815,7 @@ export component DeviceWindow inherits Window {
                         width: parent.width;
                         height: parent.height;
                         text: "‹";
-                        font-size: 48px;
+                        font-size: TextSize.figure;
                         color: Theme.text;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -3827,7 +3828,7 @@ export component DeviceWindow inherits Window {
                 }
                 Text {
                     text: root.rp-title;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     font-weight: 600;
                     color: replay.tone;
                     vertical-alignment: center;
@@ -3837,8 +3838,8 @@ export component DeviceWindow inherits Window {
                 Text {
                     text: root.rp-status;
                     font-family: Theme.mono;
-                    font-size: 24px;
-                    color: #D9D5CC;
+                    font-size: TextSize.body;
+                    color: Theme.soft;
                     vertical-alignment: center;
                 }
             }
@@ -3850,8 +3851,8 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 296px;
-            padding: 16px;
-            spacing: 16px;
+            padding: Space.large;
+            spacing: Space.large;
             Board {
                 size: 264px;
                 squares: root.board;
@@ -3860,16 +3861,16 @@ export component DeviceWindow inherits Window {
             }
             VerticalLayout {
                 horizontal-stretch: 1;
-                spacing: 6px;
+                spacing: Space.tight;
                 if root.rp-caption != "": Text {
                     text: root.rp-caption;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     vertical-stretch: 0;
                 }
                 if root.rp-headline != "": HorizontalLayout {
                     // The move and its mark on one line: "12.♖axd1+??" is the longest usual one.
-                    property <length> size: root.rp-tone == 1 ? 40px : ((root.rp-headline + root.rp-mark).character-count > 9 ? 24px : 28px);
+                    property <length> size: root.rp-tone == 1 ? TextSize.value : ((root.rp-headline + root.rp-mark).character-count > 9 ? TextSize.body : TextSize.lead);
                     vertical-stretch: 0;
                     alignment: LayoutAlignment.start;
                     Text {
@@ -3890,7 +3891,7 @@ export component DeviceWindow inherits Window {
                 if root.rp-from-to != "": Text {
                     text: root.rp-from-to;
                     font-family: Theme.mono;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.text;
                     vertical-stretch: 0;
                 }
@@ -3898,13 +3899,13 @@ export component DeviceWindow inherits Window {
                     vertical-stretch: 0;
                     Text {
                         text: line.verb;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.muted;
                     }
                     Text {
                         text: line.target;
                         font-family: Theme.mono;
-                        font-size: 32px;
+                        font-size: TextSize.title;
                         font-weight: 700;
                         color: Theme.text;
                     }
@@ -3912,15 +3913,15 @@ export component DeviceWindow inherits Window {
                 if root.rp-about != "": Text {
                     text: root.rp-about;
                     font-family: Theme.mono;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     font-weight: 700;
                     color: Theme.muted;
                     vertical-stretch: 0;
                 }
                 Text {
                     text: root.rp-text;
-                    font-size: 24px;
-                    color: root.rp-tone == 1 ? Theme.muted : #D9D5CC;
+                    font-size: TextSize.body;
+                    color: root.rp-tone == 1 ? Theme.muted : Theme.soft;
                     wrap: word-wrap;
                     overflow: elide;
                     vertical-stretch: 1;
@@ -3929,11 +3930,11 @@ export component DeviceWindow inherits Window {
         }
         HorizontalLayout {
             height: 112px;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 8px;
-            padding-bottom: 24px;
-            spacing: 8px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.small;
+            padding-bottom: Space.broad;
+            spacing: Space.small;
             if root.rp-steps: ReplayButton {
                 width: 64px;
                 arrow: "M15 5 L8 12 L15 19";
@@ -3961,7 +3962,7 @@ export component DeviceWindow inherits Window {
             if root.rp-actions.length == 0: Text {
                 horizontal-stretch: 1;
                 text: root.rp-note;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: Theme.muted;
                 wrap: word-wrap;
                 vertical-alignment: center;
@@ -3981,35 +3982,35 @@ export component DeviceWindow inherits Window {
         }
         VerticalLayout {
             vertical-stretch: 1;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 12px;
-            padding-bottom: 16px;
-            spacing: 12px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.medium;
+            padding-bottom: Space.large;
+            spacing: Space.medium;
             Rectangle {
                 height: 80px;
-                border-radius: 12px;
-                background: subject-touch.pressed ? Theme.surface-pressed : #171C20;
+                border-radius: Radius.control;
+                background: subject-touch.pressed ? Theme.surface-pressed : Theme.card;
                 subject-touch := TouchArea {
                     clicked => {
                         root.training-choose();
                     }
                 }
                 HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
+                    padding-left: Space.large;
+                    padding-right: Space.large;
                     VerticalLayout {
                         alignment: LayoutAlignment.center;
                         horizontal-stretch: 1;
                         Text {
                             text: root.tr-subject-label;
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             color: Theme.muted;
                             height: 30px;
                         }
                         Text {
                             text: root.tr-subject;
-                            font-size: 28px;
+                            font-size: TextSize.lead;
                             font-weight: 600;
                             color: Theme.text;
                             overflow: elide;
@@ -4025,7 +4026,7 @@ export component DeviceWindow inherits Window {
                             viewbox-height: 24;
                             commands: "M9 5 L16 12 L9 19";
                             stroke: Theme.muted;
-                            stroke-width: 2px;
+                            stroke-width: Line.border;
                         }
                     }
                 }
@@ -4049,10 +4050,10 @@ export component DeviceWindow inherits Window {
             if root.tr-note == "": FlatButton {
                 vertical-stretch: 1;
                 min-height: 72px;
-                border-radius: 12px;
+                border-radius: Radius.control;
                 base: Theme.blue;
                 ink: Theme.ground;
-                font-size: 32px;
+                font-size: TextSize.title;
                 font-weight: 700;
                 text: root.tr-start;
                 clicked => {
@@ -4063,7 +4064,7 @@ export component DeviceWindow inherits Window {
             if root.tr-note != "": Text {
                 vertical-stretch: 1;
                 text: root.tr-note;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: Theme.coral;
                 wrap: word-wrap;
                 vertical-alignment: center;
@@ -4094,7 +4095,7 @@ export component DeviceWindow inherits Window {
                     width: parent.width;
                     height: parent.height;
                     text: root.rt-start-over;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.blue;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -4113,18 +4114,18 @@ export component DeviceWindow inherits Window {
         }
         VerticalLayout {
             vertical-stretch: 1;
-            padding-left: 16px;
-            padding-right: 16px;
-            padding-top: 4px;
-            padding-bottom: 10px;
-            spacing: 8px;
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.close;
+            padding-bottom: Space.snug;
+            spacing: Space.small;
             VerticalLayout {
                 height: 92px;
                 Text {
                     height: 60px;
                     text: root.rt-headline;
                     font-family: Theme.mono;
-                    font-size: 48px;
+                    font-size: TextSize.figure;
                     font-weight: 700;
                     color: Theme.text;
                     horizontal-alignment: center;
@@ -4133,7 +4134,7 @@ export component DeviceWindow inherits Window {
                 Text {
                     height: 32px;
                     text: root.rt-detail;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -4168,7 +4169,7 @@ export component DeviceWindow inherits Window {
                     horizontal-stretch: 1;
                     text: root.rt-headline;
                     font-family: Theme.mono;
-                    font-size: 40px;
+                    font-size: TextSize.value;
                     font-weight: 700;
                     color: Theme.text;
                     horizontal-alignment: center;
@@ -4186,18 +4187,18 @@ export component DeviceWindow inherits Window {
                 alignment: center;
                 for game in root.rt-games: HorizontalLayout {
                     height: 31px;
-                    spacing: 16px;
+                    spacing: Space.large;
                     Text {
                         horizontal-stretch: 1;
                         text: game.opponent;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.text;
                         vertical-alignment: center;
                         overflow: elide;
                     }
                     Text {
                         text: game.result;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.muted;
                         vertical-alignment: center;
                     }
@@ -4205,7 +4206,7 @@ export component DeviceWindow inherits Window {
                         width: 64px;
                         text: game.points;
                         font-family: Theme.mono;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         font-weight: 700;
                         color: Theme.text;
                         horizontal-alignment: right;
@@ -4226,17 +4227,17 @@ export component DeviceWindow inherits Window {
         }
         if root.vo-part != "": VerticalLayout {
             height: 72px;
-            padding-left: 20px;
-            padding-right: 20px;
-            padding-top: 14px;
-            spacing: 8px;
+            padding-left: Space.wide;
+            padding-right: Space.wide;
+            padding-top: Space.loose;
+            spacing: Space.small;
             HorizontalLayout {
                 height: 32px;
-                spacing: 12px;
+                spacing: Space.medium;
                 Text {
                     horizontal-stretch: 1;
                     text: root.vo-part;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     vertical-alignment: center;
                     overflow: elide;
@@ -4244,19 +4245,19 @@ export component DeviceWindow inherits Window {
                 Text {
                     text: root.vo-place;
                     font-family: Theme.mono;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     vertical-alignment: center;
                 }
             }
             Rectangle {
                 height: 6px;
-                border-radius: 3px;
-                background: #2B3339;
+                border-radius: Radius.bar;
+                background: Theme.groove;
                 Rectangle {
                     x: 0;
                     width: parent.width * root.vo-done;
-                    border-radius: 3px;
+                    border-radius: Radius.bar;
                     background: Theme.blue;
                 }
             }
@@ -4265,13 +4266,13 @@ export component DeviceWindow inherits Window {
         if root.vo-line != "" || root.vo-talk != "": Rectangle {
             vertical-stretch: 1;
             VerticalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
+                padding-left: Space.large;
+                padding-right: Space.large;
                 alignment: center;
-                spacing: 10px;
+                spacing: Space.snug;
                 if root.vo-line != "": Text {
                     text: root.vo-line;
-                    font-size: 46px;
+                    font-size: TextSize.reading;
                     font-weight: 700;
                     color: Theme.text;
                     horizontal-alignment: center;
@@ -4279,27 +4280,27 @@ export component DeviceWindow inherits Window {
                 }
                 if root.vo-said != "": Text {
                     text: root.vo-said;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     horizontal-alignment: center;
                     wrap: word-wrap;
                 }
                 if root.vo-talk != "": Text {
                     text: root.vo-talk;
-                    font-size: 22px;
+                    font-size: TextSize.note;
                     color: Theme.text;
                     wrap: word-wrap;
                 }
                 if root.vo-level >= 0 && root.vo-talk == "": HorizontalLayout {
                     height: 64px;
                     alignment: center;
-                    spacing: 6px;
+                    spacing: Space.tight;
                     for shape in [0.2, 0.35, 0.5, 0.7, 0.55, 0.8, 1.0, 0.75, 0.9, 0.6, 0.7, 0.45, 0.3, 0.2]: VerticalLayout {
                         alignment: center;
                         Rectangle {
                             width: 6px;
                             height: 6px + 56px * shape * root.vo-level;
-                            border-radius: 3px;
+                            border-radius: Radius.bar;
                             background: Theme.blue;
                         }
                     }
@@ -4328,11 +4329,11 @@ export component DeviceWindow inherits Window {
                     y: i * 50px;
                     width: heard.width;
                     height: 50px;
-                    background: line.mark == 2 ? #1A2E3B : (heard-touch.pressed ? Theme.surface-pressed : transparent);
+                    background: line.mark == 2 ? Theme.chosen : (heard-touch.pressed ? Theme.surface-pressed : transparent);
                     HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        spacing: 12px;
+                        padding-left: Space.large;
+                        padding-right: Space.large;
+                        spacing: Space.medium;
                         VerticalLayout {
                             alignment: center;
                             Rectangle {
@@ -4344,15 +4345,15 @@ export component DeviceWindow inherits Window {
                                     viewbox-width: 24;
                                     viewbox-height: 24;
                                     commands: line.mark == 1 ? "M5 12.5 L9.5 17 L19 7.5" : (line.mark == 2 ? "M7 5 L19 12 L7 19 Z" : "M12 4 L12 14 M12 18 L12 19.5");
-                                    stroke: line.mark == 1 ? #7CC490 : (line.mark == 2 ? Theme.blue : Theme.coral);
-                                    stroke-width: 3px;
+                                    stroke: line.mark == 1 ? Theme.green : (line.mark == 2 ? Theme.blue : Theme.coral);
+                                    stroke-width: Line.strong;
                                 }
                             }
                         }
                         Text {
                             horizontal-stretch: 1;
                             text: line.text;
-                            font-size: 24px;
+                            font-size: TextSize.body;
                             font-weight: line.mark == 2 ? 600 : 400;
                             color: line.mark >= 2 ? Theme.text : Theme.muted;
                             vertical-alignment: center;
@@ -4360,7 +4361,7 @@ export component DeviceWindow inherits Window {
                         }
                         if line.why != "": Text {
                             text: line.why;
-                            font-size: 22px;
+                            font-size: TextSize.note;
                             color: Theme.coral;
                             vertical-alignment: center;
                         }
@@ -4375,41 +4376,41 @@ export component DeviceWindow inherits Window {
         }
         if root.vo-line == "" && root.vo-talk == "" && root.vo-heard.length == 0: VerticalLayout {
             vertical-stretch: 1;
-            padding: 16px;
-            padding-top: 12px;
-            spacing: 10px;
+            padding: Space.large;
+            padding-top: Space.medium;
+            spacing: Space.snug;
             if root.vo-headline != "": Text {
                 text: root.vo-headline;
-                font-size: 32px;
+                font-size: TextSize.title;
                 font-weight: 600;
                 color: Theme.text;
                 wrap: word-wrap;
             }
             if root.vo-text != "": Text {
                 text: root.vo-text;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: Theme.text;
                 wrap: word-wrap;
             }
             if root.vo-note != "": Text {
                 text: root.vo-note;
-                font-size: 24px;
+                font-size: TextSize.body;
                 color: root.vo-problem ? Theme.coral : Theme.muted;
                 wrap: word-wrap;
             }
             for row[r] in root.vo-choices: VerticalLayout {
-                spacing: 2px;
+                spacing: Space.thin;
                 Text {
                     height: 30px;
                     text: row.label;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.muted;
                     vertical-alignment: center;
                     overflow: elide;
                 }
                 HorizontalLayout {
                     height: 52px;
-                    spacing: 8px;
+                    spacing: Space.small;
                     for option[i] in row.options: SegmentButton {
                         horizontal-stretch: 1;
                         preferred-width: 0px;
@@ -4422,16 +4423,16 @@ export component DeviceWindow inherits Window {
                 }
             }
             if root.vo-switch != "": Rectangle {
-                border-radius: 12px;
+                border-radius: Radius.control;
                 background: switch-touch.pressed ? Theme.surface-pressed : Theme.surface;
                 HorizontalLayout {
-                    padding: 12px;
-                    padding-left: 16px;
-                    spacing: 16px;
+                    padding: Space.medium;
+                    padding-left: Space.large;
+                    spacing: Space.large;
                     Text {
                         horizontal-stretch: 1;
                         text: root.vo-switch;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.text;
                         wrap: word-wrap;
                         vertical-alignment: center;
@@ -4441,14 +4442,14 @@ export component DeviceWindow inherits Window {
                         Rectangle {
                             width: 56px;
                             height: 32px;
-                            border-radius: 16px;
-                            background: root.vo-switch-on ? Theme.blue : #3A434A;
+                            border-radius: Radius.sheet;
+                            background: root.vo-switch-on ? Theme.blue : Theme.outline;
                             Rectangle {
                                 x: root.vo-switch-on ? 28px : 4px;
                                 y: 4px;
                                 width: 24px;
                                 height: 24px;
-                                border-radius: 12px;
+                                border-radius: Radius.control;
                                 background: root.vo-switch-on ? Theme.ground : Theme.text;
                             }
                         }
@@ -4462,18 +4463,18 @@ export component DeviceWindow inherits Window {
             }
             for name[i] in root.vo-recordings: HorizontalLayout {
                 height: 52px;
-                spacing: 12px;
+                spacing: Space.medium;
                 Text {
                     horizontal-stretch: 1;
                     text: name;
-                    font-size: 24px;
+                    font-size: TextSize.body;
                     color: Theme.text;
                     vertical-alignment: center;
                     overflow: elide;
                 }
                 FlatButton {
                     width: 130px;
-                    border-radius: 12px;
+                    border-radius: Radius.control;
                     ink: Theme.blue;
                     text: root.vo-listen;
                     clicked => {
@@ -4483,30 +4484,30 @@ export component DeviceWindow inherits Window {
             }
             if root.vo-file != "": Rectangle {
                 height: 78px;
-                border-radius: 12px;
+                border-radius: Radius.control;
                 background: Theme.surface;
                 VerticalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
+                    padding-left: Space.large;
+                    padding-right: Space.large;
                     alignment: center;
                     Text {
                         text: root.vo-file;
                         font-family: Theme.mono;
-                        font-size: 22px;
+                        font-size: TextSize.note;
                         font-weight: 700;
                         color: Theme.text;
                         overflow: elide;
                     }
                     Text {
                         text: root.vo-file-detail;
-                        font-size: 24px;
+                        font-size: TextSize.body;
                         color: Theme.muted;
                         overflow: elide;
                     }
                 }
             }
             if root.vo-has-qr: HorizontalLayout {
-                spacing: 16px;
+                spacing: Space.large;
                 VerticalLayout {
                     alignment: center;
                     Image {
@@ -4519,7 +4520,7 @@ export component DeviceWindow inherits Window {
                 Text {
                     horizontal-stretch: 1;
                     text: root.vo-said;
-                    font-size: 22px;
+                    font-size: TextSize.note;
                     color: Theme.text;
                     vertical-alignment: center;
                     wrap: word-wrap;
@@ -4530,10 +4531,10 @@ export component DeviceWindow inherits Window {
             }
             if root.vo-main != "": FlatButton {
                 height: 76px;
-                border-radius: 12px;
+                border-radius: Radius.control;
                 base: Theme.blue;
                 ink: Theme.ground;
-                font-size: 32px;
+                font-size: TextSize.title;
                 font-weight: 700;
                 text: root.vo-main;
                 clicked => {
@@ -4543,7 +4544,7 @@ export component DeviceWindow inherits Window {
         }
         if root.vo-bar.length > 0: HorizontalLayout {
             height: 88px;
-            spacing: 1px;
+            spacing: Space.hair;
             for label[i] in root.vo-bar: BarButton {
                 text: label;
                 main: root.vo-line == "" && i == root.vo-bar.length - 1;
@@ -4555,7 +4556,7 @@ export component DeviceWindow inherits Window {
     }
 
     if root.screen-off: Rectangle {
-        background: black;
+        background: Theme.off;
         TouchArea {
             pointer-event(event) => {
                 if event.kind == PointerEventKind.up {

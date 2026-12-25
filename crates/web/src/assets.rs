@@ -15,10 +15,10 @@ pub(crate) struct Asset {
 static ASSETS: &[Asset] = &include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
 pub(crate) fn find(path: &str) -> Option<&'static Asset> {
-    let at = ASSETS
+    ASSETS
         .binary_search_by_key(&path, |asset| asset.path)
-        .ok()?;
-    ASSETS.get(at)
+        .ok()
+        .and_then(|at| ASSETS.get(at))
 }
 
 impl Asset {

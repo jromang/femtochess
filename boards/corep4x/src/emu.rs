@@ -322,7 +322,9 @@ pub(crate) fn spawn_network_check(
     http: Arc<dyn Http>,
     local: Arc<dyn LocalNetwork>,
 ) -> std::io::Result<JoinHandle<()>> {
-    tasks::spawn(
+    // In PSRAM: a board has no such thread, and its services find the internal RAM that this one
+    // would take from theirs.
+    tasks::spawn_in_psram(
         c"emu-net",
         Core::Core0,
         4,

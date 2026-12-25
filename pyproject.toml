@@ -44,7 +44,7 @@ ignore = ["ANN401", "B905", "E501"]
 
 [tool.ruff.lint.per-file-ignores]
 # Functions defined in a loop, and called in the same turn.
-"tools/esp-emu/run.py" = ["B023"]
+"tools/esp-emu/harness/update_checks.py" = ["B023"]
 "tools/web/smoke.py" = ["B023"]
 
 [tool.ty.src]

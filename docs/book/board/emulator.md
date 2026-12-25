@@ -30,7 +30,8 @@ What `tools/esp-emu/` holds:
 
 | File | What |
 |---|---|
-| `run.py` | the run: two emulators, the parts, the devices on the co-simulation socket, the e-board, the phone, the script, the summary |
+| `run.py` | the command, and what each scenario does |
+| `harness/` | the run: two emulators, the parts, the devices on the co-simulation socket, the e-board, the phone, the script, the summary; a module by topic (`processes`, `builds`, `game`, `tutor`, `update_run` and `updates`, `release_run` and `release`, `network`, the `*_checks` of each summary, `command`) |
 | `make-card.py` | the SD card image: FAT32, 128 MiB (sparse, some 71 MB used): Maia in int8 and in f32 (`--no-int8`: f32 only), Gaia's network, the opening tree (40 MB), the English voice, the default book and `books.ini`, the openings' names, preferences with Maia answering at once (`--tutor`: and the tutor at "Mistakes and players", 10 s a move); the files pinned and checked by SHA-256; `--update PACK.json`: a small card for the updates' scenario instead (the book, the openings' names, PACK.json's files and its record `femtochess/pack.json`, no clock at rest) |
 | `parts/` | the board's I2C chips as esp-emu's virtual parts, in Rust (Espressif's `esp-part`, built to WebAssembly): `corep4x-chips` (the M5IOE1 with its revision and its pins' state, the M5PM1 at 5 V, the RX8130CE keeping the time from the PC's, the ES8311's identity, the ES7210, the IMU) and `cst3530`, the touch panel, which `run.py` taps (`part touch input tap:X,Y` on the control channel, in the chip's coordinates: the window's pixel plus one) |
 | `frames.py` | the MIPI-DSI panel on the co-simulation socket (Espressif's `dsi-view`), a PNG for each frame that changed |

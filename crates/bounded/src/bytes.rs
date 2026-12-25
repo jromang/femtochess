@@ -103,9 +103,6 @@ mod tests {
     #[test]
     fn a_number_that_never_ends() {
         let endless = [0xff; 16];
-        assert!(matches!(
-            Bytes::new(&endless).varint(),
-            Err(Error::Number)
-        ));
+        assert!(matches!(Bytes::new(&endless).varint(), Err(Error::Number)));
     }
 }

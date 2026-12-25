@@ -1,52 +1,40 @@
 //! The weights' file (safetensors): its tensors, read one by one.
 
-use std::fmt;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek};
 
+use femtochess_bounded::Source;
 use femtochess_nn::Packed;
 use femtochess_nn::int8::PackedI8;
+use serde_json::{Map, Value};
 
 use crate::model::{Layer, Norm, Token};
 
 /// Why weights could not be loaded.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum LoadError {
-    Io(std::io::Error),
+    #[error("Maia-3 weights: {0}")]
+    Read(#[from] femtochess_bounded::Error),
+    #[error("Maia-3 weights: their header: {0}")]
+    Header(#[from] serde_json::Error),
+    #[error("Maia-3 weights: {0}")]
     Format(String),
+    /// A size of the architecture that no network has.
+    #[error("Maia-3 weights: {what} of {value}")]
+    Size { what: &'static str, value: usize },
+    #[error("Maia-3 weights: {dim} values a square do not divide into {heads} heads")]
+    Heads { dim: usize, heads: usize },
+    /// A file cut short, or tensors that share their bytes, which could ask for any memory.
+    #[error("Maia-3 weights: tensors longer than the file together")]
+    Longer,
+    #[error("Maia-3 weights: tensor `{0}` missing")]
     Missing(String),
+    #[error("Maia-3 weights: `{name}` is {found:?}, expected {expected:?}")]
     Shape {
         name: String,
         expected: Vec<usize>,
         found: Vec<usize>,
     },
-}
-
-impl fmt::Display for LoadError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            LoadError::Io(e) => write!(f, "Maia-3 weights: {e}"),
-            LoadError::Format(why) => write!(f, "Maia-3 weights: {why}"),
-            LoadError::Missing(name) => write!(f, "Maia-3 weights: tensor `{name}` missing"),
-            LoadError::Shape {
-                name,
-                expected,
-                found,
-            } => {
-                write!(
-                    f,
-                    "Maia-3 weights: `{name}` is {found:?}, expected {expected:?}"
-                )
-            }
-        }
-    }
-}
-
-impl std::error::Error for LoadError {}
-
-impl From<std::io::Error> for LoadError {
-    fn from(e: std::io::Error) -> LoadError {
-        LoadError::Io(e)
-    }
 }
 
 /// A tensor of a weights file.
@@ -78,16 +66,42 @@ impl Tensor {
     }
 }
 
+/// The longest safetensors header read: 201 tensors take 21 KB, and its JSON grows tenfold in memory.
+const LONGEST_HEADER: usize = 256 * 1024;
+
 /// Reads tensors one by one from a safetensors stream, so that loading never holds more than
 /// the weights plus one tensor's bytes (the board has 32 MB of PSRAM).
-pub(crate) struct Reader<'r, R> {
-    pub(crate) source: &'r mut R,
-    pub(crate) header: serde_json::Map<String, serde_json::Value>,
-    pub(crate) data_start: u64,
+pub(crate) struct Reader<R> {
+    source: Source<R>,
+    header: Map<String, Value>,
+    data_start: u64,
+    /// The bytes of data that no tensor read so far accounts for.
+    left: u64,
+    /// The last tensor read.
     pub(crate) bytes: Vec<u8>,
 }
 
-impl<R: Read + Seek> Reader<'_, R> {
+impl<R: Read + Seek> Reader<R> {
+    /// Reads the header: the reader of its tensors, and the file's metadata.
+    pub(crate) fn open(source: R) -> Result<(Reader<R>, Map<String, Value>), LoadError> {
+        let mut source = Source::new(source)?;
+        let length = source.u64()?;
+        let header = source.bytes("their header", length, LONGEST_HEADER)?;
+        let mut header: Map<String, Value> = serde_json::from_slice(&header)?;
+        let metadata = match header.remove("__metadata__") {
+            Some(Value::Object(metadata)) => metadata,
+            _ => Map::new(),
+        };
+        let reader = Reader {
+            header,
+            data_start: source.at(),
+            left: source.left(),
+            source,
+            bytes: Vec::new(),
+        };
+        Ok((reader, metadata))
+    }
+
     pub(crate) fn get(&mut self, name: &str, shape: &[usize]) -> Result<Vec<f32>, LoadError> {
         self.read(name, shape)?;
         Ok(self.floats())
@@ -115,6 +129,17 @@ impl<R: Read + Seek> Reader<'_, R> {
             .ok_or_else(|| LoadError::Missing(name.to_string()))
     }
 
+    /// Whether a tensor is in int8. Only where the file's metadata says so (`int8`): the scratch
+    /// memory of a pass is made from it.
+    pub(crate) fn is_int8(&self, name: &str, int8: bool) -> Result<bool, LoadError> {
+        match (self.dtype(name)? == "I8", int8) {
+            (true, false) => Err(LoadError::Format(format!(
+                "`{name}` is in int8, which the metadata does not say"
+            ))),
+            (is_int8, _) => Ok(is_int8),
+        }
+    }
+
     /// Reads a float32 tensor's bytes into `self.bytes`, after checking its type and shape.
     pub(crate) fn read(&mut self, name: &str, shape: &[usize]) -> Result<(), LoadError> {
         self.read_typed(name, shape, "F32", 4)
@@ -139,7 +164,8 @@ impl<R: Read + Seek> Reader<'_, R> {
             .as_array()
             .map(|dims| {
                 dims.iter()
-                    .filter_map(|d| d.as_u64().map(|d| d as usize))
+                    .map(|d| d.as_u64().and_then(|d| usize::try_from(d).ok()))
+                    .map(|d| d.unwrap_or(usize::MAX))
                     .collect()
             })
             .unwrap_or_default();
@@ -161,13 +187,21 @@ impl<R: Read + Seek> Reader<'_, R> {
         ) else {
             return Err(LoadError::Format(format!("`{name}` has no offsets")));
         };
-        let len = usize::try_from(end.saturating_sub(begin)).unwrap_or(usize::MAX);
-        if len != shape.iter().product::<usize>() * size {
+        // Each side of the shape is the architecture's, which was checked: 2^12 or so.
+        let expected = shape
+            .iter()
+            .chain([&size])
+            .try_fold(1u64, |product, &side| product.checked_mul(side as u64));
+        let len = end.checked_sub(begin);
+        let (Some(len), true) = (len, len == expected) else {
             return Err(LoadError::Format(format!("`{name}` has a wrong size")));
-        }
-        self.source.seek(SeekFrom::Start(self.data_start + begin))?;
-        self.bytes.resize(len, 0);
-        self.source.read_exact(&mut self.bytes)?;
+        };
+        self.left = self.left.checked_sub(len).ok_or(LoadError::Longer)?;
+        let at = self.data_start.checked_add(begin);
+        self.source
+            .seek(at.ok_or(femtochess_bounded::Error::CutShort)?)?;
+        self.source
+            .read_into(&mut self.bytes, "a tensor", len, usize::MAX)?;
         Ok(())
     }
 
@@ -208,7 +242,7 @@ impl<R: Read + Seek> Reader<'_, R> {
             None
         };
         let name = format!("{prefix}.weight");
-        if self.dtype(&name)? == "I8" {
+        if self.is_int8(&name, int8)? {
             return Ok(Layer::I8(self.int8(&name, out, inputs, b)?));
         }
         self.read(&name, &[out, inputs])?;
@@ -233,9 +267,14 @@ impl<R: Read + Seek> Reader<'_, R> {
     }
 
     /// The query, key and value layers, from the attention's `in_proj_weight` (`3d × d`).
-    pub(crate) fn qkv(&mut self, prefix: &str, d: usize, int8: bool) -> Result<[Layer; 3], LoadError> {
+    pub(crate) fn qkv(
+        &mut self,
+        prefix: &str,
+        d: usize,
+        int8: bool,
+    ) -> Result<[Layer; 3], LoadError> {
         let name = format!("{prefix}.in_proj_weight");
-        if self.dtype(&name)? == "I8" {
+        if self.is_int8(&name, int8)? {
             let scales = self.get(&format!("{name}_scale"), &[3 * d])?;
             self.read_typed(&name, &[3 * d, d], "I8", 1)?;
             let bytes = &self.bytes;
@@ -274,8 +313,9 @@ impl<R: Read + Seek> Reader<'_, R> {
         int8: bool,
     ) -> Result<Token, LoadError> {
         let bias = self.get("token_projection.bias", &[out])?;
-        if self.dtype("token_projection.planes.weight").is_ok() {
-            let planes = self.int8("token_projection.planes.weight", out, width, None)?;
+        let split = "token_projection.planes.weight";
+        if self.header.contains_key(split) && self.is_int8(split, int8)? {
+            let planes = self.int8(split, out, width, None)?;
             let elo = self.int8(
                 "token_projection.elo.weight",
                 out,

@@ -184,7 +184,11 @@ mod tests {
         assert_eq!(read(10).expect("the most").len(), 10);
         assert!(matches!(
             read(5000),
-            Err(Error::TooLong { size: 11, most: 10, .. })
+            Err(Error::TooLong {
+                size: 11,
+                most: 10,
+                ..
+            })
         ));
     }
 }

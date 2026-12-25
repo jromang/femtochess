@@ -39,6 +39,36 @@ impl Config {
         PLANES * self.history + 2 * self.dim_emb
     }
 
+    /// Whether a network may have these sizes: what the passes divide by is never 0, the heads
+    /// share a token evenly, and no product of two sizes comes near 32 bits. Maia-3 5M has 8
+    /// blocks of 256 values a square: the limits leave ample room for 79M parameters.
+    pub fn validate(&self) -> Result<(), LoadError> {
+        let sizes = [
+            ("a history", self.history, 1..=64),
+            ("Elo embeddings", self.dim_emb, 1..=4096),
+            ("tokens", self.dim, 1..=4096),
+            ("policy and value heads", self.head_dim, 1..=4096),
+            ("a number of blocks", self.blocks, 1..=64),
+            ("a number of heads", self.heads, 1..=256),
+            ("feed-forward layers", self.mlp, 1..=16_384),
+            ("generated biases", self.gab_gen, 1..=1024),
+            ("generated biases a square", self.gab_per_square, 0..=1024),
+            ("a generator's layer", self.gab_inter, 1..=4096),
+        ];
+        for (what, value, range) in sizes {
+            if !range.contains(&value) {
+                return Err(LoadError::Size { what, value });
+            }
+        }
+        if !self.dim.is_multiple_of(self.heads) {
+            return Err(LoadError::Heads {
+                dim: self.dim,
+                heads: self.heads,
+            });
+        }
+        Ok(())
+    }
+
     pub(crate) fn from_metadata(meta: &HashMap<String, String>) -> Result<Config, LoadError> {
         let get = |key: &str| {
             meta.get(key)
@@ -59,7 +89,7 @@ impl Config {
         let ratio: f32 = get("mlp_ratio")?
             .parse()
             .map_err(|_| LoadError::Format("bad mlp_ratio".into()))?;
-        Ok(Config {
+        let config = Config {
             history: num("history")?,
             dim_emb: num("dim_emb")?,
             dim,
@@ -71,7 +101,9 @@ impl Config {
             gab_per_square: num("gab_per_square_dim")?,
             gab_inter: num("gab_intermediate_dim")?,
             rms_norm: get("use_rms_norm")? == "true",
-        })
+        };
+        config.validate()?;
+        Ok(config)
     }
 }
 

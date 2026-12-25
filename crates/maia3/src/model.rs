@@ -12,17 +12,15 @@ use femtochess_nn::{self as nn, Packed};
 use std::io::{Read, Seek, Write};
 
 use crate::config::INT8_KEY;
+pub use crate::config::{Config, Int8};
 use crate::encode::{PLANES, POLICY, SQUARES};
 use crate::weights::Reader;
-pub use crate::config::{Config, Int8};
 pub use crate::weights::{LoadError, Tensor};
 
 /// Epsilon of PyTorch's `LayerNorm`.
 const LN_EPS: f32 = 1e-5;
 /// Epsilon of PyTorch's `RMSNorm(eps=None)` in float32.
 const RMS_EPS: f32 = f32::EPSILON;
-/// Largest safetensors header accepted.
-const MAX_HEADER: u64 = 1 << 20;
 /// Elo is interpolated between two embeddings over this range.
 const ELO_RANGE: f32 = 5000.0;
 
@@ -211,20 +209,8 @@ impl Model {
     }
 
     fn load<R: Read + Seek>(source: &mut R, quantize: Option<Int8>) -> Result<Model, LoadError> {
-        let mut len = [0u8; 8];
-        source.read_exact(&mut len)?;
-        let header_len = u64::from_le_bytes(len);
-        if header_len > MAX_HEADER {
-            return Err(LoadError::Format("header too large".into()));
-        }
-        let mut header = vec![0u8; header_len as usize];
-        source.read_exact(&mut header)?;
-        let mut header: serde_json::Map<String, serde_json::Value> =
-            serde_json::from_slice(&header).map_err(|e| LoadError::Format(e.to_string()))?;
-        let meta: HashMap<String, String> = header
-            .remove("__metadata__")
-            .and_then(|m| m.as_object().cloned())
-            .unwrap_or_default()
+        let (mut r, metadata) = Reader::open(source)?;
+        let meta: HashMap<String, String> = metadata
             .into_iter()
             .filter_map(|(k, v)| v.as_str().map(|v| (k, v.to_string())))
             .collect();
@@ -234,12 +220,6 @@ impl Model {
                 .ok_or_else(|| LoadError::Format(format!("unknown int8 parts `{names}`")))?,
             (None, Some(int8)) => int8,
             (None, None) => Int8::NONE,
-        };
-        let mut r = Reader {
-            source,
-            header,
-            data_start: 8 + header_len,
-            bytes: Vec::new(),
         };
         let q = int8;
         let (d, h, e) = (cfg.dim, cfg.head_dim, cfg.dim_emb);
@@ -285,7 +265,7 @@ impl Model {
             gab_shared: {
                 let name = "gab_shared_weight";
                 let rows = SQUARES * SQUARES;
-                if r.dtype(name)? == "I8" {
+                if r.is_int8(name, q.gab)? {
                     Layer::I8(r.int8(name, rows, cfg.gab_gen, None)?)
                 } else {
                     r.read(name, &[rows, cfg.gab_gen])?;

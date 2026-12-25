@@ -1782,6 +1782,7 @@ version = "0.2.8"
 dependencies = [
  "ed25519-dalek",
  "femtochess-audio",
+ "femtochess-bounded",
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",
@@ -1810,6 +1811,7 @@ dependencies = [
 name = "femtochess-audio"
 version = "0.2.8"
 dependencies = [
+ "femtochess-bounded",
  "femtochess-core",
  "femtochess-platform",
  "femtochess-test-support",
@@ -1817,6 +1819,7 @@ dependencies = [
  "opus-pure",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1907,12 +1910,14 @@ dependencies = [
 name = "femtochess-maia3"
 version = "0.2.8"
 dependencies = [
+ "femtochess-bounded",
  "femtochess-engines",
  "femtochess-nn",
  "femtochess-test-support",
  "flate2",
  "serde_json",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1972,6 +1977,7 @@ name = "femtochess-retro"
 version = "0.2.8"
 dependencies = [
  "bytemuck",
+ "femtochess-bounded",
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",
@@ -2052,6 +2058,9 @@ dependencies = [
 [[package]]
 name = "femtochess-test-support"
 version = "0.2.8"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "femtochess-ui"
@@ -2091,6 +2100,7 @@ dependencies = [
  "femtochess-sdpack",
  "log",
  "sha2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

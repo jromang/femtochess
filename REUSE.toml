@@ -1,0 +1,361 @@
+# Which licence covers which files (https://reuse.software/spec). THIRD_PARTY.md says where the
+# third-party ones come from. Check with: uvx --from reuse==6.3.0 reuse lint
+#
+# The last annotation that matches a file wins. A file's own SPDX header wins over it, unless the
+# annotation says `override`.
+#
+# The folders that hold third-party files (the Web's assets, the fonts, the pictures, the board's
+# components, a vendor folder) are left out of FemtoChess's own annotation on purpose: a file added
+# there fails the check until its licence is written here.
+version = 1
+
+# ---- FemtoChess ----
+
+[[annotations]]
+path = [
+    "*",
+    ".cargo/**",
+    ".github/**",
+    "crates/*/*",
+    "crates/*/examples/**",
+    "crates/*/src/**",
+    "crates/*/tests/**",
+    "crates/i18n/locales/**",
+    "crates/sdpack/keys/**",
+    "crates/ui/ui/*",
+    "docs/adr/**",
+    "docs/buttons/**",
+    "docs/logo/**",
+    "docs/screenshots/**",
+    "docs/hardware/femtochess-demo.jpg",
+    "tools/*",
+    "tools/desktop/**",
+    "tools/esp-emu/**",
+    "tools/fonts/**",
+    "tools/installer/*",
+    "tools/installer/vintage/**",
+    "tools/installer/voice/**",
+    "tools/maia3/*",
+    "tools/openings/**",
+    "tools/otree/**",
+    "tools/release/**",
+    "tools/turochamp/**",
+    "tools/vintage/**",
+    "tools/voice-commands/**",
+    "tools/voices/**",
+    "tools/web/**",
+]
+SPDX-FileCopyrightText = "2026 Jean-François Romang"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+    "crates/web/assets/app.js",
+    "crates/web/assets/backup.js",
+    "crates/web/assets/icon.svg",
+    "crates/web/assets/index.html",
+    "crates/web/assets/locale.js",
+    "crates/web/assets/personal.js",
+    "crates/web/assets/pgn.js",
+    "crates/web/assets/position.js",
+    "crates/web/assets/puzzles.js",
+    "crates/web/assets/repertoire.js",
+    "crates/web/assets/review.js",
+    "crates/web/assets/stats.js",
+    "crates/web/assets/theme.css",
+    "crates/web/assets/training.js",
+    "crates/web/assets/variations.js",
+]
+SPDX-FileCopyrightText = "2026 Jean-François Romang"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# The icons' origin is an open question: THIRD_PARTY.md.
+[[annotations]]
+path = "crates/ui/ui/icons/**"
+SPDX-FileCopyrightText = "2026 Jean-François Romang"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+SPDX-FileComment = "Origin not recorded, see THIRD_PARTY.md"
+
+# As their Cargo.toml says: Maia-3's port, and what is built on it.
+[[annotations]]
+path = [
+    "crates/app/**",
+    "sim/**",
+    "boards/corep4x/*",
+    "boards/corep4x/.cargo/**",
+    "boards/corep4x/src/**",
+    "boards/corep4x/tests/**",
+    "boards/corep4x/components/femtochess_*/**",
+    "boards/corep4x/components/m5stack_*/*",
+    "boards/corep4x/components/m5stack_display/femtochess_display/**",
+]
+SPDX-FileCopyrightText = "2026 Jean-François Romang"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# As its header says.
+[[annotations]]
+path = "boards/corep4x/components/femtochess_flasher/**"
+SPDX-FileCopyrightText = "2026 Jean-François Romang"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# ---- The vintage machines ----
+
+# After MAME's sources and Sandro Ronco's plugin: crates/retro/UPSTREAM.md gives the MAME files and
+# the holders of each file. The licence of what a header credits is repeated here, whether the code
+# is adapted from it or only takes facts from it.
+[[annotations]]
+path = "crates/retro/src/**"
+SPDX-FileCopyrightText = [
+    "2026 Jean-François Romang",
+    "Aaron Giles",
+    "AJR",
+    "Andrei I. Holub",
+    "Bryan McPhail",
+    "Carl",
+    "Couriersud",
+    "Cowering",
+    "Curt Coder",
+    "Dan Boris",
+    "David Haywood",
+    "Dirk Best",
+    "Dirk Verwiebe",
+    "Felipe Sanches",
+    "Grull Osgo",
+    "hap",
+    "Joakim Larsson Edstrom",
+    "Jonathan Gevaryahu",
+    "Juergen Buchmueller",
+    "Kevin Horton",
+    "Mathis Rosenhauer",
+    "Mirko Buffoni",
+    "Nathan Woods",
+    "Olivier Galibert",
+    "Peter Trauner",
+    "Robbbert",
+    "Roberto Fresca",
+    "Ryan Holtz",
+    "Sandro Ronco",
+    "Wilbert Pol",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later AND BSD-3-Clause"
+
+# What names no third-party source there.
+[[annotations]]
+path = [
+    "crates/retro/src/bus*.rs",
+    "crates/retro/src/bus*/**",
+    "crates/retro/src/cartridge.rs",
+    "crates/retro/src/cmos65.rs",
+    "crates/retro/src/cpu/arm.rs",
+    "crates/retro/src/cpu/arm/**",
+    "crates/retro/src/cpu/avr8/**",
+    "crates/retro/src/cpu/h8/jit.rs",
+    "crates/retro/src/cpu/h8/jit/**",
+    "crates/retro/src/cpu/h8_flags.rs",
+    "crates/retro/src/cpu/h8_jit.rs",
+    "crates/retro/src/cpu/h8_jit/**",
+    "crates/retro/src/cpu/h8s/jit.rs",
+    "crates/retro/src/cpu/mod.rs",
+    "crates/retro/src/cpu/sparclite/**",
+    "crates/retro/src/eag68k/dual.rs",
+    "crates/retro/src/fairchild.rs",
+    "crates/retro/src/hitachi.rs",
+    "crates/retro/src/hmcs.rs",
+    "crates/retro/src/image.rs",
+    "crates/retro/src/jit68k.rs",
+    "crates/retro/src/jit68k/**",
+    "crates/retro/src/lib.rs",
+    "crates/retro/src/m6502.rs",
+    "crates/retro/src/machines.rs",
+    "crates/retro/src/microchess.rs",
+    "crates/retro/src/opponent.rs",
+    "crates/retro/src/run68k.rs",
+    "crates/retro/src/run80.rs",
+    "crates/retro/src/rv32.rs",
+    "crates/retro/src/rv32/**",
+    "crates/retro/src/turochamp.rs",
+]
+SPDX-FileCopyrightText = "2026 Jean-François Romang"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "crates/retro/src/microchess/microchess.h65"
+SPDX-FileCopyrightText = "1976 Peter Jennings, benlo.com"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "crates/m68k/**"
+SPDX-FileCopyrightText = [
+    "2026 Mattias Holmertz",
+    "2026 Jean-François Romang",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# ---- The engines ----
+
+[[annotations]]
+path = [
+    "crates/maia3/**",
+    "tools/maia3/golden/**",
+]
+SPDX-FileCopyrightText = [
+    "CSSLab, University of Toronto",
+    "2026 Jean-François Romang",
+]
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# ---- The e-boards ----
+
+[[annotations]]
+path = [
+    "crates/core/src/debounce.rs",
+    "crates/core/src/sentio.rs",
+    "crates/eboard-proto/src/certabo/**",
+    "crates/eboard-proto/src/chessnut.rs",
+]
+SPDX-FileCopyrightText = [
+    "PicoChess's authors",
+    "2026 Jean-François Romang",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "crates/eboard-proto/src/chesslink.rs"
+SPDX-FileCopyrightText = [
+    "PicoChess's authors",
+    "2018 Dominik Schlösser",
+    "2026 Jean-François Romang",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later AND MIT"
+
+# ---- The CoreP4X ----
+
+# M5Stack's and Espressif's drivers. Most sources carry their own header.
+[[annotations]]
+path = "boards/corep4x/components/m5stack_chips/M5*/**"
+SPDX-FileCopyrightText = "2026 M5Stack Technology CO LTD"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "boards/corep4x/components/m5stack_tools/otool_i2c_bus/**"
+SPDX-FileCopyrightText = "2025 exia"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "boards/corep4x/components/m5stack_tools/otool_ic_rx8130/**"
+SPDX-FileCopyrightText = "2025 ESP-IDF Community"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "boards/corep4x/components/m5stack_display/esp_lcd_st7102/**"
+SPDX-FileCopyrightText = "2024 Espressif Systems (Shanghai) CO LTD"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "boards/corep4x/components/m5stack_display/esp_lcd_touch_cst3xx/**"
+SPDX-FileCopyrightText = [
+    "2015-2024 Espressif Systems (Shanghai) CO LTD",
+    "2025 Waveshare",
+]
+SPDX-License-Identifier = "Apache-2.0"
+
+# FemtoChess's, after the factory firmware and the examples that their headers name.
+[[annotations]]
+path = [
+    "boards/corep4x/components/femtochess_net/shim.c",
+    "boards/corep4x/components/m5stack_display/femtochess_display/shim.c",
+    "boards/corep4x/src/board.rs",
+]
+SPDX-FileCopyrightText = [
+    "2026 Jean-François Romang",
+    "2026 M5Stack Technology CO LTD",
+]
+SPDX-License-Identifier = "AGPL-3.0-or-later AND MIT"
+
+[[annotations]]
+path = "boards/corep4x/components/femtochess_audio/shim.c"
+SPDX-FileCopyrightText = [
+    "2026 Jean-François Romang",
+    "2026 M5Stack Technology CO LTD",
+    "2025 exia",
+]
+SPDX-License-Identifier = "AGPL-3.0-or-later AND MIT"
+
+[[annotations]]
+path = "boards/corep4x/components/femtochess_usb/shim.c"
+SPDX-FileCopyrightText = [
+    "2026 Jean-François Romang",
+    "2026 M5Stack Technology CO LTD",
+    "Espressif Systems (Shanghai) CO LTD",
+]
+SPDX-License-Identifier = "AGPL-3.0-or-later AND MIT AND Apache-2.0"
+
+[[annotations]]
+path = "boards/corep4x/components/femtochess_ble/shim.c"
+SPDX-FileCopyrightText = [
+    "2026 Jean-François Romang",
+    "PicoChess's authors",
+    "Espressif Systems (Shanghai) CO LTD",
+]
+SPDX-License-Identifier = "AGPL-3.0-or-later AND GPL-3.0-or-later AND Apache-2.0"
+
+# ---- FemtoChess Web ----
+
+[[annotations]]
+path = ["crates/web/assets/chess.js", "crates/web/assets/chess.LICENSE"]
+SPDX-FileCopyrightText = "2025 Jeff Hlywa"
+SPDX-License-Identifier = "BSD-2-Clause"
+
+[[annotations]]
+path = ["crates/web/assets/hash.min.js", "crates/web/assets/hash.LICENSE"]
+SPDX-FileCopyrightText = "2022 Paul Miller"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["crates/web/assets/simple.min.css", "crates/web/assets/simple.LICENSE"]
+SPDX-FileCopyrightText = "2020 Simple.css (Kev Quirk)"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["crates/web/assets/pieces.svg", "crates/web/assets/pieces.LICENSE"]
+SPDX-FileCopyrightText = "2006 Colin M.L. Burnett"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+# ---- The fonts and the pictures ----
+
+[[annotations]]
+path = ["crates/ui/ui/fonts/NotoSans-*.ttf", "crates/ui/ui/fonts/OFL.txt"]
+SPDX-FileCopyrightText = "2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = "crates/ui/ui/fonts/NotoSansSymbols2-*.ttf"
+SPDX-FileCopyrightText = "2022 The Noto Project Authors (https://github.com/notofonts/symbols)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["crates/ui/ui/fonts/DejaVuSansMono*.ttf", "crates/ui/ui/fonts/DejaVu-LICENSE.txt"]
+SPDX-FileCopyrightText = [
+    "2003 Bitstream, Inc.",
+    "2006 Tavmjong Bah",
+]
+SPDX-License-Identifier = "Bitstream-Vera AND LicenseRef-Arev"
+
+[[annotations]]
+path = "docs/hardware/corep4x.jpg"
+SPDX-FileCopyrightText = "M5Stack Technology CO LTD"
+SPDX-License-Identifier = "LicenseRef-M5Stack-Photo"
+
+# ---- Files that quote other people's copyright notices ----
+
+[[annotations]]
+path = [
+    "README.md",
+    "THIRD_PARTY.md",
+    "crates/eboard-proto/src/pegasus.rs",
+    "crates/retro/UPSTREAM.md",
+    "tools/installer/vintage/photos.json",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Jean-François Romang"
+SPDX-License-Identifier = "GPL-3.0-or-later"

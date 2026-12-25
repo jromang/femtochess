@@ -1,0 +1,5 @@
+This is not a licence. It marks a photograph of the CoreP4X that belongs to M5Stack
+(https://m5stack.com), credited in the README as "CoreP4X photo (c) M5Stack".
+
+No licence or permission to use it is recorded in this repository. The licences of FemtoChess do
+not cover it.

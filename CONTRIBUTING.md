@@ -53,6 +53,20 @@ CI runs on every push to `main` and on pull requests. It reports and does not bl
 10. **Dependencies** are few, with a licence compatible with GPL-3.0-or-later. No hand-written
     cryptography.
 
+## Third-party code and data
+
+Whatever comes from elsewhere has its entry in [THIRD_PARTY.md](THIRD_PARTY.md) (source, revision,
+licence, changes), its licence's text in `LICENSES/`, and its annotation in `REUSE.toml`, in the
+commit that brings it in. This checks that every file has a licence and that its text is there:
+
+```sh
+uvx --from reuse==6.3.0 reuse lint
+```
+
+A file that follows a MAME source names it, its revision and its copyright holders in its header, and
+gets a line in [crates/retro/UPSTREAM.md](crates/retro/UPSTREAM.md). A change to `crates/m68k` gets one
+in [crates/m68k/UPSTREAM.md](crates/m68k/UPSTREAM.md).
+
 ## Restructuring
 
 - **A safety net first**: tests that record today's behaviour land before the change they protect.

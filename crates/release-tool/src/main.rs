@@ -34,6 +34,9 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use ed25519_dalek::{Signer as _, SigningKey};
+use femtochess_board_logic::image::{
+    ANY_REVISION, Description, ESP32_P4, Extent, Header, check_description,
+};
 use femtochess_sdpack::{
     Firmware, Manifest, RELEASE_KEY, SCHEMA, Signer, TEST_KEY, Trusted, Version, hex, parse_key,
 };
@@ -135,56 +138,6 @@ fn read_signing_key(path: &Path) -> Result<SigningKey> {
     Ok(key)
 }
 
-/// Whether `bytes` are an ESP-IDF application image (`espflash save-image`): the image's magic
-/// byte, then its application description first.
-fn is_application_image(bytes: &[u8]) -> bool {
-    bytes.first() == Some(&0xe9) && bytes.get(32..36) == Some(&0xabcd_5432u32.to_le_bytes()[..])
-}
-
-/// ESP-IDF's image format (`esp_image_format.h`, `esp_app_desc.h`): the header's magic byte and
-/// size, a segment's header, the most segments, the checksum's seed, the application
-/// description's magic word, and where its fields are.
-const IMAGE_MAGIC: u8 = 0xe9;
-const IMAGE_HEADER: usize = 24;
-const SEGMENT_HEADER: usize = 8;
-const MAX_SEGMENTS: u8 = 16;
-const CHECKSUM_SEED: u8 = 0xef;
-const APP_DESC_MAGIC: u32 = 0xabcd_5432;
-const APP_DESC: usize = IMAGE_HEADER + SEGMENT_HEADER;
-/// In the description: its version, project's name, build time and date, ESP-IDF's version, the
-/// eFuse block revisions it accepts.
-const DESC_VERSION: usize = 16;
-const DESC_PROJECT: usize = 48;
-const DESC_TIME: usize = 80;
-const DESC_DATE: usize = 96;
-const DESC_IDF: usize = 112;
-const DESC_EFUSE_BLOCKS: usize = 176;
-/// A full chip revision that says "any" (`max_chip_rev_full`, `max_efuse_blk_rev_full`).
-const ANY_REVISION: u16 = 0xffff;
-
-/// What an image's header says: the chip it is for, the chip revisions it runs on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Header {
-    chip: u16,
-    min_rev: u16,
-    max_rev: u16,
-}
-
-impl Header {
-    /// The header of an ESP-IDF image (an application or a bootloader).
-    fn read(bytes: &[u8]) -> Result<Header> {
-        if bytes.len() < IMAGE_HEADER || bytes[0] != IMAGE_MAGIC {
-            return Err("not an ESP-IDF image (its magic byte)".into());
-        }
-        let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]);
-        Ok(Header {
-            chip: word(12),
-            min_rev: word(15),
-            max_rev: word(17),
-        })
-    }
-}
-
 /// A full revision (major × 100 + minor) as ESP-IDF writes it: `v3.1`; 0xFFFF is any.
 fn revision(full: u16) -> String {
     if full == ANY_REVISION {
@@ -194,27 +147,13 @@ fn revision(full: u16) -> String {
     }
 }
 
-/// A zero-ended text field of the description.
-fn text_field(bytes: &[u8]) -> String {
-    let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
-    String::from_utf8_lossy(&bytes[..end]).into_owned()
-}
-
 /// What `check-image` found in an application image.
 #[derive(Debug)]
 struct AppImage {
-    header: Header,
+    extent: Extent,
     /// The bootloader's.
     bootloader: Header,
-    segments: u8,
-    /// Its bytes up to its checksum and appended SHA-256.
-    len: usize,
-    hash_appended: bool,
-    efuse_blocks: (u16, u16),
-    version: String,
-    project: String,
-    built: String,
-    idf: String,
+    description: Description,
 }
 
 /// Checks an application image as a board's install mode does, against the bootloader of the
@@ -225,100 +164,45 @@ struct AppImage {
 fn check_image(image: &[u8], bootloader: &[u8]) -> Result<AppImage> {
     let header = Header::read(image)?;
     let theirs = Header::read(bootloader).map_err(|e| format!("the bootloader: {e}"))?;
-    if header.chip != theirs.chip {
-        return Err(format!(
-            "an image for chip 0x{:04x}, the bootloader's is 0x{:04x}",
-            header.chip, theirs.chip
-        )
-        .into());
-    }
-    // ESP-IDF's bootloader starts an application on a chip of revision `min_rev` or above, up to
-    // `max_rev` (`bootloader_common_check_chip_validity`): every revision the bootloader runs on
-    // must be in the image's range.
-    let covers = header.min_rev <= theirs.min_rev
-        && (header.max_rev == ANY_REVISION
-            || (theirs.max_rev != ANY_REVISION && header.max_rev >= theirs.max_rev));
+    header.is_for(theirs.chip)?;
+    // ESP-IDF's bootloader starts an application on a chip of revision `min_revision` or above, up
+    // to `max_revision` (`bootloader_common_check_chip_validity`): every revision the bootloader
+    // runs on must be in the image's range.
+    let covers = header.min_revision <= theirs.min_revision
+        && (header.max_revision == ANY_REVISION
+            || (theirs.max_revision != ANY_REVISION && header.max_revision >= theirs.max_revision));
     if !covers {
         return Err(format!(
             "its header says chip revisions {} to {}, which leaves out some of the bootloader's, \
              {} to {}: the boards would not start it (save it with this bootloader: espflash \
              save-image --bootloader)",
-            revision(header.min_rev),
-            revision(header.max_rev),
-            revision(theirs.min_rev),
-            revision(theirs.max_rev)
+            revision(header.min_revision),
+            revision(header.max_revision),
+            revision(theirs.min_revision),
+            revision(theirs.max_revision)
         )
         .into());
     }
-    let segments = image[1];
-    if segments == 0 || segments > MAX_SEGMENTS {
-        return Err(format!("{segments} segments").into());
-    }
-    let mut at = IMAGE_HEADER;
-    let mut checksum = CHECKSUM_SEED;
-    for n in 0..segments {
-        let segment = image
-            .get(at..at + SEGMENT_HEADER)
-            .ok_or_else(|| format!("segment {n}'s header past the image's end"))?;
-        let len = u32::from_le_bytes([segment[4], segment[5], segment[6], segment[7]]) as usize;
-        let data = image
-            .get(at + SEGMENT_HEADER..at + SEGMENT_HEADER + len)
-            .ok_or_else(|| format!("segment {n} past the image's end"))?;
-        checksum = data.iter().fold(checksum, |sum, b| sum ^ b);
-        at += SEGMENT_HEADER + len;
-    }
-    // The checksum byte ends the image, padded to 16 bytes; then the SHA-256 if appended.
-    let end = (at + 1).next_multiple_of(16);
-    if image.get(end - 1) != Some(&checksum) {
-        return Err("its checksum is not its segments'".into());
-    }
-    let hash_appended = image[23] == 1;
-    let len = end + if hash_appended { 32 } else { 0 };
-    if image.len() < len {
-        return Err(format!("its segments say {len} bytes, the file has {}", image.len()).into());
-    }
-    if image[len..].iter().any(|&b| b != 0xff && b != 0) {
-        return Err(format!("bytes after its end ({len} bytes)").into());
-    }
-    if hash_appended && Sha256::digest(&image[..end]).as_slice() != &image[end..len] {
-        return Err("its appended SHA-256 is not its content's".into());
-    }
-    let desc = image
-        .get(APP_DESC..APP_DESC + DESC_EFUSE_BLOCKS + 4)
-        .filter(|d| d[..4] == APP_DESC_MAGIC.to_le_bytes())
-        .ok_or("no application description in its first segment")?;
-    let word = |at: usize| u16::from_le_bytes([desc[at], desc[at + 1]]);
-    let efuse_blocks = (word(DESC_EFUSE_BLOCKS), word(DESC_EFUSE_BLOCKS + 2));
-    if efuse_blocks.1 != ANY_REVISION && efuse_blocks.0 > efuse_blocks.1 {
-        return Err(format!(
-            "eFuse block revisions {} to {}",
-            revision(efuse_blocks.0),
-            revision(efuse_blocks.1)
-        )
-        .into());
+    let extent = Extent::of(image)?;
+    extent.check_checksum(image)?;
+    extent.check_hash(image)?;
+    let description = Description::read(image)?;
+    let (min, max) = (description.min_efuse_blocks, description.max_efuse_blocks);
+    if max != ANY_REVISION && min > max {
+        let (min, max) = (revision(min), revision(max));
+        return Err(format!("eFuse block revisions {min} to {max}").into());
     }
     Ok(AppImage {
-        header,
+        extent,
         bootloader: theirs,
-        segments,
-        len,
-        hash_appended,
-        efuse_blocks,
-        version: text_field(&desc[DESC_VERSION..DESC_PROJECT]),
-        project: text_field(&desc[DESC_PROJECT..DESC_TIME]),
-        built: format!(
-            "{} {}",
-            text_field(&desc[DESC_DATE..DESC_IDF]),
-            text_field(&desc[DESC_TIME..DESC_DATE])
-        ),
-        idf: text_field(&desc[DESC_IDF..DESC_IDF + 32]),
+        description,
     })
 }
 
 /// A chip's name, from its id in ESP-IDF's images (`esp_chip_id_t`).
 fn chip_name(chip: u16) -> String {
     match chip {
-        0x0012 => "ESP32-P4".into(),
+        ESP32_P4 => "ESP32-P4".into(),
         other => format!("chip 0x{other:04x}"),
     }
 }
@@ -341,7 +225,7 @@ fn release(pack: &[u8], version: &str, image: Option<Image<'_>>) -> Result<Manif
     let firmware = match image {
         None => None,
         Some(image) => {
-            if !is_application_image(image.bytes) {
+            if Header::read(image.bytes).is_err() || check_description(image.bytes).is_err() {
                 return Err(
                     "the firmware is not an application image (espflash save-image)".into(),
                 );
@@ -555,39 +439,40 @@ fn run() -> Result<()> {
             let found = check_image(&image, &read(bootloader_path)?)
                 .map_err(|e| format!("{}: {e}", file.display()))?;
             if let Some(version) = options.get("--version")
-                && found.version != *version
+                && found.description.version != *version
             {
                 return Err(format!(
                     "{}: version {}, not {version}",
                     file.display(),
-                    found.version
+                    found.description.version
                 )
                 .into());
             }
+            let (header, description) = (found.extent.header, &found.description);
             println!(
                 "{}: an application image for the {}, chip revisions {} to {} (those of {}: {} \
                  to {}), eFuse blocks {} to {}; {} bytes, {} segments, checksum good{}; {} {}, \
                  ESP-IDF {}, built {}",
                 file.display(),
-                chip_name(found.header.chip),
-                revision(found.header.min_rev),
-                revision(found.header.max_rev),
+                chip_name(header.chip),
+                revision(header.min_revision),
+                revision(header.max_revision),
                 bootloader_path.display(),
-                revision(found.bootloader.min_rev),
-                revision(found.bootloader.max_rev),
-                revision(found.efuse_blocks.0),
-                revision(found.efuse_blocks.1),
-                found.len,
-                found.segments,
-                if found.hash_appended {
+                revision(found.bootloader.min_revision),
+                revision(found.bootloader.max_revision),
+                revision(description.min_efuse_blocks),
+                revision(description.max_efuse_blocks),
+                found.extent.size(),
+                header.segments,
+                if header.hash_appended {
                     ", SHA-256 appended and good"
                 } else {
                     ""
                 },
-                found.project,
-                found.version,
-                found.idf,
-                found.built
+                description.project,
+                description.version,
+                description.idf,
+                description.built
             );
         }
         _ => return Err(USAGE.into()),
@@ -598,6 +483,7 @@ fn run() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use femtochess_test_support::esp_image::{self, DESCRIPTION, header};
 
     const SD_PACK: &[u8] = include_bytes!("../../../tools/installer/sd-pack.json");
     const TEST_PRIVATE_KEY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../sdpack/keys/test.key");
@@ -608,53 +494,9 @@ mod tests {
         dir
     }
 
-    /// An application image's first bytes, and some more.
-    fn image() -> Vec<u8> {
-        let mut bytes = vec![0u8; 4096];
-        bytes[0] = 0xe9;
-        bytes[32..36].copy_from_slice(&0xabcd_5432u32.to_le_bytes());
-        for (i, b) in bytes.iter_mut().enumerate().skip(36) {
-            *b = (i * 31 % 251) as u8;
-        }
-        bytes
-    }
-
-    /// An ESP-IDF image's header: one segment, for the ESP32-P4, chip revisions `min` to `max`.
-    fn header(chip: u16, min: u16, max: u16) -> Vec<u8> {
-        let mut header = vec![0u8; IMAGE_HEADER];
-        header[0] = IMAGE_MAGIC;
-        header[1] = 1;
-        header[12..14].copy_from_slice(&chip.to_le_bytes());
-        header[15..17].copy_from_slice(&min.to_le_bytes());
-        header[17..19].copy_from_slice(&max.to_le_bytes());
-        header[23] = 1;
-        header
-    }
-
-    /// A whole application image as `espflash save-image` writes one: its header, one segment
-    /// holding the application description and some code, the checksum, the SHA-256.
+    /// A whole application image, of chip revisions `min` to `max`.
     fn app_image(min: u16, max: u16) -> Vec<u8> {
-        let mut data = vec![0u8; 256 + 64];
-        data[..4].copy_from_slice(&APP_DESC_MAGIC.to_le_bytes());
-        data[DESC_VERSION..DESC_VERSION + 5].copy_from_slice(b"0.2.0");
-        data[DESC_PROJECT..DESC_PROJECT + 10].copy_from_slice(b"femtochess");
-        data[DESC_TIME..DESC_TIME + 8].copy_from_slice(b"15:00:00");
-        data[DESC_DATE..DESC_DATE + 11].copy_from_slice(b"Dec 18 2026");
-        data[DESC_IDF..DESC_IDF + 6].copy_from_slice(b"v6.1.1");
-        data[DESC_EFUSE_BLOCKS + 2..DESC_EFUSE_BLOCKS + 4].copy_from_slice(&99u16.to_le_bytes());
-        for (i, b) in data.iter_mut().enumerate().skip(256) {
-            *b = (i * 37 % 251) as u8;
-        }
-        let mut image = header(0x0012, min, max);
-        image.extend_from_slice(&0x4ff0_0000u32.to_le_bytes());
-        image.extend_from_slice(&(data.len() as u32).to_le_bytes());
-        image.extend_from_slice(&data);
-        let checksum = data.iter().fold(CHECKSUM_SEED, |sum, b| sum ^ b);
-        image.resize((image.len() + 1).next_multiple_of(16), 0);
-        *image.last_mut().expect("a byte") = checksum;
-        let digest = Sha256::digest(&image);
-        image.extend_from_slice(&digest);
-        image
+        esp_image::app_image(min, max, &[b"code"])
     }
 
     #[test]
@@ -662,22 +504,21 @@ mod tests {
         let bootloader = header(0x0012, 300, 399);
         let found =
             check_image(&app_image(300, 399), &bootloader).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(found.header.chip, 0x0012);
+        let (header, description) = (found.extent.header, found.description);
+        assert_eq!(header.chip, 0x0012);
         assert_eq!(
-            (
-                revision(found.header.min_rev),
-                revision(found.header.max_rev)
-            ),
+            (revision(header.min_revision), revision(header.max_revision)),
             ("v3.0".into(), "v3.99".into())
         );
         assert_eq!(
-            (found.version.as_str(), found.project.as_str()),
+            (description.version.as_str(), description.project.as_str()),
             ("0.2.0", "femtochess")
         );
-        assert_eq!(found.idf, "v6.1.1");
-        assert_eq!(found.built, "Dec 18 2026 15:00:00");
-        assert_eq!(found.efuse_blocks, (0, 99));
-        assert!(found.hash_appended);
+        assert_eq!(description.idf, "v6.1.1");
+        assert_eq!(description.built, "Dec 18 2026 15:00:00");
+        assert_eq!(description.min_efuse_blocks, 0);
+        assert_eq!(description.max_efuse_blocks, 99);
+        assert!(header.hash_appended);
         // As espflash saves it with that bootloader: from v0.0; any revision.
         assert!(check_image(&app_image(0, 399), &bootloader).is_ok());
         assert!(check_image(&app_image(0, ANY_REVISION), &bootloader).is_ok());
@@ -712,7 +553,7 @@ mod tests {
         );
         assert!(error(&app_image(300, 399), &header(0x0005, 300, 399)).contains("chip 0x0012"));
         let mut changed = app_image(300, 399);
-        changed[IMAGE_HEADER + SEGMENT_HEADER + 300] ^= 1;
+        changed[DESCRIPTION + 200] ^= 1;
         assert!(error(&changed, &bootloader).contains("checksum"));
         let mut hashed = app_image(300, 399);
         let last = hashed.len() - 1;
@@ -727,7 +568,7 @@ mod tests {
         merged[0] = 0xff;
         assert!(error(&merged, &bootloader).contains("magic"));
         let mut no_desc = app_image(300, 399);
-        no_desc[APP_DESC] ^= 0xff;
+        no_desc[DESCRIPTION] ^= 0xff;
         // The checksum first: the description's magic is in the segment.
         assert!(!error(&no_desc, &bootloader).is_empty());
     }
@@ -791,7 +632,7 @@ mod tests {
 
     #[test]
     fn release_fills_in_the_firmware() {
-        let image = image();
+        let image = app_image(300, 399);
         let manifest = release(
             SD_PACK,
             "0.2.0",
@@ -818,7 +659,7 @@ mod tests {
         let firmware = manifest.firmware.expect("a firmware");
         assert_eq!(firmware.board, "corep4x");
         assert_eq!(firmware.version.to_string(), "0.2.0");
-        assert_eq!(firmware.size, 4096);
+        assert_eq!(firmware.size, image.len() as u64);
         assert_eq!(firmware.sha256, hex(&Sha256::digest(&image)));
     }
 
@@ -826,7 +667,7 @@ mod tests {
     fn release_of_card_content_and_of_an_older_firmware() {
         let card_only = release(SD_PACK, "0.2.1", None).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(card_only.firmware, None);
-        let image = image();
+        let image = app_image(300, 399);
         let named = release(
             SD_PACK,
             "0.2.1",
@@ -846,9 +687,9 @@ mod tests {
 
     #[test]
     fn release_refuses_what_is_wrong() {
-        let mut merged = image();
+        let mut merged = app_image(300, 399);
         merged[0] = 0xff;
-        let image = image();
+        let image = app_image(300, 399);
         let with = |bytes, url, version| {
             release(
                 SD_PACK,

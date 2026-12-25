@@ -1967,7 +1967,9 @@ name = "femtochess-release-tool"
 version = "0.2.8"
 dependencies = [
  "ed25519-dalek",
+ "femtochess-board-logic",
  "femtochess-sdpack",
+ "femtochess-test-support",
  "getrandom 0.4.4",
  "sha2",
 ]

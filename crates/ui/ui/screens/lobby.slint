@@ -1,0 +1,104 @@
+// Lichess's lobby: the quick pairings, the AI, casual or rated.
+
+import { Theme, TextSize, Space } from "../theme.slint";
+import { ChoiceData, TileData } from "../types.slint";
+import { BarLink, OpenTitleBar } from "../components/bars.slint";
+import { SegmentButton, Tile } from "../components/buttons.slint";
+
+export struct LobbyData {
+    title: string,
+    user: string,
+    // The quick pairings, three in the first row.
+    times-top: [TileData],
+    times-bottom: [TileData],
+    ai: TileData,
+    // Casual, rated.
+    modes: [ChoiceData],
+    note: string,
+    problem: bool,
+}
+
+export global LobbyTouches {
+    callback back();
+    callback open-account();
+    callback seek(int);
+    callback open-ai();
+    callback toggle-rated();
+}
+
+export component LobbyScreen inherits VerticalLayout {
+    in property <LobbyData> lobby;
+    OpenTitleBar {
+        title: root.lobby.title;
+        back-lights: false;
+        back => {
+            LobbyTouches.back();
+        }
+        BarLink {
+            min-width: 120px;
+            margin: Space.medium;
+            text: root.lobby.user + " ›";
+            clicked => {
+                LobbyTouches.open-account();
+            }
+        }
+    }
+    VerticalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.small;
+        padding-bottom: Space.medium;
+        spacing: Space.small;
+        HorizontalLayout {
+            height: 100px;
+            spacing: Space.small;
+            for tile[i] in root.lobby.times-top: Tile {
+                label: tile.label;
+                sub: tile.sub;
+                clicked => {
+                    LobbyTouches.seek(i);
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 100px;
+            spacing: Space.small;
+            for tile[i] in root.lobby.times-bottom: Tile {
+                label: tile.label;
+                sub: tile.sub;
+                clicked => {
+                    LobbyTouches.seek(i + 3);
+                }
+            }
+            Tile {
+                label: root.lobby.ai.label;
+                sub: root.lobby.ai.sub;
+                mono: false;
+                clicked => {
+                    LobbyTouches.open-ai();
+                }
+            }
+        }
+        HorizontalLayout {
+            height: 72px;
+            spacing: Space.small;
+            for choice in root.lobby.modes: SegmentButton {
+                text: choice.label;
+                selected: choice.selected;
+                clicked => {
+                    if !choice.selected {
+                        LobbyTouches.toggle-rated();
+                    }
+                }
+            }
+        }
+        Text {
+            text: root.lobby.note;
+            font-size: TextSize.body;
+            color: root.lobby.problem ? Theme.coral : Theme.muted;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            vertical-stretch: 1;
+        }
+    }
+}

@@ -19,7 +19,7 @@ use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{Board, Move, Position};
-use femtochess_ui::DeviceWindow;
+use femtochess_ui::{DeviceWindow, EngineMoveTouches, GameMenuTouches, GameTouches};
 use slint::{ComponentHandle, Model};
 
 use crate::demo::snapshot;
@@ -60,7 +60,7 @@ impl SwitchDemo {
         let waited = now.saturating_sub(self.since);
         if waited > STALL {
             eprintln!(
-                "switch demo: step {} waited {} s on screen {}: stopped",
+                "switch demo: step {} waited {} s on screen {:?}: stopped",
                 self.step,
                 waited.as_secs(),
                 device.get_screen()
@@ -99,23 +99,23 @@ impl SwitchDemo {
                 if self.step == 3 {
                     self.save(device, "02-menu");
                 }
-                if device.get_menu().row_count() < 2 {
+                if device.get_game_menu().row_count() < 2 {
                     println!("switch demo: this opponent does not take the player's side: done");
                     return false;
                 }
-                invoke(device, |d| d.invoke_menu_row(0));
+                invoke(device, |d| d.global::<GameMenuTouches>().invoke_pick_row(0));
                 true
             }
-            4 if phase == Phase::EngineThinking && device.get_hurry() => {
+            4 if phase == Phase::EngineThinking && can_hurry(device) => {
                 self.save(device, "03-thinking");
-                invoke(device, |d| d.invoke_game_action(0));
+                invoke(device, |d| d.global::<GameTouches>().invoke_pick_action(0));
                 true
             }
             // Too quick for the button, or it has none.
             4 if to_play.is_some() => true,
             5 if to_play.is_some() && settled => {
                 self.save(device, "04-its-move");
-                invoke(device, |d| d.invoke_undo());
+                invoke(device, |d| d.global::<EngineMoveTouches>().invoke_undo());
                 true
             }
             8 => {
@@ -138,10 +138,10 @@ impl SwitchDemo {
                     let moves = position.legal_moves();
                     self.play(app, moves[moves.len() / 2]);
                     self.since = now;
-                } else if phase == Phase::EngineThinking && device.get_hurry() && settled {
+                } else if phase == Phase::EngineThinking && can_hurry(device) && settled {
                     self.step = 9;
                     self.since = now;
-                    invoke(device, |d| d.invoke_game_action(0));
+                    invoke(device, |d| d.global::<GameTouches>().invoke_pick_action(0));
                 }
                 return true;
             }
@@ -177,11 +177,17 @@ impl SwitchDemo {
     }
 }
 
+/// The bar's first button is "move now".
+fn can_hurry(device: &DeviceWindow) -> bool {
+    let actions = device.get_game_actions();
+    actions.row_data(0).is_some_and(|action| action.main)
+}
+
 /// The bar's last button.
 fn open_menu(device: &DeviceWindow) {
     invoke(device, |d| {
-        let last = d.get_actions().row_count() as i32 - 1;
-        d.invoke_game_action(last);
+        let last = d.get_game_actions().row_count() as i32 - 1;
+        d.global::<GameTouches>().invoke_pick_action(last);
     });
 }
 

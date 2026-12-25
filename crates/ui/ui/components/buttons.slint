@@ -73,9 +73,10 @@ export component FlatButton inherits Rectangle {
     in property <length> font-size: TextSize.body;
     in property <int> font-weight: 400;
     in property <color> base: Theme.surface;
+    in property <color> pressed-base: Theme.surface-pressed;
     in property <color> ink: Theme.text;
     callback clicked();
-    background: touch.pressed ? Theme.surface-pressed : root.base;
+    background: touch.pressed ? root.pressed-base : root.base;
     border-radius: Radius.none;
     Text {
         width: parent.width;
@@ -94,6 +95,15 @@ export component FlatButton inherits Rectangle {
             root.clicked();
         }
     }
+}
+
+/// The button that goes on.
+export component MainButton inherits FlatButton {
+    border-radius: Radius.control;
+    base: root.enabled ? Theme.blue : Theme.surface;
+    ink: Theme.ground;
+    font-size: TextSize.title;
+    font-weight: 700;
 }
 
 // A button that steps a value, − or +: held, the steps follow one another, and letting go adds
@@ -146,7 +156,7 @@ export component BarButton inherits Rectangle {
     in property <string> text;
     callback clicked();
     // The least room on each side of the label, and the least width of a touch target.
-    property <length> margin: 12px;
+    property <length> margin: Space.medium;
     // The button of a menu: three dots, narrower.
     property <bool> dots: root.text == "…";
     property <length> finger: root.dots ? 64px : 90px;
@@ -185,5 +195,22 @@ export component BarButton inherits Rectangle {
         clicked => {
             root.clicked();
         }
+    }
+}
+
+/// A switch: its knob at the right when on.
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    width: 56px;
+    height: 32px;
+    border-radius: self.height / 2;
+    background: root.on ? Theme.blue : Theme.outline;
+    Rectangle {
+        x: root.on ? 28px : 4px;
+        y: 4px;
+        width: 24px;
+        height: 24px;
+        border-radius: self.height / 2;
+        background: root.on ? Theme.ground : Theme.text;
     }
 }

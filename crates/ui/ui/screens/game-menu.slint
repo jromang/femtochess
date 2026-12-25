@@ -1,0 +1,96 @@
+// The game's menu (mockup "Le menu ⋯"), over the game.
+
+import { Theme, TextSize, Space, Radius } from "../theme.slint";
+import { SwitchState } from "../types.slint";
+import { Switch } from "../components/buttons.slint";
+import { Sheet } from "../components/sheet.slint";
+
+export enum MenuPicture { switch, board, guest }
+
+export struct MenuRowData {
+    picture: MenuPicture,
+    label: string,
+    detail: string,
+    state: SwitchState,
+}
+
+export global GameMenuTouches {
+    callback close();
+    callback pick-row(int);
+}
+
+export component GameMenu inherits Sheet {
+    in property <[MenuRowData]> menu;
+    sheet-height: 48px + root.menu.length * 116px;
+    close => {
+        GameMenuTouches.close();
+    }
+    Rectangle {
+        y: 13px;
+        width: 48px;
+        height: 6px;
+        border-radius: Radius.bar;
+        background: Theme.outline;
+    }
+    TouchArea {
+        y: 0px;
+        height: 40px;
+        clicked => {
+            GameMenuTouches.close();
+        }
+    }
+    for row[i] in root.menu: Rectangle {
+        x: 16px;
+        y: 44px + i * 116px;
+        width: parent.width - 32px;
+        height: 104px;
+        border-radius: Radius.control;
+        background: menu-touch.pressed ? Theme.surface-pressed : Theme.sheet-surface;
+        menu-touch := TouchArea {
+            clicked => {
+                GameMenuTouches.pick-row(i);
+            }
+        }
+        HorizontalLayout {
+            padding-left: Space.wide;
+            padding-right: Space.large;
+            spacing: Space.wide;
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 36px;
+                    height: 36px;
+                    source: row.picture == MenuPicture.switch ? @image-url("../icons/switch.svg") : (row.picture == MenuPicture.board ? @image-url("../icons/board.svg") : @image-url("../icons/guest.svg"));
+                    colorize: Theme.text;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    height: 38px;
+                    text: row.label;
+                    font-size: TextSize.lead;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    height: 34px;
+                    text: row.detail;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            if row.state != SwitchState.absent: VerticalLayout {
+                alignment: center;
+                Switch {
+                    on: row.state == SwitchState.on;
+                    }
+            }
+        }
+    }
+}

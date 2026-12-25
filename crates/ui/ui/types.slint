@@ -1,6 +1,53 @@
-// What the screens show, as Rust gives it.
+// What several screens show, as Rust gives it (crates/ui/src/render/). A screen's own data is in
+// its file.
 
-// One square of a board. `mark`: 0 none, 1 last move, 2 move to play, 3 square to fix.
+/// The screens (`screens/`).
+export enum ScreenId {
+    boot,
+    // Waiting for the starting position, from Home.
+    set-up-pieces,
+    home,
+    rest,
+    game,
+    engine-move,
+    fix-board,
+    interrupted,
+    new-game,
+    clock,
+    // The time, or the player's own clock.
+    set-value,
+    // The vintage picker: its tabs, a maker's programs, a program's versions.
+    vintage-tabs,
+    vintage-maker,
+    vintage-versions,
+    position-setup,
+    phone-app,
+    lichess,
+    lobby,
+    ai,
+    seeking,
+    challenge,
+    analysis,
+    tutor,
+    // The recorded games, the puzzles' themes, the repertoires.
+    games,
+    // A recorded game, a puzzle, an opening's line.
+    replay,
+    // What puzzles or openings to train.
+    training,
+    settings,
+    sound,
+    books,
+    wifi,
+    updates,
+    time-zones,
+    rating,
+    voice,
+}
+
+export enum SquareMark { none, last, target, wrong }
+
+/// One square of a board.
 export struct SquareData {
     col: int,
     row: int,
@@ -8,125 +55,91 @@ export struct SquareData {
     solid: string,
     outline: string,
     white: bool,
+    // A piece that should be there.
     ghost: bool,
-    mark: int,
+    mark: SquareMark,
 }
 
-// One option of a segmented choice.
+export struct BoardData {
+    squares: [SquareData],
+    has-arrow: bool,
+    // SVG path commands in square units (0 to 8 from the top-left corner).
+    arrow: string,
+}
+
+/// A correction to make on the board: "Put", "♘g1".
+export struct FixLine {
+    verb: string,
+    target: string,
+}
+
+/// One option of a segmented choice.
 export struct ChoiceData {
     label: string,
     selected: bool,
     enabled: bool,
 }
 
-export struct TileData {
-    label: string,
-    sub: string,
-}
-
-// A tile of Home: its name and a line under it. Not `enabled`: greyed, `detail` saying why, and
-// no touch.
-export struct HomeTileData {
-    label: string,
-    detail: string,
-    enabled: bool,
-}
-
-// A row of the game's menu: its icon (0 two arrows, 1 a board, 2 someone), its name and a line
-// under it; `on` for one that turns something on and off: 0 off, 1 on (-1: another).
-export struct MenuRowData {
-    icon: int,
-    label: string,
-    detail: string,
-    on: int,
-}
-
-// A line of a part heard again: `mark` 0 nothing, 1 heard, 2 it sounds, 3 something seems wrong.
-export struct HeardLineData {
-    text: string,
-    mark: int,
-    why: string,
-}
-
-// A row of the voice recorder's questions.
-export struct VoiceChoiceData {
+/// A labelled row of choices.
+export struct ChoiceRowData {
     label: string,
     options: [ChoiceData],
 }
 
-// A game counted in the player's rating: against whom, its result, the points.
-export struct RatedGameData {
-    opponent: string,
-    result: string,
-    points: string,
-}
-
-// A row of Lichess's part of the analysis: a move and its share (-1: a line, `text` its moves).
-export struct LichessRowData {
+/// A button of a bar; `main`: the one that matters now.
+export struct ActionData {
     label: string,
-    text: string,
-    share: float,
+    main: bool,
 }
 
-// One line of Gaia's analysis.
-export struct AnalysisLineData {
-    score: string,
-    moves: string,
-}
-
-// A row of the settings. Not `enabled`: greyed, `value` saying why, and no touch. A `hint`: a
-// third line, what a touch does.
-export struct RowData {
-    label: string,
-    value: string,
-    hint: string,
-    enabled: bool,
-}
-
-// A line of what a release brings (Settings › Updates). `tick`: 0 a line to read, 1 an item
-// offered and left, 2 one taken; a touch on an item changes it.
-export struct UpdateRowData {
-    label: string,
-    value: string,
-    tick: int,
-}
-
-export struct ClockTileData {
+/// A tile: a clock, a book, Lichess's AI.
+export struct TileData {
     label: string,
     sub: string,
     selected: bool,
 }
 
-export struct ClockRowData {
-    tiles: [ClockTileData],
+export struct TileRowData {
+    tiles: [TileData],
 }
 
-// A line of the vintage picker's lists. `kind`: 0 a machine (or a maker), 1 a heading, 2 a
-// paragraph. `side`: 0 nothing, 1 a star, 2 a star that is on, 3 the tick of the chosen one,
-// 4 its versions (`count` ›), 5 a chevron.
-export struct VintageItemData {
-    kind: int,
-    name: string,
-    detail: string,
-    elo: string,
-    side: int,
-    count: string,
-    selected: bool,
-    missing: bool,
+export struct QrData {
+    shown: bool,
+    code: image,
 }
 
-// A top bar's state (Home's, the clock at rest's): the time and the short date, or the name; the
-// board's, Wi-Fi's and Bluetooth's icons, each 0 hidden, 1 off (dim), 2 on.
+/// A status icon of a top bar.
+export enum Light { hidden, off, on }
+
+/// A top bar: the time and the short date, or the name; the board's, Wi-Fi's and Bluetooth's
+/// icons.
 export struct StatusData {
     title: string,
     time: string,
     date: string,
-    board: int,
-    wifi: int,
-    bluetooth: int,
+    board: Light,
+    wifi: Light,
+    bluetooth: Light,
 }
 
-export struct FixLine {
-    verb: string,
-    target: string,
+/// Something turned on and off, when there is such a thing.
+export enum SwitchState { absent, off, on }
+
+export enum ItemKind { row, heading, note }
+
+/// What the right of a list's row shows: a star, the tick of the chosen one, the number of its
+/// versions, or that it opens a list.
+export enum RowEnd { none, star-off, star-on, chosen, versions, more }
+
+/// A line of the lists of machines, games, themes, cities.
+export struct ItemData {
+    kind: ItemKind,
+    name: string,
+    detail: string,
+    elo: string,
+    end: RowEnd,
+    // With `versions`.
+    count: string,
+    selected: bool,
+    missing: bool,
 }

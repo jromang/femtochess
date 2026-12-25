@@ -24,7 +24,9 @@ use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::record::Record;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{Board, Position, Square};
-use femtochess_ui::DeviceWindow;
+use femtochess_ui::{
+    AnalysisTouches, DeviceWindow, GamesTouches, HomeTouches, ReplayTouches, ScreenId,
+};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model};
 
@@ -33,12 +35,12 @@ use crate::demo::snapshot;
 /// How long a step waits before the run gives up.
 const STALL: Duration = Duration::from_secs(60);
 
-/// The screens' numbers in `device.slint`.
-const GAME: i32 = 1;
-const ANALYSIS: i32 = 17;
-const HOME: i32 = 25;
-const GAMES: i32 = 28;
-const REPLAY: i32 = 29;
+/// The screens waited for.
+const GAME: ScreenId = ScreenId::Game;
+const ANALYSIS: ScreenId = ScreenId::Analysis;
+const HOME: ScreenId = ScreenId::Home;
+const GAMES: ScreenId = ScreenId::Games;
+const REPLAY: ScreenId = ScreenId::Replay;
 
 const TITLE: &str = "Chessnut Air";
 /// The mistake of [`PLAYED`]: 5. Nxe5.
@@ -170,7 +172,7 @@ impl ReplayDemo {
         let screen = device.get_screen();
         if waited > STALL {
             eprintln!(
-                "replay demo: step {} waited {} s on screen {screen}: stopped",
+                "replay demo: step {} waited {} s on screen {screen:?}: stopped",
                 self.step,
                 waited.as_secs()
             );
@@ -187,12 +189,12 @@ impl ReplayDemo {
             }
             1 if screen == HOME && settled => {
                 self.save(device, "01-home");
-                invoke(device, |d| d.invoke_home_tile(1));
+                invoke(device, |d| d.global::<HomeTouches>().invoke_pick_tile(1));
                 true
             }
             2 if screen == GAMES && settled => {
                 self.save(device, "02-games");
-                invoke(device, |d| d.invoke_games_row(0));
+                invoke(device, |d| d.global::<GamesTouches>().invoke_pick_row(0));
                 true
             }
             3 if screen == REPLAY && settled => {
@@ -229,7 +231,7 @@ impl ReplayDemo {
                 let left = MISTAKE.saturating_sub(self.ply + 1);
                 invoke(device, move |d| {
                     for _ in 0..left {
-                        d.invoke_replay_step(true);
+                        d.global::<ReplayTouches>().invoke_step(true);
                     }
                 });
                 self.ply = 0;
@@ -239,7 +241,9 @@ impl ReplayDemo {
             }
             4 if settled => {
                 self.save(device, "04-mistake");
-                invoke(device, |d| d.invoke_replay_action(0));
+                invoke(device, |d| {
+                    d.global::<ReplayTouches>().invoke_pick_action(0);
+                });
                 true
             }
             5 if session.replaying() && settled => {
@@ -263,47 +267,53 @@ impl ReplayDemo {
                 true
             }
             8 if session.game().ply_count() == MISTAKE + 1 && settled => {
-                invoke(device, |d| d.invoke_close_games());
+                invoke(device, |d| d.global::<GamesTouches>().invoke_back());
                 true
             }
             9 if !session.replaying() && screen == REPLAY && settled => {
                 self.save(device, "08-back-on-the-screen");
-                if device.get_rp_actions().row_count() < 2 {
+                if device.get_replay().actions.row_count() < 2 {
                     eprintln!("replay demo: no Gaia on the card: no 09-analysis");
-                    invoke(device, |d| d.invoke_close_games());
+                    invoke(device, |d| d.global::<GamesTouches>().invoke_back());
                     self.step = 12;
                     self.since = now;
                     return true;
                 }
-                invoke(device, |d| d.invoke_replay_action(1));
+                invoke(device, |d| {
+                    d.global::<ReplayTouches>().invoke_pick_action(1);
+                });
                 true
             }
             10 if screen == ANALYSIS && waited > Duration::from_secs(3) => {
                 self.save(device, "09-analysis");
-                invoke(device, |d| d.invoke_analysis_action(0));
+                invoke(device, |d| {
+                    d.global::<AnalysisTouches>().invoke_pick_action(0);
+                });
                 true
             }
             11 if screen == HOME && settled => {
-                invoke(device, |d| d.invoke_home_tile(1));
+                invoke(device, |d| d.global::<HomeTouches>().invoke_pick_tile(1));
                 true
             }
             12 if screen == GAMES && settled => {
-                invoke(device, |d| d.invoke_games_tab(1));
+                invoke(device, |d| d.global::<GamesTouches>().invoke_pick_tab(1));
                 true
             }
             13 if settled => {
                 self.save(device, "10-pgn-files");
-                invoke(device, |d| d.invoke_games_row(0));
+                invoke(device, |d| d.global::<GamesTouches>().invoke_pick_row(0));
                 true
             }
             14 if settled => {
                 self.save(device, "11-a-file-s-games");
                 self.show(&Board::new());
-                invoke(device, |d| d.invoke_games_row(0));
+                invoke(device, |d| d.global::<GamesTouches>().invoke_pick_row(0));
                 true
             }
             15 if screen == REPLAY && settled => {
-                invoke(device, |d| d.invoke_replay_action(0));
+                invoke(device, |d| {
+                    d.global::<ReplayTouches>().invoke_pick_action(0);
+                });
                 true
             }
             // The Opera Game, played on the board to its end.
@@ -325,7 +335,9 @@ impl ReplayDemo {
             }
             18 if matches!(session.phase(), Phase::EngineMoveToPlay(_)) && settled => {
                 self.save(device, "13-back-on-the-board");
-                invoke(device, |d| d.invoke_replay_action(0));
+                invoke(device, |d| {
+                    d.global::<ReplayTouches>().invoke_pick_action(0);
+                });
                 true
             }
             19 if !session.replaying() && screen == GAME && settled => {
@@ -354,7 +366,7 @@ impl ReplayDemo {
 
 /// The moves played in the position on the screen: "9 / 20".
 fn shown_ply(device: &DeviceWindow) -> usize {
-    let caption = device.get_rp_caption();
+    let caption = device.get_replay().caption;
     caption
         .split(' ')
         .next()

@@ -14,7 +14,10 @@ use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{Board, Color, Position, Role, Square};
-use femtochess_ui::DeviceWindow;
+use femtochess_ui::{
+    DeviceWindow, GameMenuTouches, GameTouches, GameWhoTouches, HomeTouches, NewGameTouches,
+    OpponentTouches, RatingTouches, ScreenId, SetUpTouches, SettingsTouches,
+};
 use slint::ComponentHandle;
 
 use crate::demo::snapshot;
@@ -24,56 +27,81 @@ const STALL: Duration = Duration::from_secs(60);
 /// The half-moves of each game, before its result is declared.
 const PLIES: usize = 14;
 
-/// The screens' numbers in `device.slint`.
-const HOME: i32 = 25;
-const GAME: i32 = 1;
-const NEW_GAME: i32 = 4;
-const RATING: i32 = 31;
+/// The screens waited for.
+const HOME: ScreenId = ScreenId::Home;
+const GAME: ScreenId = ScreenId::Game;
+const NEW_GAME: ScreenId = ScreenId::NewGame;
+const RATING: ScreenId = ScreenId::Rating;
 
 type Touch = fn(DeviceWindow);
 
 /// The screen waited for, the image's name if it is kept, then what is touched.
-const TOUCHES: [(i32, &str, Touch); 22] = [
-    (HOME, "", |d| d.invoke_open_new_game()),
+const TOUCHES: [(ScreenId, &str, Touch); 21] = [
+    (HOME, "", |d| d.global::<HomeTouches>().invoke_play()),
     (NEW_GAME, "01-new-game", |d| {
-        d.invoke_pick_color(0);
-        d.invoke_start();
+        d.global::<NewGameTouches>().invoke_pick_color(0);
+        d.global::<NewGameTouches>().invoke_start();
     }),
-    (GAME, "", |d| d.invoke_game_action(2)),
-    (GAME, "02-menu", |d| d.invoke_menu_row(2)),
-    (GAME, "03-guest", |d| d.invoke_game_action(2)),
-    (GAME, "04-menu-on", |d| d.invoke_menu_row(2)),
+    (GAME, "", |d| {
+        d.global::<GameTouches>().invoke_pick_action(2);
+    }),
+    (GAME, "02-menu", |d| {
+        d.global::<GameMenuTouches>().invoke_pick_row(2);
+    }),
+    (GAME, "03-guest", |d| {
+        d.global::<GameTouches>().invoke_pick_action(2);
+    }),
+    (GAME, "04-menu-on", |d| {
+        d.global::<GameMenuTouches>().invoke_pick_row(2);
+    }),
     // The first game is played here, and won.
-    (GAME, "05-counted", |d| d.invoke_ask_who()),
-    (GAME, "06-who", |d| d.invoke_who_played(true)),
-    (GAME, "07-a-guest", |d| {
-        d.invoke_ask_who();
-        d.invoke_who_played(false);
+    (GAME, "05-counted", |d| {
+        d.global::<GameTouches>().invoke_ask_who();
     }),
-    (GAME, "08-counted-again", |d| d.invoke_open_settings()),
-    (12, "", |d| d.invoke_settings_row(RATING_ROW)),
-    (RATING, "09-page", |d| d.invoke_rating_source(1)),
+    (GAME, "06-who", |d| {
+        d.global::<GameWhoTouches>().invoke_played(true);
+    }),
+    (GAME, "07-a-guest", |d| {
+        d.global::<GameTouches>().invoke_ask_who();
+        d.global::<GameWhoTouches>().invoke_played(false);
+    }),
+    (GAME, "08-counted-again", |d| {
+        d.global::<NewGameTouches>().invoke_open_settings();
+    }),
+    (ScreenId::Settings, "", |d| {
+        d.global::<SettingsTouches>().invoke_pick_row(RATING_ROW);
+    }),
+    (RATING, "09-page", |d| {
+        d.global::<RatingTouches>().invoke_pick_source(1);
+    }),
     (RATING, "10-by-hand", |d| {
-        d.invoke_rating_source(0);
-        d.invoke_rating_maia(1);
-        d.invoke_rating_start_over();
+        d.global::<RatingTouches>().invoke_pick_source(0);
+        d.global::<RatingTouches>().invoke_pick_maia(1);
+        d.global::<RatingTouches>().invoke_start_over();
     }),
     (RATING, "11-sure", |d| {
-        d.invoke_close_settings();
-        d.invoke_close_settings();
+        d.global::<SettingsTouches>().invoke_back();
+        d.global::<SettingsTouches>().invoke_back();
     }),
-    (GAME, "", |d| d.invoke_open_new_game()),
-    (NEW_GAME, "12-your-level", |d| d.invoke_weaker()),
-    (NEW_GAME, "13-weaker", |d| d.invoke_start()),
+    (GAME, "", |d| d.global::<HomeTouches>().invoke_play()),
+    (NEW_GAME, "12-your-level", |d| {
+        d.global::<OpponentTouches>().invoke_weaker();
+    }),
+    (NEW_GAME, "13-weaker", |d| {
+        d.global::<NewGameTouches>().invoke_start();
+    }),
     // The second one, a move taken back.
-    (GAME, "14-not-counted", |d| d.invoke_open_settings()),
-    (12, "", |d| d.invoke_settings_row(RATING_ROW)),
-    (RATING, "15-page", |d| {
-        d.invoke_close_settings();
-        d.invoke_close_settings();
+    (GAME, "14-not-counted", |d| {
+        d.global::<NewGameTouches>().invoke_open_settings();
     }),
-    (GAME, "", |d| d.invoke_go_home()),
-    (-1, "", |_| {}),
+    (ScreenId::Settings, "", |d| {
+        d.global::<SettingsTouches>().invoke_pick_row(RATING_ROW);
+    }),
+    (RATING, "15-page", |d| {
+        d.global::<SettingsTouches>().invoke_back();
+        d.global::<SettingsTouches>().invoke_back();
+    }),
+    (GAME, "", |d| d.global::<SetUpTouches>().invoke_back()),
 ];
 /// The rating's place in the settings.
 const RATING_ROW: i32 = 9;
@@ -121,7 +149,7 @@ impl RatingDemo {
         let screen = device.get_screen();
         if waited > STALL {
             eprintln!(
-                "rating demo: step {} waited {} s on screen {screen}: stopped",
+                "rating demo: step {} waited {} s on screen {screen:?}: stopped",
                 self.step,
                 waited.as_secs()
             );
@@ -143,12 +171,11 @@ impl RatingDemo {
             self.play(app, now);
             return true;
         }
-        let (expected, name, touch) = TOUCHES[self.step];
-        if expected < 0 {
+        let Some(&(expected, name, touch)) = TOUCHES.get(self.step) else {
             println!("{}", app.ui().estimate().to_toml());
             println!("{}", app.game_pgn());
             return false;
-        }
+        };
         if screen == expected {
             if !name.is_empty() {
                 snapshot(device, &self.dir, name);

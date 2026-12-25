@@ -1,31 +1,62 @@
 // The rows of choices.
 
-import { Theme, TextSize, Space } from "../theme.slint";
-import { ChoiceData } from "../types.slint";
+import { Theme, TextSize, Space, Bar } from "../theme.slint";
+import { ChoiceData, ChoiceRowData } from "../types.slint";
 import { SegmentButton } from "buttons.slint";
+import { Rule } from "bars.slint";
 
-/// A labelled row of choices: a caption, then segment buttons.
-export component ChoiceRow inherits VerticalLayout {
-    in property <string> label;
+/// The options of a choice side by side.
+export component Segments inherits HorizontalLayout {
     in property <[ChoiceData]> choices;
+    callback picked(int);
+    spacing: Space.small;
+    for choice[i] in root.choices: SegmentButton {
+        text: choice.label;
+        selected: choice.selected;
+        enabled: choice.enabled;
+        clicked => {
+            root.picked(i);
+        }
+    }
+}
+
+/// A labelled row of choices: a caption, then the options.
+export component ChoiceRow inherits VerticalLayout {
+    in property <ChoiceRowData> choice;
     in property <length> row-height: 72px;
     callback picked(int);
     spacing: Space.close;
     Text {
-        text: root.label;
+        text: root.choice.label;
         font-size: TextSize.body;
         color: Theme.muted;
     }
-    HorizontalLayout {
+    Segments {
         height: root.row-height;
-        spacing: Space.small;
-        for choice[i] in root.choices: SegmentButton {
-            text: choice.label;
-            selected: choice.selected;
-            enabled: choice.enabled;
-            clicked => {
-                root.picked(i);
-            }
+        choices: root.choice.options;
+        picked(i) => {
+            root.picked(i);
         }
+    }
+}
+
+/// The tabs of a list, under the title bar.
+export component TabBar inherits Rectangle {
+    in property <[ChoiceData]> tabs;
+    in property <length> margin: Space.medium;
+    callback picked(int);
+    height: Bar.title;
+    Segments {
+        padding-left: root.margin;
+        padding-right: root.margin;
+        padding-top: Space.small;
+        padding-bottom: Space.small;
+        choices: root.tabs;
+        picked(i) => {
+            root.picked(i);
+        }
+    }
+    Rule {
+        y: parent.height - self.height;
     }
 }

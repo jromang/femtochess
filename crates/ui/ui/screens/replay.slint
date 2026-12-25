@@ -1,0 +1,261 @@
+// A recorded game, a puzzle, an opening's line: the board, the move with its mark and comment;
+// under them the arrows and what to do from here.
+
+import { Theme, TextSize, Space, Radius, Line, Bar } from "../theme.slint";
+import { ActionData, BoardData, FixLine } from "../types.slint";
+import { BackButton, Rule } from "../components/bars.slint";
+import { Board } from "../components/board.slint";
+
+/// On the screen alone; a move to play on the board; pieces to put right; a puzzle solved, or an
+/// opening's line finished.
+export enum ReplayTone { step, play, fix, good }
+
+export struct ReplayData {
+    tone: ReplayTone,
+    title: string,
+    status: string,
+    board: BoardData,
+    caption: string,
+    headline: string,
+    // After the move: "?!".
+    mark: string,
+    from-to: string,
+    // The move the text is about, over it.
+    about: string,
+    text: string,
+    fixes: [FixLine],
+    // The arrows, and whether each has a move to go to.
+    steps: bool,
+    can-back: bool,
+    can-forward: bool,
+    actions: [ActionData],
+    // In the buttons' place, without any.
+    note: string,
+}
+
+export global ReplayTouches {
+    callback back();
+    // Forward, or back.
+    callback step(bool);
+    callback pick-action(int);
+}
+
+/// A button of the replay's bar: its label, or an arrow to the previous or next move, which goes
+/// on while it is held.
+component ReplayButton inherits Rectangle {
+    in property <string> text;
+    in property <string> arrow;
+    in property <bool> enabled: true;
+    in property <bool> main;
+    callback clicked();
+    // Held long enough: the moves follow one another, and letting go adds none.
+    property <bool> running;
+    border-radius: Radius.control;
+    background: root.main ? (touch.pressed ? Theme.blue-pressed : Theme.blue) : (touch.pressed ? Theme.surface-pressed : Theme.surface);
+    // As a bar's buttons: the label's room, then a share of what is left.
+    min-width: root.text == "" ? 0px : label.min-width + 24px;
+    preferred-width: root.text == "" ? 0px : label.preferred-width + 24px;
+    label := Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.text;
+        font-size: TextSize.body;
+        font-weight: 600;
+        color: root.main ? Theme.ground : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+    }
+    if root.arrow != "": Path {
+        x: (parent.width - 32px) / 2;
+        y: (parent.height - 32px) / 2;
+        width: 32px;
+        height: 32px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.arrow;
+        stroke: root.enabled ? Theme.text : Theme.dim;
+        stroke-width: Line.stroke;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            if !root.running {
+                root.clicked();
+            }
+            root.running = false;
+        }
+        changed pressed => {
+            if self.pressed {
+                root.running = false;
+            }
+        }
+    }
+    Timer {
+        interval: root.running ? 150ms : 600ms;
+        running: root.arrow != "" && root.enabled && touch.pressed;
+        triggered => {
+            root.running = true;
+            root.clicked();
+        }
+    }
+}
+
+/// Mockups "A game step by step", "Replay on the board", "A position to set up before the replay".
+export component ReplayScreen inherits VerticalLayout {
+    in property <ReplayData> replay;
+    property <bool> plays: root.replay.tone == ReplayTone.play;
+    property <color> ink: root.plays ? Theme.amber : (root.replay.tone == ReplayTone.fix ? Theme.coral : (root.replay.tone == ReplayTone.good ? Theme.blue-text : Theme.text));
+    Rectangle {
+        height: Bar.title;
+        background: root.plays ? Theme.amber-ground : (root.replay.tone == ReplayTone.fix ? Theme.coral-ground : (root.replay.tone == ReplayTone.good ? Theme.blue-ground : transparent));
+        HorizontalLayout {
+            padding-right: Space.large;
+            spacing: Space.close;
+            BackButton {
+                clicked => {
+                    ReplayTouches.back();
+                }
+            }
+            Text {
+                text: root.replay.title;
+                font-size: TextSize.body;
+                font-weight: 600;
+                color: root.ink;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            Text {
+                text: root.replay.status;
+                font-family: Theme.mono;
+                font-size: TextSize.body;
+                color: Theme.soft;
+                vertical-alignment: center;
+            }
+        }
+        Rule {
+            y: parent.height - self.height;
+            height: root.replay.tone == ReplayTone.step ? Line.rule : Line.border;
+            background: root.replay.tone == ReplayTone.step ? Theme.line : (root.replay.tone == ReplayTone.good ? Theme.blue : root.ink);
+        }
+    }
+    HorizontalLayout {
+        height: 296px;
+        padding: Space.large;
+        spacing: Space.large;
+        Board {
+            size: 264px;
+            board: root.replay.board;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Space.tight;
+            if root.replay.caption != "": Text {
+                text: root.replay.caption;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                vertical-stretch: 0;
+            }
+            if root.replay.headline != "": HorizontalLayout {
+                // The move and its mark on one line: "12.♖axd1+??" is the longest usual one.
+                property <length> size: root.plays ? TextSize.value : ((root.replay.headline + root.replay.mark).character-count > 9 ? TextSize.body : TextSize.lead);
+                vertical-stretch: 0;
+                alignment: start;
+                Text {
+                    text: root.replay.headline;
+                    font-family: Theme.mono;
+                    font-size: parent.size;
+                    font-weight: 700;
+                    color: root.ink;
+                }
+                if root.replay.mark != "": Text {
+                    text: root.replay.mark;
+                    font-family: Theme.mono;
+                    font-size: parent.size;
+                    font-weight: 700;
+                    color: Theme.coral;
+                }
+            }
+            if root.replay.from-to != "": Text {
+                text: root.replay.from-to;
+                font-family: Theme.mono;
+                font-size: TextSize.body;
+                color: Theme.text;
+                vertical-stretch: 0;
+            }
+            for line in root.replay.fixes: VerticalLayout {
+                vertical-stretch: 0;
+                Text {
+                    text: line.verb;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                }
+                Text {
+                    text: line.target;
+                    font-family: Theme.mono;
+                    font-size: TextSize.title;
+                    font-weight: 700;
+                    color: Theme.text;
+                }
+            }
+            if root.replay.about != "": Text {
+                text: root.replay.about;
+                font-family: Theme.mono;
+                font-size: TextSize.body;
+                font-weight: 700;
+                color: Theme.muted;
+                vertical-stretch: 0;
+            }
+            Text {
+                text: root.replay.text;
+                font-size: TextSize.body;
+                color: root.plays ? Theme.muted : Theme.soft;
+                wrap: word-wrap;
+                overflow: elide;
+                vertical-stretch: 1;
+            }
+        }
+    }
+    HorizontalLayout {
+        height: 112px;
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.small;
+        padding-bottom: Space.broad;
+        spacing: Space.small;
+        if root.replay.steps: ReplayButton {
+            width: 64px;
+            arrow: "M15 5 L8 12 L15 19";
+            enabled: root.replay.can-back;
+            clicked => {
+                ReplayTouches.step(false);
+            }
+        }
+        if root.replay.steps: ReplayButton {
+            width: 64px;
+            arrow: "M9 5 L16 12 L9 19";
+            enabled: root.replay.can-forward;
+            clicked => {
+                ReplayTouches.step(true);
+            }
+        }
+        for action[i] in root.replay.actions: ReplayButton {
+            horizontal-stretch: 1;
+            text: action.label;
+            main: action.main;
+            clicked => {
+                ReplayTouches.pick-action(i);
+            }
+        }
+        if root.replay.actions.length == 0: Text {
+            horizontal-stretch: 1;
+            text: root.replay.note;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
+}

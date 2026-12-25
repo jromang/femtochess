@@ -1,6 +1,6 @@
 // An emulated e-board: click a piece to lift it, click a square to put it down.
 
-import { Theme, TextSize, Space, Radius, Line } from "theme.slint";
+import { Theme, TextSize, Space, Line } from "theme.slint";
 import { SquareData } from "types.slint";
 import { Board } from "components/board.slint";
 import { FlatButton } from "components/buttons.slint";
@@ -35,7 +35,7 @@ export component EboardWindow inherits Window {
             height: 512px;
             Board {
                 size: 512px;
-                squares: root.squares;
+                board: { squares: root.squares };
             }
             for sq[i] in root.squares: TouchArea {
                 x: sq.col * 64px;

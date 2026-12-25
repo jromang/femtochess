@@ -1,57 +1,211 @@
-// The bars at the top of the screens.
+// The bars across the screen: at the top the title's, a banner's, the clock's; at the bottom the
+// buttons'.
 
-import { Theme, TextSize, Space } from "../theme.slint";
-import { StatusData } from "../types.slint";
+import { Theme, TextSize, Space, Radius, Line, Bar } from "../theme.slint";
+import { ActionData, Light, StatusData } from "../types.slint";
+import { BarButton } from "buttons.slint";
+
+/// A line between two parts of the screen, or at the foot of a bar.
+export component Rule inherits Rectangle {
+    height: Line.rule;
+    background: Theme.line;
+}
+
+/// The arrow at the left of a title bar.
+export component BackButton inherits Rectangle {
+    // Its ground lights up under the finger.
+    in property <bool> lights: true;
+    callback clicked();
+    width: Bar.title;
+    background: root.lights && touch.pressed ? Theme.surface-pressed : transparent;
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: "‹";
+        font-size: TextSize.figure;
+        color: Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Title inherits Text {
+    font-size: TextSize.title;
+    font-weight: 600;
+    color: Theme.text;
+    vertical-alignment: center;
+    horizontal-stretch: 1;
+    overflow: elide;
+}
 
 /// A screen's title bar: back, the title, and a word at the right.
 export component TitleBar inherits Rectangle {
     in property <string> title;
     in property <string> status;
+    in property <color> status-color: Theme.muted;
+    in property <bool> back-lights: true;
     callback back();
-    height: 72px;
+    height: Bar.title;
     HorizontalLayout {
         spacing: Space.close;
-        Rectangle {
-            width: 72px;
-            background: back-touch.pressed ? Theme.surface-pressed : transparent;
-            Text {
-                width: parent.width;
-                height: parent.height;
-                text: "‹";
-                font-size: TextSize.figure;
-                color: Theme.text;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-            back-touch := TouchArea {
-                clicked => {
-                    root.back();
-                }
+        BackButton {
+            width: root.height;
+            lights: root.back-lights;
+            clicked => {
+                root.back();
             }
         }
-        Text {
+        Title {
             text: root.title;
-            font-size: TextSize.title;
-            font-weight: 600;
-            color: Theme.text;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
         }
         if root.status != "": Text {
             text: root.status;
             font-size: TextSize.body;
-            color: Theme.muted;
+            color: root.status-color;
             vertical-alignment: center;
         }
         if root.status != "": Rectangle {
             width: 12px;
         }
     }
+    Rule {
+        y: parent.height - self.height;
+    }
+}
+
+/// A title bar with something to touch at its right.
+export component OpenTitleBar inherits Rectangle {
+    in property <string> title;
+    in property <bool> back-lights: true;
+    callback back();
+    height: Bar.title;
+    HorizontalLayout {
+        spacing: Space.close;
+        BackButton {
+            lights: root.back-lights;
+            clicked => {
+                root.back();
+            }
+        }
+        Title {
+            text: root.title;
+        }
+        @children
+    }
+    Rule {
+        y: parent.height - self.height;
+    }
+}
+
+/// Words to touch at the right of a title bar, as wide as they are.
+export component BarLink inherits Rectangle {
+    in property <string> text;
+    in property <length> margin: Space.large;
+    callback clicked();
+    horizontal-stretch: 0;
+    background: touch.pressed ? Theme.surface-pressed : transparent;
+    HorizontalLayout {
+        padding-left: root.margin;
+        padding-right: Space.large;
+        Text {
+            text: root.text;
+            font-size: TextSize.body;
+            color: Theme.blue;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// The bar of a screen that waits for the board: what to do, in the colour of what it is.
+export component Banner inherits Rectangle {
+    in property <string> title;
+    in property <string> status;
+    in property <color> ink: Theme.amber;
+    in property <color> ground: Theme.amber-ground;
+    height: Bar.banner;
+    background: root.ground;
+    HorizontalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        spacing: Space.medium;
+        Text {
+            text: root.title;
+            overflow: elide;
+            font-size: TextSize.body;
+            font-weight: 600;
+            color: root.ink;
+            vertical-alignment: center;
+        }
+        if root.status != "": Text {
+            text: root.status;
+            font-size: TextSize.body;
+            color: Theme.soft;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+    Rule {
+        y: parent.height - self.height;
+        height: Line.border;
+        background: root.ink;
+    }
+}
+
+/// The buttons at the bottom of a screen, side by side.
+export component ActionBar inherits HorizontalLayout {
+    in property <[ActionData]> actions;
+    callback picked(int);
+    height: Bar.actions;
+    spacing: Space.hair;
+    for action[i] in root.actions: BarButton {
+        text: action.label;
+        main: action.main;
+        clicked => {
+            root.picked(i);
+        }
+    }
+}
+
+/// A hint in the buttons' place.
+export component FootNote inherits HorizontalLayout {
+    in property <string> text;
+    height: Bar.foot;
+    padding-left: Space.large;
+    padding-right: Space.large;
+    padding-bottom: Space.large;
+    Text {
+        text: root.text;
+        font-size: TextSize.body;
+        color: Theme.muted;
+        wrap: word-wrap;
+        vertical-alignment: center;
+    }
+}
+
+/// How far something is.
+export component ProgressBar inherits Rectangle {
+    // From 0 to 1.
+    in property <float> value;
+    in property <color> fill: Theme.blue;
+    height: 6px;
+    border-radius: Radius.bar;
+    background: Theme.groove;
     Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Theme.line;
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        height: parent.height;
+        border-radius: root.border-radius;
+        background: root.fill;
     }
 }
 
@@ -62,7 +216,7 @@ export component StatusBar inherits Rectangle {
     // Wi-Fi's colour when connected: the text's, quieter on the clock at rest.
     in property <color> wifi-on: Theme.text;
     in property <bool> line: true;
-    height: 48px;
+    height: Bar.status;
     HorizontalLayout {
         padding-left: Space.large;
         padding-right: Space.large;
@@ -96,17 +250,17 @@ export component StatusBar inherits Rectangle {
         HorizontalLayout {
             spacing: Space.large;
             // The board: lit when it answers.
-            if root.status.board != 0: VerticalLayout {
+            if root.status.board != Light.hidden: VerticalLayout {
                 alignment: center;
                 Image {
                     width: 24px;
                     height: 24px;
                     source: @image-url("../icons/board.svg");
-                    colorize: root.status.board == 2 ? Theme.blue : Theme.dim;
+                    colorize: root.status.board == Light.on ? Theme.blue : Theme.dim;
                 }
             }
             // Wi-Fi: crossed out when not connected.
-            if root.status.wifi == 2: VerticalLayout {
+            if root.status.wifi == Light.on: VerticalLayout {
                 alignment: center;
                 Image {
                     width: 24px;
@@ -115,7 +269,7 @@ export component StatusBar inherits Rectangle {
                     colorize: root.wifi-on;
                 }
             }
-            if root.status.wifi == 1: VerticalLayout {
+            if root.status.wifi == Light.off: VerticalLayout {
                 alignment: center;
                 Image {
                     width: 24px;
@@ -125,20 +279,18 @@ export component StatusBar inherits Rectangle {
                 }
             }
             // Bluetooth: lit while a phone app uses the board.
-            if root.status.bluetooth != 0: VerticalLayout {
+            if root.status.bluetooth != Light.hidden: VerticalLayout {
                 alignment: center;
                 Image {
                     width: 24px;
                     height: 24px;
                     source: @image-url("../icons/bluetooth.svg");
-                    colorize: root.status.bluetooth == 2 ? Theme.text : Theme.dim;
+                    colorize: root.status.bluetooth == Light.on ? Theme.text : Theme.dim;
                 }
             }
         }
     }
-    if root.line: Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Theme.line;
+    if root.line: Rule {
+        y: parent.height - self.height;
     }
 }

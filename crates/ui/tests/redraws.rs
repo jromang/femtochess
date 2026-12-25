@@ -48,10 +48,10 @@ fn changes() -> Result<Vec<Change>, Box<dyn Error>> {
         }))
     };
     Ok(vec![
-        ("a second of the clock", game, second, 64_365),
-        ("one more ply of analysis", analysis, deeper, 176_192),
-        ("more of a download", downloading, further, 138_480),
-        ("a louder voice", voice(0.4), voice(0.5), 106_170),
+        ("a second of the clock", game, second, 23_000),
+        ("one more ply of analysis", analysis, deeper, 37_000),
+        ("more of a download", downloading, further, 68_000),
+        ("a louder voice", voice(0.4), voice(0.5), 68_000),
     ])
 }
 

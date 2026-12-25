@@ -1,0 +1,24 @@
+// A sheet over the lower part of a screen.
+
+import { Theme, Radius } from "../theme.slint";
+
+/// What is under it is veiled; a touch above it closes it, one between its buttons does nothing.
+export component Sheet inherits Rectangle {
+    in property <length> sheet-height;
+    callback close();
+    background: Theme.veil;
+    TouchArea {
+        clicked => {
+            root.close();
+        }
+    }
+    Rectangle {
+        y: parent.height - self.height;
+        height: root.sheet-height;
+        border-top-left-radius: Radius.sheet;
+        border-top-right-radius: Radius.sheet;
+        background: Theme.sheet;
+        TouchArea { }
+        @children
+    }
+}

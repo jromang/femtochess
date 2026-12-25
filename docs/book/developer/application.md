@@ -17,7 +17,13 @@ model's views drawn on it, its touches turned into commands, and the drawing int
 Slint's software renderer. Its glyphs are rendered when it is built, from the fonts it bundles
 (`crates/ui/ui/fonts/`, made by `uv run tools/fonts/subset.py`): every character of the text
 fonts, as signed distance fields, so that nothing is rasterised at run time, on the board or on
-the PC. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
+the PC. Each screen is a file of `crates/ui/ui/screens/`: the struct it draws, the global that its
+touches call, its component. What several screens share is in `components/`, and their look
+(colours, sizes of text, spaces, corners, lines, bars) in `theme.slint` alone. A new screen adds
+its file there, its name to `ScreenId` (`types.slint`), its data to `device.slint`, its global to
+`main.slint`, its conversion to `src/render/`, its touches to `src/touches/`, and a sample. The
+tests compare every screen with its picture, what each touch does with a list, and how much a
+clock's second draws with a limit. The simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`,
 `--capabilities-demo`, `--time-demo`, `--screens-demo`, `--tutor-demo`, `--replay-demo`,
 `--puzzle-demo`, `--opening-demo`, `--switch-demo`, `--clock-demo`, `--update-demo`) draw with no window, at 480 × 480 into a
 16-bit RGB565 buffer like the board's: their snapshots are the board's pixels. They leave the card

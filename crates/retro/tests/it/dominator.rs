@@ -4,6 +4,7 @@ use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{ends_and_plays_on, game, takeback};
 use crate::support::roms;
 use femtochess_retro::dominator::{Key, Machine, Model, Sphinx};
+use femtochess_retro::follow::Clocked;
 use shakmaty::{File, Rank, Square};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): the square pressed

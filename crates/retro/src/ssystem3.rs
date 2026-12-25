@@ -336,16 +336,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.cycles() as f64 / CLOCK as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        m6502::run(&mut self.core, (seconds * CLOCK as f64) as u64, stop)
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (port, bit) = key.port_bit();
@@ -446,14 +436,6 @@ use crate::keypad::{self, Keypad, square_shown};
 const FINGER: f64 = 0.5;
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The move the LCD shows (its two squares), unless it is thinking.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         if self.thinking() {
@@ -468,11 +450,11 @@ impl Keypad for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        m6502::run(&mut self.core, (seconds * CLOCK as f64) as u64, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.cycles() as f64 / CLOCK as f64
     }
 }
 

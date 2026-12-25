@@ -3,6 +3,7 @@
 use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{game, last_move, takeback};
 use crate::support::roms;
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::intchess::{IntelligentChess, Key, Machine, SET};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.

@@ -192,12 +192,6 @@ impl Clocked for Machine {
     }
 }
 impl Keypad for Machine {
-    fn seconds(&self) -> f64 {
-        self.0.seconds()
-    }
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.0.run(s, stop)
-    }
     fn shown_move(&mut self, p: &Chess) -> Option<Move> {
         let [a, b, c, d] = self.digits();
         keypad::move_shown(p, keypad::square_shown(a, b), keypad::square_shown(c, d))

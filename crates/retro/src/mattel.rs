@@ -288,29 +288,6 @@ impl Machine {
         Machine { cpu, io }
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles() as f64 / CLOCK as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles() + (seconds.max(0.0) * CLOCK as f64) as u64;
-        loop {
-            let now = self.cpu.cycles();
-            if now >= end {
-                return Ok(());
-            }
-            let deadline = end.min(now + SLICE);
-            while self.cpu.cycles() < deadline {
-                self.cpu.step(&mut self.io);
-            }
-            if stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (row, bit) = key.row_bit();
@@ -441,7 +418,7 @@ impl Player {
 
 impl Keypad for Player {
     /// Runs the machine, glancing at its LCD every [`GLIMPSE`].
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    fn watch(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let mut left = seconds;
         while left > 0.0 {
             let step = left.min(GLIMPSE);
@@ -458,10 +435,6 @@ impl Keypad for Player {
             }
         }
         Ok(())
-    }
-
-    fn seconds(&self) -> f64 {
-        self.machine.seconds()
     }
 
     /// The move whose board the LCD showed since the last look (the pieces' colours square by
@@ -498,6 +471,29 @@ impl Keypad for Player {
             }
         }
         found
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let end = self.cpu.cycles() + (seconds.max(0.0) * CLOCK as f64) as u64;
+        loop {
+            let now = self.cpu.cycles();
+            if now >= end {
+                return Ok(());
+            }
+            let deadline = end.min(now + SLICE);
+            while self.cpu.cycles() < deadline {
+                self.cpu.step(&mut self.io);
+            }
+            if stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+    }
+
+    fn seconds(&self) -> f64 {
+        self.cpu.cycles() as f64 / CLOCK as f64
     }
 }
 

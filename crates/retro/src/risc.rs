@@ -244,12 +244,6 @@ impl Clocked for Machine {
     }
 }
 impl PressureBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.advance(s, stop)
-    }
-    fn seconds(&self) -> f64 {
-        Clocked::seconds(self)
-    }
     fn press_square(&mut self, sq: Square, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if let Some(smart) = &mut self.core.io.smart {
             smart.touch(sq);

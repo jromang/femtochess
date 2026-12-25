@@ -369,17 +369,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let cycles = (seconds * self.model.clock() as f64) as u64;
-        m6502::run(&mut self.core, cycles, stop)
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (port, bit) = key.port_bit();
@@ -528,14 +517,6 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -589,11 +570,12 @@ impl Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let cycles = (seconds * self.model.clock() as f64) as u64;
+        m6502::run(&mut self.core, cycles, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.cycles() as f64 / self.model.clock() as f64
     }
 }
 

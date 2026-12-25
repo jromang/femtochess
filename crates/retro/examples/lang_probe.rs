@@ -3,6 +3,7 @@
 //!
 //!     cargo run --release -p femtochess-retro --example lang_probe -- amsterd SET.zip
 
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::mephisto::Key;
 use femtochess_retro::mephisto68k::{Machine, Model, interleave};
 use femtochess_retro::rom;

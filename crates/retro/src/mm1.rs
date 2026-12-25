@@ -281,36 +281,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles as f64 / CLOCK as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
-        let mut slices = 0u32;
-        loop {
-            let now = self.cpu.cycles;
-            if now >= end {
-                return Ok(());
-            }
-            let deadline = end.min(now + SLICE);
-            self.io.now = now;
-            while self.cpu.cycles < deadline {
-                self.cpu.step(&mut self.io);
-                if self.cpu.is_idle() {
-                    // IDL stops the timer: nothing happens until the slice's end.
-                    self.cpu.cycles = self.cpu.cycles.max(deadline);
-                }
-            }
-            slices = slices.wrapping_add(1);
-            if slices.is_multiple_of(STOP_EVERY) && stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (line, bit) = line_bit(self.model, key);
@@ -409,14 +379,6 @@ impl Machine {
 }
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The move on the LCD (the machine promotes to a queen).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         lcd_move(self.display(), position)
@@ -424,14 +386,6 @@ impl Keypad for Machine {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
@@ -485,11 +439,31 @@ impl SensorBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
+        let mut slices = 0u32;
+        loop {
+            let now = self.cpu.cycles;
+            if now >= end {
+                return Ok(());
+            }
+            let deadline = end.min(now + SLICE);
+            self.io.now = now;
+            while self.cpu.cycles < deadline {
+                self.cpu.step(&mut self.io);
+                if self.cpu.is_idle() {
+                    // IDL stops the timer: nothing happens until the slice's end.
+                    self.cpu.cycles = self.cpu.cycles.max(deadline);
+                }
+            }
+            slices = slices.wrapping_add(1);
+            if slices.is_multiple_of(STOP_EVERY) && stop() {
+                return Err(Halt::Stopped);
+            }
+        }
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles as f64 / CLOCK as f64
     }
 }
 

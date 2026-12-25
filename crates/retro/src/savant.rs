@@ -463,11 +463,6 @@ impl Machine {
         }
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.mcu_now as f64 / f64::from(CLOCK)
-    }
-
     /// Runs the Z80 until `end` or until it stalls on port `$C0`.
     fn run_z80(&mut self, end: u64) {
         let budget = end.saturating_sub(self.z80_now).min(u64::from(u32::MAX)) as u32;
@@ -571,12 +566,6 @@ impl Machine {
             status: self.link.status,
             ..Link::default()
         };
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.mcu_now + (seconds.max(0.0) * f64::from(CLOCK)) as u64;
-        self.run_until(end, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -753,6 +742,17 @@ impl Player {
             Role::Knight => Key::Knight,
             _ => Key::Queen,
         }
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let end = self.mcu_now + (seconds.max(0.0) * f64::from(CLOCK)) as u64;
+        self.run_until(end, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.mcu_now as f64 / f64::from(CLOCK)
     }
 }
 

@@ -383,16 +383,6 @@ impl Machine {
         Machine { model, hw }
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        with_run!(&self.hw, r => r.time.seconds())
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        with_run!(&mut self.hw, r => r.run(seconds, stop))
-    }
-
     fn panel(&mut self) -> &mut Panel {
         with_run!(&mut self.hw, r => &mut r.io.panel)
     }
@@ -549,14 +539,6 @@ impl Machine {
 }
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The move on the display: its squares' file and rank (the SLC 1 shows a g as `G`, the
     /// SC 2 like a 9).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
@@ -576,11 +558,11 @@ impl Keypad for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        with_run!(&mut self.hw, r => r.run(seconds, stop))
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        with_run!(&self.hw, r => r.time.seconds())
     }
 }
 

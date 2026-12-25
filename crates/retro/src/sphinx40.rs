@@ -366,35 +366,6 @@ impl Machine {
         }
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cycles + (seconds * self.model.clock() as f64) as u64;
-        while self.cycles < end {
-            let now = self.cycles;
-            if now >= self.next_tick {
-                self.pins.ipl = 4;
-                self.next_tick += TICK;
-            }
-            let deadline = end.min(self.next_tick);
-            self.io.base = now;
-            let bus = &mut self.mem.bus(&mut self.pins, &mut self.io);
-            let used = bus68k::run_slice(&mut self.cpu, bus, (deadline - now).max(1) as u32);
-            self.cycles += u64::from(used);
-            if bus68k::halted(&self.cpu) {
-                return Err(Halt::Crashed);
-            }
-            if stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-        Ok(())
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (port, bit) = key.port_bit();
@@ -536,14 +507,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The piece keys of a promotion; the others are not needed.
     fn press(
         &mut self,
@@ -623,11 +586,30 @@ impl SensorBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cycles + (seconds * self.model.clock() as f64) as u64;
+        while self.cycles < end {
+            let now = self.cycles;
+            if now >= self.next_tick {
+                self.pins.ipl = 4;
+                self.next_tick += TICK;
+            }
+            let deadline = end.min(self.next_tick);
+            self.io.base = now;
+            let bus = &mut self.mem.bus(&mut self.pins, &mut self.io);
+            let used = bus68k::run_slice(&mut self.cpu, bus, (deadline - now).max(1) as u32);
+            self.cycles += u64::from(used);
+            if bus68k::halted(&self.cpu) {
+                return Err(Halt::Crashed);
+            }
+            if stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / self.model.clock() as f64
     }
 }
 

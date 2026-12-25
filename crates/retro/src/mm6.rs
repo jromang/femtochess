@@ -243,18 +243,7 @@ impl Machine {
             seen: Leds::default(),
         }
     }
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.core.cycles() + (seconds * 10_000_000.) as u64;
-        while self.core.cycles() < end {
-            let slice = (end - self.core.cycles()).min(10007);
-            self.core.run((slice as f64 + 0.5) / 10_000_000., stop)?;
-            let io = &self.core.board;
-            let lit = ranks_of(io.rows) & (u64::from(io.led) * 0x0101010101010101);
-            self.seen
-                .sample(if self.invert { lit.reverse_bits() } else { lit });
-        }
-        Ok(())
-    }
+
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (row, bit) = match key {
             Key::Lev => (0, 4),
@@ -291,12 +280,6 @@ impl Machine {
     }
 }
 impl SensorBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
-    }
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
     fn set_square(
         &mut self,
         s: Square,
@@ -352,9 +335,19 @@ impl SensorBoard for Machine {
     }
 }
 impl Clocked for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let end = self.core.cycles() + (seconds * 10_000_000.) as u64;
+        while self.core.cycles() < end {
+            let slice = (end - self.core.cycles()).min(10007);
+            self.core.run((slice as f64 + 0.5) / 10_000_000., stop)?;
+            let io = &self.core.board;
+            let lit = ranks_of(io.rows) & (u64::from(io.led) * 0x0101010101010101);
+            self.seen
+                .sample(if self.invert { lit.reverse_bits() } else { lit });
+        }
+        Ok(())
     }
+
     fn seconds(&self) -> f64 {
         self.core.seconds()
     }

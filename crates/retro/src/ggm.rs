@@ -209,13 +209,6 @@ impl Machine {
         }
     }
 
-    fn seconds(&self) -> f64 {
-        self.core.cycles() as f64 / CLOCK as f64
-    }
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        m6502::run(&mut self.core, (seconds * CLOCK as f64) as u64, stop)
-    }
-
     fn press(&mut self, key: Key, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (row, bit) = match key {
             Key::Number(n) => (usize::from(n / 5), n % 5),
@@ -255,12 +248,6 @@ fn square(file: u16, rank: u16) -> Option<Square> {
 }
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(seconds, stop)
-    }
-    fn seconds(&self) -> f64 {
-        self.seconds()
-    }
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.digits();
         let colour = if position.turn() == Color::White {
@@ -277,10 +264,11 @@ impl Keypad for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(seconds, stop)
+        m6502::run(&mut self.core, (seconds * CLOCK as f64) as u64, stop)
     }
+
     fn seconds(&self) -> f64 {
-        self.seconds()
+        self.core.cycles() as f64 / CLOCK as f64
     }
 }
 

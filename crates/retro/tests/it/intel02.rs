@@ -1,4 +1,5 @@
 use crate::support::{roms, vintage};
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::intel02::{Intellect, Model};
 
 #[test]

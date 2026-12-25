@@ -651,29 +651,6 @@ impl Machine {
         }
     }
 
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let mut check = self.cpu.cycles() + m6502::STOP_EVERY;
-        while self.cpu.cycles() < end {
-            let now = self.cpu.cycles();
-            if now >= check {
-                check = now + m6502::STOP_EVERY;
-                if stop() {
-                    return Err(Halt::Stopped);
-                }
-            }
-            if !self.cpu.run_until(end.min(check)) {
-                return Err(Halt::Crashed);
-            }
-        }
-        Ok(())
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.press_bits(key.bit(), seconds, stop)
@@ -726,14 +703,6 @@ use crate::sensors::{self, FINGER, SensorBoard};
 const LOOK: f64 = 0.25;
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The shared moves press only CL (on a display the ARB has not) and a promotion's piece
     /// (as the Mephistos name them: F6 the queen, E5 the rook, D4 the bishop, C3 the knight):
     /// Sargon 4.0 takes it from its piece keys; Sargon 2.5 and 3.5 take a queen whatever is
@@ -824,11 +793,25 @@ impl SensorBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        let mut check = self.cpu.cycles() + m6502::STOP_EVERY;
+        while self.cpu.cycles() < end {
+            let now = self.cpu.cycles();
+            if now >= check {
+                check = now + m6502::STOP_EVERY;
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+            if !self.cpu.run_until(end.min(check)) {
+                return Err(Halt::Crashed);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 }
 

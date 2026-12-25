@@ -596,51 +596,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let tick = self.model.tick();
-        loop {
-            let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.next_tick += tick;
-                let nmi = self.cpu.bus_ref().leds & 0x40 != 0;
-                let pins = &mut self.cpu.mem().pins;
-                match self.model.board() {
-                    Board::Mondial | Board::SmondialA => pins.set_irq(true),
-                    Board::SmondialB => pins.set_nmi(nmi),
-                    Board::Mondial2 | Board::Modena => pins.set_nmi(true),
-                }
-                if stop() {
-                    return Err(Halt::Stopped);
-                }
-            }
-            if now >= self.next_sample {
-                self.next_sample += SAMPLE;
-                self.cpu.bus().sample();
-            }
-            let mut deadline = end.min(self.next_tick).min(self.next_sample);
-            if self.cpu.bus_ref().pressed.is_some() {
-                if now >= self.pressed_until {
-                    self.cpu.bus().pressed = None;
-                } else {
-                    deadline = deadline.min(self.pressed_until);
-                }
-            }
-            if now >= end {
-                return Ok(());
-            }
-            if !self.cpu.run_until(deadline) {
-                return Err(Halt::Crashed);
-            }
-        }
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest (a key the
     /// machine does not have: nothing pressed).
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -941,14 +896,6 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -1002,12 +949,48 @@ impl PressureBoard for Machine {
 }
 
 impl Clocked for Machine {
+    /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        let tick = self.model.tick();
+        loop {
+            let now = self.cpu.cycles();
+            if now >= self.next_tick {
+                self.next_tick += tick;
+                let nmi = self.cpu.bus_ref().leds & 0x40 != 0;
+                let pins = &mut self.cpu.mem().pins;
+                match self.model.board() {
+                    Board::Mondial | Board::SmondialA => pins.set_irq(true),
+                    Board::SmondialB => pins.set_nmi(nmi),
+                    Board::Mondial2 | Board::Modena => pins.set_nmi(true),
+                }
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+            if now >= self.next_sample {
+                self.next_sample += SAMPLE;
+                self.cpu.bus().sample();
+            }
+            let mut deadline = end.min(self.next_tick).min(self.next_sample);
+            if self.cpu.bus_ref().pressed.is_some() {
+                if now >= self.pressed_until {
+                    self.cpu.bus().pressed = None;
+                } else {
+                    deadline = deadline.min(self.pressed_until);
+                }
+            }
+            if now >= end {
+                return Ok(());
+            }
+            if !self.cpu.run_until(deadline) {
+                return Err(Halt::Crashed);
+            }
+        }
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 }
 

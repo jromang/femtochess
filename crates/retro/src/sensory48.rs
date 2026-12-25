@@ -564,47 +564,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles() + (seconds.max(0.0) * self.model.clock() as f64) as u64;
-        let mut slices = 0u32;
-        loop {
-            let now = self.cpu.cycles();
-            if now >= end {
-                return Ok(());
-            }
-            self.io.pressed.service(now);
-            let deadline = end
-                .min(now + SLICE)
-                .min(self.io.pressed.next_event().max(now + 1));
-            match &mut self.cpu {
-                Processor::Intel(cpu) => {
-                    while cpu.cycles() < deadline {
-                        self.io.now = cpu.cycles();
-                        cpu.step(&mut self.io);
-                    }
-                }
-                Processor::Zilog(cpu) => {
-                    while cpu.cycles() < deadline {
-                        self.io.now = cpu.cycles();
-                        if !cpu.step(&mut self.io) {
-                            return Err(Halt::Crashed);
-                        }
-                    }
-                }
-            }
-            slices = slices.wrapping_add(1);
-            if slices.is_multiple_of(STOP_EVERY) && stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-    }
-
     /// Presses a key for two thirds of `seconds` (a third of a second at most on the Micro II,
     /// which takes a longer press for two), then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -720,24 +679,6 @@ impl Machine {
         self.square_of(ranks, files)
     }
 
-    /// Runs the machine for `seconds`, glancing at its LEDs every [`GLIMPSE`]: the square they
-    /// show alone, if any, is the one looked at, kept through an announcement (four LEDs of a row
-    /// or more: the Mini Sensory alternates its move's square with a rank and all the files).
-    fn watch(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let mut left = seconds;
-        while left > 0.0 {
-            let step = left.min(GLIMPSE);
-            self.run(step, stop)?;
-            left -= step;
-            let (ranks, files) = self.ranks_and_files();
-            let announcing = ranks.count_ones() >= 4 || files.count_ones() >= 4;
-            if !announcing {
-                self.glimpsed = self.square_of(ranks, files);
-            }
-        }
-        Ok(())
-    }
-
     /// The square one rank LED and one file LED show; none if more or fewer are lit.
     fn square_of(&self, ranks: u8, files: u8) -> Option<Square> {
         if !ranks.is_power_of_two() || !files.is_power_of_two() {
@@ -846,13 +787,22 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    /// The machine run, glanced at ([`Machine::watch`]).
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.watch(seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+    /// Runs the machine for `seconds`, glancing at its LEDs every [`GLIMPSE`]: the square they
+    /// show alone, if any, is the one looked at, kept through an announcement (four LEDs of a row
+    /// or more: the Mini Sensory alternates its move's square with a rank and all the files).
+    fn watch(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let mut left = seconds;
+        while left > 0.0 {
+            let step = left.min(GLIMPSE);
+            self.run(step, stop)?;
+            left -= step;
+            let (ranks, files) = self.ranks_and_files();
+            let announcing = ranks.count_ones() >= 4 || files.count_ones() >= 4;
+            if !announcing {
+                self.glimpsed = self.square_of(ranks, files);
+            }
+        }
+        Ok(())
     }
 
     fn press_square(
@@ -890,11 +840,42 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles() + (seconds.max(0.0) * self.model.clock() as f64) as u64;
+        let mut slices = 0u32;
+        loop {
+            let now = self.cpu.cycles();
+            if now >= end {
+                return Ok(());
+            }
+            self.io.pressed.service(now);
+            let deadline = end
+                .min(now + SLICE)
+                .min(self.io.pressed.next_event().max(now + 1));
+            match &mut self.cpu {
+                Processor::Intel(cpu) => {
+                    while cpu.cycles() < deadline {
+                        self.io.now = cpu.cycles();
+                        cpu.step(&mut self.io);
+                    }
+                }
+                Processor::Zilog(cpu) => {
+                    while cpu.cycles() < deadline {
+                        self.io.now = cpu.cycles();
+                        if !cpu.step(&mut self.io) {
+                            return Err(Halt::Crashed);
+                        }
+                    }
+                }
+            }
+            slices = slices.wrapping_add(1);
+            if slices.is_multiple_of(STOP_EVERY) && stop() {
+                return Err(Halt::Stopped);
+            }
+        }
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 }
 

@@ -345,51 +345,6 @@ impl Machine {
         }
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / CLOCK as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
-        let mut slices = 0u32;
-        while self.cycles < end {
-            if self.cycles >= self.next_tick {
-                // CP0, CP1 and CP3: priority 6, vector 0100, dropped when acknowledged.
-                self.cpu.hold_cp(0b1011);
-                self.next_tick += self.tick;
-                self.carry += self.rest;
-                let rate = self.model.interrupts();
-                if self.carry >= rate {
-                    self.carry -= rate;
-                    self.next_tick += 1;
-                }
-            }
-            let budget = (end.min(self.next_tick) - self.cycles).min(u64::from(SLICE)) as u32;
-            let mut done = 0u32;
-            while done < budget {
-                if self.cpu.waiting() && self.cpu.cp() == 0 {
-                    done = budget;
-                    break;
-                }
-                self.io.now = self.cycles + u64::from(done);
-                let part = (budget - done).min(DISPLAY_SLICE);
-                let mut run = 0u32;
-                while run < part {
-                    run += self.cpu.step(&mut self.io);
-                }
-                done += run;
-            }
-            self.cycles += u64::from(done);
-            slices = slices.wrapping_add(1);
-            if slices.is_multiple_of(16) && stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-        Ok(())
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.hold(key, true);
@@ -557,11 +512,46 @@ impl Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
+        let mut slices = 0u32;
+        while self.cycles < end {
+            if self.cycles >= self.next_tick {
+                // CP0, CP1 and CP3: priority 6, vector 0100, dropped when acknowledged.
+                self.cpu.hold_cp(0b1011);
+                self.next_tick += self.tick;
+                self.carry += self.rest;
+                let rate = self.model.interrupts();
+                if self.carry >= rate {
+                    self.carry -= rate;
+                    self.next_tick += 1;
+                }
+            }
+            let budget = (end.min(self.next_tick) - self.cycles).min(u64::from(SLICE)) as u32;
+            let mut done = 0u32;
+            while done < budget {
+                if self.cpu.waiting() && self.cpu.cp() == 0 {
+                    done = budget;
+                    break;
+                }
+                self.io.now = self.cycles + u64::from(done);
+                let part = (budget - done).min(DISPLAY_SLICE);
+                let mut run = 0u32;
+                while run < part {
+                    run += self.cpu.step(&mut self.io);
+                }
+                done += run;
+            }
+            self.cycles += u64::from(done);
+            slices = slices.wrapping_add(1);
+            if slices.is_multiple_of(16) && stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / CLOCK as f64
     }
 }
 

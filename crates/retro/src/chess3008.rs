@@ -100,12 +100,6 @@ impl Program for Machine {
     }
 }
 impl Sensory for Machine {
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(s, stop)
-    }
     fn magnets(&self) -> bool {
         true
     }

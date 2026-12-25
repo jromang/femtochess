@@ -307,13 +307,6 @@ impl Machine {
         }
     }
 
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
-    }
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-
     /// Read the LCD over one scan interval. The older four-digit glass
     /// and the Zircon show a piece letter. The later glass has piece icons.
     fn promotion_shown(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Role>, Halt> {
@@ -463,12 +456,6 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    fn seconds(&self) -> f64 {
-        self.seconds()
-    }
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(seconds, stop)
-    }
     fn press_square(
         &mut self,
         square: Square,
@@ -537,12 +524,6 @@ impl PressureBoard for Machine {
 }
 
 impl Keypad for Machine {
-    fn seconds(&self) -> f64 {
-        self.seconds()
-    }
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(seconds, stop)
-    }
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         // Sapphire stores each played move as source then destination,
         // with rank 8 in the top row of its 0x88 board.
@@ -559,11 +540,12 @@ impl Keypad for Machine {
 }
 
 impl Clocked for Machine {
-    fn seconds(&self) -> f64 {
-        self.seconds()
-    }
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(seconds, stop)
+        self.core.run(seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.core.seconds()
     }
 }
 

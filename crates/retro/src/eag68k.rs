@@ -1062,19 +1062,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        if self.sub.is_some() && self.link_slice <= 4096 && seconds >= 0.005 {
-            return self.run_pair(seconds, stop);
-        }
-        self.run_slices(seconds, stop, None)
-    }
-
     fn run_slices(
         &mut self,
         seconds: f64,
@@ -1561,14 +1548,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// CL, and the piece keys of a promotion; ENT is not needed.
     fn press(
         &mut self,
@@ -1651,14 +1630,6 @@ impl SensorBoard for Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -1723,11 +1694,14 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        if self.sub.is_some() && self.link_slice <= 4096 && seconds >= 0.005 {
+            return self.run_pair(seconds, stop);
+        }
+        self.run_slices(seconds, stop, None)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / self.model.clock() as f64
     }
 }
 

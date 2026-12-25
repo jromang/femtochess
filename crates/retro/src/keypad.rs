@@ -17,7 +17,7 @@
 
 use shakmaty::{Chess, File, Move, Rank, Square};
 
-use crate::follow::{Halt, Shown, move_from_to};
+use crate::follow::{Clocked, Halt, Shown, move_from_to};
 
 /// How long a finger stays on a key, and on Enter (seconds of the machine's time), for the
 /// machines typed as Ronco's Z80 and 8080 interfaces type them.
@@ -66,9 +66,12 @@ pub(crate) fn move_shown(
 }
 
 /// What a machine played by its keys offers its player.
-pub(crate) trait Keypad {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt>;
-    fn seconds(&self) -> f64;
+pub(crate) trait Keypad: Clocked {
+    /// Runs the machine as [`Clocked::run`] does while its display must be watched: for the
+    /// machines whose display flashes or changes too fast for a look now and then.
+    fn watch(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(seconds, stop)
+    }
     /// The legal move of the side to move in `position` the display showed since the last look,
     /// if any.
     fn shown_move(&mut self, position: &Chess) -> Option<Move>;
@@ -106,7 +109,7 @@ pub(crate) fn answer<M: Keypad>(
     let mut since = start;
     machine.shown_move(position);
     while machine.seconds() - start < longest {
-        machine.run(look, stop).ok()?;
+        machine.watch(look, stop).ok()?;
         let shown = machine.shown_move(position);
         if shown.is_some() && shown == last {
             steady += 1;

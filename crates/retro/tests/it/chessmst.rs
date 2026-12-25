@@ -4,6 +4,7 @@ use crate::support::keyed::{NEVER, player_move_to_a_queen, uci};
 use crate::support::play::{game, replay, takeback};
 use crate::support::roms;
 use femtochess_retro::chessmst::{ChessMaster, Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position};
 

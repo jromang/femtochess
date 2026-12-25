@@ -182,12 +182,6 @@ impl Hands for Machine {
     }
 }
 impl SensorBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.advance(s, stop)
-    }
-    fn seconds(&self) -> f64 {
-        Clocked::seconds(self)
-    }
     fn press(&mut self, key: ModularKey, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let k = match key {
             ModularKey::Ent => Key::Ent,

@@ -3,6 +3,7 @@
 use crate::support::keyed::{NEVER, player_move, uci};
 use crate::support::play::takeback;
 use crate::support::roms;
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::y301xl::{self, Machine, Model, Yeno301};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position, Square};

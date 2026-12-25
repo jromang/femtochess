@@ -4,6 +4,7 @@
 use crate::support::keyed::{NEVER, player_move, uci};
 use crate::support::play::{game, takeback};
 use crate::support::roms;
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::modular::{Machine, Model, Modular};
 use femtochess_retro::rom;
 use shakmaty::uci::UciMove;

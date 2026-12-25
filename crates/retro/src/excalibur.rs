@@ -162,31 +162,7 @@ impl Machine {
                 .rom(0x20000, &self.rom[..], 0),
         )
     }
-    pub fn seconds(&self) -> f64 {
-        self.io.now as f64 / CLOCK as f64
-    }
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.io.now + (seconds * CLOCK as f64) as u64;
-        while self.io.now < end {
-            if self.io.now >= self.io.tick {
-                self.pins.ipl = 4;
-                self.io.tick = u64::MAX;
-            }
-            let count = (end.min(self.io.tick) - self.io.now).min(4099) as u32;
-            let (cpu, mut bus) = self.bus();
-            self.io.now += u64::from(bus68k::run_slice(cpu, &mut bus, count));
-            self.io.seen.sample(
-                ranks_of(self.io.mux) & u64::from(self.io.leds).wrapping_mul(0x0101010101010101),
-            );
-            if bus68k::halted(&self.cpu) {
-                return Err(Halt::Crashed);
-            }
-            if stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-        Ok(())
-    }
+
     pub fn start(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.run(1., stop)?;
         if level != 3 {
@@ -245,14 +221,6 @@ impl Machine {
     }
 }
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
@@ -295,11 +263,30 @@ impl SensorBoard for Machine {
 }
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.io.now + (seconds * CLOCK as f64) as u64;
+        while self.io.now < end {
+            if self.io.now >= self.io.tick {
+                self.pins.ipl = 4;
+                self.io.tick = u64::MAX;
+            }
+            let count = (end.min(self.io.tick) - self.io.now).min(4099) as u32;
+            let (cpu, mut bus) = self.bus();
+            self.io.now += u64::from(bus68k::run_slice(cpu, &mut bus, count));
+            self.io.seen.sample(
+                ranks_of(self.io.mux) & u64::from(self.io.leds).wrapping_mul(0x0101010101010101),
+            );
+            if bus68k::halted(&self.cpu) {
+                return Err(Halt::Crashed);
+            }
+            if stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.io.now as f64 / CLOCK as f64
     }
 }
 

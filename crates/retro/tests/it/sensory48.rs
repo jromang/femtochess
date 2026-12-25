@@ -4,6 +4,7 @@
 use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{game, takeback};
 use crate::support::roms;
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::sensory48::{Key, Machine, Model, Sensory48};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};

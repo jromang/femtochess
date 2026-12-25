@@ -317,12 +317,6 @@ impl Program for Machine {
     }
 }
 impl PressureBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(s, stop)
-    }
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
     fn press_square(&mut self, s: Square, t: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         // The Legend misses a finger of a quarter of a second now and then, and takes one of
         // nearly half a second for two.

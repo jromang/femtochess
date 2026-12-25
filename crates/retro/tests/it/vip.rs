@@ -3,6 +3,7 @@
 use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{game, takeback};
 use crate::support::roms;
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::vip::{Key, Machine, Model, Vip};
 use shakmaty::{Chess, Move, Position};
 

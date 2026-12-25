@@ -188,12 +188,6 @@ impl Program for Machine<Junior> {
     }
 }
 impl Keypad for Machine<Junior> {
-    fn seconds(&self) -> f64 {
-        Clocked::seconds(self)
-    }
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
-    }
     fn shown_move(&mut self, p: &Chess) -> Option<Move> {
         // LCD pins for segments a through g of each digit.
         let pins = [
@@ -284,12 +278,6 @@ impl Program for Machine<Royal> {
     }
 }
 impl PressureBoard for Machine<Royal> {
-    fn seconds(&self) -> f64 {
-        Clocked::seconds(self)
-    }
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
-    }
     fn press_square(&mut self, sq: Square, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.press(s, stop, |io, down| io.square = down.then_some(sq))
     }

@@ -277,56 +277,6 @@ impl Machine {
         }
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / CLOCK as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
-        let mut slices = 0u32;
-        while self.cycles < end {
-            if self.cycles >= self.next_tick {
-                self.cpu.hold_irq();
-                self.next_tick += CLOCK / INTERRUPTS;
-                self.carry += CLOCK % INTERRUPTS;
-                if self.carry >= INTERRUPTS {
-                    self.carry -= INTERRUPTS;
-                    self.next_tick += 1;
-                }
-            }
-            if self.cycles >= self.io.pressed.next_event() {
-                self.io.pressed.service(self.cycles);
-            }
-            let deadline = end
-                .min(self.next_tick)
-                .min(self.io.pressed.next_event().max(self.cycles + 1))
-                .min(self.cycles + SLICE);
-            let budget = (deadline - self.cycles) as u32;
-            let mut done = 0u32;
-            while done < budget {
-                if self.cpu.halted() {
-                    done = budget;
-                    break;
-                }
-                self.io.now = self.cycles + u64::from(done);
-                let part = (budget - done).min(LED_SLICE);
-                let mut run = 0u32;
-                while run < part {
-                    run += self.cpu.step(&mut self.io);
-                }
-                done += run;
-            }
-            self.cycles += u64::from(done);
-            slices = slices.wrapping_add(1);
-            if slices.is_multiple_of(64) && stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-        Ok(())
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.io.keys |= key.bit();
@@ -415,14 +365,6 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -481,11 +423,51 @@ impl Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
+        let mut slices = 0u32;
+        while self.cycles < end {
+            if self.cycles >= self.next_tick {
+                self.cpu.hold_irq();
+                self.next_tick += CLOCK / INTERRUPTS;
+                self.carry += CLOCK % INTERRUPTS;
+                if self.carry >= INTERRUPTS {
+                    self.carry -= INTERRUPTS;
+                    self.next_tick += 1;
+                }
+            }
+            if self.cycles >= self.io.pressed.next_event() {
+                self.io.pressed.service(self.cycles);
+            }
+            let deadline = end
+                .min(self.next_tick)
+                .min(self.io.pressed.next_event().max(self.cycles + 1))
+                .min(self.cycles + SLICE);
+            let budget = (deadline - self.cycles) as u32;
+            let mut done = 0u32;
+            while done < budget {
+                if self.cpu.halted() {
+                    done = budget;
+                    break;
+                }
+                self.io.now = self.cycles + u64::from(done);
+                let part = (budget - done).min(LED_SLICE);
+                let mut run = 0u32;
+                while run < part {
+                    run += self.cpu.step(&mut self.io);
+                }
+                done += run;
+            }
+            self.cycles += u64::from(done);
+            slices = slices.wrapping_add(1);
+            if slices.is_multiple_of(64) && stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / CLOCK as f64
     }
 }
 

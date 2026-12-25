@@ -662,28 +662,12 @@ pub(crate) mod tests {
     }
 
     impl Keypad for Dark {
-        fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn seconds(&self) -> f64 {
-            self.now()
-        }
-
         fn shown_move(&mut self, _position: &Chess) -> Option<Move> {
             None
         }
     }
 
     impl SensorBoard for Dark {
-        fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn seconds(&self) -> f64 {
-            self.now()
-        }
-
         fn press(&mut self, _key: Key, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
             self.wait(seconds)
         }
@@ -720,14 +704,6 @@ pub(crate) mod tests {
     }
 
     impl PressureBoard for Dark {
-        fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn seconds(&self) -> f64 {
-            self.now()
-        }
-
         fn press_square(
             &mut self,
             _square: Square,
@@ -747,14 +723,6 @@ pub(crate) mod tests {
     }
 
     impl Sensory for Dark {
-        fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn seconds(&self) -> f64 {
-            self.now()
-        }
-
         fn magnets(&self) -> bool {
             false
         }

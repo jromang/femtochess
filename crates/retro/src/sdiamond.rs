@@ -125,10 +125,6 @@ pub(crate) fn engine(bytes: &[u8]) -> Option<Box<dyn femtochess_engines::Engine>
 }
 
 impl Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.cpu.run(&mut self.panel, (s * HZ as f64) as u64, stop)
-    }
-
     fn key(&mut self, row: u8, mask: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.panel.key = Some((row, mask));
         let pressed = self.run(0.3, stop);
@@ -149,24 +145,16 @@ impl Program for Machine {
 }
 
 impl Clocked for Machine {
-    fn seconds(&self) -> f64 {
-        self.cpu.now() as f64 / HZ as f64
+    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.cpu.run(&mut self.panel, (s * HZ as f64) as u64, stop)
     }
 
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
+    fn seconds(&self) -> f64 {
+        self.cpu.now() as f64 / HZ as f64
     }
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Clocked::seconds(self)
-    }
-
     fn press_square(&mut self, sq: Square, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.panel.square = Some(sq);
         let held = self.run(s * 0.5, stop);

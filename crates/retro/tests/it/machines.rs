@@ -4,6 +4,7 @@
 use crate::support::keyed::NEVER;
 use crate::support::roms;
 use femtochess_engines::Limits;
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::{follow::Hands, machines, rom, scisys, sensory48, turbo16k};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};

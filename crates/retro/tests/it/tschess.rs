@@ -1,6 +1,7 @@
 //! SciSys's Travel Sensor Chess.
 
 use crate::support::{keyed, roms};
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::tschess::{Key, Machine, Model, TravelSensor};
 use keyed::{NEVER, game, player_move};
 use shakmaty::{Rank, Square};

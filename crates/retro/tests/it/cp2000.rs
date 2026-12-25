@@ -2,6 +2,7 @@
 
 use crate::support::{keyed, roms};
 use femtochess_retro::cp2000::{ChessPartner, Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
 use keyed::{NEVER, game, player_move};
 use shakmaty::Square;
 

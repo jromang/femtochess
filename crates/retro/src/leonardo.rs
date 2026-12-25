@@ -671,11 +671,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-
     /// Fit a parallel expansion at power-on. The host ROM and module
     /// chips are separate and ordered as in MAME.
     pub fn with_module(model: Model, host: &[u8], module: Module, rom: &[u8]) -> Option<Self> {
@@ -698,43 +693,6 @@ impl Machine {
             .slot
             .as_ref()
             .map_or(0, |slot| slot.requests())
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let Some(module) = &self.core.board.slot else {
-            return self.core.run(seconds, stop);
-        };
-        let end = self.core.cycles() + self.core.cycles_in(seconds);
-        let mut check = 0;
-        let mut slice = module.slice();
-        while self.core.cycles() < end {
-            let now = self.core.cycles();
-            if now >= check {
-                if stop() {
-                    return Err(Halt::Stopped);
-                }
-                check = now + 16384;
-            }
-            self.core.run_until(end.min(now + slice), stop)?;
-            let now = self.core.cycles();
-            let module = self
-                .core
-                .board
-                .slot
-                .as_mut()
-                .expect("module stays attached during a run");
-            let transition = module.poll(now)?;
-            slice = module.slice();
-            if let Some((edge, high)) = transition {
-                if edge {
-                    self.core.set_is3(true);
-                    self.core.set_is3(false);
-                }
-                self.core.set_is3(high);
-            }
-        }
-        Ok(())
     }
 
     /// Whether the machine is switched off (its CPU in standby).
@@ -1046,14 +1004,6 @@ impl Machine {
 }
 
 impl Sensory for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn magnets(&self) -> bool {
         self.model.magnets()
     }
@@ -1135,11 +1085,43 @@ impl Sensory for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let Some(module) = &self.core.board.slot else {
+            return self.core.run(seconds, stop);
+        };
+        let end = self.core.cycles() + self.core.cycles_in(seconds);
+        let mut check = 0;
+        let mut slice = module.slice();
+        while self.core.cycles() < end {
+            let now = self.core.cycles();
+            if now >= check {
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+                check = now + 16384;
+            }
+            self.core.run_until(end.min(now + slice), stop)?;
+            let now = self.core.cycles();
+            let module = self
+                .core
+                .board
+                .slot
+                .as_mut()
+                .expect("module stays attached during a run");
+            let transition = module.poll(now)?;
+            slice = module.slice();
+            if let Some((edge, high)) = transition {
+                if edge {
+                    self.core.set_is3(true);
+                    self.core.set_is3(false);
+                }
+                self.core.set_is3(high);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.seconds()
     }
 }
 

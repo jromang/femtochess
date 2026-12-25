@@ -251,21 +251,7 @@ impl Machine {
     fn model(&self) -> Model {
         self.core.board.model
     }
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        if self.model() == Model::Egrandmas {
-            return self.core.run(seconds, stop);
-        }
-        // P64-P66 double as IRQ pins. MAME polls the input lines every millisecond.
-        let ms = (seconds * 1000.).round() as u32;
-        for _ in 0..ms {
-            let inputs = self.core.board.inputs();
-            for i in 0..3 {
-                self.core.irq(i, inputs & (16 << i) == 0);
-            }
-            self.core.run(0.001, stop)?;
-        }
-        Ok(())
-    }
+
     fn touch(
         &mut self,
         row: usize,
@@ -338,12 +324,6 @@ impl Machine {
     }
 }
 impl SensorBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
-    }
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
     fn set_square(
         &mut self,
         s: Square,
@@ -439,9 +419,22 @@ impl SensorBoard for Machine {
     }
 }
 impl Clocked for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if self.model() == Model::Egrandmas {
+            return self.core.run(seconds, stop);
+        }
+        // P64-P66 double as IRQ pins. MAME polls the input lines every millisecond.
+        let ms = (seconds * 1000.).round() as u32;
+        for _ in 0..ms {
+            let inputs = self.core.board.inputs();
+            for i in 0..3 {
+                self.core.irq(i, inputs & (16 << i) == 0);
+            }
+            self.core.run(0.001, stop)?;
+        }
+        Ok(())
     }
+
     fn seconds(&self) -> f64 {
         self.core.seconds()
     }

@@ -1,6 +1,7 @@
 //! Novag's Micro Chess.
 
 use crate::support::{keyed, roms};
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::nmicro::{Key, Machine, MicroChess, Model};
 use keyed::{NEVER, game, player_move};
 use shakmaty::{Rank, Square};

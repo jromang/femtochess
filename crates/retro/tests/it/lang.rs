@@ -3,6 +3,7 @@
 use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{game, last_move, takeback};
 use crate::support::roms;
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::mephisto68k::{Machine, Mephisto68k, Model};
 
 const MODELS: [Model; 10] = Model::ALL;

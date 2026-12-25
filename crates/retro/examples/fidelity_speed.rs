@@ -4,7 +4,7 @@
 //!
 //!     cargo run --release -p femtochess-retro --example fidelity_speed [-- SET…]
 
-use femtochess_retro::follow::Hands;
+use femtochess_retro::follow::{Clocked, Hands};
 use femtochess_retro::rom;
 
 fn set_bytes(set: &str) -> Option<Vec<u8>> {

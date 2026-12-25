@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use femtochess_engines::{Engine, Limits};
 use femtochess_retro::boris::{Boris, Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
 use keyed::{NEVER, game, player_move};
 use shakmaty::{Chess, Position};
 

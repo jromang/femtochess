@@ -2,6 +2,7 @@
 //!
 //!     cargo run --release -p femtochess-retro --example mephisto_probe -- rebel5 ROM.bin
 
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::mephisto::{Key, Machine, Model};
 use shakmaty::Square;
 

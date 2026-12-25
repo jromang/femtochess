@@ -2,6 +2,7 @@
 
 use crate::support::{keyed, roms};
 use femtochess_retro::compuchess::{CompuChess, Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
 use keyed::{NEVER, game, player_move};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.

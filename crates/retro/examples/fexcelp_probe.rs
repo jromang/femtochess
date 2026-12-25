@@ -4,6 +4,7 @@
 //!     cargo run --release -p femtochess-retro --example fexcelp_probe -- 101-1077a01.ic5
 
 use femtochess_retro::fidelity::{Key, Leds, Machine};
+use femtochess_retro::follow::Clocked;
 
 fn show(leds: &Leds) -> String {
     let row = |r: usize| {

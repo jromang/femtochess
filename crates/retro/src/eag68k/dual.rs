@@ -614,7 +614,10 @@ impl Machine {
     /// Replay one V5 run serially and on two threads in a fresh process.
     /// The bench installs the RV32 code publisher before calling this.
     pub fn check_v5_pair(rom: &[u8]) {
-        use crate::{eag68k::Model, follow::Hands};
+        use crate::{
+            eag68k::Model,
+            follow::{Clocked, Hands},
+        };
         use shakmaty::{Chess, uci::UciMove};
         assert!(
             SPAWN.get().is_none(),

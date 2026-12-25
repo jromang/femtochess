@@ -4,6 +4,7 @@ use crate::support::keyed::{NEVER, player_move, uci};
 use crate::support::play::{game, takeback};
 use crate::support::roms;
 use femtochess_retro::desdis::{Designer, Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
 use shakmaty::{Chess, Color, Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): the square pressed

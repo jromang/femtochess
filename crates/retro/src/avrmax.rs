@@ -263,39 +263,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cycles + (seconds.max(0.0) * self.model.clock() as f64) as u64;
-        let mut slices = 0u32;
-        while self.cycles < end {
-            // At most SLICE cycles: counted in 32 bits.
-            let budget = (end - self.cycles).min(SLICE) as u32;
-            self.io.now = self.cycles;
-            let mut used = 0u32;
-            while used < budget {
-                #[cfg(feature = "avr-jit")]
-                {
-                    used += self.cpu.run_native(budget - used);
-                    if used >= budget {
-                        break;
-                    }
-                }
-                used += self.cpu.step(&mut self.io);
-            }
-            self.cycles += u64::from(used);
-            slices = slices.wrapping_add(1);
-            if slices.is_multiple_of(STOP_EVERY) && stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-        Ok(())
-    }
-
     /// Holds `key` down for `hold` seconds, then lets it go for `after`.
     pub fn press(
         &mut self,
@@ -392,14 +359,6 @@ fn square_of_chars(file: u8, rank: u8) -> Option<Square> {
 }
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The piece's square in the first two digits, the square it goes to in the last two
     /// (Ronco's interface).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
@@ -418,11 +377,34 @@ impl Keypad for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cycles + (seconds.max(0.0) * self.model.clock() as f64) as u64;
+        let mut slices = 0u32;
+        while self.cycles < end {
+            // At most SLICE cycles: counted in 32 bits.
+            let budget = (end - self.cycles).min(SLICE) as u32;
+            self.io.now = self.cycles;
+            let mut used = 0u32;
+            while used < budget {
+                #[cfg(feature = "avr-jit")]
+                {
+                    used += self.cpu.run_native(budget - used);
+                    if used >= budget {
+                        break;
+                    }
+                }
+                used += self.cpu.step(&mut self.io);
+            }
+            self.cycles += u64::from(used);
+            slices = slices.wrapping_add(1);
+            if slices.is_multiple_of(STOP_EVERY) && stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / self.model.clock() as f64
     }
 }
 

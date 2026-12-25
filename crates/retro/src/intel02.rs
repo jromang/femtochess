@@ -135,17 +135,6 @@ impl Machine {
         }
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.time.seconds()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let mut bus = self.memories.bus(&mut *self.io);
-        self.time.run(&mut self.cpu, &mut bus, seconds, stop)
-    }
-
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         // The numeric keys are encoded in the low nibble. The three
         // independent keys pull their respective lines low.
@@ -255,14 +244,6 @@ impl Player {
 }
 
 impl Keypad for Player {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.machine.run(seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        self.machine.seconds()
-    }
-
     /// A look lasts a second: the program lights a digit of the move less often than the
     /// others, or flashes it.
     fn look_time(&self) -> f64 {
@@ -301,6 +282,17 @@ impl Keypad for Player {
         let from = keypad::square_in(d[0], d[1], files, &RANKS).map(|s| self.seen(s));
         let to = keypad::square_in(d[2], d[3], files, &RANKS).map(|s| self.seen(s));
         keypad::move_shown(position, from, to)
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let mut bus = self.memories.bus(&mut *self.io);
+        self.time.run(&mut self.cpu, &mut bus, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.time.seconds()
     }
 }
 

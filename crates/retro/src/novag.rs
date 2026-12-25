@@ -487,48 +487,6 @@ impl Machine {
         }
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let pulse = self.model.pulse();
-        // Run in slices: the IRQ's edges and the pressed square's release fall between two.
-        let mut check = self.cpu.cycles() + m6502::STOP_EVERY;
-        while self.cpu.cycles() < end {
-            let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.irq_until = self.next_tick + pulse;
-                self.next_tick += TICK;
-            }
-            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
-            let io = self.cpu.io();
-            if io.pressed.is_some() && now >= pressed_until {
-                io.pressed = None;
-            }
-            if now >= check {
-                check = now + m6502::STOP_EVERY;
-                if stop() {
-                    return Err(Halt::Stopped);
-                }
-            }
-            let mut deadline = end.min(self.next_tick).min(check);
-            if now < irq_until {
-                deadline = deadline.min(irq_until);
-            }
-            if self.cpu.io().pressed.is_some() {
-                deadline = deadline.min(pressed_until);
-            }
-            if !self.cpu.run_until(deadline, now < irq_until) {
-                return Err(Halt::Crashed);
-            }
-        }
-        Ok(())
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (port, bit) = key.port_bit();
@@ -607,14 +565,6 @@ fn promotion_shown(leds: &Leds) -> Option<Role> {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -654,11 +604,43 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        let pulse = self.model.pulse();
+        // Run in slices: the IRQ's edges and the pressed square's release fall between two.
+        let mut check = self.cpu.cycles() + m6502::STOP_EVERY;
+        while self.cpu.cycles() < end {
+            let now = self.cpu.cycles();
+            if now >= self.next_tick {
+                self.irq_until = self.next_tick + pulse;
+                self.next_tick += TICK;
+            }
+            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
+            let io = self.cpu.io();
+            if io.pressed.is_some() && now >= pressed_until {
+                io.pressed = None;
+            }
+            if now >= check {
+                check = now + m6502::STOP_EVERY;
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+            let mut deadline = end.min(self.next_tick).min(check);
+            if now < irq_until {
+                deadline = deadline.min(irq_until);
+            }
+            if self.cpu.io().pressed.is_some() {
+                deadline = deadline.min(pressed_until);
+            }
+            if !self.cpu.run_until(deadline, now < irq_until) {
+                return Err(Halt::Crashed);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 }
 

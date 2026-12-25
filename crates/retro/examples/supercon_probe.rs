@@ -3,6 +3,7 @@
 //!
 //!     cargo run --release -p femtochess-retro --example supercon_probe -- supercon.zip
 
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::novag::{Key, Leds, Machine};
 use femtochess_retro::rom;
 

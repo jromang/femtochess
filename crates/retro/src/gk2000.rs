@@ -180,12 +180,6 @@ impl Machine {
     }
 }
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(seconds, stop)
-    }
-    fn seconds(&self) -> f64 {
-        self.seconds()
-    }
     fn press_square(
         &mut self,
         s: Square,

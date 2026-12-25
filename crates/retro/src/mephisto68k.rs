@@ -469,44 +469,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let clock = self.model.clock();
-        let (tick, level) = (clock / 50, self.model.irq_level());
-        let end = self.cycles + (seconds * clock as f64) as u64;
-        let mut count = 0u32;
-        let bus = &mut self
-            .mem
-            .bus(self.model.board(), &mut self.pins, &mut self.io);
-        while self.cycles < end {
-            if self.cycles >= self.next_tick {
-                self.next_tick += tick;
-                bus.pins.ipl = level;
-            }
-            // A step takes at least four clocks. Keep the original stop
-            // check at exactly 50,000 instructions even across a long tick.
-            let budget = ((end.min(self.next_tick) - self.cycles) as u32).min(4 * (50_000 - count));
-            let (done, steps) = bus68k::run_cycles(&mut self.cpu, bus, budget);
-            self.cycles += u64::from(done);
-            if bus68k::halted(&self.cpu) {
-                return Err(Halt::Crashed);
-            }
-            count += steps;
-            if count == 50_000 {
-                count = 0;
-                if stop() {
-                    return Err(Halt::Stopped);
-                }
-            }
-        }
-        Ok(())
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (bank, bit) = bank_bit(self.io.board, key);
@@ -605,14 +567,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
@@ -678,11 +632,39 @@ impl SensorBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let clock = self.model.clock();
+        let (tick, level) = (clock / 50, self.model.irq_level());
+        let end = self.cycles + (seconds * clock as f64) as u64;
+        let mut count = 0u32;
+        let bus = &mut self
+            .mem
+            .bus(self.model.board(), &mut self.pins, &mut self.io);
+        while self.cycles < end {
+            if self.cycles >= self.next_tick {
+                self.next_tick += tick;
+                bus.pins.ipl = level;
+            }
+            // A step takes at least four clocks. Keep the original stop
+            // check at exactly 50,000 instructions even across a long tick.
+            let budget = ((end.min(self.next_tick) - self.cycles) as u32).min(4 * (50_000 - count));
+            let (done, steps) = bus68k::run_cycles(&mut self.cpu, bus, budget);
+            self.cycles += u64::from(done);
+            if bus68k::halted(&self.cpu) {
+                return Err(Halt::Crashed);
+            }
+            count += steps;
+            if count == 50_000 {
+                count = 0;
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / self.model.clock() as f64
     }
 }
 

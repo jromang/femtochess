@@ -221,12 +221,6 @@ impl Clocked for Machine {
     }
 }
 impl PressureBoard for Machine {
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(s, stop)
-    }
     fn press_square(&mut self, sq: Square, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.core
             .board

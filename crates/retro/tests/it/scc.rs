@@ -3,6 +3,7 @@
 use crate::support::keyed::{NEVER, player_move_to_a_queen, uci};
 use crate::support::play::{game, takeback};
 use crate::support::roms;
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::scc::{Key, Machine, Model, SensoryChallenger};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position};

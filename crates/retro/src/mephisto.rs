@@ -628,48 +628,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let (tick, nmi) = (self.model.tick(), self.model.board() == Board::Mm4);
-        loop {
-            if self.cpu.cycles() >= self.next_tick {
-                self.next_tick += tick;
-                if nmi {
-                    self.mem.pins.set_nmi(true);
-                } else {
-                    self.mem.pins.set_irq(true);
-                }
-                if stop() {
-                    return Err(Halt::Stopped);
-                }
-            }
-            if self.cpu.cycles() >= self.next_sample {
-                self.next_sample += SAMPLE;
-                self.io.sample();
-            }
-            if self.cpu.cycles() >= end {
-                return Ok(());
-            }
-            // A CPU that waits (WAI) steps a cycle at a time.
-            self.mem.pins.deadline = end.min(self.next_tick).min(self.next_sample);
-            let bus = &mut self.mem.bus(&mut self.io);
-            let running = if nmi {
-                bus65::run_flat::<_, 0x4000, false>(&mut self.cpu, bus)
-            } else {
-                bus65::run(&mut self.cpu, bus)
-            };
-            if !running {
-                return Err(Halt::Crashed);
-            }
-        }
-    }
-
     /// Switches the machine off and on (its memory kept: the B&P's and MM II's RES keys).
     pub fn reset(&mut self) {
         self.mem.pins.set_irq(false);
@@ -1029,14 +987,6 @@ fn display_square(file: u8, rank: u8) -> Option<Square> {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
@@ -1184,12 +1134,45 @@ impl SensorBoard for Machine {
 }
 
 impl Clocked for Machine {
+    /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        let (tick, nmi) = (self.model.tick(), self.model.board() == Board::Mm4);
+        loop {
+            if self.cpu.cycles() >= self.next_tick {
+                self.next_tick += tick;
+                if nmi {
+                    self.mem.pins.set_nmi(true);
+                } else {
+                    self.mem.pins.set_irq(true);
+                }
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+            if self.cpu.cycles() >= self.next_sample {
+                self.next_sample += SAMPLE;
+                self.io.sample();
+            }
+            if self.cpu.cycles() >= end {
+                return Ok(());
+            }
+            // A CPU that waits (WAI) steps a cycle at a time.
+            self.mem.pins.deadline = end.min(self.next_tick).min(self.next_sample);
+            let bus = &mut self.mem.bus(&mut self.io);
+            let running = if nmi {
+                bus65::run_flat::<_, 0x4000, false>(&mut self.cpu, bus)
+            } else {
+                bus65::run(&mut self.cpu, bus)
+            };
+            if !running {
+                return Err(Halt::Crashed);
+            }
+        }
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 }
 

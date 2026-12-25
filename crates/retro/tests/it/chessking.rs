@@ -4,6 +4,7 @@ use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{game, replay, takeback};
 use crate::support::roms;
 use femtochess_retro::chessking::{ChessKing, Machine, Model};
+use femtochess_retro::follow::Clocked;
 use shakmaty::{Move, Position, Square};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): under 5 and under 10

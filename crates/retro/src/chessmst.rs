@@ -543,25 +543,6 @@ impl Machine {
         Machine { model, hw }
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        with_run!(&self.hw, r => r.time.seconds())
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        with_run!(&mut self.hw, r => r.run(seconds, stop))?;
-        if let Hardware::Diamond(r) = &mut self.hw
-            && r.io.reset
-        {
-            // Held in reset: the program starts again once MONITOR is let go.
-            r.io.reset = false;
-            r.cpu.reset();
-            r.io.digit_data = 0;
-        }
-        Ok(())
-    }
-
     fn panel(&mut self) -> &mut Panel {
         with_run!(&mut self.hw, r => &mut r.io.panel)
     }
@@ -687,14 +668,6 @@ impl Machine {
 }
 
 impl Sensory for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn magnets(&self) -> bool {
         true
     }
@@ -778,11 +751,20 @@ impl Sensory for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        with_run!(&mut self.hw, r => r.run(seconds, stop))?;
+        if let Hardware::Diamond(r) = &mut self.hw
+            && r.io.reset
+        {
+            // Held in reset: the program starts again once MONITOR is let go.
+            r.io.reset = false;
+            r.cpu.reset();
+            r.io.digit_data = 0;
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        with_run!(&self.hw, r => r.time.seconds())
     }
 }
 

@@ -510,49 +510,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        loop {
-            let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.next_tick += TICK;
-                let bus = self.cpu.bus();
-                if bus.board == Board::Milano {
-                    bus.sample();
-                }
-                self.cpu.mem().pins.set_nmi(true);
-                if stop() {
-                    return Err(Halt::Stopped);
-                }
-            }
-            let mut deadline = end.min(self.next_tick);
-            if self.cpu.bus_ref().pressed.is_some() {
-                if now >= self.pressed_until {
-                    self.cpu.bus().pressed = None;
-                } else {
-                    deadline = deadline.min(self.pressed_until);
-                }
-            }
-            if now >= end {
-                return Ok(());
-            }
-            let running = if self.model.board() == Board::Milano {
-                self.cpu.run_polgar::<0x2000>(deadline)
-            } else {
-                self.cpu.run_polgar::<0x4000>(deadline)
-            };
-            if !running {
-                return Err(Halt::Crashed);
-            }
-        }
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.cpu.bus().keys |= key.bit();
@@ -777,14 +734,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The modular machines' keys, as this keyboard has them: CL, ENT, the function keys and
     /// the pieces.
     fn press(
@@ -861,14 +810,6 @@ impl SensorBoard for Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -900,12 +841,46 @@ impl PressureBoard for Machine {
 }
 
 impl Clocked for Machine {
+    /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        loop {
+            let now = self.cpu.cycles();
+            if now >= self.next_tick {
+                self.next_tick += TICK;
+                let bus = self.cpu.bus();
+                if bus.board == Board::Milano {
+                    bus.sample();
+                }
+                self.cpu.mem().pins.set_nmi(true);
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+            let mut deadline = end.min(self.next_tick);
+            if self.cpu.bus_ref().pressed.is_some() {
+                if now >= self.pressed_until {
+                    self.cpu.bus().pressed = None;
+                } else {
+                    deadline = deadline.min(self.pressed_until);
+                }
+            }
+            if now >= end {
+                return Ok(());
+            }
+            let running = if self.model.board() == Board::Milano {
+                self.cpu.run_polgar::<0x2000>(deadline)
+            } else {
+                self.cpu.run_polgar::<0x4000>(deadline)
+            };
+            if !running {
+                return Err(Halt::Crashed);
+            }
+        }
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 }
 

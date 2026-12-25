@@ -3,6 +3,7 @@
 use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{game, last_move, takeback};
 use crate::support::roms;
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::rom;
 use femtochess_retro::stratos::{Key, Machine, Model, Stratos, parse_level};
 

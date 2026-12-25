@@ -1,6 +1,7 @@
 //! Tryom's Electronic Chess.
 
 use crate::support::{keyed, roms};
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::tryom::{Key, Machine, Model, Tryom};
 use keyed::{NEVER, game, player_move};
 

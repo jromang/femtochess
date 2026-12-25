@@ -44,11 +44,16 @@ unsafe extern "C" {
 
 impl LocalNetwork for LocalNet {
     fn local_ip(&self) -> Option<std::net::IpAddr> {
-        // lwIP can leave a connected UDP socket bound to 0.0.0.0.
-        // SAFETY: the installed interfaces live until reboot. Reject stale leases.
+        // Match the board's preference for Ethernet. The default route can
+        // still point at an interface without a lease during Wi-Fi recovery.
+        if let Some(ip) = self.ethernet_ip() {
+            return Some(ip.into());
+        }
+        // SAFETY: the installed station lives until reboot. Never advertise
+        // the setup AP or reuse a cached address from a down station.
         let mut info = sys::esp_netif_ip_info_t::default();
         unsafe {
-            let netif = sys::esp_netif_get_default_netif();
+            let netif = sys::esp_netif_get_handle_from_ifkey(c"WIFI_STA_DEF".as_ptr());
             if netif.is_null() || !sys::esp_netif_is_netif_up(netif) {
                 return None;
             }

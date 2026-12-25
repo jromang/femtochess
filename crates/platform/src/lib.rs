@@ -261,6 +261,8 @@ pub const VOICE_THREAD: &str = "voice";
 /// The updates' thread (`femtochess_update`): it checks for a release, downloads it to the card
 /// and checks what it downloaded (each file's SHA-256 as it comes).
 pub const UPDATE_THREAD: &str = "update";
+/// Local HTTP and WebSocket worker. File writes go to the card, never to flash.
+pub const WEB_THREAD: &str = "web";
 /// A thread of the start's: it reads something of the card while the start goes on, and ends.
 pub const LOAD_THREAD: &str = "load";
 

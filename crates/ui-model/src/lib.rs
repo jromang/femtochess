@@ -810,6 +810,14 @@ impl Ui {
         self.web = Some(wifi::web_view(self.language(), url, code, error));
     }
 
+    /// The network has an address but the local server failed to start.
+    pub fn web_start_error(&mut self, ip: std::net::IpAddr, error: &std::io::Error) {
+        let mut view = wifi::web_view(self.language(), None, None, true);
+        view.text = error.to_string();
+        view.detail = ip.to_string();
+        self.web = Some(view);
+    }
+
     pub fn show_web_game(&mut self) {
         self.setup = None;
         self.home = None;

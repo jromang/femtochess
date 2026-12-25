@@ -3912,6 +3912,14 @@ fn web_settings_open_pair_and_revoke() {
     assert!(page(&device).qr.is_none());
     device
         .ui
+        .web_start_error(server.ip, &std::io::Error::other("TCP 8647"));
+    let failure = page(&device);
+    assert!(failure.problem && failure.qr.is_none());
+    assert_eq!(failure.text, "TCP 8647");
+    assert_eq!(failure.detail, server.ip.to_string());
+    assert_eq!(failure.actions[0].command, Command::ToggleWeb);
+    device
+        .ui
         .web_status(Some(&url), server.pairing_code(), false);
     assert!(page(&device).qr.is_some());
     assert_eq!(page(&device).text, url);

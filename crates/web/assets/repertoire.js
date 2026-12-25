@@ -1,3 +1,4 @@
+import { parserText } from "./pgn.js";
 // Use chess.js for PGN syntax and legal moves, including every RAV.
 // Limits mirror the card reader. Reject partial trees instead of saving a prefix.
 import { Chess, parsePgn } from "./chess.js";
@@ -86,7 +87,7 @@ export function readStudy(text) {
               return tag.replace(value, "?");
             },
           );
-        parsed = parsePgn(body);
+        parsed = parsePgn(parserText(body));
         for (const [key, value] of escaped) parsed.headers[key] = value;
       } catch (e) {
         if (e instanceof RangeError) throw Error(limit);

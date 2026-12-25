@@ -22,6 +22,14 @@ The service starts disabled. A PIN lasts three minutes and allows six attempts. 
 - An optional public HTTPS download must permit browser access (CORS). An IPFS CID or `ipfs://CID/path` uses an HTTPS gateway after confirmation. The gateway learns the requested path and the client's IP address. This route verifies the ROMs against the catalogue. For independent verification of the **CID** or WebTorrent, use the [HTTPS installer](https://jromang.github.io/femtochess/#rom-link) and select the exported ROM ZIP here. No ROM data is distributed with the UI.
 - **Settings** changes device preferences and displays board and storage status. The support report contains version, card capacity information, capabilities and engine names. Wi-Fi setup, Lichess sign-in, pairing computers and installing firmware remain on the device.
 
+## Import a public Lichess link
+
+1. Open **Games → Lichess** and paste the link to a public game, study or individual chapter. Choose **Preview**. The browser requests the [Lichess PGN export](https://lichess.org/api#tag/Studies/operation/studyAllChaptersPgn) over HTTPS, without sending cookies, the pairing token or a private player suffix. The board does not need Internet access for the import.
+2. Check the titles and first moves. Choose **Games** for replay or **Repertoire** for opening practice. Chapters without moves and unsupported variants cannot be selected. Positions starting from a custom FEN are available in **Games** only. Use **All** to clear or select eligible entries, then check individual chapters. **Close** cancels a pending preview.
+3. Choose **Import** to write the selected chapters in their original order to a new PGN file on the SD card. The original comments, variations, annotations and clock tags are retained. The repertoire editor requires legal lines from the standard starting position. If the editor cannot load the selected tree, choose **Games** to keep the original PGN for replay.
+
+A preview is limited to 2 MiB and 128 entries, with up to 256 KiB per game including separators. If a study is too large, paste the link to a single chapter. For private or unavailable studies, use **Games → Import** with a PGN you have exported yourself. After a rate limit, wait at least one minute before trying again. The browser does not retry automatically.
+
 ## Edit an opening repertoire
 
 1. Open **Games** and change **Collection** to **Repertoire**. Choose **New repertoire** and enter a title, or **Import** a PGN file, including an exported Lichess study. Use **Edit repertoire** on a chapter to open the whole file.

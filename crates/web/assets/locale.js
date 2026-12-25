@@ -1,5 +1,15 @@
 export const languages = ["en", "fr", "de", "it", "es", "nl"];
 const rows = `
+Destination|Destination|Ziel|Destinazione|Destino|Bestemming
+Public game, study or chapter link|Lien public vers une partie, une étude ou un chapitre|Öffentlicher Link zu Partie, Studie oder Kapitel|Link pubblico a partita, studio o capitolo|Enlace público a partida, estudio o capítulo|Openbare link naar partij, studie of hoofdstuk
+Invalid Lichess link|Lien Lichess non valide|Ungültiger Lichess-Link|Link Lichess non valido|Enlace de Lichess no válido|Ongeldige Lichess-link
+Private or unavailable on Lichess|Contenu privé ou indisponible sur Lichess|Privat oder auf Lichess nicht verfügbar|Privato o non disponibile su Lichess|Privado o no disponible en Lichess|Privé of niet beschikbaar op Lichess
+Lichess import limit exceeded|Limite d’import Lichess dépassée|Lichess-Importlimit überschritten|Limite di importazione Lichess superato|Límite de importación de Lichess superado|Importlimiet voor Lichess overschreden
+Lichess is busy. Wait before trying again.|Lichess limite les requêtes. Réessayez dans une minute.|Lichess ist ausgelastet. Bitte vor dem nächsten Versuch warten.|Lichess è occupato. Attendi prima di riprovare.|Lichess está ocupado. Espera antes de volver a intentarlo.|Lichess is bezet. Wacht even en probeer het opnieuw.
+Cannot reach Lichess|Connexion à Lichess impossible|Lichess nicht erreichbar|Lichess non raggiungibile|No se puede conectar a Lichess|Lichess niet bereikbaar
+No moves|Aucun coup|Keine Züge|Nessuna mossa|Sin jugadas|Geen zetten
+Games only|Parties uniquement|Nur Partien|Solo partite|Solo partidas|Alleen partijen
+Cannot use as repertoire. Try Games.|Répertoire incompatible. Essayez Parties.|Als Repertoire ungeeignet. Versuchen Sie Partien.|Repertorio non compatibile. Prova Partite.|Repertorio no compatible. Prueba Partidas.|Ongeschikt als repertoire. Probeer Partijen.
 Analyse game|Analyser la partie|Partie analysieren|Analizza partita|Analizar partida|Partij analyseren
 Cancel analysis|Annuler l’analyse|Analyse abbrechen|Annulla analisi|Cancelar análisis|Analyse annuleren
 Resume analysis|Reprendre l’analyse|Analyse fortsetzen|Riprendi analisi|Reanudar análisis|Analyse hervatten

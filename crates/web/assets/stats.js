@@ -1,3 +1,4 @@
+import { parserText } from "./pgn.js";
 import { parsePgn } from "./chess.js";
 import { tutorHint } from "./training.js";
 
@@ -5,7 +6,7 @@ const timeTag = /\[%(clk|emt)\s+(\d+:[0-5]\d:[0-5]\d(?:\.\d+)?)\s*\]/gi;
 
 // Index by ply, since the same position can occur with different clocks.
 export function* mainLine(raw) {
-  const { root, headers } = parsePgn(raw);
+  const { root, headers } = parsePgn(parserText(raw));
   let side = headers.FEN?.split(/\s+/)[1] === "b" ? "Black" : "White";
   let ply = 0;
   for (let m = root.variations[0]; m; m = m.variations[0]) {

@@ -1818,7 +1818,7 @@ def main():
             # The phone looks for the board once told: after Wi-Fi's checks and the game (a phone on
             # the Pegasus emulation takes the board over; and under esp-emu a phone scanning or
             # connected keeps the module's Wi-Fi from working).
-            ble = Process("ble", ["uv", "run", "-q", "--with", "bumble>=0.0.220,<0.1", "python",
+            ble = Process("ble", ["uv", "run", "-q", "--locked", "--script",
                                   str(HERE / "pegasus_central.py"), str(ports["ble"]), "--go",
                                   "--wait", str(args.seconds // 3)],
                           out, stdin=True, lines=lines)

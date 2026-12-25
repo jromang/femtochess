@@ -1,0 +1,50 @@
+# The Python tools' one project: what checks them (ruff, ty, pytest) and how. It has no other
+# package: a script that needs some names them in its header (PEP 723), with its lock beside it,
+# and `uv run SCRIPT` reads both. tools/maia3 and tools/voices have projects of their own.
+
+[project]
+name = "femtochess-tools"
+version = "0.0.0"
+description = "FemtoChess's Python tooling"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.8", "ty==1.5.0"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+extend-exclude = [
+    # The firmware's scripts, for the change that next touches them.
+    "boards",
+    # Replaced by #282.
+    "tools/vintage/add_roms.py",
+    "tools/vintage/catalogue.py",
+    "tools/vintage/integrate.py",
+    "tools/vintage/romsets.py",
+]
+
+[tool.ruff.lint]
+select = [
+    "ANN",     # annotated signatures
+    "B",       # likely bugs
+    "E",
+    "F",
+    "I",       # sorted imports
+    "PLW1510", # subprocess.run says whether it checks
+    "RUF100",  # no unused noqa
+    "S202",    # tarfile.extractall without a filter
+    "UP",
+    "W",
+]
+# The formatter wraps code; the rest is text.
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = [
+    "boards/corep4x/test_pack.py",
+    "tools",
+]

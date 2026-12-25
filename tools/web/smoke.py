@@ -1,7 +1,11 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["playwright>=1.55"]
+# ///
 """Run a real App and its HTTP server with a fake board in headless Chromium.
 
 From the workspace root, after installing Playwright and its Chromium shell:
-    uv run --with playwright python tools/web/smoke.py
+    uv run tools/web/smoke.py
 """
 from contextlib import contextmanager
 from functools import cache

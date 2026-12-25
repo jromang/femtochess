@@ -1,4 +1,8 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["bumble>=0.0.220,<0.1"]
+# ///
 """A phone app on the firmware's Pegasus emulation, under esp-emu: Google Bumble's virtual
 Bluetooth LE controller for the emulated C6 module (`esp-emu --chip esp32c6 ... --ble-hci
 tcp:127.0.0.1:PORT`), and on the same virtual link a central that does what the phone apps do
@@ -6,7 +10,7 @@ first: finds the board advertising as `PCS-REVII-081500`, connects, finds the No
 service, subscribes to its notifications, writes the developer key, asks for the trademark and a
 board dump, and prints them.
 
-  uv run --with 'bumble>=0.0.220,<0.1' tools/esp-emu/pegasus_central.py PORT [--wait S] [--go]
+  uv run tools/esp-emu/pegasus_central.py PORT [--wait S] [--go]
 
 With `--go`, the phone looks for the board only once a line is read on the standard input (run.py
 tells it after Wi-Fi's checks and the game). It asks again for the trademark and the board dump

@@ -150,7 +150,7 @@ Cargo compresses the static assets at build time with flate2. No JavaScript tool
 | [Simple.css 2.3.8](https://simplecss.org/) | Typography, forms and controls with local layout overrides |
 | [chess.js 1.4.0](https://github.com/jhlywa/chess.js) | PGN replay, FEN and legal local moves. The local bundle also exports its parser (`os` as `parsePgn`) for move marks and clocks. Preserve that export when updating. |
 | [@noble/hashes 2.0.1](https://github.com/paulmillr/noble-hashes) | SHA-256 for local HTTP pages where Web Crypto may be unavailable |
-| [Noto Sans Symbols 2](https://github.com/notofonts/symbols) | Chess glyphs U+2654 through U+265F |
+| [Noto Sans Symbols 2](https://github.com/notofonts/symbols) | Device chess pieces U+2654 through U+265F. Run `uv run tools/fonts/pieces.py` to regenerate the SVG from the bundled device font. |
 
 From the repository root, with Chromium available to Playwright, run
 

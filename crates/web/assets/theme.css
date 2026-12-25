@@ -1,7 +1,3 @@
-@font-face {
-  font-family: Pieces;
-  src: url(/pieces.ttf);
-}
 :root {
   --accent: #19614f;
   --accent-hover: #0a4739;
@@ -260,7 +256,8 @@ dialog {
 :is(#board, .mini-board) {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 8px;
@@ -270,24 +267,25 @@ dialog {
   position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 1;
   width: 100%;
+  height: 100%;
+  min-width: 0;
   padding: 0;
   min-height: 0;
   border: 0;
   border-radius: 0;
   background: #f2ecd9;
-  color: #182522;
-  font:
-    normal 10.1cqw/1 Pieces,
-    serif;
 }
 :is(#board, .mini-board) .dark {
   background: #739889;
 }
-:is(#board, .mini-board) .white {
-  color: #fff;
-  -webkit-text-stroke: 0.23cqw #182522;
+.piece {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: url(/pieces.svg) no-repeat;
+  background-size: 600% 200%;
+  pointer-events: none;
 }
 #board .selected {
   background: #f6c75d;
@@ -303,7 +301,6 @@ dialog {
   position: absolute;
   font: bold 1.9cqw/1 var(--sans-font);
   color: #284840;
-  -webkit-text-stroke: 0;
   top: 5%;
   left: 5%;
 }
@@ -512,8 +509,8 @@ body.clock #topSide {
 .square small.file {
   left: auto;
   top: auto;
-  bottom: 4%;
-  right: 5%;
+  bottom: 3%;
+  right: 4%;
 }
 .palette {
   display: grid;
@@ -522,8 +519,18 @@ body.clock #topSide {
   margin-top: 0.35rem;
 }
 .palette button {
-  font: normal 1.65rem/1 Pieces, serif;
-  padding: 0.25rem 0;
+  padding: 0;
+  background: #f2ecd9;
+}
+.palette button[aria-pressed="true"] {
+  background: #f6c75d;
+  border-color: #995400;
+}
+.palette .piece {
+  width: min(100%, 2.3rem);
+  height: auto;
+  aspect-ratio: 1;
+  margin: auto;
 }
 #panel input[placeholder="FEN"] {
   width: 100%;

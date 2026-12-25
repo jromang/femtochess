@@ -182,103 +182,117 @@ fn computer(found: &Found, secrets: &dyn Secrets) -> Option<Computer> {
     })
 }
 
+/// What the errands' thread works with.
+struct Errands {
+    network: Arc<dyn LocalNetwork>,
+    secrets: Box<dyn Secrets>,
+    /// To this thread, from the pairing's.
+    back: Sender<Input>,
+    /// The computers heard last.
+    seen: Vec<Computer>,
+    /// Gives up the pairing under way.
+    pairing: Option<StopFlag>,
+}
+
+impl Errands {
+    /// What there is to say of `input`.
+    fn run(&mut self, input: Input) -> Option<Event> {
+        match input {
+            Input::Request(Request::Find) => {
+                let heard = self.network.browse(SERVICE, LISTEN);
+                let secrets = self.secrets.as_ref();
+                self.seen = heard.iter().filter_map(|f| computer(f, secrets)).collect();
+                Some(Event::Found(self.seen.clone()))
+            }
+            Input::Request(Request::Pair(id)) => {
+                let why = self.pair(&id).err()?;
+                Some(Event::NotPaired { id, why })
+            }
+            Input::Code { id, code } => Some(Event::Code { id, code }),
+            Input::Request(Request::CancelPairing) => {
+                if let Some(stop) = self.pairing.take() {
+                    stop.stop();
+                }
+                None
+            }
+            Input::Request(Request::Forget(id)) => {
+                for key in [token_key(&id), first_token_key(&id)] {
+                    let _ = self.secrets.remove(&key);
+                }
+                self.now(&id, Pairing::None);
+                Some(Event::Found(self.seen.clone()))
+            }
+            Input::Paired { id, result } => {
+                self.pairing = None;
+                Some(match result.and_then(|token| self.keep(&id, &token)) {
+                    Ok(()) => Event::Paired(id),
+                    Err(why) => Event::NotPaired { id, why },
+                })
+            }
+        }
+    }
+
+    fn now(&mut self, id: &str, pairing: Pairing) {
+        for c in self.seen.iter_mut().filter(|c| c.id == id) {
+            c.pairing = pairing;
+        }
+    }
+
+    /// Pairs with the computer `id` on a thread of its own, which says the code, then the result.
+    fn pair(&mut self, id: &str) -> Result<(), NotPaired> {
+        let failed = |e: std::io::Error| NotPaired::Failed(e.to_string());
+        let board = board(self.secrets.as_mut()).map_err(failed)?;
+        let found = self.seen.iter().find(|c| c.id == id).cloned();
+        let found = found.ok_or(NotPaired::NotFound)?;
+        let stop = StopFlag::new();
+        self.pairing = Some(stop.clone());
+        let (network, back) = (self.network.clone(), self.back.clone());
+        std::thread::spawn(move || {
+            let mut show = |code: &str| {
+                let _ = back.send(Input::Code {
+                    id: found.id.clone(),
+                    code: code.to_string(),
+                });
+            };
+            let result = network
+                .connect(&found.host, found.port, CONNECTING)
+                .map_err(RemoteError::Io)
+                .and_then(|conn| pair(conn, &board, &mut show, &stop))
+                .map(|paired| paired.token)
+                .map_err(NotPaired::from);
+            let id = found.id;
+            let _ = back.send(Input::Paired { id, result });
+        });
+        Ok(())
+    }
+
+    /// Keeps the token of the computer `id`.
+    fn keep(&mut self, id: &str, token: &Token) -> Result<(), NotPaired> {
+        self.secrets
+            .set(&token_key(id), &token.to_text())
+            .map_err(|e| NotPaired::Failed(format!("could not keep the token: {e}")))?;
+        let _ = self.secrets.remove(&first_token_key(id));
+        self.now(id, Pairing::Paired);
+        Ok(())
+    }
+}
+
 impl Service {
-    pub fn start(network: Arc<dyn LocalNetwork>, mut secrets: Box<dyn Secrets>) -> Service {
+    pub fn start(network: Arc<dyn LocalNetwork>, secrets: Box<dyn Secrets>) -> Service {
         let (to, inputs) = mpsc::channel();
         let (events, from) = mpsc::channel();
-        let back = to.clone();
+        let mut errands = Errands {
+            network,
+            secrets,
+            back: to.clone(),
+            seen: Vec::new(),
+            pairing: None,
+        };
         std::thread::Builder::new()
             .name("computers".into())
             .spawn(move || {
-                let mut seen: Vec<Computer> = Vec::new();
-                let mut pairing: Option<StopFlag> = None;
-                for input in inputs {
-                    let event = match input {
-                        Input::Request(Request::Find) => {
-                            seen = network
-                                .browse(SERVICE, LISTEN)
-                                .iter()
-                                .filter_map(|f| computer(f, secrets.as_ref()))
-                                .collect();
-                            Some(Event::Found(seen.clone()))
-                        }
-                        Input::Request(Request::Pair(id)) => {
-                            let found = seen.iter().find(|c| c.id == id).cloned();
-                            let board = match board(secrets.as_mut()) {
-                                Ok(board) => board,
-                                Err(e) => {
-                                    let why = NotPaired::Failed(e.to_string());
-                                    let _ = events.send(Event::NotPaired { id, why });
-                                    continue;
-                                }
-                            };
-                            let Some(found) = found else {
-                                let why = NotPaired::NotFound;
-                                let _ = events.send(Event::NotPaired { id, why });
-                                continue;
-                            };
-                            let stop = StopFlag::new();
-                            pairing = Some(stop.clone());
-                            let (network, back) = (network.clone(), back.clone());
-                            std::thread::spawn(move || {
-                                let mut show = |code: &str| {
-                                    let _ = back.send(Input::Code {
-                                        id: found.id.clone(),
-                                        code: code.to_string(),
-                                    });
-                                };
-                                let result = network
-                                    .connect(&found.host, found.port, CONNECTING)
-                                    .map_err(RemoteError::Io)
-                                    .and_then(|conn| pair(conn, &board, &mut show, &stop))
-                                    .map(|paired| paired.token)
-                                    .map_err(NotPaired::from);
-                                let _ = back.send(Input::Paired {
-                                    id: found.id,
-                                    result,
-                                });
-                            });
-                            None
-                        }
-                        Input::Code { id, code } => Some(Event::Code { id, code }),
-                        Input::Request(Request::CancelPairing) => {
-                            if let Some(stop) = pairing.take() {
-                                stop.stop();
-                            }
-                            None
-                        }
-                        Input::Request(Request::Forget(id)) => {
-                            for key in [token_key(&id), first_token_key(&id)] {
-                                let _ = secrets.remove(&key);
-                            }
-                            for c in seen.iter_mut().filter(|c| c.id == id) {
-                                c.pairing = Pairing::None;
-                            }
-                            Some(Event::Found(seen.clone()))
-                        }
-                        Input::Paired { id, result } => {
-                            pairing = None;
-                            Some(
-                                match result.and_then(|token| {
-                                    secrets.set(&token_key(&id), &token.to_text()).map_err(|e| {
-                                        NotPaired::Failed(format!("could not keep the token: {e}"))
-                                    })
-                                }) {
-                                    Ok(()) => {
-                                        let _ = secrets.remove(&first_token_key(&id));
-                                        for c in seen.iter_mut().filter(|c| c.id == id) {
-                                            c.pairing = Pairing::Paired;
-                                        }
-                                        Event::Paired(id)
-                                    }
-                                    Err(why) => Event::NotPaired { id, why },
-                                },
-                            )
-                        }
-                    };
-                    if let Some(event) = event
-                        && events.send(event).is_err()
-                    {
+                for event in inputs.into_iter().filter_map(|input| errands.run(input)) {
+                    if events.send(event).is_err() {
                         break;
                     }
                 }

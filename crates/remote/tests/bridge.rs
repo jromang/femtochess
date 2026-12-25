@@ -113,18 +113,16 @@ fn bridge(accepts: bool) -> Bridge {
                     id: "b1d9e",
                     name: "Test PC",
                 };
-                match admit(&mut stream, &mut reader, bridge, &token_of, &mut accept) {
-                    Ok(Admission::Admitted(_)) => {
-                        let (mut engine_in, mut engine_out) = fake_engine(heard);
-                        prepare(
-                            &mut engine_in,
-                            &mut engine_out,
-                            &[("Threads".into(), "4".into())],
-                        )
-                        .expect("ready");
-                        let _ = relay(stream, reader, &mut engine_in, engine_out);
-                    }
-                    _ => {}
+                let admitted = admit(&mut stream, &mut reader, bridge, &token_of, &mut accept);
+                if let Ok(Admission::Admitted(_)) = admitted {
+                    let (mut engine_in, mut engine_out) = fake_engine(heard);
+                    prepare(
+                        &mut engine_in,
+                        &mut engine_out,
+                        &[("Threads".into(), "4".into())],
+                    )
+                    .expect("ready");
+                    let _ = relay(stream, reader, &mut engine_in, engine_out);
                 }
             });
         }

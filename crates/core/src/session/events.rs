@@ -71,7 +71,7 @@ pub enum Note {
 /// Work for the caller.
 #[derive(Clone, Debug)]
 pub enum Effect {
-    /// Start a search; reply with [`Session::on_engine_move`] and the same id.
+    /// Start a search; reply with [`on_engine_move`](super::Session::on_engine_move) and the same id.
     Search {
         id: u64,
         position: Chess,

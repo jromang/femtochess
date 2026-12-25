@@ -649,6 +649,20 @@ pub trait WallClock: Send {
     fn set(&mut self, seconds: u64) -> std::io::Result<()>;
 }
 
+/// The monotonic clock: the time since the device started, which only goes forward. The game
+/// clocks, the notices and the delays before the screens rest read it, whatever happens to the
+/// wall clock.
+pub trait Uptime: Send {
+    fn elapsed(&self) -> Duration;
+}
+
+/// The system's own, from that instant on.
+impl Uptime for std::time::Instant {
+    fn elapsed(&self) -> Duration {
+        std::time::Instant::elapsed(self)
+    }
+}
+
 /// A calendar date and time: UTC from the board's RTC or the PC's clock, or the local time of a
 /// zone (`femtochess_core::zones`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

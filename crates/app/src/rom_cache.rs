@@ -166,6 +166,20 @@ mod tests {
         path
     }
 
+    /// Progress counts checked sets, even if the card is missing all of them.
+    #[test]
+    fn rom_scan_completes_on_an_empty_card() {
+        let mut next = 0;
+        let offered = vintages(&card("rom-scan"), None, false, |checked, total| {
+            assert_eq!(total, rom_programs().len());
+            assert_eq!(checked, next);
+            next += 1;
+        });
+        assert_eq!(next, rom_programs().len() + 1);
+        assert_eq!(offered.programs, ["turochamp", "microchess"]);
+        assert!(offered.modules.is_empty());
+    }
+
     fn two() -> RomDirectory {
         RomDirectory::from([("rebel5".into(), (200, 1)), ("chmate".into(), (100, 2))])
     }

@@ -12,6 +12,14 @@ simulator is one more board: its own parts are the PC's (folders for the SD card
 secrets, the sound card, BlueZ, serial ports and the emulated e-board, the windows), its command
 line and its scripted runs.
 
+The application's tests (`crates/app/tests/it`) are one more host: a device in memory whose card is
+a folder, whose clock the test moves on, and whose Maia, Gaia, radio, releases and Lichess are
+stand-ins. They go through the application's public interface alone (the pieces on the e-board, the
+touches, the browser's requests; then the view, the lights, the card's files and the store), so that
+its inside can change without them. None sleeps, but the one that times a live vintage machine:
+`support/cast.rs` waits for what the engines' threads were asked. The same device serves FemtoChess Web to a real browser
+(`crates/app/examples/web_fixture.rs`, for `tools/web/smoke.py`).
+
 The device's screen is one crate for the boards and the simulator, `crates/ui`: its Slint UI, the
 model's views drawn on it, its touches turned into commands, and the drawing into memory with
 Slint's software renderer. Its glyphs are rendered when it is built, from the fonts it bundles

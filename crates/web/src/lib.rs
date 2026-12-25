@@ -41,6 +41,23 @@ pub struct Request {
     deadline: Instant,
 }
 impl Request {
+    /// How long the application has to answer.
+    const PATIENCE: Duration = Duration::from_secs(1);
+
+    /// A browser's request, a paired one's or a spectator's, and where its answer comes.
+    pub fn new(action: Value, spectator: bool) -> (Request, Receiver<Value>) {
+        let (reply, answer) = mpsc::sync_channel(1);
+        let request = Request {
+            action,
+            restore: None,
+            opening: None,
+            spectator,
+            reply,
+            deadline: Instant::now() + Request::PATIENCE,
+        };
+        (request, answer)
+    }
+
     pub fn respond(self, value: Value) {
         let _ = self.reply.try_send(value);
     }
@@ -229,23 +246,13 @@ impl Worker {
         } else {
             None
         };
-        let (reply, rx) = mpsc::sync_channel(1);
-        let wait = Duration::from_secs(1);
-        if self
-            .tx
-            .try_send(Request {
-                action,
-                spectator,
-                restore,
-                opening,
-                reply,
-                deadline: Instant::now() + wait,
-            })
-            .is_err()
-        {
+        let (mut request, answer) = Request::new(action, spectator);
+        request.restore = restore;
+        request.opening = opening;
+        if self.tx.try_send(request).is_err() {
             return Value::Null;
         }
-        rx.recv_timeout(wait).unwrap_or_default()
+        answer.recv_timeout(Request::PATIENCE).unwrap_or_default()
     }
     fn run(mut self, listener: TcpListener) {
         let mut update = Instant::now();

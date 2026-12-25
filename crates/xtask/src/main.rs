@@ -161,7 +161,7 @@ const DATA_PACKAGES: &str = "package(femtochess-audio) | package(femtochess-gaia
     | package(femtochess-tablebase) | test(the_engines_move_is_heard) | test(web_comparison_memory)";
 
 fn test(run: &Runner, tests: Tests) -> Outcome {
-    let measures = "(test(/(^|::)measure_[a-z0-9_]+$/) | test(web_browser_fixture))";
+    let measures = "test(/(^|::)measure_[a-z0-9_]+$/)";
     let mut nextest = vec![
         "nextest",
         "run",

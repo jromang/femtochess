@@ -11,6 +11,7 @@ license.workspace = true
 femtochess-i18n.workspace = true
 femtochess-platform.workspace = true
 getrandom.workspace = true
+log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

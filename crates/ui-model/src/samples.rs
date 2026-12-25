@@ -86,7 +86,7 @@ impl Table {
                      C50\tItalian Game\t1. e4 e5 2. Nf3 Nc6 3. Bc4\n\
                      C70\tRuy Lopez: Morphy Defense\t1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4\n";
         ui.set_openings(Openings::from_tsv(names).0);
-        ui.set_puzzles(puzzles(), None);
+        ui.set_puzzles(puzzles(), |_| None);
         ui.set_maia(true);
         ui.set_time(Some(CHRISTMAS), Some(TimeSource::Network));
         ui.set_firmware_version("0.2.8");
@@ -380,11 +380,23 @@ fn analysing(language: Language, help: Help) -> Table {
     t
 }
 
-const HOME: [Sample; 5] = [
+const HOME: [Sample; 7] = [
     ("home", Table::new),
     ("home-notice", |l| {
         let mut t = Table::new(l);
         t.ui.on_update(UpdateState::Available(Box::new(release())), t.now);
+        t
+    }),
+    // The longest names, together: one file alone is the usual case.
+    ("home-damaged", |l| {
+        let mut t = Table::new(l);
+        t.ui.kept_aside(&["config/settings.toml.bad".into()], t.now);
+        t
+    }),
+    ("home-damaged-two", |l| {
+        let mut t = Table::new(l);
+        let copies = ["config/repertoires.toml.bad", "config/puzzles.toml.bad"];
+        t.ui.kept_aside(&copies.map(String::from), t.now);
         t
     }),
     ("set-up", |l| {

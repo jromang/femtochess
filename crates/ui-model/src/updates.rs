@@ -14,7 +14,7 @@ use femtochess_update::{Available, Failure, Request, State};
 use crate::{Action, Command, Language, Ui, View, text};
 
 /// How long the news of a release, or of an update done, stays on Home.
-const NEWS: Duration = Duration::from_secs(10);
+pub(crate) const NEWS: Duration = Duration::from_secs(10);
 
 /// Where the updates stand, as the screens show them.
 #[derive(Clone, Debug, Default)]

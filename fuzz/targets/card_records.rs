@@ -21,7 +21,7 @@ fuzz_target!(|data: &[u8]| {
             assert_eq!(Preferences::from_toml(&written).0.to_toml(), written);
         }
         b'1' => {
-            let mut estimate = Estimate::from_toml(&text);
+            let mut estimate = Estimate::from_toml(&text).0;
             let written = estimate.to_toml();
             estimate.count(&estimate::Result {
                 opponent: "Maia 1500".into(),
@@ -29,25 +29,25 @@ fuzz_target!(|data: &[u8]| {
                 deviation: 80.0,
                 score: 1.0,
             });
-            assert_eq!(Estimate::from_toml(&written).to_toml(), written);
+            assert_eq!(Estimate::from_toml(&written).0.to_toml(), written);
         }
         b'2' => {
-            let mut progress = puzzle::Progress::from_toml(&text, 1500);
+            let mut progress = puzzle::Progress::from_toml(&text, 1500).0;
             let written = progress.to_toml();
             progress.score("00008", 1600, true);
             progress.score("00008", 1600, false);
             progress.wanted();
             assert_eq!(
-                puzzle::Progress::from_toml(&written, 1500).to_toml(),
+                puzzle::Progress::from_toml(&written, 1500).0.to_toml(),
                 written
             );
         }
         b'3' => {
-            let written = repertoire::Progress::from_toml(&text).to_toml();
-            assert_eq!(repertoire::Progress::from_toml(&written).to_toml(), written);
+            let written = repertoire::Progress::from_toml(&text).0.to_toml();
+            assert_eq!(repertoire::Progress::from_toml(&written).0.to_toml(), written);
         }
         b'4' => {
-            if let Some(game) = Interrupted::parse(&text) {
+            if let Ok(game) = Interrupted::parse(&text) {
                 let written = game.to_text();
                 let again = Interrupted::parse(&written).expect("a game we wrote");
                 assert_eq!(again.to_text(), written);

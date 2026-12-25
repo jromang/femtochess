@@ -116,7 +116,7 @@ fn the_players_rating_is_kept_and_a_guests_game_renamed() {
     kings.set_piece_at(Square::D5, Role::King.of(Color::Black));
     first.show(&kings);
     first.until(|device| matches!(device.session().phase(), Phase::Over(_)));
-    let kept = || Estimate::from_toml(&card.text(estimate::PATH));
+    let kept = || Estimate::from_toml(&card.text(estimate::PATH)).0;
     assert_eq!(kept().games, 1);
     assert!(card.game().contains("[White \"Player\"]"));
     first.touch(Command::WhoPlayed(true));

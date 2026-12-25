@@ -3,6 +3,10 @@
 
 use std::f64::consts::PI;
 
+use serde::Deserializer;
+
+use crate::personal::checked;
+
 /// Glicko-2's scale: a rating point is 1 / 173.7178 of it.
 const SCALE: f64 = 173.7178;
 /// How much the volatility may change (Glickman's τ).
@@ -15,6 +19,9 @@ pub const UNKNOWN: f64 = 350.0;
 pub const PROVISIONAL: f64 = 110.0;
 /// The lowest rating.
 pub const LOWEST: f64 = 400.0;
+
+/// The highest one that a file may hold.
+const HIGHEST: f64 = 4000.0;
 
 /// A rating.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,6 +115,27 @@ impl Rating {
         }
         (low / 2.0).exp()
     }
+}
+
+/// A rating's points in a file, for `#[serde(deserialize_with)]`, as the two that follow.
+pub(crate) fn points<'de, D: Deserializer<'de>>(from: D) -> Result<Option<f64>, D::Error> {
+    checked(from, |n| (LOWEST..=HIGHEST).contains(n)).map(Some)
+}
+
+pub(crate) fn deviation<'de, D: Deserializer<'de>>(from: D) -> Result<Option<f64>, D::Error> {
+    checked(from, |n| (SUREST..=UNKNOWN).contains(n)).map(Some)
+}
+
+pub(crate) fn volatility<'de, D: Deserializer<'de>>(from: D) -> Result<Option<f64>, D::Error> {
+    checked(from, |n| (0.001..=1.0).contains(n)).map(Some)
+}
+
+/// The ratings of a file, rounded.
+pub(crate) fn rounded<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<u16>, D::Error> {
+    checked(from, |all: &Vec<u16>| {
+        all.iter()
+            .all(|n| (LOWEST..=HIGHEST).contains(&f64::from(*n)))
+    })
 }
 
 #[cfg(test)]

@@ -1875,8 +1875,6 @@ name = "femtochess-board-logic"
 version = "0.2.8"
 dependencies = [
  "femtochess-platform",
- "femtochess-sdpack",
- "femtochess-test-support",
  "thiserror 2.0.21",
 ]
 
@@ -2017,9 +2015,9 @@ name = "femtochess-release-tool"
 version = "0.2.8"
 dependencies = [
  "ed25519-dalek",
- "femtochess-board-logic",
  "femtochess-sdpack",
  "femtochess-test-support",
+ "femtochess-update",
  "getrandom 0.4.4",
  "sha2",
 ]
@@ -2171,6 +2169,7 @@ dependencies = [
  "ed25519-dalek",
  "femtochess-platform",
  "femtochess-sdpack",
+ "femtochess-test-support",
  "log",
  "sha2",
  "thiserror 2.0.21",

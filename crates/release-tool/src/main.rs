@@ -34,12 +34,10 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use ed25519_dalek::{Signer as _, SigningKey};
-use femtochess_board_logic::image::{
-    ANY_REVISION, Description, ESP32_P4, Extent, Header, check_description,
-};
 use femtochess_sdpack::{
     Firmware, Manifest, RELEASE_KEY, SCHEMA, Signer, TEST_KEY, Trusted, Version, hex, parse_key,
 };
+use femtochess_update::image::{self, ANY_REVISION, Description, Header};
 use sha2::{Digest, Sha256};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -150,7 +148,8 @@ fn revision(full: u16) -> String {
 /// What `check-image` found in an application image.
 #[derive(Debug)]
 struct AppImage {
-    extent: Extent,
+    header: Header,
+    size: usize,
     /// The bootloader's.
     bootloader: Header,
     description: Description,
@@ -164,7 +163,13 @@ struct AppImage {
 fn check_image(image: &[u8], bootloader: &[u8]) -> Result<AppImage> {
     let header = Header::read(image)?;
     let theirs = Header::read(bootloader).map_err(|e| format!("the bootloader: {e}"))?;
-    header.is_for(theirs.chip)?;
+    if header.chip != theirs.chip {
+        return Err(format!(
+            "an image for chip 0x{:04x}, the bootloader's is 0x{:04x}",
+            header.chip, theirs.chip
+        )
+        .into());
+    }
     // ESP-IDF's bootloader starts an application on a chip of revision `min_revision` or above, up
     // to `max_revision` (`bootloader_common_check_chip_validity`): every revision the bootloader
     // runs on must be in the image's range.
@@ -183,9 +188,9 @@ fn check_image(image: &[u8], bootloader: &[u8]) -> Result<AppImage> {
         )
         .into());
     }
-    let extent = Extent::of(image)?;
-    extent.check_checksum(image)?;
-    extent.check_hash(image)?;
+    // The checksum first: it tells a changed byte of a segment.
+    image::check_checksum(image)?;
+    let size = image::check(image)?;
     let description = Description::read(image)?;
     let (min, max) = (description.min_efuse_blocks, description.max_efuse_blocks);
     if max != ANY_REVISION && min > max {
@@ -193,7 +198,8 @@ fn check_image(image: &[u8], bootloader: &[u8]) -> Result<AppImage> {
         return Err(format!("eFuse block revisions {min} to {max}").into());
     }
     Ok(AppImage {
-        extent,
+        header,
+        size,
         bootloader: theirs,
         description,
     })
@@ -202,7 +208,7 @@ fn check_image(image: &[u8], bootloader: &[u8]) -> Result<AppImage> {
 /// A chip's name, from its id in ESP-IDF's images (`esp_chip_id_t`).
 fn chip_name(chip: u16) -> String {
     match chip {
-        ESP32_P4 => "ESP32-P4".into(),
+        0x0012 => "ESP32-P4".into(),
         other => format!("chip 0x{other:04x}"),
     }
 }
@@ -225,7 +231,7 @@ fn release(pack: &[u8], version: &str, image: Option<Image<'_>>) -> Result<Manif
     let firmware = match image {
         None => None,
         Some(image) => {
-            if Header::read(image.bytes).is_err() || check_description(image.bytes).is_err() {
+            if Header::read(image.bytes).is_err() || Description::read(image.bytes).is_err() {
                 return Err(
                     "the firmware is not an application image (espflash save-image)".into(),
                 );
@@ -448,7 +454,7 @@ fn run() -> Result<()> {
                 )
                 .into());
             }
-            let (header, description) = (found.extent.header, &found.description);
+            let (header, description) = (found.header, &found.description);
             println!(
                 "{}: an application image for the {}, chip revisions {} to {} (those of {}: {} \
                  to {}), eFuse blocks {} to {}; {} bytes, {} segments, checksum good{}; {} {}, \
@@ -462,9 +468,9 @@ fn run() -> Result<()> {
                 revision(found.bootloader.max_revision),
                 revision(description.min_efuse_blocks),
                 revision(description.max_efuse_blocks),
-                found.extent.size(),
+                found.size,
                 header.segments,
-                if header.hash_appended {
+                if header.has_digest {
                     ", SHA-256 appended and good"
                 } else {
                     ""
@@ -504,7 +510,7 @@ mod tests {
         let bootloader = header(0x0012, 300, 399);
         let found =
             check_image(&app_image(300, 399), &bootloader).unwrap_or_else(|e| panic!("{e}"));
-        let (header, description) = (found.extent.header, found.description);
+        let (header, description) = (found.header, found.description);
         assert_eq!(header.chip, 0x0012);
         assert_eq!(
             (revision(header.min_revision), revision(header.max_revision)),
@@ -518,7 +524,7 @@ mod tests {
         assert_eq!(description.built, "Dec 18 2026 15:00:00");
         assert_eq!(description.min_efuse_blocks, 0);
         assert_eq!(description.max_efuse_blocks, 99);
-        assert!(header.hash_appended);
+        assert!(header.has_digest);
         // As espflash saves it with that bootloader: from v0.0; any revision.
         assert!(check_image(&app_image(0, 399), &bootloader).is_ok());
         assert!(check_image(&app_image(0, ANY_REVISION), &bootloader).is_ok());
@@ -560,10 +566,10 @@ mod tests {
         hashed[last] ^= 1;
         assert!(error(&hashed, &bootloader).contains("SHA-256"));
         let whole = app_image(300, 399);
-        assert!(error(&whole[..whole.len() - 10], &bootloader).contains("file has"));
+        assert!(error(&whole[..whole.len() - 10], &bootloader).contains("ends early"));
         let mut more = app_image(300, 399);
         more.extend_from_slice(b"more");
-        assert!(error(&more, &bootloader).contains("after its end"));
+        assert!(error(&more, &bootloader).contains("the file has"));
         let mut merged = app_image(300, 399);
         merged[0] = 0xff;
         assert!(error(&merged, &bootloader).contains("magic"));

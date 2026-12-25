@@ -4,7 +4,6 @@
 
 pub mod frame;
 pub mod heap;
-pub mod image;
 pub mod nvs;
 pub mod pool;
 pub mod redirect;

@@ -19,6 +19,7 @@ thiserror.workspace = true
 # with sha2 directly.
 ed25519-dalek.workspace = true
 femtochess-sdpack = { workspace = true, features = ["software-sha512"] }
+femtochess-test-support.workspace = true
 sha2.workspace = true
 
 [lints]

@@ -26,16 +26,11 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use femtochess_otree::{Builder, PATH, Sketch};
+use femtochess_tools::default_card;
 use pgn_reader::shakmaty::{Chess, Color, Move, Position};
 use pgn_reader::{RawTag, Reader, SanPlus, Visitor};
 
-fn default_card() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_default()
-        .join("femtochess/sd")
-}
+type Error = Box<dyn std::error::Error>;
 
 /// Lichess's speed of a time control ("600+8", "-").
 fn speed(time_control: &str) -> Option<&'static str> {
@@ -106,11 +101,7 @@ impl Counter {
     }
 
     /// Reads every game of `inputs`, saying how it goes.
-    fn read_all(
-        &mut self,
-        inputs: &[String],
-        what: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn read_all(&mut self, inputs: &[String], what: &str) -> Result<(), Error> {
         let started = Instant::now();
         (self.read, self.kept, self.unreadable) = (0, 0, 0);
         for input in inputs {
@@ -222,91 +213,128 @@ impl Visitor for Counter {
     }
 }
 
-#[expect(clippy::too_many_lines, reason = "to be split by #292")]
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let usage = "usage: femtochess-otree PGN... (\"-\": standard input) [--plies 24] \
-                 [--min-games 10] [--speeds rapid,classical] [--sketch-mb 2048] \
-                 [--max-entries 20000000] [--source TEXT] [--out FILE | --sd DIR]";
-    let (mut plies, mut min_games, mut max_entries) = (24u16, 10u32, 20_000_000usize);
-    let mut sketch_mb = 2048usize;
-    let mut named = None;
-    let mut speeds = "rapid,classical".to_string();
-    let mut card = default_card();
-    let mut out = None;
-    let mut inputs = Vec::new();
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        let mut value = || args.next().ok_or(usage);
-        match arg.as_str() {
-            "--plies" => plies = value()?.parse()?,
-            "--min-games" => min_games = value()?.parse()?,
-            "--max-entries" => max_entries = value()?.parse()?,
-            "--sketch-mb" => sketch_mb = value()?.parse()?,
-            "--source" => named = Some(value()?),
-            "--speeds" => speeds = value()?,
-            "--out" => out = Some(PathBuf::from(value()?)),
-            "--sd" => card = PathBuf::from(value()?),
-            "-h" | "--help" => {
-                println!("{usage}");
-                return Ok(());
-            }
-            _ => inputs.push(arg),
-        }
-    }
-    if inputs.is_empty() {
-        return Err(usage.into());
-    }
-    let out = out.unwrap_or_else(|| card.join(PATH));
-    let started = Instant::now();
-    let speeds_list: Vec<String> = speeds.split(',').map(|s| s.trim().to_string()).collect();
-    let two_passes = !inputs.iter().any(|i| i == "-");
-    let mut counter = Counter {
-        pass: if two_passes {
-            Pass::Sketch(Sketch::new(plies, sketch_mb << 20))
-        } else {
-            Pass::Count(Builder::new(plies, max_entries))
-        },
-        plies: usize::from(plies),
-        speeds: speeds_list,
-        read: 0,
-        kept: 0,
-        unreadable: 0,
-    };
-    if two_passes {
-        counter.read_all(&inputs, "first pass")?;
-        let Pass::Sketch(sketch) =
-            std::mem::replace(&mut counter.pass, Pass::Count(Builder::new(plies, 0)))
-        else {
-            unreachable!("the first pass sketches")
+const USAGE: &str = "usage: femtochess-otree PGN... (\"-\": standard input) [--plies 24] \
+                     [--min-games 10] [--speeds rapid,classical] [--sketch-mb 2048] \
+                     [--max-entries 20000000] [--source TEXT] [--out FILE | --sd DIR]";
+
+/// The command line.
+struct Options {
+    plies: u16,
+    min_games: u32,
+    max_entries: usize,
+    sketch_mb: usize,
+    speeds: String,
+    source: Option<String>,
+    out: Option<PathBuf>,
+    card: PathBuf,
+    inputs: Vec<String>,
+}
+
+impl Options {
+    /// None when the help is asked for.
+    fn read(mut args: impl Iterator<Item = String>) -> Result<Option<Options>, Error> {
+        let mut options = Options {
+            plies: 24,
+            min_games: 10,
+            max_entries: 20_000_000,
+            sketch_mb: 2048,
+            speeds: "rapid,classical".into(),
+            source: None,
+            out: None,
+            card: default_card(),
+            inputs: Vec::new(),
         };
-        counter.pass = Pass::Count(Builder::exact(sketch, min_games));
-        counter.read_all(&inputs, "second pass")?;
-    } else {
-        counter.read_all(&inputs, "one pass")?;
+        while let Some(arg) = args.next() {
+            let mut value = || args.next().ok_or(USAGE);
+            match arg.as_str() {
+                "--plies" => options.plies = value()?.parse()?,
+                "--min-games" => options.min_games = value()?.parse()?,
+                "--max-entries" => options.max_entries = value()?.parse()?,
+                "--sketch-mb" => options.sketch_mb = value()?.parse()?,
+                "--source" => options.source = Some(value()?),
+                "--speeds" => options.speeds = value()?,
+                "--out" => options.out = Some(value()?.into()),
+                "--sd" => options.card = value()?.into(),
+                "-h" | "--help" => return Ok(None),
+                _ => options.inputs.push(arg),
+            }
+        }
+        if options.inputs.is_empty() {
+            return Err(USAGE.into());
+        }
+        Ok(Some(options))
     }
-    let Pass::Count(builder) = counter.pass else {
-        unreachable!("the last pass counts")
-    };
-    let names: Vec<String> = inputs
-        .iter()
-        .map(|i| match i.as_str() {
+
+    /// What the tree says it was made from.
+    fn source(&self) -> String {
+        let name = |input: &String| match input.as_str() {
             "-" => "standard input".to_string(),
             path => std::path::Path::new(path)
                 .file_name()
                 .map_or(path.to_string(), |n| n.to_string_lossy().into_owned()),
-        })
-        .collect();
-    let games_from = named.unwrap_or_else(|| match names.as_slice() {
-        [first, .., last] if names.len() > 3 => format!("{first} … {last} ({} files)", names.len()),
-        _ => names.join(", "),
-    });
-    let source = format!("{games_from}; {speeds}; {plies} plies; {min_games} games or more");
+        };
+        let names: Vec<String> = self.inputs.iter().map(name).collect();
+        let games = self.source.clone().unwrap_or_else(|| match &names[..] {
+            [first, .., last] if names.len() > 3 => {
+                format!("{first} … {last} ({} files)", names.len())
+            }
+            _ => names.join(", "),
+        });
+        format!(
+            "{games}; {}; {} plies; {} games or more",
+            self.speeds, self.plies, self.min_games
+        )
+    }
+}
+
+/// Counts the games of the inputs: in two passes, but for the standard input, read once.
+fn count(options: &Options) -> Result<(Counter, Builder), Error> {
+    let speeds = options.speeds.split(',').map(|s| s.trim().to_string());
+    let counter = |pass| Counter {
+        pass,
+        plies: usize::from(options.plies),
+        speeds: speeds.clone().collect(),
+        read: 0,
+        kept: 0,
+        unreadable: 0,
+    };
+    let (builder, what) = if options.inputs.iter().any(|i| i == "-") {
+        (Builder::new(options.plies, options.max_entries), "one pass")
+    } else {
+        let sketch = Sketch::new(options.plies, options.sketch_mb << 20);
+        let mut first = counter(Pass::Sketch(sketch));
+        first.read_all(&options.inputs, "first pass")?;
+        let Pass::Sketch(sketch) = first.pass else {
+            unreachable!("the first pass sketches")
+        };
+        (Builder::exact(sketch, options.min_games), "second pass")
+    };
+    let mut last = counter(Pass::Count(builder));
+    last.read_all(&options.inputs, what)?;
+    let unread = Pass::Count(Builder::new(options.plies, 0));
+    let Pass::Count(builder) = std::mem::replace(&mut last.pass, unread) else {
+        unreachable!("the last pass counts")
+    };
+    Ok((last, builder))
+}
+
+fn main() -> Result<(), Error> {
+    let Some(options) = Options::read(std::env::args().skip(1))? else {
+        println!("{USAGE}");
+        return Ok(());
+    };
+    let started = Instant::now();
+    let (counter, builder) = count(&options)?;
     let (games, dropped) = (builder.games(), builder.dropped());
+    let out = match &options.out {
+        Some(out) => out.clone(),
+        None => options.card.join(PATH),
+    };
     if let Some(dir) = out.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let mut file = BufWriter::new(std::fs::File::create(&out)?);
-    let written = builder.write(&mut file, min_games, &source)?;
+    let written = builder.write(&mut file, options.min_games, &options.source())?;
     std::io::Write::flush(&mut file)?;
     println!(
         "{}: {} games read, {games} counted ({} with an unreadable move), {} positions, \

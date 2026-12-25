@@ -561,6 +561,24 @@ struct Matching {
 }
 
 impl Matching {
+    /// A position where the network gives the moves these probabilities, `reference` being the
+    /// f32 network's, and the human played the move number `played`.
+    fn add(&mut self, p: &[f64], played: usize, reference: Option<&[f64]>) {
+        let top = argmax(p);
+        self.n += 1;
+        self.top1 += usize::from(top == played);
+        self.log_p += p[played].max(1e-300).ln();
+        if let Some(reference) = reference {
+            let f32_top = argmax(reference);
+            self.agree += usize::from(f32_top == top);
+            self.won += usize::from(top == played && f32_top != played);
+            self.lost += usize::from(top != played && f32_top == played);
+            let d = kl(reference, p);
+            self.kl += d;
+            self.kl_max = self.kl_max.max(d);
+        }
+    }
+
     fn merge(&mut self, o: &Matching) {
         self.n += o.n;
         self.top1 += o.top1;
@@ -573,21 +591,13 @@ impl Matching {
     }
 }
 
-#[expect(clippy::too_many_lines, reason = "to be split by #292")]
-fn humans(a: &Args) -> Result<(), Error> {
-    let [_, weights, pgns @ ..] = a.positional.as_slice() else {
-        return Err(USAGE.into());
-    };
-    if pgns.is_empty() {
-        return Err(USAGE.into());
-    }
-    let positions = a.number("positions", 20_000)?;
-    let threads = a.number("threads", 4)?;
+/// The positions of the games of `pgns`, as many of each rating band.
+fn pick(pgns: &[String], positions: usize, seed: u64) -> Result<Vec<Sample>, Error> {
     let mut picker = Picker {
         quota: positions.div_ceil(BANDS.len()),
         taken: [0; BANDS.len()],
         samples: Vec::new(),
-        rng: a.number("seed", 1)? as u64 | 1,
+        rng: seed,
         games: 0,
     };
     for pgn in pgns {
@@ -604,6 +614,19 @@ fn humans(a: &Args) -> Result<(), Error> {
         picker.games,
         picker.taken
     );
+    Ok(picker.samples)
+}
+
+fn humans(a: &Args) -> Result<(), Error> {
+    let [_, weights, pgns @ ..] = a.positional.as_slice() else {
+        return Err(USAGE.into());
+    };
+    if pgns.is_empty() {
+        return Err(USAGE.into());
+    }
+    let positions = a.number("positions", 20_000)?;
+    let threads = a.number("threads", 4)?;
+    let samples = pick(pgns, positions, a.number("seed", 1)? as u64 | 1)?;
     let mut variants = vec![Int8::NONE];
     variants.extend(a.variants.iter().copied().filter(Int8::any));
     let models: Vec<Model> = variants
@@ -613,7 +636,7 @@ fn humans(a: &Args) -> Result<(), Error> {
     let history = models[0].config().history;
     let started = Instant::now();
     let states = parallel(
-        &picker.samples,
+        &samples,
         threads,
         || {
             (
@@ -643,23 +666,8 @@ fn humans(a: &Args) -> Result<(), Error> {
                     &moves,
                 );
                 let p = softmax(&logits);
-                let m = &mut stat[b];
-                let top = argmax(&p);
-                m.n += 1;
-                m.top1 += usize::from(top == played);
-                m.log_p += p[played].max(1e-300).ln();
-                match &reference {
-                    None => reference = Some(p),
-                    Some(r) => {
-                        let f32_top = argmax(r);
-                        m.agree += usize::from(f32_top == top);
-                        m.won += usize::from(top == played && f32_top != played);
-                        m.lost += usize::from(top != played && f32_top == played);
-                        let d = kl(r, &p);
-                        m.kl += d;
-                        m.kl_max = m.kl_max.max(d);
-                    }
-                }
+                stat[b].add(&p, played, reference.as_deref());
+                reference.get_or_insert(p);
             }
         },
     );
@@ -673,11 +681,18 @@ fn humans(a: &Args) -> Result<(), Error> {
         }
     }
     let names: Vec<String> = variants.iter().map(|v| name_of(*v)).collect();
+    print_matching(&names, &totals);
+    Ok(())
+}
+
+/// The results' table, by the mover's rating: a column for each network of `names`, the f32 one
+/// first.
+fn print_matching(names: &[String], totals: &[Vec<Matching>]) {
     println!(
         "Human move matching: the human's move is the network's most likely move (top-1), its mean log-probability (log p)\n"
     );
     print!("| Mover's rating | positions |");
-    for name in &names {
+    for name in names {
         print!(" {name} top-1 | {name} log p |");
     }
     for name in &names[1..] {
@@ -691,10 +706,10 @@ fn humans(a: &Args) -> Result<(), Error> {
         "---|---|".repeat(names.len()),
         "---|---|---|---|".repeat(names.len() - 1)
     );
-    let mut all = vec![Matching::default(); models.len()];
+    let mut all = vec![Matching::default(); names.len()];
     for b in 0..=BANDS.len() {
         let (label, rows): (String, Vec<Matching>) = if b < BANDS.len() {
-            for (a, t) in all.iter_mut().zip(&totals) {
+            for (a, t) in all.iter_mut().zip(totals) {
                 a.merge(&t[b]);
             }
             (band_name(b), totals.iter().map(|t| t[b].clone()).collect())
@@ -718,5 +733,4 @@ fn humans(a: &Args) -> Result<(), Error> {
         }
         println!();
     }
-    Ok(())
 }

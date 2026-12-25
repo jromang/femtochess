@@ -221,6 +221,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "web_api"
+path = "targets/web_api.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "web_request"
 path = "targets/web_request.rs"
 test = false

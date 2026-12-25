@@ -11,7 +11,7 @@ fuzz_target!(|data: &[u8]| {
     let Ok(head) = Head::parse(&data[..end]) else {
         return;
     };
-    for key in ["host", "origin", "authorization", "x-name"] {
+    for key in ["host", "origin", "authorization", "x-femto"] {
         head.get(key);
     }
     if let Some(length) = head.body_length() {

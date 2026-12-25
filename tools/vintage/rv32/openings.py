@@ -1,4 +1,5 @@
 """Compare RV32 builds on every legal opening move, with fresh machines."""
+
 import argparse
 import csv
 import os
@@ -41,10 +42,17 @@ def main():
     parser.add_argument("after", type=Path)
     parser.add_argument("roms", type=Path)
     parser.add_argument("sets", nargs="+")
-    parser.add_argument("--control", action="append", default=[],
-                        help="additional set to test on 1.Na3 and 1.g4 only")
-    parser.add_argument("--check-v5", action="store_true",
-                        help="also check V5 replies and guest times with two threads")
+    parser.add_argument(
+        "--control",
+        action="append",
+        default=[],
+        help="additional set to test on 1.Na3 and 1.g4 only",
+    )
+    parser.add_argument(
+        "--check-v5",
+        action="store_true",
+        help="also check V5 replies and guest times with two threads",
+    )
     parser.add_argument("-j", type=int, default=4)
     args = parser.parse_args()
     if "V5_PARALLEL" in os.environ or "INTERPRET" in os.environ:
@@ -55,15 +63,34 @@ def main():
         rom = args.roms / f"{name}.zip"
         env = dict(os.environ, FIRST_MOVE=move)
         reply, a, b = paired(args.before, args.after, rom, move, env, check_v5=args.check_v5)
-        return [name, move, reply, *(seconds for _, seconds in a),
-                *(cost for cost, _ in a), *(cost for cost, _ in b)]
+        return [
+            name,
+            move,
+            reply,
+            *(seconds for _, seconds in a),
+            *(cost for cost, _ in a),
+            *(cost for cost, _ in b),
+        ]
 
     pairs = [(name, move) for move in MOVES for name in args.sets]
     pairs.extend((name, move) for name in args.control for move in DEFAULT_OPENINGS)
     out = csv.writer(sys.stdout, lineterminator="\n")
-    out.writerow(["set", "played", "reply", "boot_s", "input_s", "search_s",
-                  "before_boot", "before_input", "before_search",
-                  "after_boot", "after_input", "after_search"])
+    out.writerow(
+        [
+            "set",
+            "played",
+            "reply",
+            "boot_s",
+            "input_s",
+            "search_s",
+            "before_boot",
+            "before_input",
+            "before_search",
+            "after_boot",
+            "after_input",
+            "after_search",
+        ]
+    )
     with ThreadPoolExecutor(args.j) as pool:
         out.writerows(pool.map(compare, pairs))
 

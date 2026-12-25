@@ -23,8 +23,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("port", type=int)
     ap.add_argument("out", help="the folder of the PNG files")
-    ap.add_argument("--emu-tools", required=True, help="the esp-emulator repository's tools/ folder")
-    ap.add_argument("--max", type=int, default=400, help="the most frames written (default %(default)s)")
+    ap.add_argument(
+        "--emu-tools", required=True, help="the esp-emulator repository's tools/ folder"
+    )
+    ap.add_argument(
+        "--max", type=int, default=400, help="the most frames written (default %(default)s)"
+    )
     args = ap.parse_args()
     sys.path.insert(0, args.emu_tools)
     from cosim_tcp import Session
@@ -38,8 +42,8 @@ def main():
 
         def __init__(self):
             super().__init__(argparse.Namespace(vc=0, out=None, every=0.0, commands=False))
-            self.shown = None          # the frame whose rows are in the buffer
-            self.shown_at = 0          # the emulated time of its last row, in ns
+            self.shown = None  # the frame whose rows are in the buffer
+            self.shown_at = 0  # the emulated time of its last row, in ns
             self.count = 0
 
         def dsi(self, ev):
@@ -56,7 +60,9 @@ def main():
             shown = self.render()
             if shown is None:
                 return
-            name = os.path.join(args.out, f"frame-{self.count:04d}-{self.shown_at // 1_000_000:08d}ms.png")
+            name = os.path.join(
+                args.out, f"frame-{self.count:04d}-{self.shown_at // 1_000_000:08d}ms.png"
+            )
             with open(name, "wb") as f:
                 f.write(png(*shown))
             self.count += 1

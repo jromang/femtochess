@@ -1,4 +1,5 @@
 """Generate an ordered list of guest offsets from a private RV32 search profile."""
+
 import argparse
 from bisect import bisect_right
 from collections import Counter

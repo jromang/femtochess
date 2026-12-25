@@ -192,7 +192,7 @@ async def run(port, wait, go):
         return 1
     say("board dump (occupancy, the eighth rank first):")
     for rank in range(8):
-        say("  " + "".join("x" if b else "." for b in dump[rank * 8:rank * 8 + 8]))
+        say("  " + "".join("x" if b else "." for b in dump[rank * 8 : rank * 8 + 8]))
     await connection.disconnect()
     say("disconnected: done")
     return 0

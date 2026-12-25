@@ -1,4 +1,5 @@
 """Build the static museum from the installer release and measured hardware runs."""
+
 import argparse
 import csv
 import json
@@ -53,8 +54,9 @@ def translations():
     languages = dict(re.findall(r'code: "([a-z]+)",\s+name: "([^"]+)"', source))
     if "en" not in languages:
         raise ValueError("Missing default language in firmware locale list")
-    locales = {lang: json.loads((HERE / "locales" / f"{lang}.json").read_text())
-               for lang in languages}
+    locales = {
+        lang: json.loads((HERE / "locales" / f"{lang}.json").read_text()) for lang in languages
+    }
     for lang, locale in locales.items():
         for section in ("messages", "history"):
             missing = locale[section].keys() ^ locales["en"][section].keys()
@@ -70,8 +72,10 @@ def catalogue(tag=None):
         return (ROOT / path).read_text()
 
     sources = read("crates/core/src/vintage.rs")
-    pattern = (r'set: "(\w+)",\s+family: "(\w+)",\s+maker: "([^"]*)",\s+'
-               r'author: "([^"]*)",\s+year: (\d+),\s+elo: (?:None|Some\((\d+)\)),')
+    pattern = (
+        r'set: "(\w+)",\s+family: "(\w+)",\s+maker: "([^"]*)",\s+'
+        r'author: "([^"]*)",\s+year: (\d+),\s+elo: (?:None|Some\((\d+)\)),'
+    )
     programs = re.findall(pattern, sources)
     expected = read("crates/core/src/preferences.rs").split("pub const VINTAGE:")[1].split("];")[0]
     if not programs or [r[0] for r in programs] != re.findall(r'"(\w+)"', expected):
@@ -107,13 +111,29 @@ def catalogue(tag=None):
         archive = None if key in ("microchess", "turochamp") else aliases.get(key, key)
         if archive and archive not in files:
             raise ValueError(f"Missing archive for {key}")
-        about = {lang: re.sub(r", (?:from your ROM|depuis votre ROM|aus Ihrem ROM|"
-                              r"uit uw ROM|con su ROM|dalla Sua ROM)$", "", entries[key])
-                 for lang, entries in notes.items()}
+        about = {
+            lang: re.sub(
+                r", (?:from your ROM|depuis votre ROM|aus Ihrem ROM|"
+                r"uit uw ROM|con su ROM|dalla Sua ROM)$",
+                "",
+                entries[key],
+            )
+            for lang, entries in notes.items()
+        }
         name = names[key].removesuffix(" " + year)
-        profile = dict(id=key, family=family, maker=maker, author=author, year=int(year),
-                       name=name, elo=int(elo) if elo else None, archive=archive,
-                       modules=options.get(key, []), speed=[], about=about)
+        profile = dict(
+            id=key,
+            family=family,
+            maker=maker,
+            author=author,
+            year=int(year),
+            name=name,
+            elo=int(elo) if elo else None,
+            archive=archive,
+            modules=options.get(key, []),
+            speed=[],
+            about=about,
+        )
         if key in timings:
             profile["callMs" if key == "turochamp" else "speed"] = timings[key]
         profiles.append(profile)
@@ -125,8 +145,15 @@ def catalogue(tag=None):
     if set(files) != {p["archive"] for p in profiles if p["archive"]}.union(*options.values()):
         raise ValueError("Archive and cartridge coverage differs from installer")
     messages = {lang: locale["messages"] for lang, locale in locales.items()}
-    return dict(version=tag or "main", profiles=profiles, files=files, history=history,
-                photos=photos, languages=languages, messages=messages)
+    return dict(
+        version=tag or "main",
+        profiles=profiles,
+        files=files,
+        history=history,
+        photos=photos,
+        languages=languages,
+        messages=messages,
+    )
 
 
 if __name__ == "__main__":
@@ -141,6 +168,11 @@ if __name__ == "__main__":
     shutil.copyfile(SURVEY, args.out / "measurements.csv")
     ui = {key: data.pop(key) for key in ("languages", "messages")}
     (args.out / "messages.js").write_text(
-        "export default " + json.dumps(ui, ensure_ascii=False) + ";\n")
-    (args.out / "catalogue.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    print(f"{len(data['profiles'])} profiles, {len(data['files'])} sets, {len(data['photos'])} photos")
+        "export default " + json.dumps(ui, ensure_ascii=False) + ";\n"
+    )
+    (args.out / "catalogue.json").write_text(
+        json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    )
+    print(
+        f"{len(data['profiles'])} profiles, {len(data['files'])} sets, {len(data['photos'])} photos"
+    )

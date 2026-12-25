@@ -97,8 +97,12 @@ class Words:
         self.names = ["-"] + sorted({w for p in phrases for w in self.split(p)})
         self.index = {w: i for i, w in enumerate(self.names)}
         # A knight is a chess.KNIGHT: in the order of the lines.
-        self.pieces = dict(zip((chess.KING, chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT, chess.PAWN),
-                               self.lines["words"][:6]))
+        self.pieces = dict(
+            zip(
+                (chess.KING, chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT, chess.PAWN),
+                self.lines["words"][:6],
+            )
+        )
         self.radio, self.takes = self.lines["words"][14:22], self.lines["words"][30]
 
     def split(self, text):
@@ -130,7 +134,9 @@ class Block(nn.Module):
     def __init__(self, width, kernel, dilation, drop):
         super().__init__()
         self.past = (kernel - 1) * dilation
-        self.along = nn.Conv2d(width, width, (1, kernel), dilation=(1, dilation), groups=width, bias=False)
+        self.along = nn.Conv2d(
+            width, width, (1, kernel), dilation=(1, dilation), groups=width, bias=False
+        )
         self.across = nn.Conv1d(width, width, 1, bias=False)
         self.norms = nn.ModuleList([nn.BatchNorm1d(width), nn.BatchNorm1d(width)])
         self.drop = nn.Dropout(drop)
@@ -184,7 +190,9 @@ def remembered(path, make):
         bands = np.round(np.concatenate([b for _, b in found]) * 200).astype(np.uint8)
         np.savez(path, names=names, sizes=sizes, bands=bands)
     ends = np.cumsum(sizes)
-    return [(str(n), bands[e - s: e].astype(np.float32) / 200) for n, s, e in zip(names, sizes, ends)]
+    return [
+        (str(n), bands[e - s : e].astype(np.float32) / 200) for n, s, e in zip(names, sizes, ends)
+    ]
 
 
 def hear_all(root, files):
@@ -196,15 +204,19 @@ def load_google(root, language, cache):
     google = root / "google"
     sources = [json.loads(line) for line in (google / "sources.jsonl").read_text().splitlines()]
     sources = {s["file"]: s for s in sources if s["file"].startswith(language + "/")}
-    heard = remembered(cache / f"google-{language}.npz",
-                       lambda: hear_all(google, [google / f for f in sources if (google / f).exists()]))
+    heard = remembered(
+        cache / f"google-{language}.npz",
+        lambda: hear_all(google, [google / f for f in sources if (google / f).exists()]),
+    )
     found = [(sources[f]["voice"], sources[f]["text"], bands) for f, bands in heard]
     usual = defaultdict(list)
     for _, text, bands in found:
         usual[text].append(voiced(bands))
     kept = [f for f in found if voiced(f[2]) > 0.55 * np.median(usual[f[1]])]
     cut = Counter(f[1] for f in found if voiced(f[2]) <= 0.55 * np.median(usual[f[1]]))
-    print(f"google: {len(kept)} phrases, {len(found) - len(kept)} left out as cut: {dict(cut.most_common(8))}")
+    print(
+        f"google: {len(kept)} phrases, {len(found) - len(kept)} left out as cut: {dict(cut.most_common(8))}"
+    )
     return kept
 
 
@@ -212,8 +224,9 @@ def load_open(root, language, words, cache):
     """Real people's words: {token: [bands]}, and other words, that are not for the board: [bands]."""
     folder = root / f"open/words/{language}"
     real, other = defaultdict(list), []
-    for name, bands in remembered(cache / f"words-{language}.npz",
-                                  lambda: hear_all(folder, sorted(folder.glob("*/*.flac")))):
+    for name, bands in remembered(
+        cache / f"words-{language}.npz", lambda: hear_all(folder, sorted(folder.glob("*/*.flac")))
+    ):
         word = name.split("/")[0]
         token = words.index.get(words.numbers.get(word, word))
         if token is not None:
@@ -225,12 +238,17 @@ def load_open(root, language, words, cache):
 
 def load_talk(root, language, part, cache):
     folder = root / f"open/talk/{language}-{part}"
-    return [bands for _, bands in remembered(cache / f"talk-{language}-{part}.npz",
-                                             lambda: hear_all(folder, sorted(folder.glob("*.flac"))))]
+    return [
+        bands
+        for _, bands in remembered(
+            cache / f"talk-{language}-{part}.npz",
+            lambda: hear_all(folder, sorted(folder.glob("*.flac"))),
+        )
+    ]
 
 
 def pieces(talk, size=300):
-    return [t[i: i + size] for t in talk for i in range(0, max(1, len(t) - size // 2), size)]
+    return [t[i : i + size] for t in talk for i in range(0, max(1, len(t) - size // 2), size)]
 
 
 def positions(words, count=400, seed=1):
@@ -249,7 +267,8 @@ def positions(words, count=400, seed=1):
         for move in board.legal_moves:
             for way in words.ways(board, move):
                 possible.setdefault(tuple(words.tokens(way)), set()).add(
-                    (board.piece_type_at(move.from_square), move.to_square))
+                    (board.piece_type_at(move.from_square), move.to_square)
+                )
         for way in possible:
             where[way].append(possible)
     return where
@@ -260,8 +279,14 @@ def score(told, phrases):
     lengths = torch.tensor([len(p) for p in phrases])
     joined = torch.tensor([t for p in phrases for t in p])
     many = told[:, None].expand(-1, len(phrases), -1)
-    return -F.ctc_loss(many, joined, torch.full((len(phrases),), len(told)), lengths,
-                       reduction="none", zero_infinity=False)
+    return -F.ctc_loss(
+        many,
+        joined,
+        torch.full((len(phrases),), len(told)),
+        lengths,
+        reduction="none",
+        zero_infinity=False,
+    )
 
 
 def greedy(told):
@@ -274,7 +299,7 @@ def tell(net, sounds):
     net.eval()
     out = []
     for i in range(0, len(sounds), 64):
-        x, sizes = batch(sounds[i: i + 64])
+        x, sizes = batch(sounds[i : i + 64])
         out += [t[:n] for t, n in zip(net(x), sizes)]
     return out
 
@@ -291,8 +316,18 @@ def judge(words, where, told, texts, tries=3, show=False):
     for t, text in zip(told, texts):
         said = tuple(words.tokens(text))
         exact = greedy(t) == list(said)
-        sort = "words" if len(said) == 1 else "moves" if said in where else "commands" if said in orders else "rest"
-        if sort == "moves" and any(words.names[s] in [r.lower() for r in words.radio] for s in said):
+        sort = (
+            "words"
+            if len(said) == 1
+            else "moves"
+            if said in where
+            else "commands"
+            if said in orders
+            else "rest"
+        )
+        if sort == "moves" and any(
+            words.names[s] in [r.lower() for r in words.radio] for s in said
+        ):
             sort = "moves, radio"
         count[sort] += 1
         right[sort, "exact"] += exact
@@ -303,19 +338,31 @@ def judge(words, where, told, texts, tries=3, show=False):
             for possible in boards:
                 ways = list(possible) + list(orders)
                 best = ways[int(score(t, ways).argmax())]
-                same = possible.get(best) == possible[said] if said in possible else orders.get(best) == orders[said]
+                same = (
+                    possible.get(best) == possible[said]
+                    if said in possible
+                    else orders.get(best) == orders[said]
+                )
                 good += same
                 if not same:
-                    wrong.append(f"{text} → {' '.join(words.names[b] for b in best)} (heard: {heard})")
+                    wrong.append(
+                        f"{text} → {' '.join(words.names[b] for b in best)} (heard: {heard})"
+                    )
             right[sort, "position"] += good / len(boards)
         elif not exact:
             wrong.append(f"{text} (heard: {heard})")
     line = []
     for sort in ("words", "commands", "moves", "moves, radio", "rest"):
         if count[sort]:
-            line.append(f"{sort} {right[sort, 'exact'] / count[sort]:.0%}" + (
-                f" → {right[sort, 'position'] / count[sort]:.1%}" if sort in ("commands", "moves", "moves, radio") else "")
-                + f" of {count[sort]}")
+            line.append(
+                f"{sort} {right[sort, 'exact'] / count[sort]:.0%}"
+                + (
+                    f" → {right[sort, 'position'] / count[sort]:.1%}"
+                    if sort in ("commands", "moves", "moves, radio")
+                    else ""
+                )
+                + f" of {count[sort]}"
+            )
     if show:
         print("\n".join("    " + w for w in dict.fromkeys(wrong)))
     return "; ".join(line)
@@ -330,9 +377,11 @@ def alarms(net, words, talk):
     digits = {words.index[d] for d in "12345678"}
     orders = {tuple(words.tokens(c)) for c in words.lines["commands"]}
     squares = sum(any(a in letters and b in digits for a, b in zip(t, t[1:])) for t in told)
-    print(f"{hours:.1f} h of talk, {len(talk)} sentences: \"Femto\" heard {sum(t.count(femto) for t in told)} times; "
-          f"{squares} sentences with a square, {sum(t in orders for t in told)} that are a command, "
-          f"{sum(not t for t in told)} where nothing is heard")
+    print(
+        f'{hours:.1f} h of talk, {len(talk)} sentences: "Femto" heard {sum(t.count(femto) for t in told)} times; '
+        f"{squares} sentences with a square, {sum(t in orders for t in told)} that are a command, "
+        f"{sum(not t for t in told)} where nothing is heard"
+    )
 
 
 def rounded(net, sounds):
@@ -349,12 +398,19 @@ def rounded(net, sounds):
     size = 0
     for layer in layers:
         weight = layer.weight.data
-        scale = weight.abs().flatten(1).amax(1).clamp(min=1e-8).view(-1, *[1] * (weight.dim() - 1)) / 127
+        scale = (
+            weight.abs().flatten(1).amax(1).clamp(min=1e-8).view(-1, *[1] * (weight.dim() - 1))
+            / 127
+        )
         layer.weight.data = (weight / scale).round() * scale
         size += weight.numel() + 8 * weight.shape[0]
     most = {}
-    watch = [m.register_forward_pre_hook(
-        lambda m, x: most.__setitem__(m, max(most.get(m, 0), x[0].abs().max().item()))) for m in layers]
+    watch = [
+        m.register_forward_pre_hook(
+            lambda m, x: most.__setitem__(m, max(most.get(m, 0), x[0].abs().max().item()))
+        )
+        for m in layers
+    ]
     tell(small, sounds)
     for w in watch:
         w.remove()
@@ -400,12 +456,22 @@ def train(options, words):
     print("never trained on:", ", ".join(sorted(kept_out)))
     # A voice says two hundred moves, but each command once: these come back more often.
     often = set(words.lines["commands"] + words.lines["femto"])
-    data = [(b, words.tokens(t)) for v, t, b in google if v not in kept_out for _ in range(4 if t in often else 1)]
+    data = [
+        (b, words.tokens(t))
+        for v, t, b in google
+        if v not in kept_out
+        for _ in range(4 if t in often else 1)
+    ]
     seen = [(t, b) for v, t, b in google if v in kept_out]
     real, other = load_open(options.voices, options.language, words, options.model.parent)
     talk = pieces(load_talk(options.voices, options.language, "dev", options.model.parent))
-    print("real words:", {words.names[t]: len(b) for t, b in sorted(real.items(), key=lambda x: -len(x[1]))})
-    print(f"{len(data)} synthetic phrases, {len(seen)} kept; {len(other)} other words, {len(talk)} pieces of talk")
+    print(
+        "real words:",
+        {words.names[t]: len(b) for t, b in sorted(real.items(), key=lambda x: -len(x[1]))},
+    )
+    print(
+        f"{len(data)} synthetic phrases, {len(seen)} kept; {len(other)} other words, {len(talk)} pieces of talk"
+    )
     net = Net(len(words.names))
     size = sum(p.numel() for p in net.parameters())
     print(f"{len(words.names) - 1} words, {size:,} weights", flush=True)
@@ -413,7 +479,9 @@ def train(options, words):
     each = 120
     optimizer = torch.optim.AdamW(net.parameters(), lr=2e-3, weight_decay=0.02)
     steps = options.epochs * ((len(data) + each * len(real) + 2 * each * 8) // 32 + 1)
-    schedule = torch.optim.lr_scheduler.OneCycleLR(optimizer, 3e-3, total_steps=steps + options.epochs, pct_start=0.15)
+    schedule = torch.optim.lr_scheduler.OneCycleLR(
+        optimizer, 3e-3, total_steps=steps + options.epochs, pct_start=0.15
+    )
     start = time.time()
     for epoch in range(options.epochs):
         net.train()
@@ -424,14 +492,16 @@ def train(options, words):
             now += [(b, []) for b in chance.sample(silent, min(8 * each, len(silent)))]
         # Alike lengths go together: less is computed for nothing.
         now.sort(key=lambda d: len(d[0]) + chance.random() * 40)
-        groups = [now[i: i + 32] for i in range(0, len(now), 32)]
+        groups = [now[i : i + 32] for i in range(0, len(now), 32)]
         chance.shuffle(groups)
         total = 0
         for group in groups:
             x, sizes = batch([b for b, _ in group])
             told = net(x).transpose(0, 1)
             wanted = torch.tensor([t for _, ts in group for t in ts], dtype=torch.long)
-            loss = F.ctc_loss(told, wanted, sizes, torch.tensor([len(t) for _, t in group]), zero_infinity=True)
+            loss = F.ctc_loss(
+                told, wanted, sizes, torch.tensor([len(t) for _, t in group]), zero_infinity=True
+            )
             optimizer.zero_grad()
             loss.backward()
             nn.utils.clip_grad_norm_(net.parameters(), 5)
@@ -439,11 +509,25 @@ def train(options, words):
             if schedule.last_epoch < schedule.total_steps - 1:
                 schedule.step()
             total += loss.item()
-        print(f"{epoch + 1}: loss {total / len(groups):.3f}; {(time.time() - start) / 60:.1f} min", flush=True)
+        print(
+            f"{epoch + 1}: loss {total / len(groups):.3f}; {(time.time() - start) / 60:.1f} min",
+            flush=True,
+        )
         if (epoch + 1) % 5 == 0 or epoch + 1 == options.epochs:
-            print("  the voices kept: " + judge(words, where, tell(net, [b for _, b in seen]), [t for t, _ in seen], 1), flush=True)
-            torch.save({"language": options.language, "words": words.names, "net": net.state_dict(),
-                        "kept": sorted(kept_out)}, options.model)
+            print(
+                "  the voices kept: "
+                + judge(words, where, tell(net, [b for _, b in seen]), [t for t, _ in seen], 1),
+                flush=True,
+            )
+            torch.save(
+                {
+                    "language": options.language,
+                    "words": words.names,
+                    "net": net.state_dict(),
+                    "kept": sorted(kept_out),
+                },
+                options.model,
+            )
 
 
 def main():
@@ -470,12 +554,22 @@ def main():
         net, size = rounded(net, [b for _, _, b in random.Random(3).sample(google, 500)])
         print(f"in 8 bits: {size / 1024:.0f} KB")
         out = [(t, b) for v, t, b in google if v in saved["kept"]]
-        print("the voices kept:", judge(words, where, tell(net, [b for _, b in out]), [t for t, _ in out], 1))
+        print(
+            "the voices kept:",
+            judge(words, where, tell(net, [b for _, b in out]), [t for t, _ in out], 1),
+        )
     if options.talk:
-        alarms(net, words, load_talk(options.voices, options.language, "test", options.model.parent))
+        alarms(
+            net, words, load_talk(options.voices, options.language, "test", options.model.parent)
+        )
     for path in options.test or []:
         phrases = person(path, words)
-        print(path.name, judge(words, where, tell(net, [b for _, b in phrases]), [t for t, _ in phrases], 20, True))
+        print(
+            path.name,
+            judge(
+                words, where, tell(net, [b for _, b in phrases]), [t for t, _ in phrases], 20, True
+            ),
+        )
 
 
 if __name__ == "__main__":

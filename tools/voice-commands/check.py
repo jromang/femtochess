@@ -31,7 +31,7 @@ def read_wav(data):
         width, channels, rate = f.getsampwidth(), f.getnchannels(), f.getframerate()
     # Each sample at the top of 32 bits, whatever its width.
     wide = np.zeros((raw.size // width, 4), np.uint8)
-    wide[:, 4 - width:] = raw.reshape(-1, width)
+    wide[:, 4 - width :] = raw.reshape(-1, width)
     return rate, wide.view("<i4").reshape(-1, channels) / 2**31
 
 
@@ -45,7 +45,7 @@ def read_flac(data):
     def get(n):
         nonlocal at
         at += n
-        return int(bits[at - n:at] @ powers[40 - n:]) if n else 0
+        return int(bits[at - n : at] @ powers[40 - n :]) if n else 0
 
     def signed(n):
         value = get(n)
@@ -119,7 +119,7 @@ def hum(samples, rate):
     window = np.hanning(size)
     blocks = samples[: samples.size // size * size].reshape(-1, size) * window
     power = (np.abs(np.fft.rfft(blocks)) ** 2).mean(axis=0) * 2 / (window.sum() ** 2)
-    around = np.array([np.median(power[max(0, i - 25): i + 26]) for i in range(power.size)])
+    around = np.array([np.median(power[max(0, i - 25) : i + 26]) for i in range(power.size)])
     tones = [i for i in np.argsort(-power)[:200] if i > 20 and power[i] > 30 * around[i]]
     kept = []
     for i in tones:
@@ -158,16 +158,20 @@ def judge(path):
                 ("noisy", voice - floor < 15),
                 ("cut at the start", by_20_ms[:3].max() > edge),
                 ("cut at the end", by_20_ms[-3:].max() > edge),
-                ("long for a line", first.size > 8 * rate and not name.endswith("texte")
-                 and int(name[:3]) != 88),
+                (
+                    "long for a line",
+                    first.size > 8 * rate and not name.endswith("texte") and int(name[:3]) != 88,
+                ),
             )
             if wrong
         ]
         if problems:
             found.append((name, ", ".join(problems)))
     floor, voice = np.median(np.array(floors), axis=0)
-    print(f"  {len(sounds)} sounds, {seconds:.0f} s; voice {voice:.1f} dBFS, room {floor:.1f} dBFS: "
-          f"{voice - floor:.0f} dB between them")
+    print(
+        f"  {len(sounds)} sounds, {seconds:.0f} s; voice {voice:.1f} dBFS, room {floor:.1f} dBFS: "
+        f"{voice - floor:.0f} dB between them"
+    )
     if second:
         print(f"  the second microphone: {np.median(second):+.1f} dB beside the first")
     if silence:

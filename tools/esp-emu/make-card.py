@@ -130,18 +130,34 @@ def openings(pack, cache):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("out", type=pathlib.Path, help="the card image to write")
-    ap.add_argument("--cache", type=pathlib.Path, default=pathlib.Path.home() / ".cache/femtochess/esp-emu")
+    ap.add_argument(
+        "--cache", type=pathlib.Path, default=pathlib.Path.home() / ".cache/femtochess/esp-emu"
+    )
     ap.add_argument("--gaia", type=pathlib.Path, default=SIM_CARD / GAIA, help="Gaia's network")
     vintage = ap.add_mutually_exclusive_group()
-    vintage.add_argument("--vintage68k", "--vintage", type=pathlib.Path, metavar="SET.ZIP",
-                         help="play the supplied vintage ROM at full speed")
-    vintage.add_argument("--genius", type=pathlib.Path, metavar="GEN32.ZIP",
-                         help="play the user's Genius 68030 ROM at full speed")
-    ap.add_argument("--tutor", action="store_true",
-                    help="the tutor at \"Mistakes and players\", 10 s a move")
+    vintage.add_argument(
+        "--vintage68k",
+        "--vintage",
+        type=pathlib.Path,
+        metavar="SET.ZIP",
+        help="play the supplied vintage ROM at full speed",
+    )
+    vintage.add_argument(
+        "--genius",
+        type=pathlib.Path,
+        metavar="GEN32.ZIP",
+        help="play the user's Genius 68030 ROM at full speed",
+    )
+    ap.add_argument(
+        "--tutor", action="store_true", help='the tutor at "Mistakes and players", 10 s a move'
+    )
     ap.add_argument("--no-int8", action="store_true", help="Maia's f32 file only")
-    ap.add_argument("--update", type=pathlib.Path, metavar="PACK.json",
-                    help="the update's small card: PACK.json's files and its record")
+    ap.add_argument(
+        "--update",
+        type=pathlib.Path,
+        metavar="PACK.json",
+        help="the update's small card: PACK.json's files and its record",
+    )
     args = ap.parse_args()
 
     # Share downloaded assets, but keep generated files private until mcopy
@@ -199,8 +215,11 @@ def make_card(args, work):
     args.out.unlink(missing_ok=True)
     with open(args.out, "wb") as f:
         f.truncate(SIZE_MIB << 20)
-    subprocess.run(["mkfs.vfat", "-F", "32", "-n", "FEMTOCHESS", str(args.out)], check=True,
-                   stdout=subprocess.DEVNULL)
+    subprocess.run(
+        ["mkfs.vfat", "-F", "32", "-n", "FEMTOCHESS", str(args.out)],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
     image = ["-i", str(args.out)]
     env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
     folders = sorted({str(pathlib.PurePosixPath(p).parent) for p in files} - {"."})

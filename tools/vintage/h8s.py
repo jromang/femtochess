@@ -3,6 +3,7 @@
 Only recognize the reviewed ROM revisions. Report addresses and counts so
 the first interpreter tests have independent expected values. No ROM output.
 """
+
 import argparse
 import struct
 from pathlib import Path
@@ -45,9 +46,9 @@ def inspect(rom, transfer):
     # Both routines load ER6 with the I/O base and ER1 with a ROM table.
     # This is static inspection of those instructions, without simulating I/O.
     loads = rom.index(bytes.fromhex("7a06 00ff0000 7a01"), init, init + 32)
-    table, = struct.unpack_from(">I", rom, loads + 8)
+    (table,) = struct.unpack_from(">I", rom, loads + 8)
     writes = []
-    for address, value in struct.iter_unpack(">HH", memoryview(rom)[table:table + 4 * 128]):
+    for address, value in struct.iter_unpack(">HH", memoryview(rom)[table : table + 4 * 128]):
         if not address:
             break
         if address < 0xFE00 or value > 0xFF:
@@ -56,8 +57,11 @@ def inspect(rom, transfer):
     else:
         raise ValueError("unterminated I/O table")
     # Filter reset aliases, empty slots and the shared RTE stub.
-    handlers = [f"{i}={pc:06x}" for i, pc in enumerate(vectors)
-                if pc not in (0, reset) and rom[pc:pc + 2] != b"\x56\x70"]
+    handlers = [
+        f"{i}={pc:06x}"
+        for i, pc in enumerate(vectors)
+        if pc not in (0, reset) and rom[pc : pc + 2] != b"\x56\x70"
+    ]
     print(f"  reset={reset:06x} SP={sp:06x} {transfer}={target:06x} init={init:06x}")
     print(f"  table={table:06x} writes={len(writes)} unique={len(set(writes))}")
     print("  vectors", " ".join(handlers))

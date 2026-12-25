@@ -1,4 +1,5 @@
 """Check replies and compare two RV32 first-move campaigns."""
+
 import argparse
 import csv
 import sys

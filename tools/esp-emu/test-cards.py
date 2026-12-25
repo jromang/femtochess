@@ -40,14 +40,43 @@ def check(args, kind):
             expected = f"{kind} mounted at /sdcard"
 
         result = subprocess.run(
-            [args.esp_emu, "--config", "settings.json", "--log-color", "never",
-             "--chip", "esp32p4", "--psram-size", "32M", "--firmware", args.image,
-             "--console", "usb-jtag", "--cosim-board", "board.json", "--sd", "card.img,cs=50",
-             "--timeout", f"{args.seconds}s", "--log-file", "emu.log"],
-            cwd=out, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
+            [
+                args.esp_emu,
+                "--config",
+                "settings.json",
+                "--log-color",
+                "never",
+                "--chip",
+                "esp32p4",
+                "--psram-size",
+                "32M",
+                "--firmware",
+                args.image,
+                "--console",
+                "usb-jtag",
+                "--cosim-board",
+                "board.json",
+                "--sd",
+                "card.img,cs=50",
+                "--timeout",
+                f"{args.seconds}s",
+                "--log-file",
+                "emu.log",
+            ],
+            cwd=out,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+        )
         log = result.stdout
-        if (result.returncode or expected not in log or "the application started" not in log
-                or "Guru Meditation" in log or "panicked at" in log):
+        if (
+            result.returncode
+            or expected not in log
+            or "the application started" not in log
+            or "Guru Meditation" in log
+            or "panicked at" in log
+        ):
             raise RuntimeError(f"{kind} boot failed\n{result.stderr}\n{log}")
         if kind == "blank":
             if digest(card) != before:

@@ -1,4 +1,5 @@
 """Paired RV32 searches on all legal first moves, one fixed V11 binary."""
+
 import argparse
 import csv
 import os
@@ -24,12 +25,21 @@ def main():
     with ThreadPoolExecutor(4) as pool:
         rows = list(pool.map(lambda move: compare(args.build, args.rom, move), MOVES))
     out = csv.writer(sys.stdout, lineterminator="\n")
-    out.writerow(["played", "reply", "guest_seconds", "jit_search_instructions",
-                  "direct_search_instructions"])
+    out.writerow(
+        [
+            "played",
+            "reply",
+            "guest_seconds",
+            "jit_search_instructions",
+            "direct_search_instructions",
+        ]
+    )
     out.writerows(rows)
     baseline, candidate = [sum(r[i] for r in rows if r[0] != "b1a3") for i in (3, 4)]
-    print(f"19 held-out searches: {baseline} -> {candidate} ({candidate / baseline - 1:+.3%})",
-          file=sys.stderr)
+    print(
+        f"19 held-out searches: {baseline} -> {candidate} ({candidate / baseline - 1:+.3%})",
+        file=sys.stderr,
+    )
 
 
 if __name__ == "__main__":

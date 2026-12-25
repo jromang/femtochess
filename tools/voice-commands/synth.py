@@ -88,7 +88,11 @@ def spoken(text, digits):
     """ "cavalier f3" as it is said: "cavalier F trois"."""
     # A file's letter: before its digit, before a square ("knight g f3") or alone; not a word.
     text = re.sub(r"\b[a-h](?=[1-8]\b| [a-h][1-8]\b|$)", lambda m: m[0].upper(), text)
-    return re.sub(r"([A-H])?([1-8])", lambda m: f"{m[1] or ''} {digits[int(m[2]) - 1]}", text).replace("  ", " ").strip()
+    return (
+        re.sub(r"([A-H])?([1-8])", lambda m: f"{m[1] or ''} {digits[int(m[2]) - 1]}", text)
+        .replace("  ", " ")
+        .strip()
+    )
 
 
 def choose(found, language):
@@ -100,7 +104,8 @@ def choose(found, language):
                 voices = sorted(
                     v["name"]
                     for v in found
-                    if country in v["languageCodes"] and v["ssmlGender"] == gender
+                    if country in v["languageCodes"]
+                    and v["ssmlGender"] == gender
                     and kind(v["name"]) == sort
                 )
                 random.Random(f"{country}-{sort}-{gender}").shuffle(voices)
@@ -118,8 +123,12 @@ def texts(lines, voice):
     takes = lines["words"][30]
     squares = [f + d for f in "abcdefgh" for d in "12345678"]
     squares += [f"{r} {d}" for r in RADIO for d in "12345678"]
-    moves = [f"{piece}{' ' + takes if take else ''} {square}"
-             for piece in pieces[:5] for take in (0, 1) for square in squares] + squares
+    moves = [
+        f"{piece}{' ' + takes if take else ''} {square}"
+        for piece in pieces[:5]
+        for take in (0, 1)
+        for square in squares
+    ] + squares
     chosen = random.Random(f"moves-{voice}").sample(moves, MOVES)
     return list(dict.fromkeys(lines["words"] + lines["commands"] + lines["femto"] + chosen))
 
@@ -156,7 +165,9 @@ def main():
         voices = choose(found, language)
         if options.trial:
             latest = [v for v in voices if kind(v[0]) == "Chirp3-HD"]
-            voices = [v for g in ("FEMALE", "MALE") for v in latest if v[2] == g][::max(1, len(latest) // 10)][:10]
+            voices = [v for g in ("FEMALE", "MALE") for v in latest if v[2] == g][
+                :: max(1, len(latest) // 10)
+            ][:10]
         asked, files = dict.fromkeys(FREE, 0), 0
         for i, voice in enumerate(voices):
             said_by = texts(lines, voice[0])
@@ -171,12 +182,16 @@ def main():
         people = len({v[0].split("-")[-1] if kind(v[0]) == "Chirp3-HD" else v[0] for v in voices})
         women = sum(v[2] == "FEMALE" for v in voices)
         by_country = {c: sum(v[1] == c for v in voices) for c in COUNTRIES[language]}
-        print(f"{language}: {len(voices)} voices ({people} people, {women} women) {by_country}; "
-              f"{files} files; characters {asked}")
+        print(
+            f"{language}: {len(voices)} voices ({people} people, {women} women) {by_country}; "
+            f"{files} files; characters {asked}"
+        )
         for name, count in asked.items():
             total[name] += count
     for name, count in total.items():
-        print(f"{name}: {count:,} of {FREE[name]:,} characters for nothing ({count / FREE[name]:.0%})")
+        print(
+            f"{name}: {count:,} of {FREE[name]:,} characters for nothing ({count / FREE[name]:.0%})"
+        )
         if count > SHARE * FREE[name]:
             sys.exit(f"{name}: too many for this month")
     if options.plan:
@@ -186,14 +201,24 @@ def main():
     def make(job):
         nonlocal done
         text, said, (name, country, gender), path = job
-        answer = ask(secret, "text:synthesize", {
-            "input": {"text": said},
-            "voice": {"name": name, "languageCode": country},
-            "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": RATE},
-        })
-        source = {"file": str(path.relative_to(options.out)), "text": text, "said": said,
-                  "voice": name, "gender": gender, "date": time.strftime("%Y-%m-%d"),
-                  "source": "Google Cloud Text-to-Speech"}
+        answer = ask(
+            secret,
+            "text:synthesize",
+            {
+                "input": {"text": said},
+                "voice": {"name": name, "languageCode": country},
+                "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": RATE},
+            },
+        )
+        source = {
+            "file": str(path.relative_to(options.out)),
+            "text": text,
+            "said": said,
+            "voice": name,
+            "gender": gender,
+            "date": time.strftime("%Y-%m-%d"),
+            "source": "Google Cloud Text-to-Speech",
+        }
         with lock:
             path.parent.mkdir(parents=True, exist_ok=True)
             part = path.with_suffix(".part")

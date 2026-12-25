@@ -56,7 +56,12 @@ FONTS = [
     ("NotoSans-Bold.ttf", "notosans/NotoSans%5Bwdth,wght%5D.ttf", 700, TEXT),
     ("DejaVuSansMono.ttf", "dejavu:DejaVuSansMono.ttf", None, TEXT + FIGURINES),
     ("DejaVuSansMono-Bold.ttf", "dejavu:DejaVuSansMono-Bold.ttf", None, TEXT + FIGURINES),
-    ("NotoSansSymbols2-Regular.ttf", "notosanssymbols2/NotoSansSymbols2-Regular.ttf", None, SYMBOLS),
+    (
+        "NotoSansSymbols2-Regular.ttf",
+        "notosanssymbols2/NotoSansSymbols2-Regular.ttf",
+        None,
+        SYMBOLS,
+    ),
 ]
 
 
@@ -102,8 +107,10 @@ def main() -> int:
         font.save(target)
         names = font["name"]
         family = names.getDebugName(16) or names.getDebugName(1)
-        print(f"{name}: {family}, weight {font['OS/2'].usWeightClass}, "
-              f"{len(font.getBestCmap())} characters, {target.stat().st_size} bytes")
+        print(
+            f"{name}: {family}, weight {font['OS/2'].usWeightClass}, "
+            f"{len(font.getBestCmap())} characters, {target.stat().st_size} bytes"
+        )
     (OUT / "OFL.txt").write_bytes(fetch("notosans/OFL.txt", cache))
     (OUT / "DejaVu-LICENSE.txt").write_bytes(fetch("dejavu:LICENSE", cache))
     return 0

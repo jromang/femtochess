@@ -1,4 +1,5 @@
 """Regression checks for the public catalogue. No ROMs or network required."""
+
 import csv
 import re
 import unittest
@@ -53,7 +54,9 @@ class CatalogueTest(unittest.TestCase):
         turing = self.profiles["turochamp"]
         self.assertEqual(turing["speed"], [])
         self.assertEqual(turing["callMs"], [13.556, 11.982])
-        self.assertEqual([round(x, 2) for x in self.profiles["microchess"]["speed"]], [14.13, 14.15])
+        self.assertEqual(
+            [round(x, 2) for x in self.profiles["microchess"]["speed"]], [14.13, 14.15]
+        )
         self.assertEqual([round(x, 3) for x in self.profiles["mm4"]["speed"]], [4.113, 4.116])
         self.assertAlmostEqual(self.profiles["feagv11"]["speed"][0], 1.1178, places=4)
         self.assertAlmostEqual(self.profiles["tascr40b"]["speed"][0], 1.6815, places=4)
@@ -62,7 +65,9 @@ class CatalogueTest(unittest.TestCase):
         roms = {key: p for key, p in self.profiles.items() if p["archive"] and p["speed"]}
         slower = [min(p["speed"]) for p in roms.values()]
         self.assertEqual(len(slower), 492)
-        self.assertEqual([sum(x >= limit for x in slower) for limit in (1, 1.2, 2)], [492, 484, 407])
+        self.assertEqual(
+            [sum(x >= limit for x in slower) for limit in (1, 1.2, 2)], [492, 484, 407]
+        )
         self.assertAlmostEqual(median(slower), 3.63, places=2)
         below = set()
         with SURVEY.open(newline="") as stream:

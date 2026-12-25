@@ -29,7 +29,9 @@ def macos(folder, extracted):
     contents = app / "Contents"
     executable = contents / "MacOS" / "FemtoChess"
     executable.parent.mkdir(parents=True)
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"][
+        "package"
+    ]["version"]
     info = {
         "CFBundleIdentifier": "io.github.jromang.femtochess",
         "CFBundleName": "FemtoChess",
@@ -41,8 +43,14 @@ def macos(folder, extracted):
         "NSLocalNetworkUsageDescription": "Find chess engines on your local network.",
     }
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
-    run("lipo", "-create", binary("aarch64-apple-darwin"), binary("x86_64-apple-darwin"),
-        "-output", executable)
+    run(
+        "lipo",
+        "-create",
+        binary("aarch64-apple-darwin"),
+        binary("x86_64-apple-darwin"),
+        "-output",
+        executable,
+    )
     run("lipo", executable, "-verify_arch", "arm64", "x86_64")
     run("codesign", "--force", "--sign", "-", app)
     archive = DIST / "FemtoChess-macOS-universal.zip"
@@ -72,12 +80,30 @@ def smoke_test(exe, cwd):
     env = dict(os.environ, HOME=str(home), LOCALAPPDATA=str(home))
     base = home if sys.platform == "win32" else home / "Library/Application Support"
     card = base / "femtochess/sd"
-    run(exe, "--capabilities-demo", "screens", "--without", "wifi,ble,audio",
-        cwd=cwd, env=env, timeout=90)
+    run(
+        exe,
+        "--capabilities-demo",
+        "screens",
+        "--without",
+        "wifi,ble,audio",
+        cwd=cwd,
+        env=env,
+        timeout=90,
+    )
     for entry in assets():
         verify(card / entry["path"], entry)
-    run(exe, "--capabilities-demo", "gaia", "--engine", "gaia", "--without", "wifi,ble,audio",
-        cwd=cwd, env=env, timeout=90)
+    run(
+        exe,
+        "--capabilities-demo",
+        "gaia",
+        "--engine",
+        "gaia",
+        "--without",
+        "wifi,ble,audio",
+        cwd=cwd,
+        env=env,
+        timeout=90,
+    )
     if not (cwd / "gaia/03-settings-end.ppm").is_file():
         raise RuntimeError("Gaia startup failed")
     for name in ("00-start", "01-new-game", "02-settings", "03-settings-end"):

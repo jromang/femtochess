@@ -40,9 +40,13 @@ class BoardTest(unittest.TestCase):
 
     def test_cache_traffic_is_paired_with_the_right_phase(self):
         log = self.root / "cache.log"
-        refs = {("risc2500", move): {"reply": self.refs["risc2500", move],
-                                    **{p + "_s": "0.000020" for p in board.PHASES}}
-                for move in ("b1a3", "g2g4")}
+        refs = {
+            ("risc2500", move): {
+                "reply": self.refs["risc2500", move],
+                **{p + "_s": "0.000020" for p in board.PHASES},
+            }
+            for move in ("b1a3", "g2g4")
+        }
         text = "P4L2 131072\n" + self.trace + "BOARDTEST FINISHED 1\n"
         for i, phase in enumerate(board.PHASES):
             marker = f"BOARDTEST PHASE {phase}"
@@ -56,13 +60,15 @@ class BoardTest(unittest.TestCase):
             self.assertEqual(sample["cycles"], 5000000000)
             self.assertEqual(sample["l1_i1_hit"], board.PHASES.index(sample["phase"]))
             self.assertEqual(sample["l2_d1_writes"], 9)
-        for bad in (text.replace("P4CACHE boot", "P4CACHE input"),
-                    text.replace("P4CACHE search", "P4CACHE search 1"),
-                    text.replace("P4L2 131072", "P4L2 0"),
-                    text.replace("P4L2 131072", "P4L2 262144"),
-                    text + "pthread: Failed to create task!\n",
-                    text.replace("P4CACHE input", "SKIP input"),
-                    text.replace("5 6 7 8 9", "5 6 7 8 4294967295")):
+        for bad in (
+            text.replace("P4CACHE boot", "P4CACHE input"),
+            text.replace("P4CACHE search", "P4CACHE search 1"),
+            text.replace("P4L2 131072", "P4L2 0"),
+            text.replace("P4L2 131072", "P4L2 262144"),
+            text + "pthread: Failed to create task!\n",
+            text.replace("P4CACHE input", "SKIP input"),
+            text.replace("5 6 7 8 9", "5 6 7 8 4294967295"),
+        ):
             log.write_text(bad)
             with self.assertRaises(ValueError):
                 list(cache_trials.decode(log, Counter(), refs))
@@ -71,16 +77,22 @@ class BoardTest(unittest.TestCase):
 
     def test_locality_counters_are_separate_for_each_mode(self):
         log = self.root / "locality.log"
-        refs = {("risc2500", move): {"reply": self.refs["risc2500", move],
-                                    **{p + "_s": "0.000020" for p in board.PHASES}}
-                for move in ("b1a3", "g2g4")}
+        refs = {
+            ("risc2500", move): {
+                "reply": self.refs["risc2500", move],
+                **{p + "_s": "0.000020" for p in board.PHASES},
+            }
+            for move in ("b1a3", "g2g4")
+        }
         text = "P4L2 262144\nP4V5PSRAM true\nP4ENGINEPSRAM true\n"
         modes = ["Baseline", "Chains", "Dense", "Combined"]
         for i, mode in enumerate(modes):
             section = self.trace
             for phase in board.PHASES:
                 marker = f"BOARDTEST PHASE {phase}"
-                section = section.replace(marker, f"P4CACHE {phase} 0 1 {i} 3 4 5 6 7 8 9\n{marker}")
+                section = section.replace(
+                    marker, f"P4CACHE {phase} 0 1 {i} 3 4 5 6 7 8 9\n{marker}"
+                )
             text += f"BOARDTEST TRACE {mode}\n{section}"
         text += "BOARDTEST FINISHED 1\n"
         log.write_text(text)
@@ -91,31 +103,41 @@ class BoardTest(unittest.TestCase):
             self.assertEqual(sample["mode"], modes[i // 6].lower())
             self.assertEqual(sample["trial"], 2)
             self.assertEqual(sample["l1_i1_reads"], i // 6)
-        for bad in (text.replace("Combined", "Chains"), text.replace("Dense", "Unknown"),
-                    text.replace("P4ENGINEPSRAM true", "P4ENGINEPSRAM false"),
-                    text.replace("P4CACHE search", "SKIP search", 1)):
+        for bad in (
+            text.replace("Combined", "Chains"),
+            text.replace("Dense", "Unknown"),
+            text.replace("P4ENGINEPSRAM true", "P4ENGINEPSRAM false"),
+            text.replace("P4CACHE search", "SKIP search", 1),
+        ):
             log.write_text(bad)
             with self.assertRaises(ValueError):
                 list(cache_trials.decode(log, Counter(), refs, modes=cache_trials.LOCALITY))
 
         for group, expected in (
-                (cache_trials.BUDGET, ["combined", "budget", "reuse", "widebudget"]),
-                (cache_trials.BYTES, ["reuse", "pairs", "delayed", "fused"]),
-                (cache_trials.RETURNS, ["pairs", "mono", "multi", "fanout"]),
-                (cache_trials.SPLIT, ["multi", "split", "islands", "cluster"]),
-                (cache_trials.LIVE, ["cluster", "sink", "narrow", "live"]),
-                (cache_trials.LOOPS, ["sink", "scan", "probe", "walk"]),
-                (cache_trials.WIDTH, ["walk", "extend", "copies", "flow"]),
-                (cache_trials.DEADLINES, ["flow", "counted", "longbudget", "longcounted"]),
-                (cache_trials.MEMORY, ["longcounted", "packed", "paired", "vector"]),
-                (cache_trials.BURSTS, ["longcounted", "stream", "burst", "compactburst"]),
-                (cache_trials.SCHEDULE, ["stream", "latency", "stagger", "ahead"]),
-                (cache_trials.BYTE_TEST, ["latency", "latebyte", "bytetest", "latetest"]),
-                (cache_trials.RELATIVE, ["latency", "relboard", "relstack", "relset"])):
+            (cache_trials.BUDGET, ["combined", "budget", "reuse", "widebudget"]),
+            (cache_trials.BYTES, ["reuse", "pairs", "delayed", "fused"]),
+            (cache_trials.RETURNS, ["pairs", "mono", "multi", "fanout"]),
+            (cache_trials.SPLIT, ["multi", "split", "islands", "cluster"]),
+            (cache_trials.LIVE, ["cluster", "sink", "narrow", "live"]),
+            (cache_trials.LOOPS, ["sink", "scan", "probe", "walk"]),
+            (cache_trials.WIDTH, ["walk", "extend", "copies", "flow"]),
+            (cache_trials.DEADLINES, ["flow", "counted", "longbudget", "longcounted"]),
+            (cache_trials.MEMORY, ["longcounted", "packed", "paired", "vector"]),
+            (cache_trials.BURSTS, ["longcounted", "stream", "burst", "compactburst"]),
+            (cache_trials.SCHEDULE, ["stream", "latency", "stagger", "ahead"]),
+            (cache_trials.BYTE_TEST, ["latency", "latebyte", "bytetest", "latetest"]),
+            (cache_trials.RELATIVE, ["latency", "relboard", "relstack", "relset"]),
+        ):
             capture = text
             for old, new in reversed(list(zip(modes, group, strict=True))):
                 capture = capture.replace("TRACE " + old, "TRACE " + new)
-            if group in (cache_trials.MEMORY, cache_trials.BURSTS, cache_trials.SCHEDULE, cache_trials.BYTE_TEST, cache_trials.RELATIVE):
+            if group in (
+                cache_trials.MEMORY,
+                cache_trials.BURSTS,
+                cache_trials.SCHEDULE,
+                cache_trials.BYTE_TEST,
+                cache_trials.RELATIVE,
+            ):
                 log.write_text(capture)
                 with self.assertRaisesRegex(ValueError, "copy verification"):
                     list(cache_trials.decode(log, Counter(), refs, modes=group))
@@ -166,16 +188,25 @@ class BoardTest(unittest.TestCase):
     def test_elite_2265_references(self):
         moves = board.parse_openings("b1a3 g2g4 e2e4 d2d4 g2g3")
         self.check_captures("elite2265", {"feagv2", "feagv3", "feagv4a", "feagv4b"}, ("",), moves)
-        for name, control, different in (("feagv2", "feagv4b", {"e2e4", "d2d4", "g2g3"}),
-                                         ("feagv3", "feagv4a", {"e2e4", "g2g3"})):
+        for name, control, different in (
+            ("feagv2", "feagv4b", {"e2e4", "d2d4", "g2g3"}),
+            ("feagv3", "feagv4a", {"e2e4", "g2g3"}),
+        ):
             small = self.check_openings(name, moves)
             large = self.check_openings(control, moves)
             self.assertEqual({m for m in small if small[m] != large[m]}, different)
 
     def test_elite_2325_references(self):
         moves = board.parse_openings("b1a3 g2g4 e2e4 d2d4 g2g3")
-        profiles = {"feagv6", "feagv6_oc", "feagv7a_oc", "feagv7c_oc",
-                    "feagv7b", "feagv7a", "feagv7c"}
+        profiles = {
+            "feagv6",
+            "feagv6_oc",
+            "feagv7a_oc",
+            "feagv7c_oc",
+            "feagv7b",
+            "feagv7a",
+            "feagv7c",
+        }
         self.check_captures("elite2325", profiles, ("",), moves)
         replies = {name: self.check_openings(name, moves) for name in profiles}
         self.assertEqual(replies["feagv6"], replies["feagv7b"])
@@ -193,23 +224,32 @@ class BoardTest(unittest.TestCase):
 
     def test_elite_v9_references(self):
         moves = board.parse_openings("b1a3 g2g4 e2e4 d2d4 g2g3 a2a4 g1h3 c2c3")
-        profiles = {"feagv9" + revision + clock for revision in ("", "a", "b", "c")
-                    for clock in ("", "_oc")}
+        profiles = {
+            "feagv9" + revision + clock for revision in ("", "a", "b", "c") for clock in ("", "_oc")
+        }
         self.check_captures("elitev9-before", profiles, ("",), moves)
         self.check_captures("elitev9", profiles, ("",), MOVES)
         replies = {name: self.check_openings(name, MOVES) for name in profiles}
         for revision in ("", "a", "b", "c"):
             base = replies["feagv9" + revision]
             fast = replies["feagv9" + revision + "_oc"]
-            self.assertEqual({m: (base[m], fast[m]) for m in base if base[m] != fast[m]},
-                             {"a2a4": ("e7e5", "d7d5"), "d2d4": ("g8f6", "d7d5"),
-                              "e2e4": ("e7e5", "e7e6"), "g2g3": ("e7e5", "d7d5")})
+            self.assertEqual(
+                {m: (base[m], fast[m]) for m in base if base[m] != fast[m]},
+                {
+                    "a2a4": ("e7e5", "d7d5"),
+                    "d2d4": ("g8f6", "d7d5"),
+                    "e2e4": ("e7e5", "e7e6"),
+                    "g2g3": ("e7e5", "d7d5"),
+                },
+            )
 
     def test_elite_v9_jit_preserves_guest_time(self):
         def phases(suffix):
             with (board.HERE / f"elitev9{suffix}.csv").open() as source:
-                return {(r["set"], r["played"]): (r["reply"], r["boot_s"], r["input_s"], r["search_s"])
-                        for r in csv.DictReader(source)}
+                return {
+                    (r["set"], r["played"]): (r["reply"], r["boot_s"], r["input_s"], r["search_s"])
+                    for r in csv.DictReader(source)
+                }
 
         optimized = phases("")
         for key, expected in phases("-before").items():
@@ -315,8 +355,10 @@ class BoardTest(unittest.TestCase):
         current = cache_trials.fidelity_r40_references(256)
         self.assertEqual(len(baseline), 6)
         self.assertEqual(len(current), 24)
-        self.assertEqual({name for name, _ in current}, {
-            "feagv10", "feagv11", "tascr40", "tascr40a", "tascr40b", "tascr40g"})
+        self.assertEqual(
+            {name for name, _ in current},
+            {"feagv10", "feagv11", "tascr40", "tascr40a", "tascr40b", "tascr40g"},
+        )
         for key, row in baseline.items():
             self.assertEqual(current[key], row)
         with self.assertRaises(ValueError):
@@ -336,8 +378,13 @@ class BoardTest(unittest.TestCase):
 
     def test_v11_r40_board_phases_match_qemu(self):
         refs = {kib: cache_trials.fidelity_r40_references(kib) for kib in (128, 256)}
-        expected = {(kib, trial, key, phase) for kib, games in refs.items()
-                    for trial in range(1, 4) for key in games for phase in board.PHASES}
+        expected = {
+            (kib, trial, key, phase)
+            for kib, games in refs.items()
+            for trial in range(1, 4)
+            for key in games
+            for phase in board.PHASES
+        }
         with (board.HERE / "corep4x" / "p4-229-v11-r40.csv").open() as source:
             for row in csv.DictReader(source):
                 kib, trial = int(row["l2_kib"]), int(row["trial"])
@@ -353,8 +400,19 @@ class BoardTest(unittest.TestCase):
         games = cache_trials.references(z8=True) | cache_trials.references(u880=True)
         games.update(cache_trials.references(korchnoi=True))
         games.update(cache_trials.references(r40=True))
-        for name in ("miniscco", "cac_z8", "cbo_z8", "lc80e", "poly880s", "slc1a", "cncchess3",
-                     "tascr40", "tascr40a", "tascr40b", "tascr40g"):
+        for name in (
+            "miniscco",
+            "cac_z8",
+            "cbo_z8",
+            "lc80e",
+            "poly880s",
+            "slc1a",
+            "cncchess3",
+            "tascr40",
+            "tascr40a",
+            "tascr40b",
+            "tascr40g",
+        ):
             for move in ("b1a3", "g2g4", "h2h3", "c2c3"):
                 row = games[name, move]
                 if move in ("b1a3", "g2g4"):
@@ -364,8 +422,7 @@ class BoardTest(unittest.TestCase):
     def test_hot_chains_preserve_direction_and_reject_cycles(self):
         heat = {2: 3000, 4: 6000, 6: 7000, 8: 20000, 10: 999}
         size = {pc: 1 for pc in heat}
-        edges = Counter({(2, 4): 3000, (6, 2): 4000, (4, 6): 2000, (4, 8): 999,
-                         (8, 10): 5000})
+        edges = Counter({(2, 4): 3000, (6, 2): 4000, (4, 6): 2000, (4, 8): 999, (8, 10): 5000})
         self.assertEqual(block_order.chains(heat, size, edges), [[8], [6, 2, 4]])
 
     def test_confidence_accounts_for_other_arrivals_and_departures(self):
@@ -375,17 +432,24 @@ class BoardTest(unittest.TestCase):
 
     def test_trace_modes_keep_repeated_openings_separate(self):
         log = self.root / "modes.log"
-        refs = {("risc2500", move): {"reply": self.refs["risc2500", move],
-                                    **{p + "_s": "0.000020" for p in board.PHASES}}
-                for move in ("b1a3", "g2g4")}
+        refs = {
+            ("risc2500", move): {
+                "reply": self.refs["risc2500", move],
+                **{p + "_s": "0.000020" for p in board.PHASES},
+            }
+            for move in ("b1a3", "g2g4")
+        }
         modes = ["Baseline", "Linear"]
         text = "".join(f"BOARDTEST TRACE {mode}\n{self.trace}" for mode in modes)
         text += "BOARDTEST FINISHED 1\n"
         log.write_text(text)
         rows = list(trace_trials.decode(log, 2, refs, modes))
         self.assertEqual([r[:2] for r in rows], [["baseline", 2]] * 2 + [["linear", 2]] * 2)
-        for bad in (text.replace("Linear", "Baseline"), text.replace("search 20", "search 12"),
-                    text.replace("END risc2500 b1a3 ", "END risc2500 b1a3 x")):
+        for bad in (
+            text.replace("Linear", "Baseline"),
+            text.replace("search 20", "search 12"),
+            text.replace("END risc2500 b1a3 ", "END risc2500 b1a3 x"),
+        ):
             log.write_text(bad)
             with self.assertRaises(ValueError):
                 list(trace_trials.decode(log, 2, refs, modes))
@@ -395,18 +459,26 @@ class BoardTest(unittest.TestCase):
         self.assertIn("5000000000", (self.root / "counters.csv").read_text())
 
     def test_linked(self):
-        self.decode(self.trace.replace("P4COUNTERS search", "P4LINKED search 27 21 5\nP4COUNTERS search"))
+        self.decode(
+            self.trace.replace("P4COUNTERS search", "P4LINKED search 27 21 5\nP4COUNTERS search")
+        )
         self.assertIn("cold,search,27,21,5", (self.root / "linked.csv").read_text())
 
     def test_waits(self):
-        self.decode(self.trace.replace("P4COUNTERS search", "P4WAIT search primary 17 2 3 4\nP4COUNTERS search"))
+        self.decode(
+            self.trace.replace(
+                "P4COUNTERS search", "P4WAIT search primary 17 2 3 4\nP4COUNTERS search"
+            )
+        )
         self.assertIn("cold,search,primary,17,2,3,4", (self.root / "waits.csv").read_text())
 
     def test_trials(self):
         logs = []
         for wall in (20, 10, 5):
             log = self.root / f"{wall}.log"
-            log.write_text(self.trace.replace("search 20 10", f"search 20 {wall}") + "BOARDTEST FINISHED\n")
+            log.write_text(
+                self.trace.replace("search 20 10", f"search 20 {wall}") + "BOARDTEST FINISHED\n"
+            )
             logs.append(str(log))
         with patch("sys.argv", ["trials.py", "--out", str(self.root), "--sets", "risc2500", *logs]):
             trials.main()
@@ -419,7 +491,10 @@ class BoardTest(unittest.TestCase):
 
     def test_missing_reference(self):
         del self.refs["risc2500", "b1a3"]
-        with patch.object(board, "references", return_value=self.refs), self.assertRaises(SystemExit):
+        with (
+            patch.object(board, "references", return_value=self.refs),
+            self.assertRaises(SystemExit),
+        ):
             self.decode(self.trace)
 
     def test_incomplete(self):

@@ -342,7 +342,7 @@ Saitek and Tasc move detection uses LEDs and assumes a queen when
 the machine promotes without indicating the piece on the board.
 
 Hardware references include MAME's [Saitek](https://github.com/mamedev/mame/blob/master/src/mame/saitek/risc2500.cpp),
-[Tasc](https://github.com/mamedev/mame/blob/master/src/mame/tasc/tasc.cpp),
+[Tasc](https://github.com/mamedev/mame/blob/master/src/mame/chess/tasc.cpp),
 [SmartBoard](https://github.com/mamedev/mame/blob/master/src/devices/machine/smartboard.cpp),
 [Mephisto](https://github.com/mamedev/mame/blob/master/src/mame/hegenerglaser/risc.cpp)
 and [ChessMachine](https://github.com/mamedev/mame/blob/master/src/devices/machine/chessmachine.cpp)

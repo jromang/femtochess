@@ -1,6 +1,7 @@
-//! A matrix of LEDs a program drives a few rows at a time, as MAME's PWM display models it: the
-//! time each LED is lit is counted, and a look reads the share of its time each one was on, so
-//! a multiplexed or flashing LED reads as lit and a glimpse between two writes does not.
+//! A matrix of LEDs a program drives a few rows at a time, as MAME's PWM display models it
+//! (`src/devices/video/pwm.cpp`, BSD-3-Clause, copyright hap): the time each LED is lit is
+//! counted, and a look reads the share of its time each one was on, so a multiplexed or flashing
+//! LED reads as lit and a glimpse between two writes does not.
 
 /// `N` LEDs in rows of `cols`; rows and columns chosen by bit masks.
 #[derive(Clone, Debug)]

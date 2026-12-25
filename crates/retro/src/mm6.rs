@@ -1,5 +1,6 @@
 //! Saitek Mephisto MM VI, H8/325 and the modular magnetic board. Wiring from
-//! MAME's hegenerglaser/mm6.cpp, mboard.cpp, mdisplay3.cpp (BSD-3-Clause).
+//! MAME's hegenerglaser/mm6.cpp, mboard.cpp, mdisplay3.cpp (BSD-3-Clause,
+//! copyright Sandro Ronco, hap).
 //! Level selector and rotated board follow Sandro Ronco's mm6.lua.
 use crate::cpu::h8::{Board, Core, Part};
 use crate::follow::{Clocked, Follower, Halt, Hands, Shown, move_from_to};

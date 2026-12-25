@@ -1,6 +1,7 @@
 //! A Motorola 6821 (or 6520) PIA as the chess machines use it, after MAME's
-//! `src/devices/machine/6821pia.cpp` (BSD-3-Clause, copyright Aaron Giles): two 8-bit ports with
-//! their data direction registers, the control registers that choose between a port and its DDR.
+//! `src/devices/machine/6821pia.cpp` (BSD-3-Clause, copyright Aaron Giles, Nathan Woods): two
+//! 8-bit ports with their data direction registers, the control registers that choose between a
+//! port and its DDR.
 //! Not modelled: CA1/CB1 inputs and the interrupts, which these machines leave unconnected.
 
 /// The PIA's registers.

@@ -50,14 +50,14 @@ table in PSRAM. If publication fails, callers retain the first mapping.
 Both generations live until their last shared owner goes away.
 
 See the [hardware runs](corep4x/README.md) for measured throughput and
-the [board startup tests](../../../boards/corep4x/README.md#esp32-p4-cache-arbitration-during-startup)
+the [board startup tests](../../../docs/book/board/architecture.md#esp32-p4-cache-arbitration-during-startup)
 for the image tested on hardware.
 
 ## Reproduction
 
 Build the firmware in `boards/corep4x` with `cargo build --release`.
 The SDK configuration and Cargo dependencies select the protected JIT
-automatically. To run the [board emulator](../../../boards/corep4x/README.md)
+automatically. To run the [board emulator](../../../docs/book/board/emulator.md)
 from the repository root, use the same commands as for other games.
 
 ```sh
@@ -177,7 +177,7 @@ hardware before committing to a permanent reservation.
 
 ### Repeat the reservation study on current firmware
 
-Use the [board emulator setup](../../../boards/corep4x/README.md) with
+Use the [board emulator setup](../../../docs/book/board/emulator.md) with
 the C6, board parts and e-board already built. Run from the repository root.
 The commands link a temporary object for each size and restore the usual
 release build at the end. Use the same Genius ZIP for each run. These

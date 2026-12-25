@@ -66,3 +66,11 @@ CI runs on every push to `main` and on pull requests. It reports and does not bl
 - One branch per issue. Subjects are imperative sentences that end with the issue: `Split the
   session's state by kind of game (#284)`.
 - Issues are titled `Area: sentence-case phrase`, with one type label and one to three `area:*` ones.
+
+## The book and the changelog
+
+- The manual, the design notes and the board's notes are a [book](docs/README.md): `mdbook serve docs`
+  shows it. A new page goes in `docs/SUMMARY.md`. A link to a file outside `docs/` is its whole
+  address on GitHub, so that it works in the book too.
+- A change that a player notices adds a line to `CHANGELOG.md`, under "Unreleased", in the player's
+  words.

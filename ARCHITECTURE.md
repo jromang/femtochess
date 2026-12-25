@@ -3,7 +3,8 @@
 FemtoChess is one application that runs in two places: on the CoreP4X (an ESP32-P4 with a touch
 screen) and in a desktop simulator. Everything but the hardware drivers is the same code, builds on a
 PC and is tested there. This page says where things are and what must stay true. The user's manual
-is the [README](README.md); the board's notes are in [boards/corep4x](boards/corep4x/README.md).
+is the [book](docs/README.md), with the board's notes; the board's crate is
+[boards/corep4x](boards/corep4x/README.md).
 
 ## Bird's-eye view
 

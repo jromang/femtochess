@@ -193,7 +193,7 @@ Turochamp has no hardware clock. Only its elapsed time is meaningful.
 
 On 2026-12-19 we repeated the [Gaia searches](cache-gaia.csv) and
 [six 68k sets](cache-68k.csv) on the same board with the
-[ESP-IDF 6.1.1 backport](../../../../boards/corep4x/README.md#esp32-p4-cache-arbitration-during-startup).
+[ESP-IDF 6.1.1 backport](../../../../docs/book/board/architecture.md#esp32-p4-cache-arbitration-during-startup).
 The diagnostic build used 6c7bb3e plus the backport. The application
 SHA-256 was `3e4566853e4644e051b82569cf564802c307c1a4238041ebbc0a2a158a684037`.
 The serial log confirmed the switch from strategy 0 to monitored strategy 2.

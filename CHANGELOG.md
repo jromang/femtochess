@@ -1,0 +1,220 @@
+# Changelog
+
+What changes for the player, release by release. The format is
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). A release's section becomes its notes
+on GitHub (`tools/release.sh`), so its links are whole addresses.
+
+## [Unreleased]
+
+### Added
+
+- **FemtoChess Web, opening repertoires.** Edit a repertoire in the browser, with its variations and
+  comments, find the replies it lacks, then train it on the board (#247).
+- **FemtoChess Web, your own openings.** From any position, see which of your games reached it, how
+  they ended and where you first left your repertoire, then train that position (#249).
+- **FemtoChess Web, moves compared.** Put the engine's score, Maia's estimate for a rating you choose
+  and what players really played side by side (#248).
+- **FemtoChess Web, puzzles of your own.** Write puzzles in collections, plan a session and resume it
+  after a pause, on screen or on the board (#250).
+- **FemtoChess Web, Lichess links.** Paste the link of a public game, study or chapter, look at what it
+  holds and import it to the games or the repertoires (#251).
+
+### Changed
+
+- FemtoChess Web draws its diagrams with the Cburnett pieces (#232).
+
+### Fixed
+
+- On the CoreP4X, FemtoChess Web's server runs in the large memory, and a failure to start says why
+  instead of blaming a missing network address (#92).
+
+## [0.2.8] - 2026-12-24
+
+**Tabutronic Bauerino USB support on desktop and new analysis and training tools in FemtoChess Web.**
+
+### Added
+
+- **Tabutronic Bauerino.** The desktop simulator recognises the board's USB reports and follows moves
+  from the occupied squares. On the Bauerino, select **Settings › Board › Input › v1**, open **eBoard**
+  and disconnect any Bluetooth app. In FemtoChess, choose the board's port and leave **Automatic**
+  selected. **Certabo** also works with this port. Wait for the starting position before moving. This
+  release uses classic v1 lights. eBoard Pro requires v2. Thanks to Eric (Tibono2) for the four USB
+  logs. We still need a test on the physical board to confirm the USB connection and lights.
+- **FemtoChess Web.** Explore variations while a local game is paused (#243). Review a finished game
+  with an evaluation graph (#244), save turning points as exercises and practise missed moves on screen
+  or on a physical board (#245). Open **Games › Results** to compare results by player, opponent or
+  opening and follow rating and puzzle progress (#246).
+
+## [0.2.7] - 2026-12-24
+
+**Saitek Renaissance first-move fix, FemtoChess Web and a voice recorder for CoreP4X.**
+
+### Added
+
+- **FemtoChess Web.** Open **Settings › FemtoChess Web** on the simulator or CoreP4X, enable it and scan
+  the QR code. Follow a game from your phone, share a spectator clock, edit a position, save playing
+  profiles and back up your games and repertoires (#92). Use a trusted private network because the
+  connection uses unencrypted HTTP.
+- **Lend your voice.** The CoreP4X can record spoken samples using its built-in microphones to help
+  develop voice commands (#104).
+
+### Fixed
+
+- **Saitek Renaissance.** After taking back the first move of a game as Black, the board could still
+  read the sensors from Black's side. Your first move as White would then leave the LEDs flashing.
+  FemtoChess checks the position and move list before restoring White on your side. Wait for the starting
+  position to appear before playing. Tested on an emulated Renaissance with the Analyst D module at 9600
+  baud. Thanks to Luigi for the [reports and logs](https://femtochess.discourse.group/t/17).
+
+## [0.2.6] - 2026-12-24
+
+**Chessnut Air USB fix, custom clocks and a personal rating.**
+
+### Added
+
+- **Custom clocks.** Choose **Custom** on the clock screen when starting a game. FemtoChess remembers
+  one setting per type, including tournament controls, seconds per move, search depth and node limits.
+  You can also give the engine an average time per move (#219).
+- **Your rating.** Games against Maia and rated vintage opponents can update a personal Glicko-2 rating
+  stored on your card. Maia can follow your rating. Mark a game as a guest game to leave it out, even
+  after the game ends (#137).
+
+### Fixed
+
+- **Chessnut Air.** The repeated “Board disconnected” error reported on Windows 11. FemtoChess reads the
+  USB interface's supported commands and skips the Bluetooth model query over USB. On Bluetooth, the
+  CoreP4X asks for the model in a single message after three seconds. Tested with simulated Air and Move
+  boards. Physical board feedback is welcome in the
+  [forum thread](https://femtochess.discourse.group/t/chessnut-air-does-not-connect-via-usb/23).
+
+## [0.2.5] - 2026-12-24
+
+**Learn your openings on the board, hurry the engine, and switch sides.**
+
+### Added
+
+- **Openings.** A new tile on Home asks you for your own repertoire, line by line. Copy a PGN file with
+  its variations (an exported Lichess study, for example) into a `repertoires/` folder on the microSD
+  card, or train with one of the opening books. The lines you miss come back first, and the next one
+  starts where it leaves the line you just played, so there is little to set up. You can also have the
+  moves shown to learn them, and play on against the engine from a line's end (#101).
+- **Move now, and switch sides.** While your opponent thinks, **Move now** makes it play the best move it
+  has found. In the game's new **…** menu, **Switch sides** gives it your side and you the other. Both
+  work with Gaia, with Maia and with most vintage programs: of the 492 played on their ROMs, 380 switch
+  sides and 294 move at once. The others do not show the buttons (#214).
+
+### Changed
+
+- **Set up a position** is in the game's **…** menu.
+- **CoreP4X.** The first screen comes in about 7.5 seconds, instead of 22.
+
+### Fixed
+
+- **Saitek OSA Link** (still experimental). Captures and castling no longer wait several seconds on the
+  Renaissance, and a draw it declares ends the game (#126).
+
+## [0.2.5-osa.2] - 2026-12-23
+
+A preview for macOS, for a Saitek Renaissance with an Analyst D module.
+
+### Fixed
+
+- The five to six second delay reported when playing Black: FemtoChess uses the moves reported by the
+  board directly, including captures and castling, ignores repeated moves and checks the full position
+  when a move is uncertain (#126).
+
+## [0.2.4] - 2026-12-23
+
+**Solve puzzles on your board, and replay your games.**
+
+### Added
+
+- **Puzzles.** 399,729 Lichess puzzles, offline, by theme and level, with a rating of your own. Set up the
+  position, find the move and play it on the board, then play the reply FemtoChess shows. The next puzzle
+  is chosen close to the pieces already standing there, so there is less to set up. On the CoreP4X the
+  puzzles are a new 17 MB file for the microSD card: tick **Puzzles** in **Settings › Updates**, or add it
+  with the web installer. The desktop simulator includes them (#100).
+- **Games.** The new tile on Home lists the games saved on the card and the PGN files you copy into its
+  `games/` folder. Step through a game with the tutor's comments, replay it on the board move by move,
+  take over from any position, or ask Gaia about it without touching the pieces (#91).
+- A DGT board that shows up as a plain FTDI adapter is detected automatically.
+- **Saitek OSA Link:** choose the speed set on the board (1200, 2400, 4800 or 9600 baud), and play Black on
+  the Renaissance. Still experimental (#126).
+- The startup screen shows the firmware's version.
+
+### Changed
+
+- **CoreP4X.** The microSD card is read at 40 MHz when the card allows it, for faster loading, and at 20 MHz
+  if a check at startup finds any error (#48).
+
+## [0.2.4-osa.1] - 2026-12-23
+
+A preview for macOS, for a Saitek Renaissance with an Analyst D module and an OSA Link.
+
+### Added
+
+- The Saitek's speed can be chosen: 1200, 2400, 4800 or 9600 baud (#126).
+- Black can be played from the starting position: FemtoChess turns the Saitek's sensors for this opening.
+
+### Fixed
+
+- Ordinary moves to empty squares no longer wait for a full board diagram.
+- **Automatic** tries once more at the same speed when the board rejects the first probe.
+
+## [0.2.3] - 2026-12-23
+
+**The desktop simulator can record a USB connection attempt.**
+
+### Added
+
+- **A connection log.** If your chessboard does not connect, check **Log USB traffic**, click **Connect USB
+  board** and wait at least 20 seconds. Quit and reopen FemtoChess, then click **Open logs folder**. Review
+  the newest file before sharing it: USB traces can include moves and device identifiers. They are off by
+  default, and nothing is uploaded automatically (#126).
+- The [vintage catalogue](https://jromang.github.io/femtochess/vintage/) includes machine histories in six
+  languages.
+
+### Changed
+
+- The Fidelity V11 and the Tasc R40 run faster on the CoreP4X (#229).
+
+## [0.2.2] - 2026-12-22
+
+**Try FemtoChess on your computer without a CoreP4X or an electronic chessboard.**
+
+### Added
+
+- **Desktop simulator** for Windows and macOS. Open it and choose **Play on the virtual board**: click a
+  piece and its destination, then move the computer's piece when it replies. You can also select a
+  compatible USB chessboard. It includes Maia-3 5M INT8, GaiaNet P4-B, Turochamp, MicroChess, opening names,
+  the Varied book and ten English, French and German voices. All work offline.
+- **Vintage machines**, including the Novag Star Sapphire and Tasc Final ChessCard, and a choice of optional
+  cartridges (#209).
+- Automatic detection of a Saitek OSA Link (#126).
+
+### Fixed
+
+- The CoreP4X's touchscreen keeps its state across transient bus errors (#228).
+
+## [0.2.1] - 2026-12-21
+
+The first release on GitHub. Earlier development builds need a one-time USB installation.
+
+### Added
+
+- Installation on the CoreP4X from a web page, which also prepares a FAT32 or exFAT microSD card.
+- Signed updates from GitHub, over Ethernet or Wi-Fi.
+- The Ethernet port, with Wi-Fi as a fallback, and WPA-Personal networks (#223).
+- 425 vintage opponents, including ARM machines, with faster Fidelity emulation.
+
+[Unreleased]: https://github.com/jromang/femtochess/compare/v0.2.8...main
+[0.2.8]: https://github.com/jromang/femtochess/compare/v0.2.7...v0.2.8
+[0.2.7]: https://github.com/jromang/femtochess/compare/v0.2.6...v0.2.7
+[0.2.6]: https://github.com/jromang/femtochess/compare/v0.2.5...v0.2.6
+[0.2.5]: https://github.com/jromang/femtochess/compare/v0.2.4...v0.2.5
+[0.2.5-osa.2]: https://github.com/jromang/femtochess/releases/tag/v0.2.5-osa.2
+[0.2.4]: https://github.com/jromang/femtochess/compare/v0.2.3...v0.2.4
+[0.2.4-osa.1]: https://github.com/jromang/femtochess/releases/tag/v0.2.4-osa.1
+[0.2.3]: https://github.com/jromang/femtochess/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/jromang/femtochess/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/jromang/femtochess/releases/tag/v0.2.1

@@ -1,0 +1,21 @@
+# The book: `mdbook build docs`. Its source is docs/ itself, so that its pages, the pictures and the
+# decision records link to each other the same way here and on GitHub.
+[book]
+title = "FemtoChess"
+authors = ["Jean-François Romang"]
+language = "en"
+src = "."
+
+[build]
+build-dir = "../target/book"
+create-missing = false
+
+# Without the `index` preprocessor, which renames a README.md but not the links to it.
+use-default-preprocessors = false
+
+[preprocessor.links]
+
+[output.html]
+git-repository-url = "https://github.com/jromang/femtochess"
+edit-url-template = "https://github.com/jromang/femtochess/edit/main/docs/{path}"
+smart-punctuation = false

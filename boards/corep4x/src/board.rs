@@ -2,8 +2,8 @@
 //! (github.com/m5stack/M5CoreP4X-UserDemo, MIT: `m5_corep4_component.cpp`'s `init()`,
 //! `p4_pm1_irq_init()` and setters, `main/main.cpp`'s `app_main()`, the pins of
 //! `m5_corep4_pinmap.h`), with its delays. Each step logs what it found, numbered: the bring-up
-//! checklist (`README.md`). A step that fails logs its error and the steps that need it are
-//! skipped; the boot goes on, and the application does without what is missing.
+//! checklist (`docs/book/board/bring-up.md`). A step that fails logs its error and the steps that
+//! need it are skipped; the boot goes on, and the application does without what is missing.
 //!
 //! Then the LCD and the touch panel (steps 13 and 14, `lcd.rs` and `touch.rs`, as the factory
 //! firmware's `lcd_init()` and `touch_init()`); the backlight is turned on by the screen once its

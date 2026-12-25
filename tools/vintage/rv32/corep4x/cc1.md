@@ -12,7 +12,7 @@ display. The installer recognises each version by its contents.
 The modified ROM keeps the original keypad, single level and board
 orientation when playing White.
 
-The [display test](../../../../crates/retro/tests/cc1.rs) enters 1.Na3
+The [display test](../../../../crates/retro/tests/it/cc1.rs) enters 1.Na3
 using the keys 2, 1, 1, 3 and Enter. Both programs reply 1...d5.
 The original display reads `4G4E` (file 4, ranks G and E). The modified
 display reads `d7d5`. The emulator reads each version in its own notation.

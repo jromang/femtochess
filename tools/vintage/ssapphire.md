@@ -114,7 +114,7 @@ other display commands, icons, power states and electrical timing.
 
 Use a local `ssapphire.zip`. The [panel implementation and tests](../../crates/retro/src/ssapphire.rs)
 exercise the byte sweeps, the eleven level displays, playing as White,
-and both colours promoting in a referee game. The [game tests](../../crates/retro/tests/machines.rs)
+and both colours promoting in a referee game. The [game tests](../../crates/retro/tests/it/machines.rs)
 read replies through the normal engine interface. The [H8S notes](h8s.md)
 cover the CPU model and RV32 checks.
 

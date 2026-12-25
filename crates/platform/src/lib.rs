@@ -7,7 +7,10 @@
 use std::fmt;
 use std::time::Duration;
 
+mod recovery;
 pub mod usb;
+
+pub use recovery::{CRASH_REPORT, Cause, Content, Recovery};
 
 /// Error on the link to the chessboard.
 #[derive(Debug)]

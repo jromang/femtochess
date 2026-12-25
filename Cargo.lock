@@ -1874,6 +1874,7 @@ dependencies = [
 name = "femtochess-board-logic"
 version = "0.2.9"
 dependencies = [
+ "crc32fast",
  "femtochess-platform",
  "thiserror 2.0.21",
 ]

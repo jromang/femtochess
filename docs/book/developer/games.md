@@ -63,7 +63,7 @@ makes: the 1,000 best puzzles of each of 35 themes in every 100 points of rating
 17 MB.
 
     zstdcat lichess_db_puzzle.csv.zst |
-        cargo run --release -p femtochess-sim --bin femtochess-puzzles -- lichess.puzzles
+        cargo run --release -p femtochess-tools --bin femtochess-puzzles -- lichess.puzzles
 
 Setting up a position taken at random takes some 20 pieces. The next puzzle is the closest to the
 board among up to 2,000 within 50 points of the level asked, or as many as 400 KB of the card

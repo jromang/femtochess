@@ -3,7 +3,7 @@
 //! (database.lichess.org, CC0) is made for it; its monthly files are Zstandard archives:
 //!
 //!     zstdcat lichess_db_standard_rated_2026-11.pgn.zst |
-//!         cargo run --release -p femtochess-sim --bin femtochess-otree -- -
+//!         cargo run --release -p femtochess-tools --bin femtochess-otree -- -
 //!
 //!     femtochess-otree PGN... ("-": standard input) [--plies 24] [--min-games 10]
 //!         [--speeds rapid,classical] [--sketch-mb 2048] [--max-entries 20000000]

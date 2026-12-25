@@ -2084,7 +2084,6 @@ version = "0.2.9"
 dependencies = [
  "bluer",
  "cpal",
- "ed25519-dalek",
  "femtochess-app",
  "femtochess-audio",
  "femtochess-core",
@@ -2093,28 +2092,20 @@ dependencies = [
  "femtochess-gaia",
  "femtochess-lichess",
  "femtochess-maia3",
- "femtochess-nn",
- "femtochess-otree",
  "femtochess-platform",
  "femtochess-puzzles",
- "femtochess-remote",
- "femtochess-retro",
  "femtochess-sdpack",
  "femtochess-ui",
  "femtochess-ui-model",
  "femtochess-update",
  "femtochess-voice-recorder",
- "flate2",
  "fs2",
  "futures",
  "hidapi",
  "log",
  "mdns-sd",
- "pgn-reader",
  "rtrb",
- "serde_json",
  "serialport",
- "sha2",
  "slint",
  "tempfile",
  "tokio",
@@ -2138,6 +2129,24 @@ version = "0.2.9"
 dependencies = [
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "femtochess-tools"
+version = "0.2.9"
+dependencies = [
+ "femtochess-core",
+ "femtochess-eboard-proto",
+ "femtochess-maia3",
+ "femtochess-nn",
+ "femtochess-otree",
+ "femtochess-puzzles",
+ "femtochess-retro",
+ "flate2",
+ "pgn-reader",
+ "serde_json",
+ "serialport",
+ "ureq",
 ]
 
 [[package]]

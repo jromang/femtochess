@@ -3,7 +3,7 @@
 //! are kept, each checked by its SHA-256 (`tools/installer/roms.json`), and written as MAME's set
 //! in `engines/retro/` (`rebel5.zip`…), where the machines read them. Nothing else is copied.
 //!
-//!     cargo run -p femtochess-sim --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]
+//!     cargo run -p femtochess-tools --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]
 
 use std::io::Read;
 use std::path::{Path, PathBuf};

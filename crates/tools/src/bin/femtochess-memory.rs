@@ -2,7 +2,7 @@
 //! 768 KB of internal SRAM). Exact sizes come from the data structures; peaks come from the
 //! process (Linux: VmHWM, reset between phases).
 //!
-//! Usage: `cargo run --release -p femtochess-sim --bin femtochess-memory -- [FILE.safetensors]`
+//! Usage: `cargo run --release -p femtochess-tools --bin femtochess-memory -- [FILE.safetensors]`
 //!
 //! Maia in int8 (#155) too: quantized at load from the f32 file, and read from its int8 file
 //! (`FILE-int8.safetensors`, `femtochess-maia3 quantize`) when it is beside it.

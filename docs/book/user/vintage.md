@@ -97,7 +97,7 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   and more. `preferences::VINTAGE` lists them all; `femtochess_core::vintage` gives each one's
   maker, author, year and Elo (Randy's catalogue for PicoChess).
 - **Your ROMs**: MAME's sets in `engines/retro/` on the card. The web installer and
-  `cargo run -p femtochess-sim --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]` put them
+  `cargo run -p femtochess-tools --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]` put them
   there from whatever you have (a set, a collection, zips within zips); only the files FemtoChess
   knows are kept, each checked by its SHA-256 ([`tools/installer/roms.json`](https://github.com/jromang/femtochess/blob/main/tools/installer/roms.json)).
   For Sensor Chess, import the base ROM with the Strong Play, Classical Style Super Strong or

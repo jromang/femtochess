@@ -1,0 +1,19 @@
+deviation = 178.7273046175852
+games = 3
+rating = 1473.901231047171
+volatility = 0.059995977084757894
+
+[[last]]
+change = 9
+opponent = "Maia 1500"
+score = 0.5
+
+[[last]]
+change = -110
+opponent = "Maia 1600"
+score = 0.0
+
+[[last]]
+change = 175
+opponent = "Maia 1400"
+score = 1.0

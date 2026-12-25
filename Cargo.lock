@@ -1840,6 +1840,7 @@ dependencies = [
  "femtochess-remote",
  "femtochess-retro",
  "femtochess-sdpack",
+ "femtochess-storage",
  "femtochess-tablebase",
  "femtochess-test-support",
  "femtochess-ui",
@@ -1848,6 +1849,7 @@ dependencies = [
  "femtochess-web",
  "femtochess-wifi",
  "log",
+ "serde",
  "serde_json",
  "sha2",
 ]
@@ -1906,6 +1908,7 @@ dependencies = [
  "femtochess-platform",
  "pgn-reader",
  "proptest",
+ "serde",
  "shakmaty",
  "toml",
 ]
@@ -2123,6 +2126,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-storage"
+version = "0.2.9"
+dependencies = [
+ "femtochess-bounded",
+ "femtochess-platform",
+ "log",
+]
+
+[[package]]
 name = "femtochess-tablebase"
 version = "0.2.9"
 dependencies = [
@@ -2204,7 +2216,9 @@ name = "femtochess-web"
 version = "0.2.9"
 dependencies = [
  "femtochess-core",
+ "femtochess-platform",
  "femtochess-retro",
+ "femtochess-storage",
  "flate2",
  "getrandom 0.4.4",
  "httparse",
@@ -2221,6 +2235,7 @@ dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
  "getrandom 0.4.4",
+ "log",
  "serde",
  "serde_json",
 ]

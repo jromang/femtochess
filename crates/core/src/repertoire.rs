@@ -14,12 +14,14 @@ use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex};
 
 use pgn_reader::{RawComment, RawTag, Reader, SanPlus, Skip, Visitor};
+use serde::{Deserialize, Serialize};
 use shakmaty::fen::Fen;
 use shakmaty::zobrist::Zobrist64;
 use shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Move, Position};
 
 use crate::exercise::{Exercise, Script};
 use crate::game::Game;
+use crate::personal::{Problem, Record, by_name};
 use crate::record::words;
 
 /// The folder of the player's PGN files, on the card.
@@ -823,10 +825,6 @@ impl Default for Progress {
     }
 }
 
-fn color_name(color: Color) -> &'static str {
-    if color.is_white() { "white" } else { "black" }
-}
-
 impl Progress {
     /// The side played with what is chosen.
     pub fn side(&self) -> Color {
@@ -927,82 +925,140 @@ impl Progress {
     }
 
     pub fn to_toml(&self) -> String {
-        let mut t = toml::Table::new();
-        match &self.source {
-            Some(Source::File(name)) => t.insert("file".into(), name.clone().into()),
-            Some(Source::Book(name)) => t.insert("book".into(), name.clone().into()),
-            None => None,
+        let (file, book) = match &self.source {
+            Some(Source::File(name)) => (Some(name.clone()), None),
+            Some(Source::Book(name)) => (None, Some(name.clone())),
+            None => (None, None),
         };
-        t.insert("show_moves".into(), self.shown.into());
-        t.insert("book_side".into(), color_name(self.book_side).into());
-        t.insert("turn".into(), i64::from(self.turn).into());
-        let mut files = toml::Table::new();
-        for (name, kept) in &self.files {
-            let mut file = toml::Table::new();
-            file.insert("side".into(), color_name(kept.side).into());
-            file.insert("lines".into(), i64::from(kept.lines).into());
-            file.insert("known".into(), i64::from(kept.known).into());
-            let done: Vec<String> = kept
-                .done
+        ProgressFile {
+            file,
+            book,
+            show_moves: self.shown,
+            book_side: self.book_side,
+            turn: self.turn,
+            files: self
+                .files
                 .iter()
-                .map(|(id, (state, turn))| format!("{id:016x}{}{turn}", state.letter()))
-                .collect();
-            file.insert("done".into(), done.join(" ").into());
-            files.insert(name.clone(), file.into());
+                .map(|(name, kept)| (name.clone(), KeptFile::from(kept)))
+                .collect(),
         }
-        t.insert("files".into(), files.into());
-        t.to_string()
+        .to_text()
     }
 
-    /// Reads [`Progress::to_toml`]'s text; what is missing or wrong is as at the beginning.
-    pub fn from_toml(text: &str) -> Progress {
-        let mut progress = Progress::default();
-        let Ok(t) = text.parse::<toml::Table>() else {
-            return progress;
-        };
-        let name = |key: &str| t.get(key).and_then(toml::Value::as_str).map(String::from);
-        let side = |t: &toml::Table, key: &str| {
-            let side = t.get(key).and_then(toml::Value::as_str);
-            side.and_then(|s| s.parse().ok()).unwrap_or(Color::White)
-        };
-        let count = |t: &toml::Table, key: &str| {
-            let n = t.get(key).and_then(toml::Value::as_integer);
-            n.and_then(|n| u32::try_from(n).ok()).unwrap_or(0)
-        };
-        progress.source = name("file")
-            .map(Source::File)
-            .or_else(|| name("book").map(Source::Book));
-        progress.shown = t.get("show_moves").and_then(toml::Value::as_bool) == Some(true);
-        progress.book_side = side(&t, "book_side");
-        progress.turn = count(&t, "turn");
-        let files = t.get("files").and_then(toml::Value::as_table);
-        for (name, file) in files.into_iter().flatten() {
-            let Some(file) = file.as_table() else {
-                continue;
-            };
-            let done = file.get("done").and_then(toml::Value::as_str);
-            let done = done
-                .unwrap_or_default()
-                .split_whitespace()
-                .filter_map(|line| {
-                    let (id, rest) = line.split_at_checked(16)?;
-                    let state = [State::Known, State::Missed, State::Seen]
-                        .into_iter()
-                        .find(|s| rest.starts_with(s.letter()))?;
-                    let id = u64::from_str_radix(id, 16).ok()?;
-                    Some((id, (state, rest[1..].parse().ok()?)))
-                })
-                .collect();
+    /// Reads [`Progress::to_toml`]'s text, and the problems found; what is missing or wrong is as
+    /// at the beginning.
+    pub fn from_toml(text: &str) -> (Progress, Vec<Problem>) {
+        let (file, mut problems) = ProgressFile::from_text(text);
+        let mut files = BTreeMap::new();
+        for (name, kept) in file.files {
+            let mut done = BTreeMap::new();
+            for word in kept.done.split_whitespace() {
+                match done_line(word) {
+                    Some((id, how)) => {
+                        done.insert(id, how);
+                    }
+                    None => problems.push(Problem::value(format!("files.{name}.done"), word)),
+                }
+            }
             let kept = Kept {
-                side: side(file, "side"),
-                lines: count(file, "lines"),
-                known: count(file, "known"),
+                side: kept.side,
+                lines: kept.lines,
+                known: kept.known,
                 done,
             };
-            progress.files.insert(name.clone(), kept);
+            files.insert(name, kept);
         }
-        progress
+        let progress = Progress {
+            source: file
+                .file
+                .map(Source::File)
+                .or_else(|| file.book.map(Source::Book)),
+            shown: file.show_moves,
+            book_side: file.book_side,
+            files,
+            turn: file.turn,
+        };
+        (progress, problems)
     }
+}
+
+/// The file.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct ProgressFile {
+    /// What is trained: a file, or a book.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    book: Option<String>,
+    show_moves: bool,
+    #[serde(with = "by_name")]
+    book_side: Color,
+    turn: u32,
+    files: BTreeMap<String, KeptFile>,
+}
+
+impl Default for ProgressFile {
+    fn default() -> ProgressFile {
+        ProgressFile {
+            file: None,
+            book: None,
+            show_moves: false,
+            book_side: Color::White,
+            turn: 0,
+            files: BTreeMap::new(),
+        }
+    }
+}
+
+impl Record for ProgressFile {}
+
+/// A [`Kept`] in the file.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct KeptFile {
+    #[serde(with = "by_name")]
+    side: Color,
+    lines: u32,
+    known: u32,
+    /// The lines done, separated by spaces: the id in 16 digits, how it went, when.
+    done: String,
+}
+
+impl Default for KeptFile {
+    fn default() -> KeptFile {
+        KeptFile {
+            side: Color::White,
+            lines: 0,
+            known: 0,
+            done: String::new(),
+        }
+    }
+}
+
+impl From<&Kept> for KeptFile {
+    fn from(kept: &Kept) -> KeptFile {
+        let done = kept.done.iter();
+        let done: Vec<String> = done
+            .map(|(id, (state, turn))| format!("{id:016x}{}{turn}", state.letter()))
+            .collect();
+        KeptFile {
+            side: kept.side,
+            lines: kept.lines,
+            known: kept.known,
+            done: done.join(" "),
+        }
+    }
+}
+
+/// A line done, as [`KeptFile::done`] writes it.
+fn done_line(word: &str) -> Option<(u64, (State, u32))> {
+    let (id, how) = word.split_at_checked(16)?;
+    let state = [State::Known, State::Missed, State::Seen]
+        .into_iter()
+        .find(|s| how.starts_with(s.letter()))?;
+    let id = u64::from_str_radix(id, 16).ok()?;
+    Some((id, (state, how[1..].parse().ok()?)))
 }
 
 impl Kept {
@@ -1320,7 +1376,10 @@ mod tests {
         progress.seen("Italian.pgn", lines[1], &lines);
         assert_eq!(progress.of_file("Italian.pgn"), Some((Color::White, 2, 5)));
         assert_eq!(progress.order("Italian.pgn", &lines, &[])[0], 1);
-        assert_eq!(Progress::from_toml(&progress.to_toml()), progress);
+        assert_eq!(
+            Progress::from_toml(&progress.to_toml()),
+            (progress.clone(), Vec::new())
+        );
 
         // The other side has its own; the first one's come back with it.
         progress.set_side(Color::Black, Some(&tree));
@@ -1333,12 +1392,17 @@ mod tests {
         progress.opened("Italian.pgn", &shorter.expect("read"));
         assert_eq!(progress.of_file("Italian.pgn"), Some((Color::White, 1, 1)));
 
-        assert_eq!(Progress::from_toml("turn = 'x'"), Progress::default());
-        assert_eq!(Progress::from_toml("no toml"), Progress::default());
+        for odd in ["turn = 'x'", "no toml"] {
+            let (read, problems) = Progress::from_toml(odd);
+            assert_eq!((read, problems.len()), (Progress::default(), 1));
+        }
         let odd = "[files.\"a.pgn\"]\ndone = \"é 0123456789abcdefk 0123456789abcdefm7\"";
+        let (read, problems) = Progress::from_toml(odd);
+        assert_eq!(read.of_file("a.pgn"), Some((Color::White, 0, 0)));
         assert_eq!(
-            Progress::from_toml(odd).of_file("a.pgn"),
-            Some((Color::White, 0, 0))
+            problems.len(),
+            2,
+            "a line's words, a turn missing: {problems:?}"
         );
     }
 

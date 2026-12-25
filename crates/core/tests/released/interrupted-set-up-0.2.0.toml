@@ -1,0 +1,11 @@
+black_moves = 1
+black_ms = 301000
+bottom = "black"
+cadence = "5+3"
+human = "black"
+mode = "normal"
+moves = "e8d7 e2e4"
+start = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 1"
+version = 1
+white_moves = 1
+white_ms = 290000

@@ -15,7 +15,9 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
 
+use data_encoding::BASE64URL_NOPAD;
 use femtochess_i18n::Language;
+use femtochess_random::secret;
 use log::debug;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -27,26 +29,9 @@ use crate::{Account, CLIENT_ID, Error, HOST, SCOPES, account, form, percent_deco
 /// The port the board listens on while a sign-in is open.
 pub const PORT: u16 = 8645;
 
-/// Base64 for URLs, without padding (RFC 4648 §5).
-pub fn base64url(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
-        for i in 0..=chunk.len() {
-            out.push(char::from(ALPHABET[(n >> (18 - 6 * i) & 63) as usize]));
-        }
-    }
-    out
-}
-
-fn random_text(bytes: usize) -> io::Result<String> {
-    let mut buf = vec![0u8; bytes];
-    getrandom::fill(&mut buf).map_err(|e| io::Error::other(e.to_string()))?;
-    Ok(base64url(&buf))
+/// `N` random bytes, as a URL takes them.
+fn random_text<const N: usize>() -> io::Result<String> {
+    Ok(BASE64URL_NOPAD.encode(&secret::bytes::<N>()?))
 }
 
 /// The proof that the board which receives the code is the one that asked for it (RFC 7636).
@@ -68,7 +53,7 @@ impl fmt::Debug for Pkce {
 
 impl Pkce {
     pub fn from_verifier(verifier: String) -> Pkce {
-        let challenge = base64url(Sha256::digest(verifier.as_bytes()).as_slice());
+        let challenge = BASE64URL_NOPAD.encode(&Sha256::digest(verifier.as_bytes()));
         Pkce {
             verifier,
             challenge,
@@ -77,7 +62,7 @@ impl Pkce {
 
     /// A fresh verifier of 32 random bytes (43 characters).
     pub fn random() -> io::Result<Pkce> {
-        Ok(Pkce::from_verifier(random_text(32)?))
+        Ok(Pkce::from_verifier(random_text::<32>()?))
     }
 }
 
@@ -122,9 +107,7 @@ const CODE: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /// Six of them: known to whoever sees the device's screen, and to nobody else on the network.
 /// Without it, anyone there could sign the device in to their own account.
 fn screen_code() -> io::Result<String> {
-    let mut bytes = [0u8; 6];
-    getrandom::fill(&mut bytes).map_err(|e| io::Error::other(e.to_string()))?;
-    Ok(bytes
+    Ok(secret::bytes::<6>()?
         .iter()
         .map(|b| char::from(CODE[usize::from(b % 32)]))
         .collect())
@@ -171,7 +154,7 @@ impl SignIn {
             base: format!("http://{host}:{port}"),
             code: screen_code()?,
             pkce: Pkce::random()?,
-            state: random_text(16)?,
+            state: random_text::<16>()?,
             language,
         })
     }
@@ -447,10 +430,6 @@ mod tests {
             pkce.challenge,
             "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
         );
-        assert_eq!(base64url(b"f"), "Zg");
-        assert_eq!(base64url(b"fo"), "Zm8");
-        assert_eq!(base64url(b"foo"), "Zm9v");
-        assert_eq!(base64url(&[0xfb, 0xff]), "-_8");
         assert_eq!(Pkce::random().expect("random").verifier.len(), 43);
     }
 

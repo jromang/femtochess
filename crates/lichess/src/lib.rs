@@ -19,10 +19,11 @@ pub mod pace;
 pub mod service;
 pub mod signin;
 
-use std::fmt::Write as _;
 use std::time::Duration;
 
 use femtochess_platform::Method;
+use femtochess_random::secret;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, PercentEncode, utf8_percent_encode};
 use serde::Deserialize;
 
 use crate::client::{Call, Client};
@@ -126,24 +127,25 @@ pub fn revoke(client: &Client, token: &str) -> Result<(), Error> {
 
 /// A random share for [`pace::Backoff::after`].
 fn luck() -> u8 {
-    let mut drawn = [0];
-    if let Err(e) = getrandom::fill(&mut drawn) {
-        log::debug!("no random number, so no luck: {e}");
-    }
-    drawn[0]
-}
-
-/// Percent-encoding for URLs and forms: everything but the unreserved characters.
-pub(crate) fn percent_encode(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for &b in text.as_bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
-            out.push(char::from(b));
-        } else {
-            let _ = write!(out, "%{b:02X}");
+    match secret::bytes() {
+        Ok([drawn]) => drawn,
+        Err(e) => {
+            log::debug!("no random number, so no luck: {e}");
+            0
         }
     }
-    out
+}
+
+/// The ASCII bytes that a URL's values do not take as they are: all but RFC 3986's unreserved ones.
+const ENCODED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+/// Percent-encoding for URLs and forms.
+pub(crate) fn percent_encode(text: &str) -> PercentEncode<'_> {
+    utf8_percent_encode(text, ENCODED)
 }
 
 /// A query string or form body (`application/x-www-form-urlencoded`).

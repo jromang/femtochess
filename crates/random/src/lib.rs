@@ -1,9 +1,12 @@
 //! Chance. [`Xorshift64`] and [`Xorshift32`] (Marsaglia, 2003) draw from a seed: the same numbers
 //! each time, for the engines' choices, the sounds and the tests. Anyone can tell what they draw
-//! next: nothing that must not be guessed comes from here.
+//! next, so what must not be guessed comes from [`secret`] (feature `secret`).
 //!
 //! The sequences are kept for good: games replayed from a seed, golden files and the tests' cases
 //! follow from them.
+
+#[cfg(feature = "secret")]
+pub mod secret;
 
 /// The generator of 64 bits (shifts 13, 7, 17).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

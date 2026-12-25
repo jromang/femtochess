@@ -95,11 +95,7 @@ fn pack_files(root: &Path, manifest: &Table) -> Result<Vec<File>> {
 
 fn hash(path: &Path) -> Option<String> {
     let bytes = std::fs::read(path).ok()?;
-    Some(hex(&Sha256::digest(&bytes)))
-}
-
-fn hex(digest: &[u8]) -> String {
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    Some(hex::encode(Sha256::digest(&bytes)))
 }
 
 fn download(folder: &Path, file: &File) -> Result<()> {
@@ -295,7 +291,7 @@ fn heads(folder: &Path, heads: &Heads) -> Result<()> {
         digest.update(format!("{name} {}\n", head.len()));
         digest.update(&head);
     }
-    let found = hex(&digest.finalize());
+    let found = hex::encode(digest.finalize());
     if found != heads.sha256 {
         bail!("{}: not the pinned files, but {found}", heads.path);
     }

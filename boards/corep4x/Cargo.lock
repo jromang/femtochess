@@ -1671,10 +1671,12 @@ dependencies = [
 name = "femtochess-lichess"
 version = "0.2.9"
 dependencies = [
+ "data-encoding",
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
  "log",
+ "percent-encoding",
  "serde",
  "serde_json",
  "sha2",
@@ -1740,6 +1742,10 @@ dependencies = [
 [[package]]
 name = "femtochess-random"
 version = "0.2.9"
+dependencies = [
+ "getrandom",
+ "hex",
+]
 
 [[package]]
 name = "femtochess-remote"
@@ -1747,7 +1753,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
  "hex",
  "hkdf",
  "hmac",
@@ -1776,6 +1782,7 @@ version = "0.2.9"
 dependencies = [
  "digest",
  "ed25519-dalek",
+ "hex",
  "serde",
  "serde_json",
  "sha2",
@@ -1873,7 +1880,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
  "log",
  "serde",
  "serde_json",

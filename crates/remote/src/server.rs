@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::secret::{BridgeOffer, Meeting, Side, Token, Visit};
-use crate::{BOARD_OPTIONS, GREETING, LineReader, VERSION, is_word, random_hex};
+use crate::{BOARD_OPTIONS, GREETING, LineReader, VERSION, is_word};
 
 /// A board answers the greeting within this.
 const ANSWER: Duration = Duration::from_secs(10);
@@ -78,7 +78,7 @@ pub fn admit(
     token_of: &dyn Fn(&str) -> Option<Token>,
     accept: &mut dyn FnMut(Asking<'_>) -> Answer,
 ) -> io::Result<Admission> {
-    let nonce = random_hex(16)?;
+    let nonce = femtochess_random::secret::hex::<16>()?;
     stream.set_read_timeout(Some(Duration::from_millis(200)))?;
     stream.set_write_timeout(Some(ANSWER))?;
     writeln!(stream, "{GREETING} {VERSION} {} {nonce}", bridge.id)?;

@@ -35,7 +35,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 |---|---|---|
 | 0 | `bounded` | Checked reading of data nobody vouches for: sizes against what is there, lengths against a maximum |
 | 0 | `polyglot` | Polyglot's numbers for a position and for a move, which the books, the opening tree and the puzzles store |
-| 0 | `random` | Numbers drawn from a seed, the same each time |
+| 0 | `random` | Numbers drawn from a seed, the same each time; identifiers and tokens nobody can guess |
 | 1 | `platform` | The hardware traits: `BoardLink`, `Files`, `Threads`, `Http`, `Secrets`, `Store`, `AudioOut`… |
 | 1 | `eboard-proto` | The electronic boards' protocols, bytes in and events out |
 | 1 | `engines` | The `Engine` trait, its worker thread, Polyglot books, the provisional engine |

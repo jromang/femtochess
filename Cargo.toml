@@ -78,6 +78,9 @@ allocation-counter = "0.8"
 proptest = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
+# Base64 for URLs, and percent-encoding: what the Web server's WebSockets and ureq already bring.
+data-encoding = "2.11"
+percent-encoding = "2.3"
 subtle = "2.6"
 # RustCrypto's HMAC and HKDF, and X25519: a board's pairing with a computer. Without its default
 # features X25519 needs no precomputed tables either.
@@ -88,7 +91,7 @@ x25519-dalek = { version = "3", default-features = false, features = ["static_se
 # Ed25519 (BSD-3-Clause), without its default features: verifying and signing need none, and the
 # boards keep their flash (no precomputed tables).
 ed25519-dalek = { version = "3", default-features = false }
-getrandom = "0.4"
+getrandom = { version = "0.4", features = ["std"] }
 qrcodegen = "1.8"
 opus-pure = "0.2.6"
 ureq = "3.6"

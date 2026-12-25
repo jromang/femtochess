@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use femtochess_i18n::Language;
 use femtochess_platform::{Secrets, Wifi, WifiFailure, WifiNetwork};
+use femtochess_random::secret;
 
 use crate::dns::Dns;
 use crate::known;
@@ -309,11 +310,13 @@ impl Worker {
     /// or time runs out.
     #[expect(clippy::too_many_lines, reason = "to be split by #283")]
     fn setup(&mut self, language: Language) {
-        let mut id = [0u8; 4];
-        if let Err(e) = crate::random(&mut id) {
-            eprintln!("wifi: no randomness: {e}");
-            return;
-        }
+        let id = match secret::bytes::<4>() {
+            Ok(id) => id,
+            Err(e) => {
+                eprintln!("wifi: no randomness: {e}");
+                return;
+            }
+        };
         let network = format!("{OWN_PREFIX}{:02X}{:02X}", id[0], id[1]);
         let password = format!("{:08}", u32::from_le_bytes(id) % 100_000_000);
         let networks = self.scan();

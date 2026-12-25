@@ -319,10 +319,12 @@ dependencies = [
 name = "femtochess-lichess"
 version = "0.2.9"
 dependencies = [
+ "data-encoding",
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
  "log",
+ "percent-encoding",
  "serde",
  "serde_json",
  "sha2",
@@ -388,6 +390,10 @@ dependencies = [
 [[package]]
 name = "femtochess-random"
 version = "0.2.9"
+dependencies = [
+ "getrandom",
+ "hex",
+]
 
 [[package]]
 name = "femtochess-remote"
@@ -395,7 +401,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
  "hex",
  "hkdf",
  "hmac",
@@ -424,6 +430,7 @@ version = "0.2.9"
 dependencies = [
  "digest",
  "ed25519-dalek",
+ "hex",
  "serde",
  "serde_json",
  "sha2",
@@ -520,7 +527,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
  "log",
  "serde",
  "serde_json",
@@ -766,6 +773,12 @@ name = "opus-pure"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5698f600b1e6ade6b0122e8de6f94c30cb2d15cd74df2e0e34ebaeca3c6ba7f7"
+
+[[package]]
+name = "percent-encoding"
+version = "2.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pgn-reader"

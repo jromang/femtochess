@@ -1895,6 +1895,7 @@ version = "0.2.9"
 dependencies = [
  "eframe",
  "femtochess-engines",
+ "femtochess-random",
  "femtochess-remote",
  "mdns-sd",
  "png",
@@ -1955,10 +1956,12 @@ dependencies = [
 name = "femtochess-lichess"
 version = "0.2.9"
 dependencies = [
+ "data-encoding",
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom 0.4.4",
+ "femtochess-random",
  "log",
+ "percent-encoding",
  "serde",
  "serde_json",
  "sha2",
@@ -2039,6 +2042,10 @@ dependencies = [
 [[package]]
 name = "femtochess-random"
 version = "0.2.9"
+dependencies = [
+ "getrandom 0.4.4",
+ "hex",
+]
 
 [[package]]
 name = "femtochess-release-tool"
@@ -2058,7 +2065,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "femtochess-platform",
- "getrandom 0.4.4",
+ "femtochess-random",
  "hex",
  "hkdf",
  "hmac",
@@ -2102,6 +2109,7 @@ dependencies = [
  "curve25519-dalek",
  "digest",
  "ed25519-dalek",
+ "hex",
  "serde",
  "serde_json",
  "sha2",
@@ -2262,7 +2270,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom 0.4.4",
+ "femtochess-random",
  "log",
  "serde",
  "serde_json",
@@ -2273,6 +2281,7 @@ name = "femtochess-xtask"
 version = "0.2.9"
 dependencies = [
  "anyhow",
+ "hex",
  "serde_json",
  "sha2",
  "toml",

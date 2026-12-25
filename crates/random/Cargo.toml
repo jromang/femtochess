@@ -1,11 +1,19 @@
 [package]
 name = "femtochess-random"
-description = "Numbers drawn from a seed, the same each time"
+description = "Numbers drawn from a seed, the same each time; and, on request, secrets that nobody can guess"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
+
+[features]
+# What nobody can guess, from the system: tokens, identifiers.
+secret = ["dep:getrandom", "dep:hex"]
+
+[dependencies]
+getrandom = { workspace = true, optional = true }
+hex = { workspace = true, optional = true }
 
 [lints]
 workspace = true

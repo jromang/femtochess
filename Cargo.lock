@@ -1974,6 +1974,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-rv32-sim"
+version = "0.2.8"
+dependencies = [
+ "femtochess-test-support",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "femtochess-sdpack"
 version = "0.2.8"
 dependencies = [

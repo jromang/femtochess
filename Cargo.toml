@@ -31,6 +31,7 @@ femtochess-platform = { path = "crates/platform" }
 femtochess-puzzles = { path = "crates/puzzles" }
 femtochess-remote = { path = "crates/remote" }
 femtochess-retro = { path = "crates/retro" }
+femtochess-rv32-sim = { path = "crates/rv32-sim" }
 # Without its software SHA-512: the PC's crates that check signatures ask for it
 # (`software-sha512`), a board installs its own (crates/sdpack/src/hash.rs).
 femtochess-sdpack = { path = "crates/sdpack", default-features = false }
@@ -130,6 +131,15 @@ struct_excessive_bools = "allow"
 [profile.dev]
 debug = "line-tables-only"
 
+# Slint's compiler draws every glyph of the screens in the build script of femtochess-ui: optimised,
+# it is built once and saves minutes each time a screen changes.
+[profile.dev.build-override]
+opt-level = 2
+debug = false
+
+[profile.release.build-override]
+opt-level = 2
+
 # The network kernels stay fast in debug builds, so that golden tests run in seconds.
 [profile.dev.package.femtochess-nn]
 opt-level = 3
@@ -146,6 +156,10 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.femtochess-retro]
+opt-level = 3
+
+# Each instruction that a JIT emits is interpreted in the tests.
+[profile.dev.package.femtochess-rv32-sim]
 opt-level = 3
 
 # The 68000 engine's ~570 handlers each inline the whole instruction executor, which the optimiser

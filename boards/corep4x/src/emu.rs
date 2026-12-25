@@ -110,7 +110,9 @@ pub(crate) fn mirror_releases(mut network: femtochess_app::Network) -> femtoches
 /// --scenario update`): built with `FEMTOCHESS_EMU_PANIC` set, it panics once the install mode has
 /// had its chance, before the radio and the application. Without it, nothing.
 pub(crate) fn fail_if_built_to() {
-    if let Some(why) = option_env!("FEMTOCHESS_EMU_PANIC") {
+    // Out of the compiler's sight: it would leave out the application after it, and the tables that
+    // pack.py looks for.
+    if let Some(why) = std::hint::black_box(option_env!("FEMTOCHESS_EMU_PANIC")) {
         fail(&format!(
             "this firmware fails at every start on purpose ({why})"
         ));

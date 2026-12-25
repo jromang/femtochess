@@ -7,7 +7,7 @@ use femtochess_nn::Packed;
 use femtochess_nn::int8::PackedI8;
 use serde_json::{Map, Value};
 
-use crate::model::{Layer, Norm, Token};
+use crate::layers::{Layer, Norm, Token};
 
 /// Why weights could not be loaded.
 #[derive(Debug, thiserror::Error)]

@@ -1,7 +1,7 @@
 // The installer stays a static page. Only load the WebRTC client after an explicit click.
 async function loadClient() {
   try {
-    return (await import("https://cdn.jsdelivr.net/npm/webtorrent@3.0.21/dist/webtorrent.min.js")).default;
+    return (await import("./vendor/webtorrent/webtorrent.min.js")).default;
   } catch {
     throw new Error("Could not load WebTorrent. Check your connection or choose a local ZIP.");
   }

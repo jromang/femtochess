@@ -2,11 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Scripts: this site's own, and the one below by its hash.
+     Connections: any https: address, as the reader may paste a link to a ZIP, and any wss: one,
+     as a magnet names its trackers. Workers: WebTorrent writes files through one in Safari. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';
+  script-src 'self' 'sha256-UcOrG5vhWNYsl7zmKcJxsbML817Wnm5q+XzYDrYMnL0=';
+  connect-src 'self' https: wss:; worker-src blob:; img-src 'self'; style-src 'self' 'unsafe-inline';
+  base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FemtoChess Installer</title>
 <meta name="description" content="Install FemtoChess on an M5Stack CoreP4X and prepare its SD card, from the browser.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<script type="module" src="vendor/esp-web-tools/install-button.js"></script>
 <style>
   :root {
     --ground: #0d1012;

@@ -1,5 +1,3 @@
-import { downloadMagnet } from "./webtorrent.js";
-
 const maxBytes = 2 * 1024 ** 3;
 const gateways = ["https://gateway.pinata.cloud", "https://ipfs.filebase.io"];
 
@@ -23,9 +21,7 @@ function loadHelia(signal) {
   if (globalThis.HeliaVerifiedFetch) return globalThis.HeliaVerifiedFetch;
   return new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/npm/@helia/verified-fetch@8.1.3/dist/index.min.js";
-    script.integrity = "sha384-xSLJkhEKM7849dZ1wlsHjRiES2sJAQRfd3V91ZqTJ3F4RhkQopSQX7ER0/dnuMAu";
-    script.crossOrigin = "anonymous";
+    script.src = new URL("./vendor/helia/index.min.js", import.meta.url);
     const cleanup = () => {
       signal?.removeEventListener("abort", abort);
       script.remove();
@@ -77,7 +73,10 @@ export async function downloadSource(link, options = {}) {
   const { signal, onProgress = () => {}, idleMs = 90000 } = options;
   signal?.throwIfAborted();
   const kind = sourceKind(link);
-  if (kind === "magnet") return downloadMagnet(link, options);
+  if (kind === "magnet") {
+    const { downloadMagnet } = await import("./webtorrent.js");
+    return downloadMagnet(link, options);
+  }
 
   const idle = new AbortController();
   const combined = signal ? AbortSignal.any([signal, idle.signal]) : idle.signal;

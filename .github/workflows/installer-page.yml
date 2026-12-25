@@ -7,6 +7,7 @@ on:
       - tools/installer/index.html
       - tools/installer/*.js
       - tools/installer/favicon.svg
+      - tools/installer/vendor/**
       - tools/installer/vintage/**
       - tools/installer/voice/**
       - .github/workflows/installer-page.yml
@@ -44,6 +45,7 @@ jobs:
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           mkdir -p site/firmware site/updates
           cp tools/installer/{index.html,favicon.svg,installer.js,roms.js,i18n.js,sources.js,webtorrent.js} site/
+          cp -R tools/installer/vendor site/
           for name in sd-pack.json roms.json; do
             git show "refs/tags/$tag:tools/installer/$name" > "site/$name"
           done

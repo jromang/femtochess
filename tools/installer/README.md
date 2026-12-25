@@ -87,7 +87,7 @@ Include the file path when the CID refers to a directory. A regular HTTPS gatewa
 uses the ordinary HTTPS downloader. Use the CID form for IPFS block verification.
 
 On an IPFS download, the page loads [Helia Verified Fetch](https://github.com/ipfs/helia-verified-fetch)
-from jsDelivr. It can contact both Pinata and Filebase over HTTPS. Both gateways can
+from this site. It can contact both Pinata and Filebase over HTTPS. Both gateways can
 see the reader's IP address and requested block identifiers. The browser verifies the
 blocks against the supplied CID and does not discover peers, seed or pin files.
 The publisher must keep the content available. A CID alone cannot establish authorship.
@@ -102,7 +102,7 @@ through the same ROM checks before any files can be included on the card.
 Paste a magnet in the ROM link field and click **Download via P2P**. Only use trusted links
 for files you can redistribute. Peers and trackers can see your IP address, and other peers
 can receive pieces of the ZIP during the transfer. The browser loads
-[WebTorrent](https://webtorrent.io/) from jsDelivr only after the click. Cancel stops the
+[WebTorrent](https://webtorrent.io/) from this site only after the click. Cancel stops the
 transfer. The client also closes on success, error or 90 seconds without progress.
 
 To share an archive:
@@ -122,6 +122,28 @@ To share an archive:
 Opening that link fills the field and removes the fragment from the address bar. It does
 not start the transfer. If no peers connect, check the tracker and WebRTC support or use
 a separate client and choose the downloaded ZIP. The same ROM checks apply to all inputs.
+
+## Libraries and content security policy
+
+The page gets the serial port and the card's files, so the site serves the libraries it runs:
+[`vendor/`](vendor) holds the browser builds of ESP Web Tools, WebTorrent and Helia as npm publishes
+them, with their licences. [`vendor/vendor.json`](vendor/vendor.json) gives each one's version, source and
+licence, and the SHA-256 of every file. WebTorrent and Helia load when a link needs them.
+
+The policy in the head of `index.html`, `vintage/index.html` and `voice/index.html` refuses any other
+script. The inline script of `index.html` is allowed by its hash: when it changes, the failing test
+prints the new one.
+
+To update a library, compare its npm tarball with `dist.integrity` (`npm view <name>@<version> dist`),
+replace the files and their entries in the manifest, collect the licences of what it bundles in
+`THIRD-PARTY.txt`, then check them against npm:
+
+```sh
+FEMTOCHESS_ONLINE=1 node --test tools/installer/integrity.test.mjs
+```
+
+`test.mjs` runs these checks without the network, and checks that both publishing workflows copy
+every file the pages load.
 
 ## Change the pack
 

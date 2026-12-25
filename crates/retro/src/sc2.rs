@@ -20,7 +20,6 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Chess, Move, Role, Square};
 
@@ -28,69 +27,33 @@ use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::z80;
 pub use crate::follow::Halt;
 use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use crate::run80::{Lit, Memories, Sampler, Timebase};
 use crate::z80pio::Z80Pio;
 
 mod trainer;
 use trainer::Trainer;
 
-/// The machines of these drivers, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// Schachcomputer SC 2 (revision E), 1981.
-    Sc2,
-    /// Schachcomputer SC 2, its first program.
-    Sc2a,
-    /// Schach- und Lerncomputer SLC 1, 1989.
-    Slc1,
-    /// Alternative SC 1 v2 BIOS on the SLC 1.
-    Slc1A,
-    /// LC 80 export running SC-80.
-    Lc80E,
-    /// Poly-Computer 880 with the SC 1 chess modification.
-    Poly880S,
+models! {
+    /// The machines of these drivers, by their MAME set.
+    pub enum Model {
+        /// Schachcomputer SC 2 (revision E), 1981.
+        Sc2 = "sc2",
+        /// Schachcomputer SC 2, its first program.
+        Sc2a = "sc2a",
+        /// Schach- und Lerncomputer SLC 1, 1989.
+        Slc1 = "slc1",
+        /// Alternative SC 1 v2 BIOS on the SLC 1.
+        Slc1A = "slc1a",
+        /// LC 80 export running SC-80.
+        Lc80E = "lc80e",
+        /// Poly-Computer 880 with the SC 1 chess modification.
+        Poly880S = "poly880s",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 6] = [
-        Model::Sc2a,
-        Model::Sc2,
-        Model::Slc1,
-        Model::Slc1A,
-        Model::Lc80E,
-        Model::Poly880S,
-    ];
-
-    /// The MAME set, the name on the card (`sc2.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Sc2 => "sc2",
-            Model::Sc2a => "sc2a",
-            Model::Slc1 => "slc1",
-            Model::Slc1A => "slc1a",
-            Model::Lc80E => "lc80e",
-            Model::Poly880S => "poly880s",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Sc2 => "SC 2 E 1981",
-            Model::Sc2a => "SC 2 1981",
-            Model::Slc1 => "SLC 1 1989",
-            Model::Slc1A => "SLC 1 · SC 1 v2",
-            Model::Lc80E => "LC 80 Export · SC-80",
-            Model::Poly880S => "Poly-Computer 880 · SC 1",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        let set = crate::rom::canonical_set(set);
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The CPU clock.
     pub fn clock(self) -> u32 {
         match self {
@@ -336,19 +299,12 @@ pub struct Machine {
     hw: Hardware,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let rom = model.image(set);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom = model.image(set.bytes());
         let time = Timebase::new(model.clock(), None);
         let hw = match model {
             Model::Lc80E | Model::Poly880S => {
@@ -421,9 +377,7 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
-
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 
 /// The SC 2's digits for its levels 1 to 10 (10: `0`), as Ronco's interface reads them.
 const LEVEL_DIGITS: [u8; 10] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x3f];
@@ -629,112 +583,26 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interfaces: a second, the level unless
-/// it is the one the machine starts at, 1).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.start(stop)?;
-    if level_number(m.model, level) != Some(1) {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// An SC 2 or SLC 1 playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Sc2 {
-    model: Model,
-    fresh: Machine,
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Sc2 {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`: `1` (the quickest) to
-    /// `10` on the SC 2, `8` on the SLC 1.
-    pub fn new(model: Model, set: &[u8], level: &str) -> Sc2 {
-        let n = level_number(model, level).unwrap_or(1);
-        Sc2 {
-            model,
-            fresh: Machine::new(model, set),
-            level: n.to_string(),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Sc2 {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level` accepts a number on this machine's keypad.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        level_number(self.model, text).map(|n| n.to_string())
+    }
+
+    fn first_level(&self) -> String {
+        "1".to_owned()
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interfaces: a second, the level unless
+    /// it is the one the machine starts at, 1).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start(stop)?;
+        if level_number(self.model, &level) != Some(1) {
+            self.set_level(&level, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(n) = level_number(self.model, value) {
-            let level = n.to_string();
-            if level != self.level {
-                self.level = level;
-                self.follower.clear();
-            }
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

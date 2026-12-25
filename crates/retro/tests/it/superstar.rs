@@ -1,10 +1,10 @@
 //! SciSys's Superstar 28K and Turbostar 432.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{ends_and_plays_on, game, takeback};
+use crate::support::play::{ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::superstar::{Key, Machine, Model, Superstar, parse_level};
+use femtochess_retro::superstar::{Key, Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): squares of the board,
 /// quickest first.
@@ -23,9 +23,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Superstar::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Superstar::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -42,7 +42,7 @@ fn every_level_is_taken() {
         booted.press(Key::NewGame, 1.0, &NEVER).expect("runs");
         booted.run(1.0, &NEVER).expect("runs");
         for level in levels(model) {
-            let square = parse_level(level).expect("a square");
+            let square = level.parse().expect("a square");
             let mut m = booted.clone();
             m.set_level(square, &NEVER).expect("runs");
             let shown = m.shown_level(&NEVER).expect("runs");
@@ -56,7 +56,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let model = Model::Turbostar432;
     let set = roms::load(model.set());
-    let mut machine = Superstar::new(model, &set, levels(model)[0]);
+    let mut machine = engine_at(&set, levels(model)[0]);
     takeback(&mut machine);
 }
 
@@ -101,11 +101,7 @@ fn the_machines_promotion_is_read() {
         ),
     ] {
         let set = roms::load(model.set());
-        let m = ends_and_plays_on(
-            &mut Superstar::new(model, &set, levels(model)[0]),
-            true,
-            game,
-        );
+        let m = ends_and_plays_on(&mut engine_at(&set, levels(model)[0]), true, game);
         assert_eq!(uci(m), last, "{model:?}");
     }
 }
@@ -116,11 +112,7 @@ fn the_machines_promotion_is_read() {
 #[ignore = "needs the ROMs"]
 fn the_game_goes_on_after_the_machines_promotion() {
     let set = roms::load(Model::Superstar28k.set());
-    let (_, moves) = game(
-        &mut Superstar::new(Model::Superstar28k, &set, "a3"),
-        false,
-        12,
-    );
+    let (_, moves) = game(&mut engine_at(&set, "a3"), false, 12);
     assert_eq!(
         moves.join(" "),
         "a2a3 d7d5 e2e4 d5e4 f2f4 e4f3 c2c3 f3g2 d2d4 g2h1q d1d2 h1g1"

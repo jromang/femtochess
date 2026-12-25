@@ -1,10 +1,10 @@
 //! SciSys's Mark V and Mark VI.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, last_move, takeback};
+use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::mark5::{Key, Level, Machine, Mark5, Model};
+use femtochess_retro::mark5::{Key, Level, Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): seconds a move, then a
 /// tournament level, quickest first.
@@ -20,9 +20,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Mark5::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Mark5::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -62,7 +62,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let model = Model::Mark5;
     let set = roms::load(model.set());
-    let mut machine = Mark5::new(model, &set, levels(model)[0]);
+    let mut machine = engine_at(&set, levels(model)[0]);
     takeback(&mut machine);
 }
 
@@ -99,7 +99,7 @@ fn the_machines_promotion_is_read() {
             "g7h8q",
         );
         let set = roms::load(model.set());
-        let m = last_move(&mut Mark5::new(model, &set, levels(model)[0]), true, game);
+        let m = last_move(&mut engine_at(&set, levels(model)[0]), true, game);
         assert_eq!(uci(m), last, "{model:?}");
     }
 }

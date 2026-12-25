@@ -1,10 +1,12 @@
 //! The Mephisto modular machines (B&P, MM II, Nona, Rebel 5.0, MM IV, MM V).
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{ends_and_plays_on, game, takeback};
+use crate::support::play::{Find, ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
+use femtochess_engines::Engine;
+use femtochess_retro::cartridge;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::mephisto::{Key, Level, Machine, Mephisto, Model};
+use femtochess_retro::mephisto::{Key, Level, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Move, Position};
 
@@ -41,11 +43,10 @@ fn the_machines_play_games() {
     for model in Model::ALL {
         let rom = roms::load(model.set());
         let start = std::time::Instant::now();
-        let quickest = level(levels(model)[0]);
-        let mut machine = Mephisto::new(model, &rom, quickest);
+        let mut machine = engine_at(&rom, levels(model)[0]);
         let (_, moves) = game(&mut machine, false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let mut machine = Mephisto::new(model, &rom, quickest);
+        let mut machine = engine_at(&rom, levels(model)[0]);
         let (_, moves) = game(&mut machine, true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
@@ -88,7 +89,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Mm5, Model::Mm2, Model::Bup] {
         let rom = roms::load(model.set());
-        let mut machine = Mephisto::new(model, &rom, level(levels(model)[0]));
+        let mut machine = engine_at(&rom, levels(model)[0]);
         takeback(&mut machine);
     }
 }
@@ -102,7 +103,7 @@ fn the_machines_play_from_their_opening_library_modules() {
         let (rom, module) = (roms::load(model.set()), roms::load(set));
         // White's moves, whatever Black answers; the machine plays Black.
         let white = ["e2e4", "g1f3", "b1c3", "f1e2", "e1g1", "d2d3"];
-        let answers = |machine: &mut Mephisto| {
+        let answers = |machine: &mut dyn Engine| {
             let mut position = Chess::default();
             let mut history = vec![position.clone()];
             let mut moves = Vec::new();
@@ -114,15 +115,15 @@ fn the_machines_play_from_their_opening_library_modules() {
                     .unwrap_or_else(|| player_move(&position, 0));
                 position.play_unchecked(m);
                 history.push(position.clone());
-                let m = machine.find(&position, &history, &NEVER).expect("a move");
+                let m = machine.find(&position, &history).expect("a move");
                 moves.push(uci(m));
                 position.play_unchecked(m);
                 history.push(position.clone());
             }
             moves
         };
-        let without = answers(&mut Mephisto::new(model, &rom, Level::Normal(1)));
-        let with = answers(&mut Mephisto::new(model, &rom, Level::Normal(1)).with_module(&module));
+        let without = answers(&mut engine_at(&rom, "1"));
+        let with = answers(&mut cartridge::engine(&rom, &module).expect("a socket"));
         eprintln!("{model:?} without {set}: {}", without.join(" "));
         eprintln!("{model:?} with {set}:    {}", with.join(" "));
         assert_ne!(with, without, "the module's book is played");
@@ -136,11 +137,7 @@ fn the_machines_play_from_their_opening_library_modules() {
 fn the_machines_promotion_is_read() {
     let rom = roms::load(Model::Mm5.set());
     let game = "e2e4 d7d5 e4d5 b8c6 d5c6 c8h3 c6b7 a8c8 g1h3 c8a8 f1b5 d8d7";
-    let last = ends_and_plays_on(
-        &mut Mephisto::new(Model::Mm5, &rom, Level::Normal(0)),
-        true,
-        game,
-    );
+    let last = ends_and_plays_on(&mut engine_at(&rom, "0"), true, game);
     assert_eq!(uci(last), "b7a8q");
 }
 
@@ -152,11 +149,7 @@ fn the_promotion_shown_on_the_display_is_read() {
     let game = "c2c4 b7b5 c4b5 b8a6 b5a6 c8b7 a6b7 a8c8";
     for model in [Model::Mm2, Model::Bup] {
         let rom = roms::load(model.set());
-        let last = ends_and_plays_on(
-            &mut Mephisto::new(model, &rom, level(levels(model)[0])),
-            true,
-            game,
-        );
+        let last = ends_and_plays_on(&mut engine_at(&rom, levels(model)[0]), true, game);
         assert_eq!(uci(last), "b7c8q", "{model:?}");
     }
 }
@@ -197,7 +190,7 @@ fn measure_find_a_promotion() {
     let rom = roms::load(model.set());
     // The quickest level, or `LEVEL` (the MM V's game: `le 0`).
     let text = std::env::var("LEVEL").unwrap_or_else(|_| levels(model)[0].to_string());
-    let mut machine = Mephisto::new(model, &rom, level(&text));
+    let mut machine = engine_at(&rom, &text);
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let mut moves = Vec::new();
@@ -206,7 +199,7 @@ fn measure_find_a_promotion() {
             break;
         }
         let m = if position.turn() == shakmaty::Color::White {
-            machine.find(&position, &history, &NEVER).expect("a move")
+            machine.find(&position, &history).expect("a move")
         } else {
             giving_move(&position)
         };
@@ -239,7 +232,7 @@ fn the_bup_promotes_and_mates() {
         ),
     ] {
         let rom = roms::load(model.set());
-        let (history, played) = game(&mut Mephisto::new(model, &rom, level("pl 1")), false, 30);
+        let (history, played) = game(&mut engine_at(&rom, "pl 1"), false, 30);
         assert_eq!(played.join(" "), moves, "{model:?}");
         assert!(
             history.last().is_some_and(shakmaty::Position::is_checkmate),
@@ -257,13 +250,13 @@ fn the_mm2_mates_after_its_announcement() {
     let rom = roms::load(Model::Mm2.set());
     for game in ["f2f3 e7e5 g2g4 d8h4", "c2c4 f7f6 e2e4 g7g5 d1h5"] {
         let machine_white = game.split_whitespace().count() % 2 == 1;
-        let mut machine = Mephisto::new(Model::Mm2, &rom, Level::default());
+        let mut machine = engine_at(&rom, "1");
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         for (ply, expected) in game.split_whitespace().enumerate() {
             let m = if (ply % 2 == 0) == machine_white {
                 let m = machine
-                    .find(&position, &history, &NEVER)
+                    .find(&position, &history)
                     .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
                 assert_eq!(uci(m), expected, "ply {ply}");
                 m

@@ -15,9 +15,10 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
@@ -27,49 +28,19 @@ use crate::pcf2112::Pcf2112;
 /// Cycles between two looks at the LEDs: not a divisor of the ticks.
 const SAMPLE: u64 = 0x7f1;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// Monte Carlo, versions MC3 and MC2.
-    MonteCarlo,
-    MonteCarloA,
-    MonteCarlo4,
-    /// Monte Carlo IV: Limited Edition.
-    MonteCarlo4Le,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        /// Monte Carlo, versions MC3 and MC2.
+        MonteCarlo = "montec",
+        MonteCarloA = "monteca",
+        MonteCarlo4 = "montec4",
+        /// Monte Carlo IV: Limited Edition.
+        MonteCarlo4Le = "montec4le",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 4] = [
-        Model::MonteCarlo,
-        Model::MonteCarloA,
-        Model::MonteCarlo4,
-        Model::MonteCarlo4Le,
-    ];
-
-    /// The MAME set, the name on the card (`montec.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::MonteCarlo => "montec",
-            Model::MonteCarloA => "monteca",
-            Model::MonteCarlo4 => "montec4",
-            Model::MonteCarlo4Le => "montec4le",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::MonteCarlo => "Monte Carlo 1987",
-            Model::MonteCarloA => "Monte Carlo (MC2) 1987",
-            Model::MonteCarlo4 => "Monte Carlo IV 1989",
-            Model::MonteCarlo4Le => "Monte Carlo IV LE 1990",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// Schröder's program (Monte Carlo IV).
     fn four(self) -> bool {
         matches!(self, Model::MonteCarlo4 | Model::MonteCarlo4Le)
@@ -275,20 +246,13 @@ pub struct Machine {
     turned: bool,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set));
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set.bytes()));
         let mut mem = Memory::new(rom, 0x2000);
         mem.map.ram(0x0000, 0x1fff, usize::from);
         mem.map.rom(0x8000, 0xffff, usize::from);
@@ -403,10 +367,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as ModularKey;
 use crate::sensors::{self, FINGER, SensorBoard};
 
@@ -619,109 +582,25 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level`, at the starting position.
-fn switched_on(fresh: &Machine, level: Square, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(2.0, stop)?;
-    if level != m.model.first_level() {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A Monte Carlo playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct MonteCarlo {
-    model: Model,
-    fresh: Machine,
-    level: Square,
-    follower: Follower<Machine>,
-}
-
-impl MonteCarlo {
-    /// The machine from its set's ROM (`rom::load_set`), at `level` as Ronco's interfaces write
-    /// it ([`Model::level`]; the level it starts at if it is not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> MonteCarlo {
-        MonteCarlo {
-            model,
-            fresh: Machine::new(model, set),
-            level: model.level(level).unwrap_or(model.first_level()),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for MonteCarlo {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = Square;
 
     /// `Level`: the square touched after LEV (`c2`…).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<Square> {
+        self.model.level(text)
+    }
+
+    fn first_level(&self) -> Square {
+        self.model.first_level()
+    }
+
+    /// The machine switched on and set to `level`, at the starting position.
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(2.0, stop)?;
+        if level != self.model.first_level() {
+            self.set_level(level, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = self.model.level(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

@@ -14,37 +14,23 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins};
 pub use crate::follow::Halt;
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 
-/// The machines of the driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Sphinx40,
+models! {
+    /// The machines of the driver, by their MAME set.
+    pub enum Model {
+        Sphinx40 = "sphinx40",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 1] = [Model::Sphinx40];
-
-    /// The MAME set, the name on the card (`sphinx40.zip`).
-    pub fn set(self) -> &'static str {
-        "sphinx40"
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        "Sphinx 40 1987"
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The CPU clock.
     pub fn clock(self) -> u64 {
         8_000_000
@@ -313,14 +299,7 @@ pub struct Machine {
     next_tick: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 /// Cycles between two interrupts: 8 MHz / 4096.
 const TICK: u64 = 0x1000;
@@ -330,7 +309,8 @@ const GAP_MS: u64 = 50;
 impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position (`image`: [`Model::image`]).
-    pub fn new(model: Model, image: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let image = &model.image(set.bytes())[..];
         let mut mem = Memory {
             rom: bus68k::rom(image, 0),
             ram: bus68k::zeroed(),
@@ -453,10 +433,9 @@ const GHOST_DUTY: f32 = 0.01;
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as MephistoKey;
 use crate::sensors::{self, SensorBoard};
 
@@ -634,128 +613,34 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on (until its display lights), New Game pressed, and set to `level`
-/// (Ronco's interface).
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    for _ in 0..20 {
-        if m.digits()[4] != 0 {
-            break;
-        }
-        m.run(0.5, stop)?;
-    }
-    m.press(Key::NewGame, 1.0, stop)?;
-    m.run(1.0, stop)?;
-    if m.level() != level {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// The Sphinx 40 playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Sphinx40 {
-    model: Model,
-    fresh: Machine,
-    /// 1 to 16.
-    level: u8,
-    follower: Follower<Machine>,
-}
-
-impl Sphinx40 {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into its memory by
-    /// [`Model::image`]), at `level`: `1` (5 s a move) to `16`.
-    pub fn new(model: Model, set: &[u8], level: &str) -> Sphinx40 {
-        Sphinx40 {
-            model,
-            fresh: Machine::new(model, &model.image(set)),
-            level: parse_level(level).unwrap_or(1),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-/// A level of the table: `1` to `16`.
-fn parse_level(level: &str) -> Option<u8> {
-    level
-        .trim()
-        .parse::<u8>()
-        .ok()
-        .filter(|l| (1..LEVELS).contains(l))
-}
-
-impl Engine for Sphinx40 {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
 
     /// `Level`: `1` (5 s a move) to `16`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=LEVELS - 1)
+    }
+
+    fn first_level(&self) -> u8 {
+        1
+    }
+
+    /// The machine switched on (until its display lights), New Game pressed, and set to `level`
+    /// (Ronco's interface).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        for _ in 0..20 {
+            if self.digits()[4] != 0 {
+                break;
+            }
+            self.run(0.5, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
+        self.press(Key::NewGame, 1.0, stop)?;
+        self.run(1.0, stop)?;
+        if self.level() != level {
+            self.set_level(level, stop)?;
         }
-        if let Some(level) = parse_level(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

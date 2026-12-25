@@ -1,9 +1,9 @@
 //! The Conchess modules.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{ends_and_plays_on, game, takeback};
+use crate::support::play::{ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::conchess::{Conchess, Level, Machine, Model};
+use femtochess_retro::conchess::{Level, Machine, Model};
 use femtochess_retro::follow::Clocked;
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
@@ -23,9 +23,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Conchess::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Conchess::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -55,7 +55,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Standard, Model::Amsterdam8] {
         let set = roms::load(model.set());
-        let mut machine = Conchess::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         takeback(&mut machine);
     }
 }
@@ -95,11 +95,7 @@ fn the_machines_promotion_is_read() {
         ),
     ] {
         let set = roms::load(model.set());
-        let m = ends_and_plays_on(
-            &mut Conchess::new(model, &set, levels(model)[0]),
-            true,
-            game,
-        );
+        let m = ends_and_plays_on(&mut engine_at(&set, levels(model)[0]), true, game);
         assert_eq!(uci(m), last, "{model:?}");
     }
 }
@@ -110,11 +106,7 @@ fn the_machines_promotion_is_read() {
 #[ignore = "needs the ROMs"]
 fn the_game_goes_on_after_the_machines_promotion() {
     let set = roms::load(Model::GlasgowPlus.set());
-    let (_, moves) = game(
-        &mut Conchess::new(Model::GlasgowPlus, &set, "L6"),
-        false,
-        20,
-    );
+    let (_, moves) = game(&mut engine_at(&set, "L6"), false, 20);
     assert_eq!(
         moves.join(" "),
         "a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d7d5 c3b1 d5e4 g2g3 f4g3 c2c4 f8d6 f1g2 g3h2 b1c3 \

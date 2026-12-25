@@ -1,16 +1,19 @@
 //! SciSys's Mini Chess.
 
+use crate::support::play::{Find, engine_at};
 use crate::support::{keyed, roms};
+use femtochess_engines::Engine;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::minichess::{Key, Machine, MiniChess, Model};
+use femtochess_retro::minichess::{Key, Machine, Model};
+use femtochess_retro::rom::VerifiedSet;
 use keyed::{NEVER, game, player_move};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first: the
 /// Level switch off and on.
 const LEVELS: [&str; 2] = ["1", "2"];
 
-fn engine(set: &[u8]) -> MiniChess {
-    MiniChess::new(Model::MiniChess, set, LEVELS[0])
+fn engine(set: &VerifiedSet) -> Box<dyn Engine> {
+    engine_at(set, LEVELS[0])
 }
 
 /// The machine plays both sides, at its quickest level.
@@ -20,15 +23,10 @@ fn the_machine_plays_both_sides() {
     let set = roms::load(Model::MiniChess.set());
     let start = std::time::Instant::now();
     let mut machine = engine(&set);
-    let (_, moves) = game(
-        &mut |p, h| machine.find(p, h, &NEVER),
-        false,
-        12,
-        player_move,
-    );
+    let (_, moves) = game(&mut |p, h| machine.find(p, h), false, 12, player_move);
     eprintln!("as Black: {}", moves.join(" "));
     let mut machine = engine(&set);
-    let (_, moves) = game(&mut |p, h| machine.find(p, h, &NEVER), true, 8, player_move);
+    let (_, moves) = game(&mut |p, h| machine.find(p, h), true, 8, player_move);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -77,7 +75,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::MiniChess.set());
     let mut machine = engine(&set);
-    keyed::takeback(&mut |p, h| machine.find(p, h, &NEVER));
+    keyed::takeback(&mut |p, h| machine.find(p, h));
 }
 
 /// The machine's own promotion, its piece read on its board in RAM, the game going on after
@@ -87,7 +85,7 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
 fn the_machines_promotion_is_read() {
     let set = roms::load(Model::MiniChess.set());
     let mut machine = engine(&set);
-    let (promoted, moves) = keyed::promotion(&mut |p, h| machine.find(p, h, &NEVER), 200);
+    let (promoted, moves) = keyed::promotion(&mut |p, h| machine.find(p, h), 200);
     eprintln!("{}", moves.join(" "));
     assert!(promoted.is_some(), "no promotion");
 }

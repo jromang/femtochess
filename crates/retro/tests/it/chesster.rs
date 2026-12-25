@@ -1,9 +1,9 @@
 //! The Chesster and the Kishon Chesster.
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{game, plays_on, takeback};
+use crate::support::play::{Find, engine_at, game, plays_on, takeback};
 use crate::support::roms;
-use femtochess_retro::chesster::{Chesster, Machine, Model};
+use femtochess_retro::chesster::{Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position};
 
@@ -18,9 +18,9 @@ fn the_machines_play_games() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
-        let (_, moves) = game(&mut Chesster::new(model, &set, levels(model)[0]), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, levels(model)[0]), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Chesster::new(model, &set, levels(model)[0]), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, levels(model)[0]), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -49,7 +49,7 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Chesster.set());
-    let mut machine = Chesster::new(Model::Chesster, &set, levels(Model::Chesster)[0]);
+    let mut machine = engine_at(&set, levels(Model::Chesster)[0]);
     takeback(&mut machine);
 }
 
@@ -63,7 +63,7 @@ fn castlings_are_followed() {
     ];
     for model in [Model::Chesster, Model::Kishon] {
         let set = roms::load(model.set());
-        let mut machine = Chesster::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         let mut moves = Vec::new();
@@ -73,7 +73,7 @@ fn castlings_are_followed() {
             }
             let m = if position.turn() == Color::Black {
                 let m = machine
-                    .find(&position, &history, &NEVER)
+                    .find(&position, &history)
                     .unwrap_or_else(|| panic!("{model:?}: its move after {}", moves.join(" ")));
                 assert!(position.is_legal(m), "{}", uci(m));
                 m
@@ -102,5 +102,5 @@ fn castlings_are_followed() {
 fn the_machines_promotion_is_played_chesster() {
     let set = roms::load(Model::Chesster.set());
     let game = "a2a3 g8f6 e2e3 b8c6 d2d4 d7d5 f2f4 c8f5 b1d2 e7e6 h2h4 f8d6 g2g4 f6g4 d2c4 d5c4 f1d3 c4d3 a3a4 d3c2 e1e2 c2d1q";
-    plays_on(&mut Chesster::new(Model::Chesster, &set, "a1"), false, game);
+    plays_on(&mut engine_at(&set, "a1"), false, game);
 }

@@ -125,10 +125,9 @@ impl Drop for Report {
 
 /// Replay the P4 emulator's game, including replacing 2.d4 with 2.Nf3.
 #[cfg(feature = "jit-check")]
-pub fn game(set: &[u8]) {
-    use femtochess_retro::modular::{Model, Modular};
+pub fn game(set: &femtochess_retro::rom::VerifiedSet) {
     use shakmaty::{Chess, Position, uci::UciMove};
-    let mut machine = Modular::new(Model::Gen32, set, "NORML 01");
+    let mut machine = femtochess_retro::machines::engine(set).unwrap();
     let mut history = vec![Chess::default()];
     for (played, expected) in [("e2e4", "e7e5"), ("d2d4", "e5d4"), ("g1f3", "b8c6")] {
         history.truncate(3);
@@ -136,8 +135,9 @@ pub fn game(set: &[u8]) {
         pos.play_unchecked(played.parse::<UciMove>().unwrap().to_move(&pos).unwrap());
         history.push(pos.clone());
         let reply = machine
-            .find_within(&pos, &history, 10., &|| false)
-            .expect("Genius reply");
+            .go(&pos, &history, &Default::default())
+            .expect("Genius reply")
+            .best;
         assert_eq!(
             reply,
             expected.parse::<UciMove>().unwrap().to_move(&pos).unwrap()

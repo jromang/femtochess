@@ -3,13 +3,19 @@
 //! copyright Sandro Ronco, hap).
 //! Level selector and rotated board follow Sandro Ronco's mm6.lua.
 use crate::cpu::h8::{Board, Core, Part};
-use crate::follow::{Clocked, Follower, Halt, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Halt, Hands, Shown, move_from_to};
 use crate::mephisto::Key;
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
 use crate::run68k::{Leds, ranks_of};
 use crate::sensors::{self, SensorBoard};
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role, Square};
-use std::time::Duration;
+
+models! {
+    pub enum Model {
+        Mm6 = "mm6",
+    }
+}
 
 /// 93C56 in 16-bit mode. The Microwire command carries eight address bits,
 /// the low seven select a word. The chip is part of the takeback snapshot.
@@ -221,7 +227,7 @@ pub struct Machine {
     seen: Leds,
 }
 impl Machine {
-    pub fn new(rom: &[u8]) -> Self {
+    pub fn new(_: Model, set: &VerifiedSet) -> Self {
         let io = Io {
             eeprom: Eeprom::new(),
             data: 0,
@@ -238,7 +244,7 @@ impl Machine {
             symbols: 0,
         };
         Self {
-            core: Core::new(Part::H8325, rom, 10_000_000, io),
+            core: Core::new(Part::H8325, set.bytes(), 10_000_000, io),
             invert: false,
             seen: Leds::default(),
         }
@@ -364,87 +370,20 @@ impl Hands for Machine {
         sensors::answer(self, p, longest, stop)
     }
 }
-#[derive(Clone, Debug)]
-pub struct Mm6 {
-    fresh: Machine,
-    level: Square,
-    follower: Follower<Machine>,
-}
-fn level_number(level: &str) -> Option<Square> {
-    level.trim().to_ascii_lowercase().parse().ok()
-}
-impl Mm6 {
-    pub fn new(set: &[u8], level: &str) -> Self {
-        Self {
-            fresh: Machine::new(set),
-            level: level_number(level).unwrap_or(Square::A4),
-            follower: Follower::default(),
-        }
-    }
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.follower.find(
-            || {
-                let mut machine = self.fresh.clone();
-                machine.start(self.level, stop)?;
-                Ok(machine)
-            },
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-impl Engine for Mm6 {
-    fn name(&self) -> &'static str {
-        "Mephisto MM VI 1996"
-    }
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if name.eq_ignore_ascii_case("level")
-            && let Some(n) = level_number(value)
-            && n != self.level
-        {
-            self.level = n;
-            self.follower.clear();
-        }
-    }
-    fn new_game(&mut self) {
-        self.follower.clear();
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = Square;
+
+    fn level(&self, text: &str) -> Option<Square> {
+        square_named(text)
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
+    fn first_level(&self) -> Square {
+        Square::A4
     }
 
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start(level, stop)
     }
 }

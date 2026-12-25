@@ -19,7 +19,6 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
@@ -27,46 +26,26 @@ use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
 pub use crate::follow::Halt;
 use crate::i8255::I8255;
+use crate::opponent::Program;
 use crate::r65c02::Press;
+use crate::rom::VerifiedSet;
 use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
 use crate::z80pio::Z80Pio;
 
-/// The machines of these drivers, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// Sensory Chess Challenger "8", 1980.
-    Scc8,
-    /// Voice Sensory Chess Challenger, 1980.
-    Vsc,
+models! {
+    /// The machines of these drivers, by their MAME set.
+    pub enum Model {
+        /// Sensory Chess Challenger "8", 1980.
+        Scc8 = "fscc8",
+        /// Voice Sensory Chess Challenger, 1980.
+        Vsc = "vsc",
+    }
 }
 
 /// The CPU clock: 3.9 MHz.
 pub const CLOCK: u32 = 3_900_000;
 
 impl Model {
-    pub const ALL: [Model; 2] = [Model::Scc8, Model::Vsc];
-
-    /// The MAME set, the name on the card (`fscc8.zip`, `vsc.zip`).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Scc8 => "fscc8",
-            Model::Vsc => "vsc",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Scc8 => "Sensory Chess Challenger 8 1980",
-            Model::Vsc => "Voice Sensory Chess Challenger 1980",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The ROM from `$0000`, 32 KB, from the set's ROM (`rom::load_set`): its files in a row.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
         crate::r65c02::image(&[(0, set)])
@@ -376,19 +355,12 @@ pub struct Machine {
     hw: Hardware,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let rom = model.image(set);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom = model.image(set.bytes());
         let hw = match model {
             Model::Scc8 => Hardware::Scc8(Run::new(
                 Memories::new(Scc8Io::map(), rom, vec![0; 0x100]),
@@ -482,9 +454,7 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
-
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::r65c02::{self, FINGER, Sensory};
 
 /// A short press, as Ronco's interfaces press keys while setting a level.
@@ -640,118 +610,32 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interfaces: RE on the "8", CL on the
-/// Voice Sensory, a second, the level).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(0.5, stop)?;
-    let key = match m.model {
-        Model::Scc8 => Key::Reset,
-        Model::Vsc => Key::Clear,
-    };
-    m.press(key, 1.0, stop)?;
-    m.run(1.0, stop)?;
-    if level_number(m.model, level) != Some(1) {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A Sensory Chess Challenger playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct SensoryChallenger {
-    model: Model,
-    fresh: Machine,
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl SensoryChallenger {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`: `1` (the quickest) to
-    /// `8` on the "8", `10` (or `H`) on the Voice Sensory.
-    pub fn new(model: Model, set: &[u8], level: &str) -> SensoryChallenger {
-        let n = level_number(model, level).unwrap_or(1);
-        SensoryChallenger {
-            model,
-            fresh: Machine::new(model, set),
-            level: n.to_string(),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for SensoryChallenger {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: `1` to `8` on the "8", `1` to `10` (or `H`) on the Voice Sensory.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        level_number(self.model, text).map(|n| n.to_string())
+    }
+
+    fn first_level(&self) -> String {
+        "1".to_owned()
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interfaces: RE on the "8", CL on the
+    /// Voice Sensory, a second, the level).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(0.5, stop)?;
+        let key = match self.model {
+            Model::Scc8 => Key::Reset,
+            Model::Vsc => Key::Clear,
+        };
+        self.press(key, 1.0, stop)?;
+        self.run(1.0, stop)?;
+        if level_number(self.model, &level) != Some(1) {
+            self.set_level(&level, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(n) = level_number(self.model, value) {
-            let level = n.to_string();
-            if level != self.level {
-                self.level = level;
-                self.follower.clear();
-            }
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

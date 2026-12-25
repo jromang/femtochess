@@ -18,59 +18,28 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{self, Cpu65, Io65, Mem, Memory, Pins};
 use crate::m6502;
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Square};
 
 pub use crate::follow::Halt;
 
-/// The programs, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Sargon25,
-    Sargon35,
-    Sargon40,
-    /// AVE's Grand Master Series modules: Sargon 3.0 and 4.0.
-    Gms3,
-    Gms4,
+models! {
+    /// The programs, by their MAME set.
+    pub enum Model {
+        Sargon25 = "sargon25",
+        Sargon35 = "sargon35",
+        Sargon40 = "arbv2",
+        /// AVE's Grand Master Series modules: Sargon 3.0 and 4.0.
+        Gms3 = "gms30",
+        Gms4 = "gms40",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 5] = [
-        Model::Sargon25,
-        Model::Sargon35,
-        Model::Sargon40,
-        Model::Gms3,
-        Model::Gms4,
-    ];
-
-    /// The MAME set: the module's software, or the ARB V2's.
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Sargon25 => "sargon25",
-            Model::Sargon35 => "sargon35",
-            Model::Sargon40 => "arbv2",
-            Model::Gms3 => "gms30",
-            Model::Gms4 => "gms40",
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Sargon25 => "Sargon 2.5 1980",
-            Model::Sargon35 => "Sargon 3.5 1983",
-            Model::Sargon40 => "Sargon 4.0",
-            Model::Gms3 => "Sargon 3.0 GMS 1981",
-            Model::Gms4 => "Sargon 4.0 GMS 1984",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn v2(self) -> bool {
         self == Model::Sargon40
     }
@@ -586,21 +555,14 @@ pub struct Machine {
     looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces in the starting position, from its set's ROMs in
     /// order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let mut mem = Memory::new(
-            Arc::from(model.image(set)),
+            Arc::from(model.image(set.bytes())),
             if model.v2() { 0x8000 } else { 0x1000 },
         );
         mem.map.rom(0x0000, 0xffff, usize::from);
@@ -692,10 +654,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as MephistoKey;
 use crate::sensors::{self, FINGER, SensorBoard};
 
@@ -868,132 +829,47 @@ impl Machine {
     }
 }
 
-/// The machine switched on, its game new, and at `level` (Ronco's interfaces): New Game, then
-/// Change Level and the level's digit (Sargon 2.5 and 3.5, at level 1 after New Game); Options,
-/// d8 and Clear, then Change Level until its LEDs show the level, and Clear (Sargon 4.0, at
-/// level 0).
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    m.press(Key::NewGame, FINGER, stop)?;
-    if !m.model.gms() {
-        m.run(1.0, stop)?;
-        if level != 1 {
-            m.press(Key::ChangeLevel, FINGER, stop)?;
-            m.press_bits(Key::digit(level), FINGER, stop)?;
-        }
-        return Ok(m);
-    }
-    m.press_square(Square::D8, stop)?;
-    m.press(Key::White, FINGER, stop)?;
-    m.run(0.5, stop)?;
-    if level != 0 {
-        m.press(Key::ChangeLevel, FINGER, stop)?;
-        for _ in 0..9 {
-            if m.shown_level(stop)? == Some(level) {
-                break;
-            }
-            m.press(Key::ChangeLevel, FINGER, stop)?;
-        }
-        m.press(Key::White, FINGER, stop)?;
-    }
-    Ok(m)
-}
-
-/// Sargon on its ARB, playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Sargon {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-
-impl Sargon {
-    /// The program from its set's ROMs in order (`rom::load_set`), at `level` (0 to
-    /// [`Model::top_level`]).
-    pub fn new(model: Model, set: &[u8], level: u8) -> Sargon {
-        Sargon {
-            model,
-            fresh: Machine::new(model, set),
-            level: level.min(model.top_level()),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Sargon {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
 
     /// `Level`: 0 to 6, or 8 for Sargon 4.0.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 0..=self.model.top_level())
+    }
+
+    fn first_level(&self) -> u8 {
+        0
+    }
+
+    /// The machine switched on, its game new, and at `level` (Ronco's interfaces): New Game, then
+    /// Change Level and the level's digit (Sargon 2.5 and 3.5, at level 1 after New Game); Options,
+    /// d8 and Clear, then Change Level until its LEDs show the level, and Clear (Sargon 4.0, at
+    /// level 0).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.press(Key::NewGame, FINGER, stop)?;
+        if !self.model.gms() {
+            self.run(1.0, stop)?;
+            if level != 1 {
+                self.press(Key::ChangeLevel, FINGER, stop)?;
+                self.press_bits(Key::digit(level), FINGER, stop)?;
+            }
+            return Ok(());
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
+        self.press_square(Square::D8, stop)?;
+        self.press(Key::White, FINGER, stop)?;
+        self.run(0.5, stop)?;
+        if level != 0 {
+            self.press(Key::ChangeLevel, FINGER, stop)?;
+            for _ in 0..9 {
+                if self.shown_level(stop)? == Some(level) {
+                    break;
+                }
+                self.press(Key::ChangeLevel, FINGER, stop)?;
+            }
+            self.press(Key::White, FINGER, stop)?;
         }
-        if let Ok(level) = value.trim().parse::<u8>()
-            && level <= self.model.top_level()
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

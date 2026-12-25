@@ -1,10 +1,10 @@
 //! Mattel's Computer Chess.
 
 use crate::support::keyed::NEVER;
-use crate::support::play::{game, takeback};
+use crate::support::play::{engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::mattel::{Key, Machine, Mattel, Model};
+use femtochess_retro::mattel::{Key, Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 const LEVELS: [&str; 3] = ["1", "2", "3"];
@@ -15,17 +15,9 @@ const LEVELS: [&str; 3] = ["1", "2", "3"];
 fn the_machine_plays_both_sides() {
     let set = roms::load(Model::ComputerChess.set());
     let start = std::time::Instant::now();
-    let (_, moves) = game(
-        &mut Mattel::new(Model::ComputerChess, &set, LEVELS[0]),
-        false,
-        12,
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
     eprintln!("as Black: {}", moves.join(" "));
-    let (_, moves) = game(
-        &mut Mattel::new(Model::ComputerChess, &set, LEVELS[0]),
-        true,
-        8,
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -52,7 +44,7 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::ComputerChess.set());
-    let mut machine = Mattel::new(Model::ComputerChess, &set, LEVELS[0]);
+    let mut machine = engine_at(&set, LEVELS[0]);
     takeback(&mut machine);
 }
 
@@ -63,7 +55,7 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
 #[ignore = "needs the ROMs"]
 fn the_machines_promotion_is_read() {
     let set = roms::load(Model::ComputerChess.set());
-    let mut machine = Mattel::new(Model::ComputerChess, &set, LEVELS[0]);
+    let mut machine = engine_at(&set, LEVELS[0]);
     let (history, moves) = game(&mut machine, false, 80);
     eprintln!("{}", moves.join(" "));
     assert!(moves.iter().any(|m| m.len() == 5), "a promotion");

@@ -1,10 +1,10 @@
 //! Applied Concepts' Destiny Prodigy.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, last_move, takeback};
+use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::prodigy::{Machine, Prodigy, SET};
+use femtochess_retro::prodigy::{Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 const LEVELS: [&str; 7] = ["1", "2", "3", "5", "7", "4", "8"];
@@ -13,11 +13,11 @@ const LEVELS: [&str; 7] = ["1", "2", "3", "5", "7", "4", "8"];
 #[test]
 #[ignore = "needs the ROMs"]
 fn the_machine_plays_games() {
-    let set = roms::load(SET);
+    let set = roms::load(Model::Prodigy.set());
     let start = std::time::Instant::now();
-    let (_, moves) = game(&mut Prodigy::new(&set, LEVELS[0]), false, 12);
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
     eprintln!("as Black: {}", moves.join(" "));
-    let (_, moves) = game(&mut Prodigy::new(&set, LEVELS[0]), true, 8);
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -26,8 +26,8 @@ fn the_machine_plays_games() {
 #[test]
 #[ignore = "needs the ROMs"]
 fn every_level_is_taken() {
-    let set = roms::load(SET);
-    let mut fresh = Machine::new(&set);
+    let set = roms::load(Model::Prodigy.set());
+    let mut fresh = Machine::new(Model::Prodigy, &set);
     fresh.run(1.0, &NEVER).expect("runs");
     for level in LEVELS {
         let mut m = fresh.clone();
@@ -44,8 +44,8 @@ fn every_level_is_taken() {
 #[test]
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
-    let set = roms::load(SET);
-    let mut machine = Prodigy::new(&set, LEVELS[0]);
+    let set = roms::load(Model::Prodigy.set());
+    let mut machine = engine_at(&set, LEVELS[0]);
     takeback(&mut machine);
 }
 
@@ -55,8 +55,8 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
 #[ignore = "a measure, read by hand"]
 fn measure_speed() {
     use femtochess_retro::follow::Hands;
-    let set = roms::load(SET);
-    let mut m = Machine::new(&set);
+    let set = roms::load(Model::Prodigy.set());
+    let mut m = Machine::new(Model::Prodigy, &set);
     m.run(1.0, &NEVER).expect("runs");
     m.set_level(1, &NEVER).expect("runs");
     m.go(&NEVER).expect("runs");
@@ -70,11 +70,11 @@ fn measure_speed() {
 #[test]
 #[ignore = "needs the ROMs"]
 fn the_machines_promotion_is_followed() {
-    let set = roms::load(SET);
+    let set = roms::load(Model::Prodigy.set());
     // Found with `examples/promotion_search.rs` (prodigy white 1, seed 7).
     let game = "e2e4 h7h5 b1c3 e7e6 g1f3 g7g5 d2d4 g5g4 f3g1 d7d6 c1e3 e8d7 f1c4 b8a6 c4a6 f8g7 \
                 a6b5 d7e7 d1d3 h8h6 e3g5 e7f8 g5d8 c7c6 b5c4 h5h4 d8g5 e6e5 g5h6 g8e7 h6g7 f8e8 \
                 d4e5 c6c5 e5d6 b7b5 c3b5 a7a6 b5c7 e8d8 d6e7 d8c7 d3d8 c7b8 d8b6 c8b7";
-    let m = last_move(&mut Prodigy::new(&set, LEVELS[0]), true, game);
+    let m = last_move(&mut engine_at(&set, LEVELS[0]), true, game);
     assert_eq!(uci(m), "e7e8q");
 }

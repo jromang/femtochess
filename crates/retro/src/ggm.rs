@@ -8,53 +8,30 @@
 //! The program and any additional memory are on the cartridge.
 
 use std::sync::Arc;
-use std::time::Duration;
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Color, File, Move, Position, Rank, Role, Square};
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
-use crate::follow::{Clocked, Follower, Halt, Hands, Shown};
+use crate::follow::{Clocked, Halt, Hands, Shown};
 use crate::keypad::{self, KEY, Keypad};
 use crate::leds::Matrix;
 use crate::m6502::{self, Chip, Core, Hardware};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use crate::via::{Output, Via};
 
 const CLOCK: u64 = 2_000_000;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Boris,
-    Morphy,
-    Sandy,
-    Steinitz,
+models! {
+    pub enum Model {
+        Boris = "boris25",
+        Morphy = "morphy",
+        Sandy = "sandy",
+        Steinitz = "steinitz",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 4] = [Self::Boris, Self::Morphy, Self::Sandy, Self::Steinitz];
-
-    pub fn set(self) -> &'static str {
-        match self {
-            Self::Boris => "boris25",
-            Self::Morphy => "morphy",
-            Self::Sandy => "sandy",
-            Self::Steinitz => "steinitz",
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Boris => "Boris 2.5 1980",
-            Self::Morphy => "Morphy 1981",
-            Self::Sandy => "Sandy 1981",
-            Self::Steinitz => "Steinitz 1982",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Self::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn first(self) -> u8 {
         match self {
             Self::Boris | Self::Morphy => 0,
@@ -162,23 +139,16 @@ enum Key {
 }
 
 #[derive(Clone)]
-struct Machine {
+pub struct Machine {
     model: Model,
     core: Core<Io>,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
-    fn new(model: Model, set: &[u8]) -> Machine {
-        let mut mem = Memory::new(Arc::from(set), 0x1000);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let mut mem = Memory::new(Arc::from(set.bytes()), 0x1000);
         for base in [0x0000, 0x1000, 0x2000, 0x3000] {
             mem.map.ram(base, base + 0x7ff, |a| usize::from(a & 0x7ff));
             if model == Model::Steinitz {
@@ -299,114 +269,32 @@ impl Hands for Machine {
     }
 }
 
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    let boot = match m.model {
-        Model::Boris => 12.0,
-        Model::Morphy | Model::Sandy => 4.0,
-        Model::Steinitz => 3.0,
-    };
-    m.run(boot, stop)?;
-    if level != 1 {
-        m.press(Key::Level, stop)?;
-        m.run(KEY, stop)?;
-        m.press(Key::Number(level), stop)?;
-        m.press(Key::Enter, stop)?;
-        m.run(KEY, stop)?;
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        level_number(self.model, text)
     }
-    Ok(m)
-}
 
-#[derive(Clone, Debug)]
-pub struct Ggm {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
+    fn first_level(&self) -> u8 {
+        self.model.first()
+    }
 
-impl Ggm {
-    pub fn new(model: Model, set: &[u8], level: &str) -> Ggm {
-        let n = level_number(model, level).unwrap_or(model.first());
-        Ggm {
-            model,
-            fresh: Machine::new(model, set),
-            level: n,
-            follower: Follower::default(),
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let boot = match self.model {
+            Model::Boris => 12.0,
+            Model::Morphy | Model::Sandy => 4.0,
+            Model::Steinitz => 3.0,
+        };
+        self.run(boot, stop)?;
+        if level != 1 {
+            self.press(Key::Level, stop)?;
+            self.run(KEY, stop)?;
+            self.press(Key::Number(level), stop)?;
+            self.press(Key::Enter, stop)?;
+            self.run(KEY, stop)?;
         }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Ggm {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(n) = level_number(self.model, value)
-            && n != self.level
-        {
-            self.level = n;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

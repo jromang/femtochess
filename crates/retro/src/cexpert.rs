@@ -18,61 +18,28 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
 pub use crate::novag::Key;
 use crate::r65c02::{Board, Core, Lamps, Leds, Press, Ticker};
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Expert,
-    ForteA,
-    ForteA2,
-    ForteB,
-    ForteB2,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        Expert = "cexpert",
+        ForteA = "cfortea",
+        ForteA2 = "cfortea1",
+        ForteB = "cforteb",
+        ForteB2 = "cforteb1",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 5] = [
-        Model::Expert,
-        Model::ForteA,
-        Model::ForteA2,
-        Model::ForteB,
-        Model::ForteB2,
-    ];
-
-    /// The MAME set, the name on the card (`cexpert.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Expert => "cexpert",
-            Model::ForteA => "cfortea",
-            Model::ForteA2 => "cfortea1",
-            Model::ForteB => "cforteb",
-            Model::ForteB2 => "cforteb1",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Expert => "Constellation Expert 1985",
-            Model::ForteA => "Constellation Forte A 1986",
-            Model::ForteA2 => "Constellation Forte A2 1986",
-            Model::ForteB => "Constellation Forte B 1987",
-            Model::ForteB2 => "Constellation Forte B2 1987",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The Constellation Forte (else the Expert).
     pub fn forte(self) -> bool {
         self != Model::Expert
@@ -288,20 +255,13 @@ pub struct Machine {
     looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position, from its set's ROMs in order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let mut mem = Memory::new(model.image(set), 0x1000);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let mut mem = Memory::new(model.image(set.bytes()), 0x1000);
         // MAME's NVRAM default: all ones on the Expert, zeros on the Forte.
         mem.ram.fill(if model.forte() { 0 } else { 0xff });
         mem.map.ram(0x0000, 0x0fff, usize::from);
@@ -419,10 +379,9 @@ fn piece_of(code: u8) -> Option<Role> {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::r65c02::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -432,7 +391,7 @@ const LIT: f32 = 0.03;
 /// the Forte's square pressed after Set Level (`a1` to `b8`), then for `b8` its time controls
 /// (`60/00:10`: moves, then hours and minutes, or `99/00:05` a game in five minutes).
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Level {
+pub enum Level {
     Number(u8),
     Square(Square, String),
 }
@@ -680,120 +639,34 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, New Game pressed and set to `level` (Ronco's interfaces).
-fn switched_on(fresh: &Machine, level: &Level, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(2.0, stop)?;
-    m.press(Key::NewGame, FINGER, stop)?;
-    m.run(1.0, stop)?;
-    // The Expert's level is always set (Ronco's interface); the Forte's when it is not a1.
-    if m.model.forte() && *level == Level::first(m.model) {
-        return Ok(m);
+impl Program for Machine {
+    type Model = Model;
+    type Level = Level;
+
+    /// `Level`: the Expert's number, 1 to 14; the Forte's square after Set Level (`a1` to `b8`), with time controls after `b8`.
+    fn level(&self, text: &str) -> Option<Level> {
+        Level::parse(self.model, text)
     }
-    let text = match level {
-        Level::Number(n) => n.to_string(),
-        Level::Square(square, controls) => format!("{square} {controls}"),
-    };
-    m.set_level(&text, stop)?;
-    m.run(1.0, stop)?;
-    Ok(m)
-}
 
-/// A Constellation Expert or Forte playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Constellation {
-    model: Model,
-    fresh: Machine,
-    level: Level,
-    follower: Follower<Machine>,
-}
+    fn first_level(&self) -> Level {
+        Level::first(self.model)
+    }
 
-impl Constellation {
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level`: the Expert's
-    /// number (1 to 14: `1` plays 5 s a move), the Forte's square after Set Level and time
-    /// controls (`a1` plays 5 s a move, `b8 99/00:05` a game in 5 minutes).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Constellation {
-        Constellation {
-            model,
-            fresh: Machine::new(model, set),
-            level: Level::parse(model, level).unwrap_or_else(|| Level::first(model)),
-            follower: Follower::default(),
+    /// The machine switched on, New Game pressed and set to `level` (Ronco's interfaces).
+    fn begin(&mut self, level: Level, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(2.0, stop)?;
+        self.press(Key::NewGame, FINGER, stop)?;
+        self.run(1.0, stop)?;
+        // The Expert's level is always set (Ronco's interface); the Forte's when it is not a1.
+        if self.model.forte() && level == Level::first(self.model) {
+            return Ok(());
         }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, &self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Constellation {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-
-    /// `Level`: the Expert's number, 1 to 14; the Forte's square after Set Level (`a1` to
-    /// `b8`), with time controls after `b8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = Level::parse(self.model, value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        let text = match &level {
+            Level::Number(n) => n.to_string(),
+            Level::Square(square, controls) => format!("{square} {controls}"),
+        };
+        self.set_level(&text, stop)?;
+        self.run(1.0, stop)?;
+        Ok(())
     }
 }

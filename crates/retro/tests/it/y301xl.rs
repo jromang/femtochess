@@ -1,10 +1,11 @@
 //! Yeno's 301 XL.
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::takeback;
+use crate::support::play::{Find, engine_at, takeback};
 use crate::support::roms;
+use femtochess_engines::Engine;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::y301xl::{self, Machine, Model, Yeno301};
+use femtochess_retro::y301xl::{self, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position, Square};
 
@@ -14,7 +15,7 @@ const LEVELS: [&str; 7] = ["1", "3", "6", "8", "10", "12", "14"];
 /// A game: the machine plays `machine_white`'s side, the player the other, the player's move
 /// the first of `wanted` that is legal (else [`player_move`]); the moves in UCI.
 fn game(
-    machine: &mut Yeno301,
+    machine: &mut dyn Engine,
     machine_white: bool,
     plies: usize,
     wanted: &[&str],
@@ -28,7 +29,7 @@ fn game(
         }
         let m = if (position.turn() == Color::White) == machine_white {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
             assert!(position.is_legal(m), "{}", uci(m));
             m
@@ -56,19 +57,9 @@ fn game(
 fn the_machine_plays_both_sides() {
     let set = roms::load(Model::Yeno301Xl.set());
     let start = std::time::Instant::now();
-    let (_, moves) = game(
-        &mut Yeno301::new(Model::Yeno301Xl, &set, LEVELS[0]),
-        false,
-        12,
-        &[],
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12, &[]);
     eprintln!("as Black: {}", moves.join(" "));
-    let (_, moves) = game(
-        &mut Yeno301::new(Model::Yeno301Xl, &set, LEVELS[0]),
-        true,
-        8,
-        &[],
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8, &[]);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -80,12 +71,7 @@ fn the_machine_plays_both_sides() {
 fn the_players_castling_is_followed() {
     let set = roms::load(Model::Yeno301Xl.set());
     let wanted = ["e1g1", "e2e3", "g1f3", "f1e2", "f1d3", "g1h3", "d2d3"];
-    let (_, moves) = game(
-        &mut Yeno301::new(Model::Yeno301Xl, &set, LEVELS[0]),
-        false,
-        14,
-        &wanted,
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 14, &wanted);
     eprintln!("{}", moves.join(" "));
     assert!(moves.iter().any(|m| m == "e1g1"), "{}", moves.join(" "));
 }
@@ -112,7 +98,7 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Yeno301Xl.set());
-    let mut machine = Yeno301::new(Model::Yeno301Xl, &set, LEVELS[0]);
+    let mut machine = engine_at(&set, LEVELS[0]);
     takeback(&mut machine);
 }
 
@@ -122,7 +108,7 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
 #[ignore = "needs the ROMs"]
 fn the_machines_promotion_is_followed() {
     let set = roms::load(Model::Yeno301Xl.set());
-    let mut machine = Yeno301::new(Model::Yeno301Xl, &set, LEVELS[0]);
+    let mut machine = engine_at(&set, LEVELS[0]);
     let game = "c2c4 b7b5 c4b5 a7a6 b1c3 c7c6 b5c6 a8a7 c6d7 d8d7 g1f3 a7c7 c3e4 b8c6 d2d4 e7e5 \
                 d4e5 f7f6 e4d6 d7d6 e5d6 c6d8 d6c7 d8b7 d1a4 c8d7";
     let mut position = Chess::default();
@@ -130,7 +116,7 @@ fn the_machines_promotion_is_followed() {
     for (ply, expected) in game.split_whitespace().enumerate() {
         let m = if ply % 2 == 0 {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
             assert_eq!(uci(m), expected, "ply {ply}");
             m
@@ -144,7 +130,7 @@ fn the_machines_promotion_is_followed() {
         history.push(position.clone());
     }
     let promotion = machine
-        .find(&position, &history, &NEVER)
+        .find(&position, &history)
         .expect("the machine's promotion");
     assert_eq!(uci(promotion), "c7c8q");
     position.play_unchecked(promotion);
@@ -153,7 +139,7 @@ fn the_machines_promotion_is_followed() {
     position.play_unchecked(reply);
     history.push(position.clone());
     let next = machine
-        .find(&position, &history, &NEVER)
+        .find(&position, &history)
         .expect("a move after the promotion");
     assert!(position.is_legal(next));
 }

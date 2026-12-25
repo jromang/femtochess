@@ -1,9 +1,10 @@
 //! Novag's Diablo 68000 and Scorpio 68000.
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::diablo::{Diablo, Key, Machine, Model};
+use femtochess_engines::Engine;
+use femtochess_retro::diablo::{Key, Machine, Model};
 use femtochess_retro::follow::Clocked;
 use shakmaty::{Chess, Color, Move, Position};
 
@@ -20,10 +21,10 @@ fn the_machines_play_games() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
-        let mut machine = Diablo::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         let (_, moves) = game(&mut machine, false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let mut machine = Diablo::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         let (_, moves) = game(&mut machine, true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
@@ -37,7 +38,7 @@ fn the_machines_play_games() {
 fn speed() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut m = Machine::new(model, &model.image(&set));
+        let mut m = Machine::new(model, &set);
         m.run(1.0, &NEVER).expect("runs");
         m.press(Key::NewGame, 0.6, &NEVER).expect("runs");
         m.run(3.0, &NEVER).expect("runs");
@@ -65,7 +66,7 @@ fn speed() {
 fn every_level_is_taken() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let fresh = Machine::new(model, &model.image(&set));
+        let fresh = Machine::new(model, &set);
         for level in LEVELS {
             let mut m = fresh.clone();
             m.run(1.0, &NEVER).expect("runs");
@@ -91,7 +92,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Diablo, Model::Scorpio] {
         let set = roms::load(model.set());
-        let mut machine = Diablo::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         takeback(&mut machine);
     }
 }
@@ -124,7 +125,7 @@ fn feeding_move(position: &Chess, ply: usize) -> Move {
 
 /// Plays Black against a player who feeds it until it promotes, then two plies more (its
 /// board follows its own promotion); the promotion, or `None` if none came in `plies`.
-fn promotes(machine: &mut Diablo, plies: usize) -> Option<String> {
+fn promotes(machine: &mut dyn Engine, plies: usize) -> Option<String> {
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let mut moves = Vec::new();
@@ -135,7 +136,7 @@ fn promotes(machine: &mut Diablo, plies: usize) -> Option<String> {
         }
         let m = if position.turn() == Color::Black {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
             assert!(position.is_legal(m), "{}", uci(m));
             if m.is_promotion() && promoted.is_none() {
@@ -159,7 +160,7 @@ fn promotes(machine: &mut Diablo, plies: usize) -> Option<String> {
 fn the_machines_promotion_is_followed() {
     for model in [Model::Diablo, Model::Scorpio] {
         let set = roms::load(model.set());
-        match promotes(&mut Diablo::new(model, &set, LEVELS[0]), 90) {
+        match promotes(&mut engine_at(&set, LEVELS[0]), 90) {
             Some(m) => eprintln!("{model:?} promotes: {m}"),
             None => eprintln!("{model:?} did not promote"),
         }

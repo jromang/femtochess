@@ -5,24 +5,14 @@
 
 use femtochess_retro::follow::Clocked;
 use femtochess_retro::mephisto::Key;
-use femtochess_retro::mephisto68k::{Machine, Model, interleave};
+use femtochess_retro::mephisto68k::{Machine, Model};
 use femtochess_retro::rom;
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let model = match a[1].as_str() {
-        "dallas16" => Model::Dallas,
-        "roma16" => Model::Roma,
-        _ => Model::Amsterdam,
-    };
+    let model = Model::of_set(&a[1]).expect("a set of the family");
     let zip = std::fs::read(&a[2]).expect("the set");
-    let crcs: Vec<u32> = a[3..]
-        .iter()
-        .map(|c| u32::from_str_radix(c, 16).expect("crc"))
-        .collect();
-    let even = rom::from_zip(&zip, crcs[0]).expect("even");
-    let odd = rom::from_zip(&zip, crcs[1]).expect("odd");
-    let rom = interleave(&even, &odd);
+    let rom = rom::load_set(&zip, model.set()).expect("the ROMs");
     let never = || false;
     let mut m = Machine::new(model, &rom);
     let start = std::time::Instant::now();

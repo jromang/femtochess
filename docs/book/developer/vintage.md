@@ -12,7 +12,19 @@
   and [ARM2/ARM60](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/arm.md).
   The CPU cores are written for the
   ESP32-P4's RV32IMAFC (no allocation, no 64-bit division or double-precision arithmetic per
-  instruction); `femtochess_retro::machines` builds any machine from its set.
+  instruction).
+- **The registry**: `femtochess_retro::machines` builds any machine from its set, `rom::load_set`'s
+  files checked against the catalogue. Each family of machines that share a driver is one line of
+  its `FAMILIES`. The family's module declares its models with their MAME sets (`models!`), builds
+  the hardware (`new`), says how it is played (`follow::Hands`), and what its levels are and how
+  a game begins on it (`opponent::Program`, with `insert` for a machine that takes cartridges).
+  One engine, `opponent::Opponent`, plays them all.
+- **A new machine** of a known family is a line of its `models!`, and what sets its hardware apart.
+  A new family is a module and a line of `FAMILIES`. The tests of `machines.rs` need no ROM: they
+  check that each set is in one family, has its program in `rom::KNOWN`, builds, and takes the
+  levels offered to the player. The tables of the other crates are filled with
+  [the scripts](https://github.com/jromang/femtochess/blob/main/tools/vintage/README.md); then
+  record the machine's games (`tests/it/golden.rs`).
 - **Levels** are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), measured
   on the emulator where it has none.
 - **Tests**: `cargo xtask test --full` plays games with every machine whose ROMs

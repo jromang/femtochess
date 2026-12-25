@@ -2,10 +2,11 @@
 //! Sensory versions and Eldorado, Novag's Micro II).
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::sensory48::{Key, Machine, Model, Sensory48};
+use femtochess_retro::rom::VerifiedSet;
+use femtochess_retro::sensory48::{Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 
@@ -29,16 +30,16 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Sensory48::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Sensory48::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
 }
 
 /// The machine switched on, its game new (as the engine does).
-fn switched_on(model: Model, set: &[u8]) -> Machine {
+fn switched_on(model: Model, set: &VerifiedSet) -> Machine {
     let mut m = Machine::new(model, set);
     m.run(1.0, &NEVER).expect("runs");
     if matches!(
@@ -95,21 +96,9 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         Model::OpeningsZ8,
     ] {
         let set = roms::load(model.set());
-        let mut machine = Sensory48::new(model, &set, "1");
+        let mut machine = engine_at(&set, "1");
         takeback(&mut machine);
     }
-}
-
-#[test]
-fn z8_can_be_interrupted_and_reports_invalid_opcodes_separately() {
-    use femtochess_retro::sensory48::Halt;
-
-    let mut m = Machine::new(Model::MiniZ8, &[0xff; 2048]);
-    assert_eq!(m.run(1.0, &|| true), Err(Halt::Stopped));
-    assert!(m.seconds() < 1.0);
-    m.run(0.01, &NEVER).expect("resumes");
-    let mut bad = Machine::new(Model::MiniZ8, &[0x0f; 2048]);
-    assert_eq!(bad.run(1.0, &NEVER), Err(Halt::Crashed));
 }
 
 /// The machine's own promotion, its piece read as Ronco's interface reads it (Verify, then the
@@ -119,14 +108,14 @@ fn z8_can_be_interrupted_and_reports_invalid_opcodes_separately() {
 #[ignore = "needs the ROMs"]
 fn the_machines_promotion_is_read() {
     let set = roms::load(Model::Classic.set());
-    let mut machine = Sensory48::new(Model::Classic, &set, "1");
+    let mut machine = engine_at(&set, "1");
     let game = "a2a3 e7e5 e2e4 b8c6 f2f4 e5f4 g2g3 g8f6 b2b3 f4g3 c2c3 g3h2 d2d3 h2g1q a3a4";
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     for (ply, expected) in game.split_whitespace().enumerate() {
         let m = if ply % 2 == 1 {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
             assert_eq!(uci(m), expected, "ply {ply}");
             m
@@ -140,7 +129,7 @@ fn the_machines_promotion_is_read() {
         history.push(position.clone());
     }
     let next = machine
-        .find(&position, &history, &NEVER)
+        .find(&position, &history)
         .expect("a move after the promotion");
     assert!(position.is_legal(next), "{}", uci(next));
 }

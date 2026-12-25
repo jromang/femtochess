@@ -32,13 +32,14 @@ mod dual;
 pub(crate) use dual::Handoff;
 pub use dual::install_v5_worker;
 use std::sync::Arc;
-use std::time::Duration;
 
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins, Shared};
 pub use crate::follow::Halt;
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
 
 /// The hash table's largest size.
 const HASH: usize = 0x10_0000;
@@ -118,49 +119,50 @@ fn elite_v9_runs_each_v7_program_on_a_68030() {
     }
 }
 
-/// Machine profiles. The 2265 and 2325 revisions can share archives at different RAM sizes and clocks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Excel68k,
-    Excel68kB,
-    Excel68kC,
-    MachII,
-    MachIIB,
-    MachIII,
-    MachIIIB,
-    MachIIIC,
-    MachIV,
-    MachIVB,
-    EagV2,
-    EagV3,
-    Eag2265,
-    Eag2265B,
-    Eag2265C,
-    /// The V5: two 68000s.
-    EagV5,
-    EagV6,
-    EagV6Fast,
-    Eag2325,
-    Eag2325B,
-    Eag2325C,
-    Eag2325D,
-    Eag2325BFast,
-    Eag2325DFast,
-    /// The V9 uses the four V7 programs on a 68030 at 32 or 40 MHz.
-    EagV9,
-    EagV9Fast,
-    EagV9A,
-    EagV9AFast,
-    EagV9B,
-    EagV9BFast,
-    EagV9C,
-    EagV9CFast,
-    /// The V10: a 68040 at 25 MHz.
-    EagV10,
-    /// Wilfried Bucke's V11: a 68060 at 72 MHz (emulated as a 68040).
-    EagV11,
-    /// The Elite Premiere, its program switch on Vancouver (Richard Lang's program).
-    Premiere,
+models! {
+    /// Machine profiles. The 2265 and 2325 revisions can share archives at different RAM sizes and clocks.
+    pub enum Model {
+        Excel68k = "fex68k",
+        Excel68kB = "fex68ka",
+        Excel68kC = "fex68kb",
+        MachII = "fex68km2",
+        MachIIB = "fex68km2a",
+        MachIII = "fex68km3",
+        MachIIIB = "fex68km3a",
+        MachIIIC = "fex68km3b",
+        MachIV = "fex68km4",
+        MachIVB = "fex68km4a",
+        EagV2 = "feagv2",
+        EagV3 = "feagv3",
+        Eag2265 = "feagv4",
+        Eag2265B = "feagv4a",
+        Eag2265C = "feagv4b",
+        /// The V5: two 68000s.
+        EagV5 = "feagv5",
+        EagV6 = "feagv6",
+        EagV6Fast = "feagv6_oc",
+        Eag2325 = "feagv7",
+        Eag2325B = "feagv7a",
+        Eag2325C = "feagv7b",
+        Eag2325D = "feagv7c",
+        Eag2325BFast = "feagv7a_oc",
+        Eag2325DFast = "feagv7c_oc",
+        /// The V9 uses the four V7 programs on a 68030 at 32 or 40 MHz.
+        EagV9 = "feagv9",
+        EagV9Fast = "feagv9_oc",
+        EagV9A = "feagv9a",
+        EagV9AFast = "feagv9a_oc",
+        EagV9B = "feagv9b",
+        EagV9BFast = "feagv9b_oc",
+        EagV9C = "feagv9c",
+        EagV9CFast = "feagv9c_oc",
+        /// The V10: a 68040 at 25 MHz.
+        EagV10 = "feagv10",
+        /// Wilfried Bucke's V11: a 68060 at 72 MHz (emulated as a 68040).
+        EagV11 = "feagv11",
+        /// The Elite Premiere, its program switch on Vancouver (Richard Lang's program).
+        Premiere = "premiere",
+    }
 }
 
 /// The boards.
@@ -177,130 +179,6 @@ enum Kind {
 }
 
 impl Model {
-    pub const ALL: [Model; 35] = [
-        Model::Excel68k,
-        Model::Excel68kB,
-        Model::Excel68kC,
-        Model::MachII,
-        Model::MachIIB,
-        Model::MachIII,
-        Model::MachIIIB,
-        Model::MachIIIC,
-        Model::MachIV,
-        Model::MachIVB,
-        Model::EagV2,
-        Model::EagV3,
-        Model::Eag2265,
-        Model::Eag2265B,
-        Model::Eag2265C,
-        Model::EagV5,
-        Model::EagV6,
-        Model::EagV6Fast,
-        Model::Eag2325BFast,
-        Model::Eag2325DFast,
-        Model::Eag2325,
-        Model::Eag2325B,
-        Model::Eag2325C,
-        Model::Eag2325D,
-        Model::EagV9,
-        Model::EagV9Fast,
-        Model::EagV9A,
-        Model::EagV9AFast,
-        Model::EagV9B,
-        Model::EagV9BFast,
-        Model::EagV9C,
-        Model::EagV9CFast,
-        Model::EagV10,
-        Model::EagV11,
-        Model::Premiere,
-    ];
-
-    /// Machine ID. Use [`crate::rom::archive_set`] for the archive on the card.
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Excel68k => "fex68k",
-            Model::Excel68kB => "fex68ka",
-            Model::Excel68kC => "fex68kb",
-            Model::MachII => "fex68km2",
-            Model::MachIIB => "fex68km2a",
-            Model::MachIII => "fex68km3",
-            Model::MachIIIB => "fex68km3a",
-            Model::MachIIIC => "fex68km3b",
-            Model::MachIV => "fex68km4",
-            Model::MachIVB => "fex68km4a",
-            Model::EagV2 => "feagv2",
-            Model::EagV3 => "feagv3",
-            Model::Eag2265 => "feagv4",
-            Model::Eag2265B => "feagv4a",
-            Model::Eag2265C => "feagv4b",
-            Model::EagV5 => "feagv5",
-            Model::EagV6 => "feagv6",
-            Model::EagV6Fast => "feagv6_oc",
-            Model::Eag2325BFast => "feagv7a_oc",
-            Model::Eag2325DFast => "feagv7c_oc",
-            Model::Eag2325 => "feagv7",
-            Model::Eag2325B => "feagv7a",
-            Model::Eag2325C => "feagv7b",
-            Model::Eag2325D => "feagv7c",
-            Model::EagV9 => "feagv9",
-            Model::EagV9Fast => "feagv9_oc",
-            Model::EagV9A => "feagv9a",
-            Model::EagV9AFast => "feagv9a_oc",
-            Model::EagV9B => "feagv9b",
-            Model::EagV9BFast => "feagv9b_oc",
-            Model::EagV9C => "feagv9c",
-            Model::EagV9CFast => "feagv9c_oc",
-            Model::EagV10 => "feagv10",
-            Model::EagV11 => "feagv11",
-            Model::Premiere => "premiere",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Excel68k => "Excel 68000 1987",
-            Model::Excel68kB => "Excel 68000 (2) 1987",
-            Model::Excel68kC => "Excel 68000 (3) 1987",
-            Model::MachII => "Excel Mach II 1988",
-            Model::MachIIB => "Excel Mach II (2) 1988",
-            Model::MachIII => "Excel Mach III 1988",
-            Model::MachIIIB => "Excel Mach III (2) 1988",
-            Model::MachIIIC => "Excel Mach III (3) 1988",
-            Model::MachIV => "Excel Mach IV 1989",
-            Model::MachIVB => "Excel Mach IV (2) 1989",
-            Model::EagV2 => "Elite Avant Garde V2 1989",
-            Model::EagV3 => "Elite Avant Garde V3 1989",
-            Model::Eag2265 => "Elite Avant Garde 2265 1989",
-            Model::Eag2265B => "Elite Avant Garde 2265 (2) 1989",
-            Model::Eag2265C => "Elite Avant Garde 2265 (3) 1989",
-            Model::EagV5 => "Elite Avant Garde V5 1989",
-            Model::EagV6 => "Elite Avant Garde V6 20 MHz 1989",
-            Model::EagV6Fast => "Elite Avant Garde V6 25 MHz 1989",
-            Model::Eag2325BFast => "Elite Avant Garde V7 (2) 28 MHz 1989",
-            Model::Eag2325DFast => "Elite Avant Garde V7 (4) 28 MHz 1989",
-            Model::Eag2325 => "Elite Avant Garde 2325 1989",
-            Model::Eag2325B => "Elite Avant Garde 2325 (2) 1989",
-            Model::Eag2325C => "Elite Avant Garde 2325 (3) 1989",
-            Model::Eag2325D => "Elite Avant Garde 2325 (4) 1989",
-            Model::EagV9 => "Elite Avant Garde V9 (1) 32 MHz 1989",
-            Model::EagV9Fast => "Elite Avant Garde V9 (1) 40 MHz 1989",
-            Model::EagV9A => "Elite Avant Garde V9 (2) 32 MHz 1989",
-            Model::EagV9AFast => "Elite Avant Garde V9 (2) 40 MHz 1989",
-            Model::EagV9B => "Elite Avant Garde V9 (3) 32 MHz 1989",
-            Model::EagV9BFast => "Elite Avant Garde V9 (3) 40 MHz 1989",
-            Model::EagV9C => "Elite Avant Garde V9 (4) 32 MHz 1989",
-            Model::EagV9CFast => "Elite Avant Garde V9 (4) 40 MHz 1989",
-            Model::EagV10 => "Elite Avant Garde V10 1990",
-            Model::EagV11 => "Elite Avant Garde V11 2001",
-            Model::Premiere => "Elite Premiere 1992",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn kind(self) -> Kind {
         match self {
             Model::Excel68k
@@ -991,14 +869,7 @@ pub struct Machine {
     pressed_until: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 /// How long a pressed square of the Excel reads pressed: 200 ms (MAME's sensor board delay).
 const PRESSED_MS: u64 = 200;
@@ -1008,7 +879,8 @@ const GAP_MS: u64 = 50;
 impl Machine {
     /// The machine switched on, its pieces in the starting position (`image`: the CPU's
     /// memory from 0, [`Model::image`]).
-    pub fn new(model: Model, image: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let image = &model.image(set.bytes())[..];
         let kind = model.kind();
         let map = Map::of(model);
         let mut mem = Memory {
@@ -1478,10 +1350,9 @@ impl Leds {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as MephistoKey;
 use crate::pressure::{self, PressureBoard};
 use crate::sensors::{self, SensorBoard};
@@ -1503,15 +1374,10 @@ impl Model {
     }
 }
 
-/// A level: the square pressed after Level (`a1` to `h8`).
-fn level_square(level: &str) -> Option<Square> {
-    level.trim().parse().ok()
-}
-
 impl Machine {
     /// Sets the level: Level, the level's square, Clear (Ronco's interfaces).
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let Some(square) = level_square(level) else {
+        let Some(square) = square_named(level) else {
             return Ok(());
         };
         let excel = self.io.kind == Kind::Excel;
@@ -1738,130 +1604,36 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, its game new, and at `level` (Ronco's interfaces): the Excel as it
-/// starts (the Mach IV once Clear is held), the Elite Avant Garde after New Game.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    if m.model.held_clear() {
-        m.run(0.5, stop)?;
-        m.press(Key::Clear, 2.0, stop)?;
-        m.run(0.5, stop)?;
-    } else if m.io.kind == Kind::Excel {
-        m.run(1.0, stop)?;
-    } else {
-        m.run(1.0, stop)?;
-        m.press(Key::NewGame, 1.0, stop)?;
-        m.run(3.0, stop)?;
-    }
-    if level != m.model.first_level() {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A machine of the driver playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Fidelity68k {
-    model: Model,
-    fresh: Machine,
-    /// The square pressed after Level (`a1`…).
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Fidelity68k {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into its memory by
-    /// [`Model::image`]), at `level`: the square pressed after Level (`a1` to `h8`).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Fidelity68k {
-        let level = match level_square(level) {
-            Some(_) => level.trim().to_ascii_lowercase(),
-            None => model.first_level().to_string(),
-        };
-        Fidelity68k {
-            model,
-            fresh: Machine::new(model, &model.image(set)),
-            level,
-            follower: Follower::default(),
-        }
-    }
-
-    /// The cycles the V5's two CPUs run on their own between two meetings ([`LINK_SLICE`]).
-    pub fn set_link_slice(&mut self, cycles: u32) {
-        self.fresh.set_link_slice(cycles);
-        self.follower.clear();
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Fidelity68k {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: the square pressed after Level, `a1` to `h8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        square_named(text).map(|_| text.trim().to_ascii_lowercase())
+    }
+
+    fn first_level(&self) -> String {
+        self.model.first_level().to_owned()
+    }
+
+    /// The machine switched on, its game new, and at `level` (Ronco's interfaces): the Excel as it
+    /// starts (the Mach IV once Clear is held), the Elite Avant Garde after New Game.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if self.model.held_clear() {
+            self.run(0.5, stop)?;
+            self.press(Key::Clear, 2.0, stop)?;
+            self.run(0.5, stop)?;
+        } else if self.io.kind == Kind::Excel {
+            self.run(1.0, stop)?;
+        } else {
+            self.run(1.0, stop)?;
+            self.press(Key::NewGame, 1.0, stop)?;
+            self.run(3.0, stop)?;
         }
-        let value = value.trim().to_ascii_lowercase();
-        if name.eq_ignore_ascii_case("level")
-            && level_square(&value).is_some()
-            && value != self.level
-        {
-            self.level = value;
-            self.follower.clear();
+        if level != self.model.first_level() {
+            self.set_level(&level, stop)?;
         }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

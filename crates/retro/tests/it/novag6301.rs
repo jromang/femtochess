@@ -1,10 +1,11 @@
 //! Kittinger's Constellation Junior, Accord and Mentor 16.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
+use femtochess_engines::Engine;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::novag6301::{Machine, Model, Novag6301};
+use femtochess_retro::novag6301::{Machine, Model};
 use shakmaty::{Chess, Color, Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first (the
@@ -70,9 +71,9 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Novag6301::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Novag6301::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -101,7 +102,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut machine = Novag6301::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         takeback(&mut machine);
     }
 }
@@ -141,7 +142,7 @@ fn speed() {
 /// promotes (and two plies more): the positions, the ply of the promotion and its move; `None`
 /// if it never does.
 fn promotion_game(
-    machine: &mut Novag6301,
+    machine: &mut dyn Engine,
     machine_white: bool,
     variant: usize,
     plies: usize,
@@ -156,7 +157,7 @@ fn promotion_game(
         }
         let m = if (position.turn() == Color::White) == machine_white {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
             assert!(position.is_legal(m), "{}", uci(m));
             if m.is_promotion() && promoted.is_none() {
@@ -183,7 +184,7 @@ fn the_machines_promotion_is_a_queen() {
         let level = levels(model)[0];
         let (history, ply, m) = (0..8)
             .find_map(|attempt| {
-                let mut machine = Novag6301::new(model, &set, level);
+                let mut machine = engine_at(&set, level);
                 promotion_game(&mut machine, attempt % 2 == 1, attempt / 2, 200)
             })
             .unwrap_or_else(|| panic!("{model:?}: no promotion"));

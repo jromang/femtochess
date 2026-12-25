@@ -1,9 +1,9 @@
 //! CXG's Sphinx Galaxy, Dominator and Commander.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{ends_and_plays_on, game, takeback};
+use crate::support::play::{ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::dominator::{Key, Machine, Model, Sphinx};
+use femtochess_retro::dominator::{Key, Machine, Model};
 use femtochess_retro::follow::Clocked;
 use shakmaty::{File, Rank, Square};
 
@@ -25,9 +25,9 @@ fn every_model_plays() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let quickest = levels(model)[0];
-        let (_, moves) = game(&mut Sphinx::new(model, &set, quickest), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, quickest), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Sphinx::new(model, &set, quickest), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, quickest), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -83,7 +83,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Dominator, Model::Galaxy, Model::Commander] {
         let set = roms::load(model.set());
-        let mut machine = Sphinx::new(model, &set, "a2");
+        let mut machine = engine_at(&set, "a2");
         takeback(&mut machine);
     }
 }
@@ -117,7 +117,7 @@ fn the_machines_promotion_is_read() {
     ];
     for (model, game, promotion) in games {
         let set = roms::load(model.set());
-        let last = ends_and_plays_on(&mut Sphinx::new(model, &set, "a1"), true, game);
+        let last = ends_and_plays_on(&mut engine_at(&set, "a1"), true, game);
         assert_eq!(uci(last), promotion, "{model:?}");
     }
 }

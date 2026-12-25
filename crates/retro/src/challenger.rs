@@ -22,7 +22,6 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Chess, Move, Role, Square};
 
@@ -31,25 +30,28 @@ use crate::cpu::z80;
 pub use crate::follow::Halt;
 use crate::i8255::I8255;
 use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use crate::run80::{Lit, Memories, Sampler, Timebase};
 
-/// The machines of these drivers, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// Chess Challenger "10" (model CCX, revision B), 1978.
-    Cc10,
-    /// Chess Challenger "10" (model CCX), its first program.
-    Cc10a,
-    /// Chess Challenger "7", 1980 (101-32016).
-    Cc7,
-    /// Chess Challenger "7", 1979 (revision B).
-    Cc7a,
-    /// Voice Chess Challenger, 1979 (101-32013).
-    Vcc,
-    /// Voice Chess Challenger, its first ROM.
-    Vcca,
-    /// Advanced Voice Chess Challenger, 1980.
-    Avcc,
+models! {
+    /// The machines of these drivers, by their MAME set.
+    pub enum Model {
+        /// Chess Challenger "10" (model CCX, revision B), 1978.
+        Cc10 = "cc10",
+        /// Chess Challenger "10" (model CCX), its first program.
+        Cc10a = "cc10a",
+        /// Chess Challenger "7", 1980 (101-32016).
+        Cc7 = "cc7",
+        /// Chess Challenger "7", 1979 (revision B).
+        Cc7a = "cc7a",
+        /// Voice Chess Challenger, 1979 (101-32013).
+        Vcc = "vcc",
+        /// Voice Chess Challenger, its first ROM.
+        Vcca = "vcca",
+        /// Advanced Voice Chess Challenger, 1980.
+        Avcc = "avcc",
+    }
 }
 
 /// The boards of these machines.
@@ -64,47 +66,6 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 7] = [
-        Model::Cc10a,
-        Model::Cc10,
-        Model::Cc7a,
-        Model::Cc7,
-        Model::Vcca,
-        Model::Vcc,
-        Model::Avcc,
-    ];
-
-    /// The MAME set, the name on the card (`cc10.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Cc10 => "cc10",
-            Model::Cc10a => "cc10a",
-            Model::Cc7 => "cc7",
-            Model::Cc7a => "cc7a",
-            Model::Vcc => "vcc",
-            Model::Vcca => "vcca",
-            Model::Avcc => "avcc",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Cc10 => "Chess Challenger 10 B 1978",
-            Model::Cc10a => "Chess Challenger 10 A 1978",
-            Model::Cc7 => "Chess Challenger 7 1980",
-            Model::Cc7a => "Chess Challenger 7 1979",
-            Model::Vcc => "Voice Chess Challenger 1979",
-            Model::Vcca => "Voice Chess Challenger A 1979",
-            Model::Avcc => "Advanced Voice Chess Challenger 1980",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn board(self) -> Board {
         match self {
             Model::Cc7 | Model::Cc7a => Board::Bcc,
@@ -438,19 +399,12 @@ pub struct Machine {
     hw: Hardware,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let rom = model.image(set);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom = model.image(set.bytes());
         let clock = model.clock();
         let ppi = I8255::new([0, 0, 0xff]);
         let hw = match model.board() {
@@ -518,9 +472,7 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
-
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 
 /// The digit the display shows for each level, 1 to 10 (Ronco's interfaces; 10: `0` on the
 /// "10", `H` on the voice models).
@@ -649,116 +601,30 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interfaces: RE on the "7" and the
-/// "10", a second, the level).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(0.5, stop)?;
-    if m.model.board() != Board::Vcc {
-        m.reset(1.0, stop)?;
-    }
-    m.run(1.0, stop)?;
-    if level_number(m.model, level) != Some(1) {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A Chess Challenger playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Challenger {
-    model: Model,
-    fresh: Machine,
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Challenger {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`: `1` (the quickest) to
-    /// `7` on the "7", `10` on the others (`H` too on the voice models).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Challenger {
-        let n = level_number(model, level).unwrap_or(1);
-        Challenger {
-            model,
-            fresh: Machine::new(model, set),
-            level: n.to_string(),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Challenger {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: `1` to `7` on the "7", `1` to `10` on the others.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        level_number(self.model, text).map(|n| n.to_string())
+    }
+
+    fn first_level(&self) -> String {
+        "1".to_owned()
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interfaces: RE on the "7" and the
+    /// "10", a second, the level).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(0.5, stop)?;
+        if self.model.board() != Board::Vcc {
+            self.reset(1.0, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
+        self.run(1.0, stop)?;
+        if level_number(self.model, &level) != Some(1) {
+            self.set_level(&level, stop)?;
         }
-        if let Some(n) = level_number(self.model, value) {
-            let level = n.to_string();
-            if level != self.level {
-                self.level = level;
-                self.follower.clear();
-            }
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

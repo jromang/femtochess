@@ -2,9 +2,9 @@
 //! Challengers).
 
 use crate::support::keyed::{NEVER, player_move_to_a_queen, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::challenger::{Challenger, Key, Machine, Model};
+use femtochess_retro::challenger::{Key, Machine, Model};
 use femtochess_retro::follow::Clocked;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position};
@@ -26,9 +26,9 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Challenger::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Challenger::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -58,7 +58,7 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Cc10.set());
-    let mut machine = Challenger::new(Model::Cc10, &set, "1");
+    let mut machine = engine_at(&set, "1");
     takeback(&mut machine);
 }
 
@@ -95,7 +95,7 @@ fn speed() {
 fn the_players_castling_is_followed() {
     for model in [Model::Cc7, Model::Cc10, Model::Vcc] {
         let set = roms::load(model.set());
-        let mut machine = Challenger::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let plan = [
             "e2e4", "g1f3", "f1c4", "f1e2", "f1d3", "f1b5", "e1g1", "f1e1",
         ];
@@ -107,11 +107,9 @@ fn the_players_castling_is_followed() {
                 break;
             }
             let m = if position.turn() == Color::Black {
-                let m = machine
-                    .find(&position, &history, &NEVER)
-                    .unwrap_or_else(|| {
-                        panic!("{model:?}: the machine's move after {}", moves.join(" "))
-                    });
+                let m = machine.find(&position, &history).unwrap_or_else(|| {
+                    panic!("{model:?}: the machine's move after {}", moves.join(" "))
+                });
                 assert!(position.is_legal(m), "{}", uci(m));
                 m
             } else {
@@ -133,7 +131,7 @@ fn the_players_castling_is_followed() {
         assert!(moves.iter().any(|m| m == "e1g1"), "{model:?}: no castling");
         if moves.iter().any(|m| m == "f1e1") && !position.is_game_over() {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("{model:?}: no move after the rook's"));
             assert!(position.is_legal(m));
         }
@@ -147,13 +145,13 @@ fn the_players_castling_is_followed() {
 fn a_flashing_mate_is_read() {
     let set = roms::load(Model::Vcc.set());
     let game = "a2a3 g8f6 h2h4 b8c6 g2g4 f6g4 f2f4 e7e5 f1h3 d8h4 e1f1 h4f2";
-    let mut machine = Challenger::new(Model::Vcc, &set, "1");
+    let mut machine = engine_at(&set, "1");
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     for (ply, expected) in game.split_whitespace().enumerate() {
         let m = if position.turn() == Color::Black {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
             assert_eq!(uci(m), expected, "ply {ply}");
             m

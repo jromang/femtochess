@@ -18,84 +18,40 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{self, Cpu65, Io65, Mem, Memory};
 use crate::m6502;
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 use shakmaty::{File, Rank, Square};
 
 pub use crate::follow::Halt;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// The Excellence (model 6080), 1985.
-    Excellence,
-    /// The Excellence (model EP12): its first program, on the G65SC102 at 3 MHz.
-    ExcellenceEp12a,
-    /// The Excellence (model EP12) on an R65C02 at 4 MHz.
-    ExcellenceEp12,
-    /// The Excellence (model 6080B), its 1987 program.
-    Excellence87,
-    /// The Excel Display (model 6093): the 1987 program, a display of four digits more.
-    ExcelDisplay,
-    /// The Voice Excellence (model 6092): the 1987 program and a speech board.
-    VoiceExcellence,
-    ParExcellence,
-    /// The Par Excellence's other known ROM.
-    ParExcellence2,
-    /// Remote Control Systems' Granit S: Peter Reckwitz's modified SC12B board (an R65C02 at
-    /// 8 MHz, the board's lines inverted), with a program based on the Par Excellence's.
-    GranitS,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        /// The Excellence (model 6080), 1985.
+        Excellence = "fexcela",
+        /// The Excellence (model EP12): its first program, on the G65SC102 at 3 MHz.
+        ExcellenceEp12a = "fexcel12a",
+        /// The Excellence (model EP12) on an R65C02 at 4 MHz.
+        ExcellenceEp12 = "fexcel12",
+        /// The Excellence (model 6080B), its 1987 program.
+        Excellence87 = "fexcel",
+        /// The Excel Display (model 6093): the 1987 program, a display of four digits more.
+        ExcelDisplay = "fexceld",
+        /// The Voice Excellence (model 6092): the 1987 program and a speech board.
+        VoiceExcellence = "fexcelv",
+        ParExcellence = "fexcelp",
+        /// The Par Excellence's other known ROM.
+        ParExcellence2 = "fexcelpa",
+        /// Remote Control Systems' Granit S: Peter Reckwitz's modified SC12B board (an R65C02 at
+        /// 8 MHz, the board's lines inverted), with a program based on the Par Excellence's.
+        GranitS = "granits",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 9] = [
-        Model::ExcellenceEp12a,
-        Model::ExcellenceEp12,
-        Model::Excellence,
-        Model::Excellence87,
-        Model::ExcelDisplay,
-        Model::VoiceExcellence,
-        Model::ParExcellence,
-        Model::ParExcellence2,
-        Model::GranitS,
-    ];
-
-    /// The MAME set, the name on the card (`fexcelp.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Excellence => "fexcela",
-            Model::ExcellenceEp12a => "fexcel12a",
-            Model::ExcellenceEp12 => "fexcel12",
-            Model::Excellence87 => "fexcel",
-            Model::ExcelDisplay => "fexceld",
-            Model::VoiceExcellence => "fexcelv",
-            Model::ParExcellence => "fexcelp",
-            Model::ParExcellence2 => "fexcelpa",
-            Model::GranitS => "granits",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Excellence => "Excellence 1985",
-            Model::ExcellenceEp12a => "Excellence EP12a 1985",
-            Model::ExcellenceEp12 => "Excellence EP12 1985",
-            Model::Excellence87 => "Excellence 1987",
-            Model::ExcelDisplay => "Excel Display 1987",
-            Model::VoiceExcellence => "Voice Excellence 1987",
-            Model::ParExcellence => "Par Excellence 1986",
-            Model::ParExcellence2 => "Par Excellence (set 2) 1986",
-            Model::GranitS => "Granit S 1986",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The CPU clock.
     pub fn clock(self) -> u64 {
         match self {
@@ -390,20 +346,13 @@ pub struct Machine {
     looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its program's ROM.
-    pub fn new(model: Model, rom: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         // The 32 KB from `$8000`.
-        let mut mem = Memory::new(Arc::from(model.image(rom)), 0x2000);
+        let mut mem = Memory::new(Arc::from(model.image(set.bytes())), 0x2000);
         let ram_mask = model.ram_mask();
         mem.map.ram(0x0000, 0x3fff, |a| usize::from(a & ram_mask));
         mem.map.rom(0x8000, 0xffff, |a| usize::from(a - 0x8000));
@@ -475,10 +424,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::pressure::{self, FINGER, LOOK, PressureBoard};
 
 /// A short look, for the LEDs that flash.
@@ -622,113 +570,28 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level`; the Granit S's game begun with New Game first
-/// (Ronco's interface).
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    if m.model == Model::GranitS {
-        m.press(Key::NewGame, 0.5, stop)?;
-        m.run(1.0, stop)?;
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=12)
     }
-    m.set_level(level, stop)?;
-    Ok(m)
-}
 
-/// A machine of the Excellence family playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Fidelity {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
+    fn first_level(&self) -> u8 {
+        6
+    }
 
-impl Fidelity {
-    /// The machine from its program's ROM, at `level` (1 to 12; the Par Excellence's level 6,
-    /// the one it starts at, plays 5 s a move).
-    pub fn new(model: Model, rom: &[u8], level: u8) -> Fidelity {
-        Fidelity {
-            model,
-            fresh: Machine::new(model, rom),
-            level: level.clamp(1, 12),
-            follower: Follower::default(),
+    /// The machine switched on and set to `level`; the Granit S's game begun with New Game first
+    /// (Ronco's interface).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        if self.model == Model::GranitS {
+            self.press(Key::NewGame, 0.5, stop)?;
+            self.run(1.0, stop)?;
         }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Fidelity {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Ok(level) = value.trim().parse::<u8>()
-            && (1..=12).contains(&level)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        self.set_level(level, stop)?;
+        Ok(())
     }
 }
 
@@ -743,8 +606,8 @@ mod tests {
         let rom = crate::rom::load_set(&archive, "fexcelp").expect("the Par Excellence's ROM");
         let never = || false;
         for level in [1, 8, 11] {
-            let mut m = switched_on(&Machine::new(Model::ParExcellence, &rom), level, &never)
-                .expect("runs");
+            let mut m = Machine::new(Model::ParExcellence, &rom);
+            m.begin(level, &never).expect("runs");
             m.press(Key::Level, 0.5, &never).expect("runs");
             m.leds();
             m.run(LOOK, &never).expect("runs");

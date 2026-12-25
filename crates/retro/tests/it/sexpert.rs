@@ -1,10 +1,10 @@
 //! Novag's Super Expert and Super Forte.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, last_move, takeback};
+use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::{Clocked, Hands};
-use femtochess_retro::sexpert::{Key, Machine, Model, SuperExpert};
+use femtochess_retro::sexpert::{Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Move, Position, Role, Square};
 
@@ -28,10 +28,10 @@ fn every_model_plays() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
-        let mut machine = SuperExpert::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         let (_, moves) = game(&mut machine, false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let mut machine = SuperExpert::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         let (_, moves) = game(&mut machine, true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
@@ -68,7 +68,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::SuperExpertC, Model::SuperForteC] {
         let set = roms::load(model.set());
-        let mut machine = SuperExpert::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         takeback(&mut machine);
     }
 }
@@ -82,7 +82,7 @@ fn the_machines_promotion_is_read() {
         let set = roms::load(model.set());
         let game = "a2a3 g7g6 g1h3 f8g7 e2e3 d7d5 e3e4 c8h3 b1c3 h3e6 c3a4 d5e4 a1a2 e6a2 \
                     f2f4 e4f3 h1g1 f3f2 e1e2";
-        let last = last_move(&mut SuperExpert::new(model, &set, "a1"), false, game);
+        let last = last_move(&mut engine_at(&set, "a1"), false, game);
         assert_eq!(uci(last), "f2g1q", "{model:?}");
     }
 }

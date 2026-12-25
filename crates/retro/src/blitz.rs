@@ -7,10 +7,18 @@ use crate::{
     cpu::h8::{Board, Core, Part},
     follow::{Clocked, Halt, Hands, Shown},
     leds::Matrix,
-    opponent::{self, Program},
+    opponent::{Program, square_named},
     r65c02::{self, Sensory},
+    rom::VerifiedSet,
 };
 use shakmaty::{Bitboard, Chess, Move, Role, Square};
+
+models! {
+    pub(crate) enum Model {
+        Blitz = "kblitz" | "kblitza" | "kblitzx" | "kblitzxa",
+    }
+}
+
 #[derive(Clone)]
 struct Io {
     squares: Magnets,
@@ -82,50 +90,54 @@ impl Board for Io {
     }
 }
 #[derive(Clone)]
-struct Machine {
+pub(crate) struct Machine {
     core: Core<Io>,
     piece: Option<Role>,
 }
-pub(crate) fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn femtochess_engines::Engine>> {
-    let io = Io {
-        squares: Magnets::start(),
-        leds: Matrix::new(8),
-        rows: 0,
-        mux: 0,
-        p3: 255,
-        p6: 255,
-        strength: 0,
-        sense: false,
-        mode: 5,
-        shuttle: 0,
-        common: 0,
-        segment: false,
-        lcd: Matrix::new(4),
-    };
-    opponent::engine(
-        set,
-        Machine {
-            core: Core::new(Part::H8325, rom, 10_000_000, io),
-            piece: None,
-        },
-    )
-}
 impl Machine {
+    pub(crate) fn new(_: Model, set: &VerifiedSet) -> Machine {
+        let io = Io {
+            squares: Magnets::start(),
+            leds: Matrix::new(8),
+            rows: 0,
+            mux: 0,
+            p3: 255,
+            p6: 255,
+            strength: 0,
+            sense: false,
+            mode: 5,
+            shuttle: 0,
+            common: 0,
+            segment: false,
+            lcd: Matrix::new(4),
+        };
+        Machine {
+            core: Core::new(Part::H8325, set.bytes(), 10_000_000, io),
+            piece: None,
+        }
+    }
     fn turn(&mut self, delta: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.core.board.shuttle = (self.core.board.shuttle + delta) & 3;
         self.core.run(0.5, stop)
     }
 }
 impl Program for Machine {
-    fn start(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    type Model = Model;
+    type Level = Square;
+
+    fn level(&self, text: &str) -> Option<Square> {
+        square_named(text)
+    }
+    fn first_level(&self) -> Square {
+        Square::A3
+    }
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.core.ram_mut().fill(0xff);
         self.core.run(7., stop)?;
-        if let Ok(s) = Square::from_ascii(level.to_ascii_lowercase().as_bytes())
-            && s != Square::A3
-        {
+        if level != Square::A3 {
             // Like Ronco's interface, set both copies of the level word after calibration.
             for i in [0x394, 0x398] {
-                self.core.ram_mut()[i + 1] = (s.file() as u8) * 16 + s.rank() as u8;
+                self.core.ram_mut()[i + 1] = (level.file() as u8) * 16 + level.rank() as u8;
             }
         }
         Ok(())

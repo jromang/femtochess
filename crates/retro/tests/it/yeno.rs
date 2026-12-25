@@ -1,10 +1,10 @@
 //! Yeno's 532 XL.
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::yeno::{Key, Machine, Model, Yeno};
+use femtochess_retro::yeno::{Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 
@@ -18,9 +18,9 @@ const LEVELS: [&str; 7] = ["TI 1", "TI 2", "TI 3", "TI 5", "TI 7", "TI 8", "TI 9
 fn the_machine_plays_both_sides() {
     let set = roms::load(Model::Yeno532Xl.set());
     let start = std::time::Instant::now();
-    let (_, moves) = game(&mut Yeno::new(Model::Yeno532Xl, &set, LEVELS[0]), false, 12);
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
     eprintln!("as Black: {}", moves.join(" "));
-    let (_, moves) = game(&mut Yeno::new(Model::Yeno532Xl, &set, LEVELS[0]), true, 8);
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -53,7 +53,7 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Yeno532Xl.set());
-    let mut machine = Yeno::new(Model::Yeno532Xl, &set, LEVELS[0]);
+    let mut machine = engine_at(&set, LEVELS[0]);
     takeback(&mut machine);
 }
 
@@ -63,7 +63,7 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
 #[ignore = "needs the ROMs"]
 fn the_machines_promotion_is_read() {
     let set = roms::load(Model::Yeno532Xl.set());
-    let mut machine = Yeno::new(Model::Yeno532Xl, &set, LEVELS[0]);
+    let mut machine = engine_at(&set, LEVELS[0]);
     let game = "c2c4 c7c6 b1c3 a7a5 e2e4 f7f6 d1h5 g7g6 h5d1 a5a4 c3a4 d7d5 c4d5 f8h6 d5c6 h6f8 \
                 c6b7 d8d6";
     let mut position = Chess::default();
@@ -71,7 +71,7 @@ fn the_machines_promotion_is_read() {
     for (ply, expected) in game.split_whitespace().enumerate() {
         let m = if ply % 2 == 0 {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
             assert_eq!(uci(m), expected, "ply {ply}");
             m
@@ -85,7 +85,7 @@ fn the_machines_promotion_is_read() {
         history.push(position.clone());
     }
     let promotion = machine
-        .find(&position, &history, &NEVER)
+        .find(&position, &history)
         .expect("the machine's promotion");
     assert_eq!(uci(promotion), "b7a8q");
     position.play_unchecked(promotion);
@@ -94,7 +94,7 @@ fn the_machines_promotion_is_read() {
     position.play_unchecked(reply);
     history.push(position.clone());
     let next = machine
-        .find(&position, &history, &NEVER)
+        .find(&position, &history)
         .expect("a move after the promotion");
     assert!(position.is_legal(next));
 }

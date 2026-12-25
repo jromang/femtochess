@@ -18,6 +18,7 @@ use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::Make;
 use femtochess_engines::{Engine, Limits};
 use femtochess_platform::{ENGINE_THREAD, GAIA_THREAD, LocalNetwork, ReadSeek};
+use femtochess_retro::rom::VerifiedSet;
 use femtochess_retro::{cartridge, machines, rom};
 use femtochess_ui_model::VintageModule;
 use log::{info, warn};
@@ -203,8 +204,8 @@ impl Engines {
                     vintage,
                 ),
                 name => match machine_rom(&self.sd, name) {
-                    Some(rom)
-                        if let Some(engine) = vintage_engine(&self.sd, name, &rom, module) =>
+                    Some(program)
+                        if let Some(engine) = vintage_engine(&self.sd, &program, module) =>
                     {
                         (engine, vintage)
                     }
@@ -345,19 +346,21 @@ pub(crate) fn rom_programs() -> &'static [&'static str] {
 
 /// A machine's program from its MAME set on the card (`engines/retro/rebel5.zip`…), its files
 /// found by their CRC-32.
-pub(crate) fn machine_rom(sd: &Path, set: &str) -> Option<Vec<u8>> {
+pub(crate) fn machine_rom(sd: &Path, set: &str) -> Option<VerifiedSet> {
     if !rom_programs().contains(&set) {
         return None;
     }
-    card_set(sd, femtochess_retro::rom::archive_set(set))
+    card_set(sd, set)
 }
 
 /// The longest archive read into memory: a set is 2 MB at most, with its clones some more.
 const LONGEST_SET: usize = 16 * 1024 * 1024;
 
-/// A MAME set on the card (`engines/retro/<set>.zip`), its files one after the other.
-pub(crate) fn card_set(sd: &Path, set: &str) -> Option<Vec<u8>> {
-    let zip = std::fs::File::open(sd.join("engines/retro").join(format!("{set}.zip")))
+/// A machine's or a cartridge's MAME set on the card, in `engines/retro/<set>.zip` or the archive
+/// it shares.
+pub(crate) fn card_set(sd: &Path, set: &str) -> Option<VerifiedSet> {
+    let archive = rom::archive_set(set);
+    let zip = std::fs::File::open(sd.join("engines/retro").join(format!("{archive}.zip")))
         .map_err(femtochess_bounded::Error::from)
         .and_then(|file| read_whole(file, "an archive", LONGEST_SET));
     let zip = match zip {
@@ -365,17 +368,16 @@ pub(crate) fn card_set(sd: &Path, set: &str) -> Option<Vec<u8>> {
         Err(e) => {
             // Most sets are not on the card.
             if !e.is_missing() {
-                warn!("engines/retro/{set}.zip: {e}");
+                warn!("engines/retro/{archive}.zip: {e}");
             }
             return None;
         }
     };
-    let rom =
-        femtochess_retro::rom::load_set_with(&zip, set, femtochess_sdpack::hash::Sha256::digest);
-    if rom.is_none() {
-        warn!("engines/retro/{set}.zip: missing or invalid ROM");
+    let files = rom::load_set_with(&zip, set, femtochess_sdpack::hash::Sha256::digest);
+    if files.is_none() {
+        warn!("engines/retro/{archive}.zip: missing or invalid ROM");
     }
-    rom
+    files
 }
 
 /// The cartridges of the machines on the card, among those whose archive verified
@@ -412,15 +414,15 @@ pub(crate) fn vintage_modules(offered: &crate::rom_cache::Offered) -> Vec<Vintag
 
 /// Recheck at insertion in case the card changed after startup. A missing
 /// cartridge still leaves the original machine playable.
-fn vintage_engine(sd: &Path, host: &str, program: &[u8], choice: &str) -> Option<Box<dyn Engine>> {
-    if let Some(set) = cartridge::selected(host, choice)
-        && let Some(bytes) = card_set(sd, set)
-        && let Some(engine) = cartridge::engine(host, program, set, &bytes)
+fn vintage_engine(sd: &Path, program: &VerifiedSet, choice: &str) -> Option<Box<dyn Engine>> {
+    if let Some(set) = cartridge::selected(program.set(), choice)
+        && let Some(inserted) = card_set(sd, set)
+        && let Some(engine) = cartridge::engine(program, &inserted)
     {
-        info!("{host} with cartridge {set}");
+        info!("{} with cartridge {set}", program.set());
         return Some(engine);
     }
-    machines::engine(host, program)
+    machines::engine(program)
 }
 
 /// The book the engine plays from, which the player can change between moves.

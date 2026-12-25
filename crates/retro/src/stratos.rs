@@ -24,9 +24,10 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Map, Mem, Memory, Pins};
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::board::{Buttons, Click, Magnets};
@@ -34,33 +35,34 @@ pub use crate::follow::Halt;
 use crate::leds::{Duty, Matrix};
 use crate::m6502::{self, Chip, Core, Every, Hardware};
 
-/// The machines of this family, by their ROM set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Stratos,
-    /// Another revision of the Stratos's program.
-    StratosB,
-    /// Turbo King, version D (known as Turbo King II).
-    TurboKing2,
-    /// Turbo King II, modified D++ program.
-    TurboKing2Dpp,
-    /// Turbo King, version B.
-    TurboKing,
-    /// Another revision of version B.
-    TurboKingB,
-    Simultano,
-    /// Simultano, version B.
-    SimultanoB,
-    /// Tandy's Chess Champion 2150, a Simultano.
-    Cc2150,
-    /// Corona, version D+ (known as Corona II).
-    Corona2,
-    /// Corona II, modified D++ program.
-    Corona2Dpp,
-    /// Corona, version C.
-    Corona,
-    /// Another revision of version C.
-    CoronaB,
+models! {
+    /// The machines of this family, by their ROM set.
+    pub enum Model {
+        Stratos = "stratos",
+        /// Another revision of the Stratos's program.
+        StratosB = "stratosa",
+        /// Turbo King, version D (known as Turbo King II).
+        TurboKing2 = "tking",
+        /// Turbo King II, modified D++ program.
+        TurboKing2Dpp = "tkingx",
+        /// Turbo King, version B.
+        TurboKing = "tkinga",
+        /// Another revision of version B.
+        TurboKingB = "tkingb",
+        Simultano = "simultano",
+        /// Simultano, version B.
+        SimultanoB = "simultanoa",
+        /// Tandy's Chess Champion 2150, a Simultano.
+        Cc2150 = "cc2150",
+        /// Corona, version D+ (known as Corona II).
+        Corona2 = "corona",
+        /// Corona II, modified D++ program.
+        Corona2Dpp = "coronax",
+        /// Corona, version C.
+        Corona = "coronaa",
+        /// Another revision of version C.
+        CoronaB = "coronab",
+    }
 }
 
 /// The three boards of the family.
@@ -75,65 +77,6 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 13] = [
-        Model::Stratos,
-        Model::StratosB,
-        Model::TurboKing2,
-        Model::TurboKing2Dpp,
-        Model::TurboKing,
-        Model::TurboKingB,
-        Model::Simultano,
-        Model::SimultanoB,
-        Model::Cc2150,
-        Model::Corona2,
-        Model::Corona2Dpp,
-        Model::Corona,
-        Model::CoronaB,
-    ];
-
-    /// The MAME set, the name on the card (`stratos.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Stratos => "stratos",
-            Model::StratosB => "stratosa",
-            Model::TurboKing2 => "tking",
-            Model::TurboKing2Dpp => "tkingx",
-            Model::TurboKing => "tkinga",
-            Model::TurboKingB => "tkingb",
-            Model::Simultano => "simultano",
-            Model::SimultanoB => "simultanoa",
-            Model::Cc2150 => "cc2150",
-            Model::Corona2 => "corona",
-            Model::Corona2Dpp => "coronax",
-            Model::Corona => "coronaa",
-            Model::CoronaB => "coronab",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Stratos => "Stratos 1987",
-            Model::StratosB => "Stratos (2) 1987",
-            Model::TurboKing2 => "Turbo King II 1990",
-            Model::TurboKing2Dpp => "Turbo King II D++ 1990",
-            Model::TurboKing => "Turbo King 1988",
-            Model::TurboKingB => "Turbo King (2) 1988",
-            Model::Simultano => "Simultano 1989",
-            Model::SimultanoB => "Simultano B 1989",
-            Model::Cc2150 => "Chess Champion 2150 1988",
-            Model::Corona2 => "Corona II 1990",
-            Model::Corona2Dpp => "Corona II D++ 1990",
-            Model::Corona => "Corona 1988",
-            Model::CoronaB => "Corona (2) 1988",
-        }
-    }
-
-    /// The model of a ROM set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     // CB-Emu's modified D++ sets replace one ROM on the same board.
     fn hardware(self) -> Self {
         match self {
@@ -715,20 +658,13 @@ pub struct Machine {
     inverted: bool,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the starting
     /// position, from its set's ROMs in order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let image: Box<[u8; 0x10000]> = crate::image::exact(model.image(set), 0xff);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let image: Box<[u8; 0x10000]> = crate::image::exact(model.image(set.bytes()), 0xff);
         let clock = model.clock();
         let io = Io {
             board: model.board(),
@@ -841,10 +777,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, Time};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 impl Machine {
@@ -957,143 +892,35 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, New Game pressed and set to `level`; `booted` the machine switched on
-/// and ready, kept for the next game.
-fn switched_on(
-    booted: &mut Machine,
-    ready: &mut bool,
-    level: Square,
-    stop: &dyn Fn() -> bool,
-) -> Result<Machine, Halt> {
-    if !*ready {
-        booted.run(booted.model.boot(), stop)?;
-        *ready = true;
-    }
-    let mut m = booted.clone();
-    m.press(Key::NewGame, FINGER, stop)?;
-    m.run(1.0, stop)?;
-    m.set_level(level, stop)?;
-    Ok(m)
-}
-
-/// A level as the machine's keys set it: a square of the board, `a1` to `h8`.
-pub fn parse_level(level: &str) -> Option<Square> {
-    level.trim().to_ascii_lowercase().parse::<Square>().ok()
-}
-
-/// A machine of the family playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Stratos {
-    model: Model,
-    /// The machine switched on, and whether it is ready for a game.
-    booted: Machine,
-    ready: bool,
-    level: Square,
-    follower: Follower<Machine>,
-}
-
-impl Stratos {
-    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
-        self.booted.core.io_mut().egr = Some(Arc::from(data));
-        self
-    }
-
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level` (a square, `a1`
-    /// to `h8`; `a1` if it is not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Stratos {
-        Stratos {
-            model,
-            booted: Machine::new(model, set),
-            ready: false,
-            level: parse_level(level).unwrap_or(Square::A1),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The wall clock the machine keeps in step with in real time (the host's by default; a
-    /// test's).
-    pub fn set_time(&mut self, time: Arc<dyn Time>) {
-        self.follower.set_time(time);
-    }
-
-    /// The machine switched on during the player's turn: its time (seconds), if it is live.
-    pub fn live_seconds(&self) -> Option<f64> {
-        self.follower.live_seconds()
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (booted, ready, level) = (&mut self.booted, &mut self.ready, self.level);
-        self.follower.find(
-            || switched_on(booted, ready, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Stratos {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = Square;
 
     /// `Level`: a square of the board, `a1` to `h8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = parse_level(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
+    fn level(&self, text: &str) -> Option<Square> {
+        square_named(text)
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
+    fn first_level(&self) -> Square {
+        Square::A1
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
+    /// Its LEDs run round the board, then it checks itself.
+    fn wake(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(self.model.boot(), stop)
     }
 
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
+    /// New Game pressed, and the level set.
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::NewGame, FINGER, stop)?;
+        self.run(1.0, stop)?;
+        self.set_level(level, stop)?;
+        Ok(())
     }
 
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        self.core.io_mut().egr = Some(Arc::from(cartridge.bytes()));
+        true
     }
 }
 
@@ -1106,8 +933,9 @@ mod tests {
         let mut data = vec![0x37; 0x8000];
         data[0x4000..].fill(0xa6);
         for model in [Model::Stratos, Model::Corona, Model::Simultano] {
-            let mut machine = Stratos::new(model, &[], "").with_module(&data);
-            let io = machine.booted.core.io_mut();
+            let mut machine = Machine::new(model, &VerifiedSet::blank(model.set()));
+            assert!(machine.insert(&VerifiedSet::made_of("egr2", data.clone())));
+            let io = machine.core.io_mut();
             match model {
                 Model::Stratos => {
                     assert_eq!(io.stratos_read(&[], 0x7fff), 0x37);

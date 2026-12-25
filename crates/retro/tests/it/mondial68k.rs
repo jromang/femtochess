@@ -1,10 +1,10 @@
 //! The Mondial 68000XL, Lang's Dallas program on a board of buttons.
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::mondial68k::{Machine, Model, Mondial68k};
+use femtochess_retro::mondial68k::{Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 
@@ -27,17 +27,9 @@ const LEVELS: [&str; 9] = [
 fn the_machine_plays_games() {
     let set = roms::load(Model::Mondl68k.set());
     let start = std::time::Instant::now();
-    let (_, moves) = game(
-        &mut Mondial68k::new(Model::Mondl68k, &set, LEVELS[0]),
-        false,
-        12,
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
     eprintln!("as Black: {}", moves.join(" "));
-    let (_, moves) = game(
-        &mut Mondial68k::new(Model::Mondl68k, &set, LEVELS[0]),
-        true,
-        8,
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -48,7 +40,7 @@ fn the_machine_plays_games() {
 #[ignore = "needs the ROMs"]
 fn every_level_is_taken() {
     let set = roms::load(Model::Mondl68k.set());
-    let fresh = Machine::new(Model::Mondl68k, &Model::Mondl68k.image(&set));
+    let fresh = Machine::new(Model::Mondl68k, &set);
     for level in LEVELS {
         let mut m = fresh.clone();
         m.run(2.0, &NEVER).expect("runs");
@@ -67,7 +59,7 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Mondl68k.set());
-    let mut machine = Mondial68k::new(Model::Mondl68k, &set, "1");
+    let mut machine = engine_at(&set, "1");
     takeback(&mut machine);
 }
 
@@ -79,13 +71,13 @@ fn the_machines_promotion_is_read() {
     let set = roms::load(Model::Mondl68k.set());
     let game = "d2d4 d7d5 g1f3 c7c6 c2c4 g8f6 d1b3 e7e6 g2g3 d8d6 b1c3 e8d8 f3e5 b7b6 e5f7 d8e8 \
                 f7d6 e8d8 d6f7 d8e8 f7h8 f8c5 d4c5 e8f8 c5b6 a7a5 b6b7 f6g8 b3a3 f8e8";
-    let mut machine = Mondial68k::new(Model::Mondl68k, &set, LEVELS[0]);
+    let mut machine = engine_at(&set, LEVELS[0]);
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     for (ply, expected) in game.split_whitespace().enumerate() {
         let m = if ply % 2 == 0 {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
             assert_eq!(uci(m), expected, "ply {ply}");
             m
@@ -99,7 +91,7 @@ fn the_machines_promotion_is_read() {
         history.push(position.clone());
     }
     let last = machine
-        .find(&position, &history, &NEVER)
+        .find(&position, &history)
         .expect("the machine's last move");
     assert_eq!(uci(last), "b7c8q");
 }
@@ -111,7 +103,7 @@ fn the_machines_promotion_is_read() {
 fn measure_speed() {
     use femtochess_retro::follow::Hands;
     let set = roms::load(Model::Mondl68k.set());
-    let mut m = Machine::new(Model::Mondl68k, &Model::Mondl68k.image(&set));
+    let mut m = Machine::new(Model::Mondl68k, &set);
     m.run(2.0, &NEVER).expect("runs");
     m.set_level(LEVELS[1], &NEVER).expect("runs");
     let mut position = Chess::default();

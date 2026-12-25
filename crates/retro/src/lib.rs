@@ -132,6 +132,9 @@
 //! Other boards include the magnetic CXG Chess 3008, Chess King [`master`],
 //! Mephisto [`excalibur`] and the keypad consoles [`ggm`] and [`intel02`].
 
+#[macro_use]
+pub mod models;
+
 pub mod arb;
 pub mod avrmax;
 mod blitz;
@@ -216,7 +219,7 @@ pub mod nmicro;
 pub mod novag;
 pub mod novag6301;
 pub mod novagh8;
-mod opponent;
+pub mod opponent;
 mod osa;
 mod pcf2112;
 mod pia;

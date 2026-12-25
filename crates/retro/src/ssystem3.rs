@@ -23,9 +23,10 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
 pub use crate::follow::Halt;
@@ -35,37 +36,15 @@ use crate::via::{Output, Via};
 /// The CPU clock: 2 MHz (a 4 MHz crystal halved).
 pub const CLOCK: u64 = 2_000_000;
 
-/// The machines, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    SuperSystem3,
-    SuperSystem4,
+models! {
+    /// The machines, by their MAME set.
+    pub enum Model {
+        SuperSystem3 = "ssystem3",
+        SuperSystem4 = "ssystem4",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 2] = [Model::SuperSystem3, Model::SuperSystem4];
-
-    /// The MAME set, the name on the card (`ssystem3.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::SuperSystem3 => "ssystem3",
-            Model::SuperSystem4 => "ssystem4",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::SuperSystem3 => "Super System III 1979",
-            Model::SuperSystem4 => "Super System IV 1980",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The program's ROM, from its set's ROMs in order (`rom::load_set`), as 16 KB at `$C000`:
     /// the Super System III's 8 KB twice (its Chess Unit's ROM left out), the IV's 12 KB at
     /// `$D000`.
@@ -284,20 +263,13 @@ pub struct Machine {
     core: Core<Io>,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROMs in order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let image: Box<[u8; 0x4000]> = model
-            .image(set)
+            .image(set.bytes())
             .into_boxed_slice()
             .try_into()
             .unwrap_or_else(|_| Box::new([0xff; 0x4000]));
@@ -426,10 +398,9 @@ const SS4_DIGITS: [[(usize, u8); 7]; 4] = [
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Color, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to, target};
+use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
 use crate::keypad::{self, Keypad, square_shown};
 
 /// How long a finger stays on a key.
@@ -520,16 +491,29 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, New Game pressed and set to `level`.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(2.5, stop)?;
-    m.press(Key::NewGame, FINGER, stop)?;
-    m.run(0.5, stop)?;
-    if level != DEFAULT_LEVEL {
-        m.set_level(level, stop)?;
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
+
+    /// `Level`: six digits, `HHMMSS` a move.
+    fn level(&self, text: &str) -> Option<String> {
+        parse_level(text)
     }
-    Ok(m)
+
+    fn first_level(&self) -> String {
+        DEFAULT_LEVEL.to_owned()
+    }
+
+    /// The machine switched on, New Game pressed and set to `level`.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(2.5, stop)?;
+        self.press(Key::NewGame, FINGER, stop)?;
+        self.run(0.5, stop)?;
+        if level != DEFAULT_LEVEL {
+            self.set_level(&level, stop)?;
+        }
+        Ok(())
+    }
 }
 
 /// The level New Game leaves (ten seconds a move).
@@ -540,101 +524,4 @@ pub fn parse_level(level: &str) -> Option<String> {
     let level = level.trim();
     (!level.is_empty() && level.len() <= 6 && level.bytes().all(|b| b.is_ascii_digit()))
         .then(|| format!("{level:0>6}"))
-}
-
-/// A Super System III or IV playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct SuperSystem {
-    model: Model,
-    fresh: Machine,
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl SuperSystem {
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level` (six digits,
-    /// `HHMMSS` a move; ten seconds if it is not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> SuperSystem {
-        SuperSystem {
-            model,
-            fresh: Machine::new(model, set),
-            level: parse_level(level).unwrap_or_else(|| DEFAULT_LEVEL.to_string()),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for SuperSystem {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-
-    /// `Level`: six digits, `HHMMSS` a move.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = parse_level(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
-    }
 }

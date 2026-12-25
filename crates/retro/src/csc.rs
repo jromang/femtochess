@@ -17,56 +17,26 @@
 //! The ROMs are the user's own (`engines/retro/csc.zip`… on the card), never in this
 //! repository.
 
-use std::time::Duration;
-
 use crate::bus65::{Io65, Mem, Memory};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
 use crate::fidel::{self, Chip, Clocks, DIGITS, Glow, Lines, Machine6502, Recent, Squares, Wiring};
 pub use crate::follow::Halt;
 
-/// The machines of this hardware, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Champion,
-    EliteChampion,
-    /// The Elite Champion that won the 1981 world championship in Travemünde: 5 MHz, more ROM.
-    EliteChampionTravemunde,
-    Super9,
+models! {
+    /// The machines of this hardware, by their MAME set.
+    pub enum Model {
+        Champion = "csc",
+        EliteChampion = "csce",
+        /// The Elite Champion that won the 1981 world championship in Travemünde: 5 MHz, more ROM.
+        EliteChampionTravemunde = "cscet",
+        Super9 = "super9cc",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 4] = [
-        Model::Champion,
-        Model::EliteChampion,
-        Model::EliteChampionTravemunde,
-        Model::Super9,
-    ];
-
-    /// The MAME set, the name on the card (`csc.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Champion => "csc",
-            Model::EliteChampion => "csce",
-            Model::EliteChampionTravemunde => "cscet",
-            Model::Super9 => "super9cc",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Champion => "Champion Sensory Challenger 1981",
-            Model::EliteChampion => "Elite Champion Challenger 1981",
-            Model::EliteChampionTravemunde => "Elite Champion Travemünde 1981",
-            Model::Super9 => "Super 9 Sensory Challenger 1983",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The Elite Champion's board: more RAM, no mirrors.
     fn elite(self) -> bool {
         matches!(self, Model::EliteChampion | Model::EliteChampionTravemunde)
@@ -529,19 +499,12 @@ pub struct Machine {
     recent: Recent,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROMs in order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let mut mem = Memory::new(fidel::rom64(&model.image(set)), 0x1000);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let mut mem = Memory::new(fidel::rom64(&model.image(set.bytes())), 0x1000);
         mem.map.rom(0x0000, 0xffff, usize::from);
         if model.elite() {
             mem.map.ram(0x0000, 0x0fff, usize::from);
@@ -639,10 +602,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::pressure::{self, FINGER, PressureBoard};
 
 /// How long a finger stays on a key while a level is set.
@@ -949,67 +911,27 @@ impl Machine {
     }
 }
 
-/// The machine switched on and at `level` (Ronco's interfaces): CL after the Champion's
-/// greeting.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.new_game(stop)?;
-    if !level.eq_ignore_ascii_case(m.model.first_level()) {
-        m.set_level(level, stop)?;
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
+
+    /// `Level`: `1` to `8`, `G`, `H`, `F 0:05 0:05`…; the Super 9's `a1` to `a8`, `b2 0:05 0:05`….
+    fn level(&self, text: &str) -> Option<String> {
+        valid_level(self.model, text)
     }
-    Ok(m)
-}
 
-/// A machine of the Champion's hardware playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Csc {
-    model: Model,
-    fresh: Machine,
-    /// As Ronco's interfaces take it: `1` to `8`, `G`, `H`, `F 0:05 0:05`… (the Super 9: `a1`,
-    /// `b2 0:05 0:05`…).
-    level: String,
-    follower: Follower<Machine>,
-}
+    fn first_level(&self) -> String {
+        self.model.first_level().to_owned()
+    }
 
-impl Csc {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`), at `level`.
-    pub fn new(model: Model, set: &[u8], level: &str) -> Csc {
-        Csc {
-            model,
-            fresh: Machine::new(model, set),
-            level: valid_level(model, level).unwrap_or_else(|| model.first_level().to_string()),
-            follower: Follower::default(),
+    /// The machine switched on and at `level` (Ronco's interfaces): CL after the Champion's
+    /// greeting.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.new_game(stop)?;
+        if !level.eq_ignore_ascii_case(self.model.first_level()) {
+            self.set_level(&level, stop)?;
         }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
+        Ok(())
     }
 }
 
@@ -1025,49 +947,4 @@ fn valid_level(model: Model, level: &str) -> Option<String> {
     let level = level.to_ascii_uppercase();
     let first = level.chars().next()?;
     ("12345678EFGH".contains(first) && level.get(1..)?.chars().all(typed)).then_some(level)
-}
-
-impl Engine for Csc {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-
-    /// `Level`: `1` to `8`, `G`, `H`, `F 0:05 0:05`…; the Super 9's `a1` to `a8`, `b2 0:05 0:05`….
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = valid_level(self.model, value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
-    }
 }

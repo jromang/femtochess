@@ -21,7 +21,6 @@
 //! The ROMs are the user's own (`engines/retro/mm1.zip`… on the card), never in this repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Bitboard, Rank, Square};
 
@@ -29,45 +28,23 @@ use crate::brikett::{Lcd, Levels};
 use crate::cpu::cosmac::{self, Cpu};
 pub use crate::follow::Halt;
 pub use crate::mephisto::Key;
+use crate::opponent::Program;
 use crate::r65c02::{Lamps, Leds};
+use crate::rom::VerifiedSet;
 
-/// The machines of this driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Mm1,
-    Mm1a,
-    Mirage,
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        Mm1 = "mm1",
+        Mm1a = "mm1a",
+        Mirage = "mmirage",
+    }
 }
 
 /// The CPU clock: 8 MHz.
 pub const CLOCK: u64 = 8_000_000;
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::Mm1, Model::Mm1a, Model::Mirage];
-
-    /// The MAME set, the name on the card (`mm1.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Mm1 => "mm1",
-            Model::Mm1a => "mm1a",
-            Model::Mirage => "mmirage",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Mm1 => "MM I 1983",
-            Model::Mm1a => "MM I (A) 1983",
-            Model::Mirage => "Mirage 1984",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The machine plays on its board (MM I), else by its keys (the Mirage).
     pub fn plays_on_board(self) -> bool {
         self != Model::Mirage
@@ -238,21 +215,14 @@ pub struct Machine {
     looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces on their starting squares, from its set's ROM
     /// (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let io = Io {
-            rom: model.image(set),
+            rom: model.image(set.bytes()),
             ram: [0; 0x1000],
             slot: model != Model::Mirage,
             module: None,
@@ -331,11 +301,10 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
 use crate::brikett::{HAND_PAUSE, LIT, TAP, coordinate_key, first_level, lcd_move, level_keys};
-use crate::follow::{Clocked, Follower, Hands, Shown, target};
+use crate::follow::{Clocked, Hands, Shown, target};
 use crate::keypad::{self, Keypad};
 use crate::sensors::{self, FINGER, SensorBoard};
 
@@ -500,118 +469,29 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interfaces).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    m.set_level(level, stop)?;
-    m.run(0.5, stop)?;
-    Ok(m)
-}
-
-/// An MM I or a Mirage playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Mm1 {
-    model: Model,
-    fresh: Machine,
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Mm1 {
-    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
-        self.fresh.io.module = Some(Arc::from(data));
-        self
-    }
-
-    /// The machine from its set's ROM (`rom::load_set`), at `level` (its quickest if `level` is
-    /// not one of its own): `0` to `9` for MM I; `a1` to `h8`, or `a8` to `d8` and a time (`b8
-    /// 0005`), for the Mirage.
-    pub fn new(model: Model, set: &[u8], level: &str) -> Mm1 {
-        let level = if level_keys(model.levels(), level).is_some() {
-            level.trim().to_ascii_lowercase()
-        } else {
-            first_level(model.levels()).to_string()
-        };
-        Mm1 {
-            model,
-            fresh: Machine::new(model, set),
-            level,
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Mm1 {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: as typed after LEV (`3`; the Mirage's `b8 0005`).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") || level_keys(self.model.levels(), value).is_none() {
-            return;
-        }
-        let level = value.trim().to_ascii_lowercase();
-        if level != self.level {
-            self.level = level;
-            self.follower.clear();
-        }
+    fn level(&self, text: &str) -> Option<String> {
+        level_keys(self.model.levels(), text).map(|_| text.trim().to_ascii_lowercase())
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
+    fn first_level(&self) -> String {
+        first_level(self.model.levels()).to_owned()
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
+    /// The machine switched on and set to `level` (Ronco's interfaces).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.set_level(&level, stop)?;
+        self.run(0.5, stop)?;
+        Ok(())
     }
 
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        self.io.module = Some(Arc::from(cartridge.bytes()));
+        true
     }
 }

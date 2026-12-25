@@ -21,7 +21,6 @@
 //! The ROMs come from MAME's sets (`engines/retro/amsterd.zip`…), never from this repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
@@ -29,25 +28,28 @@ use shakmaty::{Bitboard, File, Rank, Square};
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
 pub use crate::follow::Halt;
 use crate::mephisto::{Key, segment_char};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 
 /// Cycles a Glasgow's access to its I/O waits: 20 µs at 12 MHz.
 const EXTERNAL_WAIT: u32 = 240;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Glasgow,
-    /// Lang's programs on the Glasgow's board.
-    AmsterdamG,
-    DallasG,
-    RomaG,
-    Amsterdam,
-    Dallas,
-    Roma,
-    Dallas32,
-    /// Another dump of the Dallas 68020's ROM.
-    Dallas32b,
-    Roma32,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        Glasgow = "glasgow",
+        /// Lang's programs on the Glasgow's board.
+        AmsterdamG = "amsterdg",
+        DallasG = "dallas16g",
+        RomaG = "roma16g",
+        Amsterdam = "amsterd",
+        Dallas = "dallas16",
+        Roma = "roma16",
+        Dallas32 = "dallas32",
+        /// Another dump of the Dallas 68020's ROM.
+        Dallas32b = "dallas32a",
+        Roma32 = "roma32",
+    }
 }
 
 /// The boards the machines are built on.
@@ -61,55 +63,6 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 10] = [
-        Model::Glasgow,
-        Model::AmsterdamG,
-        Model::DallasG,
-        Model::RomaG,
-        Model::Amsterdam,
-        Model::Dallas,
-        Model::Roma,
-        Model::Dallas32,
-        Model::Dallas32b,
-        Model::Roma32,
-    ];
-
-    /// The MAME set, the name on the card (`amsterd.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Glasgow => "glasgow",
-            Model::AmsterdamG => "amsterdg",
-            Model::DallasG => "dallas16g",
-            Model::RomaG => "roma16g",
-            Model::Dallas32b => "dallas32a",
-            Model::Amsterdam => "amsterd",
-            Model::Dallas => "dallas16",
-            Model::Roma => "roma16",
-            Model::Dallas32 => "dallas32",
-            Model::Roma32 => "roma32",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Glasgow => "Glasgow 1984",
-            Model::AmsterdamG => "Amsterdam (Glasgow) 1985",
-            Model::DallasG => "Dallas (Glasgow) 1986",
-            Model::RomaG => "Roma (Glasgow) 1987",
-            Model::Dallas32b => "Dallas 68020 (2) 1986",
-            Model::Amsterdam => "Amsterdam 1985",
-            Model::Dallas => "Dallas 1986",
-            Model::Roma => "Roma 1987",
-            Model::Dallas32 => "Dallas 68020 1986",
-            Model::Roma32 => "Roma 68020 1987",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn board(self) -> Board {
         match self {
             Model::Glasgow | Model::AmsterdamG | Model::DallasG | Model::RomaG => Board::Glasgow,
@@ -408,19 +361,13 @@ pub struct Machine {
     next_tick: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces in the starting position (`rom`: the 64 KB the CPU
     /// reads, [`Model::image`]).
-    pub fn new(model: Model, rom: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom = &model.image(set.bytes())[..];
         let board = model.board();
         let mut mem = Memory {
             rom: bus68k::rom(rom, 0),
@@ -522,10 +469,9 @@ pub fn interleave(even: &[u8], odd: &[u8]) -> Vec<u8> {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::sensors::{self, FINGER, SensorBoard};
 
 /// How long a finger stays on a key when typing a level.
@@ -688,111 +634,27 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level`, at the starting position.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    if level != m.model.first_level() {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A 68000 Mephisto playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Mephisto68k {
-    model: Model,
-    fresh: Machine,
-    /// As typed after LEV (`1`, `8 00:05:00`, `03`…).
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Mephisto68k {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into the CPU's 64 KB
-    /// by [`Model::image`]), at `level` as typed after LEV.
-    pub fn new(model: Model, set: &[u8], level: &str) -> Mephisto68k {
-        Mephisto68k {
-            model,
-            fresh: Machine::new(model, &model.image(set)),
-            level: level.to_string(),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Mephisto68k {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: as typed after LEV, digits with spaces, colons and slashes.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        let value = value.trim();
+    fn level(&self, text: &str) -> Option<String> {
+        let text = text.trim();
         let typed = |c: char| c.is_ascii_digit() || matches!(c, ' ' | ':' | '/');
-        if name.eq_ignore_ascii_case("level")
-            && !value.is_empty()
-            && value.chars().all(typed)
-            && value != self.level
-        {
-            self.level = value.to_string();
-            self.follower.clear();
+        (!text.is_empty() && text.chars().all(typed)).then(|| text.to_owned())
+    }
+
+    fn first_level(&self) -> String {
+        self.model.first_level().to_owned()
+    }
+
+    /// The machine switched on and set to `level`, at the starting position.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        if level != self.model.first_level() {
+            self.set_level(&level, stop)?;
         }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

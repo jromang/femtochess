@@ -14,7 +14,6 @@
 //! The ROMs come from MAME's set (`engines/retro/mondl68k.zip`), never from this repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Square};
@@ -22,34 +21,21 @@ use shakmaty::{Bitboard, Square};
 use crate::bus68k::{Bus68k, Io68k, Pins};
 pub use crate::follow::Halt;
 use crate::mephisto::{Key, segment_char};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use crate::run68k::{Leds, Timebase};
 
 /// The CPU clock: 12 MHz.
 pub const CLOCK: u64 = 12_000_000;
 
-/// The machine, by its MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Mondl68k,
+models! {
+    /// The machine, by its MAME set.
+    pub enum Model {
+        Mondl68k = "mondl68k",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 1] = [Model::Mondl68k];
-
-    /// The MAME set, the name on the card (`mondl68k.zip`).
-    pub fn set(self) -> &'static str {
-        "mondl68k"
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        "Mondial 68000XL 1988"
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The 64 KB the CPU reads, from the set's two ROMs in order (`rom::load_set`): the even
     /// bytes', then the odd bytes'.
     pub fn image(self, set: &[u8]) -> Vec<u8> {
@@ -244,21 +230,15 @@ pub struct Machine {
     time: Timebase,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 /// How long a finger presses a square (MAME's delay of the board).
 const PRESSED: f64 = 0.1;
 
 impl Machine {
     /// The machine switched on (`rom`: the 64 KB the CPU reads, [`Model::image`]).
-    pub fn new(model: Model, rom: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom = &model.image(set.bytes())[..];
         let mut mem = Memory {
             rom: Arc::from(rom),
             ram: Box::new([0; 0x4000]),
@@ -350,10 +330,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, File, Move, Rank, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::pressure::{self, FINGER, PressureBoard};
 
 /// How long a finger stays on a key when typing a level or asking the machine.
@@ -494,110 +473,27 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level`, at the starting position.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(2.0, stop)?;
-    if level != FIRST_LEVEL {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// The Mondial 68000XL playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Mondial68k {
-    model: Model,
-    fresh: Machine,
-    /// As typed after LEV: `1`, `7 00:05:00`.
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Mondial68k {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into the CPU's 64 KB
-    /// by [`Model::image`]), at `level` as typed after LEV (`1`, `7 00:05:00`).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Mondial68k {
-        Mondial68k {
-            model,
-            fresh: Machine::new(model, &model.image(set)),
-            // None given: the level the machine starts at.
-            level: match level.trim() {
-                "" => FIRST_LEVEL.to_string(),
-                level => level.to_string(),
-            },
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Mondial68k {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: as typed after LEV, digits with spaces and colons (`1`, `7 00:05:00`).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        Some(text.trim())
+            .filter(|text| valid_level(text))
+            .map(str::to_owned)
+    }
+
+    fn first_level(&self) -> String {
+        FIRST_LEVEL.to_owned()
+    }
+
+    /// The machine switched on and set to `level`, at the starting position.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(2.0, stop)?;
+        if level != FIRST_LEVEL {
+            self.set_level(&level, stop)?;
         }
-        let value = value.trim();
-        if name.eq_ignore_ascii_case("level") && valid_level(value) && value != self.level {
-            self.level = value.to_string();
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

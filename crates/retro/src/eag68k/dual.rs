@@ -613,7 +613,7 @@ impl Machine {
 
     /// Replay one V5 run serially and on two threads in a fresh process.
     /// The bench installs the RV32 code publisher before calling this.
-    pub fn check_v5_pair(rom: &[u8]) {
+    pub fn check_v5_pair(set: &crate::rom::VerifiedSet) {
         use crate::{
             eag68k::Model,
             follow::{Clocked, Hands},
@@ -624,8 +624,7 @@ impl Machine {
             "serial reference needs a fresh process"
         );
         let model = Model::EagV5;
-        let image = model.image(rom);
-        let make = || Machine::new(model, &image);
+        let make = || Machine::new(model, set);
         let mut serial = make();
         assert!(serial.sub.as_ref().expect("V5 worker").wait.is_some());
         let stop = &|| false;

@@ -1,10 +1,10 @@
 //! The Mephisto Monte Carlo and Monte Carlo IV.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, last_move, takeback};
+use crate::support::play::{Find, engine_at, game, last_move, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::montec::{Machine, Model, MonteCarlo};
+use femtochess_retro::montec::{Machine, Model};
 use shakmaty::{Chess, Color, Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
@@ -24,9 +24,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut MonteCarlo::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut MonteCarlo::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -56,7 +56,7 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::MonteCarlo.set());
-    let mut machine = MonteCarlo::new(Model::MonteCarlo, &set, "c1");
+    let mut machine = engine_at(&set, "c1");
     takeback(&mut machine);
 }
 
@@ -79,11 +79,7 @@ fn the_machines_promotion_is_played() {
     ];
     for (model, game, promotion) in games {
         let set = roms::load(model.set());
-        let last = last_move(
-            &mut MonteCarlo::new(model, &set, levels(model)[0]),
-            true,
-            game,
-        );
+        let last = last_move(&mut engine_at(&set, levels(model)[0]), true, game);
         assert_eq!(uci(last), promotion, "{model:?}");
     }
 }
@@ -122,7 +118,7 @@ fn measure_find_a_promotion() {
         .and_then(|s| Model::of_set(&s))
         .unwrap_or(Model::MonteCarlo);
     let set = roms::load(model.set());
-    let mut machine = MonteCarlo::new(model, &set, levels(model)[0]);
+    let mut machine = engine_at(&set, levels(model)[0]);
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let mut moves = Vec::new();
@@ -131,7 +127,7 @@ fn measure_find_a_promotion() {
             break;
         }
         let m = if position.turn() == Color::White {
-            machine.find(&position, &history, &NEVER).expect("a move")
+            machine.find(&position, &history).expect("a move")
         } else {
             giving_move(&position)
         };

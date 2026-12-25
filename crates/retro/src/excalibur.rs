@@ -2,10 +2,11 @@
 //! hegenerglaser/excalibur.cpp (BSD-3-Clause, hap). Keys and promotion follow
 //! Sandro Ronco's excal.lua.
 use crate::brikett::Lcd;
+use crate::opponent::{Program, number_in};
 use crate::pia::{Pia, Written};
+use crate::rom::VerifiedSet;
 use crate::run68k::{Leds, ranks_of};
 use std::sync::Arc;
-use std::time::Duration;
 
 use m68k::{Processor, Size};
 use shakmaty::{Bitboard, Square};
@@ -13,36 +14,19 @@ use shakmaty::{Bitboard, Square};
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
 pub use crate::follow::Halt;
 use crate::mephisto::{Key, segment_char};
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::sensors::{self, FINGER, SensorBoard};
 // MAME's effective clock, allowing for bus arbitration and wait states.
 const CLOCK: u64 = 5_000_000;
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Excal,
-    Excaltm,
-}
-impl Model {
-    pub const ALL: [Self; 2] = [Self::Excal, Self::Excaltm];
-    pub fn of_set(set: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|m| m.set() == set)
-    }
-    pub fn set(self) -> &'static str {
-        match self {
-            Self::Excal => "excal",
-            Self::Excaltm => "excaltm",
-        }
-    }
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Excal => "Mephisto Excalibur 1983",
-            Self::Excaltm => "Mephisto Excalibur WCCC 1983",
-        }
+models! {
+    pub enum Model {
+        Excal = "excal",
+        Excaltm = "excaltm",
     }
 }
+
 #[derive(Clone, Default)]
 struct Io {
     now: u64,
@@ -131,9 +115,9 @@ impl std::fmt::Debug for Machine {
     }
 }
 impl Machine {
-    pub fn new(set: &[u8]) -> Self {
+    pub fn new(_: Model, set: &VerifiedSet) -> Self {
         let mut bytes = Vec::with_capacity(65536);
-        for pair in set.as_chunks::<0x8000>().0.iter().take(2) {
+        for pair in set.bytes().as_chunks::<0x8000>().0.iter().take(2) {
             let (even, odd) = pair.split_at(0x4000);
             bytes.extend(even.iter().zip(odd).flat_map(|(&e, &o)| [e, o]));
         }
@@ -309,89 +293,20 @@ impl Hands for Machine {
         sensors::answer(self, position, longest, stop)
     }
 }
-#[derive(Clone, Debug)]
-pub struct Excalibur {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-fn level_number(level: &str) -> Option<u8> {
-    level.parse().ok().filter(|n| (0..=9).contains(n))
-}
-impl Excalibur {
-    pub fn new(model: Model, set: &[u8], level: &str) -> Self {
-        Self {
-            model,
-            fresh: Machine::new(set),
-            level: level_number(level).unwrap_or(0),
-            follower: Follower::default(),
-        }
-    }
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.follower.find(
-            || {
-                let mut machine = self.fresh.clone();
-                machine.start(self.level, stop)?;
-                Ok(machine)
-            },
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-impl Engine for Excalibur {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if name.eq_ignore_ascii_case("level")
-            && let Some(n) = level_number(value)
-            && n != self.level
-        {
-            self.level = n;
-            self.follower.clear();
-        }
-    }
-    fn new_game(&mut self) {
-        self.follower.clear();
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 0..=9)
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
+    fn first_level(&self) -> u8 {
+        0
     }
 
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start(level, stop)
     }
 }

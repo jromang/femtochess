@@ -1,10 +1,10 @@
 //! Kaare Danielsen's Super Enterprise (CXG models 210 and 210.C).
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::senterprise::{self, Key, Machine, Model, SuperEnterprise};
+use femtochess_retro::senterprise::{self, Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position, Square};
 
@@ -18,9 +18,9 @@ fn the_machines_play_both_sides() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
-        let (_, moves) = game(&mut SuperEnterprise::new(model, &set, LEVELS[0]), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut SuperEnterprise::new(model, &set, LEVELS[0]), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -52,7 +52,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut machine = SuperEnterprise::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         takeback(&mut machine);
     }
 }
@@ -79,14 +79,14 @@ fn promotion_game(model: Model) -> (&'static str, &'static str) {
 fn the_machines_promotion_is_read() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut machine = SuperEnterprise::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         let (game, promotion) = promotion_game(model);
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         for (ply, expected) in game.split_whitespace().enumerate() {
             let m = if ply % 2 == 0 {
                 let m = machine
-                    .find(&position, &history, &NEVER)
+                    .find(&position, &history)
                     .unwrap_or_else(|| panic!("{model:?}: the machine's move at ply {ply}"));
                 assert_eq!(uci(m), expected, "{model:?}: ply {ply}");
                 m
@@ -100,7 +100,7 @@ fn the_machines_promotion_is_read() {
             history.push(position.clone());
         }
         let m = machine
-            .find(&position, &history, &NEVER)
+            .find(&position, &history)
             .expect("the machine's promotion");
         assert_eq!(uci(m), promotion, "{model:?}");
         position.play_unchecked(m);
@@ -109,7 +109,7 @@ fn the_machines_promotion_is_read() {
         position.play_unchecked(reply);
         history.push(position.clone());
         let next = machine
-            .find(&position, &history, &NEVER)
+            .find(&position, &history)
             .unwrap_or_else(|| panic!("{model:?}: a move after the promotion"));
         assert!(position.is_legal(next));
     }

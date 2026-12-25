@@ -13,61 +13,28 @@
 //! The ROMs are the user's own (`engines/retro/feleg.zip`… on the card), never in this
 //! repository.
 
-use std::time::Duration;
-
 use crate::bus65::{Io65, Mem, Memory};
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
 use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Squares, Wiring};
 pub use crate::follow::Halt;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// Model 6085.
-    Elegance,
-    /// Model AS12, its four sets.
-    EleganceAs12,
-    EleganceAs12b,
-    EleganceAs12c,
-    EleganceAs12d,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        /// Model 6085.
+        Elegance = "feleg",
+        /// Model AS12, its four sets.
+        EleganceAs12 = "felega",
+        EleganceAs12b = "felega1",
+        EleganceAs12c = "felega2",
+        EleganceAs12d = "felega3",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 5] = [
-        Model::EleganceAs12,
-        Model::EleganceAs12b,
-        Model::EleganceAs12c,
-        Model::EleganceAs12d,
-        Model::Elegance,
-    ];
-
-    /// The MAME set, the name on the card (`feleg.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Elegance => "feleg",
-            Model::EleganceAs12 => "felega",
-            Model::EleganceAs12b => "felega1",
-            Model::EleganceAs12c => "felega2",
-            Model::EleganceAs12d => "felega3",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Elegance => "Elegance 1986",
-            Model::EleganceAs12 => "Elegance AS12 1984",
-            Model::EleganceAs12b => "Elegance AS12 (set 2) 1984",
-            Model::EleganceAs12c => "Elegance AS12 (set 3) 1984",
-            Model::EleganceAs12d => "Elegance AS12 (set 4) 1984",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The CPU clock.
     pub fn clock(self) -> u32 {
         match self {
@@ -238,20 +205,13 @@ pub struct Machine {
     recent: Recent,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces in the starting position, from its set's ROMs in
     /// order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let mut mem = Memory::new(fidel::rom64(&model.image(set)), 0x1000);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let mut mem = Memory::new(fidel::rom64(&model.image(set.bytes())), 0x1000);
         mem.map.rom(0x0000, 0xffff, usize::from);
         mem.map.ram(0x0000, 0x0fff, usize::from);
         mem.map.io(0xa000, 0xbfff);
@@ -363,10 +323,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as MephistoKey;
 use crate::sensors::{self, FINGER, SensorBoard};
 
@@ -491,117 +450,25 @@ impl Machine {
     }
 }
 
-/// The machine switched on, its game new, at `level`.
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.new_game(stop)?;
-    if level != 1 {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// An Elegance playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Elegance {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-
-impl Elegance {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`), at `level` (`1` to
-    /// `12`).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Elegance {
-        Elegance {
-            model,
-            fresh: Machine::new(model, set),
-            level: parse_level(level).unwrap_or(1),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-fn parse_level(level: &str) -> Option<u8> {
-    level
-        .trim()
-        .parse::<u8>()
-        .ok()
-        .filter(|l| (1..=12).contains(l))
-}
-
-impl Engine for Elegance {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
 
     /// `Level`: `1` to `12`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=12)
+    }
+
+    fn first_level(&self) -> u8 {
+        1
+    }
+
+    /// The machine switched on, its game new, at `level`.
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.new_game(stop)?;
+        if level != 1 {
+            self.set_level(level, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = parse_level(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

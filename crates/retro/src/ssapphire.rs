@@ -5,12 +5,17 @@
 use crate::{
     cpu::h8s::{Board, Cpu},
     follow::{Clocked, Halt, Hands, Shown, move_from_to, target},
-    opponent::{self, Program},
+    opponent::{Program, square_named},
+    rom::VerifiedSet,
 };
 use shakmaty::{Chess, File, Move, Rank, Role, Square};
 use std::cell::Cell;
 
-pub(crate) const SET: &str = "ssapphire";
+models! {
+    pub(crate) enum Model {
+        StarSapphire = "ssapphire",
+    }
+}
 const HZ: u64 = 25_000_000;
 const GO: u8 = 0x87;
 
@@ -93,22 +98,15 @@ impl Board for Panel {
 }
 
 #[derive(Clone, Debug)]
-struct Machine {
+pub(crate) struct Machine {
     cpu: Cpu,
     panel: Panel,
 }
 
-pub(crate) fn engine(bytes: &[u8]) -> Option<Box<dyn femtochess_engines::Engine>> {
-    if bytes.len() != 0x80000 {
-        return None;
-    }
-    opponent::engine(SET, Machine::new(bytes))
-}
-
 impl Machine {
-    fn new(bytes: &[u8]) -> Self {
+    pub(crate) fn new(_: Model, set: &VerifiedSet) -> Self {
         Self {
-            cpu: Cpu::word_swapped(bytes),
+            cpu: Cpu::word_swapped(set.bytes()),
             panel: Panel::default(),
         }
     }
@@ -156,12 +154,22 @@ impl Machine {
 }
 
 impl Program for Machine {
-    fn start(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let target = Square::from_ascii(level.as_bytes()).unwrap_or(Square::B2);
+    type Model = Model;
+    type Level = Square;
+
+    fn level(&self, text: &str) -> Option<Square> {
+        square_named(text)
+    }
+
+    fn first_level(&self) -> Square {
+        Square::B2
+    }
+
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.advance(8_000_000, stop)?;
         self.tap(0x80, stop)?; // leave the display test
         self.advance(HZ, stop)?;
-        for touch in [0x80, 0x83, code(target), GO] {
+        for touch in [0x80, 0x83, code(level), GO] {
             self.tap(touch, stop)?;
         }
         Ok(())
@@ -247,12 +255,13 @@ mod tests {
 
     fn cold() -> Machine {
         let archive = femtochess_test_support::rom_archive("ssapphire");
-        Machine::new(&crate::rom::load_set(&archive, SET).expect("Star Sapphire V1.01"))
+        let set = crate::rom::load_set(&archive, "ssapphire").expect("Star Sapphire V1.01");
+        Machine::new(Model::StarSapphire, &set)
     }
 
     fn started() -> Machine {
         let mut m = cold();
-        m.start("b2", &|| false).expect("select B2");
+        m.begin(Square::B2, &|| false).expect("select B2");
         assert!(m.panel.serial.starts_with(b"New Game"));
         m
     }
@@ -329,7 +338,8 @@ mod tests {
             ("a5", "Tr:40 90'"),
         ] {
             let mut m = cold.clone();
-            m.start(key, &|| false).expect("select level");
+            m.begin(m.level(key).expect("a square"), &|| false)
+                .expect("select level");
             assert!(
                 m.panel
                     .lcd

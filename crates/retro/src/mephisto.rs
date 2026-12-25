@@ -21,54 +21,56 @@
 //! The ROMs are the user's own (`engines/retro/` on the card), never in this repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{self, Io65, Mem, Memory};
 use crate::cpu::m65::{Cpu, R65c02};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{blank_image, put};
 pub use crate::follow::Halt;
-use crate::follow::{Clocked, Follower, Hands, Shown, Time};
+use crate::follow::{Clocked, Hands, Shown};
 
 /// The crystal of Rebel 5.0, MM IV and MM V: 4.9152 MHz.
 pub const CLOCK: u64 = 4_915_200;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Rebel5,
-    Mm4,
-    Mm5,
-    /// Blitz- und Problemlösungs-Modul (sets 1 to 3, the prototype, Lars Hjorth's 2025
-    /// version 25.2).
-    Bup,
-    BupA,
-    BupB,
-    BupP,
-    Bup25,
-    /// MM II (v4.00, v3.00, v2.00, sets 4 to 7).
-    Mm2,
-    Mm2a,
-    Mm2b,
-    Mm2c,
-    Mm2d,
-    Mm2e,
-    Mm2f,
-    /// MM II with Frans Morsch's Nona (DOCCC 1985 Leiden).
-    Mm2Nona,
-    /// Rebel 5.0 (sets 2 and 3).
-    Rebel5a,
-    Rebel5b,
-    /// MM IV v7.00 and v6.00.
-    Mm4a,
-    Mm4b,
-    /// MM IV on SteveUK's TurboKit hack, 18 MHz.
-    Mm4Tk,
-    /// MM IV with the Polgar program (WMCCC 1989 Portorose).
-    Mm4Rebel,
-    /// MM V v5.0.
-    Mm5a,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        Rebel5 = "rebel5",
+        Mm4 = "mm4",
+        Mm5 = "mm5",
+        /// Blitz- und Problemlösungs-Modul (sets 1 to 3, the prototype, Lars Hjorth's 2025
+        /// version 25.2).
+        Bup = "bup",
+        BupA = "bupa",
+        BupB = "bupb",
+        BupP = "bupp",
+        Bup25 = "bup25",
+        /// MM II (v4.00, v3.00, v2.00, sets 4 to 7).
+        Mm2 = "mm2",
+        Mm2a = "mm2a",
+        Mm2b = "mm2b",
+        Mm2c = "mm2c",
+        Mm2d = "mm2d",
+        Mm2e = "mm2e",
+        Mm2f = "mm2f",
+        /// MM II with Frans Morsch's Nona (DOCCC 1985 Leiden).
+        Mm2Nona = "mm2nona",
+        /// Rebel 5.0 (sets 2 and 3).
+        Rebel5a = "rebel5a",
+        Rebel5b = "rebel5b",
+        /// MM IV v7.00 and v6.00.
+        Mm4a = "mm4a",
+        Mm4b = "mm4b",
+        /// MM IV on SteveUK's TurboKit hack, 18 MHz.
+        Mm4Tk = "mm4tk",
+        /// MM IV with the Polgar program (WMCCC 1989 Portorose).
+        Mm4Rebel = "mm4rebel",
+        /// MM V v5.0.
+        Mm5a = "mm5a",
+    }
 }
 
 /// The boards the machines are built on.
@@ -83,61 +85,6 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 23] = [
-        Model::Bup,
-        Model::BupA,
-        Model::BupB,
-        Model::BupP,
-        Model::Bup25,
-        Model::Mm2,
-        Model::Mm2a,
-        Model::Mm2b,
-        Model::Mm2c,
-        Model::Mm2d,
-        Model::Mm2e,
-        Model::Mm2f,
-        Model::Mm2Nona,
-        Model::Rebel5,
-        Model::Rebel5a,
-        Model::Rebel5b,
-        Model::Mm4,
-        Model::Mm4a,
-        Model::Mm4b,
-        Model::Mm4Tk,
-        Model::Mm4Rebel,
-        Model::Mm5,
-        Model::Mm5a,
-    ];
-
-    /// The MAME set, the name on the card (`rebel5.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Rebel5 => "rebel5",
-            Model::Mm4 => "mm4",
-            Model::Mm5 => "mm5",
-            Model::Bup => "bup",
-            Model::BupA => "bupa",
-            Model::BupB => "bupb",
-            Model::BupP => "bupp",
-            Model::Bup25 => "bup25",
-            Model::Mm2 => "mm2",
-            Model::Mm2a => "mm2a",
-            Model::Mm2b => "mm2b",
-            Model::Mm2c => "mm2c",
-            Model::Mm2d => "mm2d",
-            Model::Mm2e => "mm2e",
-            Model::Mm2f => "mm2f",
-            Model::Mm2Nona => "mm2nona",
-            Model::Rebel5a => "rebel5a",
-            Model::Rebel5b => "rebel5b",
-            Model::Mm4a => "mm4a",
-            Model::Mm4b => "mm4b",
-            Model::Mm4Tk => "mm4tk",
-            Model::Mm4Rebel => "mm4rebel",
-            Model::Mm5a => "mm5a",
-        }
-    }
-
     /// The opening library loaded automatically if installed: HG 440 for MM IV,
     /// HG 550 for MM V (MAME's set).
     pub fn module(self) -> Option<&'static str> {
@@ -148,45 +95,12 @@ impl Model {
         }
     }
 
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The name in MAME and on the card (`rebel5.zip`…), and the program's (first) ROM: its
     /// file in MAME's set and its CRC-32 ([`crate::rom::KNOWN`]).
     pub fn rom(self) -> (&'static str, &'static str, u32) {
         let set = self.set();
         let known = crate::rom::KNOWN.iter().find(|k| k.set == set);
         known.map_or((set, "", 0), |k| (k.set, k.file, k.crc32))
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Rebel5 => "Rebel 5.0 1986",
-            Model::Mm4 => "MM IV 1987",
-            Model::Mm5 => "MM V 1990",
-            Model::Bup => "B&P 1985",
-            Model::BupA => "B&P (set 2) 1985",
-            Model::BupB => "B&P (set 3) 1985",
-            Model::BupP => "B&P (prototype) 1985",
-            Model::Bup25 => "B&P 25.2 2025",
-            Model::Mm2 => "MM II 1985",
-            Model::Mm2a => "MM II v3.00 1985",
-            Model::Mm2b => "MM II v2.00 1985",
-            Model::Mm2c => "MM II (set 4) 1985",
-            Model::Mm2d => "MM II (set 5) 1985",
-            Model::Mm2e => "MM II (set 6) 1985",
-            Model::Mm2f => "MM II (set 7) 1985",
-            Model::Mm2Nona => "Nona (MM II) 1985",
-            Model::Rebel5a => "Rebel 5.0 (set 2) 1986",
-            Model::Rebel5b => "Rebel 5.0 (set 3) 1986",
-            Model::Mm4a => "MM IV v7.00 1987",
-            Model::Mm4b => "MM IV v6.00 1987",
-            Model::Mm4Tk => "MM IV TurboKit 1987",
-            Model::Mm4Rebel => "Rebel (MM IV) 1989",
-            Model::Mm5a => "MM V v5.0 1990",
-        }
     }
 
     fn board(self) -> Board {
@@ -550,20 +464,13 @@ pub struct Machine {
 /// looks fall at every point of the program's multiplexing.
 const SAMPLE: u64 = 0x7f1;
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces in the starting position, from its set's ROMs in
     /// order (`rom::load_set`; Rebel 5.0, MM IV and MM V: the program's 32 KB).
-    pub fn new(model: Model, rom: &[u8]) -> Machine {
-        let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(model.image(rom)), 0x2000);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(model.image(set.bytes())), 0x2000);
         match model.board() {
             Board::Mm2 => {
                 mem.map.ram(0x0000, 0x0fff, usize::from);
@@ -608,20 +515,6 @@ impl Machine {
             alone: None,
             lifted: None,
         }
-    }
-
-    /// The machine with an opening library module in its slot (MM II, MM IV and MM V: 16 KB
-    /// at `$4000`).
-    #[must_use]
-    pub fn with_module(mut self, module: &[u8]) -> Machine {
-        if self.model.board() == Board::Rebel5 || self.model == Model::Mm4Rebel {
-            return self;
-        }
-        let mut image = blank_image(0xff);
-        image.copy_from_slice(&self.mem.rom[..]);
-        put(&mut image, 0x4000, &module[..module.len().min(0x4000)]);
-        self.mem.rom = Arc::<[u8; 0x10000]>::from(image);
-        self
     }
 
     pub fn model(&self) -> Model {
@@ -744,7 +637,6 @@ pub(crate) fn segment_char(pattern: u8) -> char {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
 use crate::sensors::{self, FINGER, SensorBoard};
@@ -806,76 +698,6 @@ impl std::str::FromStr for Level {
     }
 }
 
-/// A machine playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Mephisto {
-    model: Model,
-    fresh: Machine,
-    level: Level,
-    follower: Follower<Machine>,
-}
-
-impl Mephisto {
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level`.
-    pub fn new(model: Model, rom: &[u8], level: Level) -> Mephisto {
-        Mephisto {
-            model,
-            fresh: Machine::new(model, rom),
-            level,
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine with an opening library module in its slot (HG 240, MM V's HG 550).
-    #[must_use]
-    pub fn with_module(mut self, module: &[u8]) -> Mephisto {
-        self.fresh = self.fresh.clone().with_module(module);
-        self
-    }
-
-    /// The wall clock the machine keeps in step with in real time (the host's by default; a
-    /// test's).
-    pub fn set_time(&mut self, time: Arc<dyn Time>) {
-        self.follower.set_time(time);
-    }
-
-    /// The machine switched on during the player's turn: its time (seconds), if it is live.
-    pub fn live_seconds(&self) -> Option<f64> {
-        self.follower.live_seconds()
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game (it did not start from the starting position, or its own move was replaced),
-    /// or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
 /// The display's first three digits read `bl_` or `pl_`, the B&P's level pages.
 fn bup_page(display: [u8; 4], play: bool) -> bool {
     let first = if play { 0x73 } else { 0x7c };
@@ -921,42 +743,68 @@ impl Machine {
     }
 }
 
-/// The machine switched on and set to `level`, at the starting position.
-fn switched_on(fresh: &Machine, level: Level, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    if m.model.bup_keys() {
-        // Reset until the White LED is lit (Ronco's interface), then CL.
-        for _ in 0..5 {
-            if m.status_leds() & 0x02 != 0 {
-                break;
-            }
-            m.reset();
-            m.run(1.0, stop)?;
-        }
-        m.press(Key::Cl, FINGER, stop)?;
-        m.run(1.0, stop)?;
-        if level != Level::Blitz(2) {
-            m.set_level(level, stop)?;
-        }
-        return Ok(m);
+impl Program for Machine {
+    type Model = Model;
+    type Level = Level;
+
+    /// `Level`: as Ronco's interfaces write it ([`Level::parse`]).
+    fn level(&self, text: &str) -> Option<Level> {
+        Level::parse(text)
     }
-    if m.model.mm2() {
-        // Reset until it shows `P` and its LED 5 (Ronco's interface).
-        for _ in 0..5 {
-            if m.status_leds() & 0x20 != 0 && m.display()[0] & 0x7f == 0x73 {
-                break;
-            }
-            m.reset();
-            m.run(1.0, stop)?;
-        }
-        if level != Level::Normal(1) {
-            m.set_level(level, stop)?;
-        }
-        return Ok(m);
+
+    fn first_level(&self) -> Level {
+        Level::default()
     }
-    m.set_level(level, stop)?;
-    Ok(m)
+
+    /// The machine switched on and set to `level`, at the starting position.
+    fn begin(&mut self, level: Level, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        if self.model.bup_keys() {
+            // Reset until the White LED is lit (Ronco's interface), then CL.
+            for _ in 0..5 {
+                if self.status_leds() & 0x02 != 0 {
+                    break;
+                }
+                self.reset();
+                self.run(1.0, stop)?;
+            }
+            self.press(Key::Cl, FINGER, stop)?;
+            self.run(1.0, stop)?;
+            if level != Level::Blitz(2) {
+                self.set_level(level, stop)?;
+            }
+            return Ok(());
+        }
+        if self.model.mm2() {
+            // Reset until it shows `P` and its LED 5 (Ronco's interface).
+            for _ in 0..5 {
+                if self.status_leds() & 0x20 != 0 && self.display()[0] & 0x7f == 0x73 {
+                    break;
+                }
+                self.reset();
+                self.run(1.0, stop)?;
+            }
+            if level != Level::Normal(1) {
+                self.set_level(level, stop)?;
+            }
+            return Ok(());
+        }
+        self.set_level(level, stop)?;
+        Ok(())
+    }
+
+    /// An opening library module (MM II, MM IV and MM V: 16 KB at `$4000`).
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        if self.model.board() == Board::Rebel5 || self.model == Model::Mm4Rebel {
+            return false;
+        }
+        let module = cartridge.bytes();
+        let mut image = blank_image(0xff);
+        image.copy_from_slice(&self.mem.rom[..]);
+        put(&mut image, 0x4000, &module[..module.len().min(0x4000)]);
+        self.mem.rom = Arc::<[u8; 0x10000]>::from(image);
+        true
+    }
 }
 
 /// Looks a piece of the B&P or MM II stays lit alone, its move not on the display, before it
@@ -1204,50 +1052,5 @@ impl Hands for Machine {
         let shown = sensors::answer(self, position, longest, stop);
         (self.alone, self.lifted) = (None, None);
         shown
-    }
-}
-
-impl Engine for Mephisto {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-
-    /// `Level`: as Ronco's interfaces write it ([`Level::parse`]).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = Level::parse(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
     }
 }

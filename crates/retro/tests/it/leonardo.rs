@@ -1,10 +1,10 @@
 //! Kaplan and Barnes's Leonardo, Galileo, Renaissance and Turbo S-24K.
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::{Clocked, Hands};
-use femtochess_retro::leonardo::{Halt, Key, Leonardo, Machine, Model, Module};
+use femtochess_retro::leonardo::{Halt, Host, Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, File, Position, Rank, Square};
 
@@ -28,9 +28,9 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Leonardo::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Leonardo::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -42,7 +42,7 @@ fn the_machines_play_both_sides() {
 fn every_level_is_taken() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut fresh = Machine::new(model, &set);
+        let mut fresh = Machine::new(Host::Alone(model), &set);
         fresh.run(8.0, &NEVER).expect("runs");
         fresh.press(Key::NewGame, 1.0, &NEVER).expect("runs");
         fresh.run(1.5, &NEVER).expect("runs");
@@ -63,7 +63,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Leonardo, Model::Renaissance, Model::TurboS24k] {
         let set = roms::load(model.set());
-        let mut machine = Leonardo::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         takeback(&mut machine);
     }
 }
@@ -90,13 +90,13 @@ fn the_machines_promotion_is_read() {
     ];
     for (model, line) in lines {
         let set = roms::load(model.set());
-        let mut machine = Leonardo::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         for (ply, expected) in line.split_whitespace().enumerate() {
             let m = if ply % 2 == 0 {
                 let m = machine
-                    .find(&position, &history, &NEVER)
+                    .find(&position, &history)
                     .unwrap_or_else(|| panic!("{model:?}: the machine's move at ply {ply}"));
                 assert_eq!(uci(m), expected, "{model:?}: ply {ply}");
                 m
@@ -113,7 +113,7 @@ fn the_machines_promotion_is_read() {
         position.play_unchecked(reply);
         history.push(position.clone());
         let next = machine
-            .find(&position, &history, &NEVER)
+            .find(&position, &history)
             .expect("a move after the promotion");
         assert!(position.is_legal(next), "{model:?}");
     }
@@ -166,7 +166,7 @@ fn the_osa_link_greets_and_tells_the_moves() {
     ];
     for (model, greeting) in cases {
         let set = roms::load(model.set());
-        let mut m = Machine::new(model, &set);
+        let mut m = Machine::new(Host::Alone(model), &set);
         m.run(8.0, &NEVER).expect("runs");
         m.press(Key::NewGame, 1.0, &NEVER).expect("runs");
         m.run(1.5, &NEVER).expect("runs");
@@ -223,7 +223,7 @@ fn the_osa_link_greets_and_tells_the_moves() {
 fn the_quickest_level_takes_its_seconds() {
     for model in [Model::Leonardo, Model::TurboS24k] {
         let set = roms::load(model.set());
-        let mut m = Machine::new(model, &set);
+        let mut m = Machine::new(Host::Alone(model), &set);
         m.run(8.0, &NEVER).expect("runs");
         m.press(Key::NewGame, 1.0, &NEVER).expect("runs");
         m.run(1.5, &NEVER).expect("runs");
@@ -260,7 +260,7 @@ fn the_quickest_level_takes_its_seconds() {
 #[ignore = "needs the ROMs"]
 fn the_osa_link_runs_at_9600_baud() {
     let set = roms::load(Model::Leonardo.set());
-    let mut m = Machine::new(Model::Leonardo, &set);
+    let mut m = Machine::new(Host::Alone(Model::Leonardo), &set);
     m.run(8.0, &NEVER).expect("runs");
     for key in [Key::SetUp, Key::Function, Key::King] {
         m.press(key, 1.0, &NEVER).expect("runs");
@@ -282,7 +282,7 @@ fn the_osa_link_runs_at_9600_baud() {
 fn speed() {
     for model in [Model::Leonardo, Model::Renaissance, Model::TurboS24k] {
         let set = roms::load(model.set());
-        let mut machine = Machine::new(model, &set);
+        let mut machine = Machine::new(Host::Alone(model), &set);
         let start = std::time::Instant::now();
         machine.run(8.0, &NEVER).expect("runs");
         machine.press(Key::NewGame, 1.0, &NEVER).expect("runs");
@@ -299,16 +299,6 @@ fn speed() {
             machine.seconds() * e_clock / host / 1e6
         );
     }
-}
-
-#[test]
-fn osa_rejects_missing_chips_and_incompatible_hosts() {
-    let chip = vec![0; 0x8000];
-    for host in [Model::TurboS24k, Model::LeonardoV10] {
-        assert!(Machine::with_module(host, &chip, Module::BruteForce, &chip).is_none());
-    }
-    assert!(Machine::with_module(Model::Galileo, &[], Module::MaestroA, &chip).is_none());
-    assert!(Machine::with_module(Model::Galileo, &chip, Module::Maestro, &chip).is_none());
 }
 
 #[test]
@@ -342,22 +332,18 @@ fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
         "osa_sparc",
         "osa_sparc512a",
     ] {
-        let rom = roms::load(set);
-        let (installed, chips) = rom.split_at(0x8000);
+        let expansion = roms::load(set);
         let primary = if set == "osa_analystb" {
             Model::Renaissance
         } else {
             Model::Galileo
         };
-        let module = Module::of_set(set).expect("catalogue module");
         for (host, data) in [
             (Model::Galileo, &galileo),
             (Model::Leonardo, &leonardo),
             (Model::Renaissance, &renaissance),
         ] {
-            let host_rom = if host == primary { installed } else { data };
-            let mut m =
-                Machine::with_module(host, host_rom, module, chips).expect("supported pair");
+            let mut m = Machine::with_module(data, &expansion).expect("supported pair");
             assert_eq!(m.run(1.0, &|| true), Err(Halt::Stopped));
             m.run(8.0, &NEVER).expect("boot");
             m.go();
@@ -454,10 +440,8 @@ fn osa_renaissance_with_analyst_d() {
     }
 
     let host = roms::load(Model::Renaissance.set());
-    let rom = roms::load("osa_analyst");
-    let module = Module::of_set("osa_analyst").expect("Analyst D module");
-    let mut m = Machine::with_module(Model::Renaissance, &host, module, &rom[0x8000..])
-        .expect("supported pair");
+    let expansion = roms::load("osa_analyst");
+    let mut m = Machine::with_module(&host, &expansion).expect("supported pair");
     m.run(8., &NEVER).expect("boot");
     m.go();
     m.press(Key::NewGame, 1., &NEVER).expect("new game");

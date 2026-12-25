@@ -35,58 +35,60 @@
 //! The ROMs come from MAME's sets (`engines/retro/van32.zip`…), never from this repository.
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Rank};
 
 use crate::bus68k::{Bus68k, Io68k, Pins};
 pub use crate::follow::Halt;
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use crate::run68k::{Leds, Timebase, ranks_of};
 
-/// The machines of this family, by their ROM set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Alm16,
-    Port32,
-    Port32Oc,
-    Port32a,
-    Port32aOc,
-    Port32b,
-    Port32bOc,
-    Port16,
-    Lyon32,
-    Lyon32Oc,
-    Lyon16,
-    Lyon16a,
-    Van32,
-    Van32Oc,
-    Van16,
-    Gen32,
-    Gen32Oc,
-    Gen32a,
-    Gen32aOc,
-    Gen32l,
-    Gen32lOc,
-    Lond32,
-    Lond32Oc,
-    Lond16,
-    Port32t,
-    Lyon32t,
-    Lyon32t8,
-    Van32t,
-    Van32t8,
-    Berl32t8p,
-    Lond32t,
-    Lond32t8,
-    Berl16,
-    Berl16Oc,
-    Berl16a,
-    Berl16aOc,
-    Berl16l,
-    Berl16lOc,
-    Berlinp,
-    Berlinpl,
+models! {
+    /// The machines of this family, by their ROM set.
+    pub enum Model {
+        Alm16 = "alm16",
+        Port32 = "port32",
+        Port32Oc = "port32_oc",
+        Port32a = "port32a",
+        Port32aOc = "port32a_oc",
+        Port32b = "port32b",
+        Port32bOc = "port32b_oc",
+        Port16 = "port16",
+        Lyon32 = "lyon32",
+        Lyon32Oc = "lyon32_oc",
+        Lyon16 = "lyon16",
+        Lyon16a = "lyon16a",
+        Van32 = "van32",
+        Van32Oc = "van32_oc",
+        Van16 = "van16",
+        Gen32 = "gen32",
+        Gen32Oc = "gen32_oc",
+        Gen32a = "gen32a",
+        Gen32aOc = "gen32a_oc",
+        Gen32l = "gen32l",
+        Gen32lOc = "gen32l_oc",
+        Lond32 = "lond32",
+        Lond32Oc = "lond32_oc",
+        Lond16 = "lond16",
+        Port32t = "port32t",
+        Lyon32t = "lyon32t",
+        Lyon32t8 = "lyon32t8",
+        Van32t = "van32t",
+        Van32t8 = "van32t8",
+        Berl32t8p = "berl32t8p",
+        Lond32t = "lond32t",
+        Lond32t8 = "lond32t8",
+        Berl16 = "berl16",
+        Berl16Oc = "berl16_oc",
+        Berl16a = "berl16a",
+        Berl16aOc = "berl16a_oc",
+        Berl16l = "berl16l",
+        Berl16lOc = "berl16l_oc",
+        Berlinp = "berlinp",
+        Berlinpl = "berlinpl",
+    }
 }
 
 /// The boards the programs run on.
@@ -109,146 +111,6 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 40] = [
-        Model::Alm16,
-        Model::Port32,
-        Model::Port32Oc,
-        Model::Port32a,
-        Model::Port32aOc,
-        Model::Port32b,
-        Model::Port32bOc,
-        Model::Port16,
-        Model::Lyon32,
-        Model::Lyon32Oc,
-        Model::Lyon16,
-        Model::Lyon16a,
-        Model::Van32,
-        Model::Van32Oc,
-        Model::Van16,
-        Model::Gen32,
-        Model::Gen32Oc,
-        Model::Gen32a,
-        Model::Gen32aOc,
-        Model::Gen32l,
-        Model::Gen32lOc,
-        Model::Lond32,
-        Model::Lond32Oc,
-        Model::Lond16,
-        Model::Port32t,
-        Model::Lyon32t,
-        Model::Lyon32t8,
-        Model::Van32t,
-        Model::Van32t8,
-        Model::Berl32t8p,
-        Model::Lond32t,
-        Model::Lond32t8,
-        Model::Berl16,
-        Model::Berl16Oc,
-        Model::Berl16a,
-        Model::Berl16aOc,
-        Model::Berl16l,
-        Model::Berl16lOc,
-        Model::Berlinp,
-        Model::Berlinpl,
-    ];
-
-    /// The ROM set, the name on the card (`van32.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Alm16 => "alm16",
-            Model::Port32 => "port32",
-            Model::Port32Oc => "port32_oc",
-            Model::Port32a => "port32a",
-            Model::Port32aOc => "port32a_oc",
-            Model::Port32b => "port32b",
-            Model::Port32bOc => "port32b_oc",
-            Model::Port16 => "port16",
-            Model::Lyon32 => "lyon32",
-            Model::Lyon32Oc => "lyon32_oc",
-            Model::Lyon16 => "lyon16",
-            Model::Lyon16a => "lyon16a",
-            Model::Van32 => "van32",
-            Model::Van32Oc => "van32_oc",
-            Model::Van16 => "van16",
-            Model::Gen32 => "gen32",
-            Model::Gen32Oc => "gen32_oc",
-            Model::Gen32a => "gen32a",
-            Model::Gen32aOc => "gen32a_oc",
-            Model::Gen32l => "gen32l",
-            Model::Gen32lOc => "gen32l_oc",
-            Model::Lond32 => "lond32",
-            Model::Lond32Oc => "lond32_oc",
-            Model::Lond16 => "lond16",
-            Model::Port32t => "port32t",
-            Model::Lyon32t => "lyon32t",
-            Model::Lyon32t8 => "lyon32t8",
-            Model::Van32t => "van32t",
-            Model::Van32t8 => "van32t8",
-            Model::Berl32t8p => "berl32t8p",
-            Model::Lond32t => "lond32t",
-            Model::Lond32t8 => "lond32t8",
-            Model::Berl16 => "berl16",
-            Model::Berl16Oc => "berl16_oc",
-            Model::Berl16a => "berl16a",
-            Model::Berl16aOc => "berl16a_oc",
-            Model::Berl16l => "berl16l",
-            Model::Berl16lOc => "berl16l_oc",
-            Model::Berlinp => "berlinp",
-            Model::Berlinpl => "berlinpl",
-        }
-    }
-
-    /// The machine's name for the screens: the program, its version or board when the set has
-    /// several, and its year.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Alm16 => "Almeria 16 Bit 1988",
-            Model::Port32 => "Portorose 32 Bit 1989",
-            Model::Port32Oc => "Portorose 32 Bit (v1.04, 24 MHz) 1989",
-            Model::Port32a => "Portorose 32 Bit (v1.03) 1989",
-            Model::Port32aOc => "Portorose 32 Bit (v1.03, 24 MHz) 1989",
-            Model::Port32b => "Portorose 32 Bit (v1.01) 1989",
-            Model::Port32bOc => "Portorose 32 Bit (v1.01, 24 MHz) 1989",
-            Model::Port16 => "Portorose 16 Bit 1989",
-            Model::Lyon32 => "Lyon 32 Bit 1990",
-            Model::Lyon32Oc => "Lyon 32 Bit (24 MHz) 1990",
-            Model::Lyon16 => "Lyon 16 Bit 1990",
-            Model::Lyon16a => "Lyon 16 Bit (v2.07) 1990",
-            Model::Van32 => "Vancouver 32 Bit 1991",
-            Model::Van32Oc => "Vancouver 32 Bit (24 MHz) 1991",
-            Model::Van16 => "Vancouver 16 Bit 1991",
-            Model::Gen32 => "Genius 68030 1993",
-            Model::Gen32Oc => "Genius 68030 (v4.01, 66 MHz) 1993",
-            Model::Gen32a => "Genius 68030 (v4.00) 1993",
-            Model::Gen32aOc => "Genius 68030 (v4.00, 66 MHz) 1993",
-            Model::Gen32l => "Genius 68030 (London) 1996",
-            Model::Gen32lOc => "Genius 68030 (London, 66 MHz) 1996",
-            Model::Lond32 => "London 32 Bit 1996",
-            Model::Lond32Oc => "London 32 Bit (24 MHz) 1996",
-            Model::Lond16 => "London 16 Bit 1996",
-            Model::Port32t => "Portorose 68030 1989",
-            Model::Lyon32t => "Lyon 68030 1990",
-            Model::Lyon32t8 => "TM Lyon 1990",
-            Model::Van32t => "Vancouver 68030 1991",
-            Model::Van32t8 => "TM Vancouver 1991",
-            Model::Berl32t8p => "TM Berlin (prototype) 1991",
-            Model::Lond32t => "London 68030 1996",
-            Model::Lond32t8 => "TM London 1996",
-            Model::Berl16 => "Berlin 68000 1992",
-            Model::Berl16Oc => "Berlin 68000 (v0.03, 24 MHz) 1992",
-            Model::Berl16a => "Berlin 68000 (v0.02) 1992",
-            Model::Berl16aOc => "Berlin 68000 (v0.02, 24 MHz) 1992",
-            Model::Berl16l => "Berlin 68000 (London) 1996",
-            Model::Berl16lOc => "Berlin 68000 (London, 24 MHz) 1996",
-            Model::Berlinp => "Berlin Professional 1994",
-            Model::Berlinpl => "Berlin Professional (London) 1996",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn board(self) -> Board {
         match self {
             Model::Alm16
@@ -820,19 +682,13 @@ pub struct Machine {
     time: Timebase,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces in the starting position (`rom`: the bytes the CPU
     /// reads from address 0, [`Model::image`]).
-    pub fn new(model: Model, rom: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom = &model.image(set.bytes())[..];
         let board = model.board();
         let region = |base: u32, size: usize| Region {
             base,
@@ -987,10 +843,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role, Square};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key;
 use crate::pressure::{self, PressureBoard};
 use crate::sensors::{self, SensorBoard};
@@ -1350,119 +1205,33 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level`, at the starting position.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    if let Some(table) = &m.mem.table {
-        table
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .fill(0);
-    }
-    m.wait_ready(stop)?;
-    if parse_level(level) != parse_level(m.model.first_level()) && !m.set_level(level, stop)? {
-        return Err(Halt::Crashed);
-    }
-    Ok(m)
-}
-
-/// A Mephisto with the two-line display playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Modular {
-    model: Model,
-    fresh: Machine,
-    /// As the menu shows it: `NORML 01`.
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Modular {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into the CPU's
-    /// bytes by [`Model::image`]), at `level` as the menu shows it (`NORML 01`, `BLITZ 02`).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Modular {
-        Modular {
-            model,
-            fresh: Machine::new(model, &model.image(set)),
-            // None given: the level the machine starts at.
-            level: match level.trim() {
-                "" => model.first_level().to_string(),
-                level => level.to_string(),
-            },
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Modular {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: as the menu shows it, a kind and a number (`NORML 01`, `BLITZ 02`, `TURN 00`).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        parse_level(text).map(|(kind, number)| format!("{kind} {number:02}"))
+    }
+
+    fn first_level(&self) -> String {
+        self.model.first_level().to_owned()
+    }
+
+    /// The machine switched on and set to `level`, at the starting position.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if let Some(table) = &self.mem.table {
+            table
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .fill(0);
         }
-        let value = value.trim();
-        if name.eq_ignore_ascii_case("level")
-            && parse_level(value).is_some()
-            && parse_level(value) != parse_level(&self.level)
+        self.wait_ready(stop)?;
+        if parse_level(&level) != parse_level(self.model.first_level())
+            && !self.set_level(&level, stop)?
         {
-            self.level = value.to_string();
-            self.follower.clear();
+            return Err(Halt::Crashed);
         }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

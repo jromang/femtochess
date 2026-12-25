@@ -4,7 +4,7 @@ use femtochess_retro::{cartridge, machines, rom};
 use shakmaty::{Chess, Position, uci::UciMove};
 
 #[test]
-fn incompatible_or_incomplete_cartridges_are_rejected() {
+fn incompatible_cartridges_are_not_offered() {
     assert_eq!(cartridge::selected("mm4", "auto"), Some("hg440"));
     assert_eq!(cartridge::selected("mm5", "none"), None);
     assert_eq!(cartridge::selected("feas", "eoa"), None);
@@ -13,8 +13,6 @@ fn incompatible_or_incomplete_cartridges_are_rejected() {
     assert_eq!(cartridge::selected("mm1", "hg240"), None);
     assert_eq!(cartridge::selected("simultano", "egr"), None);
     assert_eq!(cartridge::selected("simultano", "egr2"), Some("egr2"));
-    assert!(cartridge::engine("mm1", &[], "hg170", &[0; 128]).is_none());
-    assert!(cartridge::engine("mm1", &[], "hg240", &vec![0; 16384]).is_none());
 }
 
 #[test]
@@ -41,7 +39,7 @@ fn installed_cartridges_play_legal_replies() {
         assert!(machines::plays(host));
         for &set in cartridge::options(host) {
             let data = roms::load(set);
-            let mut engine = cartridge::engine(host, &program, set, &data).expect(host);
+            let mut engine = cartridge::engine(&program, &data).expect(host);
             let reply = engine
                 .go(
                     &position,
@@ -70,8 +68,8 @@ fn opening_modules_change_the_original_programs_replies() {
         ("tstar432", "kso", "c7c6 d7d5 d5e4", "c7c6 d7d5 c8g4"),
     ] {
         let (program, data) = (roms::load(host), roms::load(set));
-        let bare = machines::engine(host, &program).expect(host);
-        let inserted = cartridge::engine(host, &program, set, &data).expect(set);
+        let bare = machines::engine(&program).expect(host);
+        let inserted = cartridge::engine(&program, &data).expect(set);
         for (mut engine, expected) in [(bare, first), (inserted, second)] {
             let mut p = Chess::default();
             let mut history = vec![p.clone()];

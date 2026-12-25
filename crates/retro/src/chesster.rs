@@ -14,59 +14,30 @@
 //! (`engines/retro/chesster.zip`… on the card), never in this repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
 use shakmaty::{File, Rank, Square};
 
 use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Squares, Wiring};
 pub use crate::follow::Halt;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// Version 1.3.
-    Chesster,
-    /// An earlier version.
-    ChessterA,
-    /// The German Kishon Chesster, version 2.3.
-    Kishon,
-    /// Version 2.2.
-    KishonA,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        /// Version 1.3.
+        Chesster = "chesster",
+        /// An earlier version.
+        ChessterA = "chesstera",
+        /// The German Kishon Chesster, version 2.3.
+        Kishon = "kishon",
+        /// Version 2.2.
+        KishonA = "kishona",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 4] = [
-        Model::ChessterA,
-        Model::Chesster,
-        Model::KishonA,
-        Model::Kishon,
-    ];
-
-    /// The MAME set, the name on the card (`chesster.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Chesster => "chesster",
-            Model::ChessterA => "chesstera",
-            Model::Kishon => "kishon",
-            Model::KishonA => "kishona",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Chesster => "Chesster 1.3 1990",
-            Model::ChessterA => "Chesster 1990",
-            Model::Kishon => "Kishon Chesster 2.3 1991",
-            Model::KishonA => "Kishon Chesster 2.2 1991",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn kishon(self) -> bool {
         matches!(self, Model::Kishon | Model::KishonA)
     }
@@ -235,19 +206,12 @@ pub struct Machine {
     m: Machine6502<Io>,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROMs in order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let (image, speech) = model.image(set);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let (image, speech) = model.image(set.bytes());
         let banks = (speech.len() / 0x4000).max(1).next_power_of_two() - 1;
         let mut mem = Memory::new(fidel::rom64(&image), 0x2000);
         mem.map.ram(0x0000, 0x1fff, usize::from);
@@ -328,7 +292,7 @@ impl Machine {
 
     /// Sets the level as Ronco's interface does: Level, the level's square (`a1`…), Clear.
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let Some(square) = level_square(level) else {
+        let Some(square) = square_named(level) else {
             return Ok(());
         };
         self.press(Key::Level, 1.0, stop)?;
@@ -339,24 +303,11 @@ impl Machine {
     }
 }
 
-/// The square of a level (`a1`…).
-fn level_square(level: &str) -> Option<Square> {
-    let level = level.trim().to_ascii_lowercase();
-    let mut chars = level.chars();
-    let file = File::from_char(chars.next()?)?;
-    let rank = Rank::from_char(chars.next()?)?;
-    chars
-        .next()
-        .is_none()
-        .then(|| Square::from_coords(file, rank))
-}
-
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::pressure::{self, FINGER, PressureBoard};
 
 impl PressureBoard for Machine {
@@ -451,111 +402,25 @@ impl Machine {
     }
 }
 
-/// The machine switched on, its speech muted, at `level`.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.new_game(stop)?;
-    if !level.eq_ignore_ascii_case("a1") {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A Chesster playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Chesster {
-    model: Model,
-    fresh: Machine,
-    /// The level's square: `a1` to `h8`.
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Chesster {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`), at `level` (`a1` to
-    /// `h8`).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Chesster {
-        let level = level_square(level).map_or_else(|| "a1".to_string(), |s| s.to_string());
-        Chesster {
-            model,
-            fresh: Machine::new(model, set),
-            level,
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Chesster {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: a square, `a1` to `h8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        square_named(text).map(|square| square.to_string())
+    }
+
+    fn first_level(&self) -> String {
+        "a1".to_owned()
+    }
+
+    /// The machine switched on, its speech muted, at `level`.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.new_game(stop)?;
+        if !level.eq_ignore_ascii_case("a1") {
+            self.set_level(&level, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(square) = level_square(value)
-            && square.to_string() != self.level
-        {
-            self.level = square.to_string();
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

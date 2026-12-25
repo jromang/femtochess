@@ -1,10 +1,11 @@
 //! Watches a Par Excellence from its ROM: its LEDs after power-on, at each level, and while it
 //! plays White.
 //!
-//!     cargo run --release -p femtochess-retro --example fexcelp_probe -- 101-1077a01.ic5
+//!     cargo run --release -p femtochess-retro --example fexcelp_probe -- fexcelp.zip
 
 use femtochess_retro::fidelity::{Key, Leds, Machine};
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::rom;
 
 fn show(leds: &Leds) -> String {
     let row = |r: usize| {
@@ -21,7 +22,8 @@ fn show(leds: &Leds) -> String {
 }
 
 fn main() {
-    let rom = std::fs::read(std::env::args().nth(1).expect("the ROM")).expect("the ROM");
+    let zip = std::fs::read(std::env::args().nth(1).expect("fexcelp.zip")).expect("the set");
+    let rom = rom::load_set(&zip, "fexcelp").expect("the ROM");
     let never = || false;
     let mut m = Machine::new(femtochess_retro::fidelity::Model::ParExcellence, &rom);
     m.run(1.0, &never).expect("runs");

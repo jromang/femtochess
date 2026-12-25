@@ -7,25 +7,19 @@ use crate::{
     hmcs::{self, Core},
     keypad::{self, Keypad},
     leds::Matrix,
-    opponent::{self, Program},
+    opponent::{Program, number_in},
+    rom::VerifiedSet,
 };
 use shakmaty::{Chess, Move, Role};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Model {
-    Pocket,
-    Deluxe,
+models! {
+    pub(crate) enum Model {
+        Pocket = "pchess",
+        Deluxe = "pmicrodx",
+    }
 }
 
 impl Model {
-    pub(crate) fn of_set(set: &str) -> Option<Self> {
-        Some(match set {
-            "pchess" => Model::Pocket,
-            "pmicrodx" => Model::Deluxe,
-            _ => return None,
-        })
-    }
-
     // LCD segment pins in digit order, a through g.
     fn wiring(self) -> [[u8; 7]; 4] {
         match self {
@@ -112,27 +106,23 @@ impl hmcs::Board for Io {
     }
 }
 #[derive(Clone)]
-struct Machine(Core<Io>);
-pub(crate) fn engine(
-    model: Model,
-    set: &str,
-    rom: &[u8],
-) -> Option<Box<dyn femtochess_engines::Engine>> {
-    let (part, hz) = match model {
-        Model::Pocket => (Part::Hd44820, 400_000),
-        Model::Deluxe => (Part::Hd44868, 800_000),
-    };
-    let io = Io {
-        model,
-        now: 0,
-        d: 0,
-        segments: 0,
-        key: None,
-        lcd: Matrix::new(28),
-    };
-    opponent::engine(set, Machine(Core::new(part, hmcs::image(rom), io, hz)))
-}
+pub(crate) struct Machine(Core<Io>);
 impl Machine {
+    pub(crate) fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let (part, hz) = match model {
+            Model::Pocket => (Part::Hd44820, 400_000),
+            Model::Deluxe => (Part::Hd44868, 800_000),
+        };
+        let io = Io {
+            model,
+            now: 0,
+            d: 0,
+            segments: 0,
+            key: None,
+            lcd: Matrix::new(28),
+        };
+        Machine(Core::new(part, hmcs::image(set.bytes()), io, hz))
+    }
     fn key(&mut self, row: u8, col: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let interval = match self.0.board.model {
             Model::Pocket => 0.5,
@@ -157,11 +147,20 @@ impl Machine {
     }
 }
 impl Program for Machine {
-    fn start(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=8)
+    }
+    fn first_level(&self) -> u8 {
+        1
+    }
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.0.run(1.0, stop)?;
-        let Ok(level @ 2..=8) = level.parse::<u8>() else {
+        if level == 1 {
             return Ok(());
-        };
+        }
         match self.0.board.model {
             Model::Pocket => {
                 for _ in 0..8 {

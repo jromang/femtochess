@@ -24,6 +24,15 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 - A connection to Lichess that died in silence no longer keeps a thread and its memory (#295).
 - `femtochess-bridge` no longer lets strangers on the network open connections, or fill its window with
   requests, without limit (#310).
+- A power cut while the board saves leaves the old file or the new one, for the settings, the rating,
+  the puzzles, the openings, the profiles and the games. It could leave half of the settings, or none
+  of your progress (#281).
+- When one of your files is damaged, what can still be read is kept, a copy of the file stays on the card
+  (`settings.toml.bad`), and Home says so. Your rating, your puzzles and your openings used to start
+  again without a word (#281).
+- One damaged Wi-Fi network no longer loses the others (#281).
+- Playing profiles whose names hold brackets no longer all disappear at the next start (#281).
+- FemtoChess Web gives back a backup of the puzzles made with 0.2.7 (#281).
 - A damaged file on the card (the opening tree, the puzzles, Maia's weights, a voice, an archive of
   ROMs) is refused and named in the log. Some could restart the device (#272).
 

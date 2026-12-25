@@ -83,6 +83,7 @@ What is absent matters most, because nothing in the code points at it.
 | `core` does no I/O, but for `core::reader` | review; #286 moves the reader and adds a lint |
 | `ui-model` knows nothing of Slint | `cargo xtask policy` |
 | Hardware is reached only through `platform`'s traits | review; #286 adds a lint |
+| What the player keeps is written by `storage`, and a file of any release is read | review; `crates/core/tests/released.rs` |
 | Protocol parsers do no I/O: bytes and time are arguments | review |
 | No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
 | The session's rules hold whatever happens (one search at a time, clocks, sides) | `crates/core/tests/session.rs` |

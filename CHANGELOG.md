@@ -36,6 +36,8 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 - FemtoChess Web accepts file and profile names with brackets, such as `Najdorf [B90].pgn` (#277).
 - On the CoreP4X, FemtoChess Web's server runs in the large memory, and a failure to start says why
   instead of blaming a missing network address (#92).
+- A damaged file on the card (the opening tree, the puzzles, Maia's weights, a voice, an archive of
+  ROMs) is refused and named in the log. Some could restart the device (#272).
 
 ## [0.2.8] - 2026-12-24
 

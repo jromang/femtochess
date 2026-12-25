@@ -17,7 +17,7 @@ that can play games, and the player's own games.
 | Someone who controls a download server | To install firmware or content: a release's manifest is signed (Ed25519), and every file is checked against it |
 | A web page open in the player's browser | To drive the device: the Web server checks the host and the origin, and wants a token |
 | Someone on the local network | To control the device without the code shown on its screen |
-| A card, a PGN or a ROM from elsewhere | To crash the device or run code: readers check what they read (#272 fuzzes them) |
+| A card, a PGN or a ROM from elsewhere | To crash the device or run code: readers check what they read, and are fuzzed every week (`cargo xtask fuzz`) |
 
 ### Risks accepted
 

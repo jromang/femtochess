@@ -7,11 +7,12 @@ _default:
 ci:
     cargo xtask ci
 
-# Formats the three workspaces
+# Formats the four workspaces
 fmt:
     cargo fmt --all
     cd boards/corep4x && cargo fmt
     cd tools/esp-emu/parts && cargo fmt --all
+    cd fuzz && cargo fmt
 
 # The lints and the repository's policy
 lint:
@@ -21,6 +22,10 @@ lint:
 # The tests; `just test --data` and `just test --full` run more
 test *args:
     cargo xtask test {{args}}
+
+# The fuzz targets; `just fuzz pgn --seconds 300` runs one for longer
+fuzz *args:
+    cargo xtask fuzz {{args}}
 
 # The simulator
 sim *args:

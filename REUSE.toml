@@ -83,6 +83,7 @@ SPDX-FileComment = "Origin not recorded, see THIRD_PARTY.md"
 [[annotations]]
 path = [
     "crates/app/**",
+    "fuzz/**",
     "sim/**",
     "boards/corep4x/*",
     "boards/corep4x/.cargo/**",

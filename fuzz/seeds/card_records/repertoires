@@ -1,0 +1,10 @@
+3book_side = "white"
+file = "a.pgn"
+show_moves = false
+turn = 1
+
+[files."a.pgn"]
+done = "521e5344de728d1ak1"
+known = 1
+lines = 3
+side = "white"

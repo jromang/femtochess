@@ -45,12 +45,12 @@ pub(crate) fn check_unsafe(root: &Path, files: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Whether a whole file holds tests, their support, examples or benches.
+/// Whether a whole file holds tests, their support, fuzz targets, examples or benches.
 pub(crate) fn is_test_file(path: &str) -> bool {
     path.split('/').any(|part| {
         matches!(
             part,
-            "tests" | "test-support" | "examples" | "benches" | "tests.rs"
+            "tests" | "test-support" | "fuzz" | "examples" | "benches" | "tests.rs"
         )
     })
 }

@@ -10,7 +10,7 @@ use std::time::Duration;
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::uci::{info_line, parse_position};
 use femtochess_engines::{Engine, EngineError, Limits, Line, SearchResult, StopFlag};
-use femtochess_platform::Secrets;
+use femtochess_platform::{MemorySecrets, Secrets as _};
 use femtochess_remote::LineReader;
 use femtochess_remote::client::{Board, RemoteEngine, RemoteError, RemoteOrLocal, pair};
 use femtochess_remote::secret::Token;
@@ -378,27 +378,6 @@ impl femtochess_platform::LocalNetwork for Here {
     }
 }
 
-/// Secrets the test can look into.
-#[derive(Clone, Default)]
-struct Kept(Arc<Mutex<HashMap<String, String>>>);
-
-impl femtochess_platform::Secrets for Kept {
-    fn get(&self, key: &str) -> Option<String> {
-        self.0.lock().expect("kept").get(key).cloned()
-    }
-    fn set(&mut self, key: &str, value: &str) -> std::io::Result<()> {
-        self.0
-            .lock()
-            .expect("kept")
-            .insert(key.into(), value.into());
-        Ok(())
-    }
-    fn remove(&mut self, key: &str) -> std::io::Result<()> {
-        self.0.lock().expect("kept").remove(key);
-        Ok(())
-    }
-}
-
 /// The board's errands: the computer found, paired with (its token kept), then its engine
 /// reached by the connector.
 #[test]
@@ -406,7 +385,7 @@ fn the_boards_errands() {
     use femtochess_remote::service::{Event, Pairing, Request, Service, connector, token_key};
     let bridge = bridge(true);
     let network = Arc::new(Here(bridge.port));
-    let kept = Kept::default();
+    let kept = MemorySecrets::default();
     let service = Service::start(network.clone(), Box::new(kept.clone()));
     let next = || loop {
         if let Some(event) = service.poll() {

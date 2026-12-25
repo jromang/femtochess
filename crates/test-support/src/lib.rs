@@ -15,8 +15,10 @@ use shakmaty::{CastlingMode, Chess};
 
 pub mod esp_image;
 pub use maia::maia_weights;
+pub use threads::StdThreads;
 
 mod maia;
+mod threads;
 
 /// The position that `fen` describes.
 ///

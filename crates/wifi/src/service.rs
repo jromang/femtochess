@@ -420,7 +420,7 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::known::tests::Memory;
+    use femtochess_platform::MemorySecrets;
     use std::io::{Read, Write};
     use std::net::{Ipv4Addr, TcpStream};
 
@@ -489,7 +489,7 @@ mod tests {
 
     #[test]
     fn joins_a_remembered_network_at_start() {
-        let mut secrets = Memory::default();
+        let mut secrets = MemorySecrets::default();
         known::remember(&mut secrets, "Club", "x").expect("stored");
         known::remember(&mut secrets, "Home", "secret").expect("stored");
         let service = Service::start(Box::new(FakeWifi::default()), Box::new(secrets), 0);
@@ -513,7 +513,12 @@ mod tests {
             check: Duration::from_millis(20),
             retry: Duration::from_millis(20),
         };
-        let service = Service::start_with(Box::new(wifi), Box::new(Memory::default()), 0, timing);
+        let service = Service::start_with(
+            Box::new(wifi),
+            Box::new(MemorySecrets::default()),
+            0,
+            timing,
+        );
         assert_eq!(next(&service), State::NotSetUp);
 
         // The installer gives a network over USB: a wrong password, then the right one.
@@ -573,7 +578,7 @@ mod tests {
     fn sets_up_a_network_from_the_phone() {
         let service = Service::start(
             Box::new(FakeWifi::default()),
-            Box::new(Memory::default()),
+            Box::new(MemorySecrets::default()),
             0,
         );
         assert_eq!(next(&service), State::NotSetUp);

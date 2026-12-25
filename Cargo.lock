@@ -2174,6 +2174,7 @@ dependencies = [
 name = "femtochess-test-support"
 version = "0.2.9"
 dependencies = [
+ "femtochess-platform",
  "serde_json",
  "sha2",
  "shakmaty",

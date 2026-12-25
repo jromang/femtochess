@@ -16,6 +16,7 @@ const MAX_NAME = 32;
 function trainees() {
   const { names, current } = stored("trainees");
   const kept = Array.isArray(names) ? names.slice(0, MAX_PLAYERS) : [];
+  /** @type {Set<string>} */
   const all = new Set([
     "Player",
     "Guest",

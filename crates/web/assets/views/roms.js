@@ -21,8 +21,7 @@ function address(link, kind) {
     if (!isPath || path.includes("..")) throw new Refusal("rom-link-invalid");
     return confirm(t("share-cid")) ? GATEWAY + path : null;
   }
-  if (!URL.canParse(link) || new URL(link).protocol !== "https:")
-    throw new Refusal("rom-link-invalid");
+  if (!/^https:\/\/[^/]/i.test(link)) throw new Refusal("rom-link-invalid");
   return link;
 }
 

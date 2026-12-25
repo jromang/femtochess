@@ -62,6 +62,8 @@ export class Device {
   repertoires = new Map();
   config = new Map([["rating.toml", "games = 3\n"]]);
   roms = new Map();
+  /** Chips known in place of those of roms.json. */
+  known = null;
   sockets = [];
   revision = 1;
   pending = 0;
@@ -190,6 +192,7 @@ export class Device {
 
   async #respond(url, { method = "GET", headers = {}, body }) {
     if (this.offline) throw new TypeError("Failed to fetch");
+    if (url === "/roms.json" && this.known) return json({ roms: this.known });
     if (url === "/roms.json")
       return new Response(await readFile(new URL("../installer/roms.json", import.meta.url)));
     const path = url.replace("/api/v1/", "");

@@ -1,8 +1,9 @@
 // What the player does on each page, over a simulated board: page.mjs opens the scripts, device.mjs
 // answers them. Run `npm ci --prefix tools/web` once, for happy-dom.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { zip } from "../installer/roms.js";
+import { crc32, zip } from "../installer/roms.js";
 import { Device, START, watching } from "./device.mjs";
 import { Page } from "./page.mjs";
 
@@ -789,6 +790,29 @@ test("the vintage collection is filtered, and a favourite kept", async (t) => {
   assert.match(page.$("article a").href, /#mm4$/);
   await page.click("{play}", "article");
   assert.equal(page.field("{opponent}").value, "Vintage");
+});
+
+test("a complete set of ROMs is found in a file, and installed once", async (t) => {
+  const page = await open(t);
+  page.expected = ["rom-link-invalid"];
+  const chip = Buffer.from("a chip");
+  const digest = createHash("sha256").update(chip).digest("hex");
+  const rom = { set: "mk5", name: "Mark V", size: chip.length, sha256: digest };
+  page.device.known = [{ ...rom, file: "mk5.bin", crc32: crc32(chip).toString(16) }];
+  await page.click("{vintage}");
+  await page.click("{import}");
+  await page.until(() => page.button("{search}"), "the dialog should open");
+  await page.fill(page.$$("#sheet input").at(-1), "http://example.net/a.zip");
+  await page.click("{search}");
+  page.says("#notice", "{rom-link-invalid}");
+  await page.click("{import}");
+  await page.attach(page.$("#sheet input[type=file]"), new File([chip], "found.bin"));
+  await page.click("{search}");
+  await page.until(() => page.button("{import}", "#sheet"), "the set should be found");
+  page.says("#sheet", "1 ROMs", "Mark V · 1/1");
+  await page.click("{import}", "#sheet");
+  assert.deepEqual([...page.device.roms], [["mk5.rom", chip]]);
+  assert.equal(page.button("✓").disabled, true);
 });
 
 test("ROMs found nowhere are said, and nothing is sent", async (t) => {

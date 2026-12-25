@@ -453,7 +453,7 @@ pub(crate) fn machine_rom(sd: &Path, set: &str) -> Option<Vec<u8>> {
     card_set(sd, femtochess_retro::rom::archive_set(set))
 }
 
-/// The longest archive read into memory: a set is 2 MB at most, MAME's with its clones some more.
+/// The longest archive read into memory: a set is 2 MB at most, with its clones some more.
 const LONGEST_SET: usize = 16 * 1024 * 1024;
 
 /// A MAME set on the card (`engines/retro/<set>.zip`), its files one after the other.

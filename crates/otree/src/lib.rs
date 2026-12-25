@@ -581,7 +581,12 @@ impl Builder {
 
     /// Writes the tree: the moves played at least `min_games` times. `source` says where the
     /// games came from.
-    pub fn write(self, out: &mut impl Write, min_games: u32, source: &str) -> Result<Written, Error> {
+    pub fn write(
+        self,
+        out: &mut impl Write,
+        min_games: u32,
+        source: &str,
+    ) -> Result<Written, Error> {
         let mut kept: Vec<((u64, u16), Counts)> = self
             .counts
             .into_iter()

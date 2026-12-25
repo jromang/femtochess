@@ -122,6 +122,9 @@ pub enum Error {
     Foreign,
     #[error("puzzles of version {0}, this one reads {VERSION}")]
     Version(u16),
+    /// More puzzles than the records have room for.
+    #[error("{0} puzzles, more than the file holds")]
+    Count(u32),
     /// A step of rating ends before it starts.
     #[error("puzzles: its steps of rating")]
     Fence,
@@ -163,6 +166,8 @@ fn step(rating: u16) -> usize {
 
 /// The fixed part of a record: rating, themes, id, side and castling, en passant, occupied.
 const FIXED: usize = 2 + 5 + 5 + 1 + 1 + 8;
+/// The shortest record: its length, the fixed part, two kings and two moves.
+const SHORTEST: u64 = 1 + FIXED as u64 + 1 + 4;
 
 /// The squares of the rooks that castle, in the bits' order.
 const ROOKS: [Square; 4] = [Square::H1, Square::A1, Square::H8, Square::A8];
@@ -477,7 +482,10 @@ impl<R: Read + Seek> Puzzles<R> {
         let themes = (0..STEPS)
             .map(|_| file.u64())
             .collect::<Result<Vec<u64>, _>>()?;
-        file.section(fence[STEPS].into(), 1)?;
+        let records = file.section(fence[STEPS].into(), 1)?;
+        if u64::from(count) * SHORTEST > records {
+            return Err(Error::Count(count));
+        }
         Ok(Puzzles {
             count,
             source: String::from_utf8_lossy(&source).into_owned(),
@@ -779,8 +787,7 @@ mod tests {
         ));
         assert!(matches!(with(fence + 4, &most), Err(Error::Fence)));
         assert!(with(14, &[0xff; 2]).is_err(), "the source's length");
-        // The count is only shown.
-        assert_eq!(with(10, &most).expect("opened").len(), u32::MAX);
+        assert!(matches!(with(10, &most), Err(Error::Count(u32::MAX))));
     }
 
     /// A step longer than what is read at once: every record of it is seen, whole, those across

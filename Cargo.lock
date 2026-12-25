@@ -2043,7 +2043,7 @@ dependencies = [
  "femtochess-ui",
  "femtochess-ui-model",
  "femtochess-update",
- "femtochess-voice",
+ "femtochess-voice-recorder",
  "flate2",
  "fs2",
  "futures",
@@ -2120,7 +2120,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "femtochess-voice"
+name = "femtochess-voice-recorder"
 version = "0.2.8"
 dependencies = [
  "crc32fast",

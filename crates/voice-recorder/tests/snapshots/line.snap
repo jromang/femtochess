@@ -1,19 +1,21 @@
 ---
-source: crates/voice/tests/reading.rs
+source: crates/voice-recorder/tests/reading.rs
 ---
 VoiceView {
     title: "",
     progress: Some(
         (
-            "Partie 6 : le silence",
-            "89/89",
-            0.98876405,
+            "Partie 1 : les mots",
+            "1/89",
+            0.0,
         ),
     ),
-    line: "Ne parlez pas, ne bougez pas",
-    said: "15 s",
+    line: "roi",
+    said: "",
     talk: "",
-    level: None,
+    level: Some(
+        0.0,
+    ),
     headline: "",
     text: "",
     note: "",

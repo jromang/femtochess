@@ -1,6 +1,6 @@
 //! A reader in a room, with the recorder: what its screens show, what it plays, what it leaves on
 //! the card. A change of a screen meant to be seen: look at the difference, then
-//! `INSTA_UPDATE=always cargo test -p femtochess-voice --test reading`, and look at the files in
+//! `INSTA_UPDATE=always cargo test -p femtochess-voice-recorder --test reading`, and look at the files in
 //! `tests/snapshots/`.
 
 use std::fs;
@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use femtochess_i18n::Language;
 use femtochess_ui_model::{HeardMark, VoiceTouch, VoiceView};
-use femtochess_voice::{Config, Recorder};
+use femtochess_voice_recorder::{Config, Recorder};
 use serde_json::json;
 
 const RATE: u32 = 24_000;

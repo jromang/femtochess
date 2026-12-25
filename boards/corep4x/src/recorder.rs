@@ -1,4 +1,4 @@
-//! "Lend your voice" (#104): the recorder (`crates/voice`) with the board's microphones, in the
+//! "Lend your voice" (#104): the recorder (`crates/voice-recorder`) with the board's microphones, in the
 //! application's place when the settings asked for it ([`femtochess_app::VOICE_KEY`]): the
 //! microphones take 16 KB of internal RAM, of which the application leaves too little. The board
 //! restarts in the application once the reader is done.
@@ -15,7 +15,7 @@ use femtochess_ui::slint::platform::WindowEvent;
 use femtochess_ui::slint::{self, ComponentHandle};
 use femtochess_ui::{DeviceWindow, Screen};
 use femtochess_ui_model::{Command, Language, View};
-use femtochess_voice::{Config, Recorder};
+use femtochess_voice_recorder::{Config, Recorder};
 use log::{info, warn};
 
 use crate::audio::{Codec, Microphones, RATE, Speaker};

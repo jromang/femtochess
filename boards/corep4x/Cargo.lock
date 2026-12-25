@@ -1583,7 +1583,7 @@ dependencies = [
  "femtochess-ui",
  "femtochess-ui-model",
  "femtochess-update",
- "femtochess-voice",
+ "femtochess-voice-recorder",
  "femtochess-wifi",
  "getrandom",
  "log",
@@ -1757,7 +1757,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "femtochess-voice"
+name = "femtochess-voice-recorder"
 version = "0.2.8"
 dependencies = [
  "crc32fast",

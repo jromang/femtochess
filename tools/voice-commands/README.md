@@ -46,10 +46,11 @@ clipped, quiet, noisy, or cut at an end.
 
 ## With the board's own microphones
 
-On the CoreP4X, **Settings › Lend your voice** (`crates/voice`) does as the web page, in the device's
-language: the same lines, the same questions, and the same ZIP, in `voice/` on the SD card. The
-board restarts for it (`boards/corep4x/src/recorder.rs`): its microphones need the internal RAM
-that the application takes. No keyboard, so a number stands for the nickname: "board-3F7A".
+On the CoreP4X, **Settings › Lend your voice** (`crates/voice-recorder`) does as the web page, in
+the device's language: the same lines, the same questions, and the same ZIP, in `voice/` on the SD
+card. The board restarts for it (`boards/corep4x/src/recorder.rs`): its microphones need the
+internal RAM that the application takes. No keyboard, so a number stands for the nickname:
+"board-3F7A".
 
 `cargo run -p femtochess-sim --bin femtochess-voice -- OUT fr [FOLDER]` runs it without a board, on
 a folder of WAV files or on a tone, and saves its screens.

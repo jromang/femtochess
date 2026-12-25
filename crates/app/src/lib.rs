@@ -104,7 +104,7 @@ const ASK_AGAIN: Duration = Duration::from_secs(5);
 pub const CONFIRM_AFTER: Duration = Duration::from_secs(30);
 /// The least time between two checks for a release that the application makes by itself.
 const CHECK_EVERY: Duration = Duration::from_hours(24);
-/// The store's key that makes the next start the voice recorder's (`crates/voice`, #104).
+/// The store's key that makes the next start the voice recorder's (`crates/voice-recorder`, #104).
 pub const VOICE_KEY: &str = "voice";
 /// The store's key of the firmware's version last confirmed (NVS keys: 15 characters at most).
 const RAN_KEY: &str = "update-ran";

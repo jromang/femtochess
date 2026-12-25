@@ -1,5 +1,5 @@
 ---
-source: crates/voice/tests/reading.rs
+source: crates/voice-recorder/tests/reading.rs
 ---
 VoiceView {
     title: "Prêter ma voix",
@@ -8,8 +8,8 @@ VoiceView {
     said: "",
     talk: "",
     level: None,
-    headline: "Partie 1 : les mots",
-    text: "Un mot à la fois.",
+    headline: "Partie 2 : coups spéciaux et ordres",
+    text: "Des coups spéciaux, puis des ordres, comme à quelqu'un en face de vous.",
     note: "",
     problem: false,
     choices: [],

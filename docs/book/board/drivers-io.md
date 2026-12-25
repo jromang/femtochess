@@ -171,22 +171,22 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   it sees in a short time; it is only ever held high or low for seconds here (mode 1, as the
   factory firmware's).
 - **The microphones** (the ES7210 at 0x40, #104) serve "Lend your voice" alone (`src/recorder.rs`,
-  `crates/voice`), which runs in the application's place once the settings asked for it and the
-  board restarted: the I2S port is then a full-duplex pair (`i2s_new_channel(&cfg, &tx, &rx)`, as
-  the factory firmware), the receive channel in the same standard mode with its data on GPIO 5, and
-  `esp_codec_dev`'s ES7210 driver takes MIC1 and MIC2, one in each 32-bit slot, at 30 dB (the
+  `crates/voice-recorder`), which runs in the application's place once the settings asked for it and
+  the board restarted: the I2S port is then a full-duplex pair (`i2s_new_channel(&cfg, &tx, &rx)`,
+  as the factory firmware), the receive channel in the same standard mode with its data on GPIO 5,
+  and `esp_codec_dev`'s ES7210 driver takes MIC1 and MIC2, one in each 32-bit slot, at 30 dB (the
   factory firmware takes the four inputs as TDM, at 27 to 33 dB; by its notes MIC3 is what the
   loudspeaker plays). The two directions share BCLK and WS, so one rate for both, 24 kHz. They take
   16 KB of internal RAM: 12 for the receive DMA, 4 for their thread. Measured on 2026-12-24, a man's
   voice at 40 cm: -26 dBFS over a room, the board included, at -68 (MIC1) and -70 dBFS (MIC2), no
   tone in the silence. The two microphones hear the same; the recorder keeps MIC2.
 - **Memory**: the DMA's 12 KB and the `sound` thread's 8 KB stack in internal RAM; the `voice`
-  thread's 64 KB stack in PSRAM; the sounds queued in PSRAM (a sentence of the voices, about 2 s,
-  is 96 KB, decoded a clip at a time). The `sound` thread takes no lock and frees nothing while it
+  thread's 64 KB stack in PSRAM; the sounds queued in PSRAM (a sentence of the voices, about 2 s, is
+  96 KB, decoded a clip at a time). The `sound` thread takes no lock and frees nothing while it
   fills its buffers: the queues between the threads are wait-free (`rtrb`), and a sound played goes
-  back to the application's thread, which frees it as it hands over the next one. So the last sentence
-  stays in memory until then. A voice is never in memory whole: its index and its
-  pages' positions (a few KB), its clips read from the card as they are said.
+  back to the application's thread, which frees it as it hands over the next one. So the last
+  sentence stays in memory until then. A voice is never in memory whole: its index and its pages'
+  positions (a few KB), its clips read from the card as they are said.
 - **Decoding the voices** (`femtochess-audio`, on the `voice` thread, #166: the application
   hands the clips' names over and goes on), measured on the PC with `opus-pure` 0.2.6 and the
   English man's voice, "Knight takes e5, check" (4 clips, 2.1 s of sound, each clip decoded from

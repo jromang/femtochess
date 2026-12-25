@@ -1,6 +1,6 @@
 //! "Lend your voice" (#104): its entry in the settings, and what its screens show. The recorder
-//! itself (`crates/voice`) runs on its own, the board restarted: the microphones need the room
-//! the engines take.
+//! itself (`crates/voice-recorder`) runs on its own, the board restarted: the microphones need
+//! the room the engines take.
 
 use femtochess_platform::Presence;
 

@@ -1,5 +1,5 @@
 [package]
-name = "femtochess-voice"
+name = "femtochess-voice-recorder"
 description = "The voice commands' recorder: the lines to read, heard and kept on the card as the web page's ZIP"
 version.workspace = true
 edition.workspace = true

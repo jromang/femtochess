@@ -1,5 +1,5 @@
 ---
-source: crates/voice/tests/reading.rs
+source: crates/voice-recorder/tests/reading.rs
 ---
 VoiceView {
     title: "Votre accord",
@@ -9,14 +9,14 @@ VoiceView {
     talk: "",
     level: None,
     headline: "",
-    text: "Mes enregistrements servent à entraîner et à tester la reconnaissance vocale de FemtoChess. Je peux changer d'avis : ils sont alors effacés.",
+    text: "Parent de la personne qui lit, j'accepte que ces enregistrements servent à entraîner et à tester la reconnaissance vocale de FemtoChess. Je peux changer d'avis.",
     note: "",
     problem: true,
     choices: [],
     switch: Some(
         (
             "Ils peuvent aussi être publiés (CC BY 4.0)",
-            true,
+            false,
         ),
     ),
     heard: [],

@@ -39,7 +39,7 @@ femtochess-tablebase = { path = "crates/tablebase" }
 femtochess-ui = { path = "crates/ui" }
 femtochess-ui-model = { path = "crates/ui-model" }
 femtochess-update = { path = "crates/update" }
-femtochess-voice = { path = "crates/voice" }
+femtochess-voice-recorder = { path = "crates/voice-recorder" }
 femtochess-web = { path = "crates/web" }
 femtochess-wifi = { path = "crates/wifi" }
 anyhow = "1"

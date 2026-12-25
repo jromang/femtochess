@@ -10,7 +10,7 @@ use femtochess_ui::platform::{self, Rgb565Pixel, SoftwarePlatform};
 use femtochess_ui::slint::ComponentHandle;
 use femtochess_ui::{DeviceWindow, HEIGHT, Screen, WIDTH};
 use femtochess_ui_model::{Language, View, VoiceTouch};
-use femtochess_voice::{Config, Recorder};
+use femtochess_voice_recorder::{Config, Recorder};
 
 const RATE: u32 = 24_000;
 

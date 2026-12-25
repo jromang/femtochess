@@ -97,7 +97,8 @@ pub use secrets::MemorySecrets;
 
 /// How often the host feeds the session and redraws the screen.
 pub const TICK: Duration = Duration::from_millis(50);
-/// The provisional engine answers at once; make it look like it thinks.
+/// The least time between the opponent's search and its answer: an engine that answers at once
+/// looks like it thinks.
 pub const MIN_THINKING: Duration = Duration::from_millis(800);
 /// How long the switch-off or restart notice stays before the board does it.
 pub const POWER_DELAY: Duration = Duration::from_millis(1500);
@@ -354,6 +355,9 @@ pub struct App {
     book: Option<EngineBook>,
     board_events: Receiver<BoardEvent>,
     replies: Receiver<Reply>,
+    /// The opponent's answer, given to the game from this time on ([`MIN_THINKING`]).
+    answer: Option<Reply>,
+    answer_from: Duration,
     link_status: LinkStatus,
     /// Lichess: the account and the games, off the screen's thread.
     lichess: Option<Service>,
@@ -662,7 +666,7 @@ impl App {
             Some(_) => or_provisional(plan.ready, seed),
             None => plan.ready,
         };
-        let mut engine = launch(threads.as_ref(), ready, reply_tx.clone(), MIN_THINKING)?;
+        let mut engine = launch(threads.as_ref(), ready, reply_tx.clone())?;
         let opponent = match known {
             Some(name) => name,
             None => engine.wait_built()?.to_string(),
@@ -867,6 +871,8 @@ impl App {
             engine: Some(engine),
             board_events,
             replies,
+            answer: None,
+            answer_from: Duration::ZERO,
             link_status,
             lichess,
             computers,
@@ -1072,7 +1078,6 @@ impl App {
                 self.threads.as_ref(),
                 self.engines.analyst(),
                 self.reply_tx.clone(),
-                Duration::ZERO,
             ) {
                 Ok(worker) => self.analyst = Some(worker),
                 Err(e) => {
@@ -1132,12 +1137,7 @@ impl App {
         let elo = self.ui.preferences().elo;
         let plan = self.engines.build(kind, &vintage, level, &module, elo);
         let ready = or_provisional(plan.ready, self.engines.seed);
-        match launch(
-            self.threads.as_ref(),
-            ready,
-            self.reply_tx.clone(),
-            MIN_THINKING,
-        ) {
+        match launch(self.threads.as_ref(), ready, self.reply_tx.clone()) {
             Ok(worker) => {
                 info!("engine: {} comes back", self.opponent);
                 self.engine = Some(worker);
@@ -1193,13 +1193,8 @@ impl App {
     /// Starts the opponent of `plan`, waiting for it to be built.
     fn start_opponent(&mut self, plan: Plan) -> Result<(), String> {
         let Plan { ready, elo, book } = plan;
-        let mut worker = launch(
-            self.threads.as_ref(),
-            ready,
-            self.reply_tx.clone(),
-            MIN_THINKING,
-        )
-        .map_err(|e| e.to_string())?;
+        let mut worker = launch(self.threads.as_ref(), ready, self.reply_tx.clone())
+            .map_err(|e| e.to_string())?;
         self.opponent = worker.wait_built()?.to_string();
         self.opponent_elo = elo;
         self.maia = elo.is_some();
@@ -1226,6 +1221,7 @@ impl App {
                         self.tutor.hear(id, ply, position.clone());
                     }
                     let infos = self.infos_tx.clone();
+                    self.answer_from = self.now() + MIN_THINKING;
                     if let Some(engine) = self.opponent() {
                         let limits = engine_limits(limits);
                         if heard {
@@ -1239,6 +1235,7 @@ impl App {
                     if let Some(engine) = &self.engine {
                         info!("game: the engine is to play now");
                         engine.move_now();
+                        self.answer_from = self.now();
                     }
                 }
                 Effect::CancelSearch => {
@@ -2272,14 +2269,13 @@ fn launch(
     threads: &dyn Threads,
     ready: Ready,
     replies: Sender<Reply>,
-    min_time: Duration,
 ) -> std::io::Result<EngineWorker> {
     match ready {
-        Ready::Built(engine) => EngineWorker::spawn_on(engine, replies, min_time, |run| {
-            threads.spawn(ENGINE_THREAD, run)
-        }),
+        Ready::Built(engine) => {
+            EngineWorker::spawn_on(engine, replies, |run| threads.spawn(ENGINE_THREAD, run))
+        }
         Ready::Make { thread, make } => {
-            EngineWorker::build_on(make, replies, min_time, |run| threads.spawn(thread, run))
+            EngineWorker::build_on(make, replies, |run| threads.spawn(thread, run))
         }
     }
 }

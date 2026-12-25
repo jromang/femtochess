@@ -148,14 +148,9 @@ impl App {
                 if self.judge.is_none()
                     && let Some(ready) = self.engines.computer_judge()
                 {
-                    self.judge = crate::launch(
-                        self.threads.as_ref(),
-                        ready,
-                        self.reply_tx.clone(),
-                        std::time::Duration::ZERO,
-                    )
-                    .map_err(|e| log::warn!("tutor: {e}"))
-                    .ok();
+                    self.judge = crate::launch(self.threads.as_ref(), ready, self.reply_tx.clone())
+                        .map_err(|e| log::warn!("tutor: {e}"))
+                        .ok();
                 }
                 self.judge.as_mut()
             }
@@ -163,14 +158,10 @@ impl App {
                 if self.tutor_maia.is_none()
                     && let Some(ready) = self.engines.tutor_maia(self.ui.preferences().elo)
                 {
-                    self.tutor_maia = crate::launch(
-                        self.threads.as_ref(),
-                        ready,
-                        self.reply_tx.clone(),
-                        std::time::Duration::ZERO,
-                    )
-                    .map_err(|e| log::warn!("tutor: {e}"))
-                    .ok();
+                    self.tutor_maia =
+                        crate::launch(self.threads.as_ref(), ready, self.reply_tx.clone())
+                            .map_err(|e| log::warn!("tutor: {e}"))
+                            .ok();
                 }
                 self.tutor_maia.as_mut()
             }

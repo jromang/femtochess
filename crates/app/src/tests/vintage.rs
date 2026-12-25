@@ -268,7 +268,7 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
         prefs.vintage_speed.option(),
     );
     let (tx, replies) = mpsc::channel();
-    let mut worker = EngineWorker::spawn(Box::new(machine), tx, MIN_THINKING).expect("thread");
+    let mut worker = EngineWorker::spawn(Box::new(machine), tx).expect("thread");
     let mut session = Session::new(Settings {
         cadence: prefs.game_cadence(),
         ..Settings::default()

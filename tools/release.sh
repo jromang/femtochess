@@ -10,6 +10,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 board="$root/boards/corep4x"
 build="$board/target/riscv32imafc-esp-espidf/release"
 template="$root/tools/release/notes.md"
+changelog="$root/CHANGELOG.md"
 base="https://jromang.github.io/femtochess/updates"
 downloads="https://github.com/jromang/femtochess/releases/download"
 key="$HOME/.config/femtochess/release.key"
@@ -79,8 +80,8 @@ version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$board/Cargo.toml" | head -n 1)
 workspace="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -n 1)"
 [ -n "$version" ] && [ "$version" = "$workspace" ] ||
     fail "boards/corep4x/Cargo.toml says $version, Cargo.toml $workspace: bump both"
-grep -q "^### $version\b" "$template" ||
-    fail "tools/release/notes.md has no notes for $version (a '### $version' heading)"
+grep -qF "## [$version] - " "$changelog" ||
+    fail "CHANGELOG.md has no section for $version (a '## [$version] - DATE' heading)"
 [ -z "$(git -C "$root" status --porcelain --untracked-files=no)" ] ||
     fail "the tree has changes: a release is built from a commit"
 commit="$(git -C "$root" rev-parse HEAD)"
@@ -138,12 +139,12 @@ pack release --pack "$root/tools/installer/sd-pack.json" --firmware "$out/$image
 pack sign --key "$key" "$out/latest.json"
 pack verify "$out/latest.json"
 
-# 6. Release notes.
-python3 -I - "$template" "$out" "$version" "$commit" "$image_name" "$firmware_url" \
+# 6. Release notes: the changelog's section in the template.
+python3 -I - "$template" "$changelog" "$out" "$version" "$commit" "$image_name" "$firmware_url" \
     "$root/crates/sdpack/keys/release.pub" <<'PY'
-import datetime, hashlib, pathlib, sys
+import datetime, hashlib, pathlib, re, sys
 
-template, out, version, commit, image, url, public = sys.argv[1:]
+template, changelog, out, version, commit, image, url, public = sys.argv[1:]
 out = pathlib.Path(out)
 key = next(l.strip() for l in pathlib.Path(public).read_text().splitlines()
            if l.strip() and not l.startswith("#"))
@@ -156,8 +157,14 @@ rows = ["| File | What | Size | SHA-256 |", "|---|---|---|---|"]
 for name in ("latest.json", "latest.json.sig", image):
     data = (out / name).read_bytes()
     rows.append(f"| `{name}` | {what[name]} | {len(data):,} bytes | `{hashlib.sha256(data).hexdigest()}` |")
+# From the version's heading to the next one, or to the links that close the changelog.
+changes = re.search(rf"^## \[{re.escape(version)}\] - .*?\n(.*?)(?=^## \[|^\[[^]]+\]: |\Z)",
+                    pathlib.Path(changelog).read_text(), re.M | re.S)
+if not changes or not changes[1].strip():
+    sys.exit(f"CHANGELOG.md's section for {version} is empty")
 text = pathlib.Path(template).read_text()
 for name, value in {
+    "changes": changes[1].strip(),
     "version": version,
     "date": datetime.date.today().isoformat(),
     "commit": commit,

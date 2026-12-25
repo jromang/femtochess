@@ -1,26 +1,8 @@
-### 0.2.8
-
-**Tabutronic Bauerino USB support on desktop and new analysis and training tools in FemtoChess Web.**
+{{changes}}
 
 - [Download for Windows x64](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-Windows-x64.zip)
 - [Download for macOS (Apple silicon and Intel)](https://github.com/jromang/femtochess/releases/download/v{{version}}/FemtoChess-macOS-universal.zip)
-
-**Tabutronic Bauerino.** The desktop simulator now recognises the board’s USB
-reports and follows moves from the occupied squares. On the Bauerino, select
-**Settings › Board › Input › v1**, open **eBoard** and disconnect any Bluetooth
-app. In FemtoChess, choose the board’s port and leave **Automatic** selected.
-**Certabo** also works with this port. Wait for the starting position before
-moving. This release uses classic v1 lights. eBoard Pro requires v2.
-
-Thanks to Eric (Tibono2) for the four USB logs. In both recordings with board data,
-the simulator now recognises 1. e4 and Turochamp responds 1… e6. We still need a test
-on the physical board to confirm the USB connection and lights.
-
-**FemtoChess Web.** Explore variations while a local game is paused. Review
-a finished game with an evaluation graph, save turning points as exercises
-and practise missed moves on screen or on a physical board. Open **Games › Results**
-to compare results by player, opponent or opening and follow rating and puzzle progress.
-[Read the Web guide](https://github.com/jromang/femtochess/blob/v{{version}}/crates/web/README.md).
+- [Read the guide](https://github.com/jromang/femtochess/blob/v{{version}}/docs/README.md)
 
 The desktop packages have no publisher signature or Apple notarization. Your system may warn
 you or block launch. Vintage ROMs are supplied by the user.

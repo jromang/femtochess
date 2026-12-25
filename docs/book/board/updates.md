@@ -167,8 +167,9 @@ written whole, else "Out of buffer"): it is 4 KB now, 2 KB before. The receive b
 
 **Making a release**
 
-1. Update both Cargo package versions and lockfiles, update `tools/release/notes.md`, and merge
-   to `main`. Use a new version for every release.
+1. Update both Cargo package versions and lockfiles, give `CHANGELOG.md`'s unreleased changes a
+   section of the version and its date (the release's notes are taken from it and from
+   `tools/release/notes.md`), and merge to `main`. Use a new version for every release.
 2. To test before publishing, run `tools/release.sh --key PATH` on a clean checkout and
    `tools/installer/build-firmware.sh` at the same commit. Test the signed folder with
    `tools/esp-emu/run.py --scenario release --release target/release-X.Y.Z`.

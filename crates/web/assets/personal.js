@@ -1,3 +1,4 @@
+import { parserText } from "./pgn.js";
 import { Chess } from "./chess.js";
 
 // Chess.js emits an en passant target only when there is a legal capture.
@@ -6,7 +7,7 @@ const key = (fen) => fen.split(" ").slice(0, 4).join(" ");
 
 export function savedGame(raw, edits = {}) {
   const chess = new Chess();
-  chess.loadPgn(raw);
+  chess.loadPgn(parserText(raw));
   const h = { ...chess.getHeaders(), ...edits };
   const moves = chess.history({ verbose: true });
   // A position can recur. Count the game once, at its first occurrence.

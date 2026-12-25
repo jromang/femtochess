@@ -980,3 +980,159 @@ test("piece boards distinguish underpromotion while occupancy boards request a c
     "c7c8r",
   ]);
 });
+
+import {
+  lichessSource,
+  fetchLichess,
+  parserText,
+  previewChapter,
+} from "../../crates/web/assets/pgn.js";
+
+test("Lichess share links become fixed public export URLs without private suffixes", () => {
+  const game = {
+    name: "lichess-abCD1234",
+    url: "https://lichess.org/game/export/abCD1234?opening=true",
+  };
+  for (const path of [
+    "abCD1234",
+    "abCD1234/white#12",
+    "game/abCD1234/black/",
+    "abCD1234zz99?secret=ignored",
+    "game/export/abCD1234",
+  ])
+    assert.deepEqual(lichessSource("https://lichess.org/" + path), game);
+  assert.deepEqual(lichessSource(" lichess.org/study/Study123/Chptr456#7 "), {
+    name: "lichess-Study123-Chptr456",
+    url: "https://lichess.org/api/study/Study123/Chptr456.pgn?orientation=true",
+  });
+  assert.equal(
+    lichessSource("lichess.org/study/Study123").url,
+    "https://lichess.org/api/study/Study123.pgn?orientation=true",
+  );
+  for (const link of [
+    "http://lichess.org/abCD1234",
+    "https://lichess.org.example/abCD1234",
+    "https://lichess.org@localhost/abCD1234",
+    "https://example.net/study/Study123",
+    "https://lichess.org/study/Study123/invalid",
+    "https://lichess.org/study/Study123/../abcd1234",
+    "lichess.org/abcdefg%2F",
+    "lichess.org/study/abCD1234/delete",
+  ])
+    assert.throws(() => lichessSource(link), /Invalid Lichess link/);
+});
+
+const lichessStudy =
+  '[Event "Book"]\n[ChapterName "Début"]\n\n1. e4 {Plan} { [%cal Ge2e4] } e5 (1... c5 $1 {Sicilian}) 2. Nf3 *';
+
+test("Lichess preview keeps the raw PGN and the editor sees adjacent notes and branches", () => {
+  const item = previewChapter(lichessStudy);
+  assert.equal(item.raw, lichessStudy);
+  assert.equal(item.title, "Début");
+  assert.equal(item.moves, "e4 e5 Nf3");
+  assert.equal(item.problem, "");
+  const e4 = readStudy(item.raw)[0].root.children[0];
+  assert.match(e4.comment, /Plan.*\[%cal Ge2e4\]/);
+  assert.equal(e4.children[1].comment, "Sicilian");
+  assert.equal(e4.children[1].marks.trim(), "$1");
+  assert.equal([...mainLine(item.raw)].length, 3);
+  assert.equal(
+    parserText('[Event "} {"]\n\n1. e4 {A} {B} *'),
+    '[Event "} {"]\n\n1. e4 {A B} *',
+  );
+  assert.equal(
+    previewChapter('[Event "Intro"]\n\n{About} *').problem,
+    "No moves",
+  );
+  assert.equal(
+    previewChapter(
+      '[Event "A"]\n[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 *',
+    ).custom,
+    true,
+  );
+  assert.ok(previewChapter('[Variant "Crazyhouse"]\n\n1. e4 *').problem);
+  assert.ok(previewChapter('[Event "Illegal"]\n\n1. e5 *').problem);
+  assert.ok(previewChapter("a".repeat(256 * 1024)).problem);
+});
+
+const publicStudy = lichessSource("lichess.org/study/Study123");
+const pgnHeaders = { "Content-Type": "application/x-chess-pgn; charset=utf-8" };
+test("study PGN streams decode split UTF-8 without sending board credentials", async (t) => {
+  const data = new TextEncoder().encode(
+    lichessStudy + "\r\n\r\n" + lichessStudy,
+  );
+  const cut = data.indexOf(195) + 1;
+  const { signal } = new AbortController();
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, publicStudy.url);
+    assert.deepEqual(options.headers, { Accept: "application/x-chess-pgn" });
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.referrerPolicy, "no-referrer");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.signal, signal);
+    return new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(data.slice(0, cut));
+          c.enqueue(data.slice(cut));
+          c.close();
+        },
+      }),
+      { headers: pgnHeaders },
+    );
+  });
+  const result = await fetchLichess(publicStudy, signal);
+  assert.deepEqual(
+    result.map((e) => e.raw),
+    [lichessStudy, lichessStudy],
+  );
+});
+
+test("Lichess rejects private, missing, oversized or non-PGN replies before saving", async (t) => {
+  const { signal } = new AbortController();
+  let reply;
+  t.mock.method(globalThis, "fetch", () => reply);
+  for (const status of [401, 403, 404, 503, 200]) {
+    reply = new Response("<html>login</html>", { status });
+    await assert.rejects(
+      fetchLichess(publicStudy, signal),
+      /Private or unavailable/,
+    );
+  }
+  for (const body of [
+    "x".repeat(2 * 1024 * 1024 + 1),
+    (lichessStudy + "\n\n").repeat(129),
+  ]) {
+    reply = new Response(body, { headers: pgnHeaders });
+    await assert.rejects(fetchLichess(publicStudy, signal), /limit exceeded/);
+  }
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(fetchLichess(publicStudy, controller.signal), {
+    name: "AbortError",
+  });
+});
+
+test("Lichess rate limits block retries, including other links, until Retry-After", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const mock = t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response("", { status: 429, headers: { "Retry-After": "120" } }),
+  );
+  const { signal } = new AbortController();
+  await assert.rejects(fetchLichess(publicStudy, signal), /Wait/);
+  now += 61000;
+  await assert.rejects(
+    fetchLichess(lichessSource("lichess.org/ABCD1234"), signal),
+    /Wait/,
+  );
+  assert.equal(mock.mock.callCount(), 1);
+  now += 60000;
+  mock.mock.mockImplementation(
+    async () => new Response(lichessStudy, { headers: pgnHeaders }),
+  );
+  assert.equal((await fetchLichess(publicStudy, signal)).length, 1);
+});

@@ -329,6 +329,104 @@ def transfer(browser):
                 context.close()
 
 
+def lichess_import(browser):
+    with fixture() as address:
+        page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
+        page.set_default_timeout(12000)
+        dialog = page.locator("dialog")
+        cards = page.locator("article")
+        errors, requests = [], []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        first = ('[Event "Book"]\n[ChapterName "First"]\n\n'
+                 '1. e4 {Plan} { [%cal Ge2e4] } e5 (1... c5 $1 {Sicilian}) 2. Nf3 *')
+        second = '[Event "Book"]\n[ChapterName "Second"]\n\n1. d4 d5 *'
+        study = "\n\n".join([
+            first, second, '[Event "Intro"]\n\n{Introduction} *',
+            '[Event "Ending"]\n[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 *',
+        ])
+
+        def export(route):
+            request = route.request
+            requests.append(request.url)
+            assert request.method == "GET"
+            assert not {"authorization", "cookie", "referer"}.intersection(request.all_headers())
+            status, body = 200, study
+            if "Hide1234" in request.url:
+                status, body = 404, ""
+            if "Wait1234" in request.url:
+                status, body = 429, ""
+            if "Game1234" in request.url:
+                body = '[White "Ada"]\n[Black "Bob"]\n\n1. c4 e5 *'
+            route.fulfill(status=status, headers={"access-control-allow-origin": "*"},
+                          content_type="application/x-chess-pgn", body=body)
+
+        def click(text):
+            page.get_by_role("button", name=text, exact=True).first.click()
+
+        def preview(path):
+            dialog.locator("input[type=url]").fill("https://lichess.org/" + path)
+            click("Preview")
+
+        page.route("https://lichess.org/**", export)
+        try:
+            page.goto(address)
+            click("Games")
+            click("Lichess")
+            preview("study/Hide1234")
+            expect(dialog).to_contain_text("Private or unavailable")
+            preview("study/Book1234")
+            expect(dialog).to_contain_text("3 / 4")
+            expect(dialog).to_contain_text("No moves")
+            dialog.locator("select").select_option("repertoires")
+            expect(dialog).to_contain_text("Games only")
+            expect(dialog).to_contain_text("2 / 4")
+            dialog.get_by_label("All", exact=True).uncheck()
+            expect(dialog.get_by_role("button", name="Import")).to_be_disabled()
+            dialog.get_by_label(re.compile("First")).check()
+            expect(dialog).to_contain_text("1 / 4")
+            assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
+            if folder := os.environ.get("WEB_SCREENSHOTS"):
+                page.screenshot(path=Path(folder) / "lichess.png")
+            dialog.get_by_role("button", name="Import").click()
+            expect(cards).to_have_count(1)
+            expect(cards).to_contain_text("First")
+            with page.expect_download() as downloaded:
+                click("PGN")
+            assert downloaded.value.path().read_text().strip() == first
+            click("Lichess")
+            preview("Game1234/black#4")
+            expect(dialog).to_contain_text("Ada")
+            dialog.locator("select").select_option("games")
+            dialog.get_by_role("button", name="Import").click()
+            expect(cards).to_have_count(1)
+            expect(cards).to_contain_text("Ada")
+            # Closing the dialog aborts a pending preview without writing a file.
+            page.evaluate("""() => {
+                const original = window.fetch;
+                window.fetch = (url, opts) => String(url).includes('Slow1234')
+                    ? new Promise((_, reject) => opts.signal.addEventListener('abort', () => {
+                        window.previewCancelled = true;
+                        reject(opts.signal.reason);
+                    })) : original(url, opts);
+            }""")
+            click("Lichess")
+            preview("study/Slow1234")
+            click("Close")
+            expect(dialog).to_be_hidden()
+            click("Lichess")
+            assert page.evaluate("window.previewCancelled")
+            preview("study/Wait1234")
+            expect(dialog).to_contain_text("Wait before trying again")
+            preview("study/Book1234")
+            expect(dialog).to_contain_text("Wait before trying again")
+            click("Close")
+            assert len(requests) == 4
+            expect(cards).to_have_count(1)
+            assert not errors, errors
+        finally:
+            page.close()
+
+
 def repertoire(browser):
     with fixture() as address:
         page = browser.new_page(locale="fr-FR", viewport={"width": 390, "height": 850})
@@ -1126,6 +1224,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            lichess_import(browser)
             repertoire(browser)
             statistics(browser)
             practice(browser)

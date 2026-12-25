@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 femtochess-bounded.workspace = true
 femtochess-platform.workspace = true
+log.workspace = true
 
 [lints]
 workspace = true

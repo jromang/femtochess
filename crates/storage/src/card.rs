@@ -85,7 +85,9 @@ impl Files for FolderFiles {
     fn write(&mut self, path: &str, data: &[u8]) -> std::io::Result<()> {
         let full = self.resolve(path)?;
         folders_of(&full)?;
-        std::fs::write(full, data)
+        let mut file = std::fs::File::create(full)?;
+        file.write_all(data)?;
+        file.sync_all()
     }
 
     fn read(&self, path: &str) -> std::io::Result<Vec<u8>> {

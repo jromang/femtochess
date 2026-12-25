@@ -458,10 +458,19 @@ const LONGEST_SET: usize = 16 * 1024 * 1024;
 
 /// A MAME set on the card (`engines/retro/<set>.zip`), its files one after the other.
 pub(crate) fn card_set(sd: &Path, set: &str) -> Option<Vec<u8>> {
-    let file = std::fs::File::open(sd.join("engines/retro").join(format!("{set}.zip"))).ok()?;
-    let zip = read_whole(file, "an archive", LONGEST_SET)
-        .map_err(|e| warn!("engines/retro/{set}.zip: {e}"))
-        .ok()?;
+    let zip = std::fs::File::open(sd.join("engines/retro").join(format!("{set}.zip")))
+        .map_err(femtochess_bounded::Error::from)
+        .and_then(|file| read_whole(file, "an archive", LONGEST_SET));
+    let zip = match zip {
+        Ok(zip) => zip,
+        Err(e) => {
+            // Most sets are not on the card.
+            if !e.is_missing() {
+                warn!("engines/retro/{set}.zip: {e}");
+            }
+            return None;
+        }
+    };
     let rom =
         femtochess_retro::rom::load_set_with(&zip, set, femtochess_sdpack::hash::Sha256::digest);
     if rom.is_none() {

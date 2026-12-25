@@ -209,8 +209,10 @@ impl Recorder {
     /// A line's recording, from the card, at the rate of the sound given.
     fn recording(&self, index: usize) -> Option<Arc<[i16]>> {
         let line = self.session.as_ref()?.script.lines.get(index)?;
-        let file = fs::File::open(self.folder()?.join(file_name(index, line))).ok()?;
-        let bytes = read_whole(file, "a recording", LONGEST_FILE).ok()?;
+        let bytes = fs::File::open(self.folder()?.join(file_name(index, line)))
+            .map_err(femtochess_bounded::Error::from)
+            .and_then(|file| read_whole(file, "a recording", LONGEST_FILE))
+            .ok()?;
         let samples: Vec<f32> = unflac(&bytes)?
             .iter()
             .map(|&x| f32::from(x) / 32_768.0)

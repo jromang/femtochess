@@ -60,6 +60,40 @@ impl OnlineGame {
     }
 }
 
+/// Lichess's kinds of games, by their clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Speed {
+    UltraBullet,
+    Bullet,
+    Blitz,
+    Rapid,
+    Classical,
+}
+
+impl Speed {
+    /// From the clock's estimated length: its base and 40 increments.
+    pub(crate) fn of(tc: TimeControl) -> Speed {
+        match tc.base.as_secs() + 40 * tc.increment.as_secs() {
+            0..29 => Speed::UltraBullet,
+            29..179 => Speed::Bullet,
+            179..479 => Speed::Blitz,
+            479..1499 => Speed::Rapid,
+            _ => Speed::Classical,
+        }
+    }
+
+    /// As Lichess writes it in a PGN's event: a tag, never translated.
+    fn tag(self) -> &'static str {
+        match self {
+            Speed::UltraBullet => "ultrabullet",
+            Speed::Bullet => "bullet",
+            Speed::Blitz => "blitz",
+            Speed::Rapid => "rapid",
+            Speed::Classical => "classical",
+        }
+    }
+}
+
 /// What a saved online game's PGN says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OnlineTags {
@@ -215,10 +249,7 @@ impl Ui {
         let rated = if game.rated { "Rated" } else { "Casual" };
         Some(OnlineTags {
             // Lichess's own words, in English: PGN tags are not translated.
-            event: format!(
-                "{rated} {} game",
-                text::speed(Language::En, game.control).to_lowercase()
-            ),
+            event: format!("{rated} {} game", Speed::of(game.control).tag()),
             site: format!("https://lichess.org/{}", game.id),
             white: game.white.clone(),
             black: game.black.clone(),

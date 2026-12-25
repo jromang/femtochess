@@ -1321,14 +1321,15 @@ pub fn ai_short(lang: Language, level: u8) -> String {
     message!(lang, "ai-level", level = level)
 }
 
-/// Lichess's name for a clock's speed, from its estimated length (base + 40 increments).
+/// Lichess's name for a clock's speed.
 pub fn speed(lang: Language, tc: femtochess_core::clock::TimeControl) -> String {
-    match tc.base.as_secs() + 40 * tc.increment.as_secs() {
-        0..29 => message!(lang, "speed-ultra-bullet"),
-        29..179 => message!(lang, "speed-bullet"),
-        179..479 => message!(lang, "speed-blitz"),
-        479..1499 => message!(lang, "speed-rapid"),
-        _ => message!(lang, "speed-classical"),
+    use crate::online::Speed;
+    match Speed::of(tc) {
+        Speed::UltraBullet => message!(lang, "speed-ultra-bullet"),
+        Speed::Bullet => message!(lang, "speed-bullet"),
+        Speed::Blitz => message!(lang, "speed-blitz"),
+        Speed::Rapid => message!(lang, "speed-rapid"),
+        Speed::Classical => message!(lang, "speed-classical"),
     }
 }
 

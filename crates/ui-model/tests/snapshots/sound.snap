@@ -1,0 +1,42 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Sound(
+    SoundView {
+        title: "Sound and voice",
+        sounds_label: "Sounds",
+        sounds: [
+            Choice {
+                label: "Off",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Essential",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "All",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        speak_label: "Moves said",
+        speak: [
+            Choice {
+                label: "Opponent",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Both",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        try_voice: Some(
+            "Try",
+        ),
+    },
+)

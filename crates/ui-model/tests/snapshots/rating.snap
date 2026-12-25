@@ -1,0 +1,61 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Rating(
+    RatingView {
+        title: "Your rating",
+        start_over: "",
+        headline: "–",
+        detail: "After a game against Maia",
+        choices: [
+            TrainingChoice {
+                label: "Where it comes from",
+                options: [
+                    Choice {
+                        label: "Automatic",
+                        selected: true,
+                        enabled: true,
+                    },
+                    Choice {
+                        label: "By hand",
+                        selected: false,
+                        enabled: true,
+                    },
+                ],
+                commands: [
+                    RatingByHand(
+                        false,
+                    ),
+                    RatingByHand(
+                        true,
+                    ),
+                ],
+            },
+            TrainingChoice {
+                label: "Maia's level",
+                options: [
+                    Choice {
+                        label: "As I set it",
+                        selected: true,
+                        enabled: true,
+                    },
+                    Choice {
+                        label: "Follows me",
+                        selected: false,
+                        enabled: true,
+                    },
+                ],
+                commands: [
+                    MaiaFollows(
+                        false,
+                    ),
+                    MaiaFollows(
+                        true,
+                    ),
+                ],
+            },
+        ],
+        by_hand: false,
+        games: [],
+    },
+)

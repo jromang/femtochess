@@ -1,0 +1,14 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Challenge(
+    ChallengeView {
+        title: "Challenge",
+        name: "Friend",
+        rating: "1600",
+        detail: "Casual · Rapid 10+5",
+        color: "You play Black",
+        accept: "Accept",
+        decline: "Decline",
+    },
+)

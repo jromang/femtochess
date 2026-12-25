@@ -7,6 +7,10 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# Every screen, reached by commands (src/samples.rs): for the tests of this crate and crates/ui.
+samples = ["dep:serde_json"]
+
 [dependencies]
 femtochess-core.workspace = true
 femtochess-engines.workspace = true
@@ -19,8 +23,11 @@ femtochess-remote.workspace = true
 femtochess-update.workspace = true
 femtochess-wifi.workspace = true
 qrcodegen.workspace = true
+serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]
+femtochess-ui-model = { path = ".", features = ["samples"] }
+insta.workspace = true
 serde_json.workspace = true
 
 [lints]

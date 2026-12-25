@@ -76,6 +76,7 @@ What is absent matters most, because nothing in the code points at it.
 | Hardware is reached only through `platform`'s traits | review; #286 adds a lint |
 | Protocol parsers do no I/O: bytes and time are arguments | review |
 | No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
+| Every screen looks as it did | `crates/ui/tests/screens.rs`, `crates/ui-model/tests/snapshots.rs` |
 | Crates depend downwards only | `cargo xtask policy` |
 | No ROM, weights, recording or private key is committed | `.gitignore`, review |
 

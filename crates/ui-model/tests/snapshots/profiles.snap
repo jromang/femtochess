@@ -1,0 +1,17 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Settings(
+    SettingsView {
+        title: "Playing profiles",
+        rows: [
+            SettingsRow {
+                label: "Save as new profile",
+                value: "0 / 12",
+                hint: "",
+                command: SaveProfile,
+                enabled: true,
+            },
+        ],
+    },
+)

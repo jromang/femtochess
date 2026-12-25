@@ -1,0 +1,27 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Voice(
+    VoiceView {
+        title: "Lend your voice",
+        progress: None,
+        line: "",
+        said: "",
+        talk: "",
+        level: None,
+        headline: "",
+        text: "FemtoChess is learning to understand spoken moves. Read 89 short lines aloud: it takes about ten minutes.",
+        note: "The device restarts to record. The files stay on the SD card: you send them yourself.",
+        problem: false,
+        choices: [],
+        switch: None,
+        heard: [],
+        heard_at: 0,
+        recordings: [],
+        listen: "",
+        file: None,
+        qr: None,
+        main: "Go on",
+        bar: [],
+    },
+)

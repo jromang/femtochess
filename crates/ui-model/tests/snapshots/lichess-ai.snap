@@ -1,0 +1,70 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Ai(
+    AiView {
+        title: "Lichess AI",
+        levels: [
+            Choice {
+                label: "1",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "2",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "3",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "4",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "5",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "6",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "7",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "8",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        colors: [
+            Choice {
+                label: "White",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Random",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Black",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        clock_label: "Clock",
+        time: "15+10",
+        start: "Start",
+    },
+)

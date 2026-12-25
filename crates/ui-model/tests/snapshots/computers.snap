@@ -1,0 +1,44 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Settings(
+    SettingsView {
+        title: "Computer engine",
+        rows: [
+            SettingsRow {
+                label: "Code 123 456",
+                value: "Accept it on Study PC",
+                hint: "Tap to cancel",
+                command: CancelPairing,
+                enabled: true,
+            },
+            SettingsRow {
+                label: "This board only",
+                value: "In use",
+                hint: "",
+                command: UseComputer(
+                    None,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Study PC",
+                value: "Tap to pair · Stockfish 18",
+                hint: "",
+                command: UseComputer(
+                    Some(
+                        0,
+                    ),
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Search again",
+                value: "",
+                hint: "",
+                command: FindComputers,
+                enabled: true,
+            },
+        ],
+    },
+)

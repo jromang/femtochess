@@ -371,7 +371,7 @@ you-played = Sie haben gezogen · Zug { $move }
 # $who: the opponent's name, "Maia 1500". The short past "zog" keeps long names on the line.
 played = { $who } zog · Zug { $move }
 thinking = { $who } denkt nach…
-engine-lost = { $who } antwortet nicht: neuer Versuch…
+engine-lost = { $who } antwortet nicht…
 note-taken-back =
     { $count ->
         [one] Ein Zug zurückgenommen
@@ -513,8 +513,9 @@ sign-in = Anmelden
 sign-out = Abmelden
 cannot-sign-in = Anmeldung fehlgeschlagen
 ready-online = Dieses Brett kann auf Lichess spielen.
-# The board's sign-in page, for a computer.
-or-open = Am Computer: { $address }
+# The board's sign-in page, for a computer. One line with an address as long as
+# 192.168.100.200:8645/K7QX2M.
+or-open = PC: { $address }
 lichess-denied = Der Zugriff wurde auf Lichess verweigert.
 lichess-no-network = Das Brett ist mit keinem Netzwerk verbunden.
 lichess-unreachable = Lichess ist nicht erreichbar.

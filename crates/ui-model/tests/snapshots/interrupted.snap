@@ -1,0 +1,34 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Interrupted(
+    InterruptedView {
+        title: "Interrupted game",
+        detail: "Move 3 · you play White",
+        hint: "Set up this position to go on, or:",
+        board: BoardView {
+            rows: [
+                " ♜  :  ♝  ♛  ♚  ♝  ♞  ♜ ",
+                " ♟  ♟  ♟  ♟  :  ♟  ♟  ♟ ",
+                " .  :  ♞  :  .  :  .  : ",
+                " :  .  :  .  ♟  .  :  . ",
+                " .  :  .  :  ♙  :  .  : ",
+                " :  .  :  .  :  ♘  :  . ",
+                " ♙  ♙  ♙  ♙  .  ♙  ♙  ♙ ",
+                " ♖  ♘  ♗  ♕  ♔  ♗  :  ♖ ",
+            ],
+            marked: [],
+            arrow: None,
+        },
+        actions: [
+            Action {
+                label: "Resume",
+                command: ResumeInterrupted,
+            },
+            Action {
+                label: "New game",
+                command: ForgetInterrupted,
+            },
+        ],
+    },
+)

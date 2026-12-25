@@ -1,0 +1,38 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+FixBoard(
+    FixView {
+        title: "Fix the board",
+        status: "Clocks paused",
+        corrections: [
+            CorrectionLine {
+                verb: "Put",
+                target: "♘g1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟a7",
+            },
+            CorrectionLine {
+                verb: "Clear",
+                target: "h4",
+            },
+        ],
+        board: BoardView {
+            rows: [
+                " ♜  ♞  ♝  ♛  ♚  ♝  ♞  ♜ ",
+                "(♟) ♟  ♟  ♟  :  ♟  ♟  ♟ ",
+                " .  :  .  :  .  :  .  : ",
+                " :  .  :  .  ♟  .  :  . ",
+                " .  :  .  :  ♙  :  .  ♘ ",
+                " :  .  :  .  :  .  :  . ",
+                " ♙  ♙  ♙  ♙  .  ♙  ♙  ♙ ",
+                " ♖  ♘  ♗  ♕  ♔  ♗ (♘) ♖ ",
+            ],
+            marked: [(0, 1, Wrong), (7, 4, Wrong), (6, 7, Wrong)],
+            arrow: None,
+        },
+        hint: "Or set up an earlier position of the game to take moves back.",
+    },
+)

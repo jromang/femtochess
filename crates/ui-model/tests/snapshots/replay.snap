@@ -1,0 +1,52 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Replay(
+    ReplayView {
+        tone: Step,
+        title: "Player – Maia 1500",
+        status: "0-1",
+        board: BoardView {
+            rows: [
+                " ♜  ♞  ♝  ♛  ♚  ♝  ♞  ♜ ",
+                " ♟  ♟  ♟  ♟  ♟  ♟  ♟  ♟ ",
+                " .  :  .  :  .  :  .  : ",
+                " :  .  :  .  :  .  :  . ",
+                " .  :  .  :  .  :  .  : ",
+                " :  .  :  .  :  .  :  . ",
+                " ♙  ♙  ♙  ♙  ♙  ♙  ♙  ♙ ",
+                " ♖  ♘  ♗  ♕  ♔  ♗  ♘  ♖ ",
+            ],
+            marked: [],
+            arrow: None,
+        },
+        caption: "0 / 6",
+        headline: "",
+        mark: "",
+        from_to: "",
+        about: "",
+        text: "A lesson.",
+        fixes: [],
+        steps: Some(
+            (
+                false,
+                true,
+            ),
+        ),
+        actions: [
+            Action {
+                label: "Replay",
+                command: ReplayOnBoard,
+            },
+            Action {
+                label: "Analyse",
+                command: AnalyseFromHere,
+            },
+        ],
+        main: Some(
+            0,
+        ),
+        note: "",
+        back: CloseGames,
+    },
+)

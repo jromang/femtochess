@@ -1,0 +1,16 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Lichess(
+    LichessView {
+        title: "Lichess",
+        status: "Signed in",
+        qr: None,
+        headline: "Tester",
+        text: "This board can play on Lichess.",
+        address: "",
+        action: Some(
+            "Sign out",
+        ),
+    },
+)

@@ -357,7 +357,7 @@ you-play-black = Lei ha il Nero
 you-played = Lei ha giocato · mossa { $move }
 played = { $who } ha giocato · mossa { $move }
 thinking = { $who } sta pensando…
-engine-lost = { $who } non risponde: nuovo tentativo…
+engine-lost = { $who } non risponde…
 note-taken-back =
     { $count ->
         [one] Una mossa annullata
@@ -485,7 +485,7 @@ sign-in = Accedi
 sign-out = Esci
 cannot-sign-in = Accesso non riuscito
 ready-online = Questa scacchiera può giocare su Lichess.
-or-open = Da un computer: { $address }
+or-open = PC: { $address }
 lichess-denied = Accesso rifiutato su Lichess.
 lichess-no-network = La scacchiera non è in rete.
 lichess-unreachable = Lichess non è raggiungibile.

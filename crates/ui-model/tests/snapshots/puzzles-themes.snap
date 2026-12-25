@@ -1,0 +1,561 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Games(
+    GamesView {
+        title: "Theme",
+        tabs: [],
+        tab_commands: [],
+        items: [
+            Row(
+                VintageRow {
+                    name: "A bit of everything",
+                    detail: "All the themes, as they come",
+                    elo: "",
+                    side: Chosen,
+                    selected: true,
+                    missing: false,
+                    command: PickTheme(
+                        None,
+                    ),
+                },
+            ),
+            Heading(
+                "Mates",
+            ),
+            Row(
+                VintageRow {
+                    name: "Mate in 1",
+                    detail: "One move ends it",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            0,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Mate in 2",
+                    detail: "Two moves, whatever the reply",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            1,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Mate in 3",
+                    detail: "Three moves, all forced",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            2,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Mate in 4",
+                    detail: "Four moves deep",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            3,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Mate in 5 or more",
+                    detail: "A long forced mate",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            4,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Back-rank mate",
+                    detail: "The king shut in on its first rank",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            5,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Smothered mate",
+                    detail: "A knight mates a shut-in king",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            6,
+                        ),
+                    ),
+                },
+            ),
+            Heading(
+                "Tactics",
+            ),
+            Row(
+                VintageRow {
+                    name: "Fork",
+                    detail: "One piece attacks two",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            7,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Pin",
+                    detail: "A piece that cannot move away",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            8,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Skewer",
+                    detail: "The better piece stands in front",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            9,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Discovered attack",
+                    detail: "A piece steps aside for another",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            10,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Double check",
+                    detail: "Two pieces give check at once",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            11,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Deflection",
+                    detail: "Draw a defender away",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            12,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Attraction",
+                    detail: "Draw a piece to a bad square",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            13,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Sacrifice",
+                    detail: "Give material to win more",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            14,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Hanging piece",
+                    detail: "A piece left undefended",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            15,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Trapped piece",
+                    detail: "A piece with nowhere to go",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            16,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Capture the defender",
+                    detail: "Remove what guards the target",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            17,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Clearance",
+                    detail: "Free a square or a line",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            18,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "In-between move",
+                    detail: "A stronger move first",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            19,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "X-ray attack",
+                    detail: "Attack through a piece",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            20,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Advanced pawn",
+                    detail: "A pawn close to promoting",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            21,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Promotion",
+                    detail: "A pawn becomes a piece",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            22,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Kingside attack",
+                    detail: "Against the castled king",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            23,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Quiet move",
+                    detail: "No check or capture, but decisive",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            24,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Defensive move",
+                    detail: "The move that holds",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            25,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Zugzwang",
+                    detail: "Any move makes it worse",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            26,
+                        ),
+                    ),
+                },
+            ),
+            Heading(
+                "Stages of the game",
+            ),
+            Row(
+                VintageRow {
+                    name: "Opening",
+                    detail: "The first moves",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            27,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Middlegame",
+                    detail: "With the queens and pieces on",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            28,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Endgame",
+                    detail: "With few pieces left",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            29,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Pawn endgame",
+                    detail: "Kings and pawns only",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            30,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Knight endgame",
+                    detail: "Knights and pawns",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            31,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Bishop endgame",
+                    detail: "Bishops and pawns",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            32,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Rook endgame",
+                    detail: "Rooks and pawns",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            33,
+                        ),
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Queen endgame",
+                    detail: "Queens and pawns",
+                    elo: "",
+                    side: None,
+                    selected: false,
+                    missing: false,
+                    command: PickTheme(
+                        Some(
+                            34,
+                        ),
+                    ),
+                },
+            ),
+        ],
+        key: "themes",
+        back: ClosePuzzles,
+    },
+)

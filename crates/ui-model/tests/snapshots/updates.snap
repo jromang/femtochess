@@ -1,0 +1,19 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Updates(
+    UpdatesView {
+        title: "Updates",
+        headline: "FemtoChess 0.2.8",
+        text: "Not checked yet.",
+        problem: false,
+        progress: None,
+        rows: [],
+        actions: [
+            Action {
+                label: "Check now",
+                command: CheckUpdates,
+            },
+        ],
+    },
+)

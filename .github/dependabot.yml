@@ -7,7 +7,7 @@ updates:
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
     groups:
-      cargo: { patterns: ["*"], update-types: [minor, patch] }
+      cargo: { patterns: ["*"] }
     ignore:
       # The m68k crate's references: the versions it is compared with.
       - dependency-name: m68k

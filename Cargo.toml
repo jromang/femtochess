@@ -61,6 +61,9 @@ log = "0.4"
 flate2 = "1"
 serde_json = "1"
 crc32fast = "1"
+# The tests' snapshots and pictures.
+insta = "1"
+png = "0.18"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 subtle = "2.6"

@@ -345,7 +345,7 @@ you-play-black = U speelt met zwart
 you-played = U speelde · zet { $move }
 played = { $who } speelde · zet { $move }
 thinking = { $who } denkt na…
-engine-lost = { $who } antwoordt niet: nieuwe poging…
+engine-lost = { $who } antwoordt niet…
 note-taken-back =
     { $count ->
         [one] Eén zet teruggenomen
@@ -469,7 +469,7 @@ sign-in = Aanmelden
 sign-out = Afmelden
 cannot-sign-in = Aanmelden mislukt
 ready-online = Dit bord kan op Lichess spelen.
-or-open = Op een computer: { $address }
+or-open = PC: { $address }
 lichess-denied = Toegang geweigerd op Lichess.
 lichess-no-network = Het bord heeft geen netwerk.
 lichess-unreachable = Lichess is niet bereikbaar.

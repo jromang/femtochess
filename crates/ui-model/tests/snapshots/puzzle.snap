@@ -1,0 +1,142 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Replay(
+    ReplayView {
+        tone: Fix,
+        title: "Set up the puzzle",
+        status: "",
+        board: BoardView {
+            rows: [
+                "(♜) ♞  ♝  ♛  ♚ (♜)(♚) ♜ ",
+                "(♟)(♟) ♟  ♟  ♟ (♟)(♟)(♟)",
+                " .  :  .  :  .  :  .  : ",
+                " :  . (♝)(♛)(♟) .  : (♕)",
+                " .  :  . (♘) .  :  .  : ",
+                "(♙) .  : (♗)(♞) .  : (♙)",
+                " ♙ (♙)(♙)(♘) ♙ (♙) ♙  ♙ ",
+                "(♖) ♘ (♗) ♕  ♔ (♖)(♔) ♖ ",
+            ],
+            marked: [(0, 0, Wrong), (5, 0, Wrong), (6, 0, Wrong), (0, 1, Wrong), (1, 1, Wrong), (5, 1, Wrong), (6, 1, Wrong), (7, 1, Wrong), (2, 3, Wrong), (3, 3, Wrong), (4, 3, Wrong), (7, 3, Wrong), (3, 4, Wrong), (0, 5, Wrong), (3, 5, Wrong), (4, 5, Wrong), (7, 5, Wrong), (1, 6, Wrong), (2, 6, Wrong), (3, 6, Wrong), (5, 6, Wrong), (0, 7, Wrong), (2, 7, Wrong), (5, 7, Wrong), (6, 7, Wrong)],
+            arrow: None,
+        },
+        caption: "",
+        headline: "",
+        mark: "",
+        from_to: "",
+        about: "",
+        text: "",
+        fixes: [
+            CorrectionLine {
+                verb: "Put",
+                target: "♖a1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♗c1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♖f1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♔g1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙b2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙c2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♘d2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙f2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙a3",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♗d3",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♞e3",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙h3",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♘d4",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♝c5",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♛d5",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟e5",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♕h5",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟a7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟b7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟f7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟g7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟h7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♜a8",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♜f8",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♚g8",
+            },
+        ],
+        steps: None,
+        actions: [
+            Action {
+                label: "Another",
+                command: NextPuzzle,
+            },
+        ],
+        main: None,
+        note: "",
+        back: ClosePuzzles,
+    },
+)

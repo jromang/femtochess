@@ -26,6 +26,10 @@ slint = { workspace = true, features = [
   "software-renderer-path",
 ] }
 
+[dev-dependencies]
+femtochess-ui-model = { workspace = true, features = ["samples"] }
+png.workspace = true
+
 [build-dependencies]
 # The glyphs are rendered at build time as signed distance fields (see build.rs).
 slint-build = { workspace = true, features = ["sdf-fonts"] }

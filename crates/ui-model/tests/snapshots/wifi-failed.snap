@@ -1,0 +1,19 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Wifi(
+    WifiView {
+        title: "Wi-Fi",
+        qr: None,
+        headline: "On your phone",
+        text: "Could not join “Home”: wrong password. Try again on your phone.",
+        detail: "No page? Open http://192.168.4.1/",
+        problem: true,
+        actions: [
+            Action {
+                label: "Cancel",
+                command: WifiCancel,
+            },
+        ],
+    },
+)

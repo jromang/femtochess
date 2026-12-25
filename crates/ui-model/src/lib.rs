@@ -384,6 +384,8 @@ mod training;
 pub use training::{TrainingChoice, TrainingView};
 
 mod more;
+#[cfg(feature = "samples")]
+pub mod samples;
 
 mod rating;
 pub use rating::{RatingView, Told, WhoView};
@@ -2308,10 +2310,24 @@ pub struct NewGameView {
 }
 
 /// A QR code: `size` × `size` modules, row by row, without the quiet zone around it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Qr {
     pub size: usize,
     pub dark: Vec<bool>,
+}
+
+/// The code drawn, a line a row.
+impl std::fmt::Debug for Qr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let row = |row: &[bool]| -> String {
+            row.iter()
+                .map(|&dark| if dark { '#' } else { '.' })
+                .collect()
+        };
+        f.debug_list()
+            .entries(self.dark.chunks(self.size.max(1)).map(row))
+            .finish()
+    }
 }
 
 impl Qr {
@@ -2503,11 +2519,38 @@ pub struct CorrectionLine {
 }
 
 /// A board drawn from the player's side: `squares` holds 64 squares, top-left first.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct BoardView {
     pub squares: Vec<SquareView>,
     /// From and to, in square units from the top-left corner (centres at .5).
     pub arrow: Option<((f32, f32), (f32, f32))>,
+}
+
+/// The board drawn, a line a row, a missing piece between brackets; then what is marked.
+impl std::fmt::Debug for BoardView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let square = |square: &SquareView| match square.piece {
+            Some(piece) if piece.ghost => format!("({})", piece.outline.unwrap_or(piece.solid)),
+            Some(piece) => format!(" {} ", piece.outline.unwrap_or(piece.solid)),
+            None => if square.dark { " : " } else { " . " }.into(),
+        };
+        let rows: Vec<String> = self
+            .squares
+            .chunks(8)
+            .map(|row| row.iter().map(square).collect())
+            .collect();
+        let marked: Vec<_> = self
+            .squares
+            .iter()
+            .filter(|square| square.mark != Mark::default())
+            .map(|square| (square.col, square.row, square.mark))
+            .collect();
+        f.debug_struct("BoardView")
+            .field("rows", &rows)
+            .field("marked", &format_args!("{marked:?}"))
+            .field("arrow", &format_args!("{:?}", self.arrow))
+            .finish()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4343,7 +4386,7 @@ mod tests {
             "a version 2 code: big modules on a small screen"
         );
         assert_eq!(qr.dark.len(), 25 * 25);
-        assert_eq!(l.address, "On a computer: 192.168.1.20:8645/K7QX2M");
+        assert_eq!(l.address, "PC: 192.168.1.20:8645/K7QX2M");
         assert_eq!(l.action, None);
         assert!(
             ui.apply(&mut s, Command::LichessAction, t)

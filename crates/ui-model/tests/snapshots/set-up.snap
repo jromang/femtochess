@@ -1,0 +1,10 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+SetUp(
+    SetUpView {
+        title: "Set up the pieces",
+        hint: "Start position: you play White.\nTurned round: you play Black.",
+        button: "Set up a position",
+    },
+)

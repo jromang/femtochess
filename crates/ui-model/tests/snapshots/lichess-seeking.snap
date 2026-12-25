@@ -1,0 +1,13 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Seeking(
+    SeekingView {
+        title: "Lichess",
+        headline: "Looking for an opponent",
+        detail: "Casual · Rapid 10+5",
+        cancel: Some(
+            "Cancel",
+        ),
+    },
+)

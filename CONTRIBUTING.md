@@ -31,6 +31,15 @@ The ROMs are found in `$FEMTOCHESS_ROMS`, in `rom/`, or on the simulator's card.
 public runner, so **run `cargo xtask test --full` before merging a change to `crates/retro` or
 `crates/m68k`**.
 
+The screens are compared with pictures (`crates/ui/tests/screens/`), and what the model shows with
+snapshots (`crates/ui-model/tests/snapshots/`). A new screen needs a sample in
+`crates/ui-model/src/samples.rs`. When a change is meant to be seen, look at `target/screens/`, then:
+
+```sh
+INSTA_UPDATE=always cargo test -p femtochess-ui-model --test snapshots
+FEMTOCHESS_BLESS=1 cargo test -p femtochess-ui --test screens
+```
+
 CI runs on every push to `main` and on pull requests. It reports and does not block.
 
 ## Python tools

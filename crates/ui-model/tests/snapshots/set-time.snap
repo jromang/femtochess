@@ -1,0 +1,39 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+SetTime(
+    SetTimeView {
+        title: "Set the time",
+        time: "10:30",
+        date: "Friday 25 December 2026",
+        fields: [
+            Choice {
+                label: "Hour",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Min",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Day",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Month",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Year",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        value: "10",
+        save: "Set",
+    },
+)

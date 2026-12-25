@@ -1,0 +1,64 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Training(
+    TrainingView {
+        title: "Openings",
+        status: "",
+        subject_label: "Repertoire · 0 of 2 lines",
+        subject: "Italian Game",
+        choose: ChooseRepertoire,
+        choices: [
+            TrainingChoice {
+                label: "You play",
+                options: [
+                    Choice {
+                        label: "White",
+                        selected: true,
+                        enabled: true,
+                    },
+                    Choice {
+                        label: "Black",
+                        selected: false,
+                        enabled: true,
+                    },
+                ],
+                commands: [
+                    OpeningSide(
+                        White,
+                    ),
+                    OpeningSide(
+                        Black,
+                    ),
+                ],
+            },
+            TrainingChoice {
+                label: "Your moves",
+                options: [
+                    Choice {
+                        label: "From memory",
+                        selected: true,
+                        enabled: true,
+                    },
+                    Choice {
+                        label: "Show me",
+                        selected: false,
+                        enabled: true,
+                    },
+                ],
+                commands: [
+                    OpeningShown(
+                        false,
+                    ),
+                    OpeningShown(
+                        true,
+                    ),
+                ],
+            },
+        ],
+        start: "Start",
+        begin: NextLine,
+        note: "",
+        back: CloseOpenings,
+    },
+)

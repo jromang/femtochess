@@ -1,0 +1,86 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Vintage(
+    VintageView {
+        screen: Tabs,
+        title: "Vintage",
+        status: "6 on the card",
+        tabs: [
+            Choice {
+                label: "Recent",
+                selected: true,
+                enabled: true,
+            },
+            Choice {
+                label: "Strength",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Maker",
+                selected: false,
+                enabled: true,
+            },
+        ],
+        near: "",
+        elo: "",
+        elo_unit: "",
+        items: [
+            Row(
+                VintageRow {
+                    name: "Amsterdam",
+                    detail: "1985 · R. Lang",
+                    elo: "≈1935",
+                    side: Star {
+                        on: true,
+                        command: ToggleFavourite(
+                            366,
+                        ),
+                    },
+                    selected: false,
+                    missing: false,
+                    command: PickVintage(
+                        366,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Super Constellation",
+                    detail: "1984 · D. Kittinger",
+                    elo: "≈1810",
+                    side: Star {
+                        on: false,
+                        command: ToggleFavourite(
+                            103,
+                        ),
+                    },
+                    selected: true,
+                    missing: false,
+                    command: PickVintage(
+                        103,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Rebel 5.0",
+                    detail: "1986 · E. Schröder",
+                    elo: "≈1870",
+                    side: Star {
+                        on: false,
+                        command: ToggleFavourite(
+                            57,
+                        ),
+                    },
+                    selected: false,
+                    missing: false,
+                    command: PickVintage(
+                        57,
+                    ),
+                },
+            ),
+        ],
+    },
+)

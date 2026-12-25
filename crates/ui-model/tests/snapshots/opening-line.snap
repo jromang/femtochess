@@ -1,0 +1,165 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Replay(
+    ReplayView {
+        tone: Fix,
+        title: "Set up the pieces",
+        status: "0 / 2",
+        board: BoardView {
+            rows: [
+                "(♜)(♞)(♝)(♛)(♚)(♝)(♞)(♜)",
+                "(♟)(♟)(♟)(♟)(♟)(♟)(♟)(♟)",
+                " .  :  .  :  .  :  .  : ",
+                " :  .  :  .  :  .  :  . ",
+                " .  :  .  :  .  :  .  : ",
+                " :  .  :  .  :  .  :  . ",
+                "(♙)(♙)(♙)(♙)(♙)(♙)(♙)(♙)",
+                "(♖)(♘)(♗)(♕)(♔)(♗)(♘)(♖)",
+            ],
+            marked: [(0, 0, Wrong), (1, 0, Wrong), (2, 0, Wrong), (3, 0, Wrong), (4, 0, Wrong), (5, 0, Wrong), (6, 0, Wrong), (7, 0, Wrong), (0, 1, Wrong), (1, 1, Wrong), (2, 1, Wrong), (3, 1, Wrong), (4, 1, Wrong), (5, 1, Wrong), (6, 1, Wrong), (7, 1, Wrong), (0, 6, Wrong), (1, 6, Wrong), (2, 6, Wrong), (3, 6, Wrong), (4, 6, Wrong), (5, 6, Wrong), (6, 6, Wrong), (7, 6, Wrong), (0, 7, Wrong), (1, 7, Wrong), (2, 7, Wrong), (3, 7, Wrong), (4, 7, Wrong), (5, 7, Wrong), (6, 7, Wrong), (7, 7, Wrong)],
+            arrow: None,
+        },
+        caption: "",
+        headline: "",
+        mark: "",
+        from_to: "",
+        about: "",
+        text: "",
+        fixes: [
+            CorrectionLine {
+                verb: "Put",
+                target: "♖a1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♘b1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♗c1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♕d1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♔e1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♗f1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♘g1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♖h1",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙a2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙b2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙c2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙d2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙e2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙f2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙g2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♙h2",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟a7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟b7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟c7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟d7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟e7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟f7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟g7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♟h7",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♜a8",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♞b8",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♝c8",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♛d8",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♚e8",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♝f8",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♞g8",
+            },
+            CorrectionLine {
+                verb: "Put",
+                target: "♜h8",
+            },
+        ],
+        steps: None,
+        actions: [],
+        main: None,
+        note: "The line starts from its first move.",
+        back: CloseOpenings,
+    },
+)

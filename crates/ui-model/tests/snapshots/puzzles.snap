@@ -1,0 +1,72 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Training(
+    TrainingView {
+        title: "Puzzles",
+        status: "1500?",
+        subject_label: "Theme",
+        subject: "A bit of everything",
+        choose: OpenThemes,
+        choices: [
+            TrainingChoice {
+                label: "Level",
+                options: [
+                    Choice {
+                        label: "Easier",
+                        selected: false,
+                        enabled: true,
+                    },
+                    Choice {
+                        label: "My level",
+                        selected: true,
+                        enabled: true,
+                    },
+                    Choice {
+                        label: "Harder",
+                        selected: false,
+                        enabled: true,
+                    },
+                ],
+                commands: [
+                    PuzzleLevel(
+                        0,
+                    ),
+                    PuzzleLevel(
+                        1,
+                    ),
+                    PuzzleLevel(
+                        2,
+                    ),
+                ],
+            },
+            TrainingChoice {
+                label: "Pieces on the board",
+                options: [
+                    Choice {
+                        label: "Any number",
+                        selected: true,
+                        enabled: true,
+                    },
+                    Choice {
+                        label: "10 at most",
+                        selected: false,
+                        enabled: true,
+                    },
+                ],
+                commands: [
+                    PuzzleFew(
+                        false,
+                    ),
+                    PuzzleFew(
+                        true,
+                    ),
+                ],
+            },
+        ],
+        start: "Start",
+        begin: NextPuzzle,
+        note: "",
+        back: ClosePuzzles,
+    },
+)

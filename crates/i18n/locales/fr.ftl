@@ -347,7 +347,7 @@ you-play-black = Vous jouez les Noirs
 you-played = Vous avez joué · coup { $move }
 played = { $who } a joué · coup { $move }
 thinking = { $who } réfléchit…
-engine-lost = { $who } ne répond pas : nouvel essai…
+engine-lost = { $who } ne répond pas…
 note-taken-back =
     { $count ->
         [one] Un coup repris
@@ -475,7 +475,7 @@ sign-in = Se connecter
 sign-out = Se déconnecter
 cannot-sign-in = Connexion impossible
 ready-online = Cet échiquier peut jouer sur Lichess.
-or-open = Sur un ordinateur : { $address }
+or-open = PC : { $address }
 lichess-denied = L'accès a été refusé sur Lichess.
 lichess-no-network = L'échiquier n'est connecté à aucun réseau.
 lichess-unreachable = Lichess est injoignable.

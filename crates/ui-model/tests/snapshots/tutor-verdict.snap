@@ -1,0 +1,39 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Tutor(
+    TutorView {
+        mark: "?",
+        name: "Mistake",
+        eval: "+0.3 → −1.4",
+        board: BoardView {
+            rows: [
+                " ♜  :  ♝  ♛  ♚  ♝  .  ♜ ",
+                " :  ♟  ♟  ♟  :  ♟  ♟  ♟ ",
+                " ♟  :  ♗  :  .  ♞  .  : ",
+                " :  .  :  .  ♟  .  :  . ",
+                " .  :  .  :  ♙  :  .  : ",
+                " :  .  :  .  :  ♘  :  . ",
+                " ♙  ♙  ♙  ♙  .  ♙  ♙  ♙ ",
+                " ♖  ♘  ♗  ♕  ♔  .  :  ♖ ",
+            ],
+            marked: [(2, 2, Last), (0, 4, Last)],
+            arrow: Some(((3.5, 1.5), (2.5, 2.5))),
+        },
+        threat: true,
+        san: "♗xc6",
+        reason: "a better move was there",
+        line: "Threat …dxc6",
+        players: "",
+        actions: [
+            Action {
+                label: "Take back",
+                command: Undo,
+            },
+            Action {
+                label: "Keep it",
+                command: KeepMove,
+            },
+        ],
+    },
+)

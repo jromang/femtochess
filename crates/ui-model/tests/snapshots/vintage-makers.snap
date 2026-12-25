@@ -1,0 +1,282 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Vintage(
+    VintageView {
+        screen: Tabs,
+        title: "Vintage",
+        status: "6 on the card",
+        tabs: [
+            Choice {
+                label: "Recent",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Strength",
+                selected: false,
+                enabled: true,
+            },
+            Choice {
+                label: "Maker",
+                selected: true,
+                enabled: true,
+            },
+        ],
+        near: "",
+        elo: "",
+        elo_unit: "",
+        items: [
+            Row(
+                VintageRow {
+                    name: "Saitek & SciSys",
+                    detail: "49 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        0,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Mephisto",
+                    detail: "48 programs · 3 on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: false,
+                    command: OpenVintageMaker(
+                        1,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Novag",
+                    detail: "32 programs · 1 on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: false,
+                    command: OpenVintageMaker(
+                        2,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Fidelity",
+                    detail: "31 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        3,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "CXG",
+                    detail: "15 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        4,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Applied Concepts",
+                    detail: "7 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        5,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "AVE Micro Systems",
+                    detail: "5 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        6,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Conchess",
+                    detail: "5 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        7,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "VEB Mikroelektronik",
+                    detail: "5 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        8,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Conic",
+                    detail: "3 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        9,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Excalibur",
+                    detail: "3 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        10,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Tasc",
+                    detail: "3 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        11,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Yeno",
+                    detail: "3 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        12,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "BREA",
+                    detail: "2 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        13,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Chess King",
+                    detail: "2 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        14,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "DataCash Systems",
+                    detail: "2 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        15,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Elektor",
+                    detail: "2 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        16,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Elektronika",
+                    detail: "2 programs · none on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: true,
+                    command: OpenVintageMaker(
+                        17,
+                    ),
+                },
+            ),
+            Row(
+                VintageRow {
+                    name: "Others",
+                    detail: "13 programs · 2 on the card",
+                    elo: "",
+                    side: More,
+                    selected: false,
+                    missing: false,
+                    command: OpenVintageMaker(
+                        18,
+                    ),
+                },
+            ),
+            Note(
+                "Names and brands belong to their owners; FemtoChess is not affiliated with them.",
+            ),
+        ],
+    },
+)

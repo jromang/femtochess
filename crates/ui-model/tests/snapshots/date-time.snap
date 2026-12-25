@@ -1,0 +1,52 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Settings(
+    SettingsView {
+        title: "Date and time",
+        rows: [
+            SettingsRow {
+                label: "Time zone",
+                value: "Paris · UTC+1",
+                hint: "",
+                command: OpenTimeZones,
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Time",
+                value: "10:30 · from the network",
+                hint: "",
+                command: OpenSetTime,
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Format",
+                value: "24-hour · as the language",
+                hint: "",
+                command: NextTimeFormat,
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Clock at rest",
+                value: "After 2 min · not in a game",
+                hint: "",
+                command: NextClockAtRest,
+                enabled: true,
+            },
+            SettingsRow {
+                label: "In the top bar",
+                value: "Time and date",
+                hint: "",
+                command: ToggleTimeInBar,
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Turn screen off",
+                value: "After 10 min · not in a game",
+                hint: "",
+                command: NextScreenOff,
+                enabled: true,
+            },
+        ],
+    },
+)

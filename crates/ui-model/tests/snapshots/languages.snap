@@ -1,0 +1,64 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Settings(
+    SettingsView {
+        title: "Language",
+        rows: [
+            SettingsRow {
+                label: "English",
+                value: "In use",
+                hint: "",
+                command: SetLanguage(
+                    En,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Français",
+                value: "French",
+                hint: "",
+                command: SetLanguage(
+                    Fr,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Deutsch",
+                value: "German",
+                hint: "",
+                command: SetLanguage(
+                    De,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Nederlands",
+                value: "Dutch",
+                hint: "",
+                command: SetLanguage(
+                    Nl,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Español",
+                value: "Spanish",
+                hint: "",
+                command: SetLanguage(
+                    Es,
+                ),
+                enabled: true,
+            },
+            SettingsRow {
+                label: "Italiano",
+                value: "Italian",
+                hint: "",
+                command: SetLanguage(
+                    It,
+                ),
+                enabled: true,
+            },
+        ],
+    },
+)

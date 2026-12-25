@@ -1,0 +1,58 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Updates(
+    UpdatesView {
+        title: "Updates",
+        headline: "Downloading FemtoChess 0.3.0",
+        text: "9.0 MB of 17.1 MB · en-al.opus",
+        problem: false,
+        progress: Some(
+            0.5275194,
+        ),
+        rows: [
+            UpdateRow {
+                label: "Firmware 0.3.0",
+                value: "10.9 MB",
+                ticked: None,
+                command: None,
+            },
+            UpdateRow {
+                label: "Maia-3 5M",
+                value: "maia3-5m-int8.safetensors · 5.4 MB",
+                ticked: None,
+                command: None,
+            },
+            UpdateRow {
+                label: "English voices",
+                value: "en-al.opus · 0.81 MB",
+                ticked: None,
+                command: None,
+            },
+            UpdateRow {
+                label: "Withdrawn",
+                value: "One file goes from the card",
+                ticked: None,
+                command: None,
+            },
+            UpdateRow {
+                label: "Dutch voices",
+                value: "2.4 MB · Christina, Dirk-Jan, Henri",
+                ticked: Some(
+                    false,
+                ),
+                command: Some(
+                    ToggleOffer(
+                        0,
+                    ),
+                ),
+            },
+        ],
+        actions: [
+            Action {
+                label: "Cancel",
+                command: CancelUpdate,
+            },
+        ],
+    },
+)

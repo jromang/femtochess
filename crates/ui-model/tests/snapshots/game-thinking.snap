@@ -1,0 +1,45 @@
+---
+source: crates/ui-model/tests/snapshots.rs
+---
+Game(
+    GameView {
+        opponent: PlayerLine {
+            name: "Maia 1500",
+            detail: "",
+            clock: "15:00",
+            running: true,
+        },
+        you: PlayerLine {
+            name: "You",
+            detail: "White",
+            clock: "15:10",
+            running: false,
+        },
+        caption: "You played · move 1",
+        headline: "e4",
+        detail: "Maia 1500 is thinking…",
+        game_over: false,
+        actions: [
+            Action {
+                label: "Move now",
+                command: MoveNow,
+            },
+            Action {
+                label: "Undo",
+                command: Undo,
+            },
+            Action {
+                label: "New game",
+                command: OpenNewGame,
+            },
+            Action {
+                label: "…",
+                command: OpenMore,
+            },
+        ],
+        hurry: true,
+        menu: [],
+        rating: None,
+        who: None,
+    },
+)

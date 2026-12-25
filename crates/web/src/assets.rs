@@ -113,8 +113,9 @@ mod tests {
         for script in found {
             let text = std::fs::read_to_string(&script).expect("a script should be text");
             let folder = script.parent().expect("a script should be in a folder");
+            let is_script = |path: &str| Path::new(path).extension().is_some_and(|e| e == "js");
             for literal in text.split('"').filter(|text| {
-                (text.starts_with("./") || text.starts_with("../")) && text.ends_with(".js")
+                (text.starts_with("./") || text.starts_with("../")) && is_script(text)
             }) {
                 let mut path = folder
                     .strip_prefix(&root)

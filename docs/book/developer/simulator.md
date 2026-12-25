@@ -18,6 +18,7 @@ cargo run -p femtochess-sim -- --port /dev/ttyUSB0  # auto-detect an FTDI OSA Li
 cargo run -p femtochess-sim -- --board osa          # force OSA at 1200 baud
 cargo run -p femtochess-sim -- --board osa --baud 9600  # match a faster OSA Link
 cargo run -p femtochess-sim -- --board certabo      # the first Certabo plugged in (eboard, certabo, chesslink, chessnut)
+cargo run -p femtochess-sim -- --help               # every option
 cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens saved as PPM
 cargo run -p femtochess-sim -- --capabilities-demo DIR --without wifi,audio  # a device without them
 ```
@@ -26,7 +27,7 @@ cargo run -p femtochess-sim -- --capabilities-demo DIR --without wifi,audio  # a
 `--failed …` one that has them but whose drivers did not start: the screens grey what needs them,
 with the reason ("No Wi-Fi on this device", "The radio module did not start"), as on a board.
 
-The two scripted runs draw without a window. Every other screen has its picture in
+The two scripted runs draw without a window; `sim/tests/scripts.rs` plays them. Every other screen has its picture in
 [`crates/ui/tests/screens`](https://github.com/jromang/femtochess/tree/main/crates/ui/tests/screens), and what the application does behind them is tested in
 [`crates/app/tests`](https://github.com/jromang/femtochess/tree/main/crates/app/tests).
 

@@ -16,7 +16,7 @@ const SOURCES: usize = 4;
 const CHUNK: usize = 1024;
 
 /// The default output, playing a mono source on every channel.
-pub(crate) struct Speaker {
+pub struct Speaker {
     _stream: cpal::Stream,
     /// What to play, for the callback; and what it does not play any more, freed here.
     sources: Producer<Source>,
@@ -73,7 +73,7 @@ impl Playing {
 }
 
 impl Speaker {
-    pub(crate) fn open() -> Result<Speaker, String> {
+    pub fn open() -> Result<Speaker, String> {
         let device = cpal::default_host()
             .default_output_device()
             .ok_or("no sound output")?;

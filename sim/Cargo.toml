@@ -15,6 +15,7 @@ desktop-bundle = ["dep:tempfile"]
 
 [dependencies]
 tempfile = { version = "3", optional = true }
+clap.workspace = true
 cpal.workspace = true
 # The application, the boards' (on the PC with Slint's std).
 femtochess-app.workspace = true
@@ -47,6 +48,7 @@ slint = { workspace = true, features = [
   "compat-1-2",
   "system-tray",
 ] }
+thiserror.workspace = true
 toml.workspace = true
 ureq.workspace = true
 
@@ -64,18 +66,6 @@ femtochess-engines.workspace = true
 femtochess-gaia.workspace = true
 femtochess-maia3.workspace = true
 femtochess-puzzles.workspace = true
-
-[[bin]]
-name = "femtochess-sim"
-path = "src/main.rs"
-
-[[bin]]
-name = "femtochess-voice"
-path = "src/bin/voice.rs"
-
-[[bin]]
-name = "femtochess-sounds"
-path = "src/bin/sounds.rs"
 
 [lints]
 workspace = true

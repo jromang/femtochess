@@ -4,11 +4,6 @@
 //! aloud (through the application's player, its voice decoded on its own thread) or into a WAV
 //! file.
 
-#[path = "../speaker.rs"]
-mod speaker;
-#[path = "../threads.rs"]
-mod threads;
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +11,8 @@ use femtochess_audio::Cue;
 use femtochess_audio::player::Player;
 use femtochess_audio::synth::render;
 use femtochess_platform::{AudioOut, ReadSeek};
+use femtochess_sim::speaker::Speaker;
+use femtochess_sim::threads::StdThreads;
 
 /// Waits until the player has played everything, then a moment more.
 fn played(player: &mut Player, then: Duration) {
@@ -27,11 +24,8 @@ fn played(player: &mut Player, then: Duration) {
 
 /// The sound card, through the application's player.
 fn player() -> Result<Player, String> {
-    let speaker = speaker::Speaker::open()?;
-    Ok(Player::start(
-        Box::new(speaker),
-        Arc::new(threads::StdThreads),
-    ))
+    let speaker = Speaker::open()?;
+    Ok(Player::start(Box::new(speaker), Arc::new(StdThreads)))
 }
 
 /// A 16-bit mono WAV file.
@@ -63,7 +57,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match arg.as_str() {
         "--say" => say()?,
         "--check" => {
-            let speaker = speaker::Speaker::open()?;
+            let speaker = Speaker::open()?;
             println!("sound card open at {} Hz", speaker.sample_rate());
         }
         "--play" => {

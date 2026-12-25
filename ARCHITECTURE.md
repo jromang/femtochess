@@ -80,6 +80,14 @@ feature replays each entry through the processor's own interpreter and compares 
 corner. In Rust, `render/` turns each view into its screen's struct and `touches/` each touch into a
 command. The screens are named once, by `ScreenId`.
 
+### Inside `sim`
+
+A library behind a `main` of a few lines. `args` is the command line, `board` the e-board played on
+and the thread that reads it, `host` the PC's parts behind `platform`'s traits, and `run` puts them
+together. `script` plays a list of steps without a window, for the desktop packages' check and for
+pictures of a game; what the application does is tested in `crates/app` and how a screen looks in
+`crates/ui`, not here.
+
 ## Invariants
 
 What is absent matters most, because nothing in the code points at it.

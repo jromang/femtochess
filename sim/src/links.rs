@@ -103,18 +103,6 @@ pub(crate) const OSA_RATES: [u32; 4] = [1200, 2400, 4800, 9600];
 /// selected, never pick one from the system automatically in `find`.
 pub(crate) const ESPRESSIF_SERIAL: (u16, u16) = (0x303a, 0x1001);
 
-/// The kinds `--board` names.
-pub(crate) fn parse_kind(name: &str) -> Option<BoardKind> {
-    Some(match name {
-        "eboard" => BoardKind::EBoard,
-        "certabo" => BoardKind::Certabo,
-        "chesslink" | "millennium" => BoardKind::ChessLink,
-        "osa" => BoardKind::SaitekOsa,
-        "chessnut" => BoardKind::Chessnut,
-        _ => return None,
-    })
-}
-
 /// A board's own line, when its IDs are not known: the e-board's 9600 baud with DTR and RTS
 /// on, Certabo's and ChessLink's 38400 baud with DTR off (PicoChess's).
 fn default_line(kind: BoardKind) -> Serial {
@@ -347,7 +335,6 @@ fn serial_ids(path: &str) -> Option<(u16, u16)> {
 }
 
 #[cfg(any(windows, target_os = "macos"))]
-#[path = "native_hid.rs"]
 mod native_hid;
 #[cfg(any(windows, target_os = "macos"))]
 use native_hid::hid_devices;
@@ -615,13 +602,6 @@ mod tests {
     }
 
     #[test]
-    fn board_names() {
-        assert_eq!(parse_kind("certabo"), Some(BoardKind::Certabo));
-        assert_eq!(parse_kind("millennium"), Some(BoardKind::ChessLink));
-        assert_eq!(parse_kind("dgt"), None);
-    }
-
-    #[test]
     fn ft232_manual_protocol_uses_its_own_settings() {
         for (kind, baud, dtr) in [
             (BoardKind::EBoard, 9600, true),
@@ -644,7 +624,7 @@ mod tests {
         let board = PcBoard::at("/dev/nonexistent-board", None);
         assert_eq!(board.kind, BoardKind::EBoard);
         assert_eq!(board.serial.map(|s| s.baud), Some(9600));
-        let board = PcBoard::at("/dev/nonexistent-board", parse_kind("osa"));
+        let board = PcBoard::at("/dev/nonexistent-board", Some(BoardKind::SaitekOsa));
         assert_eq!(board.kind, BoardKind::SaitekOsa);
         assert_eq!(board.serial.map(|s| s.baud), Some(1200));
         assert!(board.probe.is_empty());

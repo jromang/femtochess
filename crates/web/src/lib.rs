@@ -347,7 +347,6 @@ impl Worker {
                 "/pieces.LICENSE" => asset!("pieces.LICENSE", "text/plain"),
                 "/icon.svg" => asset!("icon.svg", "image/svg+xml"),
                 "/sources.js" => asset!("sources.js", "text/javascript"),
-                "/webtorrent.js" => asset!("webtorrent.js", "text/javascript"),
                 "/roms.js" => asset!("roms.js", "text/javascript"),
                 "/roms.json" => asset!("roms.json", "application/json"),
                 "/hash.min.js" => asset!("hash.min.js", "text/javascript"),

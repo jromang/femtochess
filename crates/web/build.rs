@@ -3,7 +3,7 @@ use std::{env, fs, io::Write, path::PathBuf};
 fn main() {
     println!("cargo:rerun-if-changed=assets");
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
-    for name in ["roms.js", "roms.json", "sources.js", "webtorrent.js"] {
+    for name in ["roms.js", "roms.json", "sources.js"] {
         let path = format!("../../tools/installer/{name}");
         println!("cargo:rerun-if-changed={path}");
         let mut gz = GzEncoder::new(Vec::new(), Compression::best());

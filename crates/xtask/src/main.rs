@@ -33,6 +33,7 @@ cargo xtask <command>
   doc               the API documentation, warnings denied
   features          every feature on its own
   scripts           the JavaScript, Python and shell tools, and the workflows
+  book              the documentation's pages and their links
   parts             the lints and tests of the emulator's parts
   firmware          the firmware's lints; the first time, it fetches ESP-IDF (7 GB)
   deps              the dependencies' licences, sources and advisories, and the unused ones
@@ -60,6 +61,7 @@ fn main() -> ExitCode {
         ["doc"] => doc(&run),
         ["features"] => features(&run),
         ["scripts"] => scripts(&run),
+        ["book"] => book(&run),
         ["parts"] => parts(&run),
         ["firmware"] => firmware(&run),
         ["deps"] => deps(&run),
@@ -89,6 +91,7 @@ fn ci(run: &Runner) -> Outcome {
     fmt(run)?;
     policy(run, false)?;
     scripts(run)?;
+    book(run)?;
     deps(run)?;
     clippy(run)?;
     test(run, Tests::Hermetic)?;
@@ -241,6 +244,26 @@ fn scripts(run: &Runner) -> Outcome {
         "zizmor",
         &["--offline", "--quiet", ".github"],
     )
+}
+
+fn book(run: &Runner) -> Outcome {
+    run.tool(".", "mdbook", &["build", "docs"])?;
+    // A link to our own main branch is checked against this tree.
+    let ours = format!(
+        "https://github.com/jromang/femtochess/(blob|tree)/main/(.*) file://{}/$2",
+        run.root.display()
+    );
+    let files = sources::tracked(&run.root)?;
+    let pages = files.iter().map(String::as_str);
+    let mut lychee = vec![
+        "--offline",
+        "--no-progress",
+        "--include-fragments=anchor-only",
+    ];
+    lychee.extend(["--remap", &ours, "--exclude-path", "404.html"]);
+    lychee.extend(pages.filter(|file| has_extension(file, "md")));
+    lychee.push("target/book");
+    run.tool(".", "lychee", &lychee)
 }
 
 fn parts(run: &Runner) -> Outcome {

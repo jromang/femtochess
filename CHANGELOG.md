@@ -21,10 +21,16 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ### Changed
 
+- The installer page runs no script from another site (#309).
 - FemtoChess Web draws its diagrams with the Cburnett pieces (#232).
 
 ### Fixed
 
+- A UCI engine on another computer that stops answering no longer loses the game: the clock stops, the
+  screen says so and the engine is asked again. When Gaia takes over, the screen names it (#275).
+- A quote or a backslash in a book's, a voice's or a computer's name no longer resets every setting at
+  the next start (#276).
+- FemtoChess Web accepts file and profile names with brackets, such as `Najdorf [B90].pgn` (#277).
 - On the CoreP4X, FemtoChess Web's server runs in the large memory, and a failure to start says why
   instead of blaming a missing network address (#92).
 

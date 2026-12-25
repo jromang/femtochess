@@ -624,10 +624,9 @@ mod tests {
     }
 
     /// A release found: said on Home and under its Settings tile; its page lists what it brings,
-    /// the offered items to tick; the download asked with them, its progress, its cancel; then
-    /// the install, as the player says.
+    /// the offered items to tick; the download asked with them.
     #[test]
-    fn a_release_from_its_news_to_its_install() {
+    fn a_release_from_its_news_to_its_download() {
         let (mut s, mut ui) = ui();
         ui.on_update(
             State::Available(Box::new(release())),
@@ -710,6 +709,19 @@ mod tests {
                 accepted: vec!["voice-nl".into()]
             }]
         );
+    }
+
+    /// The download asked, with an item taken: its progress, its cancel; then the install, as the
+    /// player says.
+    #[test]
+    fn a_download_then_its_install() {
+        let (mut s, mut ui) = ui();
+        ui.on_update(State::Available(Box::new(release())), T);
+        let tick = Command::ToggleOffer(0);
+        for command in [Command::OpenUpdates, tick, Command::DownloadUpdate] {
+            ui.apply(&mut s, command, T);
+        }
+        let mb = |megabytes| text::megabytes(EN, megabytes, 1);
         // Under way: its progress, Cancel.
         ui.on_update(
             State::Downloading {
@@ -724,7 +736,7 @@ mod tests {
             shown.headline,
             text::updates_downloading_release(EN, "0.2.0")
         );
-        let progress = text::updates_progress(EN, &mb(3.1, 1), &mb(22.5, 1));
+        let progress = text::updates_progress(EN, &mb(3.1), &mb(22.5));
         assert_eq!(
             shown.text,
             format!("{progress} · maia3-5m-int8.safetensors")

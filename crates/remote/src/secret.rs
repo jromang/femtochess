@@ -27,11 +27,12 @@ fn random<const N: usize>() -> io::Result<[u8; N]> {
     Ok(bytes)
 }
 
-/// 32 bytes written in hexadecimal.
+/// `N` bytes written in hexadecimal; `None` for anything else.
 fn read<const N: usize>(text: &str) -> Option<[u8; N]> {
     let mut bytes = [0; N];
-    hex::decode_to_slice(text, &mut bytes).ok()?;
-    Some(bytes)
+    hex::decode_to_slice(text, &mut bytes)
+        .is_ok()
+        .then_some(bytes)
 }
 
 /// What a board and a bridge share once paired.
@@ -56,8 +57,10 @@ impl Token {
     }
 
     fn mac(&self, message: &str) -> Hmac<Sha256> {
-        let mut mac =
-            Hmac::<Sha256>::new_from_slice(&self.0).expect("HMAC should take a key of any length");
+        // HMAC completes a short key with zeros up to the hash's block.
+        let mut key = [0; 64];
+        key[..32].copy_from_slice(&self.0);
+        let mut mac = Hmac::<Sha256>::new(&key.into());
         mac.update(message.as_bytes());
         mac
     }
@@ -159,14 +162,14 @@ fn agree(
         ],
     );
     let keys = Hkdf::<Sha256>::new(Some(&transcript), shared.as_bytes());
-    let derive = |what: &str, out: &mut [u8]| {
-        keys.expand(what.as_bytes(), out)
-            .expect("HKDF should give 32 bytes");
-    };
     let (mut code, mut token, mut receipt) = ([0; 8], [0; 32], [0; 32]);
-    derive("code", &mut code);
-    derive("token", &mut token);
-    derive("receipt", &mut receipt);
+    let derived = keys
+        .expand(b"code", &mut code)
+        .and_then(|()| keys.expand(b"token", &mut token))
+        .and_then(|()| keys.expand(b"receipt", &mut receipt));
+    if derived.is_err() {
+        return None;
+    }
     Some(Agreement {
         code: format!("{:06}", u64::from_be_bytes(code) % 1_000_000),
         token: Token(token),

@@ -248,8 +248,9 @@ impl Service {
                             None
                         }
                         Input::Request(Request::Forget(id)) => {
-                            let _ = secrets.remove(&token_key(&id));
-                            let _ = secrets.remove(&first_token_key(&id));
+                            for key in [token_key(&id), first_token_key(&id)] {
+                                let _ = secrets.remove(&key);
+                            }
                             for c in seen.iter_mut().filter(|c| c.id == id) {
                                 c.pairing = Pairing::None;
                             }

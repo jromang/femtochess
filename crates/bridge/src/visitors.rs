@@ -23,6 +23,13 @@ struct Visitor {
     stream: TcpStream,
 }
 
+impl Visitor {
+    fn close(&self) {
+        // One that fails is closed already.
+        let _ = self.stream.shutdown(Shutdown::Both);
+    }
+}
+
 #[derive(Debug, Default)]
 struct Inside {
     /// The oldest first.
@@ -87,7 +94,7 @@ impl Visitors {
     pub(crate) fn dismiss(&self, board: &str) {
         for visitor in &self.inside().visitors {
             if visitor.board.as_deref() == Some(board) {
-                let _ = visitor.stream.shutdown(Shutdown::Both);
+                visitor.close();
             }
         }
     }
@@ -108,7 +115,7 @@ impl Place {
             .collect();
         let extra = own.len().saturating_sub(OF_ONE_BOARD);
         for visitor in &own[..extra] {
-            let _ = visitor.stream.shutdown(Shutdown::Both);
+            visitor.close();
         }
     }
 }

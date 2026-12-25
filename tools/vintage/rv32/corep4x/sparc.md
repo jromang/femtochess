@@ -49,7 +49,7 @@ reaches a match, it skips the ticks leading up to the match and runs
 the original tick loop from the match onward. This preserves output
 transitions and the serial clock.
 
-The [HD6301 tests](../../../../crates/retro/src/cpu/hd6301.rs) compare
+The [HD6301 tests](../../../../crates/retro/src/cpu/hd6301/mod.rs) compare
 the new loop with single steps for each deadline from 1 to 256 cycles.
 They check instruction start times, memory, timer flags, port activity,
 the serial clock and interrupt handling. The board measurements use

@@ -1,6 +1,7 @@
 //! Lang's Cyrus on La Régence and the Chess 2001.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{game, replay, takeback};
 use crate::support::roms;
 use femtochess_retro::cyrus::{Cyrus, Key, Machine, Model};
 use shakmaty::uci::UciMove;
@@ -12,31 +13,6 @@ fn levels(model: Model) -> &'static [&'static str] {
         Model::Regence => &["2", "3", "4", "5", "6", "7", "8"],
         Model::Chess2001 => &["1", "2", "3", "4", "5", "6", "7", "8", "9"],
     }
-}
-
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut Cyrus, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
 }
 
 /// Every machine plays both sides, at its quickest level.
@@ -81,20 +57,7 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let mut machine = Cyrus::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        takeback(&mut machine);
     }
 }
 
@@ -171,29 +134,6 @@ fn the_players_castling_is_followed() {
     }
 }
 
-/// Plays the game `moves` (UCI) with the machine as Black: its moves must be the game's.
-fn replay(machine: &mut Cyrus, moves: &str) -> (Chess, Vec<Chess>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    for (ply, expected) in moves.split_whitespace().enumerate() {
-        let m = if ply % 2 == 1 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (position, history)
-}
-
 /// La Régence's own promotion, asked once the pawn is down with each piece's key until the
 /// square's LED lights (Ronco's interface): the pawn takes the rook on h1 and becomes a queen;
 /// the game goes on.
@@ -203,8 +143,11 @@ fn the_machines_promotion_is_read() {
     let model = Model::Regence;
     let set = roms::load(model.set());
     let mut machine = Cyrus::new(model, &set, "2");
-    let (mut position, mut history) =
-        replay(&mut machine, "b2b4 e7e5 g1f3 e5e4 b1c3 e4f3 e2e3 f3g2 d1g4");
+    let (mut position, mut history) = replay(
+        &mut machine,
+        false,
+        "b2b4 e7e5 g1f3 e5e4 b1c3 e4f3 e2e3 f3g2 d1g4",
+    );
     let promotion = machine
         .find(&position, &history, &NEVER)
         .expect("the machine's promotion");

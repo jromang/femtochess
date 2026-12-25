@@ -1,9 +1,9 @@
 //! The Mephisto machines with the two-line LCD (Schröder's Polgar, Academy, Milano, Nigel Short).
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{game, last_move, takeback};
 use crate::support::roms;
 use femtochess_retro::polgar::{Key, Level, Machine, Model, Polgar};
-use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
@@ -19,30 +19,6 @@ const LEVELS: [&str; 10] = [
     "BLITZ 0:30 0:30",
     "TOUR 40 IN 1:30",
 ];
-
-fn game(machine: &mut Polgar, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
 
 #[test]
 #[ignore = "needs the ROMs"]
@@ -90,47 +66,8 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Polgar, Model::Milano, Model::NigelShort20] {
         let set = roms::load(model.set());
         let mut machine = Polgar::new(model, &set, LEVELS[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        takeback(&mut machine);
     }
-}
-
-/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
-/// its last one is returned.
-fn replay(machine: &mut Polgar, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    for (ply, expected) in moves.split_whitespace().enumerate() {
-        let m = if ply % 2 == 0 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's last move")
 }
 
 /// The machine's own promotion, against a player who gives his pieces away
@@ -153,7 +90,7 @@ fn the_machines_promotion_is_played() {
     ];
     for (model, game, promotion) in games {
         let set = roms::load(model.set());
-        let last = replay(&mut Polgar::new(model, &set, LEVELS[0]), game);
+        let last = last_move(&mut Polgar::new(model, &set, LEVELS[0]), true, game);
         assert_eq!(uci(last), promotion, "{model:?}");
     }
 }

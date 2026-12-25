@@ -1,9 +1,10 @@
 //! Kittinger's VIP and Super VIP.
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{game, takeback};
 use crate::support::roms;
 use femtochess_retro::vip::{Key, Machine, Model, Vip};
-use shakmaty::{Chess, Color, Move, Position};
+use shakmaty::{Chess, Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first, as
 /// numbers: `FT 2`, `FT 3`, `FT 5`, `FT 6`, `FT 8`, `SD 1` to `SD 5`, `TR 5`.
@@ -20,31 +21,6 @@ const LEVELS: [(&str, u8); 11] = [
     ("SD 5", 21),
     ("TR 5", 5),
 ];
-
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut Vip, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
 
 /// The machine on `white`'s side at `level` against a player who plays the `shift`-th legal
 /// move in UCI order (times the ply) promotes with `promotion` within 44 plies; a move after.
@@ -140,20 +116,7 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Vip, Model::SuperVip] {
         let set = roms::load(model.set());
         let mut machine = Vip::new(model, &set, LEVELS[0].0);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        takeback(&mut machine);
     }
 }
 

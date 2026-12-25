@@ -26,6 +26,8 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ### Fixed
 
+- On Bauerino and Sentio boards, the lights for a completed move go out before the engine's reply
+  lights up.
 - FemtoChess recognises moves on Chessnut Air boards that send longer USB position reports.
 - A UCI engine on another computer that stops answering no longer loses the game: the clock stops, the
   screen says so and the engine is asked again. When Gaia takes over, the screen names it (#275).

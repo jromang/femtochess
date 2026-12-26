@@ -102,6 +102,24 @@ pub enum Lines {
     One,
 }
 
+/// What the engines say of a position of the game.
+#[derive(Clone, Debug)]
+pub struct News {
+    /// Its place in the game.
+    pub ply: usize,
+    pub position: Chess,
+    pub heard: Heard,
+}
+
+#[derive(Clone, Debug)]
+pub enum Heard {
+    Lines(Lines, Analysis),
+    /// The judge's one-line search is over: not asked again.
+    Searched,
+    /// Maia's policy.
+    Policy(Vec<(Move, f32)>),
+}
+
 /// What the engines saw of a position of the game.
 #[derive(Clone, Debug)]
 struct Seen {
@@ -266,6 +284,20 @@ impl Ui {
     /// Whether the tutor judges the moves of the side to move in `position`.
     fn judges(session: &Session, position: &Chess) -> bool {
         session.mode() == Mode::Observe || position.turn() == session.human()
+    }
+
+    /// The engines' news.
+    pub(crate) fn on_tutor(&mut self, news: News) {
+        let News {
+            ply,
+            position,
+            heard,
+        } = news;
+        match heard {
+            Heard::Lines(kind, analysis) => self.on_tutor_lines(ply, &position, analysis, kind),
+            Heard::Searched => self.tutor.seen_at(ply, &position).searched = true,
+            Heard::Policy(moves) => self.tutor.seen_at(ply, &position).policy = Some(moves),
+        }
     }
 
     /// News of the engines for the position at `ply` (its lines, as `kind`).

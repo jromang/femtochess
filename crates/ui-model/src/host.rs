@@ -1,0 +1,472 @@
+//! The screens' one door: what the host tells them is a [`HostEvent`], what they ask of it a
+//! [`HostEffect`]. [`Ui::on`] reads no file, waits for nothing and knows no time but the one it is
+//! told: what is on the card is asked for with an effect, and its answer is an event.
+
+use std::net::{IpAddr, Ipv4Addr};
+use std::time::Duration;
+
+use femtochess_core::books::Books;
+use femtochess_core::commands::BoardCommand;
+use femtochess_core::estimate::Estimate;
+use femtochess_core::openings::Openings;
+use femtochess_core::preferences::Preferences;
+use femtochess_core::repertoire::{Progress as Repertoires, Tree as Lines};
+use femtochess_core::session::{Effect, FinishedGame, Session};
+use femtochess_core::shakmaty::{Color, Move, Square};
+use femtochess_core::{puzzle, session};
+use femtochess_engines::Analysis;
+use femtochess_platform::{Capabilities, TimeSource};
+
+use crate::{
+    Applied, CardVoice, Command, ComputerEvent, ComputerRequest, GamesNews, GamesRequest, Language,
+    LichessEvent, OnlineRequest, PlayingProfile, Power, RepertoireNews, RepertoireRequest, Ui,
+    UpdateRequest, UpdateState, VintageModule, WifiRequest, WifiState, tutor,
+};
+
+/// What happened, for the screens.
+#[derive(Debug)]
+pub enum HostEvent {
+    /// A touch on the screen, or a paired browser's choice.
+    Command(Command),
+    /// A setting asked for on the board ([`session::Effect::Command`]).
+    BoardCommand(BoardCommand),
+    /// The session was told what the board shows.
+    BoardRead,
+    /// Time passed, and the session was told.
+    Tick,
+    /// The screen was touched, or a piece moved: the clock at rest goes.
+    Activity,
+    /// The wall clock's time (UTC, `None` while unknown) and where it came from.
+    Time {
+        utc: Option<u64>,
+        source: Option<TimeSource>,
+    },
+    /// What the device has, as it starts and when it changes.
+    Capabilities(Capabilities),
+    /// The player's move of an online game ([`session::Effect::SendMove`]).
+    SendMove(Move),
+    /// A game ended, or was left for a new one ([`session::Effect::GameFinished`]).
+    GameOver(Box<FinishedGame>),
+    /// The game is about to be saved: the tutor's verdicts on its last moves are wanted.
+    Saving,
+    /// What was found as the device started.
+    Found(Found),
+    /// Files of the player's on the card were damaged: the copies kept beside them.
+    Damaged(Vec<String>),
+    /// What was kept is back: at the start, or a copy the player restored.
+    Restored(Restored),
+    Engine(EngineNews),
+    Network(NetworkNews),
+    Update(UpdateNews),
+    Phone(PhoneNews),
+    Web(WebNews),
+    Profiles(ProfileNews),
+    /// The answer to [`HostEffect::Games`].
+    Games(GamesNews),
+    /// The answer to [`HostEffect::Repertoire`].
+    Repertoire(RepertoireNews),
+}
+
+/// What the card and the build give the screens to choose from.
+#[derive(Debug)]
+pub enum Found {
+    /// The opening books, as `books.ini` lists them.
+    Books(Books),
+    /// The voices, by their packs' names: the settings offer the language's.
+    Voices(Vec<CardVoice>),
+    /// The historical programs this board can play: Turochamp and MicroChess, and the machines
+    /// whose ROMs are on the card. The picker lists only these, but on a maker's list, where the
+    /// others follow, greyed; chosen, New game says how to add their ROM.
+    Vintages(Vec<String>),
+    /// The verified cartridges of these machines.
+    VintageModules(Vec<VintageModule>),
+    /// The openings' names.
+    Openings(Openings),
+    /// Whether Maia's weights are there: the human-like opponent is Maia (else the provisional
+    /// engine).
+    Maia(bool),
+    /// The firmware's version, which the settings show.
+    Firmware(String),
+    /// The language forced for this run, over the preferences'.
+    Language(Language),
+    /// The delay before the clock at rest forced for this run, over the preferences'.
+    RestAfter(Option<Duration>),
+}
+
+/// What is kept from a start to the next.
+#[derive(Debug)]
+pub enum Restored {
+    Preferences(Box<Preferences>),
+    Rating(Estimate),
+    Puzzles(puzzle::Progress),
+    Openings(Repertoires),
+}
+
+/// The engines' news. Those of a position the board has left change nothing.
+#[derive(Debug)]
+pub enum EngineNews {
+    /// Gaia starts on a new position ([`session::Effect::Analyze`]).
+    Analysing {
+        id: u64,
+    },
+    Analysis {
+        id: u64,
+        analysis: Analysis,
+    },
+    /// The hint asked for.
+    Hint {
+        id: u64,
+        best: Move,
+    },
+    /// What the tutor's engines, or the opponent's search, see of a position of the game.
+    Tutor(tutor::News),
+}
+
+/// The network's.
+#[derive(Debug)]
+pub enum NetworkNews {
+    Wifi(WifiState),
+    /// The cable's address, while it is plugged in; `radio`: the device has Wi-Fi too.
+    Ethernet {
+        ip: Option<Ipv4Addr>,
+        radio: bool,
+    },
+    Lichess(LichessEvent),
+    Computers(ComputerEvent),
+}
+
+/// The updates'.
+#[derive(Debug)]
+pub enum UpdateNews {
+    /// A request was sent to the service, which has said nothing yet.
+    Asked(UpdateRequest),
+    State(UpdateState),
+    /// The device runs a new firmware, of this version.
+    Updated(String),
+    /// The new firmware could not be installed: the board refused its image before writing it,
+    /// or went back to the firmware before it.
+    NotInstalled,
+}
+
+/// A phone app's.
+#[derive(Debug)]
+pub enum PhoneNews {
+    /// The local game is suspended while the app uses the board.
+    Connected,
+    Disconnected,
+    /// The squares the app asks to light (from, then to, for a move); none to clear them.
+    Lights(Vec<Square>),
+}
+
+/// FemtoChess Web's.
+#[derive(Debug)]
+pub enum WebNews {
+    Closed,
+    /// The device has no address on the network.
+    NoAddress,
+    /// Its page's address, and the code to pair a browser; an empty one once a browser is.
+    Open {
+        url: String,
+        code: Option<String>,
+    },
+    /// The device has an address, but the server did not start.
+    NotStarted {
+        ip: IpAddr,
+        why: String,
+    },
+    /// A browser changed the game: it shows.
+    Game,
+    /// A browser prepares a game: New game shows, as this profile sets it.
+    Play(Box<PlayingProfile>),
+    /// A browser's file of openings, to be trained from this side.
+    Opening {
+        name: String,
+        lines: Lines,
+        side: Color,
+    },
+}
+
+/// The playing profiles', which the host keeps.
+#[derive(Debug)]
+pub enum ProfileNews {
+    Kept(Vec<PlayingProfile>),
+    NotSaved,
+}
+
+/// What the host is to do, in the order it is given.
+#[derive(Clone, Debug)]
+pub enum HostEffect {
+    /// The next start is the voice recorder's (a restart follows).
+    VoiceRecorder,
+    /// The board asked to be switched off or restarted.
+    Power(Power),
+    /// The time set by hand, for the wall clock: seconds since 1970, UTC.
+    SetClock(u64),
+    /// The preferences changed: apply them (engine level, sounds) and keep them. Before the
+    /// session's effects: a new game's first search goes to its opponent, at its level.
+    Preferences,
+    /// The session's.
+    Session(Effect),
+    Online(OnlineRequest),
+    Wifi(WifiRequest),
+    Computers(ComputerRequest),
+    Update(UpdateRequest),
+    /// The player said yes to the firmware downloaded: install it, then restart.
+    Install,
+    /// Say a sample move with the voice.
+    TryVoice,
+    /// Keep the player's progress in the puzzles ([`Ui::puzzle_progress`]).
+    KeepPuzzles,
+    /// For the card: its answer is [`HostEvent::Games`].
+    Games(GamesRequest),
+    /// For the card: its answer is [`HostEvent::Repertoire`].
+    Repertoire(RepertoireRequest),
+    /// Keep the player's progress in their openings ([`Ui::repertoires`]).
+    KeepOpenings,
+    /// Keep the player's rating by their games ([`Ui::estimate`]), which Maia plays against.
+    KeepRating,
+    /// Who played the game over changed: save it again.
+    SaveAgain,
+    /// Say the tutor's verdict with the voice.
+    Say(tutor::Said),
+}
+
+impl From<Applied> for Vec<HostEffect> {
+    fn from(applied: Applied) -> Vec<HostEffect> {
+        let flag = |set: bool, effect| set.then_some(effect);
+        let mut effects = Vec::new();
+        effects.extend(flag(applied.voice_recorder, HostEffect::VoiceRecorder));
+        effects.extend(applied.power.map(HostEffect::Power));
+        effects.extend(applied.set_clock.map(HostEffect::SetClock));
+        effects.extend(flag(applied.preferences_changed, HostEffect::Preferences));
+        effects.extend(applied.effects.into_iter().map(HostEffect::Session));
+        effects.extend(applied.online.into_iter().map(HostEffect::Online));
+        effects.extend(applied.wifi.into_iter().map(HostEffect::Wifi));
+        effects.extend(applied.computers.into_iter().map(HostEffect::Computers));
+        effects.extend(applied.update.into_iter().map(HostEffect::Update));
+        effects.extend(flag(applied.install, HostEffect::Install));
+        effects.extend(flag(applied.try_voice, HostEffect::TryVoice));
+        effects.extend(flag(applied.puzzles_changed, HostEffect::KeepPuzzles));
+        effects.extend(applied.games.map(HostEffect::Games));
+        effects.extend(applied.repertoire.map(HostEffect::Repertoire));
+        effects.extend(flag(applied.repertoires_changed, HostEffect::KeepOpenings));
+        effects.extend(flag(applied.estimate_changed, HostEffect::KeepRating));
+        effects.extend(flag(applied.save_again, HostEffect::SaveAgain));
+        effects
+    }
+}
+
+impl Ui {
+    /// Tells the screens what happened, at `now`: what the host is to do of it.
+    pub fn on(
+        &mut self,
+        session: &mut Session,
+        event: HostEvent,
+        now: Duration,
+    ) -> Vec<HostEffect> {
+        let applied = match event {
+            HostEvent::Command(command) => {
+                let applied = self.apply(session, command, now);
+                self.at_its_level(session, applied)
+            }
+            HostEvent::BoardCommand(command) => {
+                let applied = self.on_board_command(session, command, now);
+                self.at_its_level(session, applied)
+            }
+            // Home or the game: a game the board starts shows, but not its first reading's.
+            HostEvent::BoardRead => {
+                self.on_board(session);
+                self.at_its_level(session, Applied::default())
+            }
+            HostEvent::Tick => return self.tick(session, now),
+            HostEvent::Activity => {
+                self.activity(now);
+                Applied::default()
+            }
+            HostEvent::Time { utc, source } => {
+                self.set_time(utc, source);
+                Applied::default()
+            }
+            HostEvent::Capabilities(capabilities) => {
+                self.set_capabilities(capabilities);
+                Applied::default()
+            }
+            HostEvent::SendMove(m) => Applied {
+                online: self.send_move(m).into_iter().collect(),
+                ..Applied::default()
+            },
+            HostEvent::GameOver(finished) => Applied {
+                estimate_changed: self.game_over(session, &finished),
+                ..Applied::default()
+            },
+            HostEvent::Saving => {
+                self.tutor_follow(session, now);
+                Applied::default()
+            }
+            HostEvent::Found(found) => {
+                self.found(found);
+                Applied::default()
+            }
+            HostEvent::Damaged(copies) => {
+                self.kept_aside(&copies, now);
+                Applied::default()
+            }
+            HostEvent::Restored(restored) => {
+                self.restored(restored);
+                Applied::default()
+            }
+            HostEvent::Engine(news) => self.on_engine(session, news),
+            HostEvent::Network(news) => self.on_network(session, news, now),
+            HostEvent::Update(news) => {
+                self.on_update_news(news, now);
+                Applied::default()
+            }
+            HostEvent::Phone(news) => Applied {
+                effects: self.on_phone(session, news, now),
+                ..Applied::default()
+            },
+            HostEvent::Web(news) => {
+                self.on_web(news);
+                Applied::default()
+            }
+            HostEvent::Profiles(ProfileNews::Kept(profiles)) => {
+                self.set_profiles(profiles);
+                Applied::default()
+            }
+            HostEvent::Profiles(ProfileNews::NotSaved) => {
+                self.profile_save_failed();
+                Applied::default()
+            }
+            HostEvent::Games(news) => Applied {
+                games: self.on_games(news),
+                ..Applied::default()
+            },
+            HostEvent::Repertoire(news) => Applied {
+                repertoire: self.on_repertoire(news),
+                ..Applied::default()
+            },
+        };
+        applied.into()
+    }
+
+    /// A game may have begun: Maia plays it at the player's level, when it follows it.
+    fn at_its_level(&mut self, session: &Session, mut applied: Applied) -> Applied {
+        applied.preferences_changed |= self.follow_level(session);
+        applied
+    }
+
+    /// Time passes: the puzzle or the opening's line on the board, the tutor, the clock at rest.
+    fn tick(&mut self, session: &mut Session, now: Duration) -> Vec<HostEffect> {
+        let (mut effects, puzzles_changed) = self.puzzle_follow(session, now);
+        let (more, repertoires_changed) = self.opening_follow(session, now);
+        effects.extend(more);
+        let applied = Applied {
+            effects,
+            puzzles_changed,
+            repertoires_changed,
+            ..Applied::default()
+        };
+        self.tutor_follow(session, now);
+        let mut effects: Vec<HostEffect> = applied.into();
+        effects.extend(self.take_tutor_said().into_iter().map(HostEffect::Say));
+        self.rest(session, now);
+        effects
+    }
+
+    pub(crate) fn found(&mut self, found: Found) {
+        match found {
+            Found::Books(books) => self.card.books = books,
+            Found::Voices(voices) => self.card.voices = voices,
+            Found::Vintages(vintages) => self.card.vintages = vintages,
+            Found::VintageModules(modules) => self.card.vintage_modules = modules,
+            Found::Openings(openings) => self.card.openings = openings,
+            Found::Maia(there) => self.card.maia = there,
+            Found::Firmware(version) => self.updates.version = version,
+            Found::Language(language) => {
+                self.set_language(language);
+            }
+            Found::RestAfter(delay) => self.set_rest_after(delay),
+        }
+    }
+
+    pub(crate) fn restored(&mut self, restored: Restored) {
+        match restored {
+            Restored::Preferences(prefs) => self.prefs = *prefs,
+            Restored::Rating(rating) => self.rating.estimate = rating,
+            // Without the card's puzzles, nothing says how the player does in them.
+            Restored::Puzzles(progress) if self.card.puzzles.is_some() => {
+                self.progress = Some(progress);
+            }
+            Restored::Puzzles(_) => {}
+            Restored::Openings(progress) => self.repertoires = progress,
+        }
+    }
+
+    fn on_engine(&mut self, session: &Session, news: EngineNews) -> Applied {
+        let mut applied = Applied::default();
+        match news {
+            EngineNews::Analysing { id } => applied.online.extend(self.on_analyze(session, id)),
+            EngineNews::Analysis { id, analysis } => self.on_analysis(session, id, analysis),
+            EngineNews::Hint { id, best } => self.on_hint(session, id, best),
+            EngineNews::Tutor(news) => self.on_tutor(news),
+        }
+        applied
+    }
+
+    fn on_network(&mut self, session: &mut Session, news: NetworkNews, now: Duration) -> Applied {
+        match news {
+            NetworkNews::Wifi(state) => self.on_wifi(state),
+            NetworkNews::Ethernet { ip, radio } => self.on_ethernet(ip, radio),
+            NetworkNews::Lichess(event) => return self.on_lichess(session, event, now),
+            NetworkNews::Computers(event) => {
+                let applied = self.on_computers(event);
+                return self.at_its_level(session, applied);
+            }
+        }
+        Applied::default()
+    }
+
+    fn on_update_news(&mut self, news: UpdateNews, now: Duration) {
+        match news {
+            UpdateNews::Asked(request) => self.update_requested(&request),
+            UpdateNews::State(state) => self.on_update(state, now),
+            UpdateNews::Updated(version) => self.updated(&version, now),
+            UpdateNews::NotInstalled => self.install_failed(now),
+        }
+    }
+
+    fn on_phone(
+        &mut self,
+        session: &mut Session,
+        news: PhoneNews,
+        now: Duration,
+    ) -> Vec<session::Effect> {
+        match news {
+            PhoneNews::Connected => self.phone_connected(session, now),
+            PhoneNews::Disconnected => self.phone_disconnected(session, now),
+            PhoneNews::Lights(squares) => {
+                self.phone_lights(squares);
+                Vec::new()
+            }
+        }
+    }
+
+    fn on_web(&mut self, news: WebNews) {
+        match news {
+            WebNews::Closed => self.web_status(None, None, false),
+            WebNews::NoAddress => self.web_status(None, None, true),
+            WebNews::Open { url, code } => self.web_status(Some(&url), code.as_deref(), false),
+            WebNews::NotStarted { ip, why } => {
+                self.web_start_error(ip, &std::io::Error::other(why));
+            }
+            WebNews::Game => self.show_web_game(),
+            WebNews::Play(profile) => {
+                self.show_web_game();
+                self.preview_profile(&profile);
+            }
+            WebNews::Opening { name, lines, side } => {
+                self.prepare_web_opening(name, lines, side);
+            }
+        }
+    }
+}

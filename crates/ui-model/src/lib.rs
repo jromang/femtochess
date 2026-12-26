@@ -27,6 +27,7 @@ mod gaia;
 mod game;
 mod games;
 mod home;
+mod host;
 mod lichess;
 mod more;
 mod navigation;
@@ -76,6 +77,10 @@ pub use game::{
 };
 pub use games::{Entry, GamesNews, GamesRequest, GamesTab, GamesView, ReplayView, Tone};
 pub use home::{HomeTile, HomeView, SetUpView};
+pub use host::{
+    EngineNews, Found, HostEffect, HostEvent, NetworkNews, PhoneNews, ProfileNews, Restored,
+    UpdateNews, WebNews,
+};
 pub use new_game::NewGameView;
 pub use online::{AiView, ChallengeView, LichessView, LobbyView, OnlineTags, SeekingView, Tile};
 pub use phone::PhoneView;

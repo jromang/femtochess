@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use femtochess_core::preferences::{Opponent, Preferences};
 use femtochess_core::session::{Effect, Session};
+use femtochess_core::standing::Standing;
 use femtochess_platform::{Capabilities, Part};
 use femtochess_random::Xorshift64;
 
@@ -108,7 +109,6 @@ use home::HomeAt;
 use lichess::Lichess;
 use navigation::{Asked, Cover, GamePage, HomePage, Root, Stack, Touch};
 use profiles::Profiles;
-use rating::Rating;
 use time::TimeState;
 use updates::Updates;
 use wifi::Network;
@@ -211,7 +211,7 @@ pub struct Ui {
     gaia: Watched,
     /// The tutor's verdicts on the game's moves, and its screen.
     tutor: tutor::Tutor,
-    rating: Rating,
+    rating: Standing,
     /// The player's progress in the card's puzzles, and in their openings.
     progress: Option<femtochess_core::puzzle::Progress>,
     repertoires: femtochess_core::repertoire::Progress,
@@ -246,7 +246,7 @@ impl Ui {
             lichess: Lichess::default(),
             gaia: Watched::default(),
             tutor: tutor::Tutor::default(),
-            rating: Rating::default(),
+            rating: Standing::default(),
             progress: None,
             repertoires: femtochess_core::repertoire::Progress::default(),
             profiles: Profiles::default(),

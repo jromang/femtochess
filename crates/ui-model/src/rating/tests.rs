@@ -1,6 +1,7 @@
 use super::*;
 use crate::{Account, Found, LichessEvent, View, view};
 use femtochess_core::clock::{Cadence, TimeControl};
+use femtochess_core::estimate::Uncounted;
 use femtochess_core::game::{Game, GameEnd};
 use femtochess_core::session::{Aids, Effect, Settings};
 use femtochess_core::shakmaty::uci::UciMove;

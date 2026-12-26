@@ -91,7 +91,7 @@ impl App {
         if scripted {
             prefs.computer = None;
         }
-        let engines = engines_of(&config, &sd, &prefs, &services, &capabilities)?;
+        let engines = engines_of(&config, &files, &prefs, &services, &capabilities)?;
         progress(BootStage::Engine, lang);
         let building = Instant::now();
         let roster = EngineRoster::start(
@@ -115,9 +115,10 @@ impl App {
         if let Some(language) = config.overrides.language {
             screens.tell(HostEvent::Found(Found::Language(language)));
         }
-        let offered = rom_cache::vintages(&sd, config.rom_directory, scripted, |checked, total| {
-            progress(BootStage::Roms { checked, total }, lang);
-        });
+        let offered =
+            rom_cache::vintages(&files, config.rom_directory, scripted, |checked, total| {
+                progress(BootStage::Roms { checked, total }, lang);
+            });
         let web = web::Companion::new(config.web_port, offered.modules.clone());
         offer(&mut screens, offered);
         progress(BootStage::Openings, lang);
@@ -261,12 +262,12 @@ fn read_preferences(
 /// What builds the engines, with the endgame tables of the card and the computers of the network.
 fn engines_of(
     config: &Config,
-    sd: &Path,
+    files: &FolderFiles,
     prefs: &Preferences,
     services: &Services,
     capabilities: &Capabilities,
 ) -> Result<Engines, Error> {
-    let tables = open_tables(sd, config.list_folder);
+    let tables = open_tables(files.root(), config.list_folder);
     // The computer chosen, when the device has the network; else kept in the preferences,
     // unused, for when it has.
     let remote = services
@@ -279,7 +280,7 @@ fn engines_of(
         choice: config.overrides.engine.clone(),
         maia_dir: config.maia_dir.clone(),
         int8: config.maia_int8,
-        sd: sd.to_path_buf(),
+        card: files.clone(),
         book: config.overrides.book.clone(),
         seed: config.seed,
         computer: remote.as_ref().and_then(|_| services.computer(prefs)),

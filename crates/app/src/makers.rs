@@ -65,7 +65,9 @@ impl Default for Makers {
                     Ok(Box::new(gaia) as Box<dyn Engine>)
                 })
             }),
-            is_network: Arc::new(femtochess_gaia::is_network),
+            is_network: Arc::new(|path| {
+                femtochess_storage::open(path).is_ok_and(femtochess_gaia::is_network)
+            }),
         }
     }
 }
@@ -74,17 +76,14 @@ impl Default for Makers {
 /// engine put away while it is still being read).
 fn read_maia(weights: &MaiaWeights, elo: u32, seed: u64, stop: &StopFlag) -> Result<Maia3, String> {
     let path = &weights.path;
-    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let file = femtochess_storage::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if weights.quantize {
         info!(
             "Maia: no int8 file, so {} is quantized to int8 while it is read",
             path.display()
         );
     }
-    let mut source = Stoppable {
-        inner: std::io::BufReader::new(file),
-        stop,
-    };
+    let mut source = Stoppable { inner: file, stop };
     let model = if weights.quantize {
         Model::read_quantized(&mut source, Int8::ALL)
     } else {

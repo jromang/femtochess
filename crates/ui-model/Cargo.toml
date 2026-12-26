@@ -9,7 +9,7 @@ license.workspace = true
 
 [features]
 # Every screen, reached by commands (src/samples.rs): for the tests of this crate and crates/ui.
-samples = ["dep:serde_json"]
+samples = ["dep:serde_json", "femtochess-otree/builder", "femtochess-puzzles/builder"]
 
 [dependencies]
 femtochess-core.workspace = true

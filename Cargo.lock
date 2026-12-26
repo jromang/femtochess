@@ -2113,6 +2113,7 @@ name = "femtochess-otree"
 version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
+ "femtochess-otree",
  "femtochess-polyglot",
  "shakmaty",
  "thiserror 2.0.21",
@@ -2137,6 +2138,7 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-core",
  "femtochess-polyglot",
+ "femtochess-puzzles",
  "femtochess-random",
  "femtochess-test-support",
  "shakmaty",

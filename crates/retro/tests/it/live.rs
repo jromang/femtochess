@@ -9,8 +9,9 @@ use std::time::Duration;
 
 use femtochess_engines::{Engine, Limits};
 use femtochess_retro::follow::{REAL_TIME, Time};
+use femtochess_retro::machines::mephisto::mm2 as mephisto;
+use femtochess_retro::machines::saitek::stratos;
 use femtochess_retro::opponent::Opponent;
-use femtochess_retro::{mephisto, stratos};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 

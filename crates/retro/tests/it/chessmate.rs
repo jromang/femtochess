@@ -3,8 +3,8 @@
 use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
-use femtochess_retro::chessmate::{Machine, Model};
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::machines::other::chessmate::{Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 const LEVELS: [&str; 7] = ["2", "3", "4", "5", "6", "7", "8"];

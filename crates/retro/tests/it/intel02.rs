@@ -1,7 +1,7 @@
 use crate::support::play::{Find, engine_at};
 use crate::support::{roms, vintage};
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::intel02::Model;
+use femtochess_retro::machines::soviet::intel02::Model;
 
 #[test]
 #[ignore = "needs the ROMs"]
@@ -43,7 +43,7 @@ fn every_level_is_taken() {
         let set = roms::load(model.set());
         let last = if model == Model::Three { 3 } else { 4 };
         for level in 1..=last {
-            let mut m = femtochess_retro::intel02::Machine::new(model, &set);
+            let mut m = femtochess_retro::machines::soviet::intel02::Machine::new(model, &set);
             m.run(2.5, &|| false).expect("boot");
             assert!(
                 m.set_level(&level.to_string(), &|| false)

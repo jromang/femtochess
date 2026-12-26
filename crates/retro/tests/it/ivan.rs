@@ -1,9 +1,7 @@
 use crate::support::keyed::NEVER;
 use crate::support::roms;
-use femtochess_retro::{
-    follow::Hands,
-    ivan::{Machine, Model},
-};
+use femtochess_retro::follow::Hands;
+use femtochess_retro::machines::other::ivan::{Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 #[test]

@@ -4,7 +4,7 @@ use crate::support::keyed::{player_move, uci};
 use crate::support::play::{Find, engine_at};
 use crate::support::roms;
 use femtochess_engines::Engine;
-use femtochess_retro::arb::Model;
+use femtochess_retro::machines::other::arb::Model;
 use shakmaty::{Chess, Color, Position};
 
 fn game(machine: &mut dyn Engine, machine_white: bool, plies: usize) -> Vec<String> {

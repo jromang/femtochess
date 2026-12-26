@@ -3,8 +3,8 @@
 use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::conchess::{Level, Machine, Model};
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::machines::other::conchess::{Level, Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(model: Model) -> &'static [&'static str] {

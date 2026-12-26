@@ -3,7 +3,7 @@
 use crate::support::keyed::uci;
 use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::fidelity::Model;
+use femtochess_retro::machines::fidelity::excellence::Model;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 

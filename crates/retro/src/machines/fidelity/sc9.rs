@@ -1,0 +1,456 @@
+//! Fidelity's Sensory Chess Challenger "9" (1982), Dan and Kathe Spracklen's program on an NMOS
+//! 6502, in its three revisions, and Fidelity Deutschland's Sensory 9 Playmatic S (1983), the
+//! same on a board of magnets at twice the speed. The hardware follows MAME's driver
+//! (`src/mame/fidelity/sc9.cpp`, BSD-3-Clause, copyright hap, thanks to Berger and
+//! yoyo_chessboard):
+//!
+//! - an NMOS 6502 at 1.5 MHz (revisions B and C, no crystal), 1.95 MHz (revision D) or 3 MHz
+//!   (Playmatic S); 2 KB of RAM, 16 KB of ROM at `$C000`;
+//! - an IRQ 600 times a second;
+//! - a latch selects, through a decoder, a file of the board, a row of LEDs or the keys; the
+//!   LEDs' latch lights the row's eight LEDs, on the squares;
+//! - a pressure-sensory board (the Playmatic: magnets), an LED on each square.
+//!
+//! The ROMs are the user's own (`engines/retro/fscc9.zip`… on the card), never in this
+//! repository.
+
+use crate::cpu::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Magnets;
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
+use shakmaty::{Bitboard, Square};
+
+use crate::devices::leds;
+pub use crate::follow::Halt;
+use crate::machines::fidelity::shared::{
+    self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Wiring,
+};
+
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        /// Revision D, at 1.95 MHz.
+        Sensory9 = "fscc9",
+        /// Revisions B and C, at 1.5 MHz.
+        Sensory9B = "fscc9b",
+        Sensory9C = "fscc9c",
+        PlaymaticS = "fscc9ps",
+    }
+}
+
+impl Model {
+    /// The CPU clock.
+    pub fn clock(self) -> u32 {
+        match self {
+            Model::Sensory9 => 1_950_000,
+            Model::Sensory9B | Model::Sensory9C => 1_500_000,
+            Model::PlaymaticS => 3_000_000,
+        }
+    }
+
+    fn magnets(self) -> bool {
+        self == Model::PlaymaticS
+    }
+
+    fn clocks(self) -> Clocks {
+        Clocks {
+            chip: Chip::Nmos,
+            clock: self.clock(),
+            irq_hz: 600,
+            irq_ns: 41_000,
+            divider: 1,
+        }
+    }
+
+    /// The CPU's 64 KB from the set's ROMs in order (`rom::load_set`): 16 KB at `$C000`.
+    pub fn image(self, set: &[u8]) -> Vec<u8> {
+        let mut image = shared::blank();
+        shared::put(&mut image, 0xc000, set);
+        image
+    }
+}
+
+/// The keys, as MAME's `IN.0` port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    /// RV, Pawn.
+    Rv,
+    /// DM, Knight.
+    Dm,
+    /// TB, Bishop.
+    Tb,
+    /// LV, Rook.
+    Lv,
+    /// PV, Queen.
+    Pv,
+    /// PB, King.
+    Pb,
+    Cl,
+    Re,
+}
+
+impl Key {
+    fn bit(self) -> u32 {
+        match self {
+            Key::Rv => 0x01,
+            Key::Dm => 0x02,
+            Key::Tb => 0x04,
+            Key::Lv => 0x08,
+            Key::Pv => 0x10,
+            Key::Pb => 0x20,
+            Key::Cl => 0x40,
+            Key::Re => 0x80,
+        }
+    }
+}
+
+/// Everything the CPU sees: memory and the I/O.
+#[derive(Clone)]
+struct Io {
+    lines: Lines,
+    /// Revision D reads its inputs a bit at a time, on D7.
+    bitwise: bool,
+    mux: u8,
+    led_data: u8,
+}
+
+impl Io {
+    /// The selected file (rank 1 in bit 0) or keys, low when pressed.
+    fn input(&self) -> u8 {
+        let data = match self.mux {
+            file @ 0..8 => self.lines.board.file(file),
+            8 => self.lines.keys as u8,
+            _ => 0,
+        };
+        !data
+    }
+
+    fn update_display(&mut self) {
+        let rows = (1u16 << self.mux) & 0x1ff;
+        self.lines.drive(rows, u16::from(self.led_data));
+    }
+}
+
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.lines.now = mem.pins.now();
+        match address >> 13 {
+            0 => mem.ram[usize::from(address & 0x07ff)],
+            5 if self.bitwise => {
+                if self.input() >> (address & 7) & 1 != 0 {
+                    0x80
+                } else {
+                    0
+                }
+            }
+            5 => self.input(),
+            _ => mem.rom[usize::from(address)],
+        }
+    }
+
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.lines.now = mem.pins.now();
+        match address >> 13 {
+            0 => mem.ram[usize::from(address & 0x07ff)] = value,
+            3 => {
+                self.mux = value & 0x0f;
+                self.update_display();
+            }
+            4 => {
+                let bit = address & 7;
+                self.led_data = (self.led_data & !(1 << bit)) | (value & 1) << bit;
+                self.update_display();
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Wiring for Io {
+    #[inline]
+    fn lines(&mut self) -> &mut Lines {
+        &mut self.lines
+    }
+
+    fn lines_ref(&self) -> &Lines {
+        &self.lines
+    }
+}
+
+/// An LED lit this share of a look is lit: nine rows share the time.
+const LIT: f32 = 0.02;
+
+/// A Sensory 9, its time counted in its clock's cycles.
+#[derive(Clone)]
+pub struct Machine {
+    model: Model,
+    m: Machine6502<Io>,
+    /// What the last looks showed: the square a move goes to flashes.
+    recent: Recent,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    /// The machine switched on, from its set's ROMs in order (`rom::load_set`).
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let mut mem = Memory::new(shared::rom64(&model.image(set.bytes())), 0x800);
+        mem.map.rom(0x0000, 0xffff, usize::from);
+        mem.map.ram(0x0000, 0x1fff, |a| usize::from(a & 0x07ff));
+        mem.map.io(0xa000, 0xbfff);
+        let io = Io {
+            lines: Lines {
+                board: if model.magnets() {
+                    Magnets::start()
+                } else {
+                    Magnets::default()
+                },
+                ..Lines::default()
+            },
+            bitwise: model == Model::Sensory9,
+            mux: 0,
+            led_data: 0,
+        };
+        Machine {
+            model,
+            m: Machine6502::new(model.clocks(), mem, io),
+            recent: Recent::default(),
+        }
+    }
+
+    pub fn model(&self) -> Model {
+        self.model
+    }
+
+    /// The instructions its CPU ran since it was switched on.
+    pub fn instructions(&self) -> u64 {
+        self.m.instructions()
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.m.press_keys(key.bit(), seconds, stop)
+    }
+
+    /// Presses a square, then waits for the rest of `seconds`: on the Playmatic, its piece
+    /// lifted and put back.
+    pub fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        if self.model.magnets() {
+            let occupied = self.m.io_ref().lines_ref().board.occupied(square);
+            self.m
+                .set_square(square, !occupied, seconds * 2.0 / 3.0, stop)?;
+            return self.m.set_square(square, occupied, seconds / 3.0, stop);
+        }
+        self.m.press_square(square, seconds, stop)
+    }
+
+    /// The LEDs since the last look.
+    pub fn leds(&mut self) -> Glow {
+        self.m.look()
+    }
+
+    /// The squares lit in a look: a row a file, a column a rank (rank 1 in column 7).
+    pub fn squares(glow: &Glow) -> Bitboard {
+        leds::squares(|f, r| glow.lit(f, 7 - r, LIT))
+    }
+
+    /// The squares lit in the last four looks, the one now among them; a mate or a draw
+    /// announced (the whole first rank lit) cleared with CL, as Ronco's interface does.
+    fn seen(&mut self) -> Bitboard {
+        let glow = self.leds();
+        let now = Machine::squares(&glow);
+        let first = Bitboard::from_rank(shakmaty::Rank::First);
+        if now & first == first {
+            // A processor that stops here stops the next look too.
+            let _ = self.press(Key::Cl, FINGER, &|| false);
+            self.recent.clear();
+            return Bitboard::EMPTY;
+        }
+        self.recent.seen((now, 0)).0
+    }
+
+    /// The level shown after LV: the h-file's LEDs, rank 1 for level 1 (all for 9).
+    fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
+        const CODES: [u8; 9] = [1, 2, 4, 8, 16, 32, 64, 128, 255];
+        self.leds();
+        self.run(0.25, stop)?;
+        let glow = self.leds();
+        let bits = glow.row(7, LIT).reverse_bits();
+        Ok(CODES.iter().position(|&c| c == bits).map(|i| i as u8 + 1))
+    }
+
+    /// Sets the level (1 to 9) as Ronco's interface does: LV shows the level on the h-file's
+    /// LEDs, LV again until it is `level`, then CL. The level shown at the end, if any.
+    pub fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
+        self.press(Key::Lv, 0.5, stop)?;
+        let mut shown = self.shown_level(stop)?;
+        for _ in 0..9 {
+            if shown == Some(level) {
+                break;
+            }
+            self.press(Key::Lv, 0.6, stop)?;
+            shown = self.shown_level(stop)?;
+        }
+        self.press(Key::Cl, 0.5, stop)?;
+        Ok(shown)
+    }
+}
+
+// ---- The machine as an engine ----
+
+use shakmaty::{Chess, Move, Role};
+
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
+use crate::player::pressure::{self, FINGER, PressureBoard};
+use crate::player::sensors::{self, SensorBoard};
+
+impl Machine {
+    fn promotion_key(role: Role) -> Key {
+        match role {
+            Role::Rook => Key::Lv,
+            Role::Bishop => Key::Tb,
+            Role::Knight => Key::Dm,
+            _ => Key::Pv,
+        }
+    }
+}
+
+impl PressureBoard for Machine {
+    fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Machine::press_square(self, square, seconds, stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Machine::promotion_key(role), FINGER, stop)
+    }
+
+    /// The rook of a castling and the pawn taken en passant are pressed once the machine
+    /// shows them ([`shared::extra_pieces`]).
+    fn follows_extra_pieces(&self) -> bool {
+        false
+    }
+
+    fn look(&mut self) -> (Option<Square>, Option<Role>) {
+        (self.seen().single_square(), None)
+    }
+
+    /// The squares lit in the last four looks; the machine does not show its promotion's
+    /// piece (a queen, then).
+    fn look_squares(&mut self) -> (Bitboard, Option<Role>) {
+        (self.seen(), None)
+    }
+}
+
+impl SensorBoard for Machine {
+    fn set_square(
+        &mut self,
+        square: Square,
+        occupied: bool,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        self.m.set_square(square, occupied, seconds, stop)
+    }
+
+    /// Two square LEDs lit: a piece of the side to move, and where it goes.
+    fn shown_move(&mut self, position: &Chess) -> Option<Move> {
+        let lit = self.seen();
+        let (from, to) = sensors::two_lit(position, lit)?;
+        move_from_to(position, from, to, None)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::press(self, Machine::promotion_key(role), FINGER, stop)?;
+        // A moment for the machine to take it.
+        Machine::run(self, FINGER, stop)
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.m.run(seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.m.seconds()
+    }
+}
+
+impl Hands for Machine {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.recent.clear();
+        if self.model.magnets() {
+            sensors::play(self, position, m, stop)
+        } else {
+            pressure::play(self, position, m, stop)?;
+            shared::extra_pieces(self, position, m, stop)
+        }
+    }
+
+    /// RV: the machine plays the side to move.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Rv, FINGER, stop)
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        self.recent.clear();
+        if self.model.magnets() {
+            sensors::answer(self, position, longest, stop)
+        } else {
+            let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
+            shared::extra_pieces(self, position, m, stop)?;
+            Ok(Shown { m, at })
+        }
+    }
+}
+
+impl Machine {
+    /// Starts the game as Ronco's interface does: CL.
+    pub fn new_game(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.press(Key::Cl, 0.5, stop)
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    /// `Level`: `1` to `9`.
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=9)
+    }
+
+    fn first_level(&self) -> u8 {
+        1
+    }
+
+    /// The machine switched on, its game started, at `level`.
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.new_game(stop)?;
+        if level != 1 {
+            self.set_level(level, stop)?;
+        }
+        Ok(())
+    }
+
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        self.m.mem().cartridge(0x2000, cartridge.bytes());
+        true
+    }
+}

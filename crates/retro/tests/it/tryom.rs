@@ -4,8 +4,8 @@ use crate::support::play::{Find, engine_at};
 use crate::support::{keyed, roms};
 use femtochess_engines::Engine;
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::machines::other::tryom::{Key, Machine, Model};
 use femtochess_retro::rom::VerifiedSet;
-use femtochess_retro::tryom::{Key, Machine, Model};
 use keyed::{NEVER, game, player_move};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.

@@ -6,8 +6,8 @@ use femtochess_retro::rom::VerifiedSet;
 use std::time::Duration;
 
 use femtochess_engines::{Engine, Limits};
-use femtochess_retro::boris::{Key, Machine, Model};
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::machines::applied_concepts::boris::{Key, Machine, Model};
 use keyed::{NEVER, game, player_move};
 use shakmaty::{Chess, Position};
 

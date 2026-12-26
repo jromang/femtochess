@@ -1,6 +1,6 @@
 use crate::support::play::{Find, engine_at};
 use crate::support::{roms, vintage};
-use femtochess_retro::novagh8::Model;
+use femtochess_retro::machines::novag::novagh8::Model;
 
 #[test]
 #[ignore = "needs the ROMs"]

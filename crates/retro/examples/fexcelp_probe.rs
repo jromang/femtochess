@@ -3,8 +3,8 @@
 //!
 //!     cargo run --release -p femtochess-retro --example fexcelp_probe -- fexcelp.zip
 
-use femtochess_retro::fidelity::{Key, Leds, Machine};
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::machines::fidelity::excellence::{Key, Leds, Machine};
 use femtochess_retro::rom;
 
 fn show(leds: &Leds) -> String {
@@ -25,7 +25,10 @@ fn main() {
     let zip = std::fs::read(std::env::args().nth(1).expect("fexcelp.zip")).expect("the set");
     let rom = rom::load_set(&zip, "fexcelp").expect("the ROM");
     let never = || false;
-    let mut m = Machine::new(femtochess_retro::fidelity::Model::ParExcellence, &rom);
+    let mut m = Machine::new(
+        femtochess_retro::machines::fidelity::excellence::Model::ParExcellence,
+        &rom,
+    );
     m.run(1.0, &never).expect("runs");
     println!("on:        {}", show(&m.leds()));
     for i in 1..=13 {

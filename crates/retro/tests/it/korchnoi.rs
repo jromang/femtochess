@@ -3,7 +3,7 @@
 use crate::support::keyed::uci;
 use crate::support::roms;
 use femtochess_retro::follow::{FollowError, Halt};
-use femtochess_retro::korchnoi::{Machine, Model};
+use femtochess_retro::machines::other::korchnoi::{Machine, Model};
 use femtochess_retro::opponent::Opponent;
 use shakmaty::{Chess, Position, uci::UciMove};
 

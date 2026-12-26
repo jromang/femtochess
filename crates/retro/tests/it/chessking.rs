@@ -4,8 +4,8 @@ use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{Find, engine_at, game, replay, takeback};
 use crate::support::roms;
 use femtochess_engines::Engine;
-use femtochess_retro::chessking::{Machine, Model};
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::machines::other::chessking::{Machine, Model};
 use femtochess_retro::rom::VerifiedSet;
 use shakmaty::{Move, Position, Square};
 

@@ -25,6 +25,12 @@ pub(crate) fn placed<const N: usize>(parts: &[(usize, &[u8])]) -> Arc<[u8; N]> {
     Arc::<[u8; N]>::try_from(bytes).unwrap_or_else(|_| unreachable!("the image has N bytes"))
 }
 
+/// What a processor reads of its two ROMs, sixteen bits at a time: the even bytes' (`-u`) and the
+/// odd bytes' (`-l`).
+pub(crate) fn interleave(even: &[u8], odd: &[u8]) -> Vec<u8> {
+    even.iter().zip(odd).flat_map(|(&e, &o)| [e, o]).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::exact;

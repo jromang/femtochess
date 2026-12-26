@@ -99,6 +99,6 @@ fn m68000_pair_on_two_threads() {
     host::install();
     let archive = femtochess_test_support::rom_archive("feagv5");
     let rom = rom::load_set(&archive, "feagv5").expect("a complete archive");
-    crate::eag68k::Machine::check_v5_pair(&rom);
+    crate::machines::fidelity::eag68k::Machine::check_v5_pair(&rom);
     assert!(host::entries().first > 0);
 }

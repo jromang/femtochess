@@ -4,7 +4,7 @@ use crate::support::play::{Find, engine_at};
 use crate::support::{keyed, roms};
 use femtochess_engines::Engine;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::minichess::{Key, Machine, Model};
+use femtochess_retro::machines::saitek::minichess::{Key, Machine, Model};
 use femtochess_retro::rom::VerifiedSet;
 use keyed::{NEVER, game, player_move};
 

@@ -3,8 +3,8 @@
 
 use femtochess_engines::Engine;
 
+use crate::machines::{self, mephisto::mm2};
 use crate::rom::{self, CARTRIDGES, VerifiedSet};
-use crate::{machines, mephisto};
 
 /// Compatible archive names in picker order.
 pub fn options(host: &str) -> &'static [&'static str] {
@@ -20,7 +20,7 @@ pub fn name(set: &str) -> Option<&'static str> {
 /// Preserve automatic HG 440/550 loading for existing preferences.
 pub fn selected(host: &str, choice: &str) -> Option<&'static str> {
     if choice == "auto" {
-        return mephisto::Model::of_set(host)?.module();
+        return mm2::Model::of_set(host)?.module();
     }
     options(host).iter().copied().find(|&set| set == choice)
 }

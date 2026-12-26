@@ -1,7 +1,7 @@
 //! Run separately because the RV32 publisher is registered once per process.
 #![cfg(feature = "m68k-jit")]
 
-use femtochess_retro::modular::{Machine, Model};
+use femtochess_retro::machines::mephisto::modular::{Machine, Model};
 use femtochess_retro::{rom, rv32};
 use std::sync::atomic::{AtomicBool, Ordering};
 

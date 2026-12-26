@@ -5,7 +5,7 @@ use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_engines::Engine;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::sphinx40::{Key, Machine, Model};
+use femtochess_retro::machines::cxg::sphinx40::{Key, Machine, Model};
 use shakmaty::{Chess, Color, Move, Position};
 
 #[test]

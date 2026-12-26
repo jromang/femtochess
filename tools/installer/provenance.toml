@@ -1,0 +1,131 @@
+# How each item of sd-pack.json was made: the command, and what it was given. The devices in the
+# field read sd-pack.json, through the signed manifest: this file is for people, beside it.
+#
+# - `items`: the items of sd-pack.json. `revision`: the commit that their URLs name, so that a new
+#   version of an item asks for a new record (test_provenance.py).
+# - `made`: the day; `commands`: from the repository's root, at `tool_revision` when a later version
+#   of the tool may write something else. None: the files are as `inputs` has them.
+# - `inputs`: each with its `sha256`, or the `revision` of the repository that holds it, or the `item`
+#   of sd-pack.json that it is; else `unpinned` says why it has none of them.
+# - `verified`: when the command was run again and gave the same bytes, or what differs.
+# - `unknown`: what nobody recorded. It is said here, and never guessed.
+
+[[artifact]]
+items = ["maia3-5m"]
+revision = "e89344ea547793ada447e20a59d7772c1b51bdc6"
+made = "between 12 and 13 December 2026"
+commands = [
+    "cd tools/maia3 && uv run python convert.py --model maia3-5m --out maia3-5m.safetensors",
+]
+verified = "26 December 2026: the same tensors and the same metadata. The file's bytes differ, since safetensors writes the metadata's names in another order each time"
+
+[[artifact.inputs]]
+what = "Maia-3 5M's checkpoint, by CSSLab"
+url = "https://huggingface.co/UofTCSSLab/Maia3-5M"
+revision = "b6559de2398d7140b985f28fd2c19fb5e47ddabe"
+sha256 = "ba14208b2992d85502f5fb501934abf6aaaeb355e9f3fdf90e326911f562524f"
+
+[[artifact.inputs]]
+what = "Its architecture, read from CSSLab's code"
+url = "https://github.com/CSSLab/maia3"
+revision = "1e13597c42d4858b7cfd7cfdae01e297263364b2"
+
+[[artifact]]
+items = ["maia3-5m-int8"]
+revision = "2869062166fbd4ecc3ea455fa52f8011ef6016d5"
+made = "17 December 2026"
+commands = [
+    "cargo run --release -p femtochess-tools --bin femtochess-maia3 -- quantize maia3-5m.safetensors maia3-5m-int8.safetensors",
+]
+verified = "26 December 2026"
+
+[[artifact.inputs]]
+what = "engines/maia3/maia3-5m.safetensors"
+item = "maia3-5m"
+
+[[artifact]]
+items = ["gaia"]
+revision = "b48ef6e4989744b38c99c125b32df68808a65412"
+made = "published on 19 December 2026"
+commands = []
+unknown = [
+    "The command and the positions that trained it: this repository only says that it is gaiachess's GaiaNet P4-B, trained for 3,200 superbatches to a loss of 0.006198 (commit c84b6839).",
+]
+
+[[artifact.inputs]]
+what = "The network's architecture and its reader (the `nnue-p4` feature)"
+url = "https://github.com/jromang/gaiachess"
+unpinned = "Cargo.lock pins the version that reads the network; the one that trained it is not recorded."
+
+[[artifact]]
+items = ["openings"]
+revision = "48a8c0e733facfdc9a3723fe882e51ec28014074"
+made = "joined when it is downloaded"
+commands = ["python3 tools/installer/fill-card.py CARD openings"]
+verified = "26 December 2026"
+
+[[artifact.inputs]]
+what = "a.tsv to e.tsv, joined under one header"
+url = "https://github.com/lichess-org/chess-openings"
+revision = "48a8c0e733facfdc9a3723fe882e51ec28014074"
+
+[[artifact]]
+items = ["books"]
+revision = "4f0146c79b594d66afe5d54056da3465e174e084"
+made = "copied on 13 December 2026"
+commands = ["tar -xzf books.tar.gz"]
+verified = "26 December 2026"
+unknown = ["How PicoChess's authors made each book."]
+
+[[artifact.inputs]]
+what = "The books of PicoChess's release v4.2.0"
+url = "https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/books.tar.gz"
+sha256 = "9180e22fe93ef23e6538410584fd49ca098b885c2bf8e4aec1bd11ca95268778"
+
+[[artifact]]
+items = ["tree"]
+revision = "bc604bc8fa5fe98dd2b7e7f5ea090f0c8e0ed2f8"
+made = "14 December 2026"
+tool_revision = "4a072b92"
+commands = [
+    "uv run tools/otree/parquet_to_pgn.py games/ data/year=2025/month=09/*.parquet",
+    "cargo run --release -p femtochess-tools --bin femtochess-otree -- games/*.pgn --speeds rapid,classical --plies 24 --min-games 10 --source 'Lichess, September 2025 (database.lichess.org, CC0)' --out lichess-2025-09.otree",
+]
+unknown = [
+    "The commands as they were typed: the options above are the tools' defaults of that day and what the file's header says (13,486,733 games counted).",
+]
+
+[[artifact.inputs]]
+what = "Lichess's standard games of September 2025, as Parquet (data/year=2025/month=09)"
+url = "https://huggingface.co/datasets/Lichess/standard-chess-games"
+unpinned = "The dataset's revision and the files' hashes were not recorded, nor whether every file of the month was used."
+
+[[artifact]]
+items = ["puzzles"]
+revision = "fb36439b9447a0b003a5503c0d00a45d616b0ee8"
+made = "23 December 2026"
+commands = [
+    "zstdcat lichess_db_puzzle.csv.zst | cargo run --release -p femtochess-tools --bin femtochess-puzzles -- lichess-2026-12.puzzles --each 1000 --source 'Lichess puzzle database, 1 December 2026 (CC0)'",
+]
+verified = "26 December 2026"
+
+[[artifact.inputs]]
+what = "Lichess's puzzle database of 1 December 2026: 6,217,718 puzzles, 311,006,374 bytes. The address always serves the latest"
+url = "https://database.lichess.org/lichess_db_puzzle.csv.zst"
+sha256 = "5ca83388981ff2f480ebc2e18f532bef820ec89312ec0583cd5c19a9d52ef12a"
+
+[[artifact]]
+items = ["voice-en", "voice-fr", "voice-de", "voice-nl", "voice-es", "voice-it"]
+revision = "bfb03fcfdba4d5f270229e44d54bb645cf3ed9f0"
+made = "17 December 2026"
+tool_revision = "05ea0a02"
+commands = ["cd tools/voices && uv run convert.py --work WORK --out OUT"]
+unknown = [
+    "The versions of ffmpeg and of its libopus and soxr, on which the bytes depend.",
+    "The sounds were made by the tool as of 6a990a63; 05ea0a02 only changed de-janniclas.json.",
+]
+
+[[artifact.inputs]]
+what = "PicoChess's voices (talker/voices)"
+url = "https://github.com/JohanSjoblom/picochess"
+revision = "827653a1cfe2187cfa7cb3dd8682ade2a56ef792"

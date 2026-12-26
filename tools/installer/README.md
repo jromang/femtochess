@@ -32,6 +32,9 @@ Open the [web installer](https://jromang.github.io/femtochess/) in Chrome or Edg
 | `puzzles/lichess.puzzles` | [jromanghf/femtochess-puzzles](https://huggingface.co/datasets/jromanghf/femtochess-puzzles): 399,729 puzzles of the Lichess puzzle database (1 December 2026, CC0), chosen by `femtochess-puzzles` |
 | `voices/<language>-<voice>.{opus,json}` | [jromanghf/femtochess-voices](https://huggingface.co/datasets/jromanghf/femtochess-voices): PicoChess's voices (`talker/voices/`), recorded by its contributors, made into packs by `tools/voices/convert.py`; English, French and German by default, Dutch, Spanish and Italian to choose |
 
+[`provenance.toml`](provenance.toml) says how each item was made: the command and its inputs, or what
+was not recorded. A new version of an item needs a new record (`test_provenance.py`).
+
 About 183 MB in all (157 MB by default), 84 MB of them books, 40 MB the opening tree, 17 MB the
 puzzles, 13 MB the
 voices, 5.4 MB Maia in int8, 3.2 MB Gaia's network and 21 MB Maia in f32 (off by default).

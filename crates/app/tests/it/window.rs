@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use femtochess_core::board::Orientation;
-use femtochess_core::reader::{BoardEvent, Lost};
+use femtochess_core::eboard::{BoardEvent, Lost};
 use femtochess_core::shakmaty::Board;
 use femtochess_platform::{BoardKind, Uptime};
 use femtochess_ui::slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};

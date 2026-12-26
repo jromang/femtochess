@@ -33,6 +33,13 @@
 //!
 //! The ROMs come from MAME's sets (`engines/retro/van32.zip`…), never from this repository.
 
+#[cfg(feature = "m68k-jit")]
+mod profile;
+#[cfg(all(test, feature = "m68k-jit"))]
+pub(crate) use profile::BERLIN_PRO;
+#[cfg(any(feature = "m68k-jit-check", all(test, feature = "m68k-jit")))]
+pub(crate) use profile::{GENIUS, MODULE, TOURNAMENT};
+
 use std::sync::{Arc, Mutex};
 
 use m68k::{IackResponse, Processor, Size};
@@ -521,6 +528,17 @@ impl Io {
 }
 
 impl Io68k for Io {
+    #[cfg(feature = "m68k-jit")]
+    fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
+        Some(match self.board {
+            Board::M32 => &profile::MODULE,
+            Board::BerlinPro => &profile::BERLIN_PRO,
+            Board::TmV | Board::TmT => &profile::TOURNAMENT,
+            Board::Genius => &profile::GENIUS,
+            Board::M16 | Board::Berlin => return None,
+        })
+    }
+
     fn read(&mut self, _pins: &mut Pins, a: u32, size: Size) -> u32 {
         match size {
             Size::Byte => u32::from(self.read_io(a)),
@@ -727,7 +745,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Position, Role, Square};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
 use crate::player::pressure::{self, PressureBoard};
 use crate::player::sensors::{self, SensorBoard};
 
@@ -922,29 +940,28 @@ impl Machine {
         self.io.lcd.line(0).starts_with(b"VECT ERROR")
     }
 
-    /// Lets the machine think until its LEDs show the same move for a few looks (none if the
-    /// program stops on an error, or shows no move within `longest` seconds of its time); the
-    /// move is not made.
+    /// Lets the machine think until its LEDs show the same move for a few looks; the move is not
+    /// made.
     fn steady_move(
         &mut self,
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let start = self.seconds();
         let mut steady = Steady::new(STEADY, start);
         self.led_move(position);
         while self.seconds() - start < longest {
-            self.run(LOOK, stop).ok()?;
+            self.run(LOOK, stop)?;
             if self.failed() {
-                return None;
+                return Err(Halt::Crashed.into());
             }
             let shown = self.led_move(position);
             if let Some((m, at)) = steady.look(shown, self.seconds()) {
-                return Some(Shown { m, at });
+                return Ok(Shown { m, at });
             }
         }
-        None
+        Err(FollowError::Silent)
     }
 }
 
@@ -1040,7 +1057,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let shown = self.steady_move(position, longest, stop)?;
         let m = shown.m;
         let made = if self.model.buttons() {
@@ -1048,8 +1065,8 @@ impl Hands for Machine {
         } else {
             sensors::play(self, position, plain(m), stop)
         };
-        made.ok()?;
-        Some(shown)
+        made?;
+        Ok(shown)
     }
 }
 
@@ -1078,7 +1095,7 @@ impl Program for Machine {
         if parse_level(&level) != parse_level(self.model.first_level())
             && !self.set_level(&level, stop)?
         {
-            return Err(Halt::Crashed);
+            return Err(Halt::Refused);
         }
         Ok(())
     }

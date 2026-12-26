@@ -7,20 +7,12 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::secret::{BridgeOffer, Meeting, Side, Token, Visit};
-use crate::{BOARD_OPTIONS, GREETING, LineReader, VERSION, is_word};
+use crate::{BOARD_OPTIONS, GREETING, LineReader, Refusal, VERSION, is_word};
 
 /// A board answers the greeting within this.
 const ANSWER: Duration = Duration::from_secs(10);
 /// The engine starts within this.
 const STARTING: Duration = Duration::from_secs(30);
-/// The bridge's word when its owner did not accept a pairing.
-pub const NOT_ACCEPTED: &str = "not accepted";
-/// When its owner did not answer in time.
-pub const NOT_IN_TIME: &str = "not accepted in time";
-/// When the board is not paired, or no longer.
-pub const NOT_PAIRED: &str = "not paired";
-/// When too many boards are connected, or ask to pair.
-pub const BUSY: &str = "busy";
 
 /// What became of a board's visit.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,7 +90,7 @@ pub fn admit(
                     writeln!(stream, "ok {proof} {}", bridge.name)?;
                     Ok(Admission::Admitted((*board).to_string()))
                 }
-                _ => refuse(stream, NOT_PAIRED),
+                _ => refuse(stream, &Refusal::NotPaired),
             }
         }
         ["pair", board, name] if is_word(board) => {
@@ -109,12 +101,13 @@ pub fn admit(
             };
             pair(stream, reader, meeting, &printable(name), accept)
         }
-        _ => refuse(stream, "not understood"),
+        _ => refuse(stream, &Refusal::NotUnderstood),
     }
 }
 
-fn refuse(stream: &mut TcpStream, why: &str) -> io::Result<Admission> {
-    writeln!(stream, "refused {why}")?;
+/// Tells the board why it is not let in.
+pub fn refuse(stream: &mut TcpStream, why: &Refusal) -> io::Result<Admission> {
+    writeln!(stream, "refused {}", why.words())?;
     Ok(Admission::Refused)
 }
 
@@ -132,7 +125,7 @@ fn pair(
         .strip_prefix("key ")
         .and_then(|key| offer.agree(meeting, key));
     let Some(agreement) = agreement else {
-        return refuse(stream, "not understood");
+        return refuse(stream, &Refusal::NotUnderstood);
     };
     let (key, salt) = offer.opening();
     writeln!(stream, "open {key} {salt}")?;
@@ -147,9 +140,9 @@ fn pair(
             writeln!(stream, "paired {}", agreement.receipt)?;
             Ok(Admission::Paired)
         }
-        Answer::NotAccepted => refuse(stream, NOT_ACCEPTED),
-        Answer::NotInTime => refuse(stream, NOT_IN_TIME),
-        Answer::Busy => refuse(stream, BUSY),
+        Answer::NotAccepted => refuse(stream, &Refusal::NotAccepted),
+        Answer::NotInTime => refuse(stream, &Refusal::NotInTime),
+        Answer::Busy => refuse(stream, &Refusal::Busy),
     }
 }
 
@@ -247,7 +240,7 @@ pub fn relay(
                     break;
                 }
             }
-            // The engine is gone: the board's side ends too.
+            // The engine is gone: the board's side ends too, unless it has already.
             let _ = closer.shutdown(Shutdown::Both);
         });
         loop {
@@ -267,7 +260,8 @@ pub fn relay(
                 break;
             }
         }
-        // The board is gone: the engine stops and leaves, which ends the other side.
+        // The board is gone: the engine stops and leaves, which ends the other side. One that has
+        // left already hears nothing.
         let _ = writeln!(engine_in, "stop");
         let _ = writeln!(engine_in, "quit");
         let _ = engine_in.flush();
@@ -286,7 +280,7 @@ pub fn serve_program(program: &Program, stream: TcpStream, reader: LineReader) -
         .stderr(Stdio::null())
         .spawn()?;
     let (Some(mut engine_in), Some(engine_out)) = (child.stdin.take(), child.stdout.take()) else {
-        let _ = child.kill();
+        child.kill()?;
         return Err(io::Error::other("the engine's pipes"));
     };
     let mut engine_out = BufReader::new(engine_out);
@@ -301,8 +295,8 @@ pub fn serve_program(program: &Program, stream: TcpStream, reader: LineReader) -
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    child.kill()?;
+    child.wait()?;
     served
 }
 

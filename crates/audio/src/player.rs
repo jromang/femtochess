@@ -5,7 +5,7 @@
 //!   order the sounds come.
 //! - [`Player`] is the application's side, which never waits: a cue, rendered once at the start,
 //!   is handed to the mixer as it is; a sentence, as the names of its clips, to the voice's
-//!   thread ([`VOICE_THREAD`], started with the first voice where the board puts it). It holds the
+//!   thread ([`ThreadClass::Voice`], started with the first voice where the board puts it). It holds the
 //!   voice (its index and its file, read from the card as needed: never a whole voice in memory)
 //!   and decodes the sentence clip by clip, each from its Ogg page with the pre-roll
 //!   ([`Pack::decode`]), handing each clip to the mixer as soon as it is decoded: the sentence
@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use femtochess_platform::{AudioOut, ReadSeek, Threads, VOICE_THREAD};
+use femtochess_platform::{AudioOut, ReadSeek, ThreadClass, Threads};
 use log::warn;
 
 use crate::Cue;
@@ -126,7 +126,7 @@ impl Player {
             let (requests, received) = mpsc::channel();
             let rate = self.rate;
             self.threads
-                .spawn(VOICE_THREAD, Box::new(move || speak(&received, rate)))?;
+                .spawn(ThreadClass::Voice, Box::new(move || speak(&received, rate)))?;
             self.voice = Some(requests);
         }
         if let Some(thread) = &self.voice

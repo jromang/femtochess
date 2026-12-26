@@ -121,6 +121,7 @@ femtochess-core = { path = "../../crates/core" }
 femtochess-gaia = { path = "../../crates/gaia" }
 # The Pegasus emulation's and the Chessnut boards' Bluetooth names and UUIDs (src/ble.rs).
 femtochess-eboard-proto = { path = "../../crates/eboard-proto" }
+femtochess-eboard-reader = { path = "../../crates/eboard-reader" }
 # Maia's forward passes in the PIE's check (the `pie-check` feature), on positions from shakmaty.
 femtochess-maia3 = { path = "../../crates/maia3", optional = true }
 femtochess-nn = { path = "../../crates/nn" }
@@ -170,6 +171,10 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.femtochess-m68k]
+opt-level = 3
+
+# The JITs translate while the machine is thinking.
+[profile.release.package.femtochess-rv32]
 opt-level = 3
 
 [profile.dev]

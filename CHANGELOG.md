@@ -31,6 +31,13 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 - **Sphinx Legend, Krypton Challenge and Regency.** These vintage machines ignored a third of their
   levels and stopped answering in most games, which counted as a resignation of theirs. They now play to
   the end, and may promote to another piece than a queen (#269).
+- A vintage machine that stops answering, that shows no move in time or that cannot be told a move (many
+  know no promotion but a queen's) no longer resigns: the game waits and says that it does not answer,
+  and goes on if you take your move back (#280).
+- One damaged endgame table no longer hides the others of its folder, and Gaia searches by itself where a
+  table cannot be read (#280).
+- A pairing with a computer that fails says why in your language, whatever the reason (#280).
+- The board starts even when it cannot store what the computers of the network know it by (#280).
 - FemtoChess Web says what went wrong, in place of "Invalid file or request", and no longer translates
   the names you gave: a collection called "Games" stays "Games" (#294).
 - When the board refuses something, FemtoChess Web says why: a game in progress, a profile whose voice

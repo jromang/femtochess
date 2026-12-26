@@ -755,10 +755,13 @@ not-paired = Nicht gekoppelt: { $why }
 pairing-cancelled = abgebrochen
 pairing-not-in-time = nicht rechtzeitig
 pairing-refused = am PC abgelehnt
+pairing-busy = PC ist beschäftigt
 pairing-not-found = nicht im Netz
+pairing-no-answer = keine Antwort
 pairing-not-a-bridge = falsche Antwort
 pairing-old-bridge = femtochess-bridge aktualisieren
 pairing-old-board = FemtoChess aktualisieren
+pairing-not-kept = Speichern fehlgeschlagen
 
 ## Settings › Wi-Fi
 

@@ -3,7 +3,7 @@
 
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
-use crate::follow::{Clocked, Halt, Shown, move_from_to, target};
+use crate::follow::{Clocked, FollowError, Halt, Shown, move_from_to, target};
 use crate::player::steady::Steady;
 
 /// How long a hand stays on a square or a finger on a key, and the pause between two touches
@@ -58,7 +58,7 @@ pub(crate) trait Sensory: Clocked {
     }
     /// The piece of the machine's own promotion to `to`, if it shows it now (on its display or
     /// in its memory), or showed it at the last look (on its LEDs).
-    fn promotion(&mut self, to: Square) -> Option<Role>;
+    fn promotion(&mut self, to: Square) -> Result<Option<Role>, Halt>;
     /// What the machine needs between two looks while it thinks (an announcement cleared).
     fn between_looks(&mut self, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Ok(())
@@ -164,20 +164,19 @@ fn shown<M: Sensory>(
     wanted: Bitboard,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<(Square, f64)> {
+) -> Result<(Square, f64), FollowError> {
     let start = machine.seconds();
     let mut steady = Steady::new(STEADY, start);
     machine.look();
     while machine.seconds() - start < longest {
-        machine.run(machine.look_time(), stop).ok()?;
+        machine.run(machine.look_time(), stop)?;
         let square = (machine.look() & wanted).single_square();
-        let shown = steady.look(square, machine.seconds());
-        if shown.is_some() {
-            return shown;
+        if let Some(shown) = steady.look(square, machine.seconds()) {
+            return Ok(shown);
         }
-        machine.between_looks(stop).ok()?;
+        machine.between_looks(stop)?;
     }
-    None
+    Err(FollowError::Silent)
 }
 
 /// The machine's move in `position`: the square of the piece it moves, taken up, then the
@@ -190,14 +189,14 @@ pub(crate) fn answer<M: Sensory>(
     position: &Chess,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<Shown> {
+) -> Result<Shown, FollowError> {
     let moves = position.legal_moves();
     let movable = moves
         .iter()
         .filter_map(|m| m.from())
         .fold(Bitboard::EMPTY, |b, s| b | Bitboard::from_square(s));
     let (from, at) = shown(machine, movable, longest, stop)?;
-    pick(machine, from, stop).ok()?;
+    pick(machine, from, stop)?;
     let targets = moves
         .iter()
         .filter(|m| m.from() == Some(from))
@@ -215,10 +214,10 @@ pub(crate) fn answer<M: Sensory>(
         .any(|&m| m.from() == Some(from) && m.is_promotion() && target(position, m) == to);
     let mut promotion = None;
     if promotes {
-        promotion = machine.promotion(to);
+        promotion = machine.promotion(to)?;
     }
     let capture = position.board().piece_at(to).is_some();
-    drop(machine, to, capture, stop).ok()?;
+    drop(machine, to, capture, stop)?;
     let m = if promotes {
         // Some machines tell their piece only once the pawn is down.
         for _ in 0..5 {
@@ -226,17 +225,18 @@ pub(crate) fn answer<M: Sensory>(
                 break;
             }
             machine.look();
-            machine.run(machine.look_time(), stop).ok()?;
+            machine.run(machine.look_time(), stop)?;
             machine.look();
-            promotion = machine.promotion(to);
+            promotion = machine.promotion(to)?;
         }
         if promotion.is_some() {
-            machine.after_promotion(to, stop).ok()?;
+            machine.after_promotion(to, stop)?;
         }
-        move_from_to(position, from, to, promotion)?
+        move_from_to(position, from, to, promotion)
     } else {
-        move_from_to(position, from, to, None)?
-    };
-    finish(machine, position, m, stop).ok()?;
-    Some(Shown { m, at })
+        move_from_to(position, from, to, None)
+    }
+    .ok_or(FollowError::Misread)?;
+    finish(machine, position, m, stop)?;
+    Ok(Shown { m, at })
 }

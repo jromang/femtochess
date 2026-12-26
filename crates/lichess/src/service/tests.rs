@@ -1,5 +1,6 @@
 use super::*;
 use crate::fakes::{Answer, FakeLichess, get, header};
+use femtochess_test_support::{NoRoomFor, StdThreads};
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Instant;
@@ -60,7 +61,15 @@ fn start(lichess: &FakeLichess) -> Service {
     let mut secrets = MemorySecrets::default();
     secrets.set(TOKEN_KEY, "lio_saved").expect("set");
     let http = Arc::new(lichess.clone());
-    let service = Service::start_on(http.clone(), http, Box::new(secrets), 0, None);
+    let service = Service::start_on(
+        Arc::new(StdThreads),
+        http.clone(),
+        http,
+        Box::new(secrets),
+        0,
+        None,
+    )
+    .expect("a thread");
     wait(&service, is_signed_in);
     service
 }
@@ -415,7 +424,15 @@ fn a_sign_in_that_cannot_be_kept_is_told() {
         (ACCOUNT, 200, r#"{"id":"me","username":"Me"}"#),
     ]);
     let http = Arc::new(lichess.clone());
-    let service = Service::start_on(http.clone(), http, Box::new(Full), 0, Some(Arc::new(Here)));
+    let service = Service::start_on(
+        Arc::new(StdThreads),
+        http.clone(),
+        http,
+        Box::new(Full),
+        0,
+        Some(Arc::new(Here)),
+    )
+    .expect("a thread");
     service.send(Request::SignIn(Language::En));
     let seen = wait(&service, |e| {
         matches!(e, Event::Account(Account::Waiting { .. }))
@@ -455,4 +472,37 @@ fn a_failed_seek_says_why() {
     assert!(seen.contains(&Event::Problem(Failure::Refused(
         "Invalid time control".into()
     ))));
+}
+
+/// Without room for its thread, the service is none, and an analysis is answered with nothing: the
+/// screen does not wait for it.
+#[test]
+fn without_room_for_its_thread_nothing_is_waited_for() {
+    let lichess = FakeLichess::new(&[]);
+    let start = |full: &'static [ThreadClass]| {
+        let http = Arc::new(lichess.clone());
+        let secrets = Box::new(MemorySecrets::default());
+        Service::start_on(
+            Arc::new(NoRoomFor(full)),
+            http.clone(),
+            http,
+            secrets,
+            0,
+            None,
+        )
+    };
+    assert!(start(&[ThreadClass::Lichess]).is_err());
+    let service = start(&[ThreadClass::LichessAnalysis]).expect("its own thread");
+    let ask = crate::analysis::Ask {
+        fen: "8/8/8/8/8/4k3/8/4K2R w K - 0 1".into(),
+        tablebase: true,
+        explorer: None,
+    };
+    service.send(Request::Analyse { id: 7, ask });
+    let seen = wait(&service, |e| matches!(e, Event::Analysis { .. }));
+    let nothing = crate::analysis::Help::default();
+    assert!(
+        matches!(seen.last(), Some(Event::Analysis { id: 7, help }) if *help == nothing),
+        "{seen:?}"
+    );
 }

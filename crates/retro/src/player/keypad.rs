@@ -17,7 +17,7 @@
 
 use shakmaty::{Chess, Move, Square};
 
-use crate::follow::{Clocked, Halt, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Halt, Shown, move_from_to};
 use crate::player::steady::Steady;
 
 /// How long a finger stays on a key, and on Enter (seconds of the machine's time), for the
@@ -76,19 +76,19 @@ pub(crate) fn answer<M: Keypad>(
     position: &Chess,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<Shown> {
+) -> Result<Shown, FollowError> {
     let start = machine.seconds();
     let look = machine.look_time();
     let looks = (machine.steady_time() / look).ceil().max(1.0) as u32;
     let mut steady = Steady::new(looks, start);
     machine.shown_move(position);
     while machine.seconds() - start < longest {
-        machine.watch(look, stop).ok()?;
+        machine.watch(look, stop)?;
         let shown = machine.shown_move(position);
         if let Some((m, at)) = steady.look(shown, machine.seconds()) {
-            return Some(Shown { m, at });
+            return Ok(Shown { m, at });
         }
-        machine.between_looks(stop).ok()?;
+        machine.between_looks(stop)?;
     }
-    None
+    Err(FollowError::Silent)
 }

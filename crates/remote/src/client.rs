@@ -8,12 +8,12 @@ use std::time::{Duration, Instant};
 use femtochess_engines::uci::{self, InfoReader};
 use femtochess_engines::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
 use femtochess_platform::Connection;
+use log::{info, warn};
 use shakmaty::{Chess, Position};
 use subtle::ConstantTimeEq;
 
 use crate::secret::{BoardOffer, Meeting, Side, Token, Visit};
-use crate::server::NOT_IN_TIME;
-use crate::{BOARD_OPTIONS, GREETING, LineReader, VERSION, is_word};
+use crate::{BOARD_OPTIONS, GREETING, LineReader, Refusal, VERSION, is_word};
 
 /// Reads give up after this, so that a stop is heard at once.
 const SLICE: Duration = Duration::from_millis(20);
@@ -29,47 +29,34 @@ const RETRY: Duration = Duration::from_secs(30);
 const RETRY_ALONE: Duration = Duration::from_secs(4);
 /// A computer's engine that has not said its name yet.
 pub const UNNAMED: &str = "Engine";
-/// A pairing given up on the board.
-pub const CANCELLED: &str = "cancelled";
 
 /// What went wrong with a computer's engine.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum RemoteError {
     /// The network: the computer is off, asleep or gone.
-    Io(io::Error),
-    /// The bridge said no: the board is not paired, the engine is busy, its owner refused.
-    Refused(String),
-    /// The other side does not speak the protocol.
+    #[error("the connection: {0}")]
+    Io(#[from] io::Error),
+    /// No bridge of that computer is heard.
+    #[error("not found on the network")]
+    NotFound,
+    /// The token kept for the computer is not one.
+    #[error("the token kept for it cannot be read")]
+    Token,
+    #[error("refused: {0}")]
+    Refused(#[source] Refusal),
+    /// The pairing was given up on the board.
+    #[error("cancelled")]
+    Cancelled,
+    /// The other side does not speak the protocol: what it said.
+    #[error("not a FemtoChess bridge: {0:?}")]
     Protocol(String),
     /// The bridge speaks another version of it.
+    #[error("version {0} of the bridge, the board speaks {VERSION}")]
     Version(u32),
     /// The computer that answers is not the one the board paired with.
+    #[error("not the computer the board paired with")]
     Impostor,
-}
-
-impl std::fmt::Display for RemoteError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            RemoteError::Io(e) => write!(f, "{e}"),
-            RemoteError::Refused(why) => write!(f, "refused: {why}"),
-            RemoteError::Protocol(what) => write!(f, "not a FemtoChess bridge: {what}"),
-            RemoteError::Version(version) => {
-                write!(
-                    f,
-                    "version {version} of the bridge, the board speaks {VERSION}"
-                )
-            }
-            RemoteError::Impostor => write!(f, "not the computer the board paired with"),
-        }
-    }
-}
-
-impl std::error::Error for RemoteError {}
-
-impl From<io::Error> for RemoteError {
-    fn from(e: io::Error) -> RemoteError {
-        RemoteError::Io(e)
-    }
 }
 
 /// The board, as the bridges know it: its id and its name ("FemtoChess-1A2B").
@@ -116,7 +103,7 @@ fn greeting(
 /// What a line that is not the one awaited means.
 fn refusal(line: &str) -> RemoteError {
     match line.strip_prefix("refused ") {
-        Some(why) => RemoteError::Refused(why.to_string()),
+        Some(why) => RemoteError::Refused(Refusal::read(why)),
         None => RemoteError::Protocol(line.to_string()),
     }
 }
@@ -154,10 +141,10 @@ pub fn pair(
     let started = Instant::now();
     loop {
         if stop.is_stopped() {
-            return Err(RemoteError::Refused(CANCELLED.into()));
+            return Err(RemoteError::Cancelled);
         }
         if started.elapsed() > PAIRING {
-            return Err(RemoteError::Refused(NOT_IN_TIME.into()));
+            return Err(RemoteError::Refused(Refusal::NotInTime));
         }
         let Some(line) = reader.read_line(conn.as_mut())? else {
             continue;
@@ -186,7 +173,7 @@ pub struct RemoteEngine {
     computer: String,
     lines: usize,
     /// Why the connection failed, once it has.
-    broken: Option<String>,
+    broken: Option<EngineError>,
 }
 
 impl std::fmt::Debug for RemoteEngine {
@@ -279,11 +266,14 @@ impl RemoteEngine {
     }
 
     fn send(&mut self, line: &str) -> io::Result<()> {
-        let sent = send(self.conn.as_mut(), line);
-        if let Err(e) = &sent {
-            self.broken = Some(e.to_string());
+        send(self.conn.as_mut(), line)
+    }
+
+    /// The connection is lost: the first cause counts, what comes after only follows from it.
+    fn fail(&mut self, e: io::Error) {
+        if self.broken.is_none() {
+            self.broken = Some(EngineError::unreachable(RemoteError::Io(e)));
         }
-        sent
     }
 
     fn ready(&mut self) -> io::Result<()> {
@@ -314,7 +304,7 @@ impl RemoteEngine {
         match self.try_search(position, history, limits, lines, report) {
             Ok(result) => result,
             Err(e) => {
-                self.broken = Some(e.to_string());
+                self.fail(e);
                 None
             }
         }
@@ -388,18 +378,21 @@ impl Engine for RemoteEngine {
     /// Only the options a board may set reach the computer's engine.
     fn set_option(&mut self, name: &str, value: &str) {
         if BOARD_OPTIONS.contains(&name) {
-            let _ = self.send(&format!("setoption name {name} value {value}"));
+            let sent = self.send(&format!("setoption name {name} value {value}"));
+            if let Err(e) = sent {
+                self.fail(e);
+            }
         }
     }
 
     fn new_game(&mut self) {
         if let Err(e) = self.send("ucinewgame").and_then(|()| self.ready()) {
-            self.broken = Some(e.to_string());
+            self.fail(e);
         }
     }
 
     fn failure(&self) -> Option<EngineError> {
-        self.broken.clone().map(EngineError::Unreachable)
+        self.broken.clone()
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
@@ -431,6 +424,7 @@ impl Engine for RemoteEngine {
 impl Drop for RemoteEngine {
     fn drop(&mut self) {
         if !self.is_broken() {
+            // The bridge ends the engine as well when the connection closes.
             let _ = send(self.conn.as_mut(), "quit");
         }
     }
@@ -447,8 +441,8 @@ pub struct RemoteOrLocal {
     local: Option<Box<dyn Engine>>,
     retry: Option<Instant>,
     name: String,
-    /// What went wrong last with the computer.
-    trouble: Option<String>,
+    /// What went wrong last with the computer, while it is not the one playing.
+    trouble: Option<EngineError>,
 }
 
 impl std::fmt::Debug for RemoteOrLocal {
@@ -480,8 +474,8 @@ impl RemoteOrLocal {
     }
 
     /// What went wrong last with the computer, if it is not the one playing.
-    pub fn trouble(&self) -> Option<&str> {
-        self.trouble.as_deref()
+    pub fn trouble(&self) -> Option<&EngineError> {
+        self.trouble.as_ref()
     }
 
     /// How long until the computer is tried again.
@@ -493,24 +487,33 @@ impl RemoteOrLocal {
         }
     }
 
+    /// The computer does not play: it is tried again a little later. Said once, however many
+    /// tries fail.
+    fn lost(&mut self, why: EngineError, now: Instant) {
+        if self.trouble.is_none() {
+            warn!("the computer's engine: {why}");
+        }
+        self.trouble = Some(why);
+        self.retry = Some(now + self.wait());
+    }
+
     /// The computer's engine, connected if it can be now.
     fn remote(&mut self) -> Option<&mut RemoteEngine> {
         let now = Instant::now();
         if self.remote.as_ref().is_some_and(RemoteEngine::is_broken) {
             let broken = self.remote.take().and_then(|remote| remote.broken.clone());
-            self.retry = Some(now + self.wait());
-            self.trouble = broken;
+            if let Some(broken) = broken {
+                self.lost(broken, now);
+            }
         }
         if self.remote.is_none() && self.retry.is_none_or(|at| now >= at) {
             match (self.connect)() {
                 Ok(remote) => {
+                    info!("{}: its {} plays", remote.computer(), remote.name());
                     self.trouble = None;
                     self.remote = Some(remote);
                 }
-                Err(e) => {
-                    self.trouble = Some(e.to_string());
-                    self.retry = Some(now + self.wait());
-                }
+                Err(e) => self.lost(EngineError::unreachable(e), now),
             }
         }
         self.name = match &self.remote {
@@ -575,7 +578,7 @@ impl Engine for RemoteOrLocal {
         }
         match &self.local {
             Some(local) => local.failure(),
-            None => self.trouble.clone().map(EngineError::Unreachable),
+            None => self.trouble.clone(),
         }
     }
 

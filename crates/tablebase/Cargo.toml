@@ -9,9 +9,11 @@ license.workspace = true
 
 [dependencies]
 femtochess-engines.workspace = true
+log.workspace = true
 shakmaty.workspace = true
 # Niklas Fiekas's Syzygy prober (GPL-3.0-or-later), reading the tables with positioned reads.
 shakmaty-syzygy.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 femtochess-test-support.workspace = true

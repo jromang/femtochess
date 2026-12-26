@@ -317,14 +317,14 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
 use crate::player::sensors::{self, FINGER, SensorBoard};
 
 impl Model {
     /// The level as Ronco's interfaces write it: the square touched after LEV (`c2`), a file
     /// the machine offers.
     pub fn level(self, text: &str) -> Option<Square> {
-        let square: Square = text.trim().to_ascii_lowercase().parse().ok()?;
+        let square = crate::opponent::square_named(text)?;
         let files = if self.four() { 6 } else { 5 };
         (u32::from(square.file()) < files).then_some(square)
     }
@@ -465,7 +465,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensors::answer(self, position, longest, stop)
     }
 }

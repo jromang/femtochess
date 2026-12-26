@@ -9,9 +9,9 @@ is the [book](docs/README.md), with the board's notes; the board's crate is
 ## Bird's-eye view
 
 ```
- e-board ──► eboard-proto ──► core ──────► app ──► ui-model ──► ui ──► screen
-             bytes ⇄ events   Session:     runs    state ⇄      Slint
-                              events in,   the     View,
+ e-board ──► eboard-reader ─► core ──────► app ──► ui-model ──► ui ──► screen
+             eboard-proto:    Session:     runs    state ⇄      Slint
+             bytes ⇄ events   events in,   the     View,
  phone ────► web ───────────► effects out  effects Command
                                              │
                                              ├──► engines: maia3, gaia, retro, remote, lichess
@@ -45,6 +45,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 1 | `i18n` | The texts in six languages (Fluent; English is the reference) |
 | 1 | `m68k` | The Motorola 68k cores, from rc-m68k |
 | 1 | `nn` | Neural-network kernels: f32, and int8 bit for bit as the board computes them |
+| 1 | `rv32` | An assembler of the board's instructions, for `retro`'s JITs: typed operands, checked constants |
 | 1 | `sdpack` | The signed manifest of a release |
 | 2 | `core` | Move detection, game, clocks, `Session`, preferences, PGN |
 | 2 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
@@ -53,6 +54,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 2 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
 | 2 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
 | 2 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
+| 3 | `eboard-reader` | Reads the chessboard, whichever it is: which one answers, its positions, its lights |
 | 3 | `lichess` | Lichess: signing in, the Board API, a game played there |
 | 3 | `puzzles` | The card's puzzles, and the player's training in them |
 | 3 | `tutor` | The player's moves judged; what players of their rating play |
@@ -79,10 +81,15 @@ one place (`cpu/accelerator.rs`). One file per machine (or family) wires a core 
 makes a machine play a game: it enters the moves on the machine's own board and reads its answer.
 `rom` is the catalogue of known ROMs. No ROM is in the repository.
 
+The JITs write their code with `rv32`. No other crate can make an instruction out of a number, and one
+that cannot be encoded is an error, for which the interpreter goes on alone. An `Image` is what the
+board publishes and runs: its documentation (`src/rv32.rs`) says what the board's `unsafe` relies on.
+
 The simulator is built without the JITs, whose code only the board can run. The tests run it on the
 PC: `rv32-sim` interprets it, confined to the memories that the machine lends, and the `jit-check`
 feature replays each entry through the processor's own interpreter and compares the two states
-(`src/rv32/tests/`, `src/jit68k/region/check.rs`).
+(`src/rv32/tests/`, `src/jit68k/region/check.rs`). `src/rv32/tests/words.tsv` records the emitted
+words themselves: a change that leaves them as they are needs no measure on the board.
 
 ### Inside `ui`
 
@@ -107,12 +114,12 @@ What is absent matters most, because nothing in the code points at it.
 | Invariant | Held by |
 |---|---|
 | The main workspace has no `unsafe`, but for the code Slint generates | `unsafe_code = "deny"`, `cargo xtask policy` |
-| `core` has no clock: time comes in as `now` | review; #273 adds property tests |
-| `core` does no I/O, but for `core::reader` | review; #286 moves the reader and adds a lint |
+| `core` has no clock and does no I/O: time comes in as `now` | `cargo xtask policy` |
 | `ui-model` knows nothing of Slint | `cargo xtask policy` |
-| Hardware is reached only through `platform`'s traits | review; #286 adds a lint |
+| Hardware is reached only through `platform`'s traits; what goes around them is listed, with why | `cargo xtask policy` (`crates/xtask/src/hardware.rs`) |
+| What each e-board is sent, and when, does not move | `crates/eboard-reader/tests/it/traces.rs` |
 | What the player keeps is written by `storage`, and a file of any release is read | review; `crates/core/tests/released.rs` |
-| Protocol parsers do no I/O: bytes and time are arguments | review |
+| Protocol parsers do no I/O: bytes and time are arguments | `cargo xtask policy` for the e-boards'; review |
 | No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
 | The session's rules hold whatever happens (one search at a time, clocks, sides) | `crates/core/tests/session.rs` |
 | Every screen looks as it did | `crates/ui/tests/screens.rs`, `crates/ui-model/tests/snapshots.rs` |

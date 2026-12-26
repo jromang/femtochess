@@ -291,7 +291,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 /// An LED on for this share of a look is lit.
@@ -434,7 +434,7 @@ impl Hands for Machine {
     /// underpromotion cannot be told to it (the machine cannot follow the game).
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.promotion().is_some_and(|role| role != Role::Queen) {
-            return Err(Halt::Stopped);
+            return Err(Halt::Refused);
         }
         pressure::play(self, position, m, stop)?;
         self.extra_pieces(position, m, true, stop)
@@ -450,10 +450,10 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
-        self.extra_pieces(position, m, false, stop).ok()?;
-        Some(Shown { m, at })
+        self.extra_pieces(position, m, false, stop)?;
+        Ok(Shown { m, at })
     }
 }
 

@@ -13,7 +13,6 @@
 pub mod analysis;
 pub mod board;
 pub mod client;
-pub mod clock;
 #[cfg(test)]
 mod fakes;
 pub mod pace;

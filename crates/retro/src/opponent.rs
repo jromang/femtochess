@@ -7,10 +7,11 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::time::Duration;
 
-use femtochess_engines::{Engine, Limits, SearchResult, StopFlag};
+use femtochess_engines::{Engine, EngineError, Limits, SearchResult, StopFlag};
+use log::{info, warn};
 use shakmaty::{Chess, Move, Position, Square};
 
-use crate::follow::{Follower, Halt, Hands, Time, longest};
+use crate::follow::{FollowError, Follower, Halt, Hands, Time, longest};
 use crate::models::Catalogued;
 use crate::rom::VerifiedSet;
 
@@ -63,6 +64,8 @@ pub struct Opponent<M: Program> {
     awake: bool,
     level: M::Level,
     follower: Follower<M>,
+    /// Why the last search gave no move, when the machine failed.
+    failed: Option<FollowError>,
 }
 
 impl<M: Program> fmt::Debug for Opponent<M> {
@@ -82,6 +85,7 @@ impl<M: Program> Opponent<M> {
             fresh: machine,
             awake: false,
             follower: Follower::default(),
+            failed: None,
         }
     }
 
@@ -96,15 +100,15 @@ impl<M: Program> Opponent<M> {
         self.follower.live_seconds()
     }
 
-    /// The machine's move in `position` after the game `history`; `None` if it cannot follow the
-    /// game, shows no move within `longest` seconds of its time, or was stopped.
+    /// The machine's move in `position` after the game `history`, given `longest` seconds of its
+    /// time.
     pub fn find_within(
         &mut self,
         position: &Chess,
         history: &[Chess],
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Result<Move, FollowError> {
         let (fresh, awake, level) = (&mut self.fresh, &mut self.awake, &self.level);
         let switched_on = || {
             if !*awake {
@@ -115,10 +119,14 @@ impl<M: Program> Opponent<M> {
             machine.begin(level.clone(), stop)?;
             Ok(machine)
         };
-        self.follower
-            .find(switched_on, position, history, longest, stop)
-            // A display misread is no move.
-            .filter(|&found| position.is_legal(found))
+        let found = self
+            .follower
+            .find(switched_on, position, history, longest, stop)?;
+        if position.is_legal(found) {
+            Ok(found)
+        } else {
+            Err(FollowError::Misread)
+        }
     }
 }
 
@@ -133,12 +141,16 @@ impl<M: Program> Engine for Opponent<M> {
         if self.follower.set_option(name, value) {
             return;
         }
-        if name.eq_ignore_ascii_case("level")
-            && let Some(level) = self.fresh.level(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
+        if !name.eq_ignore_ascii_case("level") {
+            return;
+        }
+        match self.fresh.level(value) {
+            Some(level) if level != self.level => {
+                self.level = level;
+                self.follower.clear();
+            }
+            Some(_) => {}
+            None => warn!("{}: no level is named {value:?}", self.name),
         }
     }
 
@@ -154,13 +166,157 @@ impl<M: Program> Engine for Opponent<M> {
         self.follower.hurried_by(hurry)
     }
 
+    fn failure(&self) -> Option<EngineError> {
+        self.failed.map(EngineError::no_search)
+    }
+
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let stop = || limits.stop.is_stopped();
-        let best = self.find_within(position, history, longest(limits, position), &stop)?;
-        Some(SearchResult {
+        let found = self.find_within(position, history, longest(limits, position), &stop);
+        self.failed = found.err().filter(|e| e.is_failure());
+        if found == Err(FollowError::Illegal) {
+            info!("{}: {}: it gives up", self.name, FollowError::Illegal);
+        }
+        found.ok().map(|best| SearchResult {
             best,
             ponder: None,
             score: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use femtochess_test_support::warnings;
+
+    use super::*;
+    use crate::follow::{Clocked, Shown};
+
+    #[derive(Clone, Copy, Debug)]
+    struct Only;
+
+    impl Catalogued for Only {
+        const SETS: &'static [&'static str] = &["only"];
+
+        fn of_set(set: &str) -> Option<Only> {
+            (set == "only").then_some(Only)
+        }
+    }
+
+    /// A machine whose searches all end so; without a reason, it plays its first legal move.
+    #[derive(Clone, Debug)]
+    struct Ends(Option<FollowError>);
+
+    impl Clocked for Ends {
+        fn run(&mut self, _: f64, _: &dyn Fn() -> bool) -> Result<(), Halt> {
+            Ok(())
+        }
+
+        fn seconds(&self) -> f64 {
+            0.0
+        }
+    }
+
+    impl Hands for Ends {
+        fn play(&mut self, _: &Chess, _: Move, _: &dyn Fn() -> bool) -> Result<(), Halt> {
+            Ok(())
+        }
+
+        fn go(&mut self, _: &dyn Fn() -> bool) -> Result<(), Halt> {
+            Ok(())
+        }
+
+        fn answer_within(
+            &mut self,
+            position: &Chess,
+            _: f64,
+            _: &dyn Fn() -> bool,
+        ) -> Result<Shown, FollowError> {
+            let m = position.legal_moves()[0];
+            self.0.map_or(Ok(Shown { m, at: 0.0 }), Err)
+        }
+    }
+
+    impl Program for Ends {
+        type Model = Only;
+        type Level = u8;
+
+        fn level(&self, text: &str) -> Option<u8> {
+            number_in(text, 1..=2)
+        }
+
+        fn first_level(&self) -> u8 {
+            1
+        }
+
+        fn begin(&mut self, _: u8, _: &dyn Fn() -> bool) -> Result<(), Halt> {
+            Ok(())
+        }
+    }
+
+    /// The machine's answer to the starting position, and its failure.
+    fn asked(machine: Ends, history: &[Chess]) -> (Option<SearchResult>, Option<EngineError>) {
+        let mut opponent = Opponent::new("only", machine);
+        let position = history.last().expect("a position");
+        let found = opponent.go(position, history, &Limits::default());
+        (found, opponent.failure())
+    }
+
+    /// A machine that fails says why: only one whose own program ends the game gives it up.
+    #[test]
+    fn a_machine_that_fails_does_not_give_the_game_up() {
+        let start = [Chess::default()];
+        let (found, failure) = asked(Ends(None), &start);
+        assert!(found.is_some() && failure.is_none());
+        for why in [
+            FollowError::Halted(Halt::Crashed),
+            FollowError::Halted(Halt::Refused),
+            FollowError::Silent,
+            FollowError::Misread,
+        ] {
+            let (found, failure) = asked(Ends(Some(why)), &start);
+            assert_eq!(found, None);
+            let Some(EngineError::NoSearch(cause)) = failure else {
+                panic!("{why}: no failure");
+            };
+            assert_eq!(cause.downcast_ref(), Some(&why));
+        }
+        for why in [FollowError::Illegal, FollowError::Halted(Halt::Stopped)] {
+            let (found, failure) = asked(Ends(Some(why)), &start);
+            assert!(found.is_none() && failure.is_none(), "{why}");
+        }
+    }
+
+    /// A game that the machine cannot be given: from elsewhere, or with a move of its side that it
+    /// did not choose (a game taken up again after a power cut).
+    #[test]
+    fn a_game_that_cannot_be_followed_is_a_failure() {
+        let mut game = vec![Chess::default()];
+        for _ in 0..2 {
+            let mut next = game[game.len() - 1].clone();
+            next.play_unchecked(next.legal_moves()[0]);
+            game.push(next);
+        }
+        for (history, why) in [
+            (&game[1..], FollowError::OtherStart),
+            (&game[..], FollowError::OtherMove),
+        ] {
+            let (found, failure) = asked(Ends(None), history);
+            assert_eq!(found, None);
+            let Some(EngineError::NoSearch(cause)) = failure else {
+                panic!("{why}: no failure");
+            };
+            assert_eq!(cause.downcast_ref(), Some(&why));
+        }
+    }
+
+    /// A level that the machine does not have changes nothing, and is logged.
+    #[test]
+    fn a_level_the_machine_does_not_have_is_logged() {
+        let mut opponent = Opponent::new("only", Ends(None));
+        let ((), logged) = warnings(|| opponent.set_option("Level", "2"));
+        assert_eq!((opponent.level, logged.len()), (2, 0));
+        let ((), logged) = warnings(|| opponent.set_option("Level", "three"));
+        assert_eq!((opponent.level, logged.len()), (2, 1));
     }
 }

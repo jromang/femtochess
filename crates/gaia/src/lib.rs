@@ -24,14 +24,16 @@
 //! Its network's kernels are gaiachess's plain Rust, unless a board installs its own through
 //! [`kernels`] (#83: the ESP32-P4's PIE), which give the same integers to the bit.
 
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use femtochess_engines::EngineError;
-use gaiachess::position::Position as GaiaPosition;
+use gaiachess::position::{FenParseError, Position as GaiaPosition};
 use gaiachess::threads::ThreadPool;
 use gaiachess::timeman::SearchLimits;
+use log::warn;
 
 pub mod kernels;
 mod position;
@@ -55,6 +57,15 @@ pub enum GaiaError {
     Network(String),
     #[error("Gaia's table is of {settled} MiB in this process: it cannot be of {asked}")]
     Hash { asked: usize, settled: usize },
+    #[error("Gaia does not take the position: {0}")]
+    Position(FenParseError),
+    /// A move of the game that gaiachess does not find legal, or two positions without one
+    /// between them.
+    #[error("Gaia does not follow the game")]
+    Game,
+    /// No thread to watch the search and to tell what it sees.
+    #[error("Gaia's helper: {0}")]
+    Helper(#[source] std::io::Error),
 }
 
 /// The size of the transposition table in this process, in MiB, once it is settled.
@@ -88,17 +99,15 @@ pub const STACK: usize = 768 * 1024;
 /// optimisation, 15 KB in a debug build.
 pub const HELPER_STACK: usize = 32 * 1024;
 
-/// Whether the file at `path` is a network Gaia can load: a P4-B network's size, and its
-/// footer's architecture. Only 16 bytes are read; the weights' checksum is checked when they
-/// are loaded ([`Gaia::new`]).
-pub fn is_network(path: &Path) -> bool {
+/// Whether a file is a network Gaia can load: a P4-B network's size, and its footer's
+/// architecture. Only 16 bytes are read; the weights' checksum is checked when they are loaded
+/// ([`Gaia::new`]).
+pub fn is_network(mut file: impl Read + Seek) -> bool {
     use gaiachess::net::integrity::{ARCH_HASH, FOOTER_SIZE, MAGIC};
     use gaiachess::net::network::NNUE_FILE_SIZE;
-    use std::io::{Read, Seek, SeekFrom};
 
-    let read = || -> std::io::Result<Option<[u8; FOOTER_SIZE]>> {
-        let mut file = std::fs::File::open(path)?;
-        if file.metadata()?.len() != (NNUE_FILE_SIZE + FOOTER_SIZE) as u64 {
+    let mut read = || -> std::io::Result<Option<[u8; FOOTER_SIZE]>> {
+        if file.seek(SeekFrom::End(0))? != (NNUE_FILE_SIZE + FOOTER_SIZE) as u64 {
             return Ok(None);
         }
         let mut footer = [0u8; FOOTER_SIZE];
@@ -112,7 +121,11 @@ pub fn is_network(path: &Path) -> bool {
         Ok(Some(footer)) => {
             word(&footer[..4]) == Some(ARCH_HASH) && word(&footer[FOOTER_SIZE - 4..]) == Some(MAGIC)
         }
-        _ => false,
+        Ok(None) => false,
+        Err(e) => {
+            warn!("Gaia's network cannot be read: {e}");
+            false
+        }
     }
 }
 
@@ -224,10 +237,10 @@ mod tests {
             path
         };
         let size = NNUE_FILE_SIZE + FOOTER_SIZE;
-        assert!(is_network(&file("p4b.bin", size, ARCH_HASH)));
-        assert!(!is_network(&file("other.bin", size, ARCH_HASH ^ 1)));
-        assert!(!is_network(&file("short.bin", size - 1, ARCH_HASH)));
-        assert!(!is_network(&dir.join("none.bin")));
+        let is_network = |path| is_network(std::fs::File::open(path).expect("a file"));
+        assert!(is_network(file("p4b.bin", size, ARCH_HASH)));
+        assert!(!is_network(file("other.bin", size, ARCH_HASH ^ 1)));
+        assert!(!is_network(file("short.bin", size - 1, ARCH_HASH)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

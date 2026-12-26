@@ -3,7 +3,7 @@
 use super::super::{Board, Part};
 use super::Cpu;
 fn enter(cpu: &mut Cpu, native: &super::Linked, window: Option<&mut [u8]>) {
-    super::enter(cpu, native, window, None)
+    super::enter(cpu, native, window, None);
 }
 
 struct NoIo(Option<Vec<u8>>, Option<[u8; 3]>);
@@ -176,7 +176,13 @@ fn check_boundaries() {
         }
     }
 
-    // Cross byte carry, word carry and every instruction deadline.
+    check_deadlines();
+    check_guards();
+    check_short_bank();
+}
+
+/// Cross byte carry, word carry and every instruction deadline.
+fn check_deadlines() {
     let mut counter = Cpu::new(Part::H8325, &[0x89, 1, 0x91, 0, 0x44, 0xfa]);
     let code = counter
         .native
@@ -193,7 +199,10 @@ fn check_boundaries() {
             assert_ne!(counter.elapsed, 0);
         }
     }
-    // ANDC, NOP, MOV.B timer, MOV.W @R0,R1, MOV.W R1,@R0, JMP @R0.
+}
+
+/// ANDC, NOP, MOV.B timer, MOV.W @R0,R1, MOV.W R1,@R0, JMP @R0.
+fn check_guards() {
     let mut cpu = Cpu::new(
         Part::H83214,
         &[
@@ -239,7 +248,18 @@ fn check_boundaries() {
             assert_eq!(cpu.elapsed != 0, (0x8000..0xff80).contains(&a));
         }
     }
-    // A bank ending at $bfff must never alias the next bank.
+    for a in [1, 12, 0xfffe] {
+        cpu.pc = 10;
+        cpu.r[0] = a;
+        cpu.elapsed = 0;
+        cpu.next = 100;
+        enter(&mut cpu, code.as_ref(), None);
+        assert_eq!((cpu.pc, cpu.elapsed), (a, 4));
+    }
+}
+
+/// A bank ending at $bfff must never alias the next bank.
+fn check_short_bank() {
     let mut short = Cpu::new(Part::H8325, &[0x69, 0x01, 0x69, 0x81, 0x7d, 0, 0x70, 0]);
     let code16 = short
         .native
@@ -255,13 +275,5 @@ fn check_boundaries() {
             enter(&mut short, &code16, Some(&mut page));
             assert_eq!(short.elapsed != 0, (0x8000..0xc000).contains(&addr));
         }
-    }
-    for a in [1, 12, 0xfffe] {
-        cpu.pc = 10;
-        cpu.r[0] = a;
-        cpu.elapsed = 0;
-        cpu.next = 100;
-        enter(&mut cpu, code.as_ref(), None);
-        assert_eq!((cpu.pc, cpu.elapsed), (a, 4));
     }
 }

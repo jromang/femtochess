@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::{CastlingMode, Position};
+use femtochess_engines::EngineError;
 use femtochess_ui_model::{EngineNews, HostEvent};
 use log::{info, warn};
 
@@ -22,6 +23,8 @@ pub(crate) struct Answers {
     from: Duration,
     /// When the opponent, which failed, is asked for its move again.
     ask_again: Option<Duration>,
+    /// Why the opponent failed last, until it answers: logged once.
+    failure: Option<String>,
     /// The last hint asked for, until it is answered ([`App::hinting`]): the tutor's judge waits
     /// for it on the same Gaia.
     pub(crate) hint: Option<u64>,
@@ -47,6 +50,15 @@ impl Answers {
     /// The opponent failed: it is asked for its move again a little later.
     pub(crate) fn failed(&mut self, now: Duration) {
         self.ask_again = Some(now + ASK_AGAIN);
+    }
+
+    /// Logs why the opponent failed, unless it did for the same reason just before.
+    fn log_failure(&mut self, why: &EngineError) {
+        let why = why.to_string();
+        if self.failure.as_ref() != Some(&why) {
+            warn!("engine: {why}");
+            self.failure = Some(why);
+        }
     }
 
     /// Whether the opponent, which failed, is to be asked again now: once.
@@ -114,13 +126,16 @@ impl App {
     fn give_answer(&mut self, id: u64, reply: Reply) {
         let now = self.now();
         self.roster.show_who_answers(reply.engine);
+        if reply.result.is_ok() {
+            self.answers.failure = None;
+        }
         let effects = match reply.result {
             Ok(Some(result)) => self.session.on_engine_move(id, result.best, now),
             // No move in a position that has some: the engine gives up.
             Ok(None) => self.session.on_engine_gave_up(id, now),
-            // The computer it runs on does not answer: the game waits for it.
+            // The computer it runs on does not answer, or the machine failed: the game waits.
             Err(e) => {
-                warn!("engine: {e}");
+                self.answers.log_failure(&e);
                 if self.session.on_engine_failed(id, now) {
                     self.answers.failed(now);
                 }

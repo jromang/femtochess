@@ -618,6 +618,21 @@ mod tests {
         assert_eq!(osa.serial.map(|s| (s.baud, s.dtr)), Some((9600, false)));
     }
 
+    /// The Bauerino's port is any ESP32's: listened to when it is chosen, never found by itself,
+    /// with DTR on as in the Windows traces.
+    #[test]
+    fn an_espressif_port_is_listened_to_with_dtr_on() {
+        for kind in [None, Some(BoardKind::Certabo)] {
+            let board = PcBoard::from_ids("COM5", kind, Some(ESPRESSIF_SERIAL));
+            assert_eq!(board.kind, BoardKind::Bauerino);
+            assert_eq!(board.probe, [BoardKind::Bauerino]);
+            let line = board.serial.map(|s| (s.baud, s.dtr, s.rts));
+            assert_eq!(line, Some((38400, true, true)));
+        }
+        let (vid, pid) = ESPRESSIF_SERIAL;
+        assert!(usb::known(vid, pid).is_none());
+    }
+
     /// A port of unknown IDs is an e-board at 9600 baud; `--board` sets its line.
     #[test]
     fn a_port_without_known_ids_takes_the_kinds_line() {

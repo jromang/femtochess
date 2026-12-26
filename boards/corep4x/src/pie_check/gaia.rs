@@ -43,7 +43,7 @@ use femtochess_gaia::kernels::{
     self as gaia, Color, L1_SIZE, NNUEParams, POSITIONS, STACKS, evaluations, reference,
 };
 use femtochess_gaia::{Gaia, NETWORK};
-use femtochess_platform::{GAIA_THREAD, Threads};
+use femtochess_platform::{ThreadClass, Threads};
 use femtochess_random::Xorshift32;
 use log::{error, info};
 
@@ -525,7 +525,7 @@ pub(super) fn time_kernels() {
 fn on_gaia_thread<T: Send + 'static>(check: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     let spawned = tasks::AppThreads.spawn(
-        GAIA_THREAD,
+        ThreadClass::Gaia,
         Box::new(move || {
             let _ = tx.send(check());
         }),

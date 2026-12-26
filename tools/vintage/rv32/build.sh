@@ -85,6 +85,8 @@ if [[ "${BENCH_SIZE_ONLY:-0}" != 1 ]]; then
 opt-level = 3
 [profile.release.package.femtochess-m68k]
 opt-level = 3
+[profile.release.package.femtochess-rv32]
+opt-level = 3
 PROFILE
 fi
 read -ra glib < <(pkg-config --cflags glib-2.0)

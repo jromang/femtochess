@@ -593,7 +593,7 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, Sensory};
 
 /// The Diamond's digits 0 to 9, as Ronco's interface reads its levels.
@@ -603,9 +603,8 @@ const LEVEL_DIGITS: [u32; 10] = [
 
 /// A level of the table: the Chess-Master's 0 to 7, the Diamond's 0 to 9.
 fn level_number(model: Model, level: &str) -> Option<u8> {
-    let n: u8 = level.trim().parse().ok()?;
     let highest = if model == Model::Diamond { 9 } else { 7 };
-    (n <= highest).then_some(n)
+    crate::opponent::number_in(level, 0..=highest)
 }
 
 impl Machine {
@@ -669,7 +668,7 @@ impl Sensory for Machine {
             return if role == Role::Queen {
                 Ok(())
             } else {
-                Err(Halt::Stopped)
+                Err(Halt::Refused)
             };
         }
         let right = match role {
@@ -706,17 +705,17 @@ impl Sensory for Machine {
 
     /// The Diamond shows its promotion's piece on the first digit; the Chess-Master promotes
     /// to a queen.
-    fn promotion(&mut self, _to: Square) -> Option<Role> {
+    fn promotion(&mut self, _to: Square) -> Result<Option<Role>, Halt> {
         if self.model != Model::Diamond {
-            return Some(Role::Queen);
+            return Ok(Some(Role::Queen));
         }
-        match self.display()[0] & 0xffff {
+        Ok(match self.display()[0] & 0xffff {
             0xf730 => Some(Role::Queen),
             0x93b4 => Some(Role::Rook),
             0xd432 => Some(Role::Bishop),
             0x91bf => Some(Role::Knight),
             _ => None,
-        }
+        })
     }
 }
 
@@ -760,7 +759,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, position, longest, stop)
     }
 }

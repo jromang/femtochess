@@ -14,7 +14,7 @@ use shakmaty::{Chess, Color, File, Move, Position, Rank, Role, Square};
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::leds::LedMatrix;
 use crate::devices::via6522::{Output, Via6522};
-use crate::follow::{Clocked, Halt, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
 use crate::m6502::{self, Chip, Core, Hardware};
 use crate::opponent::Program;
 use crate::player::keypad::{self, KEY, Keypad};
@@ -45,13 +45,12 @@ fn level_number(model: Model, level: &str) -> Option<u8> {
     if level.is_empty() {
         return Some(model.first());
     }
-    let n: u8 = level.parse().ok()?;
     let max = match model {
         Model::Boris => 6,
         Model::Morphy | Model::Sandy => 8,
         Model::Steinitz => 9,
     };
-    (n <= max).then_some(n)
+    crate::opponent::number_in(level, 0..=max)
 }
 
 #[derive(Clone)]
@@ -245,9 +244,9 @@ impl Clocked for Machine {
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.promotion().is_some_and(|role| role != Role::Queen) {
-            return Err(Halt::Stopped);
+            return Err(Halt::Refused);
         }
-        let from = m.from().ok_or(Halt::Stopped)?;
+        let from = m.from().ok_or(Halt::Refused)?;
         for sq in [from, crate::follow::target(position, m)] {
             self.press(Key::Number(u8::from(sq.file()) + 1), stop)?;
             self.press(Key::Number(u8::from(sq.rank()) + 1), stop)?;
@@ -264,7 +263,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         keypad::answer(self, position, longest, stop)
     }
 }

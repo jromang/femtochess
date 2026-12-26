@@ -173,7 +173,7 @@ pub enum LinkStatus {
     /// A board answered: its name, as it gives it.
     Connected(String),
     /// The link was lost, and why.
-    Lost(femtochess_core::reader::Lost),
+    Lost(femtochess_core::eboard::Lost),
 }
 
 /// The language of the screens that `prefs` choose (English for a code the device does not

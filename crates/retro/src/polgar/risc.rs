@@ -3,8 +3,8 @@
 //! Hardware references: MAME hegenerglaser/risc.cpp, machine/chessmachine.cpp
 //! (BSD-3-Clause, hap and Sandro Ronco).
 use super::{
-    Bitboard, Chess, Clocked, Halt, Hands, Io, Io65, Key, Mem, Memory, Move, Role, SensorBoard,
-    Shown, Square, move_from_to, sensors, shown_promotion,
+    Bitboard, Chess, Clocked, FollowError, Halt, Hands, Io, Io65, Key, Mem, Memory, Move, Role,
+    SensorBoard, Shown, Square, move_from_to, sensors, shown_promotion,
 };
 use crate::{
     bus65,
@@ -32,7 +32,7 @@ impl arm::Port for Link {
     }
     #[cfg(feature = "arm-jit")]
     fn set_latch(&mut self, value: u8) {
-        self.output = value >> 1 & 1
+        self.output = value >> 1 & 1;
     }
     fn read(&mut self, a: u32) -> u32 {
         if (0x400000..0x800000).contains(&a) {
@@ -185,7 +185,12 @@ impl Hands for Machine {
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.press(Key::Ent, 1., stop)
     }
-    fn answer_within(&mut self, p: &Chess, t: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
+    fn answer_within(
+        &mut self,
+        p: &Chess,
+        t: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
         sensors::answer(self, p, t, stop)
     }
 }

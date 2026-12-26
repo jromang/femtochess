@@ -19,6 +19,19 @@ use femtochess_platform::{BleEvent, BleUart};
 use futures::{FutureExt, StreamExt};
 use tokio::sync::mpsc as async_mpsc;
 
+/// Why no phone finds the board.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum BleError {
+    #[error(transparent)]
+    Bluez(#[from] bluer::Error),
+    #[error("a UUID of the Pegasus: {0}")]
+    Uuid(#[source] <Uuid as FromStr>::Err),
+    #[error("no thread for BlueZ: {0}")]
+    Thread(#[from] std::io::Error),
+    #[error("BlueZ did not answer")]
+    Silent,
+}
+
 /// The UUIDs of the service and its two characteristics.
 #[derive(Clone, Copy, Debug)]
 struct UartUuids {
@@ -48,36 +61,37 @@ pub(crate) struct BluezUart {
 
 impl BluezUart {
     /// Powers the adapter, registers the Pegasus's service and advertises it under `name`.
-    pub(crate) fn start(name: &str) -> Result<BluezUart, String> {
-        let uuids = UartUuids::pegasus().map_err(|e| e.to_string())?;
+    pub(crate) fn start(name: &str) -> Result<BluezUart, BleError> {
+        let uuids = UartUuids::pegasus().map_err(BleError::Uuid)?;
         let (events_tx, events) = mpsc::channel();
         let (outgoing, outgoing_rx) = async_mpsc::unbounded_channel();
+        // Whether it advertises, for the wait below alone.
         let (ready_tx, ready_rx) = mpsc::channel();
         let name = name.to_string();
-        thread::Builder::new()
-            .name("ble".into())
-            .spawn(move || {
-                let runtime = match tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
+        thread::Builder::new().name("ble".into()).spawn(move || {
+            let runtime = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime,
+                Err(e) => {
+                    // Whoever waits no more was told that BlueZ did not answer.
+                    let _ = ready_tx.send(Err(BleError::Thread(e)));
+                    return;
+                }
+            };
+            runtime.block_on(async move {
+                if let Err(e) = serve(name, uuids, events_tx, outgoing_rx, &ready_tx).await
+                    && let Err(mpsc::SendError(Err(e))) = ready_tx.send(Err(e.into()))
                 {
-                    Ok(runtime) => runtime,
-                    Err(e) => {
-                        let _ = ready_tx.send(Err(e.to_string()));
-                        return;
-                    }
-                };
-                runtime.block_on(async move {
-                    if let Err(e) = serve(name, uuids, events_tx, outgoing_rx, &ready_tx).await {
-                        let _ = ready_tx.send(Err(e.to_string()));
-                    }
-                });
-            })
-            .map_err(|e| e.to_string())?;
+                    eprintln!("Bluetooth: {e}");
+                }
+            });
+        })?;
         match ready_rx.recv_timeout(Duration::from_secs(10)) {
             Ok(Ok(())) => Ok(BluezUart { events, outgoing }),
             Ok(Err(e)) => Err(e),
-            Err(_) => Err("BlueZ did not answer".into()),
+            Err(_) => Err(BleError::Silent),
         }
     }
 }
@@ -88,6 +102,7 @@ impl BleUart for BluezUart {
     }
 
     fn notify(&mut self, data: &[u8]) {
+        // Its thread ended: the phone is gone too.
         let _ = self.outgoing.send(data.to_vec());
     }
 }
@@ -97,7 +112,7 @@ async fn serve(
     uuids: UartUuids,
     events: mpsc::Sender<BleEvent>,
     mut outgoing: async_mpsc::UnboundedReceiver<Vec<u8>>,
-    ready: &mpsc::Sender<Result<(), String>>,
+    ready: &mpsc::Sender<Result<(), BleError>>,
 ) -> bluer::Result<()> {
     let session = bluer::Session::new().await?;
     let adapter = session.default_adapter().await?;

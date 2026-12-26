@@ -3,33 +3,43 @@
 
 use super::{ANCHOR, BASE, Board, compile, cpu};
 use crate::bus68k::{Bus68k, Pins};
+use crate::jit68k::JitProfile;
+use crate::jit68k::region::Region;
 use crate::jit68k::region::copy_test::NoIo;
-use crate::jit68k::region::{GENIUS_HASH, GENIUS_RAM, GENIUS_ROM_WAIT, Region, emit};
+use crate::modular::{GENIUS, MODULE, TOURNAMENT};
 use m68k::{Cpu, Model};
 use std::sync::Arc;
+
+/// The 68040's hash table.
+const HASH_BASE: u32 = 0x28_0000;
+const HASH_BYTES: usize = 0x10_0000;
+
+const GENIUS_RAM: u32 = 0x8000_0000;
+const GENIUS_HASH: u32 = 0x4000_0000;
+const GENIUS_ROM_WAIT: u32 = 20;
 
 /// MOVEQ #-1,D0 / MOVE.W D0,(A0) / MOVE.W (A0),D1. The failed store must recover the flags of MOVEQ
 /// and refund its clocks. The last aligned word fits, the next address is outside the bank.
 pub(super) fn the_hash_bank() {
-    let mut extra = vec![0u32; emit::HASH_BYTES / 4];
+    let mut extra = vec![0u32; HASH_BYTES / 4];
     let mut board = Board::new();
     let mut bus = board.bus();
     bus.ram[..8].copy_from_slice(&[0x70, 0xff, 0x30, 0x80, 0x32, 0x10, 0xff, 0xff]);
     let region = compile(&bus, Some(ANCHOR));
     let mut cpu = cpu(0);
-    cpu.a[0] = emit::HASH_BASE;
+    cpu.a[0] = HASH_BASE;
     assert_eq!(region.enter(&mut cpu, &mut bus, 0, 100), (4, 1));
     assert_eq!(cpu.ccr() & 15, 8);
-    let mut bus = bus.ram(emit::HASH_BASE, bytemuck::cast_slice_mut(&mut extra), 0);
+    let mut bus = bus.ram(HASH_BASE, bytemuck::cast_slice_mut(&mut extra), 0);
     for (offset, budget, expected) in [
         (0, 19, (0, 0)),
         (0, 20, (20, 3)),
-        (emit::HASH_BYTES - 2, 100, (20, 3)),
+        (HASH_BYTES - 2, 100, (20, 3)),
         (1, 100, (4, 1)),
-        (emit::HASH_BYTES, 100, (4, 1)),
+        (HASH_BYTES, 100, (4, 1)),
     ] {
         cpu.pc = BASE;
-        cpu.a[0] = emit::HASH_BASE + offset as u32;
+        cpu.a[0] = HASH_BASE + offset as u32;
         cpu.set_ccr(0x17);
         assert_eq!(region.enter(&mut cpu, &mut bus, 0, budget), expected);
         assert_eq!(cpu.ccr(), if expected.1 == 0 { 0x17 } else { 0x18 });
@@ -38,7 +48,6 @@ pub(super) fn the_hash_bank() {
 
 /// A machine that uses the full 32-bit bus, whose search runs from the middle of its RAM.
 struct Module {
-    model: Model,
     base: u32,
     ram: Vec<u8>,
     hash: Vec<u32>,
@@ -48,9 +57,10 @@ struct Module {
 }
 
 impl Module {
-    /// `start` is the place of the search in the RAM.
-    fn new(model: Model, base: u32, size: usize, start: usize) -> Self {
-        let mut ram = vec![0xff; size];
+    /// The search is where the profile has it in the RAM.
+    fn new(profile: &'static JitProfile, base: u32) -> Self {
+        let mut ram = vec![0xff; profile.ram];
+        let start = profile.window.start;
         let mut put = |at: usize, code: &[u8]| ram[at..at + code.len()].copy_from_slice(code);
         // MOVE.L D0,(A2) / MOVE.L (A2),D1 / unsupported
         put(start, &[0x24, 0x80, 0x22, 0x12]);
@@ -70,7 +80,6 @@ impl Module {
         );
         put(0x7efc, &0x7654_3210u32.to_be_bytes());
         Self {
-            model,
             base,
             ram,
             hash: vec![0; 0x80000 / 4],
@@ -81,14 +90,14 @@ impl Module {
     }
 
     fn genius() -> Self {
-        Self::new(Model::M68030, GENIUS_RAM, 0x40000, 0x25000)
+        Self::new(&GENIUS, GENIUS_RAM)
     }
 
     /// The Genius alone has a hash bank and a ROM within reach.
     fn bus(&mut self) -> Bus68k<'_> {
         let bus = Bus68k::new(u32::MAX, &mut self.pins, &mut self.io);
         let bus = bus.ram(self.base, &mut self.ram, 0);
-        if self.model == Model::M68030 {
+        if self.base == GENIUS_RAM {
             bus.ram(GENIUS_HASH, bytemuck::cast_slice_mut(&mut self.hash), 0)
                 .rom(0, bytemuck::cast_slice(&self.book), GENIUS_ROM_WAIT)
         } else {
@@ -97,25 +106,24 @@ impl Module {
     }
 }
 
-fn search(cpu: &Cpu, bus: &Bus68k<'_>) -> Arc<Region> {
-    let window = Region::window(cpu, bus).expect("the machine's search");
-    Region::compile(bus, window, None).expect("a region")
+fn search(profile: &'static JitProfile, bus: &Bus68k<'_>) -> Arc<Region> {
+    Region::compile(bus, profile, None).expect("a region")
 }
 
 /// Both ends of each bank and both sides of the protected code, with an alias at the bottom of the
 /// address space.
 /// MOVE.L D0,(A2) / MOVE.L (A2),D1 / unsupported.
 pub(super) fn both_ends_of_every_bank() {
-    for (model, base, size, start) in [
-        (Model::M68020, 0x4000_0000, 0x100000, 0xe4000),
-        (Model::M68030, GENIUS_RAM, 0x40000, 0x25000),
+    for (model, base, profile) in [
+        (Model::M68020, 0x4000_0000, &MODULE),
+        (Model::M68030, GENIUS_RAM, &GENIUS),
     ] {
-        let mut machine = Module::new(model, base, size, start);
+        let mut machine = Module::new(profile, base);
         let mut bus = machine.bus();
         let mut cpu = Cpu::new(model);
-        let region = search(&cpu, &bus);
-        let text = base + start as u32;
-        let end = base + size as u32;
+        let region = search(profile, &bus);
+        let text = base + profile.window.start as u32;
+        let end = base + profile.ram as u32;
         for (addr, writable) in [
             (0, false),
             (base, true),
@@ -158,7 +166,7 @@ pub(super) fn a_guard_inside_a_block() {
     let (text, end) = (GENIUS_RAM + 0x25000, GENIUS_RAM + 0x40000);
     let mut bus = machine.bus();
     let mut cpu = Cpu::new(Model::M68030);
-    let region = search(&cpu, &bus);
+    let region = search(&GENIUS, &bus);
     bus.ram[0x3fffc..].copy_from_slice(&0x1234_abcdu32.to_be_bytes());
     for (addr, n) in [(end - 4, 2), (end - 3, 1), (end - 2, 1), (end, 1)] {
         cpu.pc = text + 16;
@@ -196,7 +204,7 @@ pub(super) fn reads_of_a_slow_rom() {
     let (base, text) = (GENIUS_RAM, GENIUS_RAM + 0x25000);
     let mut bus = machine.bus();
     let mut cpu = Cpu::new(Model::M68030);
-    let region = search(&cpu, &bus);
+    let region = search(&GENIUS, &bus);
     for (pc, address, steps) in [
         (32, 0x3fffe, 2),
         (32, 0x3ffff, 1),
@@ -227,7 +235,7 @@ pub(super) fn a_chain_of_pointers() {
     let text = base + 0x25000;
     let mut bus = machine.bus();
     let mut cpu = Cpu::new(Model::M68030);
-    let region = search(&cpu, &bus);
+    let region = search(&GENIUS, &bus);
     let frame = base + 0x7f00;
     for (vector, a3, dest, n) in [
         (end - 2, frame, base, 0),
@@ -255,7 +263,7 @@ pub(super) fn a_split_store_beside_the_code() {
     let (base, text) = (GENIUS_RAM, GENIUS_RAM + 0x25000);
     let mut bus = machine.bus();
     let mut cpu = Cpu::new(Model::M68030);
-    let region = search(&cpu, &bus);
+    let region = search(&GENIUS, &bus);
     for (addr, n) in [
         (base - 2, 0),
         (base, 1),
@@ -285,8 +293,8 @@ fn tournament(check: impl FnOnce(&Region, &mut Bus68k<'_>)) {
     let (mut pins, mut io) = (Pins::default(), NoIo);
     let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io)
         .ram(0, &mut ram, 0)
-        .ram(emit::TM_HASH_BASE, bytemuck::cast_slice_mut(&mut extra), 0);
-    let region = Region::compile(&bus, 0x4000..0xc000, None).expect("a region");
+        .ram(0x8000_0000, bytemuck::cast_slice_mut(&mut extra), 0);
+    let region = Region::compile(&bus, &TOURNAMENT, None).expect("a region");
     check(&region, &mut bus);
 }
 

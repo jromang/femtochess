@@ -35,6 +35,8 @@ pub enum Problem {
     Unread { why: String },
     /// The key does not take that value, which is left out.
     Value { key: String, value: String },
+    /// An entry of a list is left out.
+    Entry { key: String, why: String },
     /// The file is of a version yet to come: nothing is read.
     Newer { version: i64 },
     /// The device lacks what the value names: kept as it is.
@@ -63,6 +65,7 @@ impl fmt::Display for Problem {
             Problem::Line { line, why } => write!(f, "line {line} left out: {why}"),
             Problem::Unread { why } => write!(f, "not read: {why}"),
             Problem::Value { key, value } => write!(f, "{key} = {value} is not valid, left out"),
+            Problem::Entry { key, why } => write!(f, "{key} left out: {why}"),
             Problem::Newer { version } => write!(f, "of version {version}, not known here"),
             Problem::Unknown { key, value } => {
                 write!(f, "{key} = {value} is not known on this device, kept")

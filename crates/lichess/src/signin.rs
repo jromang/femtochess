@@ -193,6 +193,7 @@ impl SignIn {
     }
 
     fn answer(&self, mut stream: TcpStream, client: &Client) -> Option<Result<Signed, Error>> {
+        // A browser that leaves before its request is read asks for nothing.
         let (target, asked) = request_target(&stream).ok()?;
         // The phone's language, when the device has it; else the device's.
         let lang = asked.unwrap_or(self.language);
@@ -204,13 +205,13 @@ impl SignIn {
                 .strip_prefix('/')
                 .is_some_and(|code| code.eq_ignore_ascii_case(&self.code)) =>
             {
-                let _ = http::redirect(&mut stream, &self.authorize_url());
+                told(http::redirect(&mut stream, &self.authorize_url()));
                 None
             }
             "/callback" => {
                 let params = http::fields(query.as_bytes());
                 if params.get("state") != Some(&self.state) {
-                    let _ = page(
+                    page(
                         &mut stream,
                         lang,
                         Status::BadRequest,
@@ -220,7 +221,7 @@ impl SignIn {
                     return None;
                 }
                 if let Some(error) = params.get("error") {
-                    let _ = page(
+                    page(
                         &mut stream,
                         lang,
                         Status::Ok,
@@ -236,7 +237,7 @@ impl SignIn {
                     }));
                 }
                 let Some(code) = params.get("code") else {
-                    let _ = page(
+                    page(
                         &mut stream,
                         lang,
                         Status::BadRequest,
@@ -251,7 +252,7 @@ impl SignIn {
                         token,
                     })
                 });
-                let _ = match &result {
+                match &result {
                     Ok(signed) => page(
                         &mut stream,
                         lang,
@@ -269,11 +270,11 @@ impl SignIn {
                         &words(FAILED),
                         &Failure::from(e).text(lang),
                     ),
-                };
+                }
                 Some(result)
             }
             _ => {
-                let _ = page(
+                page(
                     &mut stream,
                     lang,
                     Status::NotFound,
@@ -324,14 +325,15 @@ pub fn request_target(mut stream: impl Read) -> io::Result<(String, Option<Langu
     Ok((head.path.to_string(), language))
 }
 
+/// Whether the browser had its answer: one that left changes nothing to the signing in.
+fn told(sent: io::Result<()>) {
+    if let Err(e) = sent {
+        debug!("sign-in: a browser left before its answer: {e}");
+    }
+}
+
 /// A small page for the phone, in `language`.
-fn page(
-    stream: &mut TcpStream,
-    language: Language,
-    status: Status,
-    title: &str,
-    text: &str,
-) -> io::Result<()> {
+fn page(stream: &mut TcpStream, language: Language, status: Status, title: &str, text: &str) {
     let html = format!(
         "<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
@@ -342,7 +344,7 @@ fn page(
         http::escape(title),
         http::escape(text)
     );
-    http::page(stream, status, &html)
+    told(http::page(stream, status, &html));
 }
 
 #[cfg(test)]

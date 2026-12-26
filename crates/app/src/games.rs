@@ -43,6 +43,7 @@ pub(crate) fn new_path(
             path
         }
         None => {
+            // A counter that does not read starts again: the names taken are passed over.
             let mut number = store
                 .get(COUNTER)
                 .and_then(|bytes| String::from_utf8(bytes).ok())

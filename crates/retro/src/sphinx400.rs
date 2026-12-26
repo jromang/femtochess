@@ -5,7 +5,7 @@ use crate::devices::seg7;
 use crate::{
     cpu::hmcs400::{Bus, Cpu, Part},
     devices::leds::{self, LedMatrix},
-    follow::{Clocked, Halt, Hands, Shown, target},
+    follow::{Clocked, FollowError, Halt, Hands, Shown, target},
     opponent::Program,
     player::keypad::{self, Keypad},
     player::pressure::{self, PressureBoard},
@@ -113,13 +113,13 @@ impl<B: Bus> Clocked for Machine<B> {
 }
 /// The levels are squares of the files c and d.
 fn level_square(level: &str) -> Option<Square> {
-    let square: Square = level.trim().parse().ok()?;
+    let square = crate::opponent::square_named(level)?;
     matches!(square.file(), File::C | File::D).then_some(square)
 }
 fn check_promotion(m: Move) -> Result<(), Halt> {
     // Both programs automatically promote to a queen.
     if m.promotion().is_some_and(|r| r != Role::Queen) {
-        Err(Halt::Crashed)
+        Err(Halt::Refused)
     } else {
         Ok(())
     }
@@ -213,14 +213,19 @@ impl Keypad for Machine<Junior> {
 impl Hands for Machine<Junior> {
     fn play(&mut self, p: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         check_promotion(m)?;
-        self.type_square(m.from().ok_or(Halt::Crashed)?, stop)?;
+        self.type_square(m.from().ok_or(Halt::Refused)?, stop)?;
         self.type_square(target(p, m), stop)?;
         self.key(ENTER, stop)
     }
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.key(0x8000, stop)
     }
-    fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
+    fn answer_within(
+        &mut self,
+        p: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
         keypad::answer(self, p, longest, stop)
     }
 }
@@ -318,7 +323,12 @@ impl Hands for Machine<Royal> {
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.key(0x10, stop)
     }
-    fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
+    fn answer_within(
+        &mut self,
+        p: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
         pressure::answer(self, p, longest, stop)
     }
 }

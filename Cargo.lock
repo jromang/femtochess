@@ -1943,6 +1943,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2027,6 +2028,7 @@ dependencies = [
  "proptest",
  "serde",
  "shakmaty",
+ "thiserror 2.0.21",
  "toml",
 ]
 
@@ -2035,12 +2037,25 @@ name = "femtochess-eboard-proto"
 version = "0.2.9"
 
 [[package]]
+name = "femtochess-eboard-reader"
+version = "0.2.9"
+dependencies = [
+ "femtochess-core",
+ "femtochess-eboard-proto",
+ "femtochess-platform",
+ "femtochess-test-support",
+ "insta",
+ "shakmaty",
+]
+
+[[package]]
 name = "femtochess-engines"
 version = "0.2.9"
 dependencies = [
  "femtochess-polyglot",
  "femtochess-random",
  "femtochess-test-support",
+ "log",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -2052,6 +2067,7 @@ dependencies = [
  "femtochess-engines",
  "femtochess-test-support",
  "gaiachess",
+ "log",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -2083,6 +2099,7 @@ dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
  "femtochess-random",
+ "femtochess-test-support",
  "log",
  "percent-encoding",
  "serde",
@@ -2192,12 +2209,15 @@ dependencies = [
  "femtochess-engines",
  "femtochess-platform",
  "femtochess-random",
+ "femtochess-test-support",
  "hex",
  "hkdf",
  "hmac",
+ "log",
  "sha2",
  "shakmaty",
  "subtle",
+ "thiserror 2.0.21",
  "x25519-dalek",
 ]
 
@@ -2212,13 +2232,24 @@ dependencies = [
  "femtochess-engines",
  "femtochess-m68k",
  "femtochess-random",
+ "femtochess-rv32",
  "femtochess-rv32-sim",
  "femtochess-test-support",
  "flate2",
+ "log",
  "mos6502",
  "serde_json",
  "sha2",
  "shakmaty",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "femtochess-rv32"
+version = "0.2.9"
+dependencies = [
+ "femtochess-rv32-sim",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2253,6 +2284,7 @@ dependencies = [
  "femtochess-audio",
  "femtochess-core",
  "femtochess-eboard-proto",
+ "femtochess-eboard-reader",
  "femtochess-engines",
  "femtochess-gaia",
  "femtochess-lichess",
@@ -2295,8 +2327,10 @@ version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "femtochess-test-support",
+ "log",
  "shakmaty",
  "shakmaty-syzygy",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2304,6 +2338,7 @@ name = "femtochess-test-support"
 version = "0.2.9"
 dependencies = [
  "femtochess-platform",
+ "log",
  "serde_json",
  "sha2",
  "shakmaty",
@@ -2414,6 +2449,7 @@ dependencies = [
  "femtochess-random",
  "femtochess-retro",
  "femtochess-storage",
+ "femtochess-test-support",
  "flate2",
  "form_urlencoded",
  "log",
@@ -2434,6 +2470,7 @@ dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
  "femtochess-random",
+ "femtochess-test-support",
  "log",
  "serde",
  "serde_json",

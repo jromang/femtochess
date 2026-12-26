@@ -5,8 +5,13 @@ use crate::support::keyed::NEVER;
 use crate::support::roms;
 use femtochess_engines::Limits;
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::follow::Hands;
+use femtochess_retro::machines;
+use femtochess_retro::machines::fidelity::sensory48;
+use femtochess_retro::machines::saitek::scisys;
+use femtochess_retro::machines::saitek::turbo16k;
+use femtochess_retro::rom;
 use femtochess_retro::rom::KnownMachine;
-use femtochess_retro::{follow::Hands, machines, rom, scisys, sensory48, turbo16k};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 

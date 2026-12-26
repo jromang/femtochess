@@ -65,7 +65,7 @@ the book reader. Building a second image from those samples cost
 33 ms during London's first search after 1.Na3. Leaving the original
 image in place avoids this pause and frees the SRAM for loop traces.
 
-The [RV32 tests](../../../../crates/retro/src/jit68k/region.rs)
+The [RV32 tests](../../../../crates/retro-cpu/src/jit68k/region.rs)
 check the primary and secondary bank boundaries, reads that fail
 partway through a group, deadlines shorter than the group and jumps
 past embedded data. Writes spanning the start of the translated

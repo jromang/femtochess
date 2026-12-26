@@ -20,7 +20,7 @@ const SECONDS: f64 = 60.0;
 /// Starts the machine's game, asks it to play White, and times a minute of its thinking.
 macro_rules! measure {
     ($module:ident, $wanted:expr) => {{
-        use femtochess_retro::$module::{Machine, Model};
+        use femtochess_retro::machines::fidelity::$module::{Machine, Model};
         for model in Model::ALL {
             if !$wanted.is_empty() && !$wanted.iter().any(|w: &String| w == model.set()) {
                 continue;
@@ -56,7 +56,7 @@ fn main() {
     measure!(elegance, wanted);
     measure!(chesster, wanted);
     // The Excellence family: switched on, Move.
-    use femtochess_retro::fidelity::{Machine, Model};
+    use femtochess_retro::machines::fidelity::excellence::{Machine, Model};
     for model in Model::ALL {
         if !wanted.is_empty() && !wanted.iter().any(|w| w == model.set()) {
             continue;

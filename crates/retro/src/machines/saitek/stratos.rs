@@ -1,0 +1,921 @@
+//! Saitek's Stratos family, Julio Kaplan and Craig Barnes's programs (Heuristic Software) on a
+//! 65C02 and Saitek's HELIOS gate array: Stratos (1987), Turbo King (1988, 1990), Simultano
+//! (1989), Chess Champion 2150 (1988, for Tandy) and Corona (1988, 1990). The hardware follows
+//! MAME's drivers (`src/mame/saitek/stratos.cpp`, `corona.cpp`, `simultano.cpp`; BSD-3-Clause,
+//! copyright Olivier Galibert, hap, thanks to Berger, Achim, bataais):
+//!
+//! - a W65C02 at 5 MHz (the 2150: an R65C02 at 3 MHz), 8 KB of RAM, the program's 64 KB in two
+//!   banks of 32 KB at `$8000`;
+//! - a periodic interrupt held until taken: 76 Hz (Stratos, the first Turbo King, Simultano),
+//!   107 Hz (Turbo King II), 91.6 Hz (2150), 183 Hz (Corona);
+//! - a pressure-sensory board (a pressed square reads pressed for a moment, 350 or 200 ms) whose
+//!   files are selected by a mux, and the keys read through the same mux; the Corona has magnets
+//!   instead;
+//! - the LEDs beside and below the board, one rank and one file showing a square (two colours
+//!   on the Stratos and Turbo King), or an LED on each square (Corona); the keys' LEDs show a
+//!   promotion's piece (on the Simultano and 2150: its LCD);
+//! - an LCD the program waits on (its ready flag) on the Stratos and the Corona.
+//!
+//! Played as Sandro Ronco's `mame-chessengine` interfaces play them (BSD-3-Clause): New Game, the
+//! level chosen as a square of the board after Level (Tab steps a file, + and − a rank), then
+//! Normal; Play to start as White, the board then turned round.
+//!
+//! The ROMs are the user's own (`engines/retro/stratos.zip`… on the card), never in this
+//! repository.
+
+use std::sync::Arc;
+
+use crate::cpu::bus65::{Io65, Map, Mem, Memory, Pins};
+use crate::devices::periodic::Periodic;
+use crate::devices::seg7;
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
+use shakmaty::Square;
+
+use crate::cpu::run::m6502::{self, Chip, Core, Hardware};
+use crate::devices::board::{Buttons, Click, Magnets};
+use crate::devices::leds::{self, Duty, LedMatrix, eight};
+pub use crate::follow::Halt;
+
+models! {
+    /// The machines of this family, by their ROM set.
+    pub enum Model {
+        Stratos = "stratos",
+        /// Another revision of the Stratos's program.
+        StratosB = "stratosa",
+        /// Turbo King, version D (known as Turbo King II).
+        TurboKing2 = "tking",
+        /// Turbo King II, modified D++ program.
+        TurboKing2Dpp = "tkingx",
+        /// Turbo King, version B.
+        TurboKing = "tkinga",
+        /// Another revision of version B.
+        TurboKingB = "tkingb",
+        Simultano = "simultano",
+        /// Simultano, version B.
+        SimultanoB = "simultanoa",
+        /// Tandy's Chess Champion 2150, a Simultano.
+        Cc2150 = "cc2150",
+        /// Corona, version D+ (known as Corona II).
+        Corona2 = "corona",
+        /// Corona II, modified D++ program.
+        Corona2Dpp = "coronax",
+        /// Corona, version C.
+        Corona = "coronaa",
+        /// Another revision of version C.
+        CoronaB = "coronab",
+    }
+}
+
+/// The three boards of the family.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Board {
+    /// Stratos and Turbo King: one HELIOS, LEDs of two colours beside and below the board.
+    Stratos,
+    /// Simultano and 2150: an LCD of its own (SED1502), LEDs beside and below the board.
+    Simultano,
+    /// Corona: two HELIOS, magnets, an LED on each square.
+    Corona,
+}
+
+impl Model {
+    // CB-Emu's modified D++ sets replace one ROM on the same board.
+    fn hardware(self) -> Self {
+        match self {
+            Self::Corona2Dpp => Self::Corona2,
+            Self::TurboKing2Dpp => Self::TurboKing2,
+            model => model,
+        }
+    }
+
+    fn board(self) -> Board {
+        match self.hardware() {
+            Model::Simultano | Model::SimultanoB | Model::Cc2150 => Board::Simultano,
+            Model::Corona2 | Model::Corona | Model::CoronaB => Board::Corona,
+            _ => Board::Stratos,
+        }
+    }
+
+    /// The CPU clock.
+    pub fn clock(self) -> u64 {
+        if self == Model::Cc2150 {
+            3_000_000
+        } else {
+            5_000_000
+        }
+    }
+
+    fn chip(self) -> Chip {
+        if self == Model::Cc2150 {
+            Chip::Rockwell
+        } else {
+            Chip::Wdc
+        }
+    }
+
+    /// The periodic interrupt's rate.
+    fn irq_decihertz(self) -> u32 {
+        match self.hardware() {
+            Model::TurboKing2 => 1070,
+            Model::Cc2150 => 916,
+            Model::Corona2 | Model::Corona | Model::CoronaB => 1830,
+            _ => 760,
+        }
+    }
+
+    /// How long a pressed square reads pressed (MAME's sensor board delay), in ms.
+    fn pressed_ms(self) -> u64 {
+        match self.hardware() {
+            Model::TurboKing2 => 200,
+            _ => 350,
+        }
+    }
+
+    /// The program's 64 KB, from its set's ROMs in order (`rom::load_set`): the two 32 KB ROMs,
+    /// or the 2150's one 64 KB ROM whose halves MAME loads the other way round.
+    pub fn image(self, set: &[u8]) -> Vec<u8> {
+        let mut image = vec![0xff; 0x10000];
+        if self == Model::Cc2150 && set.len() >= 0x10000 {
+            image[..0x8000].copy_from_slice(&set[0x8000..0x10000]);
+            image[0x8000..].copy_from_slice(&set[..0x8000]);
+        } else {
+            let n = set.len().min(0x10000);
+            image[..n].copy_from_slice(&set[..n]);
+        }
+        image
+    }
+
+    /// The bits the hardware puts on the key ports besides the keys: the frequency selection
+    /// diodes, one per port read.
+    fn diodes(self) -> [u8; 9] {
+        let mut d = [0; 9];
+        match self.board() {
+            Board::Stratos => {
+                d[6] = 0x04;
+                if self.hardware() == Model::TurboKing2 {
+                    d[5] = 0x04;
+                }
+            }
+            Board::Simultano => {
+                if self != Model::Cc2150 {
+                    d[5] = 0x04;
+                }
+                // The battery's line, read with the keys.
+                d[8] = 0x01;
+            }
+            Board::Corona => {}
+        }
+        d
+    }
+
+    /// The LCD's ready flag reads back (Stratos and the first Turbo King); the Turbo King II
+    /// reads it low.
+    fn lcd_status(self) -> bool {
+        matches!(
+            self,
+            Model::Stratos | Model::StratosB | Model::TurboKing | Model::TurboKingB
+        )
+    }
+
+    /// Seconds the machine needs after it is switched on for the first time before it takes a
+    /// key: its LEDs run round the board, then it checks itself.
+    fn boot(self) -> f64 {
+        match self {
+            Model::Corona | Model::CoronaB => 22.0,
+            Model::Simultano | Model::SimultanoB | Model::Cc2150 => 5.0,
+            _ => 15.0,
+        }
+    }
+
+    /// Whether its board has magnets: a move is lifts and puts, not presses.
+    pub fn magnets(self) -> bool {
+        self.board() == Board::Corona
+    }
+}
+
+/// The keys, as MAME's `IN.0` to `IN.7` ports: (port, bit).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    SetUp,
+    Level,
+    Sound,
+    Stop,
+    NewGame,
+    Rook,
+    Pawn,
+    Bishop,
+    Queen,
+    Knight,
+    King,
+    Play,
+    /// Tab, Color.
+    Tab,
+    Minus,
+    Plus,
+    Function,
+    Library,
+    Info,
+    Analysis,
+    Normal,
+}
+
+impl Key {
+    fn port_bit(self) -> (usize, u8) {
+        match self {
+            Key::SetUp => (0, 0x01),
+            Key::Level => (0, 0x02),
+            Key::Sound => (1, 0x01),
+            Key::Stop => (1, 0x02),
+            Key::NewGame => (1, 0x04),
+            Key::Rook => (2, 0x01),
+            Key::Pawn => (2, 0x02),
+            Key::Bishop => (2, 0x04),
+            Key::Queen => (3, 0x01),
+            Key::Knight => (3, 0x02),
+            Key::King => (3, 0x04),
+            Key::Play => (4, 0x01),
+            Key::Tab => (4, 0x02),
+            Key::Minus => (4, 0x04),
+            Key::Plus => (5, 0x01),
+            Key::Function => (5, 0x02),
+            Key::Library => (6, 0x01),
+            Key::Info => (6, 0x02),
+            Key::Analysis => (7, 0x02),
+            Key::Normal => (7, 0x04),
+        }
+    }
+
+    /// The key of a promotion's piece.
+    fn of_role(role: Role) -> Key {
+        match role {
+            Role::Rook => Key::Rook,
+            Role::Bishop => Key::Bishop,
+            Role::Knight => Key::Knight,
+            _ => Key::Queen,
+        }
+    }
+}
+
+/// The board's LEDs: on the Stratos 4 a mux position (two colours of rank, two of file), on the
+/// Simultano 2 (rank, file), on the Corona 8 a file (a bit a rank).
+const BOARD_LEDS: usize = 16 * 4;
+/// The keys' LEDs: two rows of nine.
+const KEY_LEDS: usize = 2 * 9;
+
+/// Everything the CPU sees: memory and the HELIOS's I/O.
+#[derive(Clone)]
+struct Io {
+    board: Board,
+    lcd_status: bool,
+    diodes: [u8; 9],
+    /// The Stratos's second RAM's bank at `$2800`.
+    ram2_bank: u16,
+    /// The 32 KB bank at `$8000`: its offset in the program, or none (the empty slot).
+    rom_bank: Option<u16>,
+    egr: Option<Arc<[u8]>>,
+    /// The Stratos's select (mux and board LEDs); the Corona's first one (board LEDs' file).
+    select: u8,
+    /// The Corona's second select: the mux, and the LCD's data.
+    select2: u8,
+    control: u8,
+    control2: u8,
+    /// The keys' LED data.
+    led_data: u8,
+    /// The board LEDs' data (Corona).
+    led_data2: u8,
+    /// The LCD's controller as the program talks to it.
+    lcd_count: u8,
+    lcd_command: u8,
+    lcd_ready: bool,
+    /// The Simultano's LCD RAM.
+    lcd_ram: [u8; 0x80],
+    keys: [u8; 9],
+    buttons: Buttons,
+    magnets: Magnets,
+    tick: Periodic,
+    now: u64,
+    squares: LedMatrix<BOARD_LEDS>,
+    key_leds: LedMatrix<KEY_LEDS>,
+}
+
+impl Io {
+    /// The selected file's squares: a bit a rank, set when pressed or occupied.
+    #[inline]
+    fn file(&self, file: u8) -> u8 {
+        if file >= 8 {
+            return 0;
+        }
+        if self.board == Board::Corona {
+            self.magnets.file(file)
+        } else {
+            self.buttons.file(file)
+        }
+    }
+
+    #[inline]
+    fn rom_byte(&self, rom: &[u8], address: u16) -> u8 {
+        match self.rom_bank {
+            Some(base) => rom[usize::from(base | (address & 0x7fff))],
+            // Bank 2 is the EGR II socket, bank 3 is open. The
+            // Simultano interchanges the low two bank-select pins.
+            None if (self.board == Board::Simultano && self.control & 3 == 1)
+                || (self.board == Board::Corona && self.control2 & 3 == 2) =>
+            {
+                self.egr
+                    .as_ref()
+                    .map_or(0xff, |rom| rom[usize::from(address & 0x7fff)])
+            }
+            None => 0xff,
+        }
+    }
+
+    /// The banks in the page table: the ROM's 32 KB at `$8000` (none: the I/O reads the empty
+    /// slot), the Stratos's second RAM's 4 KB at `$2800`.
+    fn map_banks(&self, map: &mut Map) {
+        match self.rom_bank {
+            Some(base) => map.rom(0x8000, 0xffff, |a| usize::from(base | (a & 0x7fff))),
+            None => map.io(0x8000, 0xffff),
+        }
+        if self.board == Board::Stratos {
+            let bank = self.ram2_bank;
+            map.ram2(0x2800, 0x37ff, |a| {
+                usize::from((((a - 0x2800) & 0x0fff) | bank) & 0x1fff)
+            });
+        }
+    }
+
+    /// The keys of the selected port, in bits 5 to 7.
+    #[inline]
+    fn panel(&self, sel: u8) -> u8 {
+        if sel < 9 {
+            let sel = usize::from(sel);
+            (self.keys[sel] | self.diodes[sel]) << 5
+        } else {
+            0
+        }
+    }
+
+    fn lcd_write(&mut self, data: u8) {
+        let data = data & 0x0f;
+        if self.lcd_count == 0 {
+            self.lcd_command = data;
+        }
+        // It expects so many writes a row.
+        const COUNT: [u8; 5] = [0, 9, 9, 1, 12];
+        let command = self.lcd_command;
+        if command > 4 || self.lcd_count == COUNT[usize::from(command)] {
+            if command & 8 != 0 {
+                self.lcd_ready = true;
+            }
+            self.lcd_count = 0;
+        } else {
+            self.lcd_count += 1;
+        }
+    }
+
+    fn update_key_leds(&mut self) {
+        let row = 1 << (self.control >> 5 & 1);
+        let mut data = u32::from(!self.led_data);
+        if self.board == Board::Stratos {
+            data |= u32::from(!self.control) << 6 & 0x100;
+        }
+        self.key_leds.drive(self.now, row, data);
+    }
+
+    fn stratos_read(&mut self, ram2: &[u8], address: u16) -> u8 {
+        match address {
+            0x2200 => !self.file(self.select & 0x0f),
+            0x2600 => {
+                let sel = self.select & 0x0f;
+                let mut data = if sel < 8 { self.panel(sel) } else { 0 };
+                if sel == 8 {
+                    if self.lcd_status && self.lcd_ready {
+                        data |= 0x20;
+                    }
+                    self.lcd_ready = false;
+                    data |= 0x80;
+                }
+                data
+            }
+            0x2800..=0x37ff => {
+                ram2[usize::from((((address - 0x2800) & 0x0fff) | self.ram2_bank) & 0x1fff)]
+            }
+            0x4000..=0x7fff => self.egr.as_ref().map_or(0xff, |rom| {
+                let bank = usize::from(self.control & 2) << 13;
+                rom[bank | usize::from(address & 0x3fff)]
+            }),
+            _ => 0,
+        }
+    }
+
+    fn stratos_write(&mut self, ram2: &mut [u8], address: u16, data: u8) {
+        match address {
+            0x2000 => {
+                self.select = data;
+                self.squares
+                    .drive(self.now, 1 << (data & 0x0f), u32::from(!data >> 4 & 0x0f));
+            }
+            0x2400 => {
+                self.led_data = data;
+                self.update_key_leds();
+            }
+            0x2600 => {
+                self.control = data;
+                self.rom_bank = Some(if data & 1 != 0 { 0x8000 } else { 0 });
+                self.ram2_bank = u16::from(data >> 1 & 1) << 12;
+                self.update_key_leds();
+            }
+            0x2800..=0x37ff => {
+                ram2[usize::from((((address - 0x2800) & 0x0fff) | self.ram2_bank) & 0x1fff)] = data;
+            }
+            0x3800 => self.lcd_write(data),
+            _ => {}
+        }
+    }
+
+    fn simultano_read(&mut self, address: u16) -> u8 {
+        match address {
+            0x2400 => !self.file(self.select & 0x0f),
+            0x2600 => self.panel(self.select & 0x0f),
+            0x6000..=0x607f => self.lcd_ram[usize::from(address & 0x7f)],
+            _ => 0,
+        }
+    }
+
+    fn simultano_write(&mut self, address: u16, data: u8) {
+        match address {
+            0x2000 => {
+                self.select = data;
+                self.squares
+                    .drive(self.now, 1 << (data & 0x0f), u32::from(data >> 4 & 3));
+            }
+            0x2600 => {
+                self.control = data;
+                // The bank's two lines are swapped.
+                self.rom_bank = match (data & 1, data >> 1 & 1) {
+                    (0, 0) => Some(0),
+                    (0, _) => Some(0x8000),
+                    _ => None,
+                };
+            }
+            0x6000..=0x607f => self.lcd_ram[usize::from(address & 0x7f)] = data,
+            _ => {}
+        }
+    }
+
+    fn corona_read(&mut self, address: u16) -> u8 {
+        match address {
+            0x2400 => !self.file(self.select2 & 0x0f),
+            0x2600 => {
+                let ready = if self.lcd_ready { 0x20 } else { 0 };
+                ready | 0x80
+            }
+            0x6600 => self.panel(self.select2 & 0x0f),
+            _ => 0,
+        }
+    }
+
+    fn corona_write(&mut self, address: u16, data: u8) {
+        match address {
+            0x2000 => {
+                self.select = data;
+                self.squares
+                    .drive(self.now, 1 << (data & 0x0f), u32::from(self.led_data2));
+            }
+            0x2400 => {
+                self.led_data = data;
+                self.update_key_leds();
+            }
+            0x2600 => {
+                self.control = data;
+                self.update_key_leds();
+            }
+            0x6000 => self.select2 = data,
+            0x6200 => {
+                self.lcd_ready = true;
+                self.lcd_count = 0;
+            }
+            0x6400 => {
+                self.led_data2 = data;
+                self.squares
+                    .drive(self.now, 1 << (self.select & 0x0f), u32::from(data));
+            }
+            0x6600 => {
+                self.rom_bank = match data & 3 {
+                    0 => Some(0),
+                    1 => Some(0x8000),
+                    _ => None,
+                };
+                if !self.control2 & data & 4 != 0 {
+                    self.lcd_write(self.select2 >> 4);
+                }
+                self.control2 = data;
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
+        if address < 0x2000 {
+            return mem.ram[usize::from(address & 0x1fff)];
+        }
+        if address >= 0x8000 {
+            return self.rom_byte(mem.rom, address);
+        }
+        match self.board {
+            Board::Stratos => self.stratos_read(mem.ram2, address),
+            Board::Simultano => self.simultano_read(address),
+            Board::Corona => self.corona_read(address),
+        }
+    }
+
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
+        if address < 0x2000 {
+            mem.ram[usize::from(address & 0x1fff)] = value;
+            return;
+        }
+        let banks = (self.rom_bank, self.ram2_bank);
+        match self.board {
+            Board::Stratos => self.stratos_write(mem.ram2, address, value),
+            Board::Simultano => self.simultano_write(address, value),
+            Board::Corona => self.corona_write(address, value),
+        }
+        if (self.rom_bank, self.ram2_bank) != banks {
+            self.map_banks(mem.map);
+        }
+    }
+}
+
+impl Hardware for Io {
+    fn next_event(&self) -> u64 {
+        self.tick.at().min(self.buttons.next_event())
+    }
+
+    /// The tick's request: the line held until the interrupt is taken.
+    fn advance(&mut self, pins: &mut Pins, now: u64) {
+        self.now = now;
+        if self.tick.due(now) {
+            pins.set_irq(true);
+        }
+        self.buttons.advance(now);
+    }
+}
+
+/// An LED lit for this share of a look is on: up to nine LEDs share the mux's time.
+const LIT: f32 = 0.02;
+
+/// What the LEDs showed over a look.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Leds {
+    board: Board,
+    squares: Duty<BOARD_LEDS>,
+    keys: Duty<KEY_LEDS>,
+    /// The Simultano's LCD: its piece symbol's segments.
+    piece: u8,
+}
+
+impl Leds {
+    /// The square shown: one rank and one file lit; on the Corona, one square's own LED.
+    pub(crate) fn square(&self) -> Option<Square> {
+        let lit = |row, columns: &[usize]| columns.iter().any(|&c| self.squares.lit(row, c, LIT));
+        let (ranks, files): (&[usize], &[usize]) = match self.board {
+            Board::Corona => {
+                return leds::squares(|file, rank| lit(file, &[rank])).single_square();
+            }
+            Board::Stratos => (&[0, 1], &[2, 3]),
+            Board::Simultano => (&[0], &[1]),
+        };
+        leds::crossing(
+            eight(|file| lit(file, files)),
+            eight(|rank| lit(rank, ranks)),
+        )
+    }
+
+    /// The promotion's piece shown: on the keys' LEDs (queen 6, rook 5, bishop 4, knight 3),
+    /// or the Simultano's LCD.
+    pub(crate) fn promotion(&self) -> Option<Role> {
+        if self.board == Board::Simultano {
+            return seg7::piece_symbol(self.piece);
+        }
+        let lit = |col| self.keys.lit(0, col, LIT) || self.keys.lit(1, col, LIT);
+        [
+            (6, Role::Queen),
+            (5, Role::Rook),
+            (4, Role::Bishop),
+            (3, Role::Knight),
+        ]
+        .into_iter()
+        .find(|&(col, _)| lit(col))
+        .map(|(_, role)| role)
+    }
+}
+
+/// A machine of the family, its time counted in its own cycles.
+#[derive(Clone)]
+pub struct Machine {
+    model: Model,
+    core: Core<Io>,
+    /// The board turned round: the machine plays White from the top.
+    inverted: bool,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    /// The machine switched on for the first time (its memory blank), its pieces in the starting
+    /// position, from its set's ROMs in order (`rom::load_set`).
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let image: Box<[u8; 0x10000]> = crate::image::exact(model.image(set.bytes()), 0xff);
+        let clock = model.clock();
+        let io = Io {
+            board: model.board(),
+            lcd_status: model.lcd_status(),
+            diodes: model.diodes(),
+            ram2_bank: 0,
+            rom_bank: Some(0),
+            egr: None,
+            select: 0,
+            select2: 0,
+            control: 0,
+            control2: 0,
+            led_data: 0xff,
+            led_data2: 0,
+            lcd_count: 0,
+            lcd_command: 0,
+            lcd_ready: false,
+            lcd_ram: [0; 0x80],
+            keys: [0; 9],
+            buttons: Buttons::default(),
+            magnets: Magnets::start(),
+            tick: Periodic::new(10 * clock, model.irq_decihertz()),
+            now: 0,
+            squares: LedMatrix::new(if model.board() == Board::Corona {
+                8
+            } else if model.board() == Board::Stratos {
+                4
+            } else {
+                2
+            }),
+            key_leds: LedMatrix::new(9),
+        };
+        let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(image), 0x2000);
+        mem.ram2 = vec![0; 0x2000].into_boxed_slice();
+        mem.map.ram(0x0000, 0x1fff, usize::from);
+        io.map_banks(&mut mem.map);
+        // The tick's request: the line held until the interrupt is taken.
+        mem.pins.hold_irq = true;
+        Machine {
+            model,
+            core: Core::new(model.chip(), mem, io),
+            inverted: false,
+        }
+    }
+
+    pub fn model(&self) -> Model {
+        self.model
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let (port, bit) = key.port_bit();
+        self.core.io_mut().keys[port] |= bit;
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.core.io_mut().keys[port] &= !bit;
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// The square of the machine's board where the player's `square` is.
+    fn on_board(&self, square: Square) -> Square {
+        if self.inverted {
+            square.rotate_180()
+        } else {
+            square
+        }
+    }
+
+    /// Presses the square `square`, then waits for the rest of `seconds`. On the Corona's board,
+    /// as MAME's sensor board takes a click: a piece lifted into the hand, or the hand's piece
+    /// put down (on a piece taken, whose square reads empty for 200 ms).
+    pub(crate) fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        let square = self.on_board(square);
+        if !self.model.magnets() {
+            let delay = self.model.clock() * self.model.pressed_ms() / 1000;
+            let io = self.core.io_mut();
+            let now = io.now;
+            io.buttons.press(square, now, delay);
+            return self.run(seconds, stop);
+        }
+        if self.core.io_mut().magnets.click(square) == Click::Take {
+            self.run(0.2, stop)?;
+            self.core.io_mut().magnets.set(square, true);
+            return self.run((seconds - 0.2).max(0.0), stop);
+        }
+        self.run(seconds, stop)
+    }
+
+    /// The LEDs since the last look, as the player sees them.
+    pub(crate) fn leds(&mut self) -> Leds {
+        let now = self.core.cycles();
+        let io = self.core.io_mut();
+        Leds {
+            board: io.board,
+            squares: io.squares.look(now),
+            keys: io.key_leds.look(now),
+            piece: io.lcd_ram[0x4c] >> 1 & 0x7f,
+        }
+    }
+
+    /// The square shown on the board's LEDs over a look, from the player's side.
+    fn shown_square(&mut self, leds: &Leds) -> Option<Square> {
+        leds.square().map(|s| self.on_board(s))
+    }
+}
+
+// ---- The machine as an engine ----
+
+use shakmaty::{Chess, Move, Role};
+
+use crate::follow::{Clocked, FollowError, Hands, Shown};
+use crate::player::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
+
+impl Machine {
+    /// The level shown after Level: a square of the board (its LEDs, as the machine sees them).
+    fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Square>, Halt> {
+        self.leds();
+        self.run(LOOK * 2.0, stop)?;
+        Ok(self.leds().square())
+    }
+
+    /// Sets the level after New Game: Level, then Tab to its file and + or − to its rank as the
+    /// board's LEDs show it, then Normal.
+    pub fn set_level(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<bool, Halt> {
+        self.press(Key::Level, 0.5, stop)?;
+        self.run(0.5, stop)?;
+        let mut taken = false;
+        for _ in 0..24 {
+            let Some(shown) = self.shown_level(stop)? else {
+                break;
+            };
+            if shown == level {
+                taken = true;
+                break;
+            }
+            let key = if shown.file() != level.file() {
+                Key::Tab
+            } else if shown.rank() < level.rank() {
+                Key::Plus
+            } else {
+                Key::Minus
+            };
+            self.press(key, 0.5, stop)?;
+        }
+        self.run(0.5, stop)?;
+        self.press(Key::Normal, FINGER, stop)?;
+        Ok(taken)
+    }
+}
+
+impl PressureBoard for Machine {
+    fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Machine::press_square(self, square, seconds, stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::of_role(role), FINGER, stop)
+    }
+
+    fn look(&mut self) -> (Option<Square>, Option<Role>) {
+        let leds = self.leds();
+        (self.shown_square(&leds), leds.promotion())
+    }
+}
+
+impl Machine {
+    /// A pawn taken en passant, lifted from the Corona's board, is put aside: the hand empty.
+    fn taken_en_passant(&mut self, m: Move) {
+        if let Move::EnPassant { .. } = m {
+            self.core.io_mut().magnets.drop_hand();
+        }
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let cycles = (seconds * self.model.clock() as f64) as u64;
+        m6502::run(&mut self.core, cycles, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.core.cycles() as f64 / self.model.clock() as f64
+    }
+}
+
+impl Hands for Machine {
+    /// A move pressed (lifted and put on the Corona); a promotion's piece key pressed between
+    /// the pawn's two squares (Ronco's interface).
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let (Some(role), Some(from)) = (m.promotion(), m.from()) else {
+            pressure::play(self, position, m, stop)?;
+            self.taken_en_passant(m);
+            return Ok(());
+        };
+        Machine::press_square(self, from, FINGER, stop)?;
+        self.run(PAUSE, stop)?;
+        Machine::press(self, Key::of_role(role), FINGER, stop)?;
+        Machine::press_square(self, m.to(), FINGER, stop)
+    }
+
+    /// Play: the machine takes White, the board turned round.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.inverted = true;
+        self.press(Key::Play, FINGER, stop)
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
+        self.taken_en_passant(m);
+        Ok(Shown { m, at })
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = Square;
+
+    /// `Level`: a square of the board, `a1` to `h8`.
+    fn level(&self, text: &str) -> Option<Square> {
+        square_named(text)
+    }
+
+    fn first_level(&self) -> Square {
+        Square::A1
+    }
+
+    /// Its LEDs run round the board, then it checks itself.
+    fn wake(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(self.model.boot(), stop)
+    }
+
+    /// New Game pressed, and the level set.
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::NewGame, FINGER, stop)?;
+        self.run(1.0, stop)?;
+        self.set_level(level, stop)?;
+        Ok(())
+    }
+
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        self.core.io_mut().egr = Some(Arc::from(cartridge.bytes()));
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn endgame_rom_has_two_halves_on_stratos_and_one_bank_on_corona_and_simultano() {
+        let mut data = vec![0x37; 0x8000];
+        data[0x4000..].fill(0xa6);
+        for model in [Model::Stratos, Model::Corona, Model::Simultano] {
+            let mut machine = Machine::new(model, &VerifiedSet::blank(model.set()));
+            assert!(machine.insert(&VerifiedSet::made_of("egr2", data.clone())));
+            let io = machine.core.io_mut();
+            match model {
+                Model::Stratos => {
+                    assert_eq!(io.stratos_read(&[], 0x7fff), 0x37);
+                    io.stratos_write(&mut [], 0x2600, 2);
+                    assert_eq!(io.stratos_read(&[], 0x4000), 0xa6);
+                    continue;
+                }
+                Model::Corona => io.corona_write(0x6600, 2),
+                _ => io.simultano_write(0x2600, 1),
+            }
+            assert_eq!(io.rom_byte(&[], 0x8000), 0x37);
+            assert_eq!(io.rom_byte(&[], 0xffff), 0xa6);
+            io.control = 3;
+            io.control2 = 3;
+            assert_eq!(io.rom_byte(&[], 0x8000), 0xff);
+        }
+    }
+}

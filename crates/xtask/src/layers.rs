@@ -7,7 +7,13 @@ use toml::Table;
 
 /// From the bottom up.
 const LAYERS: [&[&str]; 8] = [
-    &["bounded", "http-server", "polyglot", "random"],
+    &[
+        "bounded",
+        "http-server",
+        "polyglot",
+        "random",
+        "retro-devices",
+    ],
     &[
         "eboard-proto",
         "engines",
@@ -15,6 +21,7 @@ const LAYERS: [&[&str]; 8] = [
         "m68k",
         "nn",
         "platform",
+        "romset",
         "rv32",
         "sdpack",
     ],
@@ -25,13 +32,13 @@ const LAYERS: [&[&str]; 8] = [
         "maia3",
         "otree",
         "remote",
-        "retro",
+        "retro-cpu",
         "storage",
         "tablebase",
         "update",
         "wifi",
     ],
-    &["eboard-reader", "lichess", "puzzles", "tutor"],
+    &["eboard-reader", "lichess", "puzzles", "retro", "tutor"],
     &[
         "audio",
         "bridge",
@@ -45,7 +52,8 @@ const LAYERS: [&[&str]; 8] = [
     &["sim"],
 ];
 
-/// Only the tests, or nothing, depend on these.
+/// Only the tests, or nothing, depend on these: an optional dependency is one of a feature that
+/// the tests alone turn on.
 const ASIDE: [&str; 4] = ["bench", "rv32-sim", "test-support", "xtask"];
 
 /// The crates that hold no drawing code.
@@ -90,15 +98,18 @@ fn problems_of(name: &str, manifest: &Table) -> Vec<String> {
         .get("dependencies")
         .and_then(toml::Value::as_table)
         .into_iter()
-        .flat_map(Table::keys);
+        .flatten();
     let mut problems = Vec::new();
-    for dependency in dependencies {
+    for (dependency, how) in dependencies {
         if dependency == "slint" && WITHOUT_SLINT.contains(&name) {
             problems.push(format!("{name} does not draw, and depends on slint"));
         }
         let short = dependency.strip_prefix("femtochess-").unwrap_or(dependency);
+        let is_optional = how.get("optional").and_then(toml::Value::as_bool) == Some(true);
         if ASIDE.contains(&short) {
-            problems.push(format!("{name} depends on {short} outside its tests"));
+            if !is_optional {
+                problems.push(format!("{name} depends on {short} outside its tests"));
+            }
         } else if layer(short).is_some_and(|other| other >= own) {
             problems.push(format!("{name} depends on {short}, which is not below it"));
         }
@@ -130,6 +141,9 @@ mod tests {
         assert_eq!(problems("core", normal).len(), 1);
         let dev = "[dev-dependencies]\nfemtochess-test-support.workspace = true";
         assert!(problems("core", dev).is_empty());
+        let optional =
+            "[dependencies]\nfemtochess-rv32-sim = { workspace = true, optional = true }";
+        assert!(problems("retro-cpu", optional).is_empty());
     }
 
     #[test]

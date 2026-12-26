@@ -4,7 +4,7 @@ use crate::support::keyed::{NEVER, player_move, uci};
 use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::{Clocked, Hands};
-use femtochess_retro::leonardo::{Halt, Host, Key, Machine, Model};
+use femtochess_retro::machines::saitek::leonardo::{Halt, Host, Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, File, Position, Rank, Square};
 

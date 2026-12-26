@@ -1,0 +1,361 @@
+//! The Intellect-02 and its two chess cartridges. Hardware after MAME's
+//! `ussr/intellect02.cpp` (BSD-3-Clause, hap, Alex_LG, Berger).
+//! The first program derives from the Chess Challenger 3 and uses the same
+//! two-part moves and reversed board. Key sequences after Sandro Ronco's
+//! `intel02_chess` and `intel02_chess2` interfaces.
+
+use std::sync::Arc;
+
+use shakmaty::{CastlingSide, Chess, File, Move, Position, Role, Square};
+
+use crate::cpu::bus8::{Io80, Map, Pins80};
+use crate::cpu::i8080;
+use crate::cpu::run::run80::{Memories, Timebase};
+use crate::devices::i8255::I8255;
+use crate::devices::led_sampler::{LedSampler, Lit};
+use crate::devices::seg7;
+pub use crate::follow::Halt;
+use crate::opponent::Program;
+use crate::player::keypad::{self, KEY, Keypad};
+use crate::rom::VerifiedSet;
+
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        Three = "chess",
+        Four = "chess2",
+    }
+}
+
+const CLOCK: u32 = 1_500_000;
+
+impl Model {
+    fn levels(self) -> u8 {
+        match self {
+            Self::Three => 3,
+            Self::Four => 4,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Key {
+    Number(u8),
+    Enter,
+    Select,
+    Erase,
+    Level,
+}
+
+#[derive(Clone)]
+struct Io {
+    ppi: I8255,
+    port_a: u8,
+    display: LedSampler<32, 512>,
+}
+
+impl Io80 for Io {
+    fn input(&mut self, _: &mut Pins80, port: u16) -> u8 {
+        if port & 0xfc != 0xf4 {
+            return 0xff;
+        }
+        let offset = (port & 3) as u8;
+        self.ppi
+            .read(offset, if offset == 0 { self.port_a } else { 0 })
+    }
+
+    fn output(&mut self, _: &mut Pins80, port: u16, value: u8) {
+        if port & 0xfc == 0xf4 {
+            self.ppi.write((port & 3) as u8, value);
+        }
+    }
+
+    fn sample(&mut self) {
+        self.display.sample(
+            u32::from(self.ppi.pins(2) & 0xf),
+            u32::from(self.ppi.pins(1).reverse_bits() >> 1),
+        );
+    }
+}
+
+#[derive(Clone)]
+pub struct Machine {
+    model: Model,
+    cpu: i8080::Cpu,
+    memories: Memories,
+    io: Box<Io>,
+    time: Timebase,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    /// The machine switched on, from its set's ROM (`rom::load_set`).
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        Machine {
+            model,
+            cpu: i8080::Cpu::new(),
+            memories: Memories::new(
+                Map::new()
+                    .window(0..0x2000, 0)
+                    .rom(0..0x2000, 0, 0x1fff)
+                    .ram(0xf000..0xf400, 0, 0x3ff),
+                Arc::from(set.bytes()),
+                vec![0; 0x400],
+            ),
+            io: Box::new(Io {
+                ppi: I8255::new([0xff, 0, 0x80]),
+                port_a: 0xff,
+                display: LedSampler::default(),
+            }),
+            time: Timebase::new(CLOCK, None),
+        }
+    }
+
+    fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        // The numeric keys are encoded in the low nibble. The three
+        // independent keys pull their respective lines low.
+        self.io.port_a = match key {
+            Key::Number(n) => 0xf0 | n,
+            Key::Level => 0xfa,
+            Key::Enter => 0xdf,
+            Key::Select => 0xbf,
+            Key::Erase => 0x7f,
+        };
+        let held = self.run(seconds * 2.0 / 3.0, stop);
+        self.io.port_a = 0xff;
+        held?;
+        self.run(seconds / 3.0, stop)
+    }
+
+    pub(crate) fn display(&mut self) -> [u8; 4] {
+        let lit: Lit = self.io.display.take_bright(200, 20);
+        std::array::from_fn(|digit| lit.row(digit) as u8)
+    }
+}
+
+// ---- The machine as an engine ----
+
+use crate::follow::{Clocked, FollowError, Hands, Shown};
+
+/// A castling on the display: `000` queenside, `00` kingside.
+const QUEENSIDE: [u8; 4] = [0x3f, 0x3f, 0x3f, 0];
+const KINGSIDE: [u8; 4] = [0x3f, 0x3f, 0, 0];
+
+/// A level of the table: 1 to the model's highest.
+fn level_number(model: Model, level: &str) -> Option<u8> {
+    let level = level.trim();
+    if level.is_empty() {
+        return Some(1);
+    }
+    crate::opponent::number_in(level, 1..=model.levels())
+}
+
+/// The machine's state of the game: its board turned round or not.
+#[derive(Clone, Debug)]
+pub(crate) struct Player {
+    machine: Machine,
+    /// The machine plays White, from the top of its board: the board is turned round.
+    turned: bool,
+}
+
+impl Machine {
+    /// Set a level from power-on. Only the second program has a Level key.
+    pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<bool, Halt> {
+        let Some(n) = level_number(self.model, level) else {
+            return Ok(false);
+        };
+        if self.model == Model::Three {
+            for _ in 1..n {
+                self.press(Key::Erase, KEY, stop)?;
+                self.run(KEY, stop)?;
+            }
+            self.display();
+            self.run(1.0, stop)?;
+            return Ok(self.display()[3] == seg7::RANKS[usize::from(n - 1)]);
+        }
+        if n == 1 {
+            return Ok(true);
+        }
+        for _ in 0..=4 {
+            self.press(Key::Level, KEY, stop)?;
+            self.display();
+            self.run(KEY, stop)?;
+            if self.display()[3] == seg7::RANKS[usize::from(n - 1)] {
+                self.press(Key::Erase, KEY, stop)?;
+                self.run(KEY, stop)?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+impl Player {
+    /// The machine just switched on, its board the right way round.
+    pub(crate) fn new(model: Model, set: &VerifiedSet) -> Player {
+        Player {
+            machine: Machine::new(model, set),
+            turned: false,
+        }
+    }
+
+    /// A square on the real board as the machine sees it.
+    fn seen(&self, square: Square) -> Square {
+        if !self.turned {
+            return square;
+        }
+        square.rotate_180()
+    }
+
+    /// Types a square: its file's number, then its rank's.
+    fn type_square(&mut self, square: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let square = self.seen(square);
+        self.machine
+            .press(Key::Number(u8::from(square.file()) + 1), KEY, stop)?;
+        self.machine
+            .press(Key::Number(u8::from(square.rank()) + 1), KEY, stop)
+    }
+
+    /// Types a move from `from` to `to`, then EN.
+    fn type_move(&mut self, from: Square, to: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.type_square(from, stop)?;
+        self.type_square(to, stop)?;
+        self.machine.press(Key::Enter, KEY, stop)
+    }
+}
+
+impl Keypad for Player {
+    /// A look lasts a second: the program lights a digit of the move less often than the
+    /// others, or flashes it.
+    fn look_time(&self) -> f64 {
+        1.0
+    }
+
+    /// Three looks.
+    fn steady_time(&self) -> f64 {
+        3.0
+    }
+
+    /// The move on the four digits (`000` or `00` for a castling).
+    fn shown_move(&mut self, position: &Chess) -> Option<Move> {
+        let d = self.machine.display();
+        // A castling: the king two squares towards the machine's a-file or h-file, on its
+        // board (turned round, the upgraded version's king stands on its d-file).
+        let castling = if d == QUEENSIDE {
+            Some(-2)
+        } else if d == KINGSIDE {
+            Some(2)
+        } else {
+            None
+        };
+        if let Some(step) = castling {
+            let king = position.board().king_of(position.turn())?;
+            let seen = self.seen(king);
+            let file = File::try_from(i32::from(u8::from(seen.file())) + step).ok()?;
+            let to = self.seen(Square::from_coords(file, seen.rank()));
+            return keypad::move_shown(position, Some(king), Some(to));
+        }
+        let files = if self.machine.model == Model::Three {
+            &seg7::FILES_LOW_G
+        } else {
+            &seg7::FILES
+        };
+        let from = seg7::square_in(d[0], d[1], files, &seg7::RANKS).map(|s| self.seen(s));
+        let to = seg7::square_in(d[2], d[3], files, &seg7::RANKS).map(|s| self.seen(s));
+        keypad::move_shown(position, from, to)
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let mut bus = self.memories.bus(&mut *self.io);
+        self.time.run(&mut self.cpu, &mut bus, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.time.seconds()
+    }
+}
+
+impl Clocked for Player {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.machine.run(seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.machine.seconds()
+    }
+}
+
+impl Hands for Player {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if m.promotion().is_some_and(|role| role != Role::Queen) {
+            return Err(Halt::Refused);
+        }
+        let two_steps = self.machine.model != Model::Four;
+        match m {
+            Move::Castle { king, rook } if two_steps => {
+                let side = CastlingSide::from_queen_side(rook < king);
+                let back = position.turn().backrank();
+                self.machine.press(Key::Select, KEY, stop)?;
+                self.type_move(king, Square::from_coords(side.king_to_file(), back), stop)?;
+                self.type_move(rook, Square::from_coords(side.rook_to_file(), back), stop)
+            }
+            Move::EnPassant { from, to } if two_steps => {
+                let beside = Square::from_coords(to.file(), from.rank());
+                self.machine.press(Key::Select, KEY, stop)?;
+                self.type_move(from, beside, stop)?;
+                self.type_move(beside, to, stop)
+            }
+            _ => {
+                let Some(from) = m.from() else {
+                    return Ok(());
+                };
+                self.type_move(from, crate::follow::target(position, m), stop)
+            }
+        }
+    }
+
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if self.machine.model == Model::Three {
+            for _ in 0..2 {
+                self.machine.press(Key::Select, KEY, stop)?;
+                self.machine.run(KEY, stop)?;
+            }
+            self.turned = true;
+        }
+        self.machine.press(Key::Enter, KEY, stop)?;
+        self.machine.run(KEY, stop)
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        keypad::answer(self, position, longest, stop)
+    }
+}
+
+impl Program for Player {
+    type Model = Model;
+    type Level = String;
+
+    fn level(&self, text: &str) -> Option<String> {
+        level_number(self.machine.model, text).map(|n| n.to_string())
+    }
+
+    fn first_level(&self) -> String {
+        "1".to_owned()
+    }
+
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.machine.run(2.5, stop)?;
+        if !self.machine.set_level(&level, stop)? {
+            return Err(Halt::Refused);
+        }
+        Ok(())
+    }
+}

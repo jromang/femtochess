@@ -131,7 +131,7 @@ done
 ```
 
 For the baseline, use the same source with only
-`crates/retro/src/jit68k/region.rs` from [d45e57a](https://github.com/jromang/femtochess/blob/d45e57a/crates/retro/src/jit68k/region.rs)
+`crates/retro-cpu/src/jit68k/region.rs` from [d45e57a](https://github.com/jromang/femtochess/blob/d45e57a/crates/retro/src/jit68k/region.rs)
 and set `FEMTOCHESS_BENCH_OPENINGS` to `b1a3 g2g4 e2e4 d2d4 g2g3 a2a4 g1h3 c2c3`.
 
 Follow the [board procedure](README.md) with the same sets and

@@ -121,7 +121,7 @@ python -B tools/vintage/rv32/block_order.py "$profile.labels" "$profile.blocks" 
 rustfmt --edition 2024 target/order.rs
 ```
 
-The result is `ORDER` and `SHARES` in `crates/retro/src/eag68k/profile.rs`.
+The result is `ORDER` and `SHARES` in `crates/retro-cpu/src/jit68k/profile/eag.rs`.
 
 ## Reproduction on the board
 

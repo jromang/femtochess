@@ -14,7 +14,7 @@ kind: an error
 firmware: FemtoChess 0.3.0
 doing: reading the ROMs
 message: index out of bounds: the len is 3 but the index is 7
-place: crates/retro/src/rom.rs:112:9
+place: crates/romset/src/lib.rs:112:9
 thread: app
 time since the start: 12.345 s
 failed starts in a row: 1

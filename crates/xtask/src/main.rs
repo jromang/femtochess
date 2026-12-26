@@ -170,7 +170,14 @@ fn clippy(run: &Runner) -> Outcome {
 
 /// The vintage machines' JITs, each entry of their code checked. They are features that only the
 /// firmware turns on: the simulator has none of this code, and the workspace's tests neither.
-const JITS: [&str; 4] = ["-p", "femtochess-retro", "--features", "jit-check"];
+const JITS: [&str; 6] = [
+    "-p",
+    "femtochess-retro-cpu",
+    "-p",
+    "femtochess-retro",
+    "--features",
+    "jit-check",
+];
 
 /// The same as the firmware has them. Their code is not the same: it does not count what it runs.
 const BOARD_JITS: &str = "m68k-jit,h8-jit,avr-jit,sparc-jit,arm-jit";
@@ -193,7 +200,7 @@ enum Tests {
 /// The packages whose ignored tests need the fetched data and nothing else, and the application's.
 const DATA_PACKAGES: &str = "package(femtochess-audio) | package(femtochess-gaia) \
     | package(femtochess-m68k) | package(femtochess-maia3) | package(femtochess-rv32-sim) \
-    | package(femtochess-tablebase) | (package(femtochess-retro) & test(/::conformance::/)) \
+    | package(femtochess-tablebase) | (package(femtochess-retro-cpu) & test(/::conformance::/)) \
     | test(the_engines_move_is_heard) | test(web_comparison_memory)";
 
 fn test(run: &Runner, tests: Tests) -> Outcome {
@@ -236,8 +243,9 @@ fn jit(run: &Runner, tests: Tests, measures: &str) -> Outcome {
     run.cargo(&nextest)?;
     // The words that the board's own build emits.
     let mut words = vec!["nextest", "run", "--locked", "--no-fail-fast", "--lib"];
-    words.extend(["-p", "femtochess-retro", "--features", BOARD_JITS]);
-    words.extend(["-E", "test(rv32::tests::words::)"]);
+    words.extend(["-p", "femtochess-retro-cpu", "-p", "femtochess-retro"]);
+    words.extend(["--features", BOARD_JITS]);
+    words.extend(["-E", "test(/(opcodes|jit::words)::/)"]);
     if tests == Tests::Full {
         words.extend(["--run-ignored", "all"]);
     }
@@ -274,6 +282,10 @@ fn features(run: &Runner) -> Outcome {
         "m68k-p4,bench-waits",
         "-p",
         "femtochess-retro",
+        "-p",
+        "femtochess-retro-cpu",
+        "-p",
+        "femtochess-romset",
         "-p",
         "femtochess-sdpack",
         "-p",

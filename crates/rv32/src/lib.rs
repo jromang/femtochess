@@ -1,4 +1,4 @@
-//! An assembler of RV32 instructions for the JITs of `femtochess-retro`, which translate the
+//! An assembler of RV32 instructions for the JITs of `femtochess-retro-cpu`, which translate the
 //! programs of vintage chess computers for the ESP32-P4 while they run.
 //!
 //! What it promises: every word of a [`Binary`] is an instruction that an emitter asked for by its

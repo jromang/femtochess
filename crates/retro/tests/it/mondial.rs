@@ -5,7 +5,7 @@ use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{Find, ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
-use femtochess_retro::mondial::{Machine, Model};
+use femtochess_retro::machines::mephisto::mondial::{Machine, Model};
 use shakmaty::{Chess, Color, Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.

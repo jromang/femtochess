@@ -10,7 +10,7 @@ path = "singlestep/680x0"
 url = "https://github.com/SingleStepTests/680x0.git"
 commit = "e0d5ece9670205cc84a0101081837deb446f86a3"
 
-# ---- the processors' conformance suites (crates/retro/src/cpu/tests) ----
+# ---- the processors' conformance suites (crates/retro-cpu/src/tests) ----
 #
 # SingleStepTests: for each opcode, thousands of single instructions with the whole state before and
 # after. Too big to fetch whole (6 GB): the first cases of each file, which are as random as the rest.

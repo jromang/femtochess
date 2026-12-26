@@ -1,0 +1,359 @@
+//! SciSys's Chess Traveler (1980, also Novag's Pocket Chess) and Chess Intercontinental Traveler
+//! (1982), on a Fairchild 3870, played by their keys alone. The hardware follows MAME's driver
+//! (`src/mame/saitek/chesstrv.cpp`, BSD-3-Clause, copyright Sandro Ronco, hap, thanks to Sean
+//! Riddle and Berger):
+//!
+//! - the 3870 at 2.25 MHz (the Intercontinental at 3 MHz), its 2 KB of ROM; it uses neither its
+//!   timer nor interrupts;
+//! - 256 bytes of RAM behind port 0 (the address) and port A (the data);
+//! - a 4-digit display (LEDs, on the Intercontinental an LCD), its digits selected by port B
+//!   (active low), its segments by port 1; 15 keys in a 4 × 4 matrix read back on port B.
+//!
+//! A move is typed as its squares (a letter, then a digit, twice), then Enter; the machine shows
+//! its own on the display (Ronco's interface). The machine's own promotion is a queen.
+//!
+//! The ROMs are the user's own (`engines/retro/chesstrv.zip`… on the card), never in this
+//! repository.
+
+use std::sync::Arc;
+
+use shakmaty::{Role, Square};
+
+use crate::cpu::f8::{self, Chip, Timer};
+use crate::cpu::run::fairchild::{Board, Core};
+use crate::devices::leds::LedMatrix;
+use crate::devices::seg7;
+pub use crate::follow::Halt;
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
+
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        Traveler = "chesstrv",
+        Intercontinental = "chesstrvi",
+    }
+}
+
+impl Model {
+    /// The CPU clock, in Hz.
+    pub(crate) fn clock(self) -> u64 {
+        match self {
+            Model::Traveler => 2_250_000,
+            Model::Intercontinental => 3_000_000,
+        }
+    }
+
+    /// The 2 KB of ROM, from the set's ROM (`rom::load_set`).
+    pub fn image(self, set: &[u8]) -> Arc<[u8; 0x800]> {
+        crate::image::placed(&[(0, set)])
+    }
+}
+
+/// The keys. The first eight are the files A to H and the ranks 1 to 8.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    /// A, 1, Pawn.
+    A1,
+    /// B, 2, Knight.
+    B2,
+    /// C, 3, Bishop.
+    C3,
+    /// D, 4, Rook.
+    D4,
+    /// E, 5, Queen.
+    E5,
+    /// F, 6, King.
+    F6,
+    /// G, 7, White.
+    G7,
+    /// H, 8, Black.
+    H8,
+    /// Level, Clear Square.
+    Level,
+    /// Find Position.
+    Find,
+    /// Enter Position.
+    Position,
+    /// Clear Board, New Game.
+    NewGame,
+    /// Clear Entry.
+    Ce,
+    Enter,
+    /// Multi Move.
+    MultiMove,
+}
+
+impl Key {
+    const COORDINATES: [Key; 8] = [
+        Key::A1,
+        Key::B2,
+        Key::C3,
+        Key::D4,
+        Key::E5,
+        Key::F6,
+        Key::G7,
+        Key::H8,
+    ];
+
+    /// The key of a file or a rank (0 to 7), of a level (1 to 8).
+    pub fn number(n: u8) -> Key {
+        Key::COORDINATES[usize::from(n.clamp(1, 8) - 1)]
+    }
+
+    /// Its row of the key matrix (MAME's `IN.0` to `IN.3`) and its bit there.
+    fn row_bit(self) -> (usize, u8) {
+        let index = match self {
+            Key::Level => 8,
+            Key::Find => 9,
+            Key::Position => 10,
+            Key::NewGame => 11,
+            Key::Ce => 12,
+            Key::Enter => 13,
+            Key::MultiMove => 14,
+            _ => Key::COORDINATES
+                .iter()
+                .position(|&k| k == self)
+                .unwrap_or(0),
+        };
+        (index / 4, 1 << (index % 4))
+    }
+}
+
+/// Everything the CPU sees: memory, the ports, the timer.
+#[derive(Clone)]
+struct Io {
+    rom: Arc<[u8; 0x800]>,
+    ram: [u8; 0x100],
+    ram_address: u8,
+    /// Port B: the digits (active low) and the key matrix's lines.
+    mux: u8,
+    segments: u8,
+    keys: [u8; 4],
+    timer: Timer,
+    lamps: LedMatrix<128>,
+    now: u64,
+}
+
+impl Io {
+    /// The keys pressed on the lines driven: lines 4 to 7 drive the rows, read back on 0 to 3;
+    /// lines 0 to 3 drive the columns, read back on 4 to 7 (MAME's `input_r`).
+    fn input(&self) -> u8 {
+        let mut data = self.mux;
+        for (i, &row) in self.keys.iter().enumerate() {
+            if self.mux & (0x10 << i) != 0 {
+                data |= row;
+            }
+            if self.mux & row != 0 {
+                data |= 0x10 << i;
+            }
+        }
+        data
+    }
+
+    fn update_display(&mut self) {
+        let digits = u16::from(!self.mux & 0x0f);
+        self.lamps
+            .drive(self.now, u32::from(digits), u32::from(self.segments));
+    }
+}
+
+impl f8::Bus for Io {
+    #[inline]
+    fn read(&mut self, address: u16) -> u8 {
+        self.rom[usize::from(address & 0x7ff)]
+    }
+
+    #[inline]
+    fn write(&mut self, _address: u16, _value: u8) {}
+
+    fn port_read(&mut self, port: u8) -> u8 {
+        match port {
+            0 => self.ram_address,
+            4 => self.ram[usize::from(self.ram_address)],
+            5 => self.input(),
+            6 | 7 => self.timer.read(port),
+            _ => 0,
+        }
+    }
+
+    fn port_write(&mut self, port: u8, value: u8) {
+        match port {
+            0 => self.ram_address = value,
+            1 => {
+                self.segments = value.reverse_bits() & 0x7f;
+                self.update_display();
+            }
+            4 => self.ram[usize::from(self.ram_address)] = value,
+            5 => {
+                self.mux = value;
+                self.update_display();
+            }
+            6 | 7 => self.timer.write(port, value),
+            _ => {}
+        }
+    }
+
+    #[inline]
+    fn interrupt(&mut self) -> Option<u16> {
+        self.timer.acknowledge()
+    }
+}
+
+impl Board for Io {
+    #[inline]
+    fn timer(&mut self) -> &mut Timer {
+        &mut self.timer
+    }
+
+    fn set_now(&mut self, now: u64) {
+        self.now = now;
+    }
+}
+
+/// A Chess Traveler, its time counted in its own clock cycles.
+#[derive(Clone)]
+pub struct Machine {
+    core: Core<Io>,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    /// The machine switched on, from its set's ROM (`rom::load_set`).
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let io = Io {
+            rom: model.image(set.bytes()),
+            ram: [0; 0x100],
+            ram_address: 0,
+            mux: 0xff,
+            segments: 0,
+            keys: [0; 4],
+            timer: Timer::new(Chip::F38T56 { vector: 0 }),
+            lamps: LedMatrix::new(8),
+            now: 0,
+        };
+        Machine {
+            core: Core::new(io, model.clock()),
+        }
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let (row, bit) = key.row_bit();
+        self.core.board.keys[row & 3] |= bit;
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.core.board.keys[row & 3] &= !bit;
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// The display since the last look, left to right: 7-segment patterns (bit 0 segment a …
+    /// bit 6 g).
+    pub fn display(&mut self) -> [u8; 4] {
+        let now = self.core.cycles();
+        let leds = self.core.board.lamps.look(now);
+        // MAME's digit3 is the leftmost.
+        let [a, b, c, d] = leds.brightest();
+        [d, c, b, a]
+    }
+}
+
+// ---- The machine as an engine ----
+
+use shakmaty::{Chess, Move};
+
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to, target};
+use crate::player::keypad::{self, Keypad};
+
+/// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
+const FINGER: f64 = 1.0;
+const TAP: f64 = 0.5;
+
+impl Machine {
+    /// Sets a level, 1 to 8 (Ronco's interface): Level, its number, Enter.
+    pub fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Level, TAP, stop)?;
+        self.press(Key::number(level), TAP, stop)?;
+        self.press(Key::Enter, TAP, stop)
+    }
+
+    /// Types a square: its file's key, its rank's.
+    fn type_square(&mut self, square: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::number(square.file() as u8 + 1), TAP, stop)?;
+        self.press(Key::number(square.rank() as u8 + 1), TAP, stop)
+    }
+}
+
+impl Keypad for Machine {
+    /// The piece's square in the first two digits, the square it goes to in the last two
+    /// (Ronco's interface).
+    fn shown_move(&mut self, position: &Chess) -> Option<Move> {
+        let d = self.display();
+        let from = seg7::square(d[0], d[1])?;
+        let to = seg7::square(d[2], d[3])?;
+        move_from_to(position, from, to, None)
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.core.run(seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.core.seconds()
+    }
+}
+
+impl Hands for Machine {
+    /// The move's squares (a castling's king's), then Enter. The machine is not told an
+    /// underpromotion.
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if m.promotion().is_some_and(|role| role != Role::Queen) {
+            return Err(Halt::Refused);
+        }
+        let Some(from) = m.from() else {
+            return Ok(());
+        };
+        self.type_square(from, stop)?;
+        self.type_square(target(position, m), stop)?;
+        self.press(Key::Enter, FINGER, stop)
+    }
+
+    /// Enter: the machine plays the side to move.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Enter, FINGER, stop)
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        keypad::answer(self, position, longest, stop)
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    /// `Level`: `1` to `8`.
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=8)
+    }
+
+    fn first_level(&self) -> u8 {
+        1
+    }
+
+    /// The machine switched on, its game new at `level` (Ronco's interface: CE, then the level).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(0.5, stop)?;
+        self.press(Key::Ce, FINGER, stop)?;
+        self.run(1.0, stop)?;
+        self.set_level(level, stop)?;
+        Ok(())
+    }
+}

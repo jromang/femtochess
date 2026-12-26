@@ -6,7 +6,7 @@ use crate::library;
 use femtochess_core::personal::Problem;
 use femtochess_core::{estimate::Estimate, preferences::Preferences, puzzle, repertoire};
 use femtochess_platform::Files;
-use femtochess_retro::rom;
+use femtochess_romset as rom;
 use femtochess_storage::{Folder, FolderFiles, Storage as _};
 use std::collections::HashSet;
 use std::io::Read as _;

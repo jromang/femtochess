@@ -1,0 +1,665 @@
+//! Novag's Super Expert (1987–1990) and Super Forte (1987–1990), David Kittinger's programs
+//! (Intelligent Heuristic Programming) on a 65C02. The hardware follows MAME's driver
+//! (`src/mame/novag/sexpert.cpp`, BSD-3-Clause, copyright hap, thanks to Berger):
+//!
+//! - a W65C02 (or an R65C02, which the program also ran on: emulated as one) at 5 MHz
+//!   (version A) or 6 MHz (versions B and C), 8 KB of RAM; three 32 KB ROMs, the first at
+//!   `$2000`–`$7FFF`, the other two banked at `$8000`;
+//! - an IRQ 256 times a second (32.768 kHz / 128), held 21.5 µs (10 µs on the Super Forte);
+//! - a 16-character LCD on an HD44780, which only the levels and the promotions are read on;
+//! - the Super Expert: a magnet board (it sees where pieces stand) and a LED on each square,
+//!   the ranks selected through a 74145 and their LEDs and sensors read together; the Super
+//!   Forte: a button board and a LED beside each rank and below each file, the 74145 driven
+//!   through the LCD's data lines;
+//! - 24 keys, three per line of the 74145;
+//! - a 6551 ACIA for a printer or a computer, here with nothing on it.
+//!
+//! The ROMs are the user's own (`engines/retro/sexpertc.zip`… on the card), never in this
+//! repository.
+
+use std::sync::Arc;
+
+use crate::cpu::bus65::{Io65, Map, Mem, Memory, Pins};
+use crate::devices::board::{Buttons, START};
+use crate::devices::hd44780::Hd44780;
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
+use shakmaty::{Bitboard, File, Rank, Role, Square};
+
+use crate::cpu::run::r65c02::{Board, Core};
+pub use crate::follow::Halt;
+
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        SuperExpertA = "sexperta",
+        SuperExpertA2 = "sexperta1",
+        SuperExpertA3 = "sexperta2",
+        SuperExpertB = "sexpertb",
+        SuperExpertC = "sexpertc",
+        SuperExpertC30 = "sexpertc1",
+        SuperExpertC12 = "sexpertc2",
+        SuperForteA = "sfortea",
+        SuperForteA2 = "sfortea1",
+        SuperForteA3 = "sfortea2",
+        SuperForteB = "sforteb",
+        SuperForteC = "sfortec",
+        SuperForteC12 = "sfortec1",
+    }
+}
+
+impl Model {
+    /// The Super Forte: a button board, LEDs beside the board.
+    pub(crate) fn forte(self) -> bool {
+        matches!(
+            self,
+            Model::SuperForteA
+                | Model::SuperForteA2
+                | Model::SuperForteA3
+                | Model::SuperForteB
+                | Model::SuperForteC
+                | Model::SuperForteC12
+        )
+    }
+
+    /// The CPU clock: 5 MHz for the A versions, 6 MHz for B and C.
+    pub(crate) fn clock(self) -> u64 {
+        match self {
+            Model::SuperExpertA
+            | Model::SuperExpertA2
+            | Model::SuperExpertA3
+            | Model::SuperForteA
+            | Model::SuperForteA2
+            | Model::SuperForteA3 => 5_000_000,
+            _ => 6_000_000,
+        }
+    }
+
+    /// Cycles the IRQ line is held: 21.5 µs, or 10 µs on the Super Forte.
+    fn pulse(self) -> u64 {
+        let nanoseconds = if self.forte() { 10_000 } else { 21_500 };
+        self.clock() * nanoseconds / 1_000_000_000
+    }
+
+    /// How long a pressed square reads pressed (MAME's sensor board delay: 200 ms), in
+    /// cycles.
+    fn delay(self) -> u64 {
+        self.clock() / 5
+    }
+
+    /// The ROMs as MAME's region holds them, from the set's files in order (`rom::load_set`):
+    /// the low ROM, then the two banked ones.
+    pub fn image(self, set: &[u8]) -> Arc<[u8; 0x20000]> {
+        crate::image::placed(&[(0, set)])
+    }
+}
+
+/// The keys, as MAME's `IN.0` to `IN.7` ports: (port, bit).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Go,
+    /// Take Back, Analyze Games.
+    TakeBack,
+    Right,
+    SetLevel,
+    /// Flip Display, Time Control.
+    FlipDisplay,
+    Left,
+    /// Hint, Next Best.
+    Hint,
+    /// Priority, Tournament Book, Pawn.
+    Pawn,
+    /// Yes, Start, Start of Game.
+    Yes,
+    /// Trace Forward, AutoPlay.
+    TraceForward,
+    /// Pro-Op, Restore Game, Rook.
+    Rook,
+    /// No, End, End of Game.
+    No,
+    /// Clear Board, Delete Pro-Op.
+    ClearBoard,
+    /// Best Move, Random, Review, Knight.
+    Knight,
+    /// Print Book, Store Game.
+    PrintBook,
+    ChangeColor,
+    /// Sound, Info, Bishop.
+    Bishop,
+    /// Print Moves, Print Evaluations.
+    PrintMoves,
+    /// Verify, Set Up, Pro-Op Book, Both Books.
+    Verify,
+    /// Solve Mate, Infinite, Queen.
+    Queen,
+    /// Print List, Acc. Time.
+    PrintList,
+    NewGame,
+    /// Player/Player, Gambit Book, King.
+    King,
+    /// Print Board, Interface.
+    PrintBoard,
+}
+
+impl Key {
+    fn port_bit(self) -> (usize, u8) {
+        match self {
+            Key::Go => (0, 1),
+            Key::TakeBack => (0, 2),
+            Key::Right => (0, 4),
+            Key::SetLevel => (1, 1),
+            Key::FlipDisplay => (1, 2),
+            Key::Left => (1, 4),
+            Key::Hint => (2, 1),
+            Key::Pawn => (2, 2),
+            Key::Yes => (2, 4),
+            Key::TraceForward => (3, 1),
+            Key::Rook => (3, 2),
+            Key::No => (3, 4),
+            Key::ClearBoard => (4, 1),
+            Key::Knight => (4, 2),
+            Key::PrintBook => (4, 4),
+            Key::ChangeColor => (5, 1),
+            Key::Bishop => (5, 2),
+            Key::PrintMoves => (5, 4),
+            Key::Verify => (6, 1),
+            Key::Queen => (6, 2),
+            Key::PrintList => (6, 4),
+            Key::NewGame => (7, 1),
+            Key::King => (7, 2),
+            Key::PrintBoard => (7, 4),
+        }
+    }
+}
+
+/// The 6551 ACIA with nothing on its port: the registers read back, the transmitter always
+/// ready once enabled, nothing received, no interrupt.
+#[derive(Clone, Copy, Debug, Default)]
+struct Acia {
+    command: u8,
+    control: u8,
+}
+
+impl Acia {
+    fn read(&self, offset: u16) -> u8 {
+        match offset & 3 {
+            // DCD and DSR high (inactive) with nothing on the port; TDRE seen once RTS (tied
+            // to CTS) is driven by the transmitter's control bits.
+            1 => 0x60 | if self.command & 0x0c != 0 { 0x10 } else { 0 },
+            2 => self.command,
+            3 => self.control,
+            _ => 0,
+        }
+    }
+
+    fn write(&mut self, offset: u16, data: u8) {
+        match offset & 3 {
+            1 => self.command &= !0x1f,
+            2 => self.command = data,
+            3 => self.control = data,
+            _ => {}
+        }
+    }
+}
+
+/// Everything the CPU sees: memory and the I/O.
+#[derive(Clone)]
+struct Io {
+    forte: bool,
+    /// The bank at `$8000`: the region's offset, `0x8000` or `0x10000`.
+    bank: usize,
+    /// The 74145's selected line: 0 to 7, or more for none.
+    line: u8,
+    /// The board LEDs' byte (Super Expert).
+    leds: u8,
+    lcd: Hd44780,
+    lcd_control: u8,
+    lcd_data: u8,
+    acia: Acia,
+    /// Keys held down, by line.
+    keys: [u8; 8],
+    /// The pieces the magnets see (Super Expert).
+    occupied: Bitboard,
+    /// The square pressed now (Super Forte).
+    pressed: Buttons,
+    lamps: LedMatrix<128>,
+    now: u64,
+}
+
+impl Io {
+    /// The board's squares on the selected rank: file a in bit 7, a high bit for a piece seen
+    /// or a square pressed; inverted on the bus.
+    #[inline]
+    fn board(&self) -> u8 {
+        let rank = self.line;
+        if rank > 7 {
+            return 0xff;
+        }
+        let squares = if self.forte {
+            self.pressed.rank(rank)
+        } else {
+            (self.occupied.0 >> (8 * u32::from(rank))) as u8
+        };
+        !squares.reverse_bits()
+    }
+
+    /// The keys of the selected line, in bits 5 to 7, low when held.
+    #[inline]
+    fn panel(&self) -> u8 {
+        let keys = if self.line > 7 {
+            0
+        } else {
+            self.keys[usize::from(self.line & 7)]
+        };
+        !(keys << 5) & 0xe0
+    }
+
+    /// The LED rows the selected line drives.
+    #[inline]
+    fn select(&self) -> u16 {
+        if self.line > 7 { 0 } else { 1 << self.line }
+    }
+
+    /// The LCD's control lines: a write on E's falling edge with R/W low.
+    fn lcd_control_w(&mut self, data: u8) {
+        if self.lcd_control & !data & 4 != 0 && data & 2 == 0 {
+            let rs = self.lcd_control & 1 != 0;
+            self.lcd.write(rs, self.lcd_data);
+        }
+        self.lcd_control = data & 7;
+        if self.forte {
+            self.bank = if data & 8 != 0 { 0x10000 } else { 0x8000 };
+            self.forte_lines(self.lcd_data);
+        }
+    }
+
+    /// The Super Forte's 74145 (its D input from the LCD's E) and LEDs, on the LCD's data
+    /// lines.
+    fn forte_lines(&mut self, data: u8) {
+        self.line = ((self.lcd_control << 1) & 8) | (data & 7);
+        self.lamps.drive(
+            self.now,
+            u32::from(self.select()),
+            u32::from(!data >> 5 & 3),
+        );
+    }
+
+    fn lcd_data_w(&mut self, data: u8) {
+        if self.forte {
+            self.forte_lines(data);
+        }
+        self.lcd_data = data;
+    }
+
+    #[inline]
+    fn rom(&self, rom: &[u8], address: u16) -> u8 {
+        let a = usize::from(address);
+        if address < 0x8000 {
+            rom[a & 0x7fff]
+        } else {
+            rom[(self.bank | (a & 0x7fff)) & 0x1ffff]
+        }
+    }
+
+    /// The bank at `$8000` in the page table: the region's offset `bank`.
+    fn map_bank(map: &mut Map, bank: usize) {
+        map.rom(0x8000, 0xffff, |a| {
+            (bank | usize::from(a & 0x7fff)) & 0x1ffff
+        });
+    }
+}
+
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        if address >= 0x2000 {
+            return self.rom(mem.rom, address);
+        }
+        if address < 0x1ff0 {
+            return mem.ram[usize::from(address) & 0x1fff];
+        }
+        match address {
+            0x1ff0 => self.board(),
+            0x1ff1 => self.panel(),
+            0x1ffc..=0x1fff => self.acia.read(address),
+            _ => 0,
+        }
+    }
+
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        let bank = self.bank;
+        match address {
+            0x0000..=0x1fef => mem.ram[usize::from(address) & 0x1fff] = value,
+            0x1ff4 if !self.forte => {
+                self.leds = value;
+                self.lamps
+                    .drive(self.now, u32::from(self.select()), u32::from(value));
+            }
+            0x1ff5 if !self.forte => {
+                self.bank = if value & 1 != 0 { 0x10000 } else { 0x8000 };
+                self.line = value >> 4;
+                self.lamps
+                    .drive(self.now, u32::from(self.select()), u32::from(self.leds));
+            }
+            0x1ff6 => self.lcd_control_w(value),
+            0x1ff7 => self.lcd_data_w(value),
+            0x1ffc..=0x1fff => self.acia.write(address, value),
+            _ => {}
+        }
+        if self.bank != bank {
+            Io::map_bank(mem.map, self.bank);
+        }
+    }
+}
+
+impl Board for Io {
+    fn set_now(&mut self, now: u64) {
+        self.now = now;
+    }
+
+    fn set_interrupt(&mut self, pins: &mut Pins, on: bool) {
+        pins.set_irq(on);
+    }
+
+    fn next_event(&self) -> u64 {
+        self.pressed.next_event()
+    }
+
+    fn service(&mut self, now: u64) {
+        self.pressed.advance(now);
+    }
+}
+
+/// A Super Expert or Super Forte, its time counted in its own cycles.
+#[derive(Clone)]
+pub struct Machine {
+    model: Model,
+    core: Core<Io>,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    /// The machine switched on for the first time (its memory blank), its pieces in the
+    /// starting position, from its set's ROMs in order (`rom::load_set`).
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let mut mem = Memory::new(model.image(set.bytes()), 0x2000);
+        // All ones at power-on (MAME's NVRAM default).
+        mem.ram.fill(0xff);
+        // The RAM's last page shares its page with the I/O.
+        mem.map.ram(0x0000, 0x1eff, usize::from);
+        mem.map.rom(0x2000, 0x7fff, |a| usize::from(a & 0x7fff));
+        Io::map_bank(&mut mem.map, 0x8000);
+        let io = Io {
+            forte: model.forte(),
+            bank: 0x8000,
+            line: 0,
+            leds: 0,
+            lcd: Hd44780::default(),
+            lcd_control: 0,
+            lcd_data: 0,
+            acia: Acia::default(),
+            keys: [0; 8],
+            occupied: START,
+            pressed: Buttons::default(),
+            lamps: LedMatrix::new(8),
+            now: 0,
+        };
+        let clock = model.clock();
+        Machine {
+            model,
+            core: Core::new(
+                mem,
+                io,
+                clock,
+                Pulse::new(Periodic::from_first(clock, 256), model.pulse()),
+            ),
+        }
+    }
+
+    pub fn model(&self) -> Model {
+        self.model
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let (line, bit) = key.port_bit();
+        self.core.board().keys[line] |= bit;
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.core.board().keys[line] &= !bit;
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// Presses `square`, then waits for the rest of `seconds`: on the Super Forte a button
+    /// pressed for a moment; on the Super Expert the square's sensor turned over for two thirds
+    /// of the time (a piece lifted and put back, or one put and taken away), as MAME's sensor
+    /// board does when it is told to.
+    pub(crate) fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        if self.model.forte() {
+            let now = self.core.cycles();
+            self.core
+                .board()
+                .pressed
+                .press(square, now, self.model.delay());
+            return self.run(seconds, stop);
+        }
+        self.core.board().occupied.toggle(square);
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.core.board().occupied.toggle(square);
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// Lifts the piece on `square` (or puts one there), then waits `seconds` (Super Expert).
+    pub(crate) fn set_square(
+        &mut self,
+        square: Square,
+        occupied: bool,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        self.core.board().occupied.set(square, occupied);
+        self.run(seconds, stop)
+    }
+
+    /// The LEDs since the last look: on the Super Expert a row a rank (from the first), a
+    /// column a file (bit 7 the a-file); on the Super Forte a row a line of the 74145, column 0
+    /// its rank's LED, column 1 its file's (h for line 0).
+    pub(crate) fn leds(&mut self) -> Duty<128> {
+        let now = self.core.cycles();
+        self.core.board().lamps.look(now)
+    }
+
+    /// The LCD's 16 characters as the HD44780 holds them (two lines of eight).
+    pub(crate) fn lcd(&mut self) -> [u8; 16] {
+        let lcd = &self.core.board().lcd;
+        std::array::from_fn(|i| lcd.ddram(if i < 8 { i } else { 0x40 + i - 8 } as u8))
+    }
+
+    /// The LCD as text, its custom characters as `?`.
+    pub fn lcd_text(&mut self) -> String {
+        self.lcd()
+            .iter()
+            .map(|&c| {
+                if (0x20..0x7f).contains(&c) {
+                    c as char
+                } else {
+                    '?'
+                }
+            })
+            .collect()
+    }
+
+    /// The piece the program has on `square`, in its board in RAM (`$0300`, 16 bytes a rank
+    /// from the eighth; the low three bits 2 a knight, 3 a rook, 4 a bishop, 5 a queen), as
+    /// Ronco's interface reads a promotion; only those four pieces are told.
+    pub fn program_piece(&mut self, square: Square) -> Option<Role> {
+        let address = 0x0300 + 16 * (7 - usize::from(square.rank())) + usize::from(square.file());
+        match self.core.mem().ram[address & 0x1fff] & 7 {
+            5 => Some(Role::Queen),
+            3 => Some(Role::Rook),
+            4 => Some(Role::Bishop),
+            2 => Some(Role::Knight),
+            _ => None,
+        }
+    }
+}
+
+// ---- The machine as an engine ----
+
+use shakmaty::{Chess, Move};
+
+use crate::follow::{Clocked, FollowError, Hands, Shown};
+use crate::player::sensory::{self, FINGER, Sensory};
+
+/// An LED on for this share of a look is lit: eight rows share the time.
+const LIT: f32 = 0.03;
+
+/// The level the machine starts at, as a square pressed after Set Level.
+const FIRST_LEVEL: &str = "a1";
+
+impl Machine {
+    /// Sets the level as Ronco's interface does: Sound (off), Set Level, the level's square,
+    /// Go; Sound (on), Set Level and Go again.
+    pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let Some(square) = square_named(level) else {
+            return Ok(());
+        };
+        self.press(Key::Bishop, 0.6, stop)?;
+        self.press(Key::SetLevel, 0.6, stop)?;
+        self.press_square(square, 0.6, stop)?;
+        self.press(Key::Go, 0.6, stop)?;
+        self.press(Key::Bishop, 0.6, stop)?;
+        self.press(Key::SetLevel, 0.6, stop)?;
+        self.press(Key::Go, 0.6, stop)
+    }
+}
+
+impl Sensory for Machine {
+    fn magnets(&self) -> bool {
+        !self.model.forte()
+    }
+
+    fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Machine::press_square(self, square, seconds, stop)
+    }
+
+    fn set_square(
+        &mut self,
+        square: Square,
+        occupied: bool,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Machine::set_square(self, square, occupied, seconds, stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Rook,
+            Role::Bishop => Key::Bishop,
+            Role::Knight => Key::Knight,
+            _ => Key::Queen,
+        };
+        self.press(key, FINGER, stop)
+    }
+
+    fn look(&mut self) -> Bitboard {
+        let leds = self.leds();
+        let mut lit = Bitboard::EMPTY;
+        if self.model.forte() {
+            let rank = |r: usize| leds.duty(r, 0) > LIT;
+            let file = |f: usize| leds.duty(7 - f, 1) > LIT;
+            for r in (0..8).filter(|&r| rank(r)) {
+                for f in (0..8).filter(|&f| file(f)) {
+                    lit.add(Square::from_coords(
+                        File::new(f as u32),
+                        Rank::new(r as u32),
+                    ));
+                }
+            }
+        } else {
+            for r in 0..8 {
+                for f in 0..8 {
+                    if leds.duty(r, 7 - f) > LIT {
+                        lit.add(Square::from_coords(
+                            File::new(f as u32),
+                            Rank::new(r as u32),
+                        ));
+                    }
+                }
+            }
+        }
+        lit
+    }
+
+    /// The piece on the promotion square in the program's board (Ronco's interface).
+    fn promotion(&mut self, to: Square) -> Result<Option<Role>, Halt> {
+        Ok(self.program_piece(to))
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.core.run(seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.core.seconds()
+    }
+}
+
+impl Hands for Machine {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        sensory::play(self, position, m, stop)
+    }
+
+    /// Go: the machine plays the side to move.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Go, FINGER, stop)
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        sensory::answer(self, position, longest, stop)
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
+
+    /// `Level`: the square pressed after Set Level, `a1` to `h8`.
+    fn level(&self, text: &str) -> Option<String> {
+        square_named(text).map(|_| text.trim().to_ascii_lowercase())
+    }
+
+    fn first_level(&self) -> String {
+        FIRST_LEVEL.to_owned()
+    }
+
+    /// The machine switched on, New Game pressed and set to `level` (Ronco's interface).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(5.0, stop)?;
+        self.press(Key::NewGame, 0.6, stop)?;
+        self.run(1.0, stop)?;
+        if square_named(&level) != square_named(FIRST_LEVEL) {
+            self.set_level(&level, stop)?;
+        }
+        Ok(())
+    }
+}

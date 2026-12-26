@@ -591,7 +591,7 @@ it plays a few moves of a real machine for each. QEMU stays the reference for th
 measures.
 
 ```sh
-cargo test --release -p femtochess-retro --features jit-check --lib -- jit68k rv32
+cargo test --release -p femtochess-retro-cpu -p femtochess-retro --features jit-check --lib -- jit
 BENCH_FEATURES=na3,jit-check bash "$tools/build.sh" "$work/build"
 for set in gen32 gen32a gen32l berlinp lond32t8 van32t8 feagv7 feagv10 feagv11 lyon32t lyon32t8 port32t; do
     NA3_MS=250 qemu-riscv32 "$work/build/bench" "$set" < "$FEMTOCHESS_ROMS/$set.zip"

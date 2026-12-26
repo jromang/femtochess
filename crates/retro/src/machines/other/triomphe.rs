@@ -1,0 +1,369 @@
+//! Chess King's Triomphe (1985), Intelligent Chess Software's program on an HD6301V1 at 4 MHz
+//! running its own mask ROM ([`crate::cpu::hd6301`]). The hardware follows MAME's driver
+//! (`src/mame/chessking/triomphe.cpp`, BSD-3-Clause, copyright hap, thanks to Berger):
+//!
+//! - a button board, its files selected by port 3 (a low bit each, which also drives the LEDs'
+//!   columns), read on port 1 (a low bit per pressed square), the two rows of keys on the same
+//!   port through P40 and P41;
+//! - a LED below each file and beside each rank, in two rows P44 and P45 select: the machine's
+//!   move shows there, a square at a time, and the level as that many rank LEDs;
+//! - a beeper the program drives from the TRAP of an undefined opcode, which play does not need.
+//!
+//! The machine takes a promoted queen only (Ronco's interface): a player's under-promotion
+//! cannot be told to it. A castling's rook and a pawn taken en passant are moved unseen.
+//!
+//! The ROM is the user's own (`engines/retro/triomphe.zip` on the card), never in this
+//! repository.
+
+use std::sync::Arc;
+
+use shakmaty::{File, Rank, Role, Square};
+
+use crate::cpu::bus8::{Io63, Map};
+use crate::cpu::hd6301::{Cpu, Variant};
+use crate::cpu::run::hitachi::{Core, Memories};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{Duty, LedMatrix};
+pub use crate::follow::Halt;
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
+
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        Triomphe = "triomphe",
+    }
+}
+
+/// The crystal: 4 MHz.
+pub(crate) const CRYSTAL: u64 = 4_000_000;
+
+impl Model {
+    /// The 4 KB mask ROM at `$F000`, from the set's ROM (`rom::load_set`).
+    pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
+        crate::image::placed(&[(0, set)])
+    }
+}
+
+/// How long a pressed square reads pressed (MAME's sensor board delay: 150 ms), in seconds.
+const PRESSED: f64 = 0.15;
+
+/// The keys, as MAME's `IN.0` and `IN.1`: (row, bit).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Pawn,
+    Knight,
+    Bishop,
+    Rook,
+    Queen,
+    King,
+    Sound,
+    /// Move: the machine plays the side to move.
+    Move,
+    TakeBack,
+    Level,
+    NewGame,
+}
+
+impl Key {
+    fn row_bit(self) -> (usize, u8) {
+        match self {
+            Key::Pawn => (0, 0x01),
+            Key::Knight => (0, 0x02),
+            Key::Bishop => (0, 0x04),
+            Key::Rook => (0, 0x08),
+            Key::Queen => (0, 0x10),
+            Key::King => (0, 0x20),
+            Key::Sound => (1, 0x01),
+            Key::Move => (1, 0x02),
+            Key::TakeBack => (1, 0x04),
+            Key::Level => (1, 0x08),
+            Key::NewGame => (1, 0x10),
+        }
+    }
+}
+
+/// The I/O.
+#[derive(Clone)]
+struct Io {
+    /// The board's files selected (bits 0 to 7, high) and the rows of keys (bits 8 and 9).
+    mux: u16,
+    keys: [u8; 2],
+    pressed: Buttons,
+    led_rows: u8,
+    led_columns: u8,
+    lamps: LedMatrix<256>,
+    now: u64,
+}
+
+impl Io {
+    fn update_lamps(&mut self) {
+        self.lamps.drive(
+            self.now,
+            u32::from(self.led_rows),
+            u32::from(self.led_columns),
+        );
+    }
+
+    /// The keys of the selected rows and the pressed squares of the selected files, low when
+    /// pressed: bit n for the rank n + 1.
+    fn inputs(&self) -> u8 {
+        let mut data = 0;
+        for row in 0..2 {
+            if self.mux & (0x100 << row) != 0 {
+                data |= self.keys[row];
+            }
+        }
+        data |= self.pressed.on_files(self.mux as u8);
+        !data
+    }
+}
+
+impl Io63 for Io {
+    fn port_read(&mut self, _now: u64, port: u8) -> u8 {
+        match port {
+            1 => self.inputs(),
+            // The frequency selection: low.
+            4 => 0,
+            _ => 0xff,
+        }
+    }
+
+    fn port_write(&mut self, now: u64, port: u8, value: u8) {
+        self.now = now;
+        match port {
+            3 => {
+                self.mux = (self.mux & 0x300) | u16::from(!value);
+                self.led_columns = !value;
+                self.update_lamps();
+            }
+            4 => {
+                self.mux = (self.mux & 0xff) | (u16::from(!value) << 8 & 0x300);
+                self.led_rows = !value >> 4 & 3;
+                self.update_lamps();
+            }
+            _ => {}
+        }
+    }
+
+    fn next_event(&self) -> u64 {
+        self.pressed.next_event()
+    }
+
+    fn service(&mut self, _cpu: &mut Cpu, now: u64) {
+        self.pressed.advance(now);
+    }
+}
+
+/// A Triomphe, its time counted in its E cycles.
+#[derive(Clone)]
+pub struct Machine {
+    core: Core<Io>,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    /// The machine switched on, from its set's ROM (`rom::load_set`).
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let io = Io {
+            mux: 0,
+            keys: [0; 2],
+            pressed: Buttons::default(),
+            led_rows: 0,
+            led_columns: 0,
+            lamps: LedMatrix::new(16),
+            now: 0,
+        };
+        // The mask ROM at $F000.
+        let memories = Memories {
+            map: Map::new().window(0xf000..0x1_0000, 0),
+            rom: model.image(set.bytes()),
+            ram: 0,
+        };
+        Machine {
+            core: Core::new(Variant::Hd6301V1, io, CRYSTAL, memories),
+        }
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let (row, bit) = key.row_bit();
+        self.core.board.keys[row & 1] |= bit;
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.core.board.keys[row & 1] &= !bit;
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// Presses `square` for a moment, then waits for the rest of `seconds`.
+    pub fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
+        self.run(seconds, stop)
+    }
+
+    /// The LEDs since the last look: row 0 the files', row 1 the ranks' (column n the n-th).
+    pub fn leds(&mut self) -> Duty<256> {
+        let now = self.core.cycles();
+        self.core.board.lamps.look(now)
+    }
+
+    /// The files and the ranks lit in `leds`.
+    fn lit(leds: &Duty<256>) -> (Vec<File>, Vec<Rank>) {
+        let files = (0..8u32)
+            .filter(|&n| leds.duty(0, n as usize) > LIT)
+            .map(File::new)
+            .collect();
+        let ranks = (0..8u32)
+            .filter(|&n| leds.duty(1, n as usize) > LIT)
+            .map(Rank::new)
+            .collect();
+        (files, ranks)
+    }
+
+    /// The square the LEDs show: one file and one rank lit.
+    pub fn shown_square(&mut self) -> Option<Square> {
+        let leds = self.leds();
+        match Machine::lit(&leds) {
+            (files, ranks) if files.len() == 1 && ranks.len() == 1 => {
+                Some(Square::from_coords(files[0], ranks[0]))
+            }
+            _ => None,
+        }
+    }
+
+    /// The number of rank LEDs lit: the level, after Level.
+    pub fn shown_level(&mut self) -> usize {
+        let leds = self.leds();
+        Machine::lit(&leds).1.len()
+    }
+}
+
+// ---- The machine as an engine ----
+
+use shakmaty::{Chess, Move};
+
+use crate::follow::{Clocked, FollowError, Hands, Shown};
+use crate::player::pressure::{self, PressureBoard};
+
+/// An LED on for this share of a look is lit.
+const LIT: f32 = 0.03;
+/// A press while setting a level, as Ronco's interface presses.
+const TAP: f64 = 0.5;
+/// The time the machine is left after its own move is made on its board.
+const SETTLE: f64 = 1.5;
+
+impl Machine {
+    /// Sets the level as Ronco's interface does: Level until as many rank LEDs as the level are
+    /// lit (each press shows the next level).
+    pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let Some(n) = number_in(level, 1..=8) else {
+            return Ok(());
+        };
+        for _ in 0..9 {
+            self.leds();
+            self.press(Key::Level, TAP, stop)?;
+            if self.shown_level() == usize::from(n) {
+                break;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl PressureBoard for Machine {
+    fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Machine::press_square(self, square, seconds, stop)
+    }
+
+    /// Only a queen can be told: the piece is left as the machine takes it.
+    fn press_promotion(&mut self, role: Role, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if role == Role::Queen {
+            Ok(())
+        } else {
+            Err(Halt::Refused)
+        }
+    }
+
+    fn look(&mut self) -> (Option<Square>, Option<Role>) {
+        (self.shown_square(), None)
+    }
+
+    /// A castling's rook and a pawn taken en passant are moved unseen (Ronco's interface).
+    fn follows_extra_pieces(&self) -> bool {
+        false
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.core.run(seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.core.seconds()
+    }
+}
+
+impl Hands for Machine {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if m.promotion().is_some_and(|r| r != Role::Queen) {
+            return Err(Halt::Refused);
+        }
+        pressure::play(self, position, m, stop)
+    }
+
+    /// Move: the machine plays the side to move.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Move, TAP, stop)
+    }
+
+    /// The machine's move, made on its board; then a moment for the machine to take it in.
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        let m = pressure::answer(self, position, longest, stop)?;
+        self.run(SETTLE, stop)?;
+        Ok(m)
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    /// `Level`: `1` to `8`.
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=8)
+    }
+
+    fn first_level(&self) -> u8 {
+        1
+    }
+
+    /// The machine switched on, its game new and set to `level` (Ronco's interface: New Game, the
+    /// level set if it is not the first).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.press(Key::NewGame, TAP, stop)?;
+        self.run(TAP, stop)?;
+        if level != 1 {
+            self.set_level(&level.to_string(), stop)?;
+        }
+        self.run(TAP, stop)?;
+        Ok(())
+    }
+}

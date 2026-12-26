@@ -1,0 +1,63 @@
+[package]
+name = "femtochess-retro-cpu"
+description = "The processors of the vintage machines, with their buses, their run loops and their translators"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+rv32-bench = []
+board-bench = []
+bench-waits = ["board-bench", "m68k-jit"]
+arm-jit = ["dep:femtochess-rv32"]
+arm-jit-check = ["arm-jit"]
+sparc-jit = ["dep:femtochess-rv32"]
+sparc-jit-check = ["sparc-jit"]
+avr-jit = ["dep:femtochess-rv32"]
+avr-jit-check = ["avr-jit"]
+h8-jit = ["dep:femtochess-rv32"]
+h8-jit-check = ["h8-jit"]
+m68k-jit = ["dep:femtochess-rv32"]
+# ESP32-P4 only. Enables Xespv in the native 68040 backend.
+m68k-p4 = ["m68k-jit"]
+m68k-jit-check = ["m68k-jit"]
+# Every JIT, each of its entries replayed through the interpreter: `cargo xtask test` runs the
+# tests of the emitted code with it, on the PC.
+jit-check = [
+    "m68k-jit-check",
+    "h8-jit-check",
+    "avr-jit-check",
+    "sparc-jit-check",
+    "arm-jit-check",
+]
+# What stands for the board in the tests, for those of `femtochess-retro` too.
+test-platform = ["dep:femtochess-rv32-sim", "dep:sha2"]
+
+[dependencies]
+bytemuck = "1"
+femtochess-retro-devices.workspace = true
+# What the JITs write their code with.
+femtochess-rv32 = { workspace = true, optional = true }
+femtochess-rv32-sim = { workspace = true, optional = true }
+# The 68k family's cores: rc-m68k, brought into the repository to be made faster (GPL-3.0-or-later).
+m68k.workspace = true
+sha2 = { workspace = true, optional = true }
+thiserror.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# Runs what the JITs emit (src/rv32/tests/host.rs).
+femtochess-rv32-sim.workspace = true
+femtochess-random.workspace = true
+femtochess-romset.workspace = true
+femtochess-test-support.workspace = true
+# The vectors recorded from MAME, and the digests of the emitted words.
+flate2.workspace = true
+sha2.workspace = true
+# The 6502 core of m65's differential test.
+mos6502 = "0.10.1"
+serde_json.workspace = true

@@ -1,0 +1,486 @@
+//! Hegener + Glaser's Mephisto Monte Carlo (1987, Frans Morsch's program) and Monte Carlo IV
+//! (1989, Ed Schröder's; its Limited Edition of 1990 twice as fast). The hardware follows MAME's
+//! driver (`src/mame/hegenerglaser/montec.cpp`, `mboard.cpp`; BSD-3-Clause, copyright Sandro
+//! Ronco, hap):
+//!
+//! - an R65C02 at 4 MHz (Limited Edition: a W65C02 at 8 MHz), 8 KB of RAM, the program's 32 KB
+//!   ROM at `$8000`; an IRQ every 0x2000 cycles (0x4000 on the Limited Edition), acknowledged by
+//!   an access to `$2000`;
+//! - the modular magnet board: ranks selected with a low bit, a bit per occupied square, an
+//!   LED on each square lit through the same selection;
+//! - two banks of eight keys, chosen by two bits of the LCD latch, read with the board;
+//! - two 4-digit LCDs, each fed a bit at a time by a PCF2112 through the same latch.
+//!
+//! The ROMs are the user's own (`engines/retro/montec.zip`… on the card), never in this
+//! repository.
+
+use std::sync::Arc;
+
+use crate::cpu::bus65::{Io65, Mem, Memory};
+use crate::devices::board::START;
+use crate::devices::periodic::Periodic;
+use crate::devices::seg7;
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
+use shakmaty::{Bitboard, Square};
+
+use crate::cpu::run::cmos65::{Chip, Core, blank_image, put};
+use crate::devices::led_sampler::LedSampler;
+use crate::devices::pcf2112::Displays;
+pub use crate::follow::Halt;
+
+/// Cycles between two looks at the LEDs: not a divisor of the ticks.
+const SAMPLE: u64 = 0x7f1;
+
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        /// Monte Carlo, versions MC3 and MC2.
+        MonteCarlo = "montec",
+        MonteCarloA = "monteca",
+        MonteCarlo4 = "montec4",
+        /// Monte Carlo IV: Limited Edition.
+        MonteCarlo4Le = "montec4le",
+    }
+}
+
+impl Model {
+    /// Schröder's program (Monte Carlo IV).
+    fn four(self) -> bool {
+        matches!(self, Model::MonteCarlo4 | Model::MonteCarlo4Le)
+    }
+
+    /// The CPU clock.
+    pub(crate) fn clock(self) -> u64 {
+        if self == Model::MonteCarlo4Le {
+            8_000_000
+        } else {
+            4_000_000
+        }
+    }
+
+    /// Cycles between two IRQs (about 488 a second).
+    fn tick(self) -> u64 {
+        if self == Model::MonteCarlo4Le {
+            0x4000
+        } else {
+            0x2000
+        }
+    }
+
+    /// The 64 KB the CPU's addresses read, from the set's ROM (`rom::load_set`): at `$8000`.
+    pub fn image(self, set: &[u8]) -> Box<[u8; 0x10000]> {
+        let mut image = blank_image(0xff);
+        put(&mut image, 0x10000 - set.len().min(0x10000), set);
+        image
+    }
+}
+
+/// The keys, as MAME's `KEY.0` and `KEY.1` ports: (bank, bit).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    /// BOOK, 9.
+    Book,
+    /// POS, 0.
+    Pos,
+    Mem,
+    Info,
+    Cl,
+    Lev,
+    Ent,
+    Res,
+    /// Pawn, 1.
+    Pawn,
+    /// Knight, 2.
+    Knight,
+    /// Bishop, 3.
+    Bishop,
+    /// Rook, 4.
+    Rook,
+    /// Queen, 5.
+    Queen,
+    /// King, 6.
+    King,
+    /// Black, 7.
+    Black,
+    /// White, 8.
+    White,
+}
+
+impl Key {
+    fn bank_bit(self) -> (usize, u8) {
+        match self {
+            Key::Book => (0, 0x01),
+            Key::Pos => (0, 0x02),
+            Key::Mem => (0, 0x04),
+            Key::Info => (0, 0x08),
+            Key::Cl => (0, 0x10),
+            Key::Lev => (0, 0x20),
+            Key::Ent => (0, 0x40),
+            Key::Res => (0, 0x80),
+            Key::Pawn => (1, 0x01),
+            Key::Knight => (1, 0x02),
+            Key::Bishop => (1, 0x04),
+            Key::Rook => (1, 0x08),
+            Key::Queen => (1, 0x10),
+            Key::King => (1, 0x20),
+            Key::Black => (1, 0x40),
+            Key::White => (1, 0x80),
+        }
+    }
+}
+
+/// The I/O the CPU sees.
+#[derive(Clone)]
+struct Io {
+    /// The board's rank selection (a low bit selects).
+    mux: u8,
+    /// The board LEDs' byte.
+    leds: u8,
+    /// The LCD latch: the keys' banks (a low bit each) and the PCF2112s' lines.
+    displays: Displays,
+    occupied: Bitboard,
+    /// Keys held down, by bank.
+    keys: [u8; 2],
+    samples: LedSampler<8, 64>,
+}
+
+impl Io {
+    /// The occupied squares of the selected ranks, a high bit each, with the selected banks'
+    /// keys.
+    #[inline]
+    fn input(&self) -> u8 {
+        let mut data = 0;
+        let selected = !self.mux;
+        for rank in 0..8 {
+            if selected & (1 << rank) != 0 {
+                data |= (self.occupied.0 >> (8 * rank)) as u8;
+            }
+        }
+        for bank in 0..2 {
+            if self.displays.latch() & (1 << bank) == 0 {
+                data |= self.keys[bank];
+            }
+        }
+        data
+    }
+
+    /// Counts the board LEDs on now.
+    fn sample(&mut self) {
+        self.samples
+            .sample(u32::from(!self.mux), u32::from(self.leds));
+    }
+}
+
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        match address {
+            0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)],
+            0x8000..=0xffff => mem.rom[usize::from(address)],
+            0x2000 => {
+                mem.pins.set_irq(false);
+                0
+            }
+            0x2400 => self.input(),
+            _ => 0xff,
+        }
+    }
+
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        match address {
+            0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)] = value,
+            0x2000 => mem.pins.set_irq(false),
+            0x2800 => self.mux = value,
+            0x2c00 => self.leds = value,
+            0x3000..=0x3007 => self.displays.set(address, value & 0x80 != 0),
+            _ => {}
+        }
+    }
+}
+
+/// A Monte Carlo, its time counted in its own cycles.
+#[derive(Clone)]
+pub struct Machine {
+    model: Model,
+    cpu: Core<Io>,
+    tick: Periodic,
+    look: Periodic,
+    /// The board turned round: the Monte Carlo plays White from the top (its ENT at the start,
+    /// as Ronco's interface has it).
+    turned: bool,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    /// The machine switched on for the first time (its memory blank), its pieces in the
+    /// starting position, from its set's ROM (`rom::load_set`).
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set.bytes()));
+        let mut mem = Memory::new(rom, 0x2000);
+        mem.map.ram(0x0000, 0x1fff, usize::from);
+        mem.map.rom(0x8000, 0xffff, usize::from);
+        let io = Io {
+            mux: 0xff,
+            leds: 0,
+            displays: Displays::default(),
+            occupied: START,
+            keys: [0; 2],
+            samples: LedSampler::default(),
+        };
+        let chip = if model == Model::MonteCarlo4Le {
+            Chip::W65c02
+        } else {
+            Chip::R65c02
+        };
+        Machine {
+            model,
+            cpu: Core::new(chip, mem, io),
+            tick: Periodic::every(model.tick()),
+            look: Periodic::every(SAMPLE),
+            turned: false,
+        }
+    }
+
+    pub fn model(&self) -> Model {
+        self.model
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let (bank, bit) = key.bank_bit();
+        self.cpu.bus().keys[bank] |= bit;
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.cpu.bus().keys[bank] &= !bit;
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// The square as the machine sees it: turned round if it plays from the top.
+    fn seen(&self, square: Square) -> Square {
+        if self.turned {
+            square.flip_vertical().flip_horizontal()
+        } else {
+            square
+        }
+    }
+
+    /// Lifts the piece on `square` (or puts one there), then waits `seconds`.
+    pub(crate) fn set_square(
+        &mut self,
+        square: Square,
+        occupied: bool,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        let seen = self.seen(square);
+        self.cpu.bus().occupied.set(seen, occupied);
+        self.run(seconds, stop)
+    }
+
+    /// Touches a square as Ronco's interface does to set a level: its piece lifted and put back
+    /// (or one put and lifted) in `seconds`.
+    pub(crate) fn touch(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        let occupied = self.cpu.bus_ref().occupied.contains(square);
+        self.cpu.bus().occupied.set(square, !occupied);
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.cpu.bus().occupied.set(square, occupied);
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// The board LEDs on in one look of sixteen or more since the last call, as the machine
+    /// sees the board.
+    pub(crate) fn take_lit(&mut self) -> Bitboard {
+        self.cpu.bus().samples.take(16).squares()
+    }
+
+    /// The displays' digits as 7-segment patterns, as MAME's outputs `digit0` to `digit7`: the
+    /// upper display, then the lower.
+    pub(crate) fn digits(&self) -> [u8; 8] {
+        self.cpu.bus_ref().displays.digits()
+    }
+}
+
+// ---- The machine as an engine ----
+
+use shakmaty::{Chess, Move, Role};
+
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
+use crate::player::sensors::{self, FINGER, SensorBoard};
+
+impl Model {
+    /// The level as Ronco's interfaces write it: the square touched after LEV (`c2`), a file
+    /// the machine offers.
+    pub fn level(self, text: &str) -> Option<Square> {
+        let square = crate::opponent::square_named(text)?;
+        let files = if self.four() { 6 } else { 5 };
+        (u32::from(square.file()) < files).then_some(square)
+    }
+
+    /// The level a new game starts at (Ronco's interfaces).
+    fn first_level(self) -> Square {
+        if self.four() { Square::A2 } else { Square::C2 }
+    }
+}
+
+impl Machine {
+    /// Sets the level as Ronco's interfaces do: LEV, the level's square touched, ENT (Monte
+    /// Carlo IV: CL).
+    pub fn set_level(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Lev, FINGER, stop)?;
+        self.run(0.5, stop)?;
+        self.touch(level, FINGER, stop)?;
+        self.run(0.5, stop)?;
+        let close = if self.model.four() { Key::Cl } else { Key::Ent };
+        self.press(close, FINGER, stop)
+    }
+
+    /// The level LEV shows, its square lit (and CL to leave it).
+    pub fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Square>, Halt> {
+        self.press(Key::Lev, FINGER, stop)?;
+        self.take_lit();
+        self.run(0.5, stop)?;
+        let shown = self.take_lit().single_square();
+        self.press(Key::Cl, FINGER, stop)?;
+        Ok(shown)
+    }
+
+    /// The promotion a display shows: `Pr` and the piece.
+    fn shown_promotion(&self) -> Option<Role> {
+        let d = self.digits();
+        let pr = |p: u8, r: u8| p & 0x7f == 0x73 && r & 0x7f == 0x50;
+        if pr(d[0], d[1]) {
+            seg7::german_piece(d[3])
+        } else if pr(d[4], d[5]) {
+            seg7::german_piece(d[7])
+        } else {
+            None
+        }
+    }
+}
+
+impl SensorBoard for Machine {
+    fn set_square(
+        &mut self,
+        square: Square,
+        occupied: bool,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Machine::set_square(self, square, occupied, seconds, stop)
+    }
+
+    /// Two LEDs lit (turned round if the board is): a piece of the side to move, and where it
+    /// goes; none while both displays show their dot (Ronco's interfaces); a promotion's piece
+    /// on a display.
+    fn shown_move(&mut self, position: &Chess) -> Option<Move> {
+        let lit = self.take_lit();
+        let d = self.digits();
+        if d[1] & 0x80 != 0 && d[5] & 0x80 != 0 {
+            return None;
+        }
+        let lit: Bitboard = lit.into_iter().map(|s| self.seen(s)).collect();
+        let (from, to) = sensors::two_lit(position, lit)?;
+        move_from_to(position, from, to, self.shown_promotion())
+    }
+
+    /// A second, as Ronco's plugin waits once a move shows.
+    fn settle(&self) -> f64 {
+        1.0
+    }
+
+    /// Longer than the Monte Carlo IV's flashing: the piece's square, then where it goes, a
+    /// quarter of a second each.
+    fn look(&self) -> f64 {
+        0.6
+    }
+
+    /// The piece's key alone (Ronco's interface).
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Rook,
+            Role::Bishop => Key::Bishop,
+            Role::Knight => Key::Knight,
+            _ => Key::Queen,
+        };
+        Machine::press(self, key, FINGER, stop)
+    }
+}
+
+impl Clocked for Machine {
+    /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        loop {
+            let now = self.cpu.cycles();
+            if self.tick.due(now) {
+                self.cpu.mem().pins.set_irq(true);
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+            if self.look.due(now) {
+                self.cpu.bus().sample();
+            }
+            if now >= end {
+                return Ok(());
+            }
+            let deadline = end.min(self.tick.at()).min(self.look.at());
+            if !self.cpu.run_until(deadline) {
+                return Err(Halt::Crashed);
+            }
+        }
+    }
+
+    fn seconds(&self) -> f64 {
+        self.cpu.cycles() as f64 / self.model.clock() as f64
+    }
+}
+
+impl Hands for Machine {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        sensors::play(self, position, m, stop)
+    }
+
+    /// ENT; the Monte Carlo then plays from the top of the board.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.turned = !self.model.four();
+        Machine::press(self, Key::Ent, FINGER, stop)
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        sensors::answer(self, position, longest, stop)
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = Square;
+
+    /// `Level`: the square touched after LEV (`c2`…).
+    fn level(&self, text: &str) -> Option<Square> {
+        self.model.level(text)
+    }
+
+    fn first_level(&self) -> Square {
+        self.model.first_level()
+    }
+
+    /// The machine switched on and set to `level`, at the starting position.
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(2.0, stop)?;
+        if level != self.model.first_level() {
+            self.set_level(level, stop)?;
+        }
+        Ok(())
+    }
+}

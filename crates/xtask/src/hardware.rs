@@ -28,11 +28,11 @@ const AROUND: [(&str, &str); 6] = [
     ),
     ("crates/remote/src/server.rs", "the bridge's side, on a PC"),
     (
-        "crates/retro/src/eag68k/dual.rs",
+        "crates/retro/src/machines/fidelity/eag68k/dual.rs",
         "the comparison of the two ways to run the V5, which the board's measures build",
     ),
     (
-        "crates/retro/src/rom.rs",
+        "crates/romset/src/lib.rs",
         "the search of a folder of the PC for ROMs, for femtochess-roms",
     ),
     (

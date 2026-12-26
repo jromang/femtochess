@@ -119,7 +119,7 @@ pub fn choose(position: &Chess, history: &[Chess], last: Color) -> Option<(Move,
 
 /// The legal moves in python-chess's order: pieces by square from h8 down, then castling, pawn
 /// captures, pawn pushes, double pushes and en passant; in check, the king's moves first.
-pub fn python_order(position: &Chess) -> MoveList {
+pub(crate) fn python_order(position: &Chess) -> MoveList {
     let in_check = position.is_check();
     let mut moves = position.legal_moves();
     let down = |sq: Square| 63 - u8::from(sq);

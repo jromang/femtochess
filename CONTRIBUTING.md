@@ -39,11 +39,11 @@ cargo xtask firmware      # the firmware's lints; the first time, it fetches ESP
 and `FEMTOCHESS_MEMORY` change that.
 
 The ROMs are found in `$FEMTOCHESS_ROMS`, in `rom/`, or on the simulator's card. They cannot go to a
-public runner, so **run `cargo xtask test --full` before merging a change to `crates/retro` or
+public runner, so **run `cargo xtask test --full` before merging a change to `crates/retro*` or
 `crates/m68k`**.
 
 The emulated processors are checked against suites and vectors that were not written with them
-(`crates/retro/src/cpu/tests`). Those recorded from MAME run with the other tests;
+(`crates/retro-cpu/src/tests`). Those recorded from MAME run with the other tests;
 `tools/vintage/conformance` records them again.
 
 The screens are compared with pictures (`crates/ui/tests/screens/`), and what the model shows with

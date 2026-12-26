@@ -1,0 +1,408 @@
+//! Intelligent Games' Intelligent Chess (1980, made by SciSys), by the people behind the Super
+//! System III and the Mark V. The hardware follows MAME's driver
+//! (`src/mame/saitek/intchess.cpp`, BSD-3-Clause, copyright hap, thanks to Berger, Achim):
+//!
+//! - a 6502 at about 1.1 MHz (a 4.43 MHz PAL crystal divided by 4), 2 KB of RAM, the program's
+//!   8 KB at `$4000`; a 6522 VIA whose timers interrupt the CPU;
+//! - an MM74C923 encoder scanning twenty keys 500 times a second: a key's code read at `$1000`,
+//!   its data-available line on CA2 and PB4;
+//! - four 7-segment digits that show the moves, multiplexed on the VIA's ports;
+//! - a television picture of the board, its frames on CB2 (50 a second; the picture itself is
+//!   left out, as is the cassette).
+//!
+//! Played as Sandro Ronco's `mame-chessengine` interface plays it (BSD-3-Clause): Reset, New
+//! Game, Level until the display shows the level, Enter; a move typed as its two squares and
+//! Enter; Enter to start as White. It always promotes to a queen.
+//!
+//! The ROMs are the user's own (`engines/retro/intchess.zip` on the card), never in this
+//! repository.
+
+use std::sync::Arc;
+
+use crate::cpu::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::periodic::Periodic;
+use crate::devices::seg7;
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
+use shakmaty::Square;
+
+use crate::cpu::run::m6502::{self, Chip, Core, Hardware};
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::via6522::{Output, Via6522};
+pub use crate::follow::Halt;
+
+/// The CPU clock: the PAL crystal (4.433619 MHz) divided by 4.
+pub(crate) const CLOCK: u64 = 1_108_405;
+
+models! {
+    pub enum Model {
+        IntelligentChess = "intchess",
+    }
+}
+
+/// The keys: (the encoder's X line, its Y bit).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    /// A to H, 1 to 8: a file or a rank, by its number (1 to 8); also the pieces and colours.
+    Square(u8),
+    /// Level, Clear Square.
+    Level,
+    Clear,
+    Flash,
+    /// New Game, Clear Board.
+    NewGame,
+    Enter,
+    TakeBack,
+    Mode,
+    Find,
+    NextBest,
+    Record,
+    Place,
+    Step,
+}
+
+impl Key {
+    fn x_y(self) -> (usize, u8) {
+        match self {
+            Key::Square(n) => {
+                let n = n.clamp(1, 8) - 1;
+                (usize::from(n & 3), 1 << (n >> 2))
+            }
+            Key::Level => (0, 0x04),
+            Key::Clear => (0, 0x08),
+            Key::Flash => (0, 0x10),
+            Key::NewGame => (1, 0x04),
+            Key::Enter => (1, 0x08),
+            Key::TakeBack => (1, 0x10),
+            Key::Mode => (2, 0x04),
+            Key::Find => (2, 0x08),
+            Key::NextBest => (2, 0x10),
+            Key::Record => (3, 0x04),
+            Key::Place => (3, 0x08),
+            Key::Step => (3, 0x10),
+        }
+    }
+}
+
+/// The MM74C923 keyboard encoder: it scans one line of keys at each tick, and holds the first
+/// key found until it is let go.
+#[derive(Clone, Copy, Debug, Default)]
+struct Encoder {
+    x: u8,
+    y: u8,
+    inhibit: bool,
+    data: u8,
+    next_data: u8,
+    da: bool,
+    next_da: bool,
+}
+
+impl Encoder {
+    /// A scan: the outputs latched from the last one, the next line looked at (`keys`: the keys
+    /// held, by line, a bit each); whether data-available changed.
+    fn scan(&mut self, keys: &[u8; 4]) -> bool {
+        self.data = self.next_data;
+        let changed = self.da != self.next_da;
+        self.da = self.next_da;
+        if !self.inhibit {
+            self.x = (self.x + 1) & 3;
+        }
+        let held = keys[usize::from(self.x)];
+        if self.inhibit {
+            if held >> self.y & 1 == 0 {
+                self.inhibit = false;
+                self.next_da = false;
+            }
+        } else if let Some(y) = (0..5u8).rev().find(|&y| held >> y & 1 != 0) {
+            self.inhibit = true;
+            self.next_da = true;
+            self.y = y;
+            self.next_data = y << 2 | self.x;
+        }
+        changed
+    }
+}
+
+/// Everything the CPU sees: memory, the VIA, the encoder.
+#[derive(Clone)]
+struct Io {
+    vram: [u8; 0x100],
+    via: Via6522,
+    encoder: Encoder,
+    keys: [u8; 4],
+    scan: Periodic,
+    frame: Periodic,
+    now: u64,
+    /// The digits: four rows (PB0–PB3) of segments (port A).
+    digits: LedMatrix<32>,
+}
+
+impl Io {
+    fn update_digits(&mut self) {
+        let segments = (!self.via.port_a()).reverse_bits();
+        let rows = self.via.port_b() & 0x0f;
+        self.digits
+            .drive(self.now, u32::from(rows), u32::from(segments & 0x7f));
+    }
+
+    fn via_read(&mut self, address: u16) -> u8 {
+        let pb = if self.encoder.da { 0x10 } else { 0 };
+        self.via.read(address, self.now, 0xff, pb)
+    }
+
+    /// A write to the VIA: the slice ends at its next event (a timer set).
+    fn via_write(&mut self, pins: &mut Pins, address: u16, value: u8) {
+        if self.via.write(address, value, self.now) != Output::None {
+            self.update_digits();
+        }
+        pins.set_deadline(pins.deadline.min(self.via.next_event()));
+    }
+}
+
+impl Io65 for Io {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        self.now = mem.pins.now();
+        let address = address & 0x7fff;
+        let value = match address {
+            0x0000..=0x0fff => mem.ram[usize::from(address & 0x7ff)],
+            0x4000..=0x7fff => mem.rom[usize::from(address & 0x1fff)],
+            0x1000 => self.encoder.data,
+            0x1800..=0x18ff => self.vram[usize::from(address & 0xff)],
+            0x2800..=0x280f => self.via_read(address),
+            _ => 0,
+        };
+        self.lines(mem.pins);
+        value
+    }
+
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        self.now = mem.pins.now();
+        let address = address & 0x7fff;
+        match address {
+            0x0000..=0x0fff => mem.ram[usize::from(address & 0x7ff)] = value,
+            0x1800..=0x18ff => self.vram[usize::from(address & 0xff)] = value & 0x0f,
+            0x2800..=0x280f => self.via_write(mem.pins, address, value),
+            _ => {}
+        }
+        self.lines(mem.pins);
+    }
+}
+
+impl Hardware for Io {
+    fn next_event(&self) -> u64 {
+        self.via
+            .next_event()
+            .min(self.scan.at())
+            .min(self.frame.at())
+    }
+
+    fn advance(&mut self, _pins: &mut Pins, now: u64) {
+        self.now = now;
+        if self.via.advance(now) != Output::None {
+            self.update_digits();
+        }
+        if self.scan.due(now) && self.encoder.scan(&self.keys) {
+            self.via.set_ca2(self.encoder.da);
+        }
+        // A frame: the picture's vertical blank on CB2.
+        if self.frame.due(now) {
+            self.via.set_cb2(true);
+            self.via.set_cb2(false);
+        }
+    }
+
+    /// The VIA's interrupt.
+    fn lines(&self, pins: &mut Pins) {
+        pins.set_irq(self.via.irq());
+    }
+}
+
+/// A segment lit for this share of a look is on: four digits share the time.
+const LIT: f32 = 0.03;
+
+/// What the display showed over a look.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Display {
+    duty: Duty<32>,
+}
+
+impl Display {
+    /// The four digits, left to right, as 7-segment patterns (bit 0: segment a … bit 6: g).
+    pub(crate) fn digits(&self) -> [u8; 4] {
+        [0, 1, 2, 3].map(|row| self.duty.row(row, LIT) & 0x7f)
+    }
+}
+
+/// An Intelligent Chess, its time counted in its own cycles.
+#[derive(Clone)]
+pub struct Machine {
+    core: Core<Io>,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    /// The machine switched on, from its set's ROMs in order (`rom::load_set`): the program's
+    /// two 4 KB ROMs (the picture's sprites after them left out).
+    pub fn new(_: Model, set: &VerifiedSet) -> Machine {
+        let mut rom = [0xff; 0x2000];
+        let n = set.bytes().len().min(0x2000);
+        rom[..n].copy_from_slice(&set.bytes()[..n]);
+        let mut mem = Memory::new(Arc::new(rom), 0x800);
+        // 15 address lines: the 32 KB seen twice.
+        for base in [0x0000, 0x8000] {
+            mem.map.ram(base, base + 0x0fff, |a| usize::from(a & 0x7ff));
+            mem.map
+                .rom(base + 0x4000, base + 0x7fff, |a| usize::from(a & 0x1fff));
+        }
+        let io = Io {
+            vram: [0; 0x100],
+            via: Via6522::default(),
+            encoder: Encoder::default(),
+            keys: [0; 4],
+            scan: Periodic::new(CLOCK, 500),
+            frame: Periodic::new(CLOCK, 50),
+            now: 0,
+            digits: LedMatrix::new(8),
+        };
+        Machine {
+            core: Core::new(Chip::Nmos, mem, io),
+        }
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let (x, y) = key.x_y();
+        self.core.io_mut().keys[x] |= y;
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.core.io_mut().keys[x] &= !y;
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// Reset: the CPU and the VIA.
+    pub fn reset(&mut self) {
+        self.core.io_mut().via = Via6522::default();
+        self.core.reset();
+    }
+
+    /// The display since the last look.
+    pub(crate) fn display(&mut self) -> Display {
+        let now = self.core.cycles();
+        Display {
+            duty: self.core.io_mut().digits.look(now),
+        }
+    }
+
+    /// The display over a look.
+    pub(crate) fn look_display(&mut self, stop: &dyn Fn() -> bool) -> Result<Display, Halt> {
+        self.display();
+        self.run(LOOK * 2.0, stop)?;
+        Ok(self.display())
+    }
+
+    /// Level until the display shows `level` (`L`, then its number), then Enter.
+    pub fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<bool, Halt> {
+        let tens = if level > 9 { 0x06 } else { 0 };
+        let mut taken = false;
+        for _ in 0..16 {
+            self.press(Key::Level, FINGER, stop)?;
+            let d = self.look_display(stop)?.digits();
+            if d[0] == 0x38 && d[2] == tens && seg7::digit(d[3]) == Some(level % 10) {
+                taken = true;
+                break;
+            }
+        }
+        self.press(Key::Enter, FINGER, stop)?;
+        Ok(taken)
+    }
+}
+
+// ---- The machine as an engine ----
+
+use shakmaty::{Chess, Move};
+
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to, target};
+use crate::player::keypad::{self, Keypad, LOOK};
+
+/// How long a finger stays on a key.
+const FINGER: f64 = 0.5;
+
+impl Keypad for Machine {
+    /// The move the display shows (its two squares); blank while it thinks.
+    fn shown_move(&mut self, position: &Chess) -> Option<Move> {
+        let d = self.display().digits();
+        let from = seg7::square(d[0], d[1])?;
+        let to = seg7::square(d[2], d[3])?;
+        move_from_to(position, from, to, None)
+    }
+}
+
+impl Machine {
+    /// Types `square`: its file's key, its rank's.
+    fn type_square(&mut self, square: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Square(u8::from(square.file()) + 1), FINGER, stop)?;
+        self.press(Key::Square(u8::from(square.rank()) + 1), FINGER, stop)
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        m6502::run(&mut self.core, (seconds * CLOCK as f64) as u64, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.core.cycles() as f64 / CLOCK as f64
+    }
+}
+
+impl Hands for Machine {
+    /// The move typed: its two squares (a castling's king's), Enter.
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let Some(from) = m.from() else {
+            return Ok(());
+        };
+        self.type_square(from, stop)?;
+        self.type_square(target(position, m), stop)?;
+        self.press(Key::Enter, FINGER, stop)
+    }
+
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Enter, FINGER, stop)
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        keypad::answer(self, position, longest, stop)
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    /// `Level`: 1 to 13.
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=13)
+    }
+
+    fn first_level(&self) -> u8 {
+        1
+    }
+
+    /// The machine switched on, reset, New Game pressed and set to `level`.
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(0.5, stop)?;
+        self.reset();
+        self.run(0.5, stop)?;
+        self.press(Key::NewGame, FINGER, stop)?;
+        self.run(0.5, stop)?;
+        if level != 1 {
+            self.set_level(level, stop)?;
+        }
+        Ok(())
+    }
+}

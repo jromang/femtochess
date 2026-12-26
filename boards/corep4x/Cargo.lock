@@ -1554,6 +1554,7 @@ dependencies = [
  "femtochess-puzzles",
  "femtochess-remote",
  "femtochess-retro",
+ "femtochess-romset",
  "femtochess-sdpack",
  "femtochess-storage",
  "femtochess-tablebase",
@@ -1809,15 +1810,41 @@ dependencies = [
 name = "femtochess-retro"
 version = "0.2.9"
 dependencies = [
- "bytemuck",
- "femtochess-bounded",
  "femtochess-engines",
  "femtochess-m68k",
- "femtochess-rv32",
- "flate2",
+ "femtochess-retro-cpu",
+ "femtochess-retro-devices",
+ "femtochess-romset",
  "log",
- "sha2",
  "shakmaty",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "femtochess-retro-cpu"
+version = "0.2.9"
+dependencies = [
+ "bytemuck",
+ "femtochess-m68k",
+ "femtochess-retro-devices",
+ "femtochess-rv32",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "femtochess-retro-devices"
+version = "0.2.9"
+dependencies = [
+ "shakmaty",
+]
+
+[[package]]
+name = "femtochess-romset"
+version = "0.2.9"
+dependencies = [
+ "femtochess-bounded",
+ "flate2",
+ "sha2",
  "thiserror 2.0.21",
 ]
 
@@ -1930,7 +1957,7 @@ dependencies = [
  "femtochess-http-server",
  "femtochess-platform",
  "femtochess-random",
- "femtochess-retro",
+ "femtochess-romset",
  "femtochess-storage",
  "flate2",
  "form_urlencoded",

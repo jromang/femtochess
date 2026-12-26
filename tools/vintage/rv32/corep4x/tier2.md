@@ -86,7 +86,7 @@ in this representation. It pins the existing register assignment at
 joins and calls. There are no global SSA merges or speculative memory
 loads. This runs inside the firmware with no LLVM runtime.
 
-* [Sampling and publication](../../../../crates/retro/src/rv32/tier.rs)
+* [Sampling and publication](../../../../crates/retro-cpu/src/rv32/tier.rs)
   use one profile per linked image. The final build samples one call in
   eight with a rotating slot. A call that spends no guest clocks earns
   no heat. Entry cost is capped at 256 clocks. A scheduler deadline

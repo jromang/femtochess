@@ -2,7 +2,7 @@
 
     python3 tools/vintage/conformance/record.py --mame /usr/lib/mame/mame --roms rom [CORE …]
 
-README.md, beside this file, says how. The vectors go to crates/retro/tests/vectors/.
+README.md, beside this file, says how. The vectors go to crates/retro-cpu/tests/vectors/.
 """
 
 import argparse
@@ -24,7 +24,7 @@ from cores import CORES
 
 HERE = Path(__file__).resolve().parent
 WARM_UP = 4
-VECTORS = HERE.parents[2] / "crates/retro/tests/vectors"
+VECTORS = HERE.parents[2] / "crates/retro-cpu/tests/vectors"
 
 
 @dataclass

@@ -3,8 +3,8 @@
 use crate::support::play::{Find, engine_at};
 use crate::support::{keyed, roms};
 use femtochess_engines::Engine;
-use femtochess_retro::cp2000::{Key, Machine, Model};
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::machines::saitek::cp2000::{Key, Machine, Model};
 use femtochess_retro::rom::VerifiedSet;
 use keyed::{NEVER, game, player_move};
 use shakmaty::Square;

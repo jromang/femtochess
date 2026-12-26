@@ -5,8 +5,8 @@ use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::machines::fidelity::sensory48::{Key, Machine, Model};
 use femtochess_retro::rom::VerifiedSet;
-use femtochess_retro::sensory48::{Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 

@@ -3,8 +3,8 @@
 use crate::support::keyed::{NEVER, uci};
 use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
-use femtochess_retro::cexpert::{Key, Machine, Model};
 use femtochess_retro::follow::{Clocked, Hands};
+use femtochess_retro::machines::novag::cexpert::{Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Move, Position, Role, Square};
 

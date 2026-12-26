@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build outside the firmware workspace. Pass a second source tree for A/B runs.
+# Build outside the firmware workspace. Pass a second source tree for A/B runs: one whose machines
+# are at other paths takes the build.sh and the bench.rs of its own.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(realpath "${2:-$here/../../..}")
@@ -82,6 +83,10 @@ RUST
 if [[ "${BENCH_SIZE_ONLY:-0}" != 1 ]]; then
     cat >> Cargo.toml <<'PROFILE'
 [profile.release.package.femtochess-retro]
+opt-level = 3
+[profile.release.package.femtochess-retro-cpu]
+opt-level = 3
+[profile.release.package.femtochess-retro-devices]
 opt-level = 3
 [profile.release.package.femtochess-m68k]
 opt-level = 3

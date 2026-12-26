@@ -51,12 +51,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bytemuck"
-version = "1.25.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
-
-[[package]]
 name = "byteorder"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -296,7 +290,7 @@ dependencies = [
  "femtochess-puzzles",
  "femtochess-random",
  "femtochess-remote",
- "femtochess-retro",
+ "femtochess-romset",
  "femtochess-sdpack",
  "femtochess-tablebase",
  "femtochess-test-support",
@@ -344,10 +338,6 @@ dependencies = [
  "sha2",
  "thiserror",
 ]
-
-[[package]]
-name = "femtochess-m68k"
-version = "0.4.2"
 
 [[package]]
 name = "femtochess-maia3"
@@ -429,17 +419,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "femtochess-retro"
+name = "femtochess-romset"
 version = "0.2.9"
 dependencies = [
- "bytemuck",
  "femtochess-bounded",
- "femtochess-engines",
- "femtochess-m68k",
  "flate2",
- "log",
  "sha2",
- "shakmaty",
  "thiserror",
 ]
 
@@ -545,7 +530,7 @@ dependencies = [
  "femtochess-http-server",
  "femtochess-platform",
  "femtochess-random",
- "femtochess-retro",
+ "femtochess-romset",
  "femtochess-storage",
  "flate2",
  "form_urlencoded",

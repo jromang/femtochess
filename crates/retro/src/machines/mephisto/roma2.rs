@@ -1,0 +1,484 @@
+//! Hegener + Glaser's Mephisto Roma II (1989), a cost-reduced Roma 68000 module, and Montreal
+//! 68000 (1993), a stand-alone machine on the same hardware: both play Richard Lang's Roma
+//! program of 1987. The hardware follows MAME's driver (`src/mame/hegenerglaser/roma2.cpp`,
+//! `mboard.cpp`, `mdisplay1.cpp`; BSD-3-Clause, copyright hap, Sandro Ronco):
+//!
+//! - a 68000 at 9.8304 MHz (Roma II) or 12.288 MHz (Montreal), the program's two 32 KB ROMs
+//!   interleaved (even and odd bytes) at 0, 16 KB of RAM at `$800000`;
+//! - an interrupt at level 5, 120 times a second (150 on the Montreal), held until
+//!   acknowledged;
+//! - the modular sensor board of the 6502 machines ([`crate::machines::mephisto::mm2`]): ranks selected with a
+//!   low bit, a low bit per occupied square, the LEDs through the same selection;
+//! - a 74HC259 latch whose first four outputs select a row of four keys (a low bit) and whose
+//!   fifth drives the common of the 4-digit LCD module, fed through a 32-bit shift register.
+//!
+//! The ROMs come from MAME's sets (`engines/retro/roma2.zip`…), never from this repository.
+
+use std::sync::Arc;
+
+use m68k::{IackResponse, Processor, Size};
+use shakmaty::{Bitboard, Square};
+
+use crate::cpu::bus68k::{Bus68k, Io68k, Pins};
+use crate::cpu::run::run68k::{Timebase, ranks_of};
+use crate::devices::board::START;
+use crate::devices::led_sampler::LedSampler;
+use crate::devices::seg7;
+pub use crate::follow::Halt;
+use crate::machines::mephisto::panel::Key;
+use crate::machines::mephisto::panel::{Panel, Question};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
+
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        Roma2 = "roma2",
+        Montreal = "montreal",
+    }
+}
+
+impl Model {
+    /// The CPU clock.
+    pub(crate) fn clock(self) -> u64 {
+        match self {
+            Model::Roma2 => 9_830_400,
+            Model::Montreal => 12_288_000,
+        }
+    }
+
+    /// The 64 KB the CPU reads, from the set's two ROMs in order (`rom::load_set`): the even
+    /// bytes', then the odd bytes'.
+    pub fn image(self, set: &[u8]) -> Vec<u8> {
+        let (even, odd) = set.split_at(set.len() / 2);
+        crate::image::interleave(even, odd)
+    }
+}
+
+/// The keys: (row, bit), the row chosen by a low bit of the latch.
+fn row_bit(key: Key) -> (usize, u8) {
+    match key {
+        Key::Info => (0, 0x01),
+        Key::Pos => (0, 0x02),
+        Key::Lev => (0, 0x04),
+        Key::Mem => (0, 0x08),
+        Key::Cl => (1, 0x01),
+        Key::Ent => (1, 0x02),
+        Key::A1 => (1, 0x04),
+        Key::B2 => (1, 0x08),
+        Key::C3 => (2, 0x01),
+        Key::D4 => (2, 0x02),
+        Key::E5 => (2, 0x04),
+        Key::F6 => (2, 0x08),
+        Key::G7 => (3, 0x01),
+        Key::H8 => (3, 0x02),
+        Key::Black => (3, 0x04),
+        Key::White => (3, 0x08),
+    }
+}
+
+/// The memories: the program's two ROMs, interleaved, and the RAM.
+#[derive(Clone)]
+struct Memory {
+    rom: Arc<[u8]>,
+    ram: Box<[u8; 0x4000]>,
+}
+
+impl Memory {
+    /// The CPU's bus: the ROM at 0, the RAM at `$800000`, the I/O.
+    fn bus<'a>(&'a mut self, pins: &'a mut Pins, io: &'a mut Io) -> Bus68k<'a> {
+        Bus68k::new(0xff_ffff, pins, io)
+            .rom(0, &self.rom, 0)
+            .ram(0x80_0000, &mut self.ram[..], 0)
+    }
+}
+
+/// The I/O.
+#[derive(Clone)]
+struct Io {
+    /// The 74HC259 latch: key rows (bits 0 to 3, a low bit selects), the LCD's common (bit 4).
+    latch: u8,
+    /// The board's rank selection (a low bit selects).
+    mux: u8,
+    /// The board LEDs' byte.
+    leds: u8,
+    /// The LCD's shift register.
+    lcd: u32,
+    /// The occupied squares, as the sensors see them.
+    occupied: Bitboard,
+    /// Keys held down, by row.
+    keys: [u8; 4],
+    /// Board LEDs seen at the looks.
+    lit: LedSampler<8, 64>,
+}
+
+impl Io {
+    /// The board's sensors for the selected ranks: a low bit per occupied square.
+    fn sensors(&self) -> u8 {
+        let selected = self.occupied.0 & ranks_of(self.mux);
+        let mut data = 0xff;
+        for rank in 0..8 {
+            data &= !((selected >> (8 * rank)) as u8);
+        }
+        data
+    }
+
+    /// The keys of the selected rows, a high bit each.
+    fn keys(&self) -> u8 {
+        let mut data = 0;
+        for (row, keys) in self.keys.iter().enumerate() {
+            if self.latch & (1 << row) == 0 {
+                data |= keys;
+            }
+        }
+        data
+    }
+
+    fn read_io(&self, a: u32) -> u8 {
+        match a {
+            0xd0_0000 => self.sensors(),
+            0xd0_0001 => self.keys(),
+            _ => 0,
+        }
+    }
+
+    fn write_io(&mut self, a: u32, data: u8) {
+        match a {
+            0x90_0000..=0x90_000f if a & 1 == 0 => {
+                let bit = 1 << ((a >> 1) & 7);
+                if data & 1 != 0 {
+                    self.latch |= bit;
+                } else {
+                    self.latch &= !bit;
+                }
+            }
+            0xb0_0000 => self.leds = data,
+            0xc0_0000 => self.mux = data,
+            0xe0_0000 => self.lcd = (self.lcd >> 8) | (u32::from(data) << 24),
+            _ => {}
+        }
+    }
+}
+
+impl Io68k for Io {
+    fn read(&mut self, _pins: &mut Pins, a: u32, size: Size) -> u32 {
+        match size {
+            Size::Byte => u32::from(self.read_io(a)),
+            _ => u32::from(self.read_io(a)) << 8 | u32::from(self.read_io(a + 1)),
+        }
+    }
+
+    fn write(&mut self, _pins: &mut Pins, a: u32, size: Size, value: u32) {
+        match size {
+            Size::Byte => self.write_io(a, value as u8),
+            _ => {
+                self.write_io(a, (value >> 8) as u8);
+                self.write_io(a + 1, value as u8);
+            }
+        }
+    }
+
+    /// The interrupt is acknowledged: the line drops (MAME's `irq5_line_hold`).
+    fn iack(&mut self, pins: &mut Pins, _level: u8) -> IackResponse {
+        pins.ipl = 0;
+        IackResponse::Autovector
+    }
+
+    /// The board LEDs lit now: a selected rank and a set bit of the LED byte for the file.
+    fn sample(&mut self) {
+        self.lit.sample(u32::from(!self.mux), u32::from(self.leds));
+    }
+}
+
+/// A Roma II or Montreal, its time counted in its own cycles.
+#[derive(Clone)]
+pub struct Machine {
+    model: Model,
+    cpu: Processor,
+    mem: Memory,
+    pins: Pins,
+    io: Io,
+    time: Timebase,
+}
+
+debug_by_time!(Machine);
+
+impl Machine {
+    /// The machine switched on, its pieces in the starting position (`rom`: the 64 KB the CPU
+    /// reads, [`Model::image`]).
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom = &model.image(set.bytes())[..];
+        let mut mem = Memory {
+            rom: Arc::from(rom),
+            ram: Box::new([0; 0x4000]),
+        };
+        let mut pins = Pins::default();
+        let mut io = Io {
+            latch: 0,
+            mux: 0xff,
+            leds: 0,
+            lcd: 0,
+            occupied: START,
+            keys: [0; 4],
+            lit: LedSampler::default(),
+        };
+        let mut cpu = Processor::new(m68k::Model::M68000);
+        cpu.reset(&mut mem.bus(&mut pins, &mut io));
+        Machine {
+            model,
+            cpu,
+            mem,
+            pins,
+            io,
+            // 0x14000 cycles between two interrupts.
+            time: Timebase::new(model.clock(), (model.clock() / 0x1_4000) as u32, 5),
+        }
+    }
+
+    pub fn model(&self) -> Model {
+        self.model
+    }
+
+    /// The CPU's instructions since the machine was switched on.
+    pub fn instructions(&self) -> u64 {
+        self.time.instructions()
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let (row, bit) = row_bit(key);
+        self.io.keys[row] |= bit;
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.io.keys[row] &= !bit;
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// Lifts the piece on `square` (or puts one there), then waits `seconds`.
+    pub(crate) fn set_square(
+        &mut self,
+        square: Square,
+        occupied: bool,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        self.io.occupied.set(square, occupied);
+        self.run(seconds, stop)
+    }
+
+    /// The LCD's four digits, left to right, as 7-segment patterns.
+    pub(crate) fn display(&self) -> [u8; 4] {
+        let data = if self.io.latch & 0x10 != 0 {
+            !self.io.lcd
+        } else {
+            self.io.lcd
+        };
+        [3, 2, 1, 0].map(|i| (data >> (i * 8)) as u8)
+    }
+
+    /// The display as text: 7-segment patterns read as letters and digits, `?` otherwise.
+    pub fn display_text(&self) -> String {
+        self.display()
+            .iter()
+            .map(|&d| seg7::character(d & 0x7f))
+            .collect()
+    }
+}
+
+// ---- The machine as an engine ----
+
+use shakmaty::{Chess, Move, Role};
+
+use crate::follow::{Clocked, FollowError, Hands, Shown};
+use crate::player::sensors::{self, FINGER, SensorBoard};
+
+/// How long a finger stays on a key when typing a level.
+const TYPING: f64 = 0.5;
+
+/// The Montreal's kinds of levels as typed (`nor4`, `bli2`, `tou0`…), and the letter its
+/// display shows for each, third from the left.
+const MONTREAL_KINDS: [(&str, u8); 6] = [
+    ("nor", 0x50),
+    ("tou", 0x1c),
+    ("bli", 0x30),
+    ("beg", 0x3d),
+    ("mat", 0x78),
+    ("inf", 0x71),
+];
+
+impl Model {
+    /// The level the machine starts at.
+    fn first_level(self) -> &'static str {
+        match self {
+            Model::Roma2 => "02",
+            Model::Montreal => "nor4",
+        }
+    }
+}
+
+/// A level as typed: Roma II's digits with spaces, colons and slashes (`03`, `50 00:00:30`),
+/// the Montreal's kind and digits (`nor4`, `bli2`).
+fn valid_level(model: Model, level: &str) -> bool {
+    let typed = |c: char| c.is_ascii_digit() || matches!(c, ' ' | ':' | '/');
+    match model {
+        Model::Roma2 => !level.is_empty() && level.chars().all(typed),
+        Model::Montreal => {
+            level.len() >= 3
+                && level.is_char_boundary(3)
+                && MONTREAL_KINDS.iter().any(|(k, _)| level[..3] == **k)
+                && level[3..].chars().all(typed)
+        }
+    }
+}
+
+impl Machine {
+    /// Types the characters of a level after its kind as Sandro Ronco's interfaces do
+    /// (BSD-3-Clause): its digits, ENT for a space, a colon or a slash, ENT once more where the
+    /// display then asks for it (`n`, or `C` on the Montreal).
+    fn type_digits(&mut self, digits: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        for c in digits.chars() {
+            match c {
+                ' ' | ':' | '/' => {
+                    self.press(Key::Ent, TYPING, stop)?;
+                    let again = match self.model {
+                        Model::Roma2 => c == ' ' && self.display()[3] & 0x7f == 0x54,
+                        Model::Montreal => self.display()[1] & 0x7f == 0x39,
+                    };
+                    if again {
+                        self.press(Key::Ent, TYPING, stop)?;
+                    }
+                }
+                _ => {
+                    if let Some(d) = c.to_digit(10) {
+                        self.press(Key::digit(d as u8), TYPING, stop)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Sets a level as Ronco's interfaces do: on the Roma II, LEV and the level typed; on the
+    /// Montreal, LEV, ENT, LEV until the display shows the level's kind, its digits typed; ENT.
+    pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Lev, TYPING, stop)?;
+        match self.model {
+            Model::Roma2 => self.type_digits(level, stop)?,
+            Model::Montreal => {
+                let letter = MONTREAL_KINDS
+                    .iter()
+                    .find(|(k, _)| level.get(..3) == Some(*k))
+                    .map_or(0, |&(_, letter)| letter);
+                self.press(Key::Ent, TYPING, stop)?;
+                for _ in 0..8 {
+                    if self.display()[2] & 0x7f == letter {
+                        break;
+                    }
+                    self.press(Key::Lev, TYPING, stop)?;
+                }
+                self.type_digits(level.get(3..).unwrap_or(""), stop)?;
+            }
+        }
+        self.press(Key::Ent, TYPING, stop)
+    }
+}
+
+impl Panel for Machine {
+    fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::press(self, key, seconds, stop)
+    }
+
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+}
+
+impl SensorBoard for Machine {
+    fn set_square(
+        &mut self,
+        square: Square,
+        occupied: bool,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        Machine::set_square(self, square, occupied, seconds, stop)
+    }
+
+    /// The move on the display (`C2C4`), as Ronco's interfaces read it.
+    fn shown_move(&mut self, position: &Chess) -> Option<Move> {
+        self.move_on_display(position)
+    }
+
+    fn before_move(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.clear_time(stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.tell_promotion(role, stop)
+    }
+
+    /// INFO, 1, then 0 to the next page, CL to close (Ronco's interface).
+    fn promotion_asked(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Role>, Halt> {
+        let question = Question {
+            open: &[Key::Info, Key::A1],
+            next: Key::White,
+            close: Key::Cl,
+        };
+        self.ask_promotion(&question, stop)
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let bus = &mut self.mem.bus(&mut self.pins, &mut self.io);
+        self.time.run(&mut self.cpu, bus, seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.time.seconds()
+    }
+}
+
+impl Hands for Machine {
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        sensors::play(self, position, m, stop)
+    }
+
+    /// ENT.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Ent, FINGER, stop)
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        sensors::answer(self, position, longest, stop)
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
+
+    /// `Level`: as typed, digits with spaces, colons and slashes (`03`, `50 00:00:30`); on the Montreal after the level's kind (`nor4`, `bli2`, `tou0`).
+    fn level(&self, text: &str) -> Option<String> {
+        Some(text.trim())
+            .filter(|text| valid_level(self.model, text))
+            .map(str::to_owned)
+    }
+
+    fn first_level(&self) -> String {
+        self.model.first_level().to_owned()
+    }
+
+    /// The machine switched on and set to `level`, at the starting position.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        if level != self.model.first_level() {
+            self.set_level(&level, stop)?;
+        }
+        Ok(())
+    }
+}

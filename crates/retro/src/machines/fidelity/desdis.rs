@@ -1,0 +1,801 @@
+//! Fidelity's Designer Display machines, Dan and Kathe Spracklen's programs: the Designer 2000
+//! and 2100 Display (1988) on a 65C02, the Designer Mach III Master 2265 (1989) on a 68000 and
+//! the Designer Mach IV Master 2325 (1991) on a 68020. The hardware follows MAME's driver
+//! (`src/mame/fidelity/desdis.cpp`, BSD-3-Clause, copyright hap, thanks to Berger and
+//! yoyo_chessboard):
+//!
+//! - a W65C02 at 6 MHz (the 2000: an R65C02 at 3 MHz), 8 KB of RAM, the program's ROM at
+//!   `$8000` and the 2100's opening book banked in 16 KB at `$4000`; or a 68000 at 16 MHz (its
+//!   ROM's address and data lines scrambled), or a 68020 at 20 MHz with RAM for a hash table;
+//! - an interrupt 600 times a second, a pulse of a few µs;
+//! - a 74259 latch written a bit at a time: bits 4 to 7 drive a 7442 whose outputs 0 to 7
+//!   select a rank of the board and a column of LEDs, 8 the keys, 9 the beeper; bits 0 and 1,
+//!   low, light the row of rank LEDs and the row of file LEDs; bit 2 the book's bank; bit 3 the
+//!   LCD's polarity;
+//! - a pressure-sensory board: a pressed square reads as pressed for a moment;
+//! - a 4-digit LCD driven through four more 74259s;
+//! - eight keys, read like the board.
+//!
+//! The ROMs are the user's own (`engines/retro/fdes2100d.zip`… on the card), never in this
+//! repository.
+
+use std::sync::Arc;
+
+use crate::cpu::bus65::{self, Cpu65, Io65, Map, Mem, Memory};
+use crate::devices::board::Buttons;
+use crate::devices::periodic::{Periodic, Pulse};
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
+use m68k::{Processor, Size};
+use shakmaty::Square;
+
+use crate::cpu::bus68k::{self, Bus68k, Io68k, Pins as Pins68k, Shared};
+use crate::devices::leds::{self, eight};
+use crate::devices::steady_leds::{Glow, SteadyLeds};
+pub use crate::follow::Halt;
+
+/// The Mach IV's hash table.
+const HASH: usize = 0x8_0000;
+
+models! {
+    /// The machines of the driver, by their MAME set.
+    pub enum Model {
+        Designer2000 = "fdes2000d",
+        Designer2100 = "fdes2100d",
+        Designer2100B = "fdes2100da",
+        MachIII = "fdes2265",
+        MachIIIB = "fdes2265a",
+        MachIV = "fdes2325",
+    }
+}
+
+impl Model {
+    /// On a 65C02.
+    fn m6502(self) -> bool {
+        matches!(
+            self,
+            Model::Designer2000 | Model::Designer2100 | Model::Designer2100B
+        )
+    }
+
+    /// The CPU clock, in the clocks its core counts (the 68020's raised to its speed on the
+    /// family engine: 7.35 clocks counted an instruction where it takes 3.4).
+    pub(crate) fn clock(self) -> u64 {
+        match self {
+            Model::Designer2000 => 3_000_000,
+            Model::Designer2100 | Model::Designer2100B => 6_000_000,
+            Model::MachIII | Model::MachIIIB => 16_000_000,
+            Model::MachIV => bus68k::m68020_clock(20_000_000),
+        }
+    }
+
+    /// How long the interrupt pulse lasts, in nanoseconds.
+    fn pulse_ns(self) -> u64 {
+        if self.m6502() { 15_250 } else { 6_000 }
+    }
+
+    /// The memory the CPU reads, from the set's ROMs in order (`rom::load_set`): the 65C02's
+    /// 32 KB program and its 32 KB book (blank on the 2000), the 68000's 64 KB descrambled,
+    /// the 68020's 64 KB as it is.
+    pub fn image(self, set: &[u8]) -> Vec<u8> {
+        match self {
+            Model::Designer2000 => {
+                let mut image = set.to_vec();
+                image.resize(0x1_0000, 0xff);
+                image
+            }
+            Model::MachIII | Model::MachIIIB => descramble(&crate::image::interleave(
+                &set[..set.len() / 2],
+                &set[set.len() / 2..],
+            )),
+            _ => set.to_vec(),
+        }
+    }
+}
+
+/// The Designer Mach III's ROM, its data and address lines put back in order (MAME's
+/// `init_fdes2265`).
+fn descramble(rom: &[u8]) -> Vec<u8> {
+    let words: Vec<u16> = rom
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&w| {
+            let w = u16::from_be_bytes(w);
+            // bitswap<16>(w, 15,14,8,13,9,12,10,11, 3,4,5,7,6,0,1,2)
+            const FROM: [u32; 16] = [2, 1, 0, 6, 7, 5, 4, 3, 11, 10, 12, 9, 13, 8, 14, 15];
+            (0..16).fold(0u16, |v, bit| v | ((w >> FROM[bit]) & 1) << bit)
+        })
+        .collect();
+    let mut out = Vec::with_capacity(rom.len());
+    for i in 0..words.len() {
+        // bitswap<24>(i, ..., 15,14,13,12,11,8,10,9, 7..0)
+        let j = (i & !0x700) | (i >> 8 & 1) << 10 | (i >> 10 & 1) << 9 | (i >> 9 & 1) << 8;
+        let w = words.get(j).copied().unwrap_or(0);
+        out.extend(w.to_be_bytes());
+    }
+    out
+}
+
+/// The keys, as MAME's `IN.0` port; each tells a piece too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Clear,
+    /// Move, Alternate; a pawn.
+    Move,
+    /// Hint, Info; a knight.
+    Hint,
+    /// Take Back, Replay; a bishop.
+    TakeBack,
+    /// Level, New; a rook.
+    Level,
+    /// Option, Time; a queen.
+    Option,
+    /// Verify, Problem; a king.
+    Verify,
+    Shift,
+}
+
+impl Key {
+    fn bit(self) -> u8 {
+        match self {
+            Key::Clear => 0x01,
+            Key::Move => 0x02,
+            Key::Hint => 0x04,
+            Key::TakeBack => 0x08,
+            Key::Level => 0x10,
+            Key::Option => 0x20,
+            Key::Verify => 0x40,
+            Key::Shift => 0x80,
+        }
+    }
+
+    /// The key of a piece.
+    fn of(role: Role) -> Key {
+        match role {
+            Role::Pawn => Key::Move,
+            Role::Knight => Key::Hint,
+            Role::Bishop => Key::TakeBack,
+            Role::Rook => Key::Level,
+            Role::Queen => Key::Option,
+            Role::King => Key::Verify,
+        }
+    }
+}
+
+/// The I/O both CPUs share: the latch, the board, the keys, the LEDs and the LCD.
+#[derive(Clone)]
+struct Panel {
+    /// The 74259 latch.
+    select: u8,
+    /// The LCD's segments, a byte a digit (set for a segment off, as written).
+    lcd: u32,
+    keys: u8,
+    /// The square pressed now.
+    pressed: Buttons,
+    matrix: SteadyLeds,
+    irq: bool,
+    /// The cycle the slice started at, and the cycles run in it.
+    base: u64,
+    elapsed: u32,
+}
+
+impl Panel {
+    fn now(&self) -> u64 {
+        self.base + u64::from(self.elapsed)
+    }
+
+    /// The 7442's output: a rank (0 to 7), the keys (8), the beeper (9).
+    fn line(&self) -> u8 {
+        self.select >> 4
+    }
+
+    /// The LEDs lit now: rows 0 and 1 (ranks, files) for the board's columns, 2 and 3 for the
+    /// ninth.
+    fn settle(&mut self) {
+        let rows = u16::from(!self.select & 3);
+        let line = self.line();
+        let (rows, leds) = match line {
+            0..8 => (rows, 1u8 << line),
+            8 => (rows << 2, 1),
+            _ => (0, 0),
+        };
+        let now = self.now();
+        self.matrix.settle(now, rows, leds, 0);
+    }
+
+    /// Writes bit `bit` of the latch.
+    fn control(&mut self, offset: u32, bit: bool) {
+        self.settle();
+        let mask = 1u8 << (offset & 7);
+        if bit {
+            self.select |= mask;
+        } else {
+            self.select &= !mask;
+        }
+    }
+
+    /// The board (a rank, file h in bit 0) or the keys at `offset`, in bit 7, low when set.
+    fn input(&self, offset: u32) -> u8 {
+        let data = match self.line() {
+            line @ 0..8 => self.pressed.rank(7 - line).reverse_bits(),
+            8 => self.keys,
+            _ => 0,
+        };
+        if data >> (offset & 7) & 1 != 0 {
+            0
+        } else {
+            0x80
+        }
+    }
+
+    /// Four 74259s to the LCD: bit `offset` of each digit, from data bits 0 to 3 (set for a
+    /// segment off).
+    fn lcd_write(&mut self, offset: u32, data: u8) {
+        // bitswap<8>(1 << offset, 3,7,6,0,1,2,4,5)
+        const SEGMENT: [u32; 8] = [4, 3, 2, 7, 1, 0, 5, 6];
+        let mut mask = 1u32 << SEGMENT[(offset & 7) as usize];
+        for i in 0..4 {
+            if data >> i & 1 != 0 {
+                self.lcd &= !mask;
+            } else {
+                self.lcd |= mask;
+            }
+            mask <<= 8;
+        }
+    }
+
+    /// The LCD's digits, left to right, as 7-segment patterns.
+    fn digits(&self) -> [u8; 4] {
+        let invert = if self.select & 8 != 0 { 0 } else { 0xff };
+        [0, 1, 2, 3].map(|i| ((self.lcd >> (8 * i)) as u8 ^ invert) & 0x7f)
+    }
+}
+
+/// The 65C02's I/O (its memory: the RAM, and the program at `$8000` then the book's two banks
+/// as its ROM).
+#[derive(Clone)]
+struct Io8 {
+    panel: Panel,
+    /// The machine's cycle count and the CPU's when the slice running started: the time of
+    /// the instruction running from the CPU's.
+    base: u64,
+    cpu_base: u64,
+}
+
+impl Io8 {
+    /// The book's bank at `$4000` in the page table, as the latch selects it.
+    fn map_book(&self, map: &mut Map) {
+        let bank = usize::from(self.panel.select >> 2 & 1) << 14;
+        map.rom(0x4000, 0x7fff, |a| {
+            (0x8000 | bank | usize::from(a & 0x3fff)) & 0xffff
+        });
+    }
+}
+
+impl Io65 for Io8 {
+    fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
+        match address {
+            0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)],
+            0x2000..=0x3fff => self.panel.input(u32::from(address)),
+            0x4000..=0x7fff => {
+                let bank = usize::from(self.panel.select >> 2 & 1) << 14;
+                mem.rom[(0x8000 | bank | usize::from(address & 0x3fff)) & 0xffff]
+            }
+            _ => mem.rom[usize::from(address & 0x7fff)],
+        }
+    }
+
+    fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
+        let select = self.panel.select;
+        match address {
+            0x0000..=0x1fff => mem.ram[usize::from(address & 0x1fff)] = value,
+            0x2000..=0x3fff => {
+                self.panel.elapsed = 0;
+                self.panel.base = self.base + (mem.pins.now() - self.cpu_base);
+                self.panel.control(u32::from(address), value & 0x80 != 0);
+            }
+            0x6000..=0x7fff => self.panel.lcd_write(u32::from(address), value),
+            _ => {}
+        }
+        if (self.panel.select ^ select) & 4 != 0 {
+            self.map_book(mem.map);
+        }
+    }
+}
+
+/// The 68000's and 68020's memories but the hash table.
+#[derive(Clone)]
+struct Memory16 {
+    rom: Arc<[u8; 0x1_0000]>,
+    /// The Mach III's 16 KB at `$44000`, the Mach IV's 32 KB at `$500000`.
+    ram: Box<[u8; 0x8000]>,
+    /// The Mach III's 64 KB at `$100000`.
+    ram2: Option<Box<[u8; 0x1_0000]>>,
+}
+
+impl Memory16 {
+    /// The CPU's bus: the ROM at 0, the RAMs (the Mach IV's hash table at `$300000`), the I/O.
+    fn bus<'a>(
+        &'a mut self,
+        pins: &'a mut Pins68k,
+        io: &'a mut Io16,
+        hash: &'a mut [u8; HASH],
+    ) -> Bus68k<'a> {
+        let mach4 = io.mach4;
+        let bus = Bus68k::new(0xff_ffff, pins, io).rom(0, &self.rom[..], 0);
+        if mach4 {
+            return bus
+                .ram(0x50_0000, &mut self.ram[..], 0)
+                .ram(0x30_0000, &mut hash[..], 0);
+        }
+        let bus = bus.ram(0x4_4000, &mut self.ram[..0x4000], 0);
+        #[cfg(feature = "m68k-jit")]
+        let bus = {
+            let mut bus = bus;
+            crate::cpu::jit68k::Classic::attach(&mut bus, &self.rom, 0);
+            bus
+        };
+        match &mut self.ram2 {
+            Some(ram2) => bus.ram(0x10_0000, &mut ram2[..], 0),
+            None => bus,
+        }
+    }
+}
+
+/// The 68000's and 68020's I/O.
+#[derive(Clone)]
+struct Io16 {
+    mach4: bool,
+    panel: Panel,
+}
+
+impl Io16 {
+    fn read_io(&mut self, a: u32) -> u8 {
+        let panel = &mut self.panel;
+        let input = if self.mach4 { 0x18_0000 } else { 0x14_0000 };
+        if a & !0xf == input && a & 1 == 0 {
+            return panel.input(a >> 1);
+        }
+        // Unmapped: high.
+        0xff
+    }
+
+    fn write_io(&mut self, a: u32, value: u8) {
+        let panel = &mut self.panel;
+        let lcd = if self.mach4 { 0x10_0000 } else { 0 };
+        if a & 1 == 0 {
+            return;
+        }
+        if a & !0xf == lcd {
+            panel.lcd_write(a >> 1, value);
+        } else if a & !0xf == 0x14_0000 {
+            panel.control(a >> 1, value & 1 != 0);
+        }
+    }
+}
+
+impl Io68k for Io16 {
+    #[cfg(feature = "m68k-jit")]
+    fn jit_profile(&self) -> Option<&'static crate::cpu::jit68k::JitProfile> {
+        // The Mach IV's 68020. The others have a 68000.
+        self.mach4.then_some(&crate::cpu::jit68k::FAST_RAM)
+    }
+
+    fn read(&mut self, pins: &mut Pins68k, a: u32, size: Size) -> u32 {
+        self.panel.elapsed = pins.elapsed;
+        let mut value = 0;
+        for k in 0..size.bytes() {
+            value = value << 8 | u32::from(self.read_io(a.wrapping_add(k)));
+        }
+        value
+    }
+
+    fn write(&mut self, pins: &mut Pins68k, a: u32, size: Size, value: u32) {
+        self.panel.elapsed = pins.elapsed;
+        let n = size.bytes();
+        for k in 0..n {
+            self.write_io(a.wrapping_add(k), (value >> (8 * (n - 1 - k))) as u8);
+        }
+    }
+}
+
+/// The CPU and its memory.
+#[derive(Clone)]
+enum Core {
+    /// The 2000's R65C02, the 2100's W65C02, on the shared bus.
+    M6502 {
+        cpu: Cpu65,
+        mem: Box<Memory>,
+        io: Box<Io8>,
+    },
+    M68k {
+        cpu: Processor,
+        mem: Memory16,
+        /// The interrupt at level 4, for the time of its pulse.
+        pins: Pins68k,
+        io: Box<Io16>,
+        hash: Shared<HASH>,
+    },
+}
+
+/// A machine of the driver, its time counted in its CPU's cycles.
+#[derive(Clone)]
+pub struct Machine {
+    model: Model,
+    core: Core,
+    cycles: u64,
+    irq: Pulse,
+}
+
+debug_by_time!(Machine);
+
+/// How long a pressed square reads pressed: 150 ms (MAME's sensor board delay).
+const PRESSED_MS: u64 = 150;
+/// An LED off for longer than this has gone off.
+const GAP_MS: u64 = 50;
+
+impl Machine {
+    /// The machine switched on (`image`: its memory, [`Model::image`]).
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let image = &model.image(set.bytes())[..];
+        let panel = Panel {
+            select: 0,
+            lcd: 0,
+            keys: 0,
+            pressed: Buttons::default(),
+            matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
+            irq: false,
+            base: 0,
+            elapsed: 0,
+        };
+        let core = if model.m6502() {
+            // The program at $8000 and the book's banks after it.
+            let mut memory = vec![0xff; 0x1_0000];
+            let program = image.len().min(0x8000);
+            memory[..program].copy_from_slice(&image[..program]);
+            let book = &image[program..];
+            memory[0x8000..0x8000 + book.len().min(0x8000)]
+                .copy_from_slice(&book[..book.len().min(0x8000)]);
+            let mut mem = Memory::new(bus68k::rom::<0x1_0000>(&memory, 0xff), 0x2000);
+            mem.map.ram(0x0000, 0x1fff, usize::from);
+            mem.map.rom(0x8000, 0xffff, |a| usize::from(a & 0x7fff));
+            let mut io = Io8 {
+                panel,
+                base: 0,
+                cpu_base: 0,
+            };
+            io.map_book(&mut mem.map);
+            // A CPU that waits (WAI) steps a cycle at a time.
+            mem.pins.idle_on_wait = false;
+            let mut cpu = Cpu65::new(if model == Model::Designer2000 {
+                bus65::Chip::R65c02
+            } else {
+                bus65::Chip::W65c02s
+            });
+            cpu.reset(&mut mem.bus(&mut io));
+            Core::M6502 {
+                cpu,
+                mem: Box::new(mem),
+                io: Box::new(io),
+            }
+        } else {
+            let mut mem = Memory16 {
+                rom: bus68k::rom(image, 0xff),
+                ram: bus68k::zeroed(),
+                ram2: (model != Model::MachIV).then(bus68k::zeroed),
+            };
+            let mut pins = Pins68k::default();
+            let mut io = Box::new(Io16 {
+                mach4: model == Model::MachIV,
+                panel,
+            });
+            let hash = Shared::new();
+            let mut cpu = if model == Model::MachIV {
+                bus68k::family(m68k::Model::M68020)
+            } else {
+                Processor::new(m68k::Model::M68000)
+            };
+            cpu.reset(&mut mem.bus(&mut pins, &mut io, &mut hash.lock()));
+            Core::M68k {
+                cpu,
+                mem,
+                pins,
+                io,
+                hash,
+            }
+        };
+        Machine {
+            model,
+            core,
+            cycles: 0,
+            irq: Pulse::fleeting(
+                Periodic::new(model.clock(), 600),
+                model.clock() * model.pulse_ns() / 1_000_000_000,
+            ),
+        }
+    }
+
+    pub fn model(&self) -> Model {
+        self.model
+    }
+
+    fn panel(&mut self) -> &mut Panel {
+        match &mut self.core {
+            Core::M6502 { io, .. } => &mut io.panel,
+            Core::M68k { io, .. } => &mut io.panel,
+        }
+    }
+
+    /// Runs the CPU for at least `cycles` from `self.cycles`; the cycles it ran.
+    fn run_slice(&mut self, cycles: u32) -> Result<u32, Halt> {
+        let start = self.cycles;
+        match &mut self.core {
+            Core::M6502 { cpu, mem, io } => {
+                let first = cpu.cycles();
+                (io.base, io.cpu_base) = (start, first);
+                // The interrupt changes only between two slices.
+                mem.pins.set_irq(io.panel.irq);
+                mem.pins.deadline = first + u64::from(cycles);
+                if !cpu.run(&mut mem.bus(&mut **io)) {
+                    return Err(Halt::Crashed);
+                }
+                Ok((cpu.cycles() - first) as u32)
+            }
+            Core::M68k {
+                cpu,
+                mem,
+                pins,
+                io,
+                hash,
+            } => {
+                io.panel.base = start;
+                pins.ipl = if io.panel.irq { 4 } else { 0 };
+                let mut hash = hash.lock();
+                let used = bus68k::run_slice(cpu, &mut mem.bus(pins, io, &mut hash), cycles);
+                if bus68k::halted(cpu) {
+                    return Err(Halt::Crashed);
+                }
+                Ok(used)
+            }
+        }
+    }
+
+    /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
+    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.panel().keys |= key.bit();
+        self.run(seconds * 2.0 / 3.0, stop)?;
+        self.panel().keys &= !key.bit();
+        self.run(seconds / 3.0, stop)
+    }
+
+    /// Presses a piece down on `square`, then waits for the rest of `seconds`.
+    pub fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        let (now, delay) = (self.cycles, self.model.clock() * PRESSED_MS / 1000);
+        self.panel().pressed.press(square, now, delay);
+        self.run(seconds, stop)
+    }
+
+    /// The LEDs since the last look, and the LCD.
+    pub fn leds(&mut self) -> Leds {
+        let now = self.cycles;
+        let panel = self.panel();
+        panel.base = now;
+        panel.elapsed = 0;
+        panel.settle();
+        Leds {
+            look: panel.matrix.look(now),
+            digits: panel.digits(),
+        }
+    }
+}
+
+/// The LEDs over a look, and the LCD.
+#[derive(Clone, Debug)]
+pub struct Leds {
+    look: Glow,
+    /// The LCD's digits, left to right.
+    pub digits: [u8; 4],
+}
+
+impl Leds {
+    /// The LED of `row` (0 the ranks, 1 the files) and `column` was on all through the look.
+    pub(crate) fn steady(&self, row: usize, column: usize) -> bool {
+        self.look.steady(row, column)
+    }
+
+    /// The share of the look the LED of `row` and `column` was on.
+    pub(crate) fn duty(&self, row: usize, column: usize) -> f32 {
+        self.look.duty(row, column)
+    }
+
+    /// The square shown: one rank and one file lit all through the look.
+    pub fn square(&self) -> Option<Square> {
+        leds::crossing(
+            eight(|file| self.steady(1, file)),
+            eight(|rank| self.steady(0, rank)),
+        )
+    }
+
+    /// `square`'s LEDs were on during the look, flashing or not.
+    fn shows(&self, square: Square) -> bool {
+        self.duty(0, usize::from(square.rank())) > 0.01
+            && self.duty(1, usize::from(square.file())) > 0.01
+    }
+
+    /// The LCD announces a mate found or a draw, and waits for Clear (Ronco's interface):
+    /// `?M?x` (a mate in x; the Designer 2000 shows its ` M  ` alone), `dr?3` (a threefold
+    /// repetition), `dr50` (the fifty-move rule).
+    fn announcement(&self) -> bool {
+        let [a, b, c, d] = self.digits;
+        ((b == 0x54 || b == 0x37) && (d != 0 || a == 0 && c == 0))
+            || (a == 0x5e && b == 0x50 && d == 0x4f)
+            || (a == 0x5e && b == 0x50 && c == 0x6d && d == 0x3f)
+    }
+}
+
+// ---- The machine as an engine ----
+
+use shakmaty::{Chess, Move, Role};
+
+use crate::follow::{Clocked, FollowError, Hands, Shown};
+use crate::player::pressure::{self, FINGER, PressureBoard};
+
+/// How long to wait around a key or a square while a level is set (Ronco's interface).
+const TYPING: f64 = 0.5;
+
+impl Machine {
+    /// Sets the level: Level, the level's square, Clear (Ronco's interface).
+    pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let Some(square) = square_named(level) else {
+            return Ok(());
+        };
+        self.press(Key::Level, FINGER, stop)?;
+        self.run(TYPING, stop)?;
+        self.press_square(square, FINGER, stop)?;
+        self.run(TYPING, stop)?;
+        self.press(Key::Clear, FINGER, stop)
+    }
+
+    /// Clears an announcement the LCD shows.
+    fn clear_announcement(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if self.leds().announcement() {
+            self.press(Key::Clear, FINGER, stop)?;
+        }
+        Ok(())
+    }
+}
+
+impl PressureBoard for Machine {
+    /// An announcement is cleared before a square is pressed (Ronco's interface).
+    fn press_square(
+        &mut self,
+        square: Square,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        self.clear_announcement(stop)?;
+        Machine::press_square(self, square, seconds, stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::of(role), FINGER, stop)
+    }
+
+    fn look(&mut self) -> (Option<Square>, Option<Role>) {
+        (self.leds().square(), None)
+    }
+
+    fn between_looks(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.clear_announcement(stop)
+    }
+
+    /// Verify, then each piece key a few times until the square's LEDs light for one (it shows
+    /// the pieces of that kind one by one), then Clear (Ronco's interface).
+    fn promotion_after(
+        &mut self,
+        to: Square,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Option<Role>, Halt> {
+        self.run(FINGER, stop)?;
+        self.press(Key::Verify, FINGER, stop)?;
+        let mut found = None;
+        'pieces: for role in [Role::Queen, Role::Knight, Role::Bishop, Role::Rook] {
+            for _ in 0..8 {
+                self.leds();
+                self.press(Key::of(role), TYPING, stop)?;
+                for _ in 0..4 {
+                    self.run(0.15, stop)?;
+                    if self.leds().shows(to) {
+                        found = Some(role);
+                        break 'pieces;
+                    }
+                }
+            }
+        }
+        self.run(FINGER, stop)?;
+        self.press(Key::Clear, FINGER, stop)?;
+        Ok(found)
+    }
+}
+
+impl Clocked for Machine {
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let clock = self.model.clock();
+        let end = self.cycles + (seconds * clock as f64) as u64;
+        while self.cycles < end {
+            let now = self.cycles;
+            self.irq.update(now);
+            let (irq, change) = (self.irq.high(), self.irq.at());
+            let panel = self.panel();
+            panel.irq = irq;
+            panel.pressed.advance(now);
+            let deadline = end.min(change).min(panel.pressed.next_event());
+            let used = self.run_slice((deadline - now).max(1) as u32)?;
+            self.cycles += u64::from(used);
+            if stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
+    }
+
+    fn seconds(&self) -> f64 {
+        self.cycles as f64 / self.model.clock() as f64
+    }
+}
+
+impl Hands for Machine {
+    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
+    fn isolate_search(&mut self) {
+        if let Core::M68k { hash, .. } = &mut self.core {
+            hash.isolate();
+        }
+    }
+
+    fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        pressure::play(self, position, m, stop)
+    }
+
+    /// Move: the machine plays the side to move.
+    fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::Move, FINGER, stop)
+    }
+
+    fn answer_within(
+        &mut self,
+        position: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
+        pressure::answer(self, position, longest, stop)
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
+
+    /// `Level`: the square pressed after Level, `a1` to `h8`.
+    fn level(&self, text: &str) -> Option<String> {
+        square_named(text).map(|_| text.trim().to_ascii_lowercase())
+    }
+
+    fn first_level(&self) -> String {
+        "a1".to_owned()
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interface: it starts at `a1`).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(2.0, stop)?;
+        if level != "a1" {
+            self.set_level(&level, stop)?;
+        }
+        Ok(())
+    }
+}

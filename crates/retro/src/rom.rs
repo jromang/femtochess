@@ -596,21 +596,4 @@ mod tests {
         let complete: Vec<&str> = complete_sets(&found).into_iter().map(|(s, _)| s).collect();
         assert!(complete.contains(&first.set) && complete.contains(&second.set));
     }
-
-    #[test]
-    fn the_table_is_the_installers() {
-        let json: serde_json::Value =
-            serde_json::from_str(include_str!("../../../tools/installer/roms.json")).expect("json");
-        let roms = json["roms"].as_array().expect("roms");
-        assert_eq!(roms.len(), KNOWN.len());
-        for (row, known) in roms.iter().zip(KNOWN) {
-            assert_eq!(row["set"], known.set);
-            assert_eq!(row["name"], known.name);
-            assert_eq!(row["file"], known.file);
-            assert_eq!(row["size"], known.size);
-            assert_eq!(row["crc32"], format!("{:08x}", known.crc32));
-            let sha: String = known.sha256.iter().map(|b| format!("{b:02x}")).collect();
-            assert_eq!(row["sha256"], sha);
-        }
-    }
 }

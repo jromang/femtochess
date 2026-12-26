@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 mod catalogue;
 mod verified;
 
-use self::catalogue::ALIASES;
+use self::catalogue::{ALIASES, FILES};
 pub use self::catalogue::{CARTRIDGES, KNOWN, MACHINES};
 pub use self::verified::{VerifiedSet, load_set, load_set_with};
 use crate::zip::{LARGEST, entries, unpack};
@@ -90,7 +90,8 @@ pub fn canonical_set(set: &str) -> &str {
 /// The machine `set`, by any of its names.
 pub fn machine(set: &str) -> Option<&'static KnownMachine> {
     let set = canonical_set(set);
-    MACHINES.iter().find(|machine| machine.set == set)
+    let place = MACHINES.binary_search_by_key(&set, |machine| machine.set);
+    place.ok().map(|place| &MACHINES[place])
 }
 
 /// The installed ZIP stem for a machine.
@@ -99,9 +100,13 @@ pub fn archive_set(set: &str) -> &str {
 }
 
 /// The files of a set, in the order the machine reads them.
-pub fn set_files(set: &str) -> impl Iterator<Item = &'static KnownRom> + '_ {
-    let set = archive_set(set);
-    KNOWN.iter().filter(move |k| k.set == set)
+pub fn set_files(set: &str) -> impl Iterator<Item = &'static KnownRom> + use<> {
+    let place = FILES.binary_search_by_key(&archive_set(set), |files| files.0);
+    let files: &[KnownRom] = place.map_or(&[], |place| {
+        let (_, start, end) = FILES[place];
+        &KNOWN[usize::from(start)..usize::from(end)]
+    });
+    files.iter()
 }
 
 /// How deep zips may nest (a collection of MAME sets is a zip of zips).
@@ -430,6 +435,23 @@ mod tests {
             sha256: Sha256::digest(&rom).into(),
         };
         (rom, known)
+    }
+
+    /// Each set gives its own files, in their order, and each machine is found by its set.
+    #[test]
+    fn every_set_has_its_files() {
+        for known in &KNOWN {
+            let files: Vec<_> = KNOWN.iter().filter(|k| k.set == known.set).collect();
+            if archive_set(known.set) == known.set {
+                assert_eq!(set_files(known.set).collect::<Vec<_>>(), files);
+            }
+        }
+        for wanted in &MACHINES {
+            assert_eq!(machine(wanted.set), Some(wanted));
+            assert!(set_files(wanted.set).next().is_some(), "{}", wanted.set);
+        }
+        assert_eq!(set_files("nothing").count(), 0);
+        assert_eq!(machine("nothing"), None);
     }
 
     #[test]

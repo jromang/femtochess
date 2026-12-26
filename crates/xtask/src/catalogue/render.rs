@@ -40,8 +40,17 @@ use crate::preferences::VintageLevel;
         row!(text, "    {},", program(machine));
     }
     text.push_str(
-        "];
-
+        "];\n\n/// The places of [`PROGRAMS`] in the order of their sets, to find one by it.\n",
+    );
+    let mut by_set: Vec<usize> = (0..machines.len()).collect();
+    by_set.sort_by_key(|&place| &machines[place].set);
+    row!(
+        text,
+        "pub(super) static BY_SET: [u16; {}] = {by_set:?};",
+        by_set.len()
+    );
+    text.push_str(
+        "
 const fn level(option: &'static str, pace: Pace) -> VintageLevel {
     VintageLevel { option, pace }
 }
@@ -95,8 +104,9 @@ fn level(level: &Level) -> String {
 pub(super) fn roms(catalogue: &Catalogue) -> String {
     let mut text = String::from(MARK);
     text.push_str("\nuse super::{Alias, KnownCartridge, KnownMachine, KnownRom, hex32};\n");
-    let machines: Vec<&Machine> = catalogue.on_roms().collect();
-    text.push_str("\n/// The machines whose programs are on ROMs, in the player's order.\n");
+    let mut machines: Vec<&Machine> = catalogue.on_roms().collect();
+    machines.sort_by_key(|machine| &machine.set);
+    text.push_str("\n/// The machines whose programs are on ROMs, in the order of their sets.\n");
     row!(
         text,
         "pub static MACHINES: [KnownMachine; {}] = [",
@@ -158,6 +168,22 @@ pub(super) fn roms(catalogue: &Catalogue) -> String {
                 file.sha256,
             );
         }
+    }
+    text.push_str("];\n\n/// Where each set's files are in [`KNOWN`], in the order of the sets.\n");
+    let mut places = BTreeMap::new();
+    let mut start = 0;
+    for rom in &catalogue.roms {
+        let end = start + rom.files.len();
+        places.insert(&rom.set, (start, end));
+        start = end;
+    }
+    row!(
+        text,
+        "pub(super) static FILES: [(&str, u16, u16); {}] = [",
+        places.len()
+    );
+    for (set, (start, end)) in places {
+        row!(text, "    ({set:?}, {start}, {end}),");
     }
     text.push_str("];\n");
     text

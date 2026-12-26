@@ -25,6 +25,8 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ### Fixed
 
+- A garbled report from a Certabo or Tabutronic board that does not recognise the pieces no longer
+  counts as pieces lifted or put down (#308).
 - A CoreP4X whose screen no longer answers restarts by itself after 45 seconds (#278).
 - **Sphinx Legend, Krypton Challenge and Regency.** These vintage machines ignored a third of their
   levels and stopped answering in most games, which counted as a resignation of theirs. They now play to

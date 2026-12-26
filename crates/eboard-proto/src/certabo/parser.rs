@@ -177,10 +177,12 @@ fn parse_without_piece_info(numbers: &[&str], events: &mut Vec<Event>) -> bool {
     }
     let mut ranks = [0; 8];
     for (rank, number) in ranks.iter_mut().zip(numbers) {
-        let Ok(byte) = number.parse::<i64>() else {
+        // Any other number is two of them run together, or part of one.
+        let signed = || number.parse().ok().map(i8::cast_unsigned);
+        let Some(mask) = number.parse().ok().or_else(signed) else {
             return false;
         };
-        *rank = byte as u8;
+        *rank = mask;
     }
     events.push(occupancy(ranks));
     true

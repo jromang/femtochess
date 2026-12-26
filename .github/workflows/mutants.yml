@@ -1,0 +1,53 @@
+name: Mutants
+# The code that changed lately, changed again in one place at a time: what no test notices is listed
+# on the run's page. `cargo xtask mutants --since REVISION` does the same.
+on:
+  schedule:
+    - cron: "41 2 * * 6"
+  workflow_dispatch:
+    inputs:
+      since:
+        description: Revision to start from (a week ago without one)
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutants
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mutants:
+    name: Mutate what changed
+    runs-on: ubuntu-24.04
+    # A job's most, which a restructuring may need.
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-nextest@0.9.154,cargo-mutants@27.1.0
+      - run: |
+          if [ -z "$SINCE" ]; then
+            SINCE=$(git rev-list -1 --first-parent --before="7 days ago" HEAD)
+          fi
+          cargo xtask mutants --since "$SINCE"
+        env:
+          SINCE: ${{ inputs.since }}
+      # What each change was, and what the tests said of it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: mutants
+          path: target/mutants/mutants.out
+          if-no-files-found: ignore

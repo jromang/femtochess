@@ -11,12 +11,13 @@ mod data;
 mod fuzz;
 mod layers;
 mod manifests;
+mod mutants;
 mod ratchet;
 mod sources;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, ExitStatus};
 
 /// What a check returns: nothing, or what is wrong and how to put it right.
 type Outcome = Result<()>;
@@ -43,6 +44,9 @@ cargo xtask <command>
   coverage          how much of each crate the tests that need no external data run, which may not
                     fall under crates/xtask/coverage.txt (needs cargo-llvm-cov)
   coverage --update raise the floors to today's figures
+  mutants --since REVISION | -p CRATE…
+                    change the code that has changed since a revision, or that of a crate, one place
+                    at a time, and list what no test notices (needs cargo-mutants)
   bench [--data | --full] [--record NAME]
                     count the instructions of the processor cores, the network kernels and the views,
                     and with more, of the engines and the vintage machines; keep them in
@@ -83,6 +87,7 @@ fn main() -> ExitCode {
         ["fuzz", rest @ ..] => fuzz::run(&run, rest),
         ["coverage"] => coverage::run(&run, false),
         ["coverage", "--update"] => coverage::run(&run, true),
+        ["mutants", rest @ ..] => mutants::run(&run, rest),
         ["bench", rest @ ..] => bench::run(&run, rest),
         ["doc"] => doc(&run),
         ["features"] => features(&run),
@@ -420,6 +425,17 @@ impl Runner {
     }
 
     fn build(&self, folder: &str, args: &[&str], env: &[(&str, &str)]) -> Outcome {
+        let mut command = self.limited(env);
+        self.finish(command.args(args), folder, "cargo", args)
+    }
+
+    /// A cargo command on the main workspace whose way of failing says something.
+    fn cargo_status(&self, args: &[&str], env: &[(&str, &str)]) -> Result<ExitStatus> {
+        self.status(self.limited(env).args(args), ".", "cargo", args)
+    }
+
+    /// Cargo, within the machine's limits.
+    fn limited(&self, env: &[(&str, &str)]) -> Command {
         let mut command = match &self.limits {
             Some(limits) if has_systemd() => {
                 let mut command = Command::new("systemd-run");
@@ -435,7 +451,7 @@ impl Runner {
             command.env("CARGO_INCREMENTAL", "0");
         }
         command.envs(env.iter().copied());
-        self.finish(command.args(args), folder, "cargo", args)
+        command
     }
 
     /// A tool from PyPI at a pinned version, which uv fetches.
@@ -450,20 +466,32 @@ impl Runner {
     }
 
     fn finish(&self, command: &mut Command, folder: &str, name: &str, args: &[&str]) -> Outcome {
-        let line = format!("{name} {}", args.join(" "));
-        eprintln!("\n> {line}");
+        let status = self.status(command, folder, name, args)?;
+        if status.success() {
+            return Ok(());
+        }
+        bail!("`{name} {}` in {folder}: {status}", args.join(" "))
+    }
+
+    fn status(
+        &self,
+        command: &mut Command,
+        folder: &str,
+        name: &str,
+        args: &[&str],
+    ) -> Result<ExitStatus> {
+        eprintln!("\n> {name} {}", args.join(" "));
         if folder != "." {
             // Rustup tells `cargo xtask`'s children to keep the root's toolchain: the board's
             // workspace names its own.
             command.env_remove("RUSTUP_TOOLCHAIN");
         }
-        match command.current_dir(self.root.join(folder)).status() {
-            Ok(status) if status.success() => Ok(()),
-            Ok(status) => bail!("`{line}` in {folder}: {status}"),
-            Err(e) => {
-                bail!("`{name}` did not start ({e}); CONTRIBUTING.md lists the tools to install")
-            }
-        }
+        command
+            .current_dir(self.root.join(folder))
+            .status()
+            .with_context(|| {
+                format!("`{name}` did not start; CONTRIBUTING.md lists the tools to install")
+            })
     }
 }
 

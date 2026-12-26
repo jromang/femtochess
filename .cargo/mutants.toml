@@ -1,0 +1,19 @@
+# `cargo xtask mutants`: which changes are worth making, and how the tests are run.
+test_tool = "nextest"
+# The tests' own code, and the programs that are run by hand.
+exclude_globs = [
+    "**/tests/**",
+    "**/tests.rs",
+    "**/samples.rs",
+    "**/fakes.rs",
+    "**/examples/**",
+    "**/build.rs",
+    "crates/bench/**",
+    "crates/test-support/**",
+    "crates/tools/**",
+]
+# What only says something to whoever reads a log.
+exclude_re = ["impl (std::fmt::|fmt::)?(Debug|Display) for"]
+# A change may make a loop endless: ten times the tests' usual time, twenty seconds at least.
+timeout_multiplier = 10.0
+minimum_test_timeout = 20.0

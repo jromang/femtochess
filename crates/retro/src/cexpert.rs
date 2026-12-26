@@ -21,6 +21,7 @@ use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
@@ -535,18 +536,6 @@ impl Machine {
     }
 }
 
-/// The Forte's promotion piece, on the LCD's fifth digit (MAME's `digit8`): q, r, b, n
-/// (Ronco's interface).
-fn promotion_on_lcd(digit: u8) -> Option<Role> {
-    match digit {
-        0x67 => Some(Role::Queen),
-        0x50 => Some(Role::Rook),
-        0x7c => Some(Role::Bishop),
-        0x54 => Some(Role::Knight),
-        _ => None,
-    }
-}
-
 impl Sensory for Machine {
     fn magnets(&self) -> bool {
         !self.model.forte()
@@ -602,7 +591,7 @@ impl Sensory for Machine {
     /// The Expert's piece in its board in RAM; the Forte's on its LCD (Ronco's interfaces).
     fn promotion(&mut self, to: Square) -> Option<Role> {
         if self.model.forte() {
-            promotion_on_lcd(self.lcd()[4] & 0x7f)
+            seg7::piece(self.lcd()[4] & 0x7f)
         } else {
             self.program_piece(to)
         }

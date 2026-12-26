@@ -31,6 +31,7 @@ use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cpu::cosmac::{self, Cpu};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 pub use crate::mephisto::Key;
 use crate::opponent::Program;
@@ -483,7 +484,7 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| crate::mephisto::segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 
@@ -501,7 +502,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::player::keypad::{self, Keypad, square_shown};
+use crate::player::keypad::{self, Keypad};
 use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a finger stays on a key while a move or a level is typed, as Ronco's interfaces
@@ -616,8 +617,8 @@ impl Machine {
 /// The move an LCD shows (`digits` left to right): its from square's letter and digit, then its
 /// to square's.
 pub(crate) fn lcd_move(digits: [u8; 4], position: &Chess) -> Option<Move> {
-    let from = square_shown(digits[0], digits[1])?;
-    let to = square_shown(digits[2], digits[3])?;
+    let from = seg7::square(digits[0], digits[1])?;
+    let to = seg7::square(digits[2], digits[3])?;
     move_from_to(position, from, to, None)
 }
 

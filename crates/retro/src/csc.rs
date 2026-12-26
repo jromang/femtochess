@@ -18,13 +18,14 @@
 //! repository.
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
 use crate::devices::leds;
 use crate::devices::pia6821::{Changed, Pia6821};
-use crate::fidel::{self, Chip, Clocks, DIGITS, Glow, Lines, Machine6502, Recent, Squares, Wiring};
+use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Squares, Wiring};
 pub use crate::follow::Halt;
 
 models! {
@@ -455,20 +456,18 @@ impl Machine {
         if self.model == Model::Super9 {
             return self.set_super9_level(level, stop);
         }
-        const LEV: [u8; 12] = [
-            0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x79, 0x71, 0x3d, 0x76,
-        ];
         let level = level.trim().to_ascii_uppercase();
         let Some(index) = level.chars().next().and_then(|c| "12345678EFGH".find(c)) else {
             return Ok(false);
         };
         // E and F: LV until the level before, then once more.
         let timed = matches!(index, 8 | 9);
-        let wanted = LEV[if timed { index - 1 } else { index }];
+        let mut codes = seg7::RANKS.iter().chain(&seg7::FILES[4..]);
+        let wanted = codes.nth(if timed { index - 1 } else { index });
         let mut shown = false;
         for _ in 0..13 {
             self.press(Key::Lv, TYPING, stop)?;
-            if self.digit(0, stop)? == wanted {
+            if Some(&self.digit(0, stop)?) == wanted {
                 shown = true;
                 break;
             }
@@ -517,7 +516,7 @@ impl Machine {
             let glow = self.leds();
             if wanted
                 .iter()
-                .all(|&(row, d)| glow.row(row, LIT) & 0x7f == DIGITS[usize::from(d.min(9))])
+                .all(|&(row, d)| seg7::digit(glow.row(row, LIT) & 0x7f) == Some(d.min(9)))
             {
                 reached = true;
                 break;
@@ -573,9 +572,8 @@ impl Machine {
             2 => (1, Key::Rv),
             _ => (0, Key::Speaker),
         };
-        let wanted = DIGITS[usize::from(d.min(9))];
         for _ in 0..12 {
-            if self.digit(row, stop)? == wanted {
+            if seg7::digit(self.digit(row, stop)?) == Some(d.min(9)) {
                 return Ok(true);
             }
             self.press(key, 0.5, stop)?;

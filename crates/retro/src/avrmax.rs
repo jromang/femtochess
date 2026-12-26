@@ -26,6 +26,7 @@ use std::sync::Arc;
 use crate::cpu::avr8::{self, Bus, Port};
 use crate::devices::hd44780::Hd44780;
 use crate::devices::leds::LedMatrix;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
@@ -329,10 +330,7 @@ impl Keypad for Machine {
         let (from, to) = if self.model.lcd() {
             (square_of_chars(d[0], d[1])?, square_of_chars(d[2], d[3])?)
         } else {
-            (
-                keypad::square_shown(d[0], d[1])?,
-                keypad::square_shown(d[2], d[3])?,
-            )
+            (seg7::square(d[0], d[1])?, seg7::square(d[2], d[3])?)
         };
         move_from_to(position, from, to, None)
     }

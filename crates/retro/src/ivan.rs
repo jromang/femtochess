@@ -3,10 +3,10 @@
 //! decoding and keys follow Sandro Ronco's mame-chessengine interfaces.
 //! The first Ivan executes code from its speech ROM too. Speech is not played.
 use crate::cpu::h8::{Board, Core, Part};
+use crate::devices::board::START;
+use crate::devices::seg7;
 use crate::follow::{Clocked, Halt, Hands, Shown, move_from_to};
-use crate::mephisto::{Key, segment_char};
 use crate::opponent::{Program, number_in};
-use crate::player::keypad::square_shown;
 use crate::player::sensors::{self, SensorBoard};
 use crate::rom::VerifiedSet;
 use shakmaty::{Chess, Move, Position, Role, Square};
@@ -272,13 +272,12 @@ impl Machine {
             // multiplexed digit may be in transition for one refresh.
             for _ in 0..60 {
                 let [label, _, tens, units] = self.display();
-                let digit = |pattern: u8| {
-                    [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f]
-                        .iter()
-                        .position(|&s| s == pattern)
-                        .map(|n| n as u8)
+                let tens = if tens == 0 {
+                    Some(0)
+                } else {
+                    seg7::digit(tens)
                 };
-                let current = digit(units).zip(if tens == 0 { Some(0) } else { digit(tens) });
+                let current = seg7::digit(units).zip(tens);
                 let Some((u, t)) = current.filter(|_| label == 0x38) else {
                     self.run(0.05, stop)?;
                     continue;
@@ -328,7 +327,7 @@ impl SensorBoard for Machine {
         self.core.board.digits()
     }
     fn display_text(&self) -> String {
-        self.display().into_iter().map(segment_char).collect()
+        self.display().into_iter().map(seg7::character).collect()
     }
     fn promotion_key(&self, role: Role) -> Key {
         match role {
@@ -382,8 +381,8 @@ impl SensorBoard for Machine {
     }
     fn shown_move(&mut self, pos: &Chess) -> Option<Move> {
         let [a, b, c, d] = self.display();
-        let from = square_shown(a, b)?;
-        let to = square_shown(c, d)?;
+        let from = seg7::square(a, b)?;
+        let to = seg7::square(c, d)?;
         let (row, bits) = match self.model() {
             Model::Ivanto => (1, [9, 7, 6, 4]),
             _ => (0, [14, 16, 17, 19]),

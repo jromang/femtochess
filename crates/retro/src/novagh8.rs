@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use crate::cpu::h8::{Board, Core, Part};
 use crate::devices::leds::{self, LedMatrix};
+use crate::devices::seg7;
 use crate::follow::{self, Clocked, Halt, Hands, Shown};
 use crate::opponent::Program;
 use crate::player::keypad::{self, Keypad};
@@ -281,28 +282,21 @@ impl Machine {
         self.run(0.35, stop)?;
         let now = self.core.cycles();
         let rows = self.core.board.lcd.each_mut().map(|r| r.look(now));
-        let pins = match self.model {
-            Diamond | Sapphire | Zircon => [(0, 1), (1, 1), (2, 1), (3, 0), (2, 0), (0, 0), (1, 0)],
+        match self.model {
+            Diamond | Sapphire | Zircon => {
+                Ok(seg7::piece(seg7::on_four_commons(|common, line| {
+                    rows[common].lit(0, line, 0.07)
+                })))
+            }
             _ => {
-                return Ok([7, 9, 12, 14]
+                let lit = |&(bit, _): &(usize, Role)| rows[0].lit(0, bit, 0.07);
+                Ok([7, 9, 12, 14]
                     .into_iter()
                     .zip([Role::Queen, Role::Rook, Role::Bishop, Role::Knight])
-                    .find_map(|(bit, role)| rows[0].lit(0, bit, 0.07).then_some(role)));
+                    .find(lit)
+                    .map(|(_, role)| role))
             }
-        };
-        let digit = pins
-            .into_iter()
-            .enumerate()
-            .fold(0, |bits, (i, (row, col))| {
-                bits | (u8::from(rows[row].lit(0, col, 0.07)) << i)
-            });
-        Ok(match digit {
-            0x67 => Some(Role::Queen),
-            0x50 => Some(Role::Rook),
-            0x7c => Some(Role::Bishop),
-            0x54 => Some(Role::Knight),
-            _ => None,
-        })
+        }
     }
 
     fn press(&mut self, row: usize, mask: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -380,17 +374,9 @@ impl Machine {
         self.run(1., stop)?;
         let now = self.core.cycles();
         let rows = self.core.board.lcd.each_mut().map(|r| r.look(now));
-        let pins = [(0, 1), (1, 1), (2, 1), (3, 0), (2, 0), (0, 0), (1, 0)];
-        let bits = pins
-            .into_iter()
-            .enumerate()
-            .fold(0, |bits, (i, (row, col))| {
-                bits | (u8::from(rows[row].lit(0, 2 * digit + col, 0.04)) << i)
-            });
-        Ok([0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f]
-            .into_iter()
-            .position(|v| v == bits)
-            .map(|d| d as u8))
+        Ok(seg7::digit(seg7::on_four_commons(|common, line| {
+            rows[common].lit(0, 2 * digit + line, 0.04)
+        })))
     }
 
     fn change_level(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {

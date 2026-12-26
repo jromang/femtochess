@@ -101,9 +101,6 @@ impl Recent {
     }
 }
 
-/// The 7-segment patterns of 0 to 9.
-pub(crate) const DIGITS: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67];
-
 /// What a board's chips share with the machine.
 #[derive(Clone)]
 pub(crate) struct Lines {

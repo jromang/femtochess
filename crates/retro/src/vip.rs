@@ -21,6 +21,7 @@ use shakmaty::{File, Rank, Role, Square};
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::Variant;
 use crate::devices::leds::Duty;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::hitachi::{Core, Memories};
 use crate::opponent::Program;
@@ -278,7 +279,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Position};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::primo::{DIGITS, level_number, level_shown, promotion_piece};
+use crate::primo::{level_number, level_shown};
 
 /// A key press, as Ronco's interfaces press them.
 const TAP: f64 = 0.6;
@@ -302,7 +303,7 @@ fn square_shown(letter: u8, digit: u8) -> Option<Square> {
         &[0x74, 0x76],
     ];
     let file = LETTERS.iter().position(|l| l.contains(&(letter & 0x7f)))?;
-    let rank = DIGITS.iter().position(|&d| d == digit & 0x7f)?;
+    let rank = seg7::RANKS.iter().position(|&d| d == digit & 0x7f)?;
     Some(Square::from_coords(
         File::new(file as u32),
         Rank::new(rank as u32),
@@ -313,9 +314,7 @@ fn square_shown(letter: u8, digit: u8) -> Option<Square> {
 /// castling as the king's move), or a promotion's piece and square (`q C8`); with the piece if
 /// shown.
 fn move_shown(position: &Chess, d: [u8; 4]) -> Option<(Move, bool)> {
-    if let (Some(piece), 0, Some(to)) =
-        (promotion_piece(d[0]), d[1] & 0x7f, square_shown(d[2], d[3]))
-    {
+    if let (Some(piece), 0, Some(to)) = (seg7::piece(d[0]), d[1] & 0x7f, square_shown(d[2], d[3])) {
         let mut moves = position
             .legal_moves()
             .into_iter()
@@ -366,7 +365,7 @@ impl Machine {
         self.press(Key::Square(to.rank() as u8), TAP, stop)?;
         self.lcd();
         self.run(TAP, stop)?;
-        let piece = promotion_piece(self.lcd()[0]);
+        let piece = seg7::piece(self.lcd()[0]);
         self.press(Key::Go, TAP, stop)?;
         Ok(piece)
     }

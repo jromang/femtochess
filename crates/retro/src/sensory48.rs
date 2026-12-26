@@ -35,6 +35,7 @@ use shakmaty::{File, Rank, Role, Square};
 use crate::cpu::mcs48::{self, Cpu, Part, Port};
 use crate::cpu::z8;
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::r65c02::Press;
@@ -571,12 +572,8 @@ impl Machine {
     // SC6 multiplexes the segments on the same lines as the other boards' LEDs.
     // Return the same one-hot masks as those boards, blank for a partial digit.
     fn digit(leds: &Duty<128>, row: usize) -> u8 {
-        const SEGMENTS: [[u8; 8]; 2] = [
-            [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76], // A–H
-            [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f], // 1–8
-        ];
         let segments = Self::lit(leds, row) & 0x7f;
-        SEGMENTS[row]
+        [seg7::FILES, seg7::RANKS][row]
             .iter()
             .position(|&s| s == segments)
             .map_or(0, |i| 1 << i)

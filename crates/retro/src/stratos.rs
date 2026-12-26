@@ -26,6 +26,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Map, Mem, Memory, Pins};
+use crate::devices::seg7;
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
@@ -597,13 +598,7 @@ impl Leds {
     /// or the Simultano's LCD.
     pub fn promotion(&self) -> Option<Role> {
         if self.board == Board::Simultano {
-            return match self.piece {
-                0x3e => Some(Role::Queen),
-                0x3f => Some(Role::Rook),
-                0x36 => Some(Role::Bishop),
-                0x7c => Some(Role::Knight),
-                _ => None,
-            };
+            return seg7::piece_symbol(self.piece);
         }
         let lit = |col| self.keys.lit(0, col, LIT) || self.keys.lit(1, col, LIT);
         [

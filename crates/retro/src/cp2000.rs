@@ -21,6 +21,7 @@ use shakmaty::{CastlingSide, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
 use crate::devices::leds::LedMatrix;
+use crate::devices::seg7;
 use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
@@ -344,8 +345,8 @@ impl Keypad for Machine {
     /// (Ronco's interface).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display();
-        let from = keypad::square_shown(d[0], d[1])?;
-        let to = keypad::square_shown(d[2], d[3])?;
+        let from = seg7::square(d[0], d[1])?;
+        let to = seg7::square(d[2], d[3])?;
         move_from_to(position, from, to, None)
     }
 }

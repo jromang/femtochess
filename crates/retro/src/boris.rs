@@ -23,6 +23,7 @@ use shakmaty::{Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
@@ -426,10 +427,7 @@ impl Keypad for Machine {
                 if !self.waiting() || d[2] != if white { 0x08 } else { 0x01 } {
                     return None;
                 }
-                (
-                    keypad::square_shown(d[0], d[1])?,
-                    keypad::square_shown(d[3], d[4])?,
-                )
+                (seg7::square(d[0], d[1])?, seg7::square(d[3], d[4])?)
             }
             _ => {
                 if d[5] != if white { 0x30 } else { 0x03 } {

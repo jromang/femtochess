@@ -26,8 +26,9 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::mephisto::{Key, segment_char};
+use crate::mephisto::Key;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -456,7 +457,7 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 }

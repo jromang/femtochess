@@ -27,6 +27,7 @@ use shakmaty::{Bitboard, Rank, Square};
 use crate::brikett::{Lcd, Levels};
 use crate::cpu::cosmac::{self, Cpu};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 pub use crate::mephisto::Key;
 use crate::opponent::Program;
@@ -288,7 +289,7 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| crate::mephisto::segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 

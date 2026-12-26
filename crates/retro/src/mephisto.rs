@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 use crate::bus65::{self, Io65, Mem, Memory};
 use crate::cpu::m65::{Cpu, R65c02};
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Rank, Square};
@@ -566,49 +567,13 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 
     /// The occupied squares, as the sensors see them.
     pub fn occupied(&self) -> Bitboard {
         self.io.occupied
-    }
-}
-
-/// A 7-segment pattern as a character.
-pub(crate) fn segment_char(pattern: u8) -> char {
-    match pattern {
-        0x00 => ' ',
-        0x3f => '0',
-        0x06 => '1',
-        0x5b => '2',
-        0x4f => '3',
-        0x66 => '4',
-        0x6d => '5',
-        0x7d => '6',
-        0x07 => '7',
-        0x7f => '8',
-        0x6f => '9',
-        0x77 => 'A',
-        0x7c => 'b',
-        0x39 => 'C',
-        0x5e => 'd',
-        0x79 => 'E',
-        0x71 => 'F',
-        0x3d => 'G',
-        0x76 => 'H',
-        0x38 => 'L',
-        0x54 => 'n',
-        0x5c => 'o',
-        0x73 => 'P',
-        0x6e => 'y',
-        0x50 => 'r',
-        0x31 => 'T',
-        0x30 => 'I',
-        0x40 => '-',
-        0x08 => '_',
-        _ => '?',
     }
 }
 
@@ -799,18 +764,6 @@ fn promotion_letter(segments: u8) -> Option<Role> {
     }
 }
 
-/// The square two digits of the display name: a file's letter, a rank's digit.
-fn display_square(file: u8, rank: u8) -> Option<Square> {
-    const FILES: [u8; 8] = [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76];
-    const RANKS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
-    let file = FILES.iter().position(|&f| f == file & 0x7f)?;
-    let rank = RANKS.iter().position(|&r| r == rank & 0x7f)?;
-    Some(Square::from_coords(
-        shakmaty::File::new(file as u32),
-        Rank::new(rank as u32),
-    ))
-}
-
 impl SensorBoard for Machine {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
@@ -874,8 +827,8 @@ impl SensorBoard for Machine {
             }
             let digits = self.display();
             let shown = (
-                display_square(digits[0], digits[1]),
-                display_square(digits[2], digits[3]),
+                seg7::square(digits[0], digits[1]),
+                seg7::square(digits[2], digits[3]),
             );
             // A piece lit alone, no move on the display: an announcement (`MAT`, ` M 1`), the
             // piece lifted after a while ([`SensorBoard::between_looks`]).

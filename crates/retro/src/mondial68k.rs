@@ -21,8 +21,9 @@ use shakmaty::{Bitboard, Square};
 use crate::bus68k::{Bus68k, Io68k, Pins};
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 use crate::devices::pcf2112::Pcf2112;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::mephisto::{Key, segment_char};
+use crate::mephisto::Key;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use crate::run68k::Timebase;
@@ -280,7 +281,7 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 }

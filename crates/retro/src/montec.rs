@@ -17,6 +17,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Rank, Square};
@@ -308,7 +309,7 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.digits()
             .iter()
-            .map(|&d| crate::mephisto::segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 }

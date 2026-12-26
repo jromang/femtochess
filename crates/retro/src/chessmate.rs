@@ -19,6 +19,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::seg7;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
@@ -182,10 +183,7 @@ impl Display {
     /// The move shown: its two squares.
     pub fn squares(&self) -> Option<(Square, Square)> {
         let d = self.digits();
-        Some((
-            crate::player::keypad::square_shown(d[0], d[1])?,
-            crate::player::keypad::square_shown(d[2], d[3])?,
-        ))
+        Some((seg7::square(d[0], d[1])?, seg7::square(d[2], d[3])?))
     }
 
     /// The LED `n` (0 and 1 on port B, 2 the LOSE LED on port A).

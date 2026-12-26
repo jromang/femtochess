@@ -26,6 +26,7 @@ use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
 use crate::devices::i8255::I8255;
 use crate::devices::led_sampler::{LedSampler, Lit};
+use crate::devices::seg7;
 use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
@@ -460,8 +461,6 @@ use crate::player::sensory::{self, FINGER, Sensory};
 
 /// A short press, as Ronco's interfaces press keys while setting a level.
 const TAP: f64 = 0.6;
-/// The Voice Sensory's digit for each level, 1 to 10 (`H`), as Ronco's interface reads it.
-const LEVEL_DIGITS: [u8; 10] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x76];
 
 /// A level of the table: its number, 1 to the model's highest (`H` for 10 on the Voice
 /// Sensory).
@@ -489,13 +488,11 @@ impl Machine {
                     .find(|&r| lit.contains(Square::from_coords(File::H, Rank::new(r))))
                     .map(|r| r as u8 + 1)
             }
-            Model::Vsc => {
-                let digit = self.display()[0];
-                LEVEL_DIGITS
-                    .iter()
-                    .position(|&d| d == digit)
-                    .map(|i| i as u8 + 1)
-            }
+            // `H` for the tenth (Ronco's interface).
+            Model::Vsc => match self.display()[0] {
+                0x76 => Some(10),
+                shown => seg7::digit(shown).filter(|&n| n > 0),
+            },
         })
     }
 

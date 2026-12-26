@@ -12,9 +12,10 @@ use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::i8080;
 use crate::devices::i8255::I8255;
 use crate::devices::led_sampler::{LedSampler, Lit};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
-use crate::player::keypad::{self, FILES, FILES_LOW_G, KEY, Keypad, RANKS};
+use crate::player::keypad::{self, KEY, Keypad};
 use crate::rom::VerifiedSet;
 use crate::run80::{Memories, Timebase};
 
@@ -172,7 +173,7 @@ impl Machine {
             }
             self.display();
             self.run(1.0, stop)?;
-            return Ok(self.display()[3] == RANKS[usize::from(n - 1)]);
+            return Ok(self.display()[3] == seg7::RANKS[usize::from(n - 1)]);
         }
         if n == 1 {
             return Ok(true);
@@ -181,7 +182,7 @@ impl Machine {
             self.press(Key::Level, KEY, stop)?;
             self.display();
             self.run(KEY, stop)?;
-            if self.display()[3] == RANKS[usize::from(n - 1)] {
+            if self.display()[3] == seg7::RANKS[usize::from(n - 1)] {
                 self.press(Key::Erase, KEY, stop)?;
                 self.run(KEY, stop)?;
                 return Ok(true);
@@ -257,12 +258,12 @@ impl Keypad for Player {
             return keypad::move_shown(position, Some(king), Some(to));
         }
         let files = if self.machine.model == Model::Three {
-            &FILES_LOW_G
+            &seg7::FILES_LOW_G
         } else {
-            &FILES
+            &seg7::FILES
         };
-        let from = keypad::square_in(d[0], d[1], files, &RANKS).map(|s| self.seen(s));
-        let to = keypad::square_in(d[2], d[3], files, &RANKS).map(|s| self.seen(s));
+        let from = seg7::square_in(d[0], d[1], files, &seg7::RANKS).map(|s| self.seen(s));
+        let to = seg7::square_in(d[2], d[3], files, &seg7::RANKS).map(|s| self.seen(s));
         keypad::move_shown(position, from, to)
     }
 }

@@ -30,6 +30,7 @@ use shakmaty::{File, Rank, Role, Square};
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::hitachi::{Core, Memories, Squares};
 use crate::opponent::Program;
@@ -389,16 +390,8 @@ impl Machine {
         let now = self.core.cycles();
         let board = &mut self.core.board;
         let lcd = board.lcd.look(now);
-        let on = |common: usize, segment: usize| u8::from(lcd.duty(common, segment) > LCD_ON);
-        std::array::from_fn(|k| {
-            let d = 2 * k;
-            on(0, d | 1)
-                | on(1, d | 1) << 1
-                | on(2, d | 1) << 2
-                | on(3, d) << 3
-                | on(2, d) << 4
-                | on(0, d) << 5
-                | on(1, d) << 6
+        std::array::from_fn(|n| {
+            seg7::on_four_commons(|common, line| lcd.duty(common, 2 * n + line) > LCD_ON)
         })
     }
 

@@ -27,6 +27,7 @@ use shakmaty::{CastlingSide, Rank, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
 use crate::devices::leds::LedMatrix;
+use crate::devices::seg7;
 use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
@@ -464,8 +465,8 @@ impl Keypad for Machine {
                 .find(|m| m.castling_side() == Some(side));
         }
         let turn = |s: Square| Square::from_coords(s.file(), self.rank(s.rank()));
-        let from = turn(keypad::square_shown(d[0], d[1])?);
-        let to = turn(keypad::square_shown(d[2], d[3])?);
+        let from = turn(seg7::square(d[0], d[1])?);
+        let to = turn(seg7::square(d[2], d[3])?);
         move_from_to(position, from, to, None)
     }
 }

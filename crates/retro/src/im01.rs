@@ -30,6 +30,7 @@ use shakmaty::{Chess, File, Move, Rank, Role, Square};
 
 use crate::cpu::t11::{Bus, Cpu};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
@@ -368,19 +369,15 @@ const FINGER: f64 = 0.5;
 const LOOK: f64 = 0.25;
 /// A move shown for this many looks is the machine's.
 const STEADY: u32 = 3;
-/// The files a to h and the ranks 1 to 8 on the display.
-const FILES: [u8; 8] = [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76];
-const RANKS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
-
 fn file_shown(segments: u8) -> Option<File> {
-    FILES
+    seg7::FILES
         .iter()
         .position(|&d| d == segments)
         .map(|f| File::new(f as u32))
 }
 
 fn rank_shown(segments: u8) -> Option<Rank> {
-    RANKS
+    seg7::RANKS
         .iter()
         .position(|&d| d == segments)
         .map(|r| Rank::new(r as u32))

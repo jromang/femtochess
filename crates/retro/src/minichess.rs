@@ -22,6 +22,7 @@ use std::sync::Arc;
 
 use crate::cpu::hmcs40::{self, Part, ROM_WORDS};
 use crate::devices::leds::LedMatrix;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::hmcs::{self, Board, Core};
 use crate::opponent::{Program, number_in};
@@ -268,8 +269,8 @@ impl Keypad for Machine {
     /// promotion's piece from the machine's board.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display();
-        let from = keypad::square_shown(d[0], d[1])?;
-        let to = keypad::square_shown(d[2], d[3])?;
+        let from = seg7::square(d[0], d[1])?;
+        let to = seg7::square(d[2], d[3])?;
         let promotion = match self.piece_at(to) & 7 {
             2 => Role::Knight,
             3 => Role::Bishop,

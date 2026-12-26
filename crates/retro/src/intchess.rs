@@ -20,6 +20,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::seg7;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
@@ -300,14 +301,12 @@ impl Machine {
 
     /// Level until the display shows `level` (`L`, then its number), then Enter.
     pub fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<bool, Halt> {
-        const DIGITS: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67];
         let tens = if level > 9 { 0x06 } else { 0 };
-        let units = DIGITS[usize::from(level % 10)];
         let mut taken = false;
         for _ in 0..16 {
             self.press(Key::Level, FINGER, stop)?;
             let d = self.look_display(stop)?.digits();
-            if d[0] == 0x38 && d[2] == tens && d[3] == units {
+            if d[0] == 0x38 && d[2] == tens && seg7::digit(d[3]) == Some(level % 10) {
                 taken = true;
                 break;
             }
@@ -322,7 +321,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::player::keypad::{self, Keypad, LOOK, square_shown};
+use crate::player::keypad::{self, Keypad, LOOK};
 
 /// How long a finger stays on a key.
 const FINGER: f64 = 0.5;
@@ -331,8 +330,8 @@ impl Keypad for Machine {
     /// The move the display shows (its two squares); blank while it thinks.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display().digits();
-        let from = square_shown(d[0], d[1])?;
-        let to = square_shown(d[2], d[3])?;
+        let from = seg7::square(d[0], d[1])?;
+        let to = seg7::square(d[2], d[3])?;
         move_from_to(position, from, to, None)
     }
 }

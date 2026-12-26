@@ -2,6 +2,7 @@
 //! saitek/prisma.cpp and saitek/chessac.cpp (BSD-3-Clause, thanks to Berger
 //! and Sean Riddle). Key sequences follow Sandro Ronco's interfaces.
 //! The Academy is played with speech switched off.
+use crate::devices::seg7;
 use crate::{
     cpu::h8::{Board, Core, Part},
     devices::board::Buttons,
@@ -246,13 +247,7 @@ impl Machine {
             );
         }
         let piece = if io.model == Prisma {
-            match io.piece {
-                0x3e => Some(Role::Queen),
-                0x3f => Some(Role::Rook),
-                0x36 => Some(Role::Bishop),
-                0x7c => Some(Role::Knight),
-                _ => None,
-            }
+            seg7::piece_symbol(io.piece)
         } else {
             None
         };

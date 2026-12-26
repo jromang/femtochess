@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
@@ -367,23 +368,10 @@ use crate::player::sensory::{self, FINGER, Sensory};
 const LIT: f32 = 0.03;
 /// A short press, as Ronco's interface presses keys while setting a level.
 const TAP: f64 = 0.5;
-/// The files a to h and the ranks 1 to 8 on the LCD.
-const FILES: [u8; 8] = [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76];
-const RANKS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
 /// `P` in the first digit: the promotion's piece shown in the fourth.
 const PROMOTING: u8 = 0x73;
 /// The first character of the time levels' name (`TI`).
 const TIME_LEVELS: u8 = 0x31;
-
-/// The square a letter and a digit of the LCD show.
-fn square_shown(file: u8, rank: u8) -> Option<Square> {
-    let f = FILES.iter().position(|&d| d == file & 0x7f)?;
-    let r = RANKS.iter().position(|&d| d == rank & 0x7f)?;
-    Some(Square::from_coords(
-        File::new(f as u32),
-        Rank::new(r as u32),
-    ))
-}
 
 /// A level of Randy's table, `TI n` (n from 1 to 10): its number.
 fn level_number(level: &str) -> Option<u8> {
@@ -450,7 +438,7 @@ impl Sensory for Machine {
         let leds = self.leds();
         let d = self.lcd();
         let promoting = d[7] & 0x7f == PROMOTING;
-        let shown: Bitboard = [square_shown(d[7], d[6]), square_shown(d[5], d[4])]
+        let shown: Bitboard = [seg7::square(d[7], d[6]), seg7::square(d[5], d[4])]
             .into_iter()
             .flatten()
             .collect();
@@ -474,13 +462,7 @@ impl Sensory for Machine {
         if d[7] & 0x7f != PROMOTING {
             return None;
         }
-        match d[4] & 0x7f {
-            0x67 => Some(Role::Queen),
-            0x50 => Some(Role::Rook),
-            0x7c => Some(Role::Bishop),
-            0x54 => Some(Role::Knight),
-            _ => None,
-        }
+        seg7::piece(d[4])
     }
 
     /// A pawn taken en passant is taken off the board unseen (Ronco's interface).

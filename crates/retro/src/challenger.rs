@@ -29,9 +29,10 @@ use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
 use crate::devices::i8255::I8255;
 use crate::devices::led_sampler::{LedSampler, Lit};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
-use crate::player::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
+use crate::player::keypad::{self, ENTER, KEY, Keypad};
 use crate::rom::VerifiedSet;
 use crate::run80::{Memories, Timebase};
 
@@ -475,16 +476,6 @@ impl Machine {
 
 use crate::follow::{Clocked, Hands, Shown};
 
-/// The digit the display shows for each level, 1 to 10 (Ronco's interfaces; 10: `0` on the
-/// "10", `H` on the voice models).
-fn level_digit(model: Model, level: u8) -> u8 {
-    const SHOWN: [u8; 10] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x3f];
-    match (model.board(), level) {
-        (Board::Vcc, 10) => 0x76,
-        (_, n) => SHOWN[usize::from(n.clamp(1, 10) - 1)],
-    }
-}
-
 /// A level of the table: its number, 1 to the model's highest (`H` for 10 on the voice
 /// models).
 fn level_number(model: Model, level: &str) -> Option<u8> {
@@ -504,12 +495,14 @@ impl Machine {
         let Some(n) = level_number(self.model, level) else {
             return Ok(false);
         };
-        let wanted = level_digit(self.model, n);
+        // The tenth is `0` on the "10", `H` on the voice models (Ronco's interfaces).
+        let letter = n == 10 && self.model.board() == Board::Vcc;
         let mut shown = false;
         for _ in 0..12 {
             self.display();
             self.run(keypad::LOOK, stop)?;
-            if self.display()[3] == wanted {
+            let digit = self.display()[3];
+            if (letter && digit == 0x76) || (!letter && seg7::digit(digit) == Some(n % 10)) {
                 shown = true;
                 break;
             }
@@ -543,8 +536,8 @@ impl Keypad for Machine {
         let d = self.display();
         keypad::move_shown(
             position,
-            keypad::square_in(d[0], d[1], &FILES_LOW_G, &RANKS),
-            keypad::square_in(d[2], d[3], &FILES_LOW_G, &RANKS),
+            seg7::square_in(d[0], d[1], &seg7::FILES_LOW_G, &seg7::RANKS),
+            seg7::square_in(d[2], d[3], &seg7::FILES_LOW_G, &seg7::RANKS),
         )
     }
 }

@@ -22,6 +22,7 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::hitachi::{Core, Memories, Squares};
 use crate::opponent::Program;
@@ -172,16 +173,10 @@ impl Lcd {
 }
 
 /// The LCD's digits, left to right, as 7-segment patterns (bit 0 segment a … bit 6 g), from
-/// its segments' duty over a look (Ronco's interfaces: `s0.1` a, `s1.1` b, `s2.1` c, `s3.0` d,
-/// `s2.0` e, `s0.0` f, `s1.0` g for the first digit).
+/// its segments' duty over a look.
 pub(crate) fn lcd_digits(lcd: &Duty<40>, lit: f32) -> [u8; 4] {
-    const SEGMENTS: [(usize, usize); 7] = [(0, 1), (1, 1), (2, 1), (3, 0), (2, 0), (0, 0), (1, 0)];
     std::array::from_fn(|n| {
-        SEGMENTS
-            .iter()
-            .enumerate()
-            .filter(|&(_, &(common, segment))| lcd.duty(common, 2 * n + segment) > lit)
-            .fold(0, |d, (i, _)| d | 1 << i)
+        seg7::on_four_commons(|common, line| lcd.duty(common, 2 * n + line) > lit)
     })
 }
 
@@ -393,21 +388,6 @@ pub(crate) const SEGMENT: f32 = 0.08;
 /// A press while setting a level or asking a promotion, as Ronco's interfaces press.
 const TAP: f64 = 0.5;
 
-/// The 7-segment patterns of the digits 1 to 8.
-pub(crate) const DIGITS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
-
-/// The piece a promotion shows in the LCD's first digit (Ronco's interfaces: `q`, `r`, `b`,
-/// `n` as 7-segment letters).
-pub(crate) fn promotion_piece(digit: u8) -> Option<Role> {
-    match digit & 0x7f {
-        0x67 => Some(Role::Queen),
-        0x50 => Some(Role::Rook),
-        0x7c => Some(Role::Bishop),
-        0x54 => Some(Role::Knight),
-        _ => None,
-    }
-}
-
 /// The groups of the Novag levels, as their names start (Ronco's interfaces): a level `n`
 /// (1 to 48) is the group `(n − 1) / 8` and the number `(n − 1) % 8 + 1`.
 const GROUPS: [&str; 6] = ["TR", "FT", "SD", "FD", "AN", "EA"];
@@ -437,9 +417,8 @@ const GROUP_NAMES: [[u8; 2]; 6] = [
 /// The number a digit shows, 0 to 9; a blank one is 0.
 fn digit_value(digit: u8) -> Option<u8> {
     match digit & 0x7f {
-        0x00 | 0x3f => Some(0),
-        0x6f => Some(9),
-        d => DIGITS.iter().position(|&x| x == d).map(|n| n as u8 + 1),
+        0x00 => Some(0),
+        shown => seg7::digit(shown),
     }
 }
 
@@ -508,7 +487,7 @@ impl Machine {
         self.press_square(to, TAP, stop)?;
         self.leds_and_lcd();
         self.run(TAP, stop)?;
-        let piece = promotion_piece(lcd_digits(&self.leds_and_lcd().1, SEGMENT)[0]);
+        let piece = seg7::piece(lcd_digits(&self.leds_and_lcd().1, SEGMENT)[0]);
         self.press(Key::Go, TAP, stop)?;
         Ok(piece)
     }
@@ -553,7 +532,7 @@ impl Sensory for Machine {
     fn promotion(&mut self, to: Square) -> Option<Role> {
         let shown = self
             .last_lcd
-            .and_then(|lcd| promotion_piece(lcd_digits(&lcd, SEGMENT)[0]));
+            .and_then(|lcd| seg7::piece(lcd_digits(&lcd, SEGMENT)[0]));
         if shown.is_some() || !self.model.mask_rom() || self.last_pressed != Some(to) {
             return shown;
         }

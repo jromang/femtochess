@@ -25,6 +25,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
@@ -401,7 +402,7 @@ const SS4_DIGITS: [[(usize, u8); 7]; 4] = [
 use shakmaty::{Chess, Color, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::player::keypad::{self, Keypad, square_shown};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key.
 const FINGER: f64 = 0.5;
@@ -413,8 +414,8 @@ impl Keypad for Machine {
             return None;
         }
         let d = self.digits();
-        let from = square_shown(d[0], d[1])?;
-        let to = square_shown(d[2], d[3])?;
+        let from = seg7::square(d[0], d[1])?;
+        let to = seg7::square(d[2], d[3])?;
         move_from_to(position, from, to, None)
     }
 }

@@ -28,6 +28,7 @@ use shakmaty::{CastlingSide, File, Position, Rank, Role, Square};
 
 use crate::cpu::i86::{Bus, I8086};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
 use crate::r65c02::Press;
@@ -299,8 +300,6 @@ use crate::player::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.02;
-/// The digits 0 to 9 on the LCD.
-const DIGITS: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
 
 /// The square the LEDs show: one rank LED and one file LED lit.
 fn square_lit(leds: &Duty<128>) -> Option<Square> {
@@ -325,7 +324,7 @@ impl Machine {
         };
         for _ in 0..12 {
             self.press(Key::Level, 0.5, stop)?;
-            if self.lcd()[3] & 0x7f == DIGITS[usize::from(n)] {
+            if seg7::digit(self.lcd()[3] & 0x7f) == Some(n) {
                 break;
             }
         }

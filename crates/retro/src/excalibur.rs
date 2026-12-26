@@ -4,6 +4,7 @@
 use crate::brikett::Lcd;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 use crate::devices::pia6821::Pia6821;
+use crate::devices::seg7;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use std::sync::Arc;
@@ -13,7 +14,7 @@ use shakmaty::{Bitboard, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
 pub use crate::follow::Halt;
-use crate::mephisto::{Key, segment_char};
+use crate::mephisto::Key;
 use shakmaty::{Chess, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
@@ -200,7 +201,7 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 }

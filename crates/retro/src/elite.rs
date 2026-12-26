@@ -20,12 +20,13 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
 use crate::devices::leds;
-use crate::fidel::{self, Chip, Clocks, DIGITS, Glow, Lines, Machine6502, Recent, Squares, Wiring};
+use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Squares, Wiring};
 pub use crate::follow::Halt;
 
 models! {
@@ -563,9 +564,8 @@ impl Machine {
             2 => (2, Key::Tb),
             _ => (3, Key::Lv),
         };
-        let wanted = DIGITS[usize::from(d.min(9))];
         for _ in 0..12 {
-            if self.digit(row, stop)? == wanted {
+            if seg7::digit(self.digit(row, stop)?) == Some(d.min(9)) {
                 return Ok(true);
             }
             self.press(key, 0.25, stop)?;

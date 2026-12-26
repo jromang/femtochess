@@ -1,6 +1,7 @@
 //! CXG Sphinx Junior, Royal, Granada and Supra. Wiring follows MAME's
 //! newcrest/{junior,royal} (BSD-3-Clause, hap). Play follows Sandro Ronco's
 //! chessengine interfaces. Only the board LEDs are needed on the Royal family.
+use crate::devices::seg7;
 use crate::{
     cpu::hmcs400::{Bus, Cpu, Part},
     devices::leds::{self, LedMatrix},
@@ -206,7 +207,7 @@ impl Keypad for Machine<Junior> {
                 v | (u8::from(duty.lit(0, pin, 0.25)) << i)
             })
         });
-        keypad::move_shown(p, keypad::square_shown(a, b), keypad::square_shown(c, d))
+        keypad::move_shown(p, seg7::square(a, b), seg7::square(c, d))
     }
 }
 impl Hands for Machine<Junior> {

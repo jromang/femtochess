@@ -1,6 +1,7 @@
 //! CXG Pocketchess and Chess King Pocket Micro De-Luxe. Wiring follows MAME
 //! newcrest/pchess and chessking/pmicrodx (BSD-3-Clause, hap). Key sequences
 //! and segment order follow Sandro Ronco's chessengine interfaces.
+use crate::devices::seg7;
 use crate::{
     cpu::hmcs40::{Bus, Part},
     devices::leds::LedMatrix,
@@ -167,7 +168,7 @@ impl Program for Machine {
                     self.key(0, 4, stop)?;
                     self.digits();
                     self.0.run(0.1, stop)?;
-                    if self.digits()[0] == keypad::RANKS[usize::from(level - 1)] {
+                    if self.digits()[0] == seg7::RANKS[usize::from(level - 1)] {
                         return Ok(());
                     }
                 }
@@ -193,7 +194,7 @@ impl Clocked for Machine {
 impl Keypad for Machine {
     fn shown_move(&mut self, p: &Chess) -> Option<Move> {
         let [a, b, c, d] = self.digits();
-        keypad::move_shown(p, keypad::square_shown(a, b), keypad::square_shown(c, d))
+        keypad::move_shown(p, seg7::square(a, b), seg7::square(c, d))
     }
 }
 impl Hands for Machine {

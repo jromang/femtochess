@@ -55,6 +55,7 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::hitachi::{Core, Memories, Squares};
 use crate::models::Catalogued;
@@ -986,16 +987,7 @@ impl Machine {
     /// The squares the Renaissance's LCD spells: `e2e4`, or a castling's `O-O` (the king's
     /// squares, on the rank of the side the LEDs say moves).
     fn renaissance_shown(&self, d: [u8; 4]) -> Bitboard {
-        const FILES: [u8; 8] = [0x77, 0x7c, 0x58, 0x5e, 0x79, 0x71, 0x3d, 0x74];
-        const RANKS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
-        let square = |f: u8, r: u8| {
-            let f = FILES.iter().position(|&x| x == f)?;
-            let r = RANKS.iter().position(|&x| x == r)?;
-            Some(Square::from_coords(
-                File::new(f as u32),
-                Rank::new(r as u32),
-            ))
-        };
+        let square = |f: u8, r: u8| seg7::square_in(f, r, &seg7::FILES_LOW_C_H, &seg7::RANKS);
         let [d1, d2, d3, d4] = d;
         if d2 == 0x3f && d3 == 0x40 && d4 == 0x3f {
             // Black to move when its LED is lit.
@@ -1050,13 +1042,7 @@ impl Sensory for Machine {
     /// Leonardo lit none in these tests, a queen then); on the Renaissance its symbol on the LCD.
     fn promotion(&mut self, _to: Square) -> Option<Role> {
         if self.model.kind() == Kind::Renaissance {
-            return match self.lcd_piece() {
-                0x3e => Some(Role::Queen),
-                0x3f => Some(Role::Rook),
-                0x36 => Some(Role::Bishop),
-                0x7c => Some(Role::Knight),
-                _ => None,
-            };
+            return seg7::piece_symbol(self.lcd_piece());
         }
         let buttons = self.last_buttons?;
         let lit = |column: usize| buttons.duty(0, column) > LIT || buttons.duty(1, column) > LIT;

@@ -1,0 +1,37 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open
+      0  > 21 01 00
+     10  connected: Chessnut board
+     10  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+   1000  -- asked: lights e2 e4
+   3010  > 41 01 15 31 01 00
+   3020  note: Chessnut board: not a Move (one light per field)
+   3220  > 0a 08 00×4 08 00 08 00
+   4000  -- asked: lights g1 f3
+   4000  > 0a 08 00×5 04 00 02
+   6020  > 29 01 00
+   6030  note: Chessnut board: battery 100 %, charging
+   7000  -- unplugged
+   7000  lost: board disconnected
+   7000  close
+   7100  -- plugged in
+   8000  open
+   8000  > 21 01 00
+   8010  connected: Chessnut board
+   8010  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+  11010  > 41 01 15 31 01 00
+  11020  note: Chessnut board: not a Move (one light per field)
+  11220  > 0a 08 00×5 04 00 02
+  12000  -- unplugged
+  12000  lost: board disconnected
+  12000  close
+  12100  -- plugged in
+  13000  open
+  13000  > 21 01 00
+  13010  connected: Chessnut board
+  13010  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+  13210  > 43 20 00×21 03 00×6 30 00 00 00
+  16010  > 41 01 0c

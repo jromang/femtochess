@@ -1,0 +1,35 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open
+      0  > 21 01 00
+     10  connected: Chessnut board
+     10  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+    210  > 0a 08 00×8
+   1000  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR
+   1500  pieces: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR
+   2000  -- asked: lights e7 e5
+   2000  > 0a 08 00 08 00 08 00×4
+   2050  -- asked: lights d7 d5
+   2100  -- asked: lights c7 c5
+   2200  > 0a 08 00 20 00 20 00×4
+   2950  -- asked: lights 
+   2960  > 0a 08 00×8
+   3010  -- asked: lights b8 c6
+   3160  > 29 01 00
+   3170  note: Chessnut board: battery 82 %
+   3370  > 0a 08 40 00 20 00×5
+   4000  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+   4500  pieces: Q3k3/8/8/8/8/8/8/4K3
+   5000  -- unplugged
+   5000  lost: board disconnected
+   5000  close
+   5500  -- plugged in
+   6000  open
+   6000  > 21 01 00
+   6010  connected: Chessnut board
+   6010  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+   6210  > 0a 08 40 00 20 00×5
+   9010  > 29 01 00
+   9020  note: Chessnut board: battery 82 %

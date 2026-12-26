@@ -1,0 +1,10 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open at 38400, DTR true
+   2000  line 9600 baud, DTR true
+   4000  line 38400 baud, DTR true
+   4000  lost: no answer as Tabutronic Bauerino yet
+   6000  line 9600 baud, DTR true
+   8000  line 38400 baud, DTR true

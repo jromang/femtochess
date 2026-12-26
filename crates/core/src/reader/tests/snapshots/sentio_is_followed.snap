@@ -1,0 +1,36 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open at 38400, DTR false
+    600  > 00×8
+   1000  connected: Certabo-compatible board without piece recognition
+   1000  occupied: xxxxxxxx/xxxxxxxx/......../......../......../......../xxxxxxxx/xxxxxxxx
+   1000  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+   1000  > ff 55 00×243 0d 0a
+   2000  occupied: xxxxxxxx/xxxxxxxx/......../......../......../......../xxxx.xxx/xxxxxxxx
+   2000  > 00×6 10 00
+   2400  > ff 55 00×38 40 00 00 40 00×23 40 00 00 40 00×174 0d 0a
+   3000  occupied: xxxxxxxx/xxxxxxxx/......../......../....x.../......../xxxx.xxx/xxxxxxxx
+   3000  > 00×8
+   3360  pieces: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR
+   3400  > ff 55 00×243 0d 0a
+   3600  -- asked: lights d8 d6
+   3600  > 08 00 08 00×5
+   4000  occupied: xxxxxxxx/xxx.xxxx/......../...x..../....x.../......../xxxx.xxx/xxxxxxxx
+   4000  > ff 55 00×149 40 00 00 40 00×23 40 00 00 40 00×23 40 00 00 40 00×23 40 00 00 40 00×9 0d 0a
+   4360  pieces: rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR
+   5000  occupied: xxxxxxxx/xxx.xxxx/......../......../......../......../xxxx.xxx/xxxxxxxx
+   5000  > 08 00 08 08 10 00 00 00
+   5400  > ff 55 00×92 40 00 00 40 00×23 40 00 00 40 00 00 40 00×23 40 00 00 40 00×23 40 00 00 40 00×23 40 00 00 40 00×23 40 00 00 40 00×9 0d 0a
+   6000  occupied: xxxxxxxx/xxx.xxxx/......../...x..../......../......../xxxx.xxx/xxxxxxxx
+   6000  > 08 00 08 00×5
+   6360  pieces: rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR
+   6400  > ff 55 00×149 40 00 00 40 00×23 40 00 00 40 00×23 40 00 00 40 00×23 40 00 00 40 00×9 0d 0a
+   7000  occupied: xxx.xxxx/xxx.xxxx/......../...x..../......../......../xxxx.xxx/xxxxxxxx
+   8000  occupied: xxx.xxxx/xxx.xxxx/...x..../...x..../......../......../xxxx.xxx/xxxxxxxx
+   8360  pieces: rnb1kbnr/ppp1pppp/3q4/3P4/8/8/PPPP1PPP/RNBQKBNR
+   9000  occupied: xxx.xxxx/xxx.xxxx/...x..../...x..../......../.....x../xxxx.xxx/xxxxxx.x
+   9000  pieces: rnb1kbnr/ppp1pppp/3q4/3P4/8/5N2/PPPP1PPP/RNBQKB1R
+  10000  occupied: xxx.xxxx/xxx.xxxx/...x..../...x..../......../......../xxxx.xxx/xxxxxxxx
+  10000  pieces: rnb1kbnr/ppp1pppp/3q4/3P4/8/8/PPPP1PPP/RNBQKBNR

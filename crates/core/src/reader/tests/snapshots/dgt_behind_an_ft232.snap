@@ -1,0 +1,12 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open at 9600, DTR true
+      0  > 42
+     20  note: probe: e-board answers at 9600 baud
+     20  > 47 40 42 44
+     30  connected: FemtoChess emulated board
+    240  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+   1200  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR
+   1500  pieces: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR

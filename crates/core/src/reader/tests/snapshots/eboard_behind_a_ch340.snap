@@ -1,0 +1,10 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open at 9600, DTR true
+   2000  > 47
+   2010  note: probe: e-board answers
+   2010  > 47 40 42 44
+   2020  connected: FemtoChess emulated board
+   2230  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR

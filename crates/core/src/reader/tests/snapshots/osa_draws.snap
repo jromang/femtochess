@@ -1,0 +1,19 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open at 9600, DTR false
+      0  > "o\r"
+     15  connected: - Saitek OSA (9600 baud), Version 1.5 -
+     20  > "BOARD ON\r"
+     30  > "ANALYSIS\r"
+     40  > "POSITION\r"
+     90  diagram: 8/8/1p6/p1p1k2p/P1P4P/1P3K2/8/8
+   1000  -- asked: play Kf3-e3
+   1000  -- asked: lights f3 e3
+   1010  > "BOARD OFF\r"
+   1020  > "MOVE F3-E3\r"
+   1045  > "BOARD ON\r"
+   1055  > "ANALYSIS\r"
+   1065  diagram: 8/8/1p6/p1p1k2p/P1P4P/1P2K3/8/8
+   1065  draw

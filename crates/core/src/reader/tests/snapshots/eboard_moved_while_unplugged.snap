@@ -1,0 +1,24 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open at 9600, DTR true
+      0  > 47 40 42 44
+     10  connected: FemtoChess emulated board
+    220  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+   1000  -- unplugged
+   1000  lost: board disconnected
+   1000  close
+   1700  -- plugged in
+   2000  open at 9600, DTR true
+   2000  > 47 40 42 44
+   2010  connected: FemtoChess emulated board
+   2220  pieces: rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR
+   4000  -- unplugged
+   4000  lost: board disconnected
+   4000  close
+   4500  -- plugged in
+   5000  open at 9600, DTR true
+   5000  > 47 40 42 44
+   5010  connected: FemtoChess emulated board
+   5220  pieces: rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR

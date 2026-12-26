@@ -1,0 +1,22 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open at 9600, DTR true
+      0  > 42
+   1000  line 38400 baud, DTR false
+   3000  > d6 b5 b6
+   3010  note: probe: Millennium ChessLink answers
+   3010  > d6 b5 b6
+   3010  > 57 b0 32 b0 37 b5 32
+   3010  > 52 b0 31 b5 b3
+   3010  > 57 b0 31 b3 b0 b5 b5
+   3010  > 52 b0 31 b5 b3
+   3010  > d3 b5 b3
+   3010  > 58 b5 38
+   3020  connected: Millennium ChessLink 01.10
+   3020  note: Millennium ChessLink: setting 02 set to 07
+   3020  note: Millennium ChessLink: setting 01 is 30
+   3020  note: Millennium ChessLink: setting 01 set to 30
+   3020  note: Millennium ChessLink: setting 01 is 30
+   3030  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR

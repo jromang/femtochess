@@ -11,8 +11,10 @@
 //! protocol) has its game followed from the occupied fields ([`crate::sentio`]).
 
 use std::sync::mpsc::{Receiver, Sender};
-use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::thread::JoinHandle;
+use std::time::Duration;
+#[cfg(not(test))]
+use std::{thread, time::Instant};
 
 use femtochess_eboard_proto::certabo::{Certabo, is_start};
 use femtochess_eboard_proto::chesslink::ChessLink;
@@ -23,6 +25,8 @@ use shakmaty::{CastlingMode, Move};
 
 use crate::debounce::Debouncer;
 use crate::sentio::Sentio;
+#[cfg(test)]
+use tests::time::{Instant, thread};
 
 pub use femtochess_eboard_proto::host::DEBOUNCE;
 

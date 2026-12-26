@@ -2003,6 +2003,7 @@ dependencies = [
  "femtochess-platform",
  "femtochess-random",
  "femtochess-test-support",
+ "insta",
  "pgn-reader",
  "proptest",
  "serde",

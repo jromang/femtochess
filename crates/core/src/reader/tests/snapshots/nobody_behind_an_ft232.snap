@@ -1,0 +1,32 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open at 9600, DTR true
+      0  > 42
+   1000  line 38400 baud, DTR false
+   3000  > d6 b5 b6
+  10000  line 1200 baud, DTR false
+  10000  > 6f 0d
+  11000  line 9600 baud, DTR false
+  11000  > 6f 0d
+  12000  line 4800 baud, DTR false
+  12000  > 6f 0d
+  13000  line 2400 baud, DTR false
+  13000  > 6f 0d
+  14000  line 9600 baud, DTR true
+  14000  lost: no answer as e-board or Millennium ChessLink or Certabo board or Saitek OSA yet
+  14000  > 42
+  15000  line 38400 baud, DTR false
+  17000  > d6 b5 b6
+  24000  line 1200 baud, DTR false
+  24000  > 6f 0d
+  25000  line 9600 baud, DTR false
+  25000  > 6f 0d
+  26000  line 4800 baud, DTR false
+  26000  > 6f 0d
+  27000  line 2400 baud, DTR false
+  27000  > 6f 0d
+  28000  line 9600 baud, DTR true
+  28000  > 42
+  29000  line 38400 baud, DTR false

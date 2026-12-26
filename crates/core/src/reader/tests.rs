@@ -4,6 +4,7 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
+use std::{thread, time::Instant};
 
 use femtochess_eboard_proto::BoardEmulator;
 use femtochess_eboard_proto::certabo;
@@ -13,6 +14,11 @@ use shakmaty::{Board, Square};
 
 use super::*;
 use crate::board::{Orientation, codes_from_board};
+
+mod boards;
+mod desk;
+pub(super) mod time;
+mod traces;
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -555,13 +561,7 @@ fn occupancy_follows_a_confirmed_diagram_then_legal_moves() {
     wire.push(sentio_report(START));
     wire.push(sentio_report(START));
     until(&rx, |e| matches!(e, BoardEvent::Pieces(_)));
-    let position = |placement: &str| {
-        format!("{placement} w - - 0 1")
-            .parse::<shakmaty::fen::Fen>()
-            .expect("FEN")
-            .into_position::<shakmaty::Chess>(CastlingMode::Standard)
-            .expect("legal diagram")
-    };
+    let position = |placement| femtochess_test_support::position(&format!("{placement} w - - 0 1"));
     requests
         .send(BoardRequest::Follow(Box::new(position(DIAGRAM))))
         .expect("reader");

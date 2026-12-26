@@ -1,0 +1,9 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open
+      0  > 21 01 00
+     10  connected: Chessnut board
+     10  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+   1000  -- asked: lights e2 e4

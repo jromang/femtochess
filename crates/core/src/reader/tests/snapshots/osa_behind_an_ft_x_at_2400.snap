@@ -1,0 +1,21 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open at 38400, DTR false
+   2000  > d6 b5 b6
+   9000  line 1200 baud, DTR false
+   9000  > 6f 0d
+  10000  line 9600 baud, DTR false
+  10000  > 6f 0d
+  11000  line 4800 baud, DTR false
+  11000  > 6f 0d
+  12000  line 2400 baud, DTR false
+  12000  > 6f 0d
+  12020  note: probe: Saitek OSA answers at 2400 baud
+  12020  > 6f 0d
+  12035  connected: - Saitek OSA (2400 baud), Version 1.5 -
+  12040  > 42 4f 41 52 44 20 4f 4e 0d
+  12050  > 41 4e 41 4c 59 53 49 53 0d
+  12060  > 50 4f 53 49 54 49 4f 4e 0d
+  12110  diagram: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR

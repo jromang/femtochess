@@ -7,7 +7,7 @@
 
 /// The controller's memory and registers.
 #[derive(Clone, Debug)]
-pub(crate) struct Hd44780 {
+pub struct Hd44780 {
     /// The display data RAM: the first line at `$00`, the second at `$40`.
     ddram: [u8; 0x80],
     cgram: [u8; 0x40],
@@ -55,7 +55,7 @@ impl Default for Hd44780 {
 
 impl Hd44780 {
     /// The 16 characters of a line (0 or 1).
-    pub(crate) fn line(&self, line: usize) -> [u8; 16] {
+    pub fn line(&self, line: usize) -> [u8; 16] {
         let start = if line == 0 { 0 } else { 0x40 };
         let mut out = [b' '; 16];
         out.copy_from_slice(&self.ddram[start..start + 16]);
@@ -63,12 +63,12 @@ impl Hd44780 {
     }
 
     /// The display data RAM's character at `address` (`$00`–`$7F`).
-    pub(crate) fn ddram(&self, address: u8) -> u8 {
+    pub fn ddram(&self, address: u8) -> u8 {
         self.ddram[usize::from(address & 0x7f)]
     }
 
     /// A line as text: its printable characters, `?` for the others.
-    pub(crate) fn text(&self, line: usize) -> String {
+    pub fn text(&self, line: usize) -> String {
         self.line(line)
             .iter()
             .map(|&c| {
@@ -117,7 +117,7 @@ impl Hd44780 {
     }
 
     /// A write: an instruction, or data (`data`) into the RAM the counter points into.
-    pub(crate) fn write(&mut self, data: bool, value: u8) {
+    pub fn write(&mut self, data: bool, value: u8) {
         let first = self.four_bits && self.first_nibble(data, false);
         if data {
             if self.four_bits {
@@ -210,7 +210,7 @@ impl Hd44780 {
     }
 
     /// A read: the address counter (never busy), or data (`data`) from the RAM it points into.
-    pub(crate) fn read(&mut self, data: bool) -> u8 {
+    pub fn read(&mut self, data: bool) -> u8 {
         let first = self.four_bits && self.first_nibble(data, true);
         if !data {
             return if !self.four_bits {

@@ -287,7 +287,7 @@ pub(crate) fn install_rom(
     input: &mut impl Read,
     stop: &AtomicBool,
 ) -> Result<(), WebError> {
-    use femtochess_retro::rom;
+    use femtochess_romset as rom;
     if length == 0
         || !rom::KNOWN.iter().any(|r| r.set == name)
         || rom::set_files(name).map(|chip| chip.size).sum::<usize>() != length

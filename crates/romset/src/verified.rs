@@ -4,8 +4,11 @@ use std::fmt;
 
 use sha2::{Digest, Sha256};
 
-use super::{CARTRIDGES, machine, set_files};
 use crate::zip::{entries, extract};
+use crate::{CARTRIDGES, machine, set_files};
+
+#[cfg(any(test, feature = "samples"))]
+mod samples;
 
 /// The files of a machine's or a cartridge's set, one after the other in the order the machine
 /// reads them. Only [`load_set`] and [`load_set_with`] make one, once each file has the
@@ -28,20 +31,6 @@ impl VerifiedSet {
 
     pub fn into_bytes(self) -> Vec<u8> {
         self.bytes
-    }
-
-    /// A set of the right size without its program, for the tests that need no ROM.
-    #[cfg(test)]
-    pub(crate) fn blank(set: &str) -> VerifiedSet {
-        let size = set_files(set).map(|file| file.size).sum();
-        VerifiedSet::made_of(set, vec![0; size])
-    }
-
-    /// `bytes` in the place of `set`'s program.
-    #[cfg(test)]
-    pub(crate) fn made_of(set: &str, bytes: Vec<u8>) -> VerifiedSet {
-        let set = identity(set).unwrap_or_else(|| panic!("{set} is not in the catalogue"));
-        VerifiedSet { set, bytes }
     }
 }
 

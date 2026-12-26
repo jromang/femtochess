@@ -4,7 +4,7 @@
 
 /// An event every `cycles / per` cycles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Periodic {
+pub struct Periodic {
     /// The cycle of the next one.
     at: u64,
     whole: u64,
@@ -16,13 +16,13 @@ pub(crate) struct Periodic {
 
 impl Periodic {
     /// Every `cycles` exactly, the first after as many.
-    pub(crate) fn every(cycles: u64) -> Periodic {
+    pub fn every(cycles: u64) -> Periodic {
         Periodic::new(cycles, 1)
     }
 
     /// Every `cycles / per` cycles, the n-th at `n × cycles / per` (rounded down): `per` times a
     /// second on a clock of `cycles` Hz.
-    pub(crate) fn new(cycles: u64, per: u32) -> Periodic {
+    pub fn new(cycles: u64, per: u32) -> Periodic {
         let per = per.max(1);
         // Never twice in a cycle.
         let whole = (cycles / u64::from(per)).max(1);
@@ -39,7 +39,7 @@ impl Periodic {
     /// As [`Periodic::new`], the fraction counted from the first one on: each comes at most a
     /// cycle sooner. A cycle matters to the programs that choose their opening by a count of
     /// their time, so each machine keeps the phase its games were recorded with.
-    pub(crate) fn from_first(cycles: u64, per: u32) -> Periodic {
+    pub fn from_first(cycles: u64, per: u32) -> Periodic {
         Periodic {
             carried: 0,
             ..Periodic::new(cycles, per)
@@ -48,13 +48,13 @@ impl Periodic {
 
     /// The cycle of the next one.
     #[inline]
-    pub(crate) fn at(&self) -> u64 {
+    pub fn at(&self) -> u64 {
         self.at
     }
 
     /// Whether one is due at `now`; the next one scheduled if so.
     #[inline]
-    pub(crate) fn due(&mut self, now: u64) -> bool {
+    pub fn due(&mut self, now: u64) -> bool {
         if now < self.at {
             return false;
         }
@@ -70,7 +70,7 @@ impl Periodic {
 
 /// A line that goes high at each period, for some cycles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Pulse {
+pub struct Pulse {
     rise: Periodic,
     width: u64,
     /// The CPU misses a pulse that ends before the instruction under way.
@@ -82,7 +82,7 @@ pub(crate) struct Pulse {
 impl Pulse {
     /// High at each `rise`, for `width` cycles, and for an instruction at least, however late the
     /// one before ended: the CPU sees every pulse, as it does an edge.
-    pub(crate) fn new(rise: Periodic, width: u64) -> Pulse {
+    pub fn new(rise: Periodic, width: u64) -> Pulse {
         Pulse {
             rise,
             width,
@@ -93,7 +93,7 @@ impl Pulse {
 
     /// As [`Pulse::new`], for a line whose level the CPU looks at between two instructions: a
     /// 68000 misses a pulse of a few microseconds that comes and goes while it moves its registers.
-    pub(crate) fn fleeting(rise: Periodic, width: u64) -> Pulse {
+    pub fn fleeting(rise: Periodic, width: u64) -> Pulse {
         Pulse {
             fleeting: true,
             ..Pulse::new(rise, width)
@@ -102,19 +102,19 @@ impl Pulse {
 
     /// Whether the line is high.
     #[inline]
-    pub(crate) fn high(&self) -> bool {
+    pub fn high(&self) -> bool {
         self.falls.is_some()
     }
 
     /// The next time the line changes.
     #[inline]
-    pub(crate) fn at(&self) -> u64 {
+    pub fn at(&self) -> u64 {
         self.falls.unwrap_or(self.rise.at())
     }
 
     /// The line's change due at `now`, if any: its level.
     #[inline]
-    pub(crate) fn update(&mut self, now: u64) -> Option<bool> {
+    pub fn update(&mut self, now: u64) -> Option<bool> {
         if let Some(falls) = self.falls {
             if now < falls {
                 return None;

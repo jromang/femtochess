@@ -10,7 +10,7 @@ use shakmaty::{Bitboard, File, Rank, Square};
 
 /// `N` LEDs in rows of `columns`; rows and columns chosen by bit masks.
 #[derive(Clone, Debug)]
-pub(crate) struct LedMatrix<const N: usize> {
+pub struct LedMatrix<const N: usize> {
     /// LEDs in a row.
     width: u32,
     /// The rows driven, and the columns lit in them.
@@ -26,7 +26,7 @@ pub(crate) struct LedMatrix<const N: usize> {
 
 impl<const N: usize> LedMatrix<N> {
     /// All LEDs off, in rows of `width`.
-    pub(crate) fn new(width: u32) -> Self {
+    pub fn new(width: u32) -> Self {
         LedMatrix {
             width,
             rows: 0,
@@ -63,7 +63,7 @@ impl<const N: usize> LedMatrix<N> {
 
     /// From cycle `now`, the rows `rows` (bit n for row n) drive the columns `columns`.
     #[inline]
-    pub(crate) fn drive(&mut self, now: u64, rows: u32, columns: u32) {
+    pub fn drive(&mut self, now: u64, rows: u32, columns: u32) {
         if rows != self.rows || columns != self.columns {
             self.settle(now);
             self.rows = rows;
@@ -72,7 +72,7 @@ impl<const N: usize> LedMatrix<N> {
     }
 
     /// The share of the time since the last look each LED was on, at cycle `now`.
-    pub(crate) fn look(&mut self, now: u64) -> Duty<N> {
+    pub fn look(&mut self, now: u64) -> Duty<N> {
         self.settle(now);
         let span = now.saturating_sub(self.looked).max(1) as f32;
         self.looked = now;
@@ -119,7 +119,7 @@ impl<const N: usize> Duty<N> {
     /// The segments lit on each of the first `D` rows of a display (bit n for column n): those on
     /// for at least a third of the time of the brightest one, whatever share of the time the
     /// multiplexing leaves a digit.
-    pub(crate) fn brightest<const D: usize>(&self) -> [u8; D] {
+    pub fn brightest<const D: usize>(&self) -> [u8; D] {
         let brightest = (0..D)
             .flat_map(|row| (0..8).map(move |column| self.duty(row, column)))
             .fold(0.0, f32::max);
@@ -131,12 +131,12 @@ impl<const N: usize> Duty<N> {
 }
 
 /// Eight LEDs as a byte: bit n if `lit` says so of the LED n.
-pub(crate) fn eight(lit: impl Fn(usize) -> bool) -> u8 {
+pub fn eight(lit: impl Fn(usize) -> bool) -> u8 {
     (0..8).fold(0, |bits, n| bits | u8::from(lit(n)) << n)
 }
 
 /// The squares lit on a board with an LED for each, `lit` asked for a file and a rank (0 to 7).
-pub(crate) fn squares(lit: impl Fn(usize, usize) -> bool) -> Bitboard {
+pub fn squares(lit: impl Fn(usize, usize) -> bool) -> Bitboard {
     Square::ALL
         .into_iter()
         .filter(|&square| lit(usize::from(square.file()), usize::from(square.rank())))
@@ -145,7 +145,7 @@ pub(crate) fn squares(lit: impl Fn(usize, usize) -> bool) -> Bitboard {
 
 /// The square shown by the LEDs beside and below a board, where the one file lit and the one rank
 /// lit meet (bit 0 for the a-file, for the first rank); `None` if there are none or several.
-pub(crate) fn crossing(files: u8, ranks: u8) -> Option<Square> {
+pub fn crossing(files: u8, ranks: u8) -> Option<Square> {
     (files.is_power_of_two() && ranks.is_power_of_two()).then(|| {
         Square::from_coords(
             File::new(files.trailing_zeros()),
@@ -156,7 +156,7 @@ pub(crate) fn crossing(files: u8, ranks: u8) -> Option<Square> {
 
 /// As [`crossing`], from the shares of a look the LEDs of the files and of the ranks were on: those
 /// on for at least a third of the time of the brightest one are lit.
-pub(crate) fn brightest_crossing(files: [f32; 8], ranks: [f32; 8]) -> Option<Square> {
+pub fn brightest_crossing(files: [f32; 8], ranks: [f32; 8]) -> Option<Square> {
     let brightest = files.into_iter().chain(ranks).fold(0.0, f32::max);
     if brightest <= 0.0 {
         return None;

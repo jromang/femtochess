@@ -6,7 +6,7 @@
 
 /// The driver's shift register and its segments.
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Pcf2112 {
+pub struct Pcf2112 {
     shift: u64,
     count: u8,
     /// The segments shown.
@@ -18,17 +18,17 @@ pub(crate) struct Pcf2112 {
 
 impl Pcf2112 {
     #[inline]
-    pub(crate) fn set_data(&mut self, state: bool) {
+    pub fn set_data(&mut self, state: bool) {
         self.data = state;
     }
 
     #[inline]
-    pub(crate) fn set_dlen(&mut self, state: bool) {
+    pub fn set_dlen(&mut self, state: bool) {
         self.dlen = state;
     }
 
     /// The clock line: a bit in, or the segments loaded, on its rising edge.
-    pub(crate) fn set_clb(&mut self, state: bool) {
+    pub fn set_clb(&mut self, state: bool) {
         let rise = state && !self.clb;
         self.clb = state;
         if !rise {
@@ -52,7 +52,7 @@ impl Pcf2112 {
 
     /// The four digits, as 7-segment patterns (bit 0: segment a … bit 6: g, bit 7: the dot),
     /// in the order of MAME's outputs.
-    pub(crate) fn digits(&self) -> [u8; 4] {
+    pub fn digits(&self) -> [u8; 4] {
         [0, 1, 2, 3].map(|i| {
             let x = (self.segments >> (8 * i)) as u8;
             // MAME's bitswap<8>(x, 7,4,5,0,1,2,3,6).
@@ -73,7 +73,7 @@ impl Pcf2112 {
 /// 74259 latch set one at a time: data on 4, the clock on 6, DLEN on 7 (the upper display) and 5
 /// (the lower); the first four select the keys.
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Displays {
+pub struct Displays {
     latch: u8,
     upper: Pcf2112,
     lower: Pcf2112,
@@ -81,7 +81,7 @@ pub(crate) struct Displays {
 
 impl Displays {
     /// Sets the latch's output `output` (0 to 7).
-    pub(crate) fn set(&mut self, output: u16, on: bool) {
+    pub fn set(&mut self, output: u16, on: bool) {
         let bit = 1 << (output & 7);
         self.latch = if on {
             self.latch | bit
@@ -104,12 +104,12 @@ impl Displays {
     }
 
     /// The latch's outputs, a bit each.
-    pub(crate) fn latch(&self) -> u8 {
+    pub fn latch(&self) -> u8 {
         self.latch
     }
 
     /// The digits of the upper display, then of the lower.
-    pub(crate) fn digits(&self) -> [u8; 8] {
+    pub fn digits(&self) -> [u8; 8] {
         let ([a, b, c, d], [e, f, g, h]) = (self.upper.digits(), self.lower.digits());
         [a, b, c, d, e, f, g, h]
     }

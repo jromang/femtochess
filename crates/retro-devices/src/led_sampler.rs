@@ -7,11 +7,11 @@ use shakmaty::Bitboard;
 
 /// The share of the looks, one in as many, that finds a board's LED lit: eight ranks share the
 /// time, and a move's square may flash.
-pub(crate) const BOARD_SHARE: u16 = 50;
+pub const BOARD_SHARE: u16 = 50;
 
 /// `N` LEDs in rows of `WIDTH`, 16 rows of 32 at most.
 #[derive(Clone, Debug)]
-pub(crate) struct LedSampler<const WIDTH: usize, const N: usize> {
+pub struct LedSampler<const WIDTH: usize, const N: usize> {
     /// The looks since the last reading; it stops looking when they no longer fit.
     looks: u16,
     /// The looks that found each LED lit: row × `WIDTH` + column.
@@ -30,7 +30,7 @@ impl<const WIDTH: usize, const N: usize> Default for LedSampler<WIDTH, N> {
 impl<const WIDTH: usize, const N: usize> LedSampler<WIDTH, N> {
     /// A look: `rows` (bit n for row n) driven with `columns` (bit n for column n).
     #[inline]
-    pub(crate) fn sample(&mut self, rows: u32, columns: u32) {
+    pub fn sample(&mut self, rows: u32, columns: u32) {
         let Some(looks) = self.looks.checked_add(1) else {
             return;
         };
@@ -55,13 +55,13 @@ impl<const WIDTH: usize, const N: usize> LedSampler<WIDTH, N> {
 
     /// The LEDs found lit at one look in `share` or more since the last reading (one lit only
     /// while the program goes from a row to the next is not); the counts start again.
-    pub(crate) fn take(&mut self, share: u16) -> Lit {
+    pub fn take(&mut self, share: u16) -> Lit {
         self.at_least(self.looks / share.max(1))
     }
 
     /// As [`LedSampler::take`], the LEDs lit at fewer looks than one in `dim` of the brightest
     /// one's left out.
-    pub(crate) fn take_bright(&mut self, share: u16, dim: u16) -> Lit {
+    pub fn take_bright(&mut self, share: u16, dim: u16) -> Lit {
         let most = self.lit.iter().copied().max().unwrap_or(0);
         self.at_least((self.looks / share.max(1)).max(most.div_ceil(dim.max(1))))
     }
@@ -82,24 +82,24 @@ impl<const WIDTH: usize, const N: usize> LedSampler<WIDTH, N> {
 
 /// The LEDs lit at a reading.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Lit {
+pub struct Lit {
     rows: [u32; 16],
 }
 
 impl Lit {
     /// The columns lit in `row` (bit n for column n).
-    pub(crate) fn row(&self, row: usize) -> u32 {
+    pub fn row(&self, row: usize) -> u32 {
         self.rows[row & 15]
     }
 
     /// Whether the LED of `row` and `column` was lit.
-    pub(crate) fn on(&self, row: usize, column: usize) -> bool {
+    pub fn on(&self, row: usize, column: usize) -> bool {
         self.row(row) >> (column & 31) & 1 != 0
     }
 
     /// The squares lit on a board whose rows are its ranks from the first, its columns the files
     /// from a.
-    pub(crate) fn squares(&self) -> Bitboard {
+    pub fn squares(&self) -> Bitboard {
         super::leds::squares(|file, rank| self.on(rank, file))
     }
 }

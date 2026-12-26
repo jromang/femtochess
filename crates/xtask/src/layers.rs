@@ -7,7 +7,13 @@ use toml::Table;
 
 /// From the bottom up.
 const LAYERS: [&[&str]; 8] = [
-    &["bounded", "http-server", "polyglot", "random"],
+    &[
+        "bounded",
+        "http-server",
+        "polyglot",
+        "random",
+        "retro-devices",
+    ],
     &[
         "eboard-proto",
         "engines",
@@ -15,6 +21,7 @@ const LAYERS: [&[&str]; 8] = [
         "m68k",
         "nn",
         "platform",
+        "romset",
         "rv32",
         "sdpack",
     ],

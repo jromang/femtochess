@@ -81,7 +81,7 @@ femtochess-platform = { path = "../crates/platform" }
 femtochess-puzzles = { path = "../crates/puzzles", features = ["builder"] }
 femtochess-random = { path = "../crates/random" }
 femtochess-remote = { path = "../crates/remote" }
-femtochess-retro = { path = "../crates/retro" }
+femtochess-romset = { path = "../crates/romset" }
 femtochess-sdpack = { path = "../crates/sdpack" }
 femtochess-tablebase = { path = "../crates/tablebase" }
 femtochess-test-support = { path = "../crates/test-support" }

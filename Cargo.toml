@@ -37,6 +37,8 @@ femtochess-puzzles = { path = "crates/puzzles" }
 femtochess-random = { path = "crates/random" }
 femtochess-remote = { path = "crates/remote" }
 femtochess-retro = { path = "crates/retro" }
+femtochess-retro-devices = { path = "crates/retro-devices" }
+femtochess-romset = { path = "crates/romset" }
 femtochess-rv32 = { path = "crates/rv32" }
 femtochess-rv32-sim = { path = "crates/rv32-sim" }
 # Without its software SHA-512: the PC's crates that check signatures ask for it

@@ -9,7 +9,7 @@
 /// The PIA's registers and lines. The ports' inputs are the machine's: it gives them to each
 /// reading, `0xff` where nothing drives port A (it pulls up) and usually 0 on port B (MAME).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Pia6821 {
+pub struct Pia6821 {
     out_a: u8,
     ddr_a: u8,
     ctl_a: u8,
@@ -47,15 +47,15 @@ impl Default for Pia6821 {
 
 /// What an access changed of the PIA's outputs (a port written counts, even with its value).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Changed {
-    pub(crate) a: bool,
-    pub(crate) b: bool,
-    pub(crate) ca2: bool,
-    pub(crate) cb2: bool,
+pub struct Changed {
+    pub a: bool,
+    pub b: bool,
+    pub ca2: bool,
+    pub cb2: bool,
 }
 
 impl Changed {
-    pub(crate) fn any(self) -> bool {
+    pub fn any(self) -> bool {
         self != Changed::default()
     }
 }
@@ -63,27 +63,27 @@ impl Changed {
 impl Pia6821 {
     /// Port A's pins: its outputs, and `inputs` where it has none.
     #[inline]
-    pub(crate) fn port_a(&self, inputs: u8) -> u8 {
+    pub fn port_a(&self, inputs: u8) -> u8 {
         (self.out_a & self.ddr_a) | (inputs & !self.ddr_a)
     }
 
     /// Port B's pins: its outputs, and `inputs` where it has none.
     #[inline]
-    pub(crate) fn port_b(&self, inputs: u8) -> u8 {
+    pub fn port_b(&self, inputs: u8) -> u8 {
         (self.out_b & self.ddr_b) | (inputs & !self.ddr_b)
     }
 
-    pub(crate) fn ca2(&self) -> bool {
+    pub fn ca2(&self) -> bool {
         self.ca2
     }
 
-    pub(crate) fn cb2(&self) -> bool {
+    pub fn cb2(&self) -> bool {
         self.cb2
     }
 
     /// Reads register `reg` (0 to 3), the ports' inputs `in_a` and `in_b`; with what it changed.
     #[inline]
-    pub(crate) fn read(&mut self, reg: u16, in_a: u8, in_b: u8) -> (u8, Changed) {
+    pub fn read(&mut self, reg: u16, in_a: u8, in_b: u8) -> (u8, Changed) {
         let mut changed = Changed::default();
         let value = match reg & 3 {
             0 if self.ctl_a & 4 != 0 => {
@@ -114,7 +114,7 @@ impl Pia6821 {
 
     /// Writes register `reg`; what it changed.
     #[inline]
-    pub(crate) fn write(&mut self, reg: u16, value: u8) -> Changed {
+    pub fn write(&mut self, reg: u16, value: u8) -> Changed {
         let mut changed = Changed::default();
         match reg & 3 {
             0 => {
@@ -157,7 +157,7 @@ impl Pia6821 {
     /// CA1's level: its active edge (bit 1 of the control register: rising, else falling)
     /// raises its flag.
     #[inline]
-    pub(crate) fn set_ca1(&mut self, level: bool) {
+    pub fn set_ca1(&mut self, level: bool) {
         if level != self.ca1 && level == (self.ctl_a & 2 != 0) {
             self.edge_a = true;
         }
@@ -166,7 +166,7 @@ impl Pia6821 {
 
     /// CB1's level, as [`Pia6821::set_ca1`]'s.
     #[inline]
-    pub(crate) fn set_cb1(&mut self, level: bool) {
+    pub fn set_cb1(&mut self, level: bool) {
         if level != self.cb1 && level == (self.ctl_b & 2 != 0) {
             self.edge_b = true;
         }

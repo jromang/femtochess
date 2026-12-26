@@ -132,6 +132,9 @@
 //! Other boards include the magnetic CXG Chess 3008, Chess King [`master`],
 //! Mephisto [`excalibur`] and the keypad consoles [`ggm`] and [`intel02`].
 
+use femtochess_retro_devices as devices;
+pub use femtochess_romset as rom;
+
 #[macro_use]
 pub mod models;
 
@@ -188,7 +191,6 @@ pub mod cyrus;
 pub mod debut;
 pub mod delta1;
 pub mod desdis;
-mod devices;
 pub mod diablo;
 pub mod dominator;
 pub mod eag68k;
@@ -244,7 +246,6 @@ pub mod prodigy;
 mod r65c02;
 pub mod risc;
 pub mod robotadv;
-pub mod rom;
 pub mod roma2;
 mod run68k;
 mod run80;
@@ -280,4 +281,3 @@ pub mod turochamp;
 pub mod vip;
 pub mod y301xl;
 pub mod yeno;
-mod zip;

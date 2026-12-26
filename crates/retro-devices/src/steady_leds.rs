@@ -6,9 +6,8 @@
 
 /// The time each LED of a multiplexed matrix was on: up to 16 rows (one or more selected at a
 /// time) of 8 LEDs, and the segments each row showed last (for 7-segment digits).
-#[derive(Clone, Debug)]
-#[cfg_attr(any(test, feature = "rv32-bench"), derive(PartialEq, Eq))]
-pub(crate) struct SteadyLeds {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SteadyLeds {
     /// Cycles each LED was on since the last look: row × 8 + column.
     on: [u64; 128],
     /// When each LED was last seen on, and since when it has been on without a gap.
@@ -19,7 +18,7 @@ pub(crate) struct SteadyLeds {
     gap: u64,
     /// The segments each row showed the longest at a time since the last look (the others are
     /// passing states, between the program's writes), and for how long.
-    pub(crate) digits: [u8; 16],
+    pub digits: [u8; 16],
     held: [u64; 16],
     /// When the on-times were last brought up to date, and the last look.
     since: u64,
@@ -32,7 +31,7 @@ const GHOST: f32 = 0.01;
 
 /// What a look at the LEDs saw.
 #[derive(Clone, Debug)]
-pub(crate) struct Glow {
+pub struct Glow {
     /// The share of the look each LED was on (row × 8 + column).
     duty: [f32; 128],
     /// The LEDs on all through the look, without a gap.
@@ -41,19 +40,19 @@ pub(crate) struct Glow {
 
 impl Glow {
     /// The share of the look the LED of `row` and `column` was on.
-    pub(crate) fn duty(&self, row: usize, column: usize) -> f32 {
+    pub fn duty(&self, row: usize, column: usize) -> f32 {
         self.duty[(row * 8 + column) & 127]
     }
 
     /// Whether the LED of `row` and `column` was on all through the look.
-    pub(crate) fn steady(&self, row: usize, column: usize) -> bool {
+    pub fn steady(&self, row: usize, column: usize) -> bool {
         self.steady[(row * 8 + column) & 127]
     }
 }
 
 impl SteadyLeds {
     /// An LED off for longer than `gap` cycles has gone off.
-    pub(crate) fn new(gap: u64) -> Self {
+    pub fn new(gap: u64) -> Self {
         SteadyLeds {
             on: [0; 128],
             last_on: [0; 128],
@@ -68,7 +67,7 @@ impl SteadyLeds {
 
     /// Adds the time since the last change to the LEDs that were on: `rows` selected (a bit
     /// each), `leds` lit in them, `segments` shown on them; `now` in cycles.
-    pub(crate) fn settle(&mut self, now: u64, rows: u16, leds: u8, segments: u8) {
+    pub fn settle(&mut self, now: u64, rows: u16, leds: u8, segments: u8) {
         let since = self.since;
         let elapsed = now.saturating_sub(since);
         self.since = now;
@@ -100,7 +99,7 @@ impl SteadyLeds {
     }
 
     /// What the LEDs did since the last look, as of `now`; the next look starts.
-    pub(crate) fn look(&mut self, now: u64) -> Glow {
+    pub fn look(&mut self, now: u64) -> Glow {
         let start = self.looked;
         let span = now.saturating_sub(start).max(1) as f32;
         self.looked = now;

@@ -27,7 +27,7 @@ const NEVER: u64 = u64::MAX;
 
 /// What a write changed outside the VIA.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Output {
+pub enum Output {
     None,
     /// Port A's pins: its outputs, its inputs pulled high.
     A(u8),
@@ -37,7 +37,7 @@ pub(crate) enum Output {
 
 /// The VIA's registers and timers.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Via6522 {
+pub struct Via6522 {
     out_a: u8,
     ddr_a: u8,
     out_b: u8,
@@ -103,7 +103,7 @@ impl Default for Via6522 {
 
 impl Via6522 {
     /// A VIA whose timers are read as they count on once they have run out.
-    pub(crate) fn counting_on() -> Self {
+    pub fn counting_on() -> Self {
         Via6522 {
             counts_on: true,
             ..Via6522::default()
@@ -112,18 +112,18 @@ impl Via6522 {
 
     /// Whether it interrupts the CPU.
     #[inline]
-    pub(crate) fn irq(&self) -> bool {
+    pub fn irq(&self) -> bool {
         self.ifr & self.ier & 0x7f != 0
     }
 
     /// Port A's pins as the CPU drives them, inputs pulled high.
-    pub(crate) fn port_a(&self) -> u8 {
+    pub fn port_a(&self) -> u8 {
         (self.out_a & self.ddr_a) | !self.ddr_a
     }
 
     /// Port B's pins as the CPU drives them, inputs pulled high; PB7 timer 1's when it drives
     /// it.
-    pub(crate) fn port_b(&self) -> u8 {
+    pub fn port_b(&self) -> u8 {
         let pb = (self.out_b & self.ddr_b) | !self.ddr_b;
         if self.acr & 0x80 != 0 {
             (pb & 0x7f) | u8::from(self.t1_pb7) << 7
@@ -149,13 +149,13 @@ impl Via6522 {
 
     /// The cycle of its next event.
     #[inline]
-    pub(crate) fn next_event(&self) -> u64 {
+    pub fn next_event(&self) -> u64 {
         self.t1_end.min(self.t2_end).min(self.sr_end)
     }
 
     /// Brings it up to cycle `now`: timers run out, the shift register done; port B's pins if
     /// timer 1 toggled PB7.
-    pub(crate) fn advance(&mut self, now: u64) -> Output {
+    pub fn advance(&mut self, now: u64) -> Output {
         let mut output = Output::None;
         if now >= self.t1_end {
             self.ifr |= INT_T1;
@@ -215,7 +215,7 @@ impl Via6522 {
     }
 
     /// Reads register `reg` at cycle `now`; `in_a` and `in_b` are the ports' pins.
-    pub(crate) fn read(&mut self, reg: u16, now: u64, in_a: u8, in_b: u8) -> u8 {
+    pub fn read(&mut self, reg: u16, now: u64, in_a: u8, in_b: u8) -> u8 {
         match reg & 0x0f {
             0x0 => {
                 self.clear_port_b();
@@ -252,7 +252,7 @@ impl Via6522 {
     }
 
     /// Writes register `reg` at cycle `now`; what it changed outside.
-    pub(crate) fn write(&mut self, reg: u16, value: u8, now: u64) -> Output {
+    pub fn write(&mut self, reg: u16, value: u8, now: u64) -> Output {
         match reg & 0x0f {
             0x0 => {
                 self.out_b = value;
@@ -354,7 +354,7 @@ impl Via6522 {
     }
 
     /// The byte the shift register shifts out: its value.
-    pub(crate) fn shift_out(&self) -> Option<u8> {
+    pub fn shift_out(&self) -> Option<u8> {
         matches!(self.acr & 0x1c, 0x10 | 0x14 | 0x18 | 0x1c).then_some(self.sr)
     }
 
@@ -369,14 +369,14 @@ impl Via6522 {
     }
 
     /// An edge on CA1, rising or falling as selected by PCR bit zero.
-    pub(crate) fn ca1_edge(&mut self, rising: bool) {
+    pub fn ca1_edge(&mut self, rising: bool) {
         if rising == (self.pcr & 1 != 0) {
             self.ifr |= INT_CA1;
         }
     }
 
     /// CA2's level, an input: its active edge interrupts.
-    pub(crate) fn set_ca2(&mut self, state: bool) {
+    pub fn set_ca2(&mut self, state: bool) {
         if state != self.in_ca2 {
             self.in_ca2 = state;
             if self.pcr & 0x08 == 0 && state == (self.pcr & 0x04 != 0) {
@@ -386,7 +386,7 @@ impl Via6522 {
     }
 
     /// CB2's level, an input: its active edge interrupts.
-    pub(crate) fn set_cb2(&mut self, state: bool) {
+    pub fn set_cb2(&mut self, state: bool) {
         if state != self.in_cb2 {
             self.in_cb2 = state;
             if self.pcr & 0x80 == 0 && state == (self.pcr & 0x40 != 0) {
@@ -396,7 +396,7 @@ impl Via6522 {
     }
 
     /// PB6's level: timer 2 counts its falling edges when told to.
-    pub(crate) fn set_pb6(&mut self, state: bool) {
+    pub fn set_pb6(&mut self, state: bool) {
         if !state && self.in_pb6 && self.acr & 0x20 != 0 {
             let (count, borrow) = self.t2_count.overflowing_sub(1);
             self.t2_count = count;

@@ -13,7 +13,7 @@ const MODE_SET: u8 = 0x80;
 
 /// An 8255: its control word and output latches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct I8255 {
+pub struct I8255 {
     control: u8,
     output: [u8; 3],
     /// What a port's pins show while it is an input (MAME's `tri` callbacks): A, B, C.
@@ -23,7 +23,7 @@ pub(crate) struct I8255 {
 impl I8255 {
     /// The chip after a reset (every port an input), its input pins showing `floating` (A, B,
     /// C) to the outputs' side.
-    pub(crate) fn new(floating: [u8; 3]) -> I8255 {
+    pub fn new(floating: [u8; 3]) -> I8255 {
         I8255 {
             control: 0x9b,
             output: [0; 3],
@@ -58,7 +58,7 @@ impl I8255 {
     /// What the pins of `port` (0 A, 1 B, 2 C) show to the board: the output latch where they
     /// are outputs, the floating level elsewhere.
     #[inline]
-    pub(crate) fn pins(&self, port: usize) -> u8 {
+    pub fn pins(&self, port: usize) -> u8 {
         let port = port.min(2);
         let mask = self.outputs(port);
         (self.output[port] & mask) | (self.floating[port] & !mask)
@@ -66,7 +66,7 @@ impl I8255 {
 
     /// Reads register `offset` (0 to 3); `input` is what the board puts on that port's pins.
     #[inline]
-    pub(crate) fn read(&self, offset: u8, input: u8) -> u8 {
+    pub fn read(&self, offset: u8, input: u8) -> u8 {
         match offset & 3 {
             3 => self.control,
             port => {
@@ -80,7 +80,7 @@ impl I8255 {
     /// Writes register `offset` (0 to 3); returns the ports whose pins may have changed (bit 0
     /// A, bit 1 B, bit 2 C).
     #[inline]
-    pub(crate) fn write(&mut self, offset: u8, data: u8) -> u8 {
+    pub fn write(&mut self, offset: u8, data: u8) -> u8 {
         match offset & 3 {
             3 => {
                 if data & MODE_SET != 0 {

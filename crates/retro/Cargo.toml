@@ -37,15 +37,14 @@ jit-check = [
 
 [dependencies]
 bytemuck = "1"
-femtochess-bounded.workspace = true
 femtochess-engines.workspace = true
+femtochess-retro-devices.workspace = true
+femtochess-romset.workspace = true
 # What the JITs write their code with.
 femtochess-rv32 = { workspace = true, optional = true }
-flate2.workspace = true
 log.workspace = true
 # The 68k family's cores: rc-m68k, brought into the repository to be made faster (GPL-3.0-or-later).
 m68k.workspace = true
-sha2.workspace = true
 shakmaty.workspace = true
 thiserror.workspace = true
 
@@ -56,6 +55,11 @@ workspace = true
 # Runs what the JITs emit (src/rv32/tests/host.rs).
 femtochess-rv32-sim.workspace = true
 femtochess-random.workspace = true
+# Machines without their program, for the tests that need no ROM.
+femtochess-romset = { workspace = true, features = ["samples"] }
+# The vectors recorded from MAME, and the digests of the emitted words.
+flate2.workspace = true
+sha2.workspace = true
 femtochess-test-support.workspace = true
 # The 6502 core of cpu::m65's differential test.
 mos6502 = "0.10.1"

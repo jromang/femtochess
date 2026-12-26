@@ -5,7 +5,7 @@
 
 /// The 6530's memory, ports and timer; its time is the CPU's cycles.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Riot6530 {
+pub struct Riot6530 {
     ram: [u8; 0x40],
     out_a: u8,
     ddr_a: u8,
@@ -30,27 +30,27 @@ impl Default for Riot6530 {
 impl Riot6530 {
     /// Port A's pins as the CPU drives them, inputs pulled high.
     #[inline]
-    pub(crate) fn port_a(&self) -> u8 {
+    pub fn port_a(&self) -> u8 {
         (self.out_a & self.ddr_a) | !self.ddr_a
     }
 
     /// Port B's pins as the CPU drives them, inputs pulled high.
     #[inline]
-    pub(crate) fn port_b(&self) -> u8 {
+    pub fn port_b(&self) -> u8 {
         (self.out_b & self.ddr_b) | !self.ddr_b
     }
 
-    pub(crate) fn ram(&self, address: u16) -> u8 {
+    pub fn ram(&self, address: u16) -> u8 {
         self.ram[usize::from(address & 0x3f)]
     }
 
-    pub(crate) fn set_ram(&mut self, address: u16, value: u8) {
+    pub fn set_ram(&mut self, address: u16, value: u8) {
         self.ram[usize::from(address & 0x3f)] = value;
     }
 
     /// Reads register `reg` at cycle `now`, port A's pins at `in_a`, port B's pulled high.
     #[inline]
-    pub(crate) fn read(&mut self, reg: u16, now: u64, in_a: u8) -> u8 {
+    pub fn read(&mut self, reg: u16, now: u64, in_a: u8) -> u8 {
         match reg & 0x0f {
             0x0 | 0x8 => (self.out_a & self.ddr_a) | (in_a & !self.ddr_a),
             0x1 | 0x9 => self.ddr_a,
@@ -64,7 +64,7 @@ impl Riot6530 {
 
     /// Writes register `reg` at cycle `now`.
     #[inline]
-    pub(crate) fn write(&mut self, reg: u16, value: u8, now: u64) {
+    pub fn write(&mut self, reg: u16, value: u8, now: u64) {
         match reg & 0x0f {
             0x0 | 0x8 => self.out_a = value,
             0x1 | 0x9 => self.ddr_a = value,
@@ -76,12 +76,12 @@ impl Riot6530 {
 
     /// The cycle its timer next reaches zero.
     #[inline]
-    pub(crate) fn next_event(&self) -> u64 {
+    pub fn next_event(&self) -> u64 {
         self.timer.end
     }
 
     /// Brings it up to cycle `now`.
-    pub(crate) fn advance(&mut self, now: u64) {
+    pub fn advance(&mut self, now: u64) {
         if now >= self.timer.end {
             self.timer.expire(now);
         }
@@ -90,7 +90,7 @@ impl Riot6530 {
     /// Whether PB7, tied to the CPU's interrupt, asks for it: the timer's flag while PB7 is an
     /// input, else the output's low level.
     #[inline]
-    pub(crate) fn irq(&self) -> bool {
+    pub fn irq(&self) -> bool {
         if self.ddr_b & 0x80 == 0 {
             self.timer.enabled && self.timer.irq
         } else {

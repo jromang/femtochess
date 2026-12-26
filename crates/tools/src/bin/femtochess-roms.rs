@@ -8,7 +8,7 @@
 use std::io::Read;
 use std::path::Path;
 
-use femtochess_retro::rom::{self, KNOWN, KnownRom};
+use femtochess_romset::{self as rom, KNOWN, KnownRom};
 use femtochess_tools::default_card;
 
 /// The largest download read (a collection of MAME sets is a few hundred megabytes).

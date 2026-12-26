@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 #[rustfmt::skip]
 mod catalogue;
 mod verified;
+mod zip;
 
 use self::catalogue::{ALIASES, FILES};
 pub use self::catalogue::{CARTRIDGES, KNOWN, MACHINES};

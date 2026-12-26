@@ -78,7 +78,7 @@ impl Port {
 
 /// A Z80 PIO.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Z80Pio {
+pub struct Z80Pio {
     ports: [Port; 2],
 }
 
@@ -90,11 +90,11 @@ impl Default for Z80Pio {
 
 /// What a write did to the PIO's outputs: the port whose pins changed (0 A, 1 B) and their
 /// level.
-pub(crate) type Pins = Option<(usize, u8)>;
+pub type Pins = Option<(usize, u8)>;
 
 impl Z80Pio {
     /// The PIO after a reset: both ports inputs, interrupts disabled.
-    pub(crate) fn new() -> Z80Pio {
+    pub fn new() -> Z80Pio {
         Z80Pio {
             ports: [Port::reset(); 2],
         }
@@ -102,14 +102,14 @@ impl Z80Pio {
 
     /// The INT line: asserted while a port with interrupts enabled has one pending and none
     /// is under service.
-    pub(crate) fn int(&self) -> bool {
+    pub fn int(&self) -> bool {
         let serving = self.ports.iter().any(|p| p.in_service);
         !serving && self.ports.iter().any(|p| p.enabled && p.pending)
     }
 
     /// The CPU acknowledges the interrupt: the vector of the first port asking, now under
     /// service.
-    pub(crate) fn acknowledge(&mut self) -> u8 {
+    pub fn acknowledge(&mut self) -> u8 {
         for port in &mut self.ports {
             if port.pending {
                 port.pending = false;
@@ -121,7 +121,7 @@ impl Z80Pio {
     }
 
     /// RETI: the service of the first port under service ends.
-    pub(crate) fn reti(&mut self) {
+    pub fn reti(&mut self) {
         if let Some(port) = self.ports.iter_mut().find(|p| p.in_service) {
             port.in_service = false;
         }
@@ -129,7 +129,7 @@ impl Z80Pio {
 
     /// Reads register `offset` (MAME's `read`: bit 0 the port, bit 1 control or data); `input`
     /// is what the board puts on that port's pins.
-    pub(crate) fn read(&mut self, offset: u8, input: u8) -> u8 {
+    pub fn read(&mut self, offset: u8, input: u8) -> u8 {
         if offset & 2 != 0 {
             return (self.ports[0].control & 0xc0) | (self.ports[1].control >> 4);
         }
@@ -152,7 +152,7 @@ impl Z80Pio {
     }
 
     /// Writes register `offset`; returns the port whose pins changed, if any.
-    pub(crate) fn write(&mut self, offset: u8, data: u8) -> Pins {
+    pub fn write(&mut self, offset: u8, data: u8) -> Pins {
         let index = usize::from(offset & 1);
         if offset & 2 != 0 {
             return self.control(index, data);
@@ -231,7 +231,7 @@ impl Z80Pio {
     /// The port's strobe line (ASTB or BSTB, high when inactive). An output port's rising edge
     /// while it is ready asks for an interrupt; an input port latches its pins (`input`) while
     /// the strobe is low and asks for an interrupt at its rising edge.
-    pub(crate) fn strobe(&mut self, index: usize, state: bool, input: u8) {
+    pub fn strobe(&mut self, index: usize, state: bool, input: u8) {
         let port = &mut self.ports[index & 1];
         match port.mode {
             OUTPUT => {

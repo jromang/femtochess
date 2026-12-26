@@ -1,0 +1,14 @@
+[package]
+name = "femtochess-retro-devices"
+description = "The chips and parts that the vintage machines are built from, each modelled once"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+shakmaty.workspace = true

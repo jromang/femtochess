@@ -5,7 +5,7 @@
 use super::{check, install};
 use crate::bus68k::{Bus68k, Io68k, Pins, run_slice};
 use crate::cpu::{arm, avr8, h8, h8s, sparclite};
-use crate::jit68k::TraceMode;
+use crate::jit68k::Target;
 use m68k::{Model, Processor, Size};
 use std::sync::Arc;
 
@@ -247,14 +247,14 @@ fn m68040() {
 /// As the board's firmware translates it.
 #[test]
 fn m68040_on_the_board() {
-    TraceMode::Latency.select();
+    Target::P4.select();
     FIDELITY.check("68040 on the board", 24);
 }
 
 /// Its text and its data are not where the Fidelity's are.
 #[test]
 fn m68040_elsewhere() {
-    TraceMode::Latency.select();
+    Target::P4.select();
     Later {
         base: 0x8000_0000,
         a5: 0x8000_5100,
@@ -728,7 +728,7 @@ macro_rules! machines {
             #[test]
             #[ignore = "needs the ROMs"]
             fn m68040() {
-                super::TraceMode::Latency.select();
+                super::Target::P4.select();
                 super::machine("feagv11");
             }
         }

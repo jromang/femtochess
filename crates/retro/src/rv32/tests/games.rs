@@ -2,7 +2,7 @@
 //! code, whose every entry is replayed and compared. The replies must be the same.
 
 use super::host;
-use crate::jit68k::TraceMode;
+use crate::jit68k::Target;
 use crate::{machines, rom};
 use femtochess_engines::Limits;
 use shakmaty::{Chess, Position, uci::UciMove};
@@ -86,7 +86,7 @@ games! {
 #[test]
 #[ignore = "needs the ROMs"]
 fn m68040() {
-    TraceMode::Latency.select();
+    Target::P4.select();
     plays_the_same_game("feagv11", Tiers::Both);
 }
 

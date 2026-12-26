@@ -198,48 +198,11 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
             for (index, set) in sets.into_iter().enumerate() {
                 let _ = tx.send((index, set));
                 crate::tasks::report("benchmark");
-                use retro::jit68k::TraceMode::*;
-                let modes = match option_env!("FEMTOCHESS_BENCH_TRACES") {
-                    Some("1") => Some([Baseline, Layout, Inline, Grouped]),
-                    Some("2") => Some([Baseline, Strict, Linear, InPlace]),
-                    Some("3") => Some([Baseline, Chains, Dense, Combined]),
-                    Some("4") => Some([Combined, Budget, Reuse, WideBudget]),
-                    Some("5") => Some([Reuse, Pairs, Delayed, Fused]),
-                    Some("6") => Some([Pairs, Mono, Multi, Fanout]),
-                    Some("7") => Some([Multi, Split, Islands, Cluster]),
-                    Some("8") => Some([Cluster, Sink, Narrow, Live]),
-                    Some("9") => Some([Sink, Scan, Probe, Walk]),
-                    Some("10") => Some([Walk, Extend, Copies, Flow]),
-                    Some("11") => Some([Flow, Counted, LongBudget, LongCounted]),
-                    Some("12") => Some([LongCounted, Packed, Paired, Vector]),
-                    Some("13") => Some([LongCounted, Stream, Burst, CompactBurst]),
-                    Some("14") => Some([Stream, Latency, Stagger, Ahead]),
-                    Some("15") => Some([Latency, LateByte, ByteTest, LateTest]),
-                    Some("16") => Some([Latency, RelBoard, RelStack, RelSet]),
-                    _ => None,
-                };
-                if let Some(modes) = modes
-                    && set == "feagv11"
-                {
-                    if modes.contains(&Vector)
-                        || modes.contains(&Stream)
-                        || modes.contains(&Latency)
-                    {
-                        for mode in &modes[1..] {
-                            mode.select();
-                            retro::jit68k::check_copy();
-                        }
-                        println!("P4COPY verified");
-                    }
-                    for mode in modes {
-                        println!("BOARDTEST TRACE {mode:?}");
-                        mode.select();
-                        vintage(set);
-                    }
-                    retro::jit68k::TraceMode::DEFAULT.select();
-                } else {
-                    vintage(set);
+                if set == "feagv11" {
+                    retro::jit68k::check_copy();
+                    println!("P4COPY verified");
                 }
+                vintage(set);
             }
         }),
     )?;

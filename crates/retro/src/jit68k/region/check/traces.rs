@@ -2,54 +2,12 @@
 //! predicts. The layout goes by the addresses of that program, so that these cases sit there too.
 
 use super::{Board, compile};
-use crate::jit68k::TraceMode;
 use crate::jit68k::region::{BANK, TEXT};
 use m68k::{Cpu, Model};
 
 /// Where that program copies its search, and the A5 that it runs with.
 const CODE: u32 = 0x101_8000;
 const A5: u32 = CODE + 0x4ce0;
-
-/// The layouts whose blocks follow the profile, those that also pair their guards, and those that
-/// also link their indirect jumps.
-const FORMED: [TraceMode; 12] = [
-    TraceMode::Budget,
-    TraceMode::Reuse,
-    TraceMode::WideBudget,
-    TraceMode::Pairs,
-    TraceMode::Mono,
-    TraceMode::Multi,
-    TraceMode::Split,
-    TraceMode::Islands,
-    TraceMode::Cluster,
-    TraceMode::Fanout,
-    TraceMode::Delayed,
-    TraceMode::Fused,
-];
-const PAIRED: [TraceMode; 9] = [
-    TraceMode::Pairs,
-    TraceMode::Mono,
-    TraceMode::Multi,
-    TraceMode::Split,
-    TraceMode::Islands,
-    TraceMode::Cluster,
-    TraceMode::Fanout,
-    TraceMode::Delayed,
-    TraceMode::Fused,
-];
-const LINKED: [TraceMode; 6] = [
-    TraceMode::Mono,
-    TraceMode::Multi,
-    TraceMode::Split,
-    TraceMode::Islands,
-    TraceMode::Cluster,
-    TraceMode::Fanout,
-];
-
-/// Whether the current layout is one of `modes`. A bench can choose an older one.
-fn placed(modes: &[TraceMode]) -> bool {
-    modes.contains(&TraceMode::current().placement())
-}
 
 fn cpu(pc: u32) -> Cpu {
     let mut cpu = Cpu::new(Model::M68040);
@@ -71,10 +29,6 @@ pub(super) fn the_exits_of_a_trace() {
         0x14, 0x11, // load: MOVE.B (A1),D2
     ]);
     let region = compile(&bus, Some(A5));
-    let in_place = matches!(
-        TraceMode::current(),
-        TraceMode::Strict | TraceMode::Linear | TraceMode::InPlace
-    );
     for (d0, d1, addr, cost, n) in [
         (0, 0, CODE + 0x4000, 24, 5),
         (0, 0, CODE + 0x8000, 16, 4),
@@ -90,12 +44,6 @@ pub(super) fn the_exits_of_a_trace() {
             let got = region.enter(&mut cpu, &mut bus, START as u32, left);
             let expected = if left >= cost {
                 (cost, n)
-            } else if in_place && (12..16).contains(&left) {
-                // The second TST is now an interior PC. The fallback
-                // reaches its standalone entry, so four more clocks
-                // execute TST alone and leave BEQ pending.
-                assert_eq!(cpu.pc, CODE + START as u32 + 6);
-                (12, 3)
             } else {
                 (left / 8 * 8, left / 8 * 2)
             };
@@ -107,9 +55,6 @@ pub(super) fn the_exits_of_a_trace() {
 /// The indexed scans at the heads of ordered blocks, with other masks, displacements and exits than
 /// the profile's. The replay of every prefix checks X, the CCR and the high bytes.
 pub(super) fn indexed_scans() {
-    if !placed(&FORMED) {
-        return;
-    }
     let mut board = Board::at(CODE);
     let mut bus = board.bus();
     const SCAN: usize = 0x34f8;
@@ -153,11 +98,8 @@ pub(super) fn indexed_scans() {
 }
 
 /// The second address of a probe is outside the RAM. Probe retries the first operation on its own and
-/// takes the nonzero exit. The older paired check hands both instructions to the interpreter.
+/// takes the nonzero exit.
 pub(super) fn a_probe_at_the_end_of_the_ram() {
-    if !placed(&FORMED) {
-        return;
-    }
     let mut board = Board::at(CODE);
     let mut bus = board.bus();
     const SCAN: usize = 0x34f8;
@@ -174,20 +116,12 @@ pub(super) fn a_probe_at_the_end_of_the_ram() {
     let mut cpu = cpu(PROBE as u32);
     cpu.a[4] = CODE + 0x8003;
     let got = region.enter(&mut cpu, &mut bus, PROBE as u32, 32);
-    match TraceMode::current() {
-        TraceMode::Walk | TraceMode::Probe => assert_eq!(got, (16, 2)),
-        mode if mode.forward() => assert_eq!(got, (16, 2)),
-        TraceMode::Sink | TraceMode::Scan => assert_eq!(got, (0, 0)),
-        _ => assert!(matches!(got, (0, 0) | (16, 2))),
-    }
+    assert_eq!(got, (16, 2));
 }
 
 /// A predicted fallthrough reaches DBRA, and the taken BEQ must refund all eight clocks. A direct
 /// arrival can start a DBRA with a single clock left.
 pub(super) fn counted_branches() {
-    if !placed(&FORMED) {
-        return;
-    }
     let mut board = Board::at(CODE);
     let mut bus = board.bus();
     let start = 0x2e9c;
@@ -241,9 +175,6 @@ pub(super) fn counted_branches() {
 /// The first two reads share an address. The postincrement must invalidate that proof before the
 /// third.
 pub(super) fn a_shared_budget() {
-    if !placed(&FORMED) {
-        return;
-    }
     let mut board = Board::at(CODE);
     let mut bus = board.bus();
     let start = 0x3ba;
@@ -286,9 +217,6 @@ pub(super) fn a_shared_budget() {
 /// Both branches can observe the low byte of D3. The second read must never happen when the first
 /// branch is taken.
 pub(super) fn indexed_bytes() {
-    if !placed(&PAIRED) {
-        return;
-    }
     let mut board = Board::at(CODE);
     let mut bus = board.bus();
     let at = 0xcb0;
@@ -297,7 +225,6 @@ pub(super) fn indexed_bytes() {
         0x16, 0x31, 0x10, 8, 0x66, 4, // MOVE.B 8(A1,D1.W),D3 / BNE.S out
     ]);
     let region = compile(&bus, Some(A5));
-    let paired = TraceMode::current() != TraceMode::Delayed;
     for (offset, value) in [(0x4100, 0x83), (0x7ff7, 0), (0x7ff8, 0)] {
         bus.ram[offset] = value;
         if offset + 8 < BANK {
@@ -310,7 +237,7 @@ pub(super) fn indexed_bytes() {
             cpu.d[3] = 0xdead_beef;
             cpu.set_ccr(0x1f);
             let got = region.enter(&mut cpu, &mut bus, at as u32, left);
-            let (steps, byte) = if left < 16 || paired && left >= 32 && offset == 0x7ff8 {
+            let (steps, byte) = if left < 16 || left >= 32 && offset == 0x7ff8 {
                 (0, 0xef)
             } else if left < 32 || value != 0 || offset == 0x7ff8 {
                 (2, u32::from(value))
@@ -326,9 +253,6 @@ pub(super) fn indexed_bytes() {
 /// Every destination ends with an unsupported opcode: each predicted edge, an ordinary miss and
 /// rejected targets.
 pub(super) fn indirect_links() {
-    if !placed(&LINKED) {
-        return;
-    }
     let mut board = Board::at(CODE);
     let mut bus = board.bus();
     for entry in [0x0692, 0x108c] {
@@ -377,9 +301,6 @@ pub(super) fn indirect_links() {
 /// A cold retry at the RTS must preserve the MOVEQ before it, and refund the return alone if its
 /// validation fails. MOVEQ / RTS.
 pub(super) fn a_cold_return() {
-    if !placed(&LINKED) {
-        return;
-    }
     let mut board = Board::at(CODE);
     let mut bus = board.bus();
     bus.ram[0x0d6a..0x0d6e].copy_from_slice(&[0x70, 1, 0x4e, 0x75]); // MOVEQ / RTS

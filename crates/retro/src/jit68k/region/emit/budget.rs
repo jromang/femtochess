@@ -2,7 +2,7 @@
 //! a jump to an interior PC, still goes through an ordinary block.
 use super::{
     A, Alu, BASE, Builder, D, EA, Emitter, Error, FRAME, Inst, LEFT, LIMIT, P, RAM, Reg, Resume, T,
-    Test, TraceMode, Word, ZERO, index, signed_half,
+    Test, Word, ZERO, index, signed_half,
 };
 
 #[derive(Clone, Copy)]
@@ -12,6 +12,9 @@ pub(super) struct Budget {
     cost: u32,
     pc: u32,
 }
+
+/// The most clocks to pay for at once.
+const LONGEST: u32 = 384;
 
 /// The instruction that pays for a block.
 pub(super) fn debit(cost: u32) -> Result<Inst, Error> {
@@ -68,13 +71,8 @@ impl Builder<'_> {
         })
     }
 
-    fn can_extend(&self, head: Budget, extra: u32, mode: TraceMode) -> bool {
-        let limit = if mode == TraceMode::LongBudget || mode.long_counted() {
-            384
-        } else {
-            128
-        };
-        head.cost + extra <= limit
+    fn can_extend(&self, head: Budget, extra: u32) -> bool {
+        head.cost + extra <= LONGEST
             && self
                 .guards
                 .get(head.guard)
@@ -96,10 +94,9 @@ impl Builder<'_> {
         counter: Reg,
         target: u32,
         previous: Option<Budget>,
-        mode: TraceMode,
     ) -> Result<(), Error> {
         self.room(1024)?;
-        let shared = previous.filter(|&head| self.can_extend(head, 8, mode));
+        let shared = previous.filter(|&head| self.can_extend(head, 8));
         if let Some(mut head) = shared {
             // Reserve the DBRA only on the edge that reaches it. Every
             // earlier exit refunds eight more clocks. Leave its dispatch
@@ -107,7 +104,7 @@ impl Builder<'_> {
             self.reserve_suffix(&mut head, 8, self.guards.len());
         }
         if let Some(head) = previous {
-            self.finish_run(head, mode);
+            self.finish_run(head);
         }
         self.flush_exits();
         if shared.is_none() {
@@ -129,14 +126,9 @@ impl Builder<'_> {
         Ok(())
     }
 
-    pub(super) fn extend_budget(
-        &mut self,
-        previous: Option<Budget>,
-        pc: u32,
-        variant: TraceMode,
-    ) -> Option<Budget> {
+    pub(super) fn extend_budget(&mut self, previous: Option<Budget>, pc: u32) -> Option<Budget> {
         let block = self.fixed_budget(pc)?;
-        let Some(mut head) = previous.filter(|&h| self.can_extend(h, block.cost, variant)) else {
+        let Some(mut head) = previous.filter(|&h| self.can_extend(h, block.cost)) else {
             return Some(block);
         };
         // Any branch to this PC must use a separate, fully checked entry.
@@ -145,63 +137,20 @@ impl Builder<'_> {
         self.code[block.site] = Word::NOP;
         self.erase_guard(block.guard);
         self.reserve_suffix(&mut head, block.cost, block.guard);
-        let mode = variant.placement();
-        if mode != TraceMode::Budget {
-            self.defer_clear(head.site + 2, head.guard + 1);
-            self.reuse_checks(head);
-            if matches!(
-                mode,
-                TraceMode::Pairs
-                    | TraceMode::Mono
-                    | TraceMode::Multi
-                    | TraceMode::Split
-                    | TraceMode::Islands
-                    | TraceMode::Cluster
-                    | TraceMode::Fanout
-                    | TraceMode::Fused
-            ) {
-                self.pair_reads(head.site + 2, head.guard + 1);
-            }
-            if matches!(mode, TraceMode::Delayed | TraceMode::Fused) {
-                self.defer_bytes(head.site + 2, head.guard + 1);
-            }
-        }
+        self.defer_clear(head.site + 2, head.guard + 1);
+        self.reuse_checks(head);
+        self.pair_reads(head.site + 2, head.guard + 1);
         Some(head)
     }
 
-    pub(super) fn finish_run(&mut self, head: Budget, mode: TraceMode) {
-        let mode = match mode {
-            TraceMode::Scan | TraceMode::Probe | TraceMode::Walk => TraceMode::Sink,
-            other => other,
-        };
-        if mode.forward() || matches!(mode, TraceMode::Sink | TraceMode::Narrow | TraceMode::Live) {
-            // Unlike Delayed and Fused, run once after pairing all reads.
-            #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
-            if matches!(mode, TraceMode::LateByte | TraceMode::LateTest) {
-                self.defer_bytes(head.site + 2, head.guard + 1);
-            }
-            super::live::optimize(
-                &mut self.code,
-                &mut self.guards[head.guard + 1..],
-                head.site + 2,
-                mode,
-                &mut self.replay_words,
-            );
-        }
-    }
-
-    // Only the predicted edge reaches the next body. Preserve side exits
-    // with an initially empty refund. Each appended block adds its cost.
-    pub(super) fn budget_edge(&mut self, dest: u32, targets: &[bool], mode: TraceMode) -> bool {
-        let start = self.guards.len();
-        if !self.follow(dest, targets, mode, &mut None) {
-            return false;
-        }
-        for g in &mut self.guards[start..] {
-            g.recovery.pending = 0;
-            g.recovery.prior = 0;
-        }
-        true
+    /// Works on the blocks that `head` pays for, once they are all there.
+    pub(super) fn finish_run(&mut self, head: Budget) {
+        super::live::optimize(
+            &mut self.code,
+            &mut self.guards[head.guard + 1..],
+            head.site + 2,
+            &mut self.replay_words,
+        );
     }
 
     // A previous successful byte-range test remains valid until the

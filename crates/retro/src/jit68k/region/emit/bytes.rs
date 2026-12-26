@@ -1,5 +1,4 @@
-//! Reuse byte addresses and postpone overwritten register merges inside
-//! single-entry, prepaid paths. Only unresolved guard branches may leave
+//! Reuse byte addresses inside single-entry, prepaid paths. Only unresolved guard branches may leave
 //! the path. A ROM retry rejoins before its load, without changing V.
 use super::{A, Alu, BASE, Builder, D, EA, Inst, LIMIT, RAM, Reg, Resume, T, V, Word};
 use femtochess_rv32::{AluImm, BranchOffset, Imm, Load, Test, Unary};
@@ -46,17 +45,6 @@ const fn load(offset: Imm) -> Word {
 
 fn linear(word: Word) -> bool {
     word.is_plain() || word.is_open_branch()
-}
-
-/// Keeps the upper 24 bits of `reg`.
-const fn mask(reg: Reg) -> Word {
-    Inst::AluImm {
-        op: AluImm::Andi,
-        rd: reg,
-        rs1: reg,
-        value: Imm::constant(!255),
-    }
-    .encode()
 }
 
 /// The registers that hold a place of the RAM, or its limits.
@@ -166,61 +154,6 @@ impl Builder<'_> {
             let next = Imm::new(FIRST + gap).map(|offset| load(offset).inst());
             self.code.replace(second + 2, next);
             return;
-        }
-    }
-
-    // ANDI Dn,Dn,-256 / OR Dn,Dn,V only changes the low byte.
-    // If a second mask kills that byte before any read, keep the old
-    // value in V for intervening exits and merge it there instead.
-    pub(super) fn defer_bytes(&mut self, start: usize, guards: usize) {
-        let mut candidate = None;
-        let mut saved = false;
-        let mut next = guards;
-        for at in start..self.code.len() {
-            let word = self.code[at];
-            if !linear(word) {
-                break;
-            }
-            let masked = D.iter().find(|&(_, reg)| word == mask(reg));
-            let masked = masked.map(|(_, reg)| reg);
-            if let Some((site, reg, first)) = candidate {
-                if at == site + 1 {
-                    continue;
-                }
-                if masked == Some(reg) {
-                    self.code[site..site + 2].fill(Word::NOP);
-                    for g in &mut self.guards[first..next] {
-                        g.recovery.merge_byte = Some(reg);
-                    }
-                    candidate = None;
-                } else if (word.reads() | word.writes()) & reg.bit() != 0 {
-                    candidate = None;
-                }
-            }
-            if matches!(word.inst(), Inst::Branch { .. }) {
-                if self.guards.get(next).is_none_or(|g| g.site != at) {
-                    break;
-                }
-                if !saved || self.guards[next].recovery.merge_byte.is_some() {
-                    candidate = None;
-                }
-                next += 1;
-            }
-            if word.writes() & V.bit() != 0 {
-                saved = false;
-            }
-            if let Some(reg) = masked {
-                let merge = Inst::Alu {
-                    op: Alu::Or,
-                    rd: reg,
-                    rs1: reg,
-                    rs2: V,
-                };
-                if self.code.get(at + 1) == Some(&merge.encode()) {
-                    candidate = Some((at, reg, next));
-                    saved = true;
-                }
-            }
         }
     }
 }

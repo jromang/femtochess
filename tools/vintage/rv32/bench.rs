@@ -203,63 +203,6 @@ fn v11_state(rom: &[u8]) {
 }
 
 fn main() {
-    #[cfg(feature = "h8")]
-    if let Ok(mode) = std::env::var("V11_TRACES") {
-        use retro::jit68k::TraceMode;
-        match mode.as_str() {
-            "baseline" => TraceMode::Baseline,
-            "layout" => TraceMode::Layout,
-            "inline" => TraceMode::Inline,
-            "grouped" => TraceMode::Grouped,
-            "inplace" => TraceMode::InPlace,
-            "linear" => TraceMode::Linear,
-            "strict" => TraceMode::Strict,
-            "chains" => TraceMode::Chains,
-            "dense" => TraceMode::Dense,
-            "combined" => TraceMode::Combined,
-            "budget" => TraceMode::Budget,
-            "reuse" => TraceMode::Reuse,
-            "wide-budget" => TraceMode::WideBudget,
-            "pairs" => TraceMode::Pairs,
-            "delayed" => TraceMode::Delayed,
-            "fused" => TraceMode::Fused,
-            "mono" => TraceMode::Mono,
-            "multi" => TraceMode::Multi,
-            "fanout" => TraceMode::Fanout,
-            "split" => TraceMode::Split,
-            "islands" => TraceMode::Islands,
-            "cluster" => TraceMode::Cluster,
-            "sink" => TraceMode::Sink,
-            "narrow" => TraceMode::Narrow,
-            "live" => TraceMode::Live,
-            "scan" => TraceMode::Scan,
-            "probe" => TraceMode::Probe,
-            "walk" => TraceMode::Walk,
-            "extend" => TraceMode::Extend,
-            "copies" => TraceMode::Copies,
-            "flow" => TraceMode::Flow,
-            "counted" => TraceMode::Counted,
-            "longbudget" => TraceMode::LongBudget,
-            "longcounted" => TraceMode::LongCounted,
-            "packed" => TraceMode::Packed,
-            "paired" => TraceMode::Paired,
-            "vector" => TraceMode::Vector,
-            "stream" => TraceMode::Stream,
-            "burst" => TraceMode::Burst,
-            "compactburst" => TraceMode::CompactBurst,
-            "latency" => TraceMode::Latency,
-            "stagger" => TraceMode::Stagger,
-            "ahead" => TraceMode::Ahead,
-            "latebyte" => TraceMode::LateByte,
-            "bytetest" => TraceMode::ByteTest,
-            "latetest" => TraceMode::LateTest,
-            "relboard" => TraceMode::RelBoard,
-            "relstack" => TraceMode::RelStack,
-            "relset" => TraceMode::RelSet,
-            _ => panic!("unknown V11_TRACES setting {mode}"),
-        }
-        .select();
-    }
     #[cfg(feature = "jit")]
     retro::jit68k::install(jit::execute);
     #[cfg(feature = "jit")]

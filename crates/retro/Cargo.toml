@@ -10,7 +10,6 @@ license.workspace = true
 [features]
 # examples/keys.rs: what the machines' keys do while they think, and on the player's turn.
 key-survey = []
-genius-jit = ["m68k-jit"]
 rv32-bench = []
 board-bench = []
 bench-waits = ["board-bench", "m68k-jit"]

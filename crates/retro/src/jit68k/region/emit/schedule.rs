@@ -1,6 +1,6 @@
 //! Schedule the ordered part of a linked Fidelity search image. All
 //! register numbers are physical here. RV32C relaxation still follows.
-use super::{Inst, Reg, TraceMode, Word};
+use super::{Inst, Reg, Word};
 
 #[derive(Clone, Copy, Default)]
 struct Effects {
@@ -33,35 +33,11 @@ impl Effects {
     }
 }
 
-// Pull a load ahead of up to two independent operations. A label on
-// the first operation stays at the start of the resulting permutation.
-fn early_loads(code: &mut [Word], labels: &[u32]) {
-    for i in 1..code.len() {
-        let Some(load) = Effects::decode(code[i]).filter(|_| is_load(code[i])) else {
-            continue;
-        };
-        let mut start = i;
-        let mut slots = 2;
-        while start > 0 && slots != 0 && labels[start] == 0 {
-            let w = code[start - 1];
-            if !Effects::decode(w).is_some_and(|op| load.independent(op)) {
-                break;
-            }
-            slots -= usize::from(w != Word::NOP);
-            start -= 1;
-        }
-        code[start..=i].rotate_right(1);
-    }
-}
-
 fn is_load(word: Word) -> bool {
     matches!(word.inst(), Inst::Load { .. })
 }
 
-pub(super) fn run(code: &mut [Word], labels: &[u32], mode: TraceMode) {
-    if mode == TraceMode::Ahead {
-        early_loads(code, labels);
-    }
+pub(super) fn run(code: &mut [Word], labels: &[u32]) {
     let mut previous = 0;
     let mut load = 0;
     for i in 0..code.len() {
@@ -98,21 +74,16 @@ pub(super) fn run(code: &mut [Word], labels: &[u32], mode: TraceMode) {
                 crossed.write |= next.write;
             }
         }
-        // Leave two slots after a load, one after other producers in
-        // Stagger and Ahead. Never insert an instruction to fill a gap.
+        // Leave two slots after a load. Never insert an instruction to fill
+        // a gap.
         load = if previous & 1 != 0 { previous } else { 0 };
-        previous = if is_load(code[i]) || matches!(mode, TraceMode::Stagger | TraceMode::Ahead) {
-            op.write
-        } else {
-            0
-        };
+        previous = if is_load(code[i]) { op.write } else { 0 };
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use TraceMode::{Ahead, Latency, Stagger};
     use femtochess_rv32::{Code, Emitter, Header, Test};
 
     fn x(number: u8) -> Reg {
@@ -140,17 +111,12 @@ mod tests {
         let [load, user, other, clear] = words();
         let nop = Word::NOP;
         let mut code = [load, nop, user, other, clear];
-        run(&mut code, &[0; 5], Latency);
+        run(&mut code, &[0; 5]);
         assert_eq!(code, [load, nop, other, clear, user]);
         let saved = [one(|code| code.addi(x(5), x(6), 1)), user, other];
         let mut arithmetic = saved;
-        run(&mut arithmetic, &[0; 3], Latency);
+        run(&mut arithmetic, &[0; 3]);
         assert_eq!(arithmetic, saved);
-        run(&mut arithmetic, &[0; 3], Stagger);
-        assert_eq!(arithmetic, [saved[0], other, user]);
-        let mut early = [other, clear, load, user];
-        run(&mut early, &[1, 0, 0, 0], Ahead);
-        assert_eq!(early, [load, other, clear, user]);
     }
 
     #[test]
@@ -173,7 +139,7 @@ mod tests {
                 [load, user, other, clear]
             };
             code.finish_compact(Header::Jump, |words, labels| {
-                run(words, labels, Latency);
+                run(words, labels);
                 assert_eq!(words[..4], expected);
             })
             .expect("linked code");
@@ -197,32 +163,27 @@ mod tests {
             one(|code| code.vector_load(super::super::Vector::Q0)),
             one(|code| code.vector_store(super::super::Vector::Q0)),
         ];
-        for mode in [Latency, Stagger, Ahead] {
-            for blocked in blocked {
-                let mut code = [load, user, blocked];
-                run(&mut code, &[0; 3], mode);
-                assert_eq!(code, [load, user, blocked]);
-            }
-            for barrier in barriers {
-                let mut code = [load, user, barrier, other];
-                run(&mut code, &[0; 4], mode);
-                assert_eq!(code, [load, user, barrier, other]);
-            }
-            for labels in [[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] {
-                let mut code = [load, user, Word::NOP, other];
-                run(&mut code, &labels, mode);
-                assert_eq!(code, [load, user, Word::NOP, other]);
-            }
+        for blocked in blocked {
+            let mut code = [load, user, blocked];
+            run(&mut code, &[0; 3]);
+            assert_eq!(code, [load, user, blocked]);
         }
-        let store = |value, base| one(|code| code.sw(value, base, 0));
+        for barrier in barriers {
+            let mut code = [load, user, barrier, other];
+            run(&mut code, &[0; 4]);
+            assert_eq!(code, [load, user, barrier, other]);
+        }
+        for labels in [[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] {
+            let mut code = [load, user, Word::NOP, other];
+            run(&mut code, &labels);
+            assert_eq!(code, [load, user, Word::NOP, other]);
+        }
+        // Another access to memory does not come before a store.
+        let store = one(|code| code.sw(x(7), x(5), 0));
         let second = one(|code| code.lw(x(13), x(12), 0));
-        let original = [store(x(10), x(10)), load, second];
-        let mut code = original;
-        early_loads(&mut code, &[0; 3]);
-        assert_eq!(code, original);
-        let original = [load, store(x(7), x(5)), second];
+        let original = [load, store, second];
         let mut conflict = original;
-        run(&mut conflict, &[0; 3], Stagger);
+        run(&mut conflict, &[0; 3]);
         assert_eq!(conflict, original);
     }
 }

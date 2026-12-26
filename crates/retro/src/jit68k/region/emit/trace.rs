@@ -1,48 +1,8 @@
 //! Fuse likely paths without changing the meaning of any guest label.
 //! The ordinary block remains reachable from the trace's deadline guard.
-#[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
-use super::profile;
-use super::{
-    Builder, CV, Error, Flags, Guard, Inst, NZ, Resume, SideExits, TraceMode, Word, ZERO, index,
-};
+use super::{Builder, CV, Error, Flags, Guard, Inst, NZ, Resume, SideExits, Word, ZERO, index};
 
 impl Builder<'_> {
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
-    pub(super) fn profiled_pass(&mut self, targets: &[bool], mode: TraceMode) -> Result<(), Error> {
-        let in_place = matches!(
-            mode,
-            TraceMode::Linear | TraceMode::Strict | TraceMode::InPlace
-        );
-        let mut starts = profile::PATHS.iter().peekable();
-        let mut pc = 0;
-        while pc < self.end {
-            while starts.next_if(|path| u32::from(path[0]) < pc).is_some() {}
-            let Some(row) = starts.next_if(|path| u32::from(path[0]) == pc) else {
-                pc = self.translate(pc, targets)?;
-                continue;
-            };
-            if in_place {
-                pc = self.translate_path(pc, targets, &row[1..], mode)?;
-            } else {
-                // Redirect sequential arrivals as well as table lookups.
-                self.link(pc);
-                pc = self.translate(pc, targets)?;
-                if mode == TraceMode::Inline {
-                    self.continue_at(pc);
-                    self.traces(std::slice::from_ref(row), targets, mode)?;
-                }
-            }
-        }
-        self.bail(self.end);
-        if matches!(mode, TraceMode::Layout | TraceMode::Grouped) {
-            self.traces(profile::PATHS, targets, mode)?;
-        }
-        if in_place {
-            self.fallbacks(targets)?;
-        }
-        Ok(())
-    }
-
     pub(super) fn fallbacks(&mut self, targets: &[bool]) -> Result<(), Error> {
         // Complete the deadline exits before publishing fallback copies.
         // Deadline and prediction miss stubs can enter a copy. Other arrivals
@@ -95,44 +55,9 @@ impl Builder<'_> {
         }
     }
 
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
-    fn traces(&mut self, paths: &[&[u16]], targets: &[bool], mode: TraceMode) -> Result<(), Error> {
-        if paths.is_empty() {
-            return Ok(());
-        }
-        self.exits(true);
-        for row in paths {
-            let Some((&start, path)) = row.split_first() else {
-                continue;
-            };
-            let pc = u32::from(start);
-            if self.room(2048).is_err() {
-                break;
-            }
-            if self.code.entry(index(pc)).is_none() {
-                continue;
-            }
-            let path = if mode == TraceMode::Layout { &[] } else { path };
-            let next = self.translate_path(pc, targets, path, mode)?;
-            self.continue_at(next);
-        }
-        Ok(())
-    }
-
     // Only edges produced by an actual Bcc/BRA/BSR can be folded.
     // The branch has run on both paths, including any BSR stack write.
-    pub(super) fn follow(
-        &mut self,
-        dest: u32,
-        targets: &[bool],
-        mode: TraceMode,
-        resume_scan: &mut Option<u32>,
-    ) -> bool {
-        if matches!(mode, TraceMode::Linear | TraceMode::Strict) && self.next != dest
-            || mode == TraceMode::Strict && targets.get(index(dest)) != Some(&false)
-        {
-            return false;
-        }
+    pub(super) fn follow(&mut self, dest: u32) -> bool {
         if dest >= self.end || dest & 1 != 0 || !self.prepay {
             return false;
         }
@@ -165,21 +90,17 @@ impl Builder<'_> {
             } else {
                 Resume::Interpret(other)
             };
+            let recovery = self.recovery(resume);
             self.guards.push(Guard {
                 site: site - 1,
                 recovery: super::Recovery {
-                    pending: self.cost,
-                    prior: self.prior + 1,
-                    ..self.recovery(resume)
+                    pending: 0,
+                    prior: 0,
+                    ..recovery
                 },
             });
         } else if conditional {
             self.code.pop();
-        }
-        // A taken edge leaves the linear scan. Publish all skipped PCs
-        // normally, even if a later edge in this trace turns back.
-        if mode == TraceMode::InPlace && dest != self.next {
-            resume_scan.get_or_insert(self.next);
         }
         self.next = dest;
         self.predicate = None;

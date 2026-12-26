@@ -1,7 +1,7 @@
 //! Forward equal values within one single-entry run. Each new definition
 //! gets a fresh number. Low bytes and words can agree even when a 68k
 //! partial write leaves the two registers' high bits different.
-use super::{Guard, Inst, Recovery, Reg, TraceMode, Word};
+use super::{Guard, Inst, Recovery, Reg, Word};
 use femtochess_rv32::{Alu, AluImm, Imm, Load, Shift, Unary};
 
 const S8: u8 = 1;
@@ -174,13 +174,11 @@ fn properties(inst: Inst) -> u8 {
     }
 }
 
-pub(super) fn forward(code: &mut [Word], guards: &[Guard<Recovery>], mode: TraceMode) {
+pub(super) fn forward(code: &mut [Word], guards: &[Guard<Recovery>]) {
     // Limit tag arithmetic even if the prepaid run length changes.
     if code.len() > usize::from(u16::MAX) - 32 {
         return;
     }
-    let extend = mode != TraceMode::Copies;
-    let copies = mode != TraceMode::Extend;
     let mut held = Held::unknown();
     let mut exits = guards.iter();
     let mut i = 0;
@@ -198,7 +196,7 @@ pub(super) fn forward(code: &mut [Word], guards: &[Guard<Recovery>], mode: Trace
             i += 2;
             continue;
         }
-        if extend && let Some((t, d, s)) = word_merge(&code[i..]) {
+        if let Some((t, d, s)) = word_merge(&code[i..]) {
             if d != Reg::ZERO {
                 let from = held.of(s);
                 held.set(
@@ -224,7 +222,7 @@ pub(super) fn forward(code: &mut [Word], guards: &[Guard<Recovery>], mode: Trace
         let mut value = new;
         let mut copy = None;
         let inst = word.inst();
-        if extend && let Some((kind, from)) = extension(inst) {
+        if let Some((kind, from)) = extension(inst) {
             let from = held.of(from);
             let key = from.field(kind);
             copy = held.find(|v| v.has(kind) && v.field(kind) == key);
@@ -237,13 +235,12 @@ pub(super) fn forward(code: &mut [Word], guards: &[Guard<Recovery>], mode: Trace
                 U8 => U8 | U16 | S16,
                 _ => kind,
             };
-        } else if copies
-            && let Inst::AluImm {
-                op: AluImm::Addi,
-                rs1,
-                value: Imm::ZERO,
-                ..
-            } = rewritten.inst()
+        } else if let Inst::AluImm {
+            op: AluImm::Addi,
+            rs1,
+            value: Imm::ZERO,
+            ..
+        } = rewritten.inst()
         {
             copy = Some(rs1);
         } else {

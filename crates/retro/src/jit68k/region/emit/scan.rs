@@ -2,7 +2,7 @@
 //! patterns match. Keep the ordinary entry for short remaining budgets.
 use super::{
     A, BASE, BIASED, Builder, CV, D, EA, Emitter, Error, Extent, Flags, LEFT, LIMIT, NZ, PAGE,
-    PAGE_OFFSET, RAM, Recovery, Resume, SideExits, T, Test, TraceMode, V, X, ZERO, index,
+    PAGE_OFFSET, RAM, Recovery, Resume, SideExits, T, Test, V, X, ZERO, index,
 };
 
 pub(super) enum Sequence {
@@ -12,7 +12,7 @@ pub(super) enum Sequence {
 
 // Keep each instruction and extension word together in the patterns.
 #[rustfmt::skip]
-fn decode(text: &[u8], pc: u32, mode: TraceMode) -> Option<Sequence> {
+fn decode(text: &[u8], pc: u32) -> Option<Sequence> {
     let (words, _) = text.get(pc as usize..)?.as_chunks::<2>();
     let branch = |end: u32, disp: u8| {
         let at = (pc + end).wrapping_add_signed(i32::from(disp.cast_signed()));
@@ -25,7 +25,7 @@ fn decode(text: &[u8], pc: u32, mode: TraceMode) -> Option<Sequence> {
         [[0x18, 0x18], [0x67, out], [0xd6, 0x04],
          [0x7a, 0x88], [0xca, 0x43], [0x66, 0xf4],
          [0x7a, mask], [0xca, 0x35], [0x30, 0], [cc @ (0x66 | 0x67), 2], [0x52, 0x4a], _, ..]
-            if matches!(mode, TraceMode::Scan | TraceMode::Walk) =>
+        =>
         {
             Some(Sequence::Scan { out: branch(4, out)?, mask, beq: cc == 0x67 })
         }
@@ -33,8 +33,7 @@ fn decode(text: &[u8], pc: u32, mode: TraceMode) -> Option<Sequence> {
         // next: MOVE.B (disp+8,A4,D3.W),D4 / BEQ target
         [[0x18, 0x34], [0x30, x], [0x67, 4], _, _,
          [0x18, 0x34], [0x30, y], [0x67, disp], _, ..]
-            if matches!(mode, TraceMode::Probe | TraceMode::Walk)
-                && x.cast_signed().checked_add(8) == Some(y.cast_signed()) =>
+            if x.cast_signed().checked_add(8) == Some(y.cast_signed()) =>
         {
             Some(Sequence::Probe { offset: x.cast_signed(), target: branch(16, disp)? })
         }
@@ -50,11 +49,11 @@ impl Builder<'_> {
         }
     }
 
-    pub(super) fn sequence(&self, pc: u32, mode: TraceMode) -> Option<Sequence> {
+    pub(super) fn sequence(&self, pc: u32) -> Option<Sequence> {
         if self.anchor != self.ram_base.checked_add(0x4ce0) {
             return None;
         }
-        decode(self.text, pc, mode)
+        decode(self.text, pc)
     }
 
     pub(super) fn emit_sequence(&mut self, pc: u32, sequence: Sequence) -> Result<u32, Error> {
@@ -165,15 +164,14 @@ mod tests {
         let bytes = words.map(u16::to_be_bytes);
         let text = bytes.as_flattened();
         assert!(matches!(
-            decode(text, 0, TraceMode::Scan),
+            decode(text, 0),
             Some(Sequence::Scan {
                 out: 22,
                 mask: 1,
                 beq: true
             })
         ));
-        assert!(decode(text, 0, TraceMode::Probe).is_none());
-        assert!(decode(&text[..22], 0, TraceMode::Walk).is_none());
+        assert!(decode(&text[..22], 0).is_none());
         for (i, op) in [
             (1, 0x6700),
             (1, 0x6701),
@@ -188,7 +186,7 @@ mod tests {
         ] {
             let mut changed = bytes;
             changed[i] = u16::to_be_bytes(op);
-            assert!(decode(changed.as_flattened(), 0, TraceMode::Walk).is_none());
+            assert!(decode(changed.as_flattened(), 0).is_none());
         }
     }
 
@@ -197,8 +195,7 @@ mod tests {
         let mut words = [
             0x1834u16, 0x30ff, 0x6704, 0, 0, 0x1834, 0x3007, 0x67f0, 0xffff,
         ];
-        let probe =
-            |w: [u16; 9]| decode(w.map(u16::to_be_bytes).as_flattened(), 0, TraceMode::Walk);
+        let probe = |w: [u16; 9]| decode(w.map(u16::to_be_bytes).as_flattened(), 0);
         assert!(matches!(
             probe(words),
             Some(Sequence::Probe {

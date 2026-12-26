@@ -24,136 +24,48 @@ use std::sync::{Arc, OnceLock};
 /// Primary working memory. Its length and base depend on the board.
 pub type Ram = [u8];
 
-/// Code layout for the Fidelity 68040 search region. Only tests and
-/// benchmarks can override the default for a new translation.
+/// The processor that the translations are for. They do the same on both.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum TraceMode {
-    Baseline,
-    Layout,
-    Inline,
-    Grouped,
-    InPlace,
-    Linear,
-    Strict,
-    Chains,
-    Dense,
-    Combined,
-    Budget,
-    Reuse,
-    WideBudget,
-    Pairs,
-    Delayed,
-    Fused,
-    Mono,
-    Multi,
-    Fanout,
-    Split,
-    Islands,
-    Cluster,
-    Sink,
-    Narrow,
-    Live,
-    Scan,
-    Probe,
-    Walk,
-    Extend,
-    Copies,
-    Flow,
-    Counted,
-    LongBudget,
-    LongCounted,
-    Packed,
-    Paired,
-    Vector,
-    Stream,
-    Burst,
-    CompactBurst,
-    Latency,
-    Stagger,
-    Ahead,
-    LateByte,
-    ByteTest,
-    LateTest,
-    RelBoard,
-    RelStack,
-    RelSet,
+pub(crate) enum Target {
+    /// Any RV32 processor with the extensions that the emitter uses.
+    Rv32,
+    /// The ESP32-P4: a long copy goes through its vector unit, and what the busiest code reads
+    /// from memory is used two instructions later, where others can come between.
+    P4,
 }
 
-#[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
+#[cfg(test)]
 thread_local! {
-    static TRACE_MODE: std::cell::Cell<TraceMode> = const { std::cell::Cell::new(TraceMode::DEFAULT) };
+    static TARGET: std::cell::Cell<Target> = const { std::cell::Cell::new(Target::HOST) };
 }
 
-const P4_XESPV: bool = cfg!(all(
-    feature = "m68k-p4",
-    target_os = "espidf",
-    target_arch = "riscv32"
-));
-
-impl TraceMode {
-    pub const DEFAULT: Self = if P4_XESPV {
-        Self::Latency
+impl Target {
+    /// The processor that this program runs on.
+    const HOST: Self = if cfg!(all(
+        feature = "m68k-p4",
+        target_os = "espidf",
+        target_arch = "riscv32"
+    )) {
+        Self::P4
     } else {
-        Self::LongCounted
+        Self::Rv32
     };
 
-    fn scheduled(self) -> bool {
-        matches!(
-            self,
-            Self::Latency
-                | Self::Stagger
-                | Self::Ahead
-                | Self::LateByte
-                | Self::ByteTest
-                | Self::LateTest
-                | Self::RelBoard
-                | Self::RelStack
-                | Self::RelSet
-        )
-    }
-
-    fn vector_loop(self) -> bool {
-        self.scheduled() || matches!(self, Self::Stream | Self::Burst | Self::CompactBurst)
-    }
-
-    fn long_counted(self) -> bool {
-        matches!(
-            self,
-            Self::LongCounted | Self::Packed | Self::Paired | Self::Vector
-        ) || self.vector_loop()
-    }
-
-    fn forward(self) -> bool {
-        matches!(
-            self,
-            Self::Extend | Self::Copies | Self::Flow | Self::Counted | Self::LongBudget
-        ) || self.long_counted()
-    }
-
-    fn placement(self) -> Self {
-        match self {
-            m if m.forward() => Self::Cluster,
-            Self::Sink | Self::Narrow | Self::Live | Self::Scan | Self::Probe | Self::Walk => {
-                Self::Cluster
-            }
-            other => other,
-        }
-    }
-
-    #[cfg(not(any(test, feature = "board-bench", feature = "rv32-bench")))]
+    #[cfg(not(test))]
     const fn current() -> Self {
-        Self::DEFAULT
+        Self::HOST
     }
 
-    #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
+    #[cfg(test)]
     fn current() -> Self {
-        TRACE_MODE.get()
+        TARGET.get()
     }
 
-    /// Only affects new regions built on the calling benchmark thread.
-    #[cfg(any(test, feature = "board-bench", feature = "rv32-bench"))]
-    pub fn select(self) {
-        TRACE_MODE.set(self);
+    /// Makes the translations of this thread those of a processor. A PC has the interpreter of
+    /// both.
+    #[cfg(test)]
+    pub(crate) fn select(self) {
+        TARGET.set(self);
     }
 }
 

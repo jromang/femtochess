@@ -1,44 +1,23 @@
 //! Place hot blocks together, optionally sharing their deadline checks.
 use super::{
-    Builder, Error, Inst, Reg, SideExits, TraceMode, Word, index,
+    Builder, Error, Inst, Reg, SideExits, Word, index,
     order::{ORDER, SHARE},
 };
 
+/// Of a hundred times that a block ran, how many times the next one in the
+/// order must have come before or after it for the two to be paid for at once.
+const SHARED: u8 = 75;
+
 impl Builder<'_> {
-    pub(super) fn ordered_pass(
-        &mut self,
-        targets: &[bool],
-        mode: TraceMode,
-    ) -> Result<usize, Error> {
+    /// Translates the blocks that were recorded, in their order, then the
+    /// rest. Returns where the first part ends.
+    pub(super) fn ordered_pass(&mut self, targets: &[bool]) -> Result<usize, Error> {
         // Where what follows each block placed here starts, as decoded from
         // this image, never from the profile.
         let mut ends: Vec<Option<u32>> = Vec::new();
         ends.try_reserve_exact(targets.len())?;
         ends.resize(targets.len(), None);
-        let variant = mode;
-        let mode = variant.placement();
-        let scans = if variant.forward() {
-            TraceMode::Walk
-        } else {
-            variant
-        };
-        let threshold = match mode {
-            TraceMode::Budget
-            | TraceMode::Reuse
-            | TraceMode::Pairs
-            | TraceMode::Mono
-            | TraceMode::Multi
-            | TraceMode::Split
-            | TraceMode::Islands
-            | TraceMode::Cluster
-            | TraceMode::Fanout
-            | TraceMode::Delayed
-            | TraceMode::Fused => 75,
-            TraceMode::WideBudget => 50,
-            _ => 101,
-        };
-        self.outline = matches!(mode, TraceMode::Islands | TraceMode::Cluster);
-        self.split_misses = matches!(mode, TraceMode::Split | TraceMode::Cluster);
+        self.outline = true;
         let mut previous = None;
         let mut covered = 0..0;
         for (i, &offset) in ORDER.iter().enumerate() {
@@ -47,19 +26,17 @@ impl Builder<'_> {
                 continue;
             }
             covered = 0..0;
-            if (variant == TraceMode::Counted || variant.long_counted())
-                && let Some((counter, target)) = super::budget::counted(self.text, pc)
-            {
-                self.counted_branch(pc, counter, target, previous.take(), variant)?;
+            if let Some((counter, target)) = super::budget::counted(self.text, pc) {
+                self.counted_branch(pc, counter, target, previous.take())?;
                 ends[index(pc)] = Some(pc + 4);
                 if ORDER.get(i + 1).copied() != Some(offset + 4) {
                     self.continue_at(pc + 4);
                 }
                 continue;
             }
-            if let Some(sequence) = self.sequence(pc, scans) {
+            if let Some(sequence) = self.sequence(pc) {
                 if let Some(head) = previous.take() {
-                    self.finish_run(head, variant);
+                    self.finish_run(head);
                 }
                 let end = self.emit_sequence(pc, sequence)?;
                 ends[index(pc)] = Some(end);
@@ -69,24 +46,22 @@ impl Builder<'_> {
                 continue;
             }
             let start = self.code.len();
-            self.predictions = super::returns::targets(mode, offset);
+            self.predictions = super::returns::targets(offset);
             let next = self.translate(pc, targets)?;
             self.predictions = &[];
             ends[index(pc)] = Some(next);
             let following = ORDER.get(i + 1).copied().map(u32::from);
-            if threshold <= 100 {
-                let current = self.extend_budget(previous.take(), pc, variant);
-                if SHARE[i] >= threshold
-                    && current.is_some()
-                    && let Some(dest) = following
-                    && self.budget_edge(dest, targets, mode)
-                {
-                    previous = current;
-                    continue;
-                }
-                if let Some(head) = current {
-                    self.finish_run(head, variant);
-                }
+            let current = self.extend_budget(previous.take(), pc);
+            if SHARE[i] >= SHARED
+                && current.is_some()
+                && let Some(dest) = following
+                && self.follow(dest)
+            {
+                previous = current;
+                continue;
+            }
+            if let Some(head) = current {
+                self.finish_run(head);
             }
             if Some(next) == following {
                 continue;
@@ -108,7 +83,6 @@ impl Builder<'_> {
         self.exits(true);
         let ordered_end = self.code.len();
         self.outline = false;
-        self.split_misses = false;
         // Fill all the gaps using exactly the ordinary linear scan. Link
         // into a placed run once, even if it contains many guest blocks.
         let mut pc = 0;
@@ -139,9 +113,7 @@ impl Builder<'_> {
             self.code.set_jump(site, self.code.len());
             self.recover(recovery);
         }
-        if threshold <= 100 {
-            self.fallbacks(targets)?;
-        }
+        self.fallbacks(targets)?;
         Ok(ordered_end)
     }
 }
@@ -182,6 +154,7 @@ fn compact(reg: Reg) -> Reg {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::jit68k::Target;
     use crate::rv32::Compiled;
     use femtochess_rv32::{Code, Emitter, Header, Test, Vector};
 
@@ -211,38 +184,10 @@ mod tests {
                 entry(base, anchor, false),
             ]
         };
-        let default = offsets();
-        TraceMode::Baseline.select();
-        let linear = offsets();
-        TraceMode::DEFAULT.select();
-        assert!(default[0] > linear[0]);
-        assert_eq!(default[1..], linear[1..]);
-    }
-
-    #[test]
-    fn miss_and_recovery_paths_shrink_the_ordered_prefix() {
-        use TraceMode::{Cluster, Islands, Multi, Split};
-        let mut text = vec![0xff; 0x4000];
-        for &entry in ORDER {
-            if !super::super::returns::targets(Multi, entry).is_empty() {
-                let i = usize::from(entry);
-                text[i..i + 2].copy_from_slice(&0x4e75u16.to_be_bytes());
-            }
-        }
-        // PC zero starts the ordinary linear scan after the hot blocks.
+        // The first block of the text comes first in a linear translation.
+        let [ordered, linear @ ..] = offsets();
         assert!(!ORDER.contains(&0));
-        let prefix = |mode: TraceMode| {
-            let saved = TraceMode::current();
-            mode.select();
-            let base = 0x101_8000;
-            let image =
-                super::super::compile(&text, base, base, true, Some(base + 0x4ce0), 0, None);
-            saved.select();
-            first_entry(&image.expect("an image"))
-        };
-        let [multi, split, islands, cluster] = [Multi, Split, Islands, Cluster].map(prefix);
-        assert!(split < multi && islands < multi);
-        assert!(cluster < split && cluster < islands);
+        assert!(linear.iter().all(|&entry| ordered > 4 * entry));
     }
 
     #[test]
@@ -259,57 +204,37 @@ mod tests {
         }
     }
 
-    #[cfg(not(target_arch = "riscv32"))]
     #[test]
-    fn p4_copy_loops_preserve_the_scalar_layout() {
-        use TraceMode::{Burst, CompactBurst, LongCounted, Stream};
+    fn only_the_p4_copies_with_its_vector_unit() {
         let mut text = vec![0xff; 0x4000];
         text[..2].copy_from_slice(&[0x74, 3]);
         text[2..34].as_chunks_mut::<2>().0.fill([0x22, 0xd8]);
         text[34..38].copy_from_slice(&[0x51, 0xca, 0xff, 0xde]);
         let base = 0x101_8000;
-        let size = |mode: TraceMode| {
-            let saved = TraceMode::current();
-            mode.select();
+        let transfers = |target: Target| {
+            target.select();
+            let anchor = Some(base + 0x4ce0);
             let compiled = super::super::compile(
                 &text,
                 base,
                 base,
                 true,
-                Some(base + 0x4ce0),
+                anchor,
                 super::super::HASH_BYTES,
                 None,
             )
             .expect("an image");
-            saved.select();
-            let code = compiled.binary.words();
-            let bytes: &[u8] = bytemuck::cast_slice(code);
-            let block = &bytes[4 + code[1] as usize..4 + code[20] as usize];
-            let transfers: Vec<_> = block
-                .windows(4)
-                .step_by(2)
-                .map(|w| u32::from_le_bytes(w.try_into().expect("four bytes")))
-                .filter(|w| matches!(w & !(3 << 10), 0x0313_809f | 0x8312_809f))
-                .collect();
-            let burst = [
-                0x0313_809f,
-                0x0313_849f,
-                0x0313_889f,
-                0x0313_8c9f,
-                0x8312_809f,
-                0x8312_849f,
-                0x8312_889f,
-                0x8312_8c9f,
-            ];
-            match mode {
-                Stream => assert_eq!(transfers, [burst[0], burst[4]].repeat(8)),
-                Burst | CompactBurst => assert_eq!(transfers, burst.repeat(2)),
-                _ => assert!(transfers.is_empty()),
-            }
-            block.len()
+            let words = compiled.binary.words();
+            let halves = bytemuck::cast_slice::<u32, u16>(words);
+            halves
+                .windows(2)
+                .map(|half| u32::from(half[0]) | u32::from(half[1]) << 16)
+                .filter(|w| matches!(w, 0x0313_809f | 0x8312_809f))
+                .collect::<Vec<_>>()
         };
-        let [scalar, stream, burst, compact] = [LongCounted, Stream, Burst, CompactBurst].map(size);
-        assert_eq!([stream, burst, compact + 8], [scalar; 3]);
+        assert!(transfers(Target::Rv32).is_empty());
+        let expected = [0x0313_809f, 0x8312_809f].repeat(8);
+        assert_eq!(transfers(Target::P4), expected);
     }
 
     #[test]

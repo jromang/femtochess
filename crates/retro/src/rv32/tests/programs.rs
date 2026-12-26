@@ -9,7 +9,7 @@
 use super::host;
 use crate::bus68k::{Bus68k, Io68k, Pins, run_slice};
 use crate::cpu::{arm, avr8, h8, h8s, sparclite};
-use crate::jit68k::TraceMode;
+use crate::jit68k::Target;
 use m68k::{Model, Processor, Size};
 use std::sync::Arc;
 
@@ -495,7 +495,7 @@ fn m68040() {
 #[test]
 fn m68040_in_the_layout_of_the_board() {
     const BASE: u32 = 0x0101_8000;
-    TraceMode::Latency.select();
+    Target::P4.select();
     in_ram(Model::M68040, BASE, 0x8000, 0x200, BASE + 0x4ce0);
 }
 

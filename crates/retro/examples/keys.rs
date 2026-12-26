@@ -20,7 +20,8 @@ use femtochess_core::vintage;
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::{Engine, Limits, SearchResult, StopFlag};
 use femtochess_retro::follow::survey::{self, Press};
-use femtochess_retro::{machines, rom};
+use femtochess_retro::machines;
+use femtochess_retro::rom::{self, VerifiedSet};
 use shakmaty::{Chess, Position};
 
 /// The longest a call may take, on the host's clock.
@@ -112,8 +113,8 @@ fn level(set: &str) -> &'static str {
         .map_or("", |l| l.option)
 }
 
-fn start(set: &str, program: &[u8], seed: u64) -> Option<Table> {
-    let mut machine = machines::engine(set, program)?;
+fn start(set: &str, program: &VerifiedSet, seed: u64) -> Option<Table> {
+    let mut machine = machines::engine(program)?;
     machine.set_option("Level", level(set));
     Some(Table {
         machine,
@@ -123,7 +124,7 @@ fn start(set: &str, program: &[u8], seed: u64) -> Option<Table> {
 }
 
 /// "Move now": `yes` and what was seen, or why not.
-fn move_now(set: &str, program: &[u8]) -> Result<String, String> {
+fn move_now(set: &str, program: &VerifiedSet) -> Result<String, String> {
     let mut thought = Vec::new();
     for seed in [3, 11] {
         let mut table = start(set, program, seed).ok_or("no engine")?;
@@ -159,7 +160,7 @@ fn move_now(set: &str, program: &[u8]) -> Result<String, String> {
 }
 
 /// The change of sides.
-fn sides(set: &str, program: &[u8]) -> Result<String, String> {
+fn sides(set: &str, program: &VerifiedSet) -> Result<String, String> {
     let mut table = start(set, program, 5).ok_or("no engine")?;
     for _ in 0..3 {
         table.player_moves()?;

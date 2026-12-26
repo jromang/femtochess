@@ -1,6 +1,7 @@
 //! The Z8 against MAME.
 
 use super::super::{Bus, Cpu, FLAGS, RP, SP};
+use crate::cpu::Halt;
 use crate::cpu::tests::{Board, Known, Processor, Rules, json};
 
 /// The program memory.
@@ -55,7 +56,11 @@ impl Processor for Cpu {
             self.r[register as usize] = value as u8;
         }
         let before = self.cycles();
-        Cpu::step(self, &mut rom);
+        // MAME's goes on after a reserved opcode, where this core tells the machine.
+        assert!(matches!(
+            Cpu::step(self, &mut rom),
+            Ok(_) | Err(Halt::Crashed)
+        ));
         board.found("registers", 4, &self.r[4..0x80]);
         Some(((self.cycles() - before) / 2) as u32)
     }

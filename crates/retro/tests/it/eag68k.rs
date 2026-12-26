@@ -2,9 +2,13 @@
 //! `EAG_MODELS=feagv7,fex68k` limits them to some sets.
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::eag68k::{Fidelity68k, Key, LINK_SLICE, Machine, Model};
+use femtochess_engines::Engine;
+use femtochess_retro::eag68k::{Key, LINK_SLICE, Machine, Model};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::opponent::Opponent;
+use femtochess_retro::rom::VerifiedSet;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};
 
@@ -40,10 +44,10 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let mut machine = Fidelity68k::new(model, &set, first);
+        let mut machine = engine_at(&set, first);
         let (_, moves) = game(&mut machine, false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let mut machine = Fidelity68k::new(model, &set, first);
+        let mut machine = engine_at(&set, first);
         let (_, moves) = game(&mut machine, true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
@@ -83,8 +87,8 @@ fn speed() {
 }
 
 /// The machine as `Fidelity68k` starts it (Ronco's interfaces).
-fn started(model: Model, set: &[u8]) -> Machine {
-    let mut m = Machine::new(model, &model.image(set));
+fn started(model: Model, set: &VerifiedSet) -> Machine {
+    let mut m = Machine::new(model, set);
     if matches!(model, Model::MachIV | Model::MachIVB) {
         m.run(0.5, &NEVER).expect("runs");
         m.press(Key::Clear, 2.0, &NEVER).expect("runs");
@@ -174,7 +178,7 @@ fn feeding_move(position: &Chess, ply: usize) -> Move {
 
 /// Plays Black against a player who feeds it until it promotes, then two plies more (its
 /// board follows its own promotion); the promotion, or `None` if none came in `plies`.
-fn promotes(machine: &mut Fidelity68k, plies: usize) -> Option<String> {
+fn promotes(machine: &mut dyn Engine, plies: usize) -> Option<String> {
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let mut moves = Vec::new();
@@ -185,7 +189,7 @@ fn promotes(machine: &mut Fidelity68k, plies: usize) -> Option<String> {
         }
         let m = if position.turn() == Color::Black {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
             assert!(position.is_legal(m), "{}", uci(m));
             if m.is_promotion() && promoted.is_none() {
@@ -210,7 +214,7 @@ fn promotes(machine: &mut Fidelity68k, plies: usize) -> Option<String> {
 fn the_machines_promotion_is_followed() {
     for model in [Model::Eag2265, Model::Excel68k] {
         let set = roms::load(model.set());
-        match promotes(&mut Fidelity68k::new(model, &set, "a1"), 90) {
+        match promotes(&mut engine_at(&set, "a1"), 90) {
             Some(m) => eprintln!("{model:?} promotes: {m}"),
             None => eprintln!("{model:?} did not promote"),
         }
@@ -227,9 +231,9 @@ fn the_v5s_cpus_meet_often_enough() {
     let mut games = Vec::new();
     for slice in [LINK_SLICE, LINK_SLICE / 4] {
         let start = std::time::Instant::now();
-        let mut machine = Fidelity68k::new(model, &set, "a1");
+        let mut machine = Machine::new(model, &set);
         machine.set_link_slice(slice);
-        let (_, moves) = game(&mut machine, false, 16);
+        let (_, moves) = game(&mut Opponent::new("V5", machine), false, 16);
         eprintln!(
             "slice {slice}: {} ({:.1?})",
             moves.join(" "),
@@ -245,7 +249,7 @@ fn the_v5s_cpus_meet_often_enough() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::EagV2, Model::EagV3, Model::Eag2325, Model::Excel68k] {
         let set = roms::load(model.set());
-        let mut machine = Fidelity68k::new(model, &set, "a1");
+        let mut machine = engine_at(&set, "a1");
         takeback(&mut machine);
     }
 }
@@ -258,13 +262,13 @@ fn the_premiere_mates() {
     let set = roms::load(Model::Premiere.set());
     for game in ["f2f3 e7e5 g2g4 d8h4", "e2e4 f7f6 f1c4 g7g5 d1h5"] {
         let machine_white = game.split_whitespace().count() % 2 == 1;
-        let mut machine = Fidelity68k::new(Model::Premiere, &set, "");
+        let mut machine = engine_at(&set, "");
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         for (ply, expected) in game.split_whitespace().enumerate() {
             let m = if (position.turn() == Color::White) == machine_white {
                 let m = machine
-                    .find(&position, &history, &NEVER)
+                    .find(&position, &history)
                     .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
                 assert_eq!(uci(m), expected, "ply {ply}");
                 m

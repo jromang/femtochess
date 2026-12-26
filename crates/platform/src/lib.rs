@@ -7,6 +7,9 @@
 use std::fmt;
 use std::time::Duration;
 
+pub use memory::MemorySecrets;
+
+mod memory;
 pub mod usb;
 
 /// Error on the link to the chessboard.

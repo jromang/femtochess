@@ -1,437 +1,371 @@
 //! Every machine of the crate, by its MAME set: the engine that plays its program.
+//!
+//! A family of machines is one line of [`FAMILIES`]. Its module holds the rest: its sets
+//! (`models!`), its hardware, and how it is played ([`Program`]).
 
 use femtochess_engines::Engine;
 
-/// The sets of the modules that play one machine.
-const ONE_MACHINE: [&str; 7] = [
-    "compan",
-    "intchess",
-    "prodigy",
-    crate::conic::SET,
-    crate::conic::MODIFIED_SET,
-    "cncchess3",
-    "chmate",
-];
+use crate::models::Catalogued;
+use crate::opponent::{Opponent, Program};
+use crate::rom::{self, VerifiedSet};
+use crate::{
+    arb, avrmax, blitz, boris, brikett, cc1, cexpert, challenger, chess3008, chesscard, chessking,
+    chessmate, chessmst, chesster, chesstrv, companion, companion2, compuchess, computachess,
+    conchess, conic, cp2000, csc, cyrus, debut, delta1, desdis, diablo, dominator, eag68k,
+    elegance, elite, europa, excalibur, exechess, fidelity, ggm, gk2000, h8pressure, hmcs_keypad,
+    im01, intchess, intel02, ivan, korchnoi, leonardo, mark5, master, mattel, mephisto,
+    mephisto68k, minichess, mm1, mm6, modular, mondial, mondial68k, montec, nmicro, novag,
+    novag6301, novagh8, polgar, primo, prodigy, risc, robotadv, roma2, savant, sc2, sc9, sc12, scc,
+    scisys, sdiamond, sensory48, senterprise, sexpert, sphinx40, sphinx400, ssapphire, ssystem3,
+    stratos, superstar, triomphe, tryom, tschess, turbo16k, vip, y301xl, yeno,
+};
 
-/// A machine of the crate plays the program of MAME's set `set`.
-#[expect(
-    clippy::too_many_lines,
-    reason = "to be replaced by the registry of #296"
-)]
-pub fn plays(set: &str) -> bool {
-    use crate::{
-        arb, avrmax, boris, brikett, cc1, cexpert, challenger, chesscard, chessking, chessmst,
-        chesster, chesstrv, companion2, compuchess, computachess, conchess, cp2000, csc, cyrus,
-        debut, delta1, desdis, diablo, dominator, eag68k, elegance, elite, europa, excalibur,
-        exechess, fidelity, ggm, gk2000, hmcs_keypad, im01, intel02, ivan, leonardo, mark5, mattel,
-        mephisto, mephisto68k, minichess, mm1, modular, mondial, mondial68k, montec, nmicro, novag,
-        novag6301, novagh8, polgar, primo, risc, robotadv, roma2, savant, sc2, sc9, sc12, scc,
-        scisys, sdiamond, sensory48, senterprise, sexpert, sphinx40, sphinx400, ssapphire,
-        ssystem3, stratos, superstar, triomphe, tryom, tschess, turbo16k, vip, y301xl, yeno,
-    };
-    polgar::risc::plays(set)
-        || risc::Model::of_set(set).is_some()
-        || arb::Model::of_set(set).is_some()
-        || novag::Model::of_set(set).is_some()
-        || fidelity::Model::of_set(set).is_some()
-        || mephisto68k::Model::of_set(set).is_some()
-        || mephisto::Model::of_set(set).is_some()
-        || polgar::Model::of_set(set).is_some()
-        || mondial::Model::of_set(set).is_some()
-        || montec::Model::of_set(set).is_some()
-        || modular::Model::of_set(set).is_some()
-        || roma2::Model::of_set(set).is_some()
-        || mondial68k::Model::of_set(set).is_some()
-        || eag68k::Model::of_set(set).is_some()
-        || chesscard::model(set).is_some()
-        || desdis::Model::of_set(set).is_some()
-        || diablo::Model::of_set(set).is_some()
-        || sphinx40::Model::of_set(set).is_some()
-        || stratos::Model::of_set(set).is_some()
-        || superstar::Model::of_set(set).is_some()
-        || scisys::Model::of_set(set).is_some()
-        || mark5::Model::of_set(set).is_some()
-        || ssystem3::Model::of_set(set).is_some()
-        || conchess::Model::of_set(set).is_some()
-        || elite::Model::of_set(set).is_some()
-        || csc::Model::of_set(set).is_some()
-        || sc9::Model::of_set(set).is_some()
-        || sc12::Model::of_set(set).is_some()
-        || elegance::Model::of_set(set).is_some()
-        || chesster::Model::of_set(set).is_some()
-        || leonardo::Model::of_set(set).is_some()
-        || leonardo::Module::of_set(set).is_some()
-        || turbo16k::Model::of_set(set).is_some()
-        || companion2::Model::of_set(set).is_some()
-        || europa::Model::of_set(set).is_some()
-        || senterprise::Model::of_set(set).is_some()
-        || y301xl::Model::of_set(set).is_some()
-        || primo::Model::of_set(set).is_some()
-        || vip::Model::of_set(set).is_some()
-        || novag6301::Model::of_set(set).is_some()
-        || triomphe::Model::of_set(set).is_some()
-        || boris::Model::of_set(set).is_some()
-        || compuchess::Model::of_set(set).is_some()
-        || chesstrv::Model::of_set(set).is_some()
-        || delta1::Model::of_set(set).is_some()
-        || tryom::Model::of_set(set).is_some()
-        || cp2000::Model::of_set(set).is_some()
-        || nmicro::Model::of_set(set).is_some()
-        || exechess::Model::of_set(set).is_some()
-        || brikett::Model::of_set(set).is_some()
-        || mm1::Model::of_set(set).is_some()
-        || sensory48::Model::of_set(set).is_some()
-        || mattel::Model::of_set(set).is_some()
-        || im01::Model::of_set(set).is_some()
-        || debut::Model::of_set(set).is_some()
-        || chessking::Model::of_set(set).is_some()
-        || challenger::Model::of_set(set).is_some()
-        || cc1::Model::of_set(set).is_some()
-        || scc::Model::of_set(set).is_some()
-        || sc2::Model::of_set(set).is_some()
-        || chessmst::Model::of_set(set).is_some()
-        || cyrus::Model::of_set(set).is_some()
-        || savant::Model::of_set(set).is_some()
-        || robotadv::Model::of_set(set).is_some()
-        || avrmax::Model::of_set(set).is_some()
-        || computachess::Model::of_set(set).is_some()
-        || set == "master"
-        || intel02::Model::of_set(set).is_some()
-        || ggm::Model::of_set(set).is_some()
-        || excalibur::Model::of_set(set).is_some()
-        || set == "ch3008"
-        || gk2000::Model::of_set(set).is_some()
-        || matches!(
-            set,
-            "prisma" | "chessac" | "schachak" | "slegend" | "kchal" | "kchala" | "regency"
-        )
-        || novagh8::Model::of_set(set).is_some()
-        || set == sdiamond::SET
-        || set == ssapphire::SET
-        || matches!(set, "kblitz" | "kblitza" | "kblitzx" | "kblitzxa")
-        || ivan::Model::of_set(set).is_some()
-        || set == "mm6"
-        || sphinx400::Model::of_set(set).is_some()
-        || hmcs_keypad::Model::of_set(set).is_some()
-        || minichess::Model::of_set(set).is_some()
-        || tschess::Model::of_set(set).is_some()
-        || ONE_MACHINE.contains(&set)
-        || sexpert::Model::of_set(set).is_some()
-        || cexpert::Model::of_set(set).is_some()
-        || dominator::Model::of_set(set).is_some()
-        || yeno::Model::of_set(set).is_some()
+/// Builds the engine of a set of a family, with a cartridge in its socket if one is given; `None` if
+/// the machine has no socket.
+type Build = fn(&VerifiedSet, Option<&VerifiedSet>) -> Option<Box<dyn Engine>>;
+
+/// Machines that share a driver: the sets it plays, and how its engine is built from one of them.
+struct MachineFamily {
+    sets: &'static [&'static str],
+    build: Build,
+    /// Whether the machine of a set takes a text as a level.
+    #[cfg(test)]
+    takes_level: fn(&VerifiedSet, &str) -> bool,
 }
 
-/// The engine playing the program of MAME's set `set`, from the set's ROMs in order
-/// ([`crate::rom::load_set`]), at its first level (its `Level` option sets another); `None` if
-/// no machine of the crate is this set. To insert a cartridge use [`crate::cartridge::engine`].
+/// The machine of `set`, just switched on, by its family's constructor `new` (which may refuse the
+/// set).
+fn machine<M: Program, N: Into<Option<M>>>(
+    new: fn(M::Model, &VerifiedSet) -> N,
+    set: &VerifiedSet,
+) -> Option<M> {
+    new(M::Model::of_set(set.set())?, set).into()
+}
+
+fn build<M: Program, N: Into<Option<M>>>(
+    new: fn(M::Model, &VerifiedSet) -> N,
+    set: &VerifiedSet,
+    cartridge: Option<&VerifiedSet>,
+) -> Option<Box<dyn Engine>> {
+    let mut machine: M = machine(new, set)?;
+    if let Some(cartridge) = cartridge
+        && !machine.insert(cartridge)
+    {
+        return None;
+    }
+    Some(Box::new(Opponent::new(name(set.set())?, machine)))
+}
+
+/// A family for each machine type: its sets are its models', its constructor its `new`.
+macro_rules! families {
+    ($($Machine:ty),+ $(,)?) => {
+        &[$(MachineFamily {
+            sets: <<$Machine as Program>::Model as Catalogued>::SETS,
+            build: |set, cartridge| build::<$Machine, _>(<$Machine>::new, set, cartridge),
+            #[cfg(test)]
+            takes_level: |set, text| {
+                let machine = machine::<$Machine, _>(<$Machine>::new, set);
+                machine.is_some_and(|machine| Program::level(&machine, text).is_some())
+            },
+        }),+]
+    };
+}
+
+/// The families, each set in one of them.
+static FAMILIES: &[MachineFamily] = families![
+    arb::Machine,
+    avrmax::Machine,
+    blitz::Machine,
+    boris::Machine,
+    brikett::Machine,
+    cc1::Player,
+    cexpert::Machine,
+    challenger::Machine,
+    chess3008::Machine,
+    chesscard::Card,
+    chessking::Machine,
+    chessmate::Machine,
+    chessmst::Machine,
+    chesster::Machine,
+    chesstrv::Machine,
+    companion::Machine,
+    companion2::Machine,
+    compuchess::Machine,
+    computachess::Machine,
+    conchess::Machine,
+    conic::Machine,
+    cp2000::Machine,
+    csc::Machine,
+    cyrus::Machine,
+    debut::Machine,
+    delta1::Machine,
+    desdis::Machine,
+    diablo::Machine,
+    dominator::Machine,
+    eag68k::Machine,
+    elegance::Machine,
+    elite::Machine,
+    europa::Machine,
+    excalibur::Machine,
+    exechess::Machine,
+    fidelity::Machine,
+    ggm::Machine,
+    gk2000::Machine,
+    h8pressure::Machine,
+    hmcs_keypad::Machine,
+    im01::Machine,
+    intchess::Machine,
+    intel02::Player,
+    ivan::Machine,
+    korchnoi::Machine,
+    leonardo::Machine,
+    mark5::Machine,
+    master::Machine,
+    mattel::Player,
+    mephisto::Machine,
+    mephisto68k::Machine,
+    minichess::Machine,
+    mm1::Machine,
+    mm6::Machine,
+    modular::Machine,
+    mondial::Machine,
+    mondial68k::Machine,
+    montec::Machine,
+    nmicro::Machine,
+    novag::Machine,
+    novag6301::Machine,
+    novagh8::Machine,
+    polgar::Machine,
+    polgar::risc::Machine,
+    primo::Machine,
+    prodigy::Machine,
+    risc::Machine,
+    robotadv::Machine,
+    roma2::Machine,
+    savant::Player,
+    sc2::Machine,
+    sc9::Machine,
+    sc12::Machine,
+    scc::Machine,
+    scisys::Machine,
+    sdiamond::Machine,
+    sensory48::Machine,
+    senterprise::Machine,
+    sexpert::Machine,
+    sphinx40::Machine,
+    sphinx400::Machine<sphinx400::Junior>,
+    sphinx400::Machine<sphinx400::Royal>,
+    ssapphire::Machine,
+    ssystem3::Machine,
+    stratos::Machine,
+    superstar::Machine,
+    triomphe::Machine,
+    tryom::Machine,
+    tschess::Machine,
+    turbo16k::Machine,
+    vip::Machine,
+    y301xl::Machine,
+    yeno::Machine,
+];
+
+fn family(set: &str) -> Option<&'static MachineFamily> {
+    let set = rom::canonical_set(set);
+    FAMILIES.iter().find(|family| family.sets.contains(&set))
+}
+
+/// A machine of the crate plays the program of MAME's set `set`.
+pub fn plays(set: &str) -> bool {
+    family(set).is_some()
+}
+
+/// The machines shown under another name than their programs' in [`rom::KNOWN`] and
+/// [`rom::SHARED_ARCHIVES`].
+const NAMES: [(&str, &str); 29] = [
+    ("academyga", "Academy (German, 1988) 1989"),
+    ("academygb", "Academy (German, first) 1989"),
+    ("amsterdg", "Amsterdam (Glasgow) 1985"),
+    ("centurion", "Saitek Kasparov Centurion"),
+    ("cncchess", "Computer Chess 1979"),
+    ("cougar", "Saitek Kasparov Cougar"),
+    ("dallas16g", "Dallas (Glasgow) 1986"),
+    ("dallas32a", "Dallas 68020 (2) 1986"),
+    ("debutm", "Mirage 1994"),
+    ("excal", "Mephisto Excalibur 1983"),
+    ("excaltm", "Mephisto Excalibur WCCC 1983"),
+    ("fcc10", "The Final ChessCard 1.0"),
+    ("fcc15", "The Final ChessCard 1.5"),
+    ("fcc20", "The Final ChessCard 2.0"),
+    ("fcc36", "The Final ChessCard 3.6"),
+    ("fexcel12", "Excellence EP12 1985"),
+    ("fexcel12a", "Excellence EP12a 1985"),
+    ("gk2000", "Saitek Kasparov GK 2000 (1997)"),
+    ("gk2000a", "Saitek Kasparov GK 2000 (1992)"),
+    ("gk2100", "Saitek Kasparov GK 2100"),
+    ("gms30", "Sargon 3.0 GMS 1981"),
+    ("gms40", "Sargon 4.0 GMS 1984"),
+    ("granits", "Granit S 1986"),
+    ("master", "Chess King Master 1983"),
+    ("mchess", "Computer Chess 1980"),
+    ("mm6", "Mephisto MM VI 1996"),
+    ("roma16g", "Roma (Glasgow) 1987"),
+    ("tatrain", "Saitek Kasparov Turbo Advanced Trainer (1997)"),
+    ("tatraina", "Saitek Kasparov Turbo Advanced Trainer (1992)"),
+];
+
+/// The machine's name for the screens.
+pub fn name(set: &str) -> Option<&'static str> {
+    NAMES
+        .iter()
+        .find(|(of, _)| *of == set)
+        .map(|&(_, name)| name)
+        .or_else(|| rom::set_name(set))
+}
+
+/// The engine playing the program of `set` ([`rom::load_set`]), at its first level (its `Level`
+/// option sets another); `None` if no machine of the crate is this set. To insert a cartridge use
+/// [`crate::cartridge::engine`].
 ///
 /// Its `RealTime` option ([`crate::follow::REAL_TIME`]) sets how its machine's time goes with
 /// the wall clock's: `off` (as fast as the host allows, the default), `real` or `live`
 /// ([`crate::follow::Speed`]); a live machine runs on in the engine's idle time
 /// (`Engine::idle`).
-#[expect(
-    clippy::too_many_lines,
-    reason = "to be replaced by the registry of #296"
-)]
-pub fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
-    use crate::{
-        arb, avrmax, blitz, boris, brikett, cc1, cexpert, challenger, chess3008, chesscard,
-        chessking, chessmate, chessmst, chesster, chesstrv, companion, companion2, compuchess,
-        computachess, conchess, conic, cp2000, csc, cyrus, debut, delta1, desdis, diablo,
-        dominator, eag68k, elegance, elite, europa, excalibur, exechess, fidelity, ggm, gk2000,
-        h8pressure, hmcs_keypad, im01, intchess, intel02, ivan, korchnoi, leonardo, mark5, master,
-        mattel, mephisto, mephisto68k, minichess, mm1, mm6, modular, mondial, mondial68k, montec,
-        nmicro, novag, novag6301, novagh8, opponent, polgar, primo, prodigy, risc, robotadv, roma2,
-        savant, sc2, sc9, sc12, scc, scisys, sdiamond, sensory48, senterprise, sexpert, sphinx40,
-        sphinx400, ssapphire, ssystem3, stratos, superstar, triomphe, tryom, tschess, turbo16k,
-        vip, y301xl, yeno,
-    };
-    if polgar::risc::plays(set) {
-        return opponent::engine(set, polgar::risc::Machine::new(rom)?);
-    }
-    if let Some(model) = risc::Model::of_set(set) {
-        return (rom.len() == model.size())
-            .then(|| opponent::engine(set, risc::Machine::new(model, rom)))?;
-    }
-    if let Some(model) = arb::Model::of_set(set) {
-        return Some(Box::new(arb::Sargon::new(model, rom, 0)));
-    }
-    if let Some(model) = novag::Model::of_set(set) {
-        return Some(Box::new(novag::Novag::new(model, rom, 1)));
-    }
-    if let Some(model) = fidelity::Model::of_set(set) {
-        return Some(Box::new(fidelity::Fidelity::new(model, rom, 6)));
-    }
-    if let Some(model) = mephisto68k::Model::of_set(set) {
-        return Some(Box::new(mephisto68k::Mephisto68k::new(
-            model,
-            rom,
-            model.first_level(),
-        )));
-    }
-    if let Some(model) = mephisto::Model::of_set(set) {
-        return Some(Box::new(mephisto::Mephisto::new(
-            model,
-            rom,
-            mephisto::Level::default(),
-        )));
-    }
-    if let Some(model) = polgar::Model::of_set(set) {
-        return Some(Box::new(polgar::Polgar::new(model, rom, "")));
-    }
-    if let Some(model) = mondial::Model::of_set(set) {
-        return Some(Box::new(mondial::Mondial::new(model, rom, "")));
-    }
-    if let Some(model) = montec::Model::of_set(set) {
-        return Some(Box::new(montec::MonteCarlo::new(model, rom, "")));
-    }
-    if let Some(model) = modular::Model::of_set(set) {
-        return Some(Box::new(modular::Modular::new(model, rom, "")));
-    }
-    if let Some(model) = roma2::Model::of_set(set) {
-        return Some(Box::new(roma2::Roma2::new(model, rom, "")));
-    }
-    if let Some(model) = mondial68k::Model::of_set(set) {
-        return Some(Box::new(mondial68k::Mondial68k::new(model, rom, "")));
-    }
-    if let Some(model) = chesscard::model(set) {
-        return chesscard::engine(model, rom);
-    }
-    if let Some(model) = eag68k::Model::of_set(set) {
-        return Some(Box::new(eag68k::Fidelity68k::new(model, rom, "")));
-    }
-    if let Some(model) = desdis::Model::of_set(set) {
-        return Some(Box::new(desdis::Designer::new(model, rom, "")));
-    }
-    if let Some(model) = diablo::Model::of_set(set) {
-        return Some(Box::new(diablo::Diablo::new(model, rom, "")));
-    }
-    if let Some(model) = sphinx40::Model::of_set(set) {
-        return Some(Box::new(sphinx40::Sphinx40::new(model, rom, "")));
-    }
-    if let Some(model) = stratos::Model::of_set(set) {
-        return Some(Box::new(stratos::Stratos::new(model, rom, "")));
-    }
-    if let Some(model) = superstar::Model::of_set(set) {
-        return Some(Box::new(superstar::Superstar::new(model, rom, "")));
-    }
-    if let Some(model) = scisys::Model::of_set(set) {
-        return Some(Box::new(scisys::SciSys::new(model, rom, "")));
-    }
-    if let Some(model) = mark5::Model::of_set(set) {
-        return Some(Box::new(mark5::Mark5::new(model, rom, "")));
-    }
-    if let Some(model) = ssystem3::Model::of_set(set) {
-        return Some(Box::new(ssystem3::SuperSystem::new(model, rom, "")));
-    }
-    if let Some(model) = conchess::Model::of_set(set) {
-        return Some(Box::new(conchess::Conchess::new(model, rom, "")));
-    }
-    if let Some(model) = sexpert::Model::of_set(set) {
-        return Some(Box::new(sexpert::SuperExpert::new(model, rom, "")));
-    }
-    if let Some(model) = cexpert::Model::of_set(set) {
-        return Some(Box::new(cexpert::Constellation::new(model, rom, "")));
-    }
-    if let Some(model) = dominator::Model::of_set(set) {
-        return Some(Box::new(dominator::Sphinx::new(model, rom, "")));
-    }
-    if let Some(model) = yeno::Model::of_set(set) {
-        return Some(Box::new(yeno::Yeno::new(model, rom, "")));
-    }
-    if let Some(model) = elite::Model::of_set(set) {
-        return Some(Box::new(elite::Elite::new(model, rom, "")));
-    }
-    if let Some(model) = csc::Model::of_set(set) {
-        return Some(Box::new(csc::Csc::new(model, rom, "")));
-    }
-    if let Some(model) = sc9::Model::of_set(set) {
-        return Some(Box::new(sc9::Sensory9::new(model, rom, "")));
-    }
-    if let Some(model) = sc12::Model::of_set(set) {
-        return Some(Box::new(sc12::Sensory12::new(model, rom, "")));
-    }
-    if let Some(model) = elegance::Model::of_set(set) {
-        return Some(Box::new(elegance::Elegance::new(model, rom, "")));
-    }
-    if let Some(model) = chesster::Model::of_set(set) {
-        return Some(Box::new(chesster::Chesster::new(model, rom, "")));
-    }
-    if let Some(module) = leonardo::Module::of_set(set) {
-        return leonardo::module_engine(module, set, rom, None);
-    }
-    if let Some(model) = leonardo::Model::of_set(set) {
-        return Some(Box::new(leonardo::Leonardo::new(model, rom, "")));
-    }
-    if let Some(model) = turbo16k::Model::of_set(set) {
-        return Some(Box::new(turbo16k::Turbo16k::new(model, rom, "")));
-    }
-    if let Some(model) = companion2::Model::of_set(set) {
-        return Some(Box::new(companion2::Companion2::new(model, rom, "")));
-    }
-    if let Some(model) = europa::Model::of_set(set) {
-        return Some(Box::new(europa::Morsch::new(model, rom, "")));
-    }
-    if let Some(model) = senterprise::Model::of_set(set) {
-        return Some(Box::new(senterprise::SuperEnterprise::new(model, rom, "")));
-    }
-    if let Some(model) = y301xl::Model::of_set(set) {
-        return Some(Box::new(y301xl::Yeno301::new(model, rom, "")));
-    }
-    if let Some(model) = primo::Model::of_set(set) {
-        return Some(Box::new(primo::Primo::new(model, rom, "")));
-    }
-    if let Some(model) = vip::Model::of_set(set) {
-        return Some(Box::new(vip::Vip::new(model, rom, "")));
-    }
-    if let Some(model) = novag6301::Model::of_set(set) {
-        return Some(Box::new(novag6301::Novag6301::new(model, rom, "")));
-    }
-    if let Some(model) = triomphe::Model::of_set(set) {
-        return Some(Box::new(triomphe::Triomphe::new(model, rom, "")));
-    }
-    if let Some(model) = boris::Model::of_set(set) {
-        return Some(Box::new(boris::Boris::new(model, rom, "")));
-    }
-    if let Some(model) = compuchess::Model::of_set(set) {
-        return Some(Box::new(compuchess::CompuChess::new(model, rom, "")));
-    }
-    if let Some(model) = chesstrv::Model::of_set(set) {
-        return Some(Box::new(chesstrv::ChessTraveler::new(model, rom, "")));
-    }
-    if let Some(model) = delta1::Model::of_set(set) {
-        return Some(Box::new(delta1::Delta1::new(model, rom, "")));
-    }
-    if let Some(model) = tryom::Model::of_set(set) {
-        return Some(Box::new(tryom::Tryom::new(model, rom, "")));
-    }
-    if let Some(model) = cp2000::Model::of_set(set) {
-        return Some(Box::new(cp2000::ChessPartner::new(model, rom, "")));
-    }
-    if let Some(model) = nmicro::Model::of_set(set) {
-        return Some(Box::new(nmicro::MicroChess::new(model, rom, "")));
-    }
-    if let Some(model) = exechess::Model::of_set(set) {
-        return Some(Box::new(exechess::ExecutiveChess::new(model, rom, "")));
-    }
-    if let Some(model) = brikett::Model::of_set(set) {
-        return Some(Box::new(brikett::Brikett::new(model, rom, "")));
-    }
-    if let Some(model) = mm1::Model::of_set(set) {
-        return Some(Box::new(mm1::Mm1::new(model, rom, "")));
-    }
-    if let Some(model) = sensory48::Model::of_set(set) {
-        return Some(Box::new(sensory48::Sensory48::new(
-            model,
-            rom,
-            if set == "nmicro2" { "2" } else { "" },
-        )));
-    }
-    if let Some(model) = mattel::Model::of_set(set) {
-        return Some(Box::new(mattel::Mattel::new(model, rom, "")));
-    }
-    if let Some(model) = im01::Model::of_set(set) {
-        return Some(Box::new(im01::Im01::new(model, rom, "1")));
-    }
-    if let Some(model) = debut::Model::of_set(set) {
-        return Some(Box::new(debut::Debut::new(model, rom, "0")));
-    }
-    if let Some(model) = chessking::Model::of_set(set) {
-        return Some(Box::new(chessking::ChessKing::new(model, rom, "2")));
-    }
-    if let Some(model) = challenger::Model::of_set(set) {
-        return Some(Box::new(challenger::Challenger::new(model, rom, "")));
-    }
-    if let Some(model) = cc1::Model::of_set(set) {
-        return Some(Box::new(cc1::FirstChallenger::new(model, rom, "")));
-    }
-    if let Some(model) = scc::Model::of_set(set) {
-        return Some(Box::new(scc::SensoryChallenger::new(model, rom, "")));
-    }
-    if let Some(model) = sc2::Model::of_set(set) {
-        return Some(Box::new(sc2::Sc2::new(model, rom, "")));
-    }
-    if let Some(model) = chessmst::Model::of_set(set) {
-        return Some(Box::new(chessmst::ChessMaster::new(model, rom, "")));
-    }
-    if let Some(model) = cyrus::Model::of_set(set) {
-        return Some(Box::new(cyrus::Cyrus::new(model, rom, "")));
-    }
-    if let Some(model) = savant::Model::of_set(set) {
-        return Some(Box::new(savant::Savant::new(model, rom, "")));
-    }
-    if let Some(model) = robotadv::Model::of_set(set) {
-        return Some(Box::new(robotadv::RobotAdversary::new(model, rom, "")));
-    }
-    if let Some(model) = avrmax::Model::of_set(set) {
-        return Some(Box::new(avrmax::AvrMax::new(model, rom, "")));
-    }
-    if let Some(model) = computachess::Model::of_set(set) {
-        return computachess::engine(model, set, rom);
-    }
-    if set == "master" {
-        return Some(Box::new(master::Master::new(rom, "2")));
-    }
-    if let Some(model) = intel02::Model::of_set(set) {
-        return Some(Box::new(intel02::Intellect::new(model, rom, "")));
-    }
-    if let Some(model) = ggm::Model::of_set(set) {
-        return Some(Box::new(ggm::Ggm::new(model, rom, "")));
-    }
-    if let Some(model) = excalibur::Model::of_set(set) {
-        return Some(Box::new(excalibur::Excalibur::new(model, rom, "0")));
-    }
-    if set == "ch3008" {
-        return chess3008::engine(set, rom);
-    }
-    if let Some(model) = gk2000::Model::of_set(set) {
-        return Some(Box::new(gk2000::Gk2000::new(model, rom, "")));
-    }
-    if matches!(
-        set,
-        "prisma" | "chessac" | "schachak" | "slegend" | "kchal" | "kchala" | "regency"
-    ) {
-        return h8pressure::engine(set, rom);
-    }
-    if set == ssapphire::SET {
-        return ssapphire::engine(rom);
-    }
-    if set == sdiamond::SET {
-        return sdiamond::engine(rom);
-    }
-    if let Some(model) = novagh8::Model::of_set(set) {
-        return Some(Box::new(novagh8::Novag::new(model, rom, "")));
-    }
-    if matches!(set, "kblitz" | "kblitza" | "kblitzx" | "kblitzxa") {
-        return blitz::engine(set, rom);
-    }
-    if let Some(model) = ivan::Model::of_set(set) {
-        return Some(Box::new(ivan::Ivan::new(model, rom, "")));
-    }
-    if set == "mm6" {
-        return Some(Box::new(mm6::Mm6::new(rom, "a4")));
-    }
-    if let Some(model) = sphinx400::Model::of_set(set) {
-        return sphinx400::engine(model, set, rom);
-    }
-    if let Some(model) = hmcs_keypad::Model::of_set(set) {
-        return hmcs_keypad::engine(model, set, rom);
-    }
-    if let Some(model) = minichess::Model::of_set(set) {
-        return Some(Box::new(minichess::MiniChess::new(model, rom, "")));
-    }
-    if let Some(model) = tschess::Model::of_set(set) {
-        return Some(Box::new(tschess::TravelSensor::new(model, rom, "")));
-    }
-    match set {
-        "compan" => Some(Box::new(companion::Companion::new(rom, ""))),
-        "intchess" => Some(Box::new(intchess::IntelligentChess::new(rom, ""))),
-        "prodigy" => Some(Box::new(prodigy::Prodigy::new(rom, ""))),
-        "cncchess3" => Some(Box::new(korchnoi::Korchnoi::new(rom))),
-        conic::SET => Some(Box::new(conic::Conic::new(rom, ""))),
-        conic::MODIFIED_SET => Some(Box::new(conic::Conic::modified(rom, ""))),
-        "chmate" => Some(Box::new(chessmate::Chessmate::new(rom, ""))),
-        _ => None,
+pub fn engine(set: &VerifiedSet) -> Option<Box<dyn Engine>> {
+    (family(set.set())?.build)(set, None)
+}
+
+/// [`engine`], with a cartridge in the machine's socket; `None` if it has no socket.
+pub(crate) fn engine_with(set: &VerifiedSet, cartridge: &VerifiedSet) -> Option<Box<dyn Engine>> {
+    (family(set.set())?.build)(set, Some(cartridge))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use femtochess_core::preferences::vintage_levels;
+    use shakmaty::uci::UciMove;
+    use shakmaty::{Chess, Position};
+
+    use super::*;
+    use crate::cartridge;
+    use crate::follow::Hands;
+    use crate::rom::{KNOWN, SHARED_ARCHIVES};
+
+    fn sets() -> impl Iterator<Item = &'static str> {
+        FAMILIES.iter().flat_map(|family| family.sets).copied()
+    }
+
+    #[test]
+    fn each_set_is_in_one_family() {
+        let mut seen = BTreeSet::new();
+        for set in sets() {
+            assert!(seen.insert(set), "{set} twice");
+        }
+    }
+
+    /// Every program of the catalogue is a machine's or a cartridge's, and every machine has its
+    /// program there.
+    #[test]
+    fn the_catalogue_and_the_families_agree() {
+        let catalogue: BTreeSet<&str> = KNOWN
+            .iter()
+            .map(|file| file.set)
+            .chain(SHARED_ARCHIVES.map(|row| row.0))
+            .collect();
+        let machines: BTreeSet<&str> = sets().collect();
+        let cartridges: BTreeSet<&str> = sets()
+            .flat_map(cartridge::options)
+            .copied()
+            .filter(|set| !plays(set))
+            .collect();
+        assert_eq!(&machines | &cartridges, catalogue);
+    }
+
+    #[test]
+    fn each_set_builds_its_machine_under_its_name() {
+        for set in sets() {
+            let engine = engine(&VerifiedSet::blank(set)).unwrap_or_else(|| panic!("{set}"));
+            assert_eq!(Some(engine.name()), name(set));
+        }
+    }
+
+    #[test]
+    fn each_host_has_a_socket_for_its_cartridges() {
+        for host in sets() {
+            for cartridge in cartridge::options(host) {
+                let [host_set, inserted] = [host, cartridge].map(VerifiedSet::blank);
+                assert!(
+                    engine_with(&host_set, &inserted).is_some(),
+                    "{cartridge} in {host}"
+                );
+            }
+        }
+        assert!(engine_with(&VerifiedSet::blank("nvip"), &VerifiedSet::blank("cb9")).is_none());
+    }
+
+    /// A level offered to the player and not taken by the machine would be played at another.
+    #[test]
+    fn the_machines_take_the_levels_offered() {
+        let mut refused = Vec::new();
+        for family in FAMILIES {
+            for set in family.sets {
+                let blank = VerifiedSet::blank(set);
+                let offered = vintage_levels(set).iter().map(|level| level.option);
+                refused.extend(
+                    offered
+                        .filter(|text| !(family.takes_level)(&blank, text))
+                        .map(|text| (set, text)),
+                );
+            }
+        }
+        assert!(refused.is_empty(), "{refused:?}");
+    }
+
+    /// A queen-only adapter must stop before it enters the wrong piece, even
+    /// when that queen and the requested rook or bishop could make the same move.
+    #[test]
+    fn unsupported_underpromotions_do_not_change_the_board() {
+        let race = "a2a4 h7h5 a4a5 h5h4 a5a6 h4h3 a6b7 h3g2";
+        let position = race
+            .split_whitespace()
+            .fold(Chess::default(), |mut p, token| {
+                let mv = UciMove::from_ascii(token.as_bytes())
+                    .expect("UCI")
+                    .to_move(&p)
+                    .expect(token);
+                p.play_unchecked(mv);
+                p
+            });
+        fn check(board: &mut impl Hands, position: &Chess) {
+            let before = board.seconds();
+            for token in ["b7a8r", "b7a8b", "b7a8n"] {
+                let mv = UciMove::from_ascii(token.as_bytes())
+                    .expect("UCI")
+                    .to_move(position)
+                    .expect(token);
+                assert!(board.play(position, mv, &|| false).is_err());
+                assert_eq!(board.seconds(), before);
+            }
+        }
+        for model in [
+            scisys::Model::Strong,
+            scisys::Model::Classical,
+            scisys::Model::HyperModern,
+        ] {
+            check(
+                &mut scisys::Machine::new(model, &VerifiedSet::blank(model.set())),
+                &position,
+            );
+        }
+        for model in [
+            sensory48::Model::Advanced,
+            sensory48::Model::AdvancedZ8,
+            sensory48::Model::Sc6,
+        ] {
+            check(
+                &mut sensory48::Machine::new(model, &VerifiedSet::blank(model.set())),
+                &position,
+            );
+        }
     }
 }

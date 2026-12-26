@@ -202,7 +202,9 @@ pub(super) fn export_rom(root: Option<&Path>, set: &str) -> Result<Vec<u8>, WebE
         return Err(WebError::FileNotFound);
     }
     let archive = read(&dir.join(format!("{set}.zip")), MAX_ROM)?;
-    rom::load_set(&archive, set).ok_or(WebError::InvalidRom)
+    rom::load_set(&archive, set)
+        .map(rom::VerifiedSet::into_bytes)
+        .ok_or(WebError::InvalidRom)
 }
 
 /// A record a browser gives back, checked, to put on the card where there is none.

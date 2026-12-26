@@ -6,6 +6,8 @@
 
 use std::collections::HashMap;
 
+use femtochess_random::Xorshift64;
+
 const MASK: u32 = 0xFF_FFFF;
 
 fn hash(a: u32) -> u8 {
@@ -112,17 +114,6 @@ impl m68k::Bus for OldBus {
     }
 }
 
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 >> 16) as u32
-    }
-}
-
 const CODE: u32 = 0x2000;
 const HANDLER: u32 = 0x0001_0000;
 
@@ -130,15 +121,15 @@ const HANDLER: u32 = 0x0001_0000;
     clippy::too_many_lines,
     reason = "one scenario, told from start to end"
 )]
-fn run_case(rng: &mut Rng) -> Option<String> {
+fn run_case(rng: &mut Xorshift64) -> Option<String> {
     // a legal-looking opcode for the old core
     let word = loop {
-        let w = rng.next() as u16;
+        let w = rng.draw_u32() as u16;
         if m68k::m68000::opcodes::find(w).is_some() {
             break w;
         }
     };
-    let ext: Vec<u16> = (0..5).map(|_| rng.next() as u16).collect();
+    let ext: Vec<u16> = (0..5).map(|_| rng.draw_u32() as u16).collect();
     let mut mem = Mem::default();
     let mut prog = vec![word];
     prog.extend(ext);
@@ -157,20 +148,20 @@ fn run_case(rng: &mut Rng) -> Option<String> {
     let mut d = [0u32; 8];
     let mut a = [0u32; 8];
     for r in &mut d {
-        *r = match rng.next() % 4 {
+        *r = match rng.draw_u32() % 4 {
             0 => 0,
-            1 => rng.next() & 0xFF,
-            2 => rng.next() & 0xFFFF,
-            _ => rng.next(),
+            1 => rng.draw_u32() & 0xFF,
+            2 => rng.draw_u32() & 0xFFFF,
+            _ => rng.draw_u32(),
         };
     }
     for r in &mut a {
-        *r = (0x3000 + (rng.next() % 0x2000)) & !1;
+        *r = (0x3000 + (rng.draw_u32() % 0x2000)) & !1;
     }
-    let supervisor = !rng.next().is_multiple_of(3);
-    let sr = (if supervisor { 0x2000 } else { 0 }) | (rng.next() as u16 & 0x1F) | 0x0700;
+    let supervisor = !rng.draw_u32().is_multiple_of(3);
+    let sr = (if supervisor { 0x2000 } else { 0 }) | (rng.draw_u32() as u16 & 0x1F) | 0x0700;
     let usp = 0x6000;
-    let ssp = 0x5000 + ((rng.next() % 0x400) & !1);
+    let ssp = 0x5000 + ((rng.draw_u32() % 0x400) & !1);
     a[7] = if supervisor { ssp } else { usp };
 
     // new core
@@ -267,7 +258,7 @@ fn the_68000_mode_agrees_with_the_older_core() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(200_000);
-    let mut rng = Rng(0x1234_5678_9ABC_DEF1);
+    let mut rng = Xorshift64::after(0x1234_5678_9ABC_DEF1);
     let mut failures: Vec<String> = Vec::new();
     for _ in 0..n {
         if let Some(f) = run_case(&mut rng) {

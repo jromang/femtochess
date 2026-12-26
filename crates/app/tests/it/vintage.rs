@@ -13,7 +13,7 @@ use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Chess, Color, Position};
 use femtochess_engines::worker::EngineWorker;
 use femtochess_engines::{Engine, Limits, SearchResult};
-use femtochess_retro::{follow, machines, rom, stratos};
+use femtochess_retro::{follow, machines, opponent, rom, stratos};
 use femtochess_ui_model::{Command, View, VintageItem, VintageTab};
 
 use crate::support::{Card, HANG, Setup, locked};
@@ -184,7 +184,7 @@ fn check_menu_levels(sets: &[&str]) {
     for &set in sets {
         let archive = femtochess_test_support::rom_archive(rom::archive_set(set));
         let bytes = rom::load_set(&archive, set).expect(set);
-        let mut engine = machines::engine(set, &bytes).expect(set);
+        let mut engine = machines::engine(&bytes).expect(set);
         let levels = preferences::vintage_levels(set);
         assert!(!levels.is_empty());
         for level in levels {
@@ -250,7 +250,7 @@ type Seen = Arc<Mutex<Vec<(f64, Option<f64>)>>>;
 
 /// The Stratos, its machine's time noted at each request with the wall clock's.
 struct Watched {
-    machine: stratos::Stratos,
+    machine: opponent::Opponent<stratos::Machine>,
     started: Instant,
     seen: Seen,
 }
@@ -308,11 +308,13 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
     };
     let started = Instant::now();
     let seen = Arc::new(Mutex::new(Vec::new()));
+    let stratos = stratos::Machine::new(stratos::Model::Stratos, &rom);
     let mut machine = Watched {
-        machine: stratos::Stratos::new(stratos::Model::Stratos, &rom, "c1"),
+        machine: opponent::Opponent::new("Stratos", stratos),
         started,
         seen: seen.clone(),
     };
+    machine.set_option("Level", "c1");
     machine.set_option(follow::REAL_TIME, prefs.vintage_speed.option());
     let (tx, replies) = mpsc::channel();
     let mut worker = EngineWorker::spawn(Box::new(machine), tx).expect("thread");

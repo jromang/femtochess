@@ -1,9 +1,12 @@
 //! I-Star's Chess King.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, replay, takeback};
+use crate::support::play::{Find, engine_at, game, replay, takeback};
 use crate::support::roms;
-use femtochess_retro::chessking::{ChessKing, Machine, Model};
+use femtochess_engines::Engine;
+use femtochess_retro::chessking::{Machine, Model};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::rom::VerifiedSet;
 use shakmaty::{Move, Position, Square};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): under 5 and under 10
@@ -11,9 +14,9 @@ use shakmaty::{Move, Position, Square};
 const LEVELS: [&str; 2] = ["2", "3"];
 
 /// The machine's move after `moves` ([`replay`]); `None` if it has none to give.
-fn move_after(machine: &mut ChessKing, white: bool, moves: &str) -> Option<Move> {
+fn move_after(machine: &mut dyn Engine, white: bool, moves: &str) -> Option<Move> {
     let (position, history) = replay(machine, white, moves);
-    let m = machine.find(&position, &history, &NEVER)?;
+    let m = machine.find(&position, &history)?;
     assert!(position.is_legal(m));
     Some(m)
 }
@@ -23,17 +26,9 @@ fn move_after(machine: &mut ChessKing, white: bool, moves: &str) -> Option<Move>
 fn the_machine_plays_games() {
     let set = roms::load(Model::ChessKing.set());
     let start = std::time::Instant::now();
-    let (_, moves) = game(
-        &mut ChessKing::new(Model::ChessKing, &set, LEVELS[0]),
-        false,
-        12,
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
     eprintln!("as Black: {}", moves.join(" "));
-    let (_, moves) = game(
-        &mut ChessKing::new(Model::ChessKing, &set, LEVELS[0]),
-        true,
-        8,
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -65,19 +60,14 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::ChessKing.set());
-    let mut machine = ChessKing::new(Model::ChessKing, &set, LEVELS[0]);
+    let mut machine = engine_at(&set, LEVELS[0]);
     takeback(&mut machine);
 }
 
 /// The games below were found by playing the machine at level 2 against moves that give it
 /// everything, or push the player's pawns, or castle, or offer en passant captures.
-fn after(set: &[u8], machine_white: bool, game: &str) -> Option<String> {
-    move_after(
-        &mut ChessKing::new(Model::ChessKing, set, "2"),
-        machine_white,
-        game,
-    )
-    .map(uci)
+fn after(set: &VerifiedSet, machine_white: bool, game: &str) -> Option<String> {
+    move_after(&mut engine_at(set, "2"), machine_white, game).map(uci)
 }
 
 /// The machine's promotion (a queen: the program makes no other), and the player's (the

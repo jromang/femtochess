@@ -37,7 +37,6 @@ mod profiles;
 mod repertoires;
 mod replies;
 mod rom_cache;
-mod secrets;
 mod tutor;
 mod variations;
 mod view;
@@ -81,7 +80,8 @@ use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
     AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
-    LOAD_THREAD, LocalNetwork, Part, Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
+    LOAD_THREAD, LocalNetwork, MemorySecrets, Part, Secrets, Store, Threads, Update, Uptime,
+    WallClock, Wifi,
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
@@ -97,7 +97,6 @@ use journal::{log_announcement, placement};
 use kept::Reading;
 pub use makers::{MaiaWeights, MakeGaia, MakeMaia, Makers};
 pub use news::NewsFrom;
-pub use secrets::MemorySecrets;
 
 /// How often the host feeds the session and redraws the screen.
 pub const TICK: Duration = Duration::from_millis(50);

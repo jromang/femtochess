@@ -35,6 +35,8 @@ use std::time::{Duration, Instant};
 use femtochess_engines::{Limits, StopFlag};
 use shakmaty::{CastlingSide, Chess, Color, Move, Position, Role, Square};
 
+pub use crate::cpu::Halt;
+
 /// The longest a machine may think on a move when no clock bounds it (seconds of its time):
 /// longer is a machine gone astray.
 pub const LONGEST: f64 = 4.0 * 3600.0;
@@ -65,14 +67,6 @@ pub fn longest(limits: &Limits, position: &Chess) -> f64 {
         .chain(by_clock)
         .reduce(f64::max)
         .map_or(LONGEST, |seconds| seconds.min(LONGEST))
-}
-
-/// Why a run stopped early.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Halt {
-    Stopped,
-    /// The CPU met an instruction it cannot run.
-    Crashed,
 }
 
 /// What every machine shares, whatever its board: it runs for some of its time, and tells its
@@ -662,28 +656,12 @@ pub(crate) mod tests {
     }
 
     impl Keypad for Dark {
-        fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn seconds(&self) -> f64 {
-            self.now()
-        }
-
         fn shown_move(&mut self, _position: &Chess) -> Option<Move> {
             None
         }
     }
 
     impl SensorBoard for Dark {
-        fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn seconds(&self) -> f64 {
-            self.now()
-        }
-
         fn press(&mut self, _key: Key, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
             self.wait(seconds)
         }
@@ -720,14 +698,6 @@ pub(crate) mod tests {
     }
 
     impl PressureBoard for Dark {
-        fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn seconds(&self) -> f64 {
-            self.now()
-        }
-
         fn press_square(
             &mut self,
             _square: Square,
@@ -747,14 +717,6 @@ pub(crate) mod tests {
     }
 
     impl Sensory for Dark {
-        fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn seconds(&self) -> f64 {
-            self.now()
-        }
-
         fn magnets(&self) -> bool {
             false
         }
@@ -1446,26 +1408,11 @@ pub(crate) fn stamp() -> u32 {
 
 #[cfg(feature = "bench-waits")]
 thread_local! {
-    static LINKED: std::cell::Cell<[u64; 3]> = const { std::cell::Cell::new([0; 3]) };
     static LOCAL: std::cell::Cell<[u64; 4]> = const { std::cell::Cell::new([0; 4]) };
 }
 
-// One engine thread for the 68040 and SPARClite. Count actual native
-// calls separately from interpreter steps and specialized Rust shortcuts.
 #[cfg(feature = "bench-waits")]
-pub(crate) fn linked_entry(early: bool) {
-    let mut counts = LINKED.get();
-    counts[0] += 1;
-    counts[1] += u64::from(early);
-    LINKED.set(counts);
-}
-
-#[cfg(feature = "bench-waits")]
-pub(crate) fn linked_step() {
-    let mut counts = LINKED.get();
-    counts[2] += 1;
-    LINKED.set(counts);
-}
+pub(crate) use crate::cpu::linked::{entry as linked_entry, step as linked_step};
 
 #[cfg(feature = "bench-waits")]
 static WAITS: std::sync::Mutex<[[u64; 4]; 2]> = std::sync::Mutex::new([[0; 4]; 2]);
@@ -1503,7 +1450,7 @@ pub fn install_counters(sample: fn(bool) -> [u64; 15]) {
 pub(crate) fn start_time() -> (Instant, Option<[u64; 15]>) {
     #[cfg(feature = "bench-waits")]
     {
-        LINKED.set([0; 3]);
+        crate::cpu::linked::reset();
         *WAITS.lock().unwrap() = [[0; 4]; 2];
     }
     (Instant::now(), COUNTERS.get().map(|sample| sample(true)))
@@ -1542,7 +1489,7 @@ pub(crate) fn report_time(
     }
     #[cfg(feature = "bench-waits")]
     {
-        let [entries, early, steps] = LINKED.get();
+        let [entries, early, steps] = crate::cpu::linked::counts();
         if entries != 0 || steps != 0 {
             println!("P4LINKED {phase} {entries} {early} {steps}");
         }

@@ -3,9 +3,8 @@
 
 use femtochess_engines::Engine;
 
-use crate::{
-    chessmst, conchess, elite, mephisto, mm1, mondial, rom, sc9, sc12, stratos, superstar,
-};
+use crate::rom::VerifiedSet;
+use crate::{machines, mephisto};
 
 /// Compatible archive names in picker order. The two EGR I aliases in older
 /// collections resolve to `egr` and `egra` by digest at installation.
@@ -53,76 +52,11 @@ pub fn selected(host: &str, choice: &str) -> Option<&'static str> {
     options(host).iter().copied().find(|&set| set == choice)
 }
 
-/// Build the original machine with one verified module. Both images come from
-/// [`rom::load_set`]. Reject incompatible pairings and incomplete cartridges.
-pub fn engine(host: &str, program: &[u8], set: &str, data: &[u8]) -> Option<Box<dyn Engine>> {
-    if !options(host).contains(&set)
-        || program.len() != rom::set_files(host).map(|f| f.size).sum::<usize>()
-        || data.len() != rom::set_files(set).map(|f| f.size).sum::<usize>()
-    {
+/// The original machine of `host` with `cartridge` in its socket, both from
+/// [`crate::rom::load_set`]; `None` if they do not go together.
+pub fn engine(host: &VerifiedSet, cartridge: &VerifiedSet) -> Option<Box<dyn Engine>> {
+    if !options(host.set()).contains(&cartridge.set()) {
         return None;
     }
-    if host == "miniscc" {
-        // EA disables internal program memory. A12 selects the MCS-48 half.
-        return Some(Box::new(crate::sensory48::Sensory48::new(
-            crate::sensory48::Model::MiniSensory,
-            &data[0x1000..],
-            "",
-        )));
-    }
-    if let Some(module) = crate::leonardo::Module::of_set(host) {
-        return crate::leonardo::module_engine(module, host, program, Some(data));
-    }
-    if let Some(model) = mephisto::Model::of_set(host) {
-        return Some(Box::new(
-            mephisto::Mephisto::new(model, program, mephisto::Level::default()).with_module(data),
-        ));
-    }
-    if let Some(model) = mm1::Model::of_set(host) {
-        return Some(Box::new(
-            mm1::Mm1::new(model, program, "").with_module(data),
-        ));
-    }
-    if let Some(model) = conchess::Model::of_set(host) {
-        return Some(Box::new(
-            conchess::Conchess::new(model, program, "").with_module(data),
-        ));
-    }
-    if let Some(model) = superstar::Model::of_set(host) {
-        return Some(Box::new(
-            superstar::Superstar::new(model, program, "").with_module(data),
-        ));
-    }
-    if let Some(model) = stratos::Model::of_set(host) {
-        return Some(Box::new(
-            stratos::Stratos::new(model, program, "").with_module(data),
-        ));
-    }
-    if let Some(model) = chessmst::Model::of_set(host) {
-        return Some(Box::new(
-            chessmst::ChessMaster::new(model, program, "").with_module(data),
-        ));
-    }
-    if let Some(model) = mondial::Model::of_set(host) {
-        // The College dump has 16 KiB of padding before the mapped half.
-        return Some(Box::new(
-            mondial::Mondial::new(model, program, "").with_module(&data[0x4000..]),
-        ));
-    }
-    if let Some(model) = sc9::Model::of_set(host) {
-        return Some(Box::new(
-            sc9::Sensory9::new(model, program, "").with_module(data),
-        ));
-    }
-    if let Some(model) = sc12::Model::of_set(host) {
-        return Some(Box::new(
-            sc12::Sensory12::new(model, program, "").with_module(data),
-        ));
-    }
-    if let Some(model) = elite::Model::of_set(host) {
-        return Some(Box::new(
-            elite::Elite::new(model, program, "").with_module(data),
-        ));
-    }
-    None
+    machines::engine_with(host, cartridge)
 }

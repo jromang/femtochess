@@ -47,6 +47,7 @@ use femtochess_nn::int8::{
     self, Activations, DequantizeKernel, Kernels, LANES, Lanes, PackedI8, PanelKernel,
     QuantizeKernel, Sums, dequantize_reference, panel_reference, quantize_row_reference,
 };
+use femtochess_random::Xorshift32;
 use log::{error, info};
 use shakmaty::fen::Fen;
 use shakmaty::{CastlingMode, Chess};
@@ -120,15 +121,12 @@ pub fn gaia(card: &Path, kernels_equal: bool) {
     gaia::run(card, kernels_equal);
 }
 
-/// Xorshift32: the cases' values, the same at every boot.
-struct Random(u32);
+/// The cases' values, the same at every boot.
+struct Random(Xorshift32);
 
 impl Random {
     fn next(&mut self) -> u32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 17;
-        self.0 ^= self.0 << 5;
-        self.0
+        self.0.draw()
     }
 
     fn i8(&mut self) -> i8 {
@@ -319,7 +317,7 @@ impl Tally {
 fn check_kernels() -> bool {
     let start = Instant::now();
     let mut tally = Tally::default();
-    let mut random = Random(0x9e37_79b9);
+    let mut random = Random(Xorshift32::after(0x9e37_79b9));
 
     // The panel product as the kernel takes it: every remainder of rows (by 1, 4, 16, 64) and of
     // blocks (by 2, the hardware loop's pairs), each kind of values.
@@ -561,7 +559,7 @@ fn log_table(table: &str) {
 /// Each shape's products timed, the PIE's (its first run, then the fastest of three) against
 /// Rust's (one run): the cycle table, and the products of a pass.
 fn time_products() {
-    let mut random = Random(0x1234_5678);
+    let mut random = Random(Xorshift32::after(0x1234_5678));
     let mut table = String::from(
         "PIE check: cycles of each product (all its panels), at 400 MHz\n\
          | product | rows × inputs → outputs | panels | PIE first | PIE | MAC/cycle | Rust | MAC/cycle | speed-up |\n\
@@ -620,7 +618,7 @@ fn time_products() {
 /// The quantization of `rows` rows of `cols` values and the dequantization of a layer of
 /// `rows` × `outputs` timed, the board's kernels (the fastest of three) against Rust's.
 fn time_scaling() {
-    let mut random = Random(0x0bad_cafe);
+    let mut random = Random(Xorshift32::after(0x0bad_cafe));
     let mut table = String::from(
         "PIE check: cycles of the quantization and the dequantization, at 400 MHz\n\
          | work | values | board | a value | Rust | a value | speed-up |\n\

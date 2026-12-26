@@ -15,7 +15,6 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{File, Rank, Role, Square};
 
@@ -23,58 +22,26 @@ use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::Variant;
 pub use crate::follow::Halt;
 use crate::hitachi::{Core, Lights, Memories};
+use crate::opponent::Program;
 use crate::primo::{Lcd, SEGMENT, lcd_digits};
+use crate::rom::VerifiedSet;
 
-/// The machines of this driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Vip,
-    /// Super VIP, program version 3.7.
-    SuperVip,
-    /// Super VIP 3.6.
-    SuperVipV36,
-    /// Super VIP 1.03.
-    SuperVipV103,
-    /// Super VIP 1.01.
-    SuperVipV101,
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        Vip = "nvip",
+        /// Super VIP, program version 3.7.
+        SuperVip = "nsvip",
+        /// Super VIP 3.6.
+        SuperVipV36 = "nsvipa",
+        /// Super VIP 1.03.
+        SuperVipV103 = "nsvipb",
+        /// Super VIP 1.01.
+        SuperVipV101 = "nsvipc",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 5] = [
-        Model::Vip,
-        Model::SuperVip,
-        Model::SuperVipV36,
-        Model::SuperVipV103,
-        Model::SuperVipV101,
-    ];
-
-    /// The MAME set, the name on the card (`nvip.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Vip => "nvip",
-            Model::SuperVip => "nsvip",
-            Model::SuperVipV36 => "nsvipa",
-            Model::SuperVipV103 => "nsvipb",
-            Model::SuperVipV101 => "nsvipc",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Vip => "VIP 1987",
-            Model::SuperVip => "Super VIP 3.7 1989",
-            Model::SuperVipV36 => "Super VIP 3.6 1989",
-            Model::SuperVipV103 => "Super VIP 1.03 1989",
-            Model::SuperVipV101 => "Super VIP 1.01 1989",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn super_vip(self) -> bool {
         self != Model::Vip
     }
@@ -238,19 +205,12 @@ pub struct Machine {
     looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), from its set's ROM
     /// (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let io = Io {
             super_vip: model.super_vip(),
             select: 0,
@@ -269,7 +229,7 @@ impl Machine {
                 .rom(0..ram_start, 0, u32::MAX)
                 .ram(ram_start..ram_end, 0, 0x7ff)
                 .window(ram_end..0x1_0000, ram_end),
-            rom: model.image(set),
+            rom: model.image(set.bytes()),
             ram: 0x800,
         };
         Machine {
@@ -281,16 +241,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
     }
 
     /// Whether the machine is switched off (its CPU in standby).
@@ -327,10 +277,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to, target};
+use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
 use crate::primo::{DIGITS, level_number, level_shown, promotion_piece};
 
 /// A key press, as Ronco's interfaces press them.
@@ -427,11 +376,11 @@ impl Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        self.core.run(seconds, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.seconds()
     }
 }
 
@@ -510,112 +459,26 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interfaces: a second to wake, no New
-/// Game, the level set if it is not the first).
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    if level != 1 {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A VIP or Super VIP playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Vip {
-    model: Model,
-    fresh: Machine,
-    /// 1 to 48.
-    level: u8,
-    follower: Follower<Machine>,
-}
-
-impl Vip {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`: a group and a number
-    /// (`FT 2` plays 5 s a move), or a number from 1 to 48 (`10`).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Vip {
-        Vip {
-            model,
-            fresh: Machine::new(model, set),
-            level: level_number(level).unwrap_or(1),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        let m = self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )?;
-        position.is_legal(m).then_some(m)
-    }
-}
-
-impl Engine for Vip {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
 
     /// `Level`: a group and a number (`FT 2`), or a number from 1 to 48.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<u8> {
+        level_number(text)
+    }
+
+    fn first_level(&self) -> u8 {
+        1
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interfaces: a second to wake, no New
+    /// Game, the level set if it is not the first).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        if level != 1 {
+            self.set_level(level, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = level_number(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

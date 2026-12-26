@@ -1,9 +1,10 @@
 //! Svetlana's Elektronika IM-01, IM-01T and IM-05.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, last_move, takeback};
+use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
-use femtochess_retro::im01::{Im01, Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::im01::{Key, Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0).
 fn levels(model: Model) -> &'static [&'static str] {
@@ -21,9 +22,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Im01::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Im01::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -62,7 +63,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut machine = Im01::new(model, &set, "1");
+        let mut machine = engine_at(&set, "1");
         takeback(&mut machine);
     }
 }
@@ -95,7 +96,7 @@ fn the_machines_promotion_is_read() {
     ];
     for (model, game, promotion) in games {
         let set = roms::load(model.set());
-        let last = last_move(&mut Im01::new(model, &set, "1"), false, game);
+        let last = last_move(&mut engine_at(&set, "1"), false, game);
         assert_eq!(uci(last), promotion, "{model:?}");
     }
 }
@@ -115,7 +116,7 @@ fn the_players_underpromotion_is_typed() {
         } else {
             game.to_string()
         };
-        let m = last_move(&mut Im01::new(model, &set, "1"), false, &game);
+        let m = last_move(&mut engine_at(&set, "1"), false, &game);
         eprintln!("{model:?} after the knight: {}", uci(m));
     }
 }

@@ -1,9 +1,11 @@
 //! Fidelity's Designer Display machines (2000, 2100, Mach III, Mach IV).
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::desdis::{Designer, Key, Machine, Model};
+use femtochess_engines::Engine;
+use femtochess_retro::desdis::{Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
 use shakmaty::{Chess, Color, Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): the square pressed
@@ -19,9 +21,9 @@ fn the_machines_play_games() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
-        let (_, moves) = game(&mut Designer::new(model, &set, LEVELS[0]), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Designer::new(model, &set, LEVELS[0]), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -34,7 +36,7 @@ fn the_machines_play_games() {
 fn speed() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut m = Machine::new(model, &model.image(&set));
+        let mut m = Machine::new(model, &set);
         m.run(2.0, &NEVER).expect("runs");
         m.set_level("a8", &NEVER).expect("runs");
         m.run(1.0, &NEVER).expect("runs");
@@ -62,7 +64,7 @@ const DIGITS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
 fn every_level_is_taken() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut fresh = Machine::new(model, &model.image(&set));
+        let mut fresh = Machine::new(model, &set);
         fresh.run(2.0, &NEVER).expect("runs");
         for level in LEVELS {
             let mut m = fresh.clone();
@@ -87,7 +89,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Designer2100, Model::MachIV] {
         let set = roms::load(model.set());
-        let mut machine = Designer::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         takeback(&mut machine);
     }
 }
@@ -120,7 +122,7 @@ fn feeding_move(position: &Chess, ply: usize) -> Move {
 
 /// Plays Black against a player who feeds it until it promotes, then two plies more (its
 /// board follows its own promotion); the promotion, or `None` if none came in `plies`.
-fn promotes(machine: &mut Designer, plies: usize) -> Option<String> {
+fn promotes(machine: &mut dyn Engine, plies: usize) -> Option<String> {
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let mut moves = Vec::new();
@@ -131,7 +133,7 @@ fn promotes(machine: &mut Designer, plies: usize) -> Option<String> {
         }
         let m = if position.turn() == Color::Black {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
             assert!(position.is_legal(m), "{}", uci(m));
             if m.is_promotion() && promoted.is_none() {
@@ -155,7 +157,7 @@ fn promotes(machine: &mut Designer, plies: usize) -> Option<String> {
 fn the_machines_promotion_is_followed() {
     for model in [Model::Designer2100, Model::MachIII, Model::MachIV] {
         let set = roms::load(model.set());
-        match promotes(&mut Designer::new(model, &set, LEVELS[0]), 90) {
+        match promotes(&mut engine_at(&set, LEVELS[0]), 90) {
             Some(m) => eprintln!("{model:?} promotes: {m}"),
             None => eprintln!("{model:?} did not promote"),
         }
@@ -168,11 +170,7 @@ fn the_machines_promotion_is_followed() {
 #[ignore = "needs the ROMs"]
 fn the_designer_2000s_mate_announcement_is_cleared() {
     let set = roms::load(Model::Designer2000.set());
-    let (history, moves) = game(
-        &mut Designer::new(Model::Designer2000, &set, "a5"),
-        false,
-        16,
-    );
+    let (history, moves) = game(&mut engine_at(&set, "a5"), false, 16);
     assert_eq!(
         moves.join(" "),
         "a2a3 g8f6 e2e4 f6e4 f2f4 d7d5 b2b3 e7e6 e1e2 d8f6 d2d3 f6a1 e2e3 a1d4 e3e2 d4f2"

@@ -1,3 +1,5 @@
+use femtochess_random::Xorshift32;
+
 use super::*;
 use crate::{Attention, Matrix};
 
@@ -19,22 +21,15 @@ fn reference(x: &[i8], w: &[i8], rows: usize, inputs: usize, out: usize) -> Vec<
     y
 }
 
-struct Random(u32);
+struct Random(Xorshift32);
 
 impl Random {
-    fn next(&mut self) -> u32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 17;
-        self.0 ^= self.0 << 5;
-        self.0
-    }
-
     fn i8(&mut self) -> i8 {
-        self.next() as i8
+        self.0.draw() as i8
     }
 
     fn f32(&mut self) -> f32 {
-        self.next() as f32 / u32::MAX as f32 - 0.5
+        self.0.draw() as f32 / u32::MAX as f32 - 0.5
     }
 }
 
@@ -49,7 +44,7 @@ fn sums(x: &Activations, w: &PackedI8) -> Vec<i32> {
 fn the_kernel_matches_a_plain_integer_product() {
     // Every remainder of the rows (by 4), the outputs (by 16) and the inputs (by 16), and
     // the extremes of int8, −128 included.
-    let mut random = Random(0x9e37_79b9);
+    let mut random = Random(Xorshift32::after(0x9e37_79b9));
     for rows in [1, 2, 3, 4, 5, 7, 64] {
         for out in [1, 15, 16, 17, 33, 47] {
             for inputs in [1, 5, 15, 16, 17, 31, 33, 352] {
@@ -147,7 +142,7 @@ fn quantization_rounds_half_to_even_and_clamps() {
 
 #[test]
 fn a_quantized_layer_is_close_to_the_float_one() {
-    let mut random = Random(0x1234_5678);
+    let mut random = Random(Xorshift32::after(0x1234_5678));
     let (rows, inputs, out) = (64, 352, 256);
     let x: Vec<f32> = (0..rows * inputs).map(|_| random.f32()).collect();
     let w: Vec<f32> = (0..out * inputs).map(|_| random.f32()).collect();
@@ -175,7 +170,7 @@ fn a_quantized_layer_is_close_to_the_float_one() {
 
 #[test]
 fn int8_attention_is_close_to_the_float_one() {
-    let mut random = Random(0xdead_beef);
+    let mut random = Random(Xorshift32::after(0xdead_beef));
     let (heads, tokens, dim) = (2, 64, 64);
     let mut make = |n: usize, k: f32| (0..n).map(|_| random.f32() * k).collect::<Vec<_>>();
     let (q, k, v) = (

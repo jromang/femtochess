@@ -17,10 +17,11 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{self, Cpu65, Io65, Mem, Memory};
 use crate::m6502;
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 use shakmaty::{File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -28,16 +29,17 @@ pub use crate::follow::Halt;
 /// Cycles between two IRQs, on every model.
 const TICK: u64 = 0x2000;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    SuperSensor4,
-    Constellation,
-    Constellation36,
-    /// The Constellation 3.6 MHz of 1986: the Quattro's program on an R65C02 at 3.6 MHz.
-    Constellation36a,
-    Quattro,
-    SuperConstellation,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        SuperSensor4 = "ssensor4",
+        Constellation = "const",
+        Constellation36 = "const36",
+        /// The Constellation 3.6 MHz of 1986: the Quattro's program on an R65C02 at 3.6 MHz.
+        Constellation36a = "const36a",
+        Quattro = "constq",
+        SuperConstellation = "supercon",
+    }
 }
 
 /// The CPU a model has.
@@ -52,45 +54,6 @@ enum Chip {
 }
 
 impl Model {
-    /// Every model, as offered.
-    pub const ALL: [Model; 6] = [
-        Model::SuperSensor4,
-        Model::Constellation,
-        Model::Constellation36,
-        Model::Constellation36a,
-        Model::Quattro,
-        Model::SuperConstellation,
-    ];
-
-    /// The MAME set, the name on the card (`supercon.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::SuperSensor4 => "ssensor4",
-            Model::Constellation => "const",
-            Model::Constellation36 => "const36",
-            Model::Constellation36a => "const36a",
-            Model::Quattro => "constq",
-            Model::SuperConstellation => "supercon",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::SuperSensor4 => "Super Sensor IV 1981",
-            Model::Constellation => "Constellation 1983",
-            Model::Constellation36 => "Constellation 3.6 1984",
-            Model::Constellation36a => "Constellation 3.6 1986",
-            Model::Quattro => "Constellation Quattro 1986",
-            Model::SuperConstellation => "Super Constellation 1984",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn chip(self) -> Chip {
         match self {
             Model::Constellation36 => Chip::Cmos,
@@ -438,21 +401,14 @@ pub struct Machine {
     looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), from its set's ROMs in
     /// order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         // The 64 KB the program's addresses read, its ROM from `rom_start`.
-        let mut mem = Memory::new(Arc::from(model.image(set)), model.ram());
+        let mut mem = Memory::new(Arc::from(model.image(set.bytes())), model.ram());
         // All ones at power-on (MAME's NVRAM default, and the Constellations' own start).
         mem.ram.fill(0xff);
         mem.map.ram(0x0000, model.ram() as u16 - 1, usize::from);
@@ -485,48 +441,6 @@ impl Machine {
             pressed_until: 0,
             looked: 0,
         }
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let pulse = self.model.pulse();
-        // Run in slices: the IRQ's edges and the pressed square's release fall between two.
-        let mut check = self.cpu.cycles() + m6502::STOP_EVERY;
-        while self.cpu.cycles() < end {
-            let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.irq_until = self.next_tick + pulse;
-                self.next_tick += TICK;
-            }
-            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
-            let io = self.cpu.io();
-            if io.pressed.is_some() && now >= pressed_until {
-                io.pressed = None;
-            }
-            if now >= check {
-                check = now + m6502::STOP_EVERY;
-                if stop() {
-                    return Err(Halt::Stopped);
-                }
-            }
-            let mut deadline = end.min(self.next_tick).min(check);
-            if now < irq_until {
-                deadline = deadline.min(irq_until);
-            }
-            if self.cpu.io().pressed.is_some() {
-                deadline = deadline.min(pressed_until);
-            }
-            if !self.cpu.run_until(deadline, now < irq_until) {
-                return Err(Halt::Crashed);
-            }
-        }
-        Ok(())
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -568,10 +482,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::pressure::{self, FINGER, LOOK, PressureBoard};
 
 impl Machine {
@@ -607,14 +520,6 @@ fn promotion_shown(leds: &Leds) -> Option<Role> {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -654,11 +559,43 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        let pulse = self.model.pulse();
+        // Run in slices: the IRQ's edges and the pressed square's release fall between two.
+        let mut check = self.cpu.cycles() + m6502::STOP_EVERY;
+        while self.cpu.cycles() < end {
+            let now = self.cpu.cycles();
+            if now >= self.next_tick {
+                self.irq_until = self.next_tick + pulse;
+                self.next_tick += TICK;
+            }
+            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
+            let io = self.cpu.io();
+            if io.pressed.is_some() && now >= pressed_until {
+                io.pressed = None;
+            }
+            if now >= check {
+                check = now + m6502::STOP_EVERY;
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+            let mut deadline = end.min(self.next_tick).min(check);
+            if now < irq_until {
+                deadline = deadline.min(irq_until);
+            }
+            if self.cpu.io().pressed.is_some() {
+                deadline = deadline.min(pressed_until);
+            }
+            if !self.cpu.run_until(deadline, now < irq_until) {
+                return Err(Halt::Crashed);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 }
 
@@ -681,109 +618,24 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, New Game pressed and set to `level`.
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    m.press(Key::NewGame, FINGER, stop)?;
-    m.run(1.0, stop)?;
-    m.set_level(level, stop)?;
-    Ok(m)
-}
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
 
-/// A Novag machine playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Novag {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-
-impl Novag {
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level` (1 to 8: 5 s a
-    /// move to tournament levels).
-    pub fn new(model: Model, set: &[u8], level: u8) -> Novag {
-        Novag {
-            model,
-            fresh: Machine::new(model, set),
-            level: level.clamp(1, 8),
-            follower: Follower::default(),
-        }
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=8)
     }
 
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
+    fn first_level(&self) -> u8 {
+        1
     }
 
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Novag {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Ok(level) = value.trim().parse::<u8>()
-            && (1..=8).contains(&level)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    /// The machine switched on, New Game pressed and set to `level`.
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.press(Key::NewGame, FINGER, stop)?;
+        self.run(1.0, stop)?;
+        self.set_level(level, stop)?;
+        Ok(())
     }
 }

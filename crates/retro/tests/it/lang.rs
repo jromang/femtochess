@@ -1,9 +1,10 @@
 //! The 68000 and 68020 Mephistos (Lang's Amsterdam, Dallas, Roma; Nitsche and Henne's Glasgow).
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, last_move, takeback};
+use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
-use femtochess_retro::mephisto68k::{Machine, Mephisto68k, Model};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::mephisto68k::{Machine, Model};
 
 const MODELS: [Model; 10] = Model::ALL;
 
@@ -46,9 +47,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Mephisto68k::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Mephisto68k::new(model, &set, first), true, 6);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 6);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -59,7 +60,7 @@ fn the_machines_play_games() {
 fn every_level_is_taken() {
     for model in MODELS {
         let set = roms::load(model.set());
-        let fresh = Machine::new(model, &model.image(&set));
+        let fresh = Machine::new(model, &set);
         for level in levels(model) {
             let mut m = fresh.clone();
             m.run(1.0, &NEVER).expect("runs");
@@ -83,7 +84,7 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Amsterdam.set());
-    let mut machine = Mephisto68k::new(Model::Amsterdam, &set, "1");
+    let mut machine = engine_at(&set, "1");
     takeback(&mut machine);
 }
 
@@ -95,10 +96,6 @@ fn the_machines_underpromotion_is_read() {
     let set = roms::load(Model::Amsterdam.set());
     let game = "e2e4 d7d5 e4d5 g8f6 f1b5 b8d7 b1c3 b7b6 b5c6 a7a6 c6a8 f6g4 d1g4 h7h6 a8c6 a6a5 \
                 d2d3 h8g8 c1h6 e7e6 d5e6 d8h4 e6d7 e8e7";
-    let last = last_move(
-        &mut Mephisto68k::new(Model::Amsterdam, &set, "1"),
-        true,
-        game,
-    );
+    let last = last_move(&mut engine_at(&set, "1"), true, game);
     assert_eq!(uci(last), "d7c8n");
 }

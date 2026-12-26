@@ -1,6 +1,7 @@
 //! A deliberately weak engine to bring up the board and the screens before Maia-3: material
 //! only, two plies, a little randomness.
 
+use femtochess_random::Xorshift64;
 use shakmaty::{Board, Chess, Color, Position, Role};
 
 use crate::{Engine, Limits, Score, SearchResult};
@@ -12,7 +13,7 @@ const JITTER: u64 = 30;
 /// The provisional engine.
 #[derive(Clone, Debug)]
 pub struct Provisional {
-    rng: u64,
+    chance: Xorshift64,
 }
 
 impl Provisional {
@@ -21,15 +22,9 @@ impl Provisional {
 
     /// An engine whose choices among equal moves follow `seed`.
     pub fn new(seed: u64) -> Provisional {
-        Provisional { rng: seed | 1 }
-    }
-
-    /// xorshift64: enough randomness to vary the games.
-    fn next_random(&mut self) -> u64 {
-        self.rng ^= self.rng << 13;
-        self.rng ^= self.rng >> 7;
-        self.rng ^= self.rng << 17;
-        self.rng
+        Provisional {
+            chance: Xorshift64::new(seed),
+        }
     }
 }
 
@@ -51,7 +46,7 @@ impl Engine for Provisional {
             }
             let mut child = position.clone();
             child.play_unchecked(m);
-            let score = -negamax(&child, 1) + (self.next_random() % JITTER) as i32;
+            let score = -negamax(&child, 1) + (self.chance.draw() % JITTER) as i32;
             if best.is_none_or(|(b, _)| score > b) {
                 best = Some((score, m));
             }
@@ -106,15 +101,8 @@ fn material(board: &Board, side: Color) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::fen::Fen;
-    use shakmaty::{CastlingMode, Square};
-
-    fn position(fen: &str) -> Chess {
-        fen.parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal")
-    }
+    use femtochess_test_support::position;
+    use shakmaty::Square;
 
     #[test]
     fn takes_a_free_queen_and_mates_in_one() {

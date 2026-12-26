@@ -18,92 +18,35 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Map, Mem, Memory, Pins};
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
 use crate::r65c02::{Board, Core, Lamps, Leds, Press, Ticker};
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    SuperExpertA,
-    SuperExpertA2,
-    SuperExpertA3,
-    SuperExpertB,
-    SuperExpertC,
-    SuperExpertC30,
-    SuperExpertC12,
-    SuperForteA,
-    SuperForteA2,
-    SuperForteA3,
-    SuperForteB,
-    SuperForteC,
-    SuperForteC12,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        SuperExpertA = "sexperta",
+        SuperExpertA2 = "sexperta1",
+        SuperExpertA3 = "sexperta2",
+        SuperExpertB = "sexpertb",
+        SuperExpertC = "sexpertc",
+        SuperExpertC30 = "sexpertc1",
+        SuperExpertC12 = "sexpertc2",
+        SuperForteA = "sfortea",
+        SuperForteA2 = "sfortea1",
+        SuperForteA3 = "sfortea2",
+        SuperForteB = "sforteb",
+        SuperForteC = "sfortec",
+        SuperForteC12 = "sfortec1",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 13] = [
-        Model::SuperExpertA,
-        Model::SuperExpertA2,
-        Model::SuperExpertA3,
-        Model::SuperExpertB,
-        Model::SuperExpertC,
-        Model::SuperExpertC30,
-        Model::SuperExpertC12,
-        Model::SuperForteA,
-        Model::SuperForteA2,
-        Model::SuperForteA3,
-        Model::SuperForteB,
-        Model::SuperForteC,
-        Model::SuperForteC12,
-    ];
-
-    /// The MAME set, the name on the card (`sexpertc.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::SuperExpertA => "sexperta",
-            Model::SuperExpertA2 => "sexperta1",
-            Model::SuperExpertA3 => "sexperta2",
-            Model::SuperExpertB => "sexpertb",
-            Model::SuperExpertC => "sexpertc",
-            Model::SuperExpertC30 => "sexpertc1",
-            Model::SuperExpertC12 => "sexpertc2",
-            Model::SuperForteA => "sfortea",
-            Model::SuperForteA2 => "sfortea1",
-            Model::SuperForteA3 => "sfortea2",
-            Model::SuperForteB => "sforteb",
-            Model::SuperForteC => "sfortec",
-            Model::SuperForteC12 => "sfortec1",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::SuperExpertA => "Super Expert A 1988",
-            Model::SuperExpertA2 => "Super Expert A2 1987",
-            Model::SuperExpertA3 => "Super Expert A3 1987",
-            Model::SuperExpertB => "Super Expert B 1988",
-            Model::SuperExpertC => "Super Expert C 3.6 1990",
-            Model::SuperExpertC30 => "Super Expert C 3.0 1990",
-            Model::SuperExpertC12 => "Super Expert C 1.2 1990",
-            Model::SuperForteA => "Super Forte A 1987",
-            Model::SuperForteA2 => "Super Forte A2 1987",
-            Model::SuperForteA3 => "Super Forte A3 1987",
-            Model::SuperForteB => "Super Forte B 1988",
-            Model::SuperForteC => "Super Forte C 3.6 1990",
-            Model::SuperForteC12 => "Super Forte C 1.2 1990",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The Super Forte: a button board, LEDs beside the board.
     pub fn forte(self) -> bool {
         matches!(
@@ -592,20 +535,13 @@ pub struct Machine {
     looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position, from its set's ROMs in order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let mut mem = Memory::new(model.image(set), 0x2000);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let mut mem = Memory::new(model.image(set.bytes()), 0x2000);
         // All ones at power-on (MAME's NVRAM default).
         mem.ram.fill(0xff);
         // The RAM's last page shares its page with the I/O.
@@ -640,16 +576,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -743,10 +669,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::r65c02::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit: eight rows share the time.
@@ -755,23 +680,11 @@ const LIT: f32 = 0.03;
 /// The level the machine starts at, as a square pressed after Set Level.
 const FIRST_LEVEL: &str = "a1";
 
-/// A level: the square pressed after Set Level (`a1` to `h8`).
-fn level_square(level: &str) -> Option<Square> {
-    let level = level.trim();
-    if level.len() != 2 {
-        return None;
-    }
-    let mut chars = level.chars();
-    let file = File::from_char(chars.next()?.to_ascii_lowercase())?;
-    let rank = Rank::from_char(chars.next()?)?;
-    Some(Square::from_coords(file, rank))
-}
-
 impl Machine {
     /// Sets the level as Ronco's interface does: Sound (off), Set Level, the level's square,
     /// Go; Sound (on), Set Level and Go again.
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let Some(square) = level_square(level) else {
+        let Some(square) = square_named(level) else {
             return Ok(());
         };
         self.press(Key::Bishop, 0.6, stop)?;
@@ -785,14 +698,6 @@ impl Machine {
 }
 
 impl Sensory for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn magnets(&self) -> bool {
         !self.model.forte()
     }
@@ -863,11 +768,11 @@ impl Sensory for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        self.core.run(seconds, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.seconds()
     }
 }
 
@@ -891,116 +796,27 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, New Game pressed and set to `level` (Ronco's interface).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(5.0, stop)?;
-    m.press(Key::NewGame, 0.6, stop)?;
-    m.run(1.0, stop)?;
-    if level_square(level) != level_square(FIRST_LEVEL) {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A Super Expert or Super Forte playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct SuperExpert {
-    model: Model,
-    fresh: Machine,
-    /// The square pressed after Set Level (`a1` to `h8`).
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl SuperExpert {
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level`: the square
-    /// pressed after Set Level (`d2` plays 5 s a move).
-    pub fn new(model: Model, set: &[u8], level: &str) -> SuperExpert {
-        let level = if level_square(level).is_some() {
-            level.trim().to_ascii_lowercase()
-        } else {
-            FIRST_LEVEL.to_string()
-        };
-        SuperExpert {
-            model,
-            fresh: Machine::new(model, set),
-            level,
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for SuperExpert {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: the square pressed after Set Level, `a1` to `h8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        square_named(text).map(|_| text.trim().to_ascii_lowercase())
+    }
+
+    fn first_level(&self) -> String {
+        FIRST_LEVEL.to_owned()
+    }
+
+    /// The machine switched on, New Game pressed and set to `level` (Ronco's interface).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(5.0, stop)?;
+        self.press(Key::NewGame, 0.6, stop)?;
+        self.run(1.0, stop)?;
+        if square_named(&level) != square_named(FIRST_LEVEL) {
+            self.set_level(&level, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") || level_square(value).is_none() {
-            return;
-        }
-        let value = value.trim().to_ascii_lowercase();
-        if value != self.level {
-            self.level = value;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

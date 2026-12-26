@@ -22,7 +22,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 use std::io::{Read, Seek, Write};
 
 use femtochess_bounded::{Bytes, Source};
-use femtochess_engines::polyglot;
+use femtochess_polyglot as polyglot;
 use shakmaty::{Chess, Color, Move, Position};
 
 /// Where the tree is on the card.

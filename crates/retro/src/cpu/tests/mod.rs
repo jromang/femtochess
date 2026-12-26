@@ -25,11 +25,29 @@
 //! `cargo nextest run -p femtochess-retro --run-ignored all conformance`, after
 //! `cargo xtask data`.
 
+use super::Cpu;
 use std::collections::{BTreeMap, HashMap};
 
 pub(super) mod json;
 pub(super) mod moo;
 pub(super) mod programs;
+
+/// Prints how many instructions of the program `cpu` runs on `board` this PC runs in a second: in
+/// release, with `--run-ignored all --no-capture`.
+pub(super) fn measure<B>(name: &str, cpu: &mut impl Cpu<B>, board: &mut B) {
+    const STEPS: u32 = 50_000_000;
+    let mut cycles = 0;
+    let start = std::time::Instant::now();
+    for _ in 0..STEPS {
+        cycles += u64::from(cpu.step(board).expect("an instruction of the core's"));
+    }
+    let seconds = start.elapsed().as_secs_f64();
+    println!(
+        "{name}: {:.1} M instructions/s, {:.0} MHz of clock",
+        f64::from(STEPS) / seconds / 1e6,
+        cycles as f64 / seconds / 1e6
+    );
+}
 
 /// A core under test.
 pub(super) trait Processor {

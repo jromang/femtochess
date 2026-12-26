@@ -1,9 +1,9 @@
 //! The Sensory 12 and 12 B.
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{game, plays_on, takeback};
+use crate::support::play::{Find, engine_at, game, plays_on, takeback};
 use crate::support::roms;
-use femtochess_retro::sc12::{Machine, Model, Sensory12};
+use femtochess_retro::sc12::{Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position};
 
@@ -18,13 +18,9 @@ fn the_machines_play_games() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
-        let (_, moves) = game(
-            &mut Sensory12::new(model, &set, levels(model)[0]),
-            false,
-            12,
-        );
+        let (_, moves) = game(&mut engine_at(&set, levels(model)[0]), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Sensory12::new(model, &set, levels(model)[0]), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, levels(model)[0]), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -52,7 +48,7 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Sensory12.set());
-    let mut machine = Sensory12::new(Model::Sensory12, &set, levels(Model::Sensory12)[0]);
+    let mut machine = engine_at(&set, levels(Model::Sensory12)[0]);
     takeback(&mut machine);
 }
 
@@ -66,7 +62,7 @@ fn castlings_are_followed() {
     ];
     for model in [Model::Sensory12B] {
         let set = roms::load(model.set());
-        let mut machine = Sensory12::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         let mut moves = Vec::new();
@@ -76,7 +72,7 @@ fn castlings_are_followed() {
             }
             let m = if position.turn() == Color::Black {
                 let m = machine
-                    .find(&position, &history, &NEVER)
+                    .find(&position, &history)
                     .unwrap_or_else(|| panic!("{model:?}: its move after {}", moves.join(" ")));
                 assert!(position.is_legal(m), "{}", uci(m));
                 m
@@ -105,9 +101,5 @@ fn castlings_are_followed() {
 fn the_machines_promotion_is_played_sensory12b() {
     let set = roms::load(Model::Sensory12B.set());
     let game = "h2h3 e7e5 b2b4 f8b4 e2e3 g8f6 c1b2 b8c6 g1f3 e5e4 h3h4 e4f3 f1a6 f3g2 f2f4 g2h1q";
-    plays_on(
-        &mut Sensory12::new(Model::Sensory12B, &set, "1"),
-        false,
-        game,
-    );
+    plays_on(&mut engine_at(&set, "1"), false, game);
 }

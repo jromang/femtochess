@@ -12,12 +12,12 @@ use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Position};
-use femtochess_platform::{Capabilities, Secrets, Threads, Update, Uptime};
+use femtochess_platform::{Capabilities, MemorySecrets, Secrets, Threads, Update, Uptime};
 use femtochess_ui_model::{Command, UpdateState, WifiState};
 use femtochess_web::api::{self, Anchor, Answer, Question, Reply, Settings, State, WebError};
 use femtochess_web::{Job, Outcome, Request};
 
-use super::{Card, Cast, DEC_15_2330, HANG, Human, Plain, SharedSecrets, SharedStore, TestClock};
+use super::{Card, Cast, DEC_15_2330, HANG, Human, Plain, SharedStore, TestClock};
 use super::{Time, silent_network};
 
 /// How many ticks a test waits for something: twenty seconds of the device's time.
@@ -52,7 +52,7 @@ pub(crate) struct Setup<'a> {
     pub(crate) config: Config,
     pub(crate) cast: Cast,
     pub(crate) store: SharedStore,
-    pub(crate) secrets: SharedSecrets,
+    pub(crate) secrets: MemorySecrets,
     pub(crate) clock: TestClock,
     /// The threads, when they are not the cast's.
     pub(crate) threads: Option<Arc<dyn Threads>>,
@@ -79,7 +79,7 @@ impl<'a> Setup<'a> {
             config,
             cast,
             store: SharedStore::default(),
-            secrets: SharedSecrets::default(),
+            secrets: MemorySecrets::default(),
             clock: TestClock::at(Some(DEC_15_2330)),
             threads: None,
             uptime: None,

@@ -4,6 +4,7 @@
 //!     cargo run --release -p femtochess-retro --example elite_probe -- feas [keys…]
 
 use femtochess_retro::elite::{Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::rom;
 use std::fmt::Write as _;
 

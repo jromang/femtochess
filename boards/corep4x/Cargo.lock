@@ -1564,6 +1564,7 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-core",
  "femtochess-platform",
+ "femtochess-random",
  "log",
  "opus-pure",
  "rtrb",
@@ -1593,6 +1594,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
+ "femtochess-random",
  "pgn-reader",
  "serde",
  "shakmaty",
@@ -1616,6 +1618,7 @@ dependencies = [
  "femtochess-maia3",
  "femtochess-nn",
  "femtochess-platform",
+ "femtochess-random",
  "femtochess-retro",
  "femtochess-sdpack",
  "femtochess-ui",
@@ -1640,6 +1643,8 @@ version = "0.2.9"
 name = "femtochess-engines"
 version = "0.2.9"
 dependencies = [
+ "femtochess-polyglot",
+ "femtochess-random",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -1655,6 +1660,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-http-server"
+version = "0.2.9"
+dependencies = [
+ "form_urlencoded",
+ "httparse",
+]
+
+[[package]]
 name = "femtochess-i18n"
 version = "0.2.9"
 dependencies = [
@@ -1666,10 +1679,13 @@ dependencies = [
 name = "femtochess-lichess"
 version = "0.2.9"
 dependencies = [
+ "data-encoding",
+ "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
  "log",
+ "percent-encoding",
  "serde",
  "serde_json",
  "sha2",
@@ -1687,6 +1703,7 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
  "femtochess-nn",
+ "femtochess-random",
  "serde_json",
  "shakmaty",
  "thiserror 2.0.21",
@@ -1704,7 +1721,7 @@ name = "femtochess-otree"
 version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
- "femtochess-engines",
+ "femtochess-polyglot",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -1714,13 +1731,29 @@ name = "femtochess-platform"
 version = "0.2.9"
 
 [[package]]
+name = "femtochess-polyglot"
+version = "0.2.9"
+dependencies = [
+ "shakmaty",
+]
+
+[[package]]
 name = "femtochess-puzzles"
 version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
- "femtochess-engines",
+ "femtochess-polyglot",
+ "femtochess-random",
  "shakmaty",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "femtochess-random"
+version = "0.2.9"
+dependencies = [
+ "getrandom",
+ "hex",
 ]
 
 [[package]]
@@ -1729,7 +1762,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
  "hex",
  "hkdf",
  "hmac",
@@ -1758,6 +1791,7 @@ version = "0.2.9"
 dependencies = [
  "digest",
  "ed25519-dalek",
+ "hex",
  "serde",
  "serde_json",
  "sha2",
@@ -1857,9 +1891,10 @@ dependencies = [
 name = "femtochess-wifi"
 version = "0.2.9"
 dependencies = [
+ "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
  "log",
  "serde",
  "serde_json",

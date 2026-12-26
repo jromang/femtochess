@@ -1,28 +1,10 @@
 use super::*;
 use crate::fakes::{Answer, FakeLichess, get, header};
-use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Instant;
 
-use femtochess_platform::{Connection, Found};
-
-#[derive(Debug, Default)]
-struct MemorySecrets(HashMap<String, String>);
-
-impl Secrets for MemorySecrets {
-    fn get(&self, key: &str) -> Option<String> {
-        self.0.get(key).cloned()
-    }
-    fn set(&mut self, key: &str, value: &str) -> std::io::Result<()> {
-        self.0.insert(key.into(), value.into());
-        Ok(())
-    }
-    fn remove(&mut self, key: &str) -> std::io::Result<()> {
-        self.0.remove(key);
-        Ok(())
-    }
-}
+use femtochess_platform::{Connection, Found, MemorySecrets};
 
 /// What `find` finds, once the threads got there; the real time only bounds a test that fails.
 fn until<T>(what: &str, mut find: impl FnMut() -> Option<T>) -> T {

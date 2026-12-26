@@ -11,6 +11,7 @@ license.workspace = true
 femtochess-bounded.workspace = true
 femtochess-core.workspace = true
 femtochess-platform.workspace = true
+femtochess-random.workspace = true
 log.workspace = true
 opus-pure.workspace = true
 rtrb.workspace = true

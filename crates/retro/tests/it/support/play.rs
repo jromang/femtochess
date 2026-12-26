@@ -1,10 +1,42 @@
 //! Games between a machine and a player whose moves are known in advance: the same game each time.
 
+use std::time::Duration;
+
 use femtochess_engines::{Engine, Limits};
+use femtochess_retro::machines;
+use femtochess_retro::rom::VerifiedSet;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Move, Position};
 
 use super::keyed::{self, player_move, uci};
+
+/// The engine playing the program of `set`, at `level` (at its own first level if it has none
+/// such).
+pub(crate) fn engine_at(set: &VerifiedSet, level: &str) -> Box<dyn Engine> {
+    let mut machine = machines::engine(set).expect("a machine's set");
+    machine.set_option("Level", level);
+    machine
+}
+
+/// A machine asked for its move alone, or for none.
+pub(crate) trait Find: Engine {
+    fn find(&mut self, position: &Chess, history: &[Chess]) -> Option<Move> {
+        let found = self.go(position, history, &Limits::default());
+        found.map(|found| found.best)
+    }
+
+    /// [`Find::find`], the machine given up after two minutes of its time: for one that refuses a
+    /// move, and waits.
+    fn find_soon(&mut self, position: &Chess, history: &[Chess]) -> Option<Move> {
+        let limits = Limits {
+            movetime: Some(Duration::ZERO),
+            ..Limits::default()
+        };
+        self.go(position, history, &limits).map(|found| found.best)
+    }
+}
+
+impl<E: Engine + ?Sized> Find for E {}
 
 /// The machine's move, which must be there and legal.
 fn answer(machine: &mut dyn Engine, position: &Chess, history: &[Chess]) -> Move {

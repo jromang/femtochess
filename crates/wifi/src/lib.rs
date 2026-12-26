@@ -18,8 +18,3 @@ pub mod known;
 pub mod portal;
 pub mod qr;
 pub mod service;
-
-/// Random bytes, for the board's network's name and password.
-fn random(buf: &mut [u8]) -> std::io::Result<()> {
-    getrandom::fill(buf).map_err(|e| std::io::Error::other(e.to_string()))
-}

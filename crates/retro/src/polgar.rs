@@ -19,9 +19,10 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
@@ -31,40 +32,41 @@ use crate::hd44780::Hd44780;
 /// Cycles between two NMIs, on every model.
 const TICK: u64 = 0x2000;
 
-/// The machines of this family, by their ROM set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// Polgar v1.50.
-    Polgar,
-    /// Polgar v1.10.
-    PolgarA,
-    /// Polgar 10 MHz v10.0.
-    Polgar10,
-    /// Polgar 10 MHz v10.1.
-    Polgar101,
-    /// Academy (English, 04-10-88).
-    Academy,
-    /// Academy (German, 06-03-89).
-    AcademyG,
-    /// Academy (German, 04-10-88).
-    AcademyGa,
-    /// Academy (German, 27-08-88).
-    AcademyGb,
-    /// Academy (Dutch, 04-10-88).
-    AcademyD,
-    /// The Polgar program on the Academy's board (Dutch prototype).
-    AcademyTt,
-    /// Milano v1.02.
-    Milano,
-    /// Milano v1.01.
-    MilanoA,
-    /// Nigel Short: Milano 2.00.
-    NigelShort,
-    // CB-Emu accelerated versions.
-    Milano10,
-    MilanoA10,
-    NigelShort10,
-    NigelShort20,
+models! {
+    /// The machines of this family, by their ROM set.
+    pub enum Model {
+        /// Polgar v1.50.
+        Polgar = "polgar",
+        /// Polgar v1.10.
+        PolgarA = "polgara",
+        /// Polgar 10 MHz v10.0.
+        Polgar10 = "polgar10",
+        /// Polgar 10 MHz v10.1.
+        Polgar101 = "polgar101",
+        /// Academy (English, 04-10-88).
+        Academy = "academy",
+        /// Academy (German, 06-03-89).
+        AcademyG = "academyg",
+        /// Academy (German, 04-10-88).
+        AcademyGa = "academyga",
+        /// Academy (German, 27-08-88).
+        AcademyGb = "academygb",
+        /// Academy (Dutch, 04-10-88).
+        AcademyD = "academyd",
+        /// The Polgar program on the Academy's board (Dutch prototype).
+        AcademyTt = "academytt",
+        /// Milano v1.02.
+        Milano = "milano",
+        /// Milano v1.01.
+        MilanoA = "milanoa",
+        /// Nigel Short: Milano 2.00.
+        NigelShort = "nshort",
+        // CB-Emu accelerated versions.
+        Milano10 = "milano10",
+        MilanoA10 = "milanoa10",
+        NigelShort10 = "nshort10",
+        NigelShort20 = "nshort20",
+    }
 }
 
 /// The boards the machines are built on.
@@ -76,76 +78,6 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 17] = [
-        Model::Polgar,
-        Model::PolgarA,
-        Model::Polgar10,
-        Model::Polgar101,
-        Model::Academy,
-        Model::AcademyG,
-        Model::AcademyGa,
-        Model::AcademyGb,
-        Model::AcademyD,
-        Model::AcademyTt,
-        Model::Milano,
-        Model::MilanoA,
-        Model::NigelShort,
-        Model::Milano10,
-        Model::MilanoA10,
-        Model::NigelShort10,
-        Model::NigelShort20,
-    ];
-
-    /// The ROM set, the name on the card (`polgar.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Polgar => "polgar",
-            Model::PolgarA => "polgara",
-            Model::Polgar10 => "polgar10",
-            Model::Polgar101 => "polgar101",
-            Model::Academy => "academy",
-            Model::AcademyG => "academyg",
-            Model::AcademyGa => "academyga",
-            Model::AcademyGb => "academygb",
-            Model::AcademyD => "academyd",
-            Model::AcademyTt => "academytt",
-            Model::Milano => "milano",
-            Model::MilanoA => "milanoa",
-            Model::NigelShort => "nshort",
-            Model::Milano10 => "milano10",
-            Model::MilanoA10 => "milanoa10",
-            Model::NigelShort10 => "nshort10",
-            Model::NigelShort20 => "nshort20",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Polgar => "Polgar 1990",
-            Model::PolgarA => "Polgar v1.10 1989",
-            Model::Polgar10 => "Polgar 10 MHz 1990",
-            Model::Polgar101 => "Polgar 10 MHz v10.1 1990",
-            Model::Academy => "Academy 1989",
-            Model::AcademyG => "Academy (German) 1989",
-            Model::AcademyGa => "Academy (German, 1988) 1989",
-            Model::AcademyGb => "Academy (German, first) 1989",
-            Model::AcademyD => "Academy (Dutch) 1989",
-            Model::AcademyTt => "Academy T+T 1989",
-            Model::Milano => "Milano 1991",
-            Model::MilanoA => "Milano v1.01 1991",
-            Model::NigelShort => "Nigel Short 1993",
-            Model::Milano10 => "Milano v1.02 10 MHz 1991",
-            Model::MilanoA10 => "Milano v1.01 10 MHz 1991",
-            Model::NigelShort10 => "Nigel Short 10 MHz 1993",
-            Model::NigelShort20 => "Nigel Short 20 MHz 1993",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn board(self) -> Board {
         match self {
             Model::Polgar | Model::PolgarA | Model::Polgar10 | Model::Polgar101 => Board::Polgar,
@@ -470,20 +402,13 @@ pub struct Machine {
     pressed_until: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position, from its set's ROMs in order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set));
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set.bytes()));
         // The flat bus uses the RAM length as the first I/O address.
         let ram = if model.buttons() { 0x1fc0 } else { 0x2000 };
         let mut mem = Memory::new(rom, ram);
@@ -508,49 +433,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        loop {
-            let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.next_tick += TICK;
-                let bus = self.cpu.bus();
-                if bus.board == Board::Milano {
-                    bus.sample();
-                }
-                self.cpu.mem().pins.set_nmi(true);
-                if stop() {
-                    return Err(Halt::Stopped);
-                }
-            }
-            let mut deadline = end.min(self.next_tick);
-            if self.cpu.bus_ref().pressed.is_some() {
-                if now >= self.pressed_until {
-                    self.cpu.bus().pressed = None;
-                } else {
-                    deadline = deadline.min(self.pressed_until);
-                }
-            }
-            if now >= end {
-                return Ok(());
-            }
-            let running = if self.model.board() == Board::Milano {
-                self.cpu.run_polgar::<0x2000>(deadline)
-            } else {
-                self.cpu.run_polgar::<0x4000>(deadline)
-            };
-            if !running {
-                return Err(Halt::Crashed);
-            }
-        }
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -626,10 +508,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as ModularKey;
 use crate::pressure::{self, PressureBoard};
 use crate::sensors::{self, SensorBoard};
@@ -777,14 +658,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The modular machines' keys, as this keyboard has them: CL, ENT, the function keys and
     /// the pieces.
     fn press(
@@ -861,14 +734,6 @@ impl SensorBoard for Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -900,12 +765,46 @@ impl PressureBoard for Machine {
 }
 
 impl Clocked for Machine {
+    /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        loop {
+            let now = self.cpu.cycles();
+            if now >= self.next_tick {
+                self.next_tick += TICK;
+                let bus = self.cpu.bus();
+                if bus.board == Board::Milano {
+                    bus.sample();
+                }
+                self.cpu.mem().pins.set_nmi(true);
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+            let mut deadline = end.min(self.next_tick);
+            if self.cpu.bus_ref().pressed.is_some() {
+                if now >= self.pressed_until {
+                    self.cpu.bus().pressed = None;
+                } else {
+                    deadline = deadline.min(self.pressed_until);
+                }
+            }
+            if now >= end {
+                return Ok(());
+            }
+            let running = if self.model.board() == Board::Milano {
+                self.cpu.run_polgar::<0x2000>(deadline)
+            } else {
+                self.cpu.run_polgar::<0x4000>(deadline)
+            };
+            if !running {
+                return Err(Halt::Crashed);
+            }
+        }
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 }
 
@@ -937,108 +836,24 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level`, at the starting position.
-fn switched_on(fresh: &Machine, level: &Level, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(2.0, stop)?;
-    m.set_level(level, stop)?;
-    Ok(m)
-}
-
-/// A machine of this family playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Polgar {
-    model: Model,
-    fresh: Machine,
-    level: Level,
-    follower: Follower<Machine>,
-}
-
-impl Polgar {
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level` as Ronco's
-    /// interface writes it ([`Level::parse`]; `NORMAL 0:10` if it is not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Polgar {
-        Polgar {
-            model,
-            fresh: Machine::new(model, set),
-            level: Level::parse(level).unwrap_or_default(),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, &self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Polgar {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = Level;
 
     /// `Level`: as Ronco's interface writes it (`NORMAL 0:05`, `BLITZ 0:05 0:05`…).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = Level::parse(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
+    fn level(&self, text: &str) -> Option<Level> {
+        Level::parse(text)
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
+    fn first_level(&self) -> Level {
+        Level::default()
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    /// The machine switched on and set to `level`, at the starting position.
+    fn begin(&mut self, level: Level, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(2.0, stop)?;
+        self.set_level(&level, stop)?;
+        Ok(())
     }
 }
 
@@ -1067,7 +882,7 @@ mod tests {
             assert!(model.buttons());
             assert_eq!(model.clock(), ticks * TICK);
             assert_eq!(pressed_cycles(model), model.clock() * 15 / 100);
-            let mut board = Machine::new(model, &rom);
+            let mut board = Machine::new(model, &VerifiedSet::made_of(set, rom.clone()));
             board.run(0.0001, &|| false).unwrap();
             assert_eq!(board.cpu.mem().ram[0x1fbf], 0x41);
             assert_eq!(board.cpu.bus_ref().lcd_data, 0x42);

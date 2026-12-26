@@ -1,0 +1,27 @@
+Start an SPI transfer once its DMA has the first bytes to send
+
+While another channel of the AXI-GDMA reads the PSRAM (the SHA and AES accelerators' does), the SPI
+controller could start before its own channels were served. On the board, with SHA at work, its
+receive FIFO overflowed at the start of a transfer and the first byte was wrong: a byte of a block
+(0x109), or the token that starts one (0x108, 0x107), and reads of the SD card failed (#338). The
+controller has a bit to wait for the first bytes to send, which ESP-IDF 6.1.1 never sets; the SD
+driver sends in every transfer. One with nothing to send must not wait: it would never start.
+
+From: https://github.com/espressif/esp-idf/commit/eff2a888fbc8defa1380a0c8e8148827b093254d
+(release/v6.1, after 6.1.1), what it does on the ESP32-P4.
+Upstream: to be dropped with the first ESP-IDF that has this commit.
+Applied by: components/femtochess_spi
+
+diff --git a/components/esp_hal_gpspi/spi_hal_iram.c b/components/esp_hal_gpspi/spi_hal_iram.c
+index 10386c34cb6cd472cb269a0ef7c86a4b327f82c2..84b5d975862002cd4b04e1e087020f986180c2c7 100644
+--- a/components/esp_hal_gpspi/spi_hal_iram.c
++++ b/components/esp_hal_gpspi/spi_hal_iram.c
+@@ -172,6 +172,8 @@ void spi_hal_setup_trans(spi_hal_context_t *hal, const spi_hal_dev_config_t *dev
+     }
+     spi_ll_set_miso_delay(hw, miso_delay_mode, miso_delay_num);
+ 
++    // Without bytes to send, a transfer that waits for them would never start.
++    hw->slave.mst_fd_wait_dma_tx_data = trans->send_buffer && trans->tx_bitlen;
+     spi_ll_set_mosi_bitlen(hw, trans->tx_bitlen);
+ 
+     if (dev->half_duplex) {

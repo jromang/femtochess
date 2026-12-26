@@ -22,7 +22,8 @@ failed starts in a row: 1
 
 - **A panic** gives its message and its line of source.
 - **A fault of the processor, a C assertion, the stack guard** give an address in `place`:
-  `riscv32-esp-elf-addr2line -pfiaC -e femtochess 0x4fc1a572`, on the ELF file of that very build.
+  `riscv32-esp-elf-addr2line -pfiaC -e femtochess 0x4002c3da` names the function, on the ELF file of
+  that very build. A release has it: `femtochess-corep4x-X.Y.Z.elf.gz`.
 - **A watchdog's reset** gives the task that ran then and its address: the interface's own if it was
   caught in a loop, the idle task's (`IDLE0`) if it was waiting for something that never came.
 

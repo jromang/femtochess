@@ -68,6 +68,10 @@ jobs:
           cargo install --locked ldproxy --version 0.3.5
           cargo install --locked espflash --version 4.7.0
           tools/installer/build-firmware.sh
+          # What names the functions of a crash report's addresses (docs/book/board/crashes.md).
+          mkdir -p site/updates
+          gzip -9 -c boards/corep4x/target/riscv32imafc-esp-espidf/release/femtochess \
+            > "site/updates/femtochess-corep4x-${TAG#v}.elf.gz"
       - name: Validate the USB image and extract the OTA application
         run: |
           mkdir -p site/updates
@@ -158,7 +162,7 @@ jobs:
               gh release upload "$TAG" "$file"
             fi
           done
-          rm site/updates/*.bin
+          rm -f site/updates/*.bin site/updates/*.elf.gz
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: site

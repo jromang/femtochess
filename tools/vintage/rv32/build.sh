@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build outside the firmware workspace. Pass a second source tree for A/B runs.
+# Build outside the firmware workspace. Pass a second source tree for A/B runs: one whose machines
+# are at other paths takes the build.sh and the bench.rs of its own.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(realpath "${2:-$here/../../..}")

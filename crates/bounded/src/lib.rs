@@ -10,6 +10,18 @@
 //! - [`Bytes`]: the same over bytes in memory.
 //! - [`read_whole`]: a small file or answer, whole, up to a maximum.
 
+// Outside data: an index is one that was checked, and a number keeps its value.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        clippy::indexing_slicing,
+        clippy::string_slice
+    )
+)]
+
 mod bytes;
 mod source;
 

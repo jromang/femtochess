@@ -17,6 +17,18 @@
 //!   first, its Polyglot encoding (u16), its players' mean rating (u16), the bands where it was
 //!   played (u16, a bit per band), and in each of them its wins, draws and losses (varints).
 
+// Outside data: an index is one that was checked, and a number keeps its value.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        clippy::indexing_slicing,
+        clippy::string_slice
+    )
+)]
+
 #[cfg(feature = "builder")]
 mod builder;
 
@@ -298,11 +310,13 @@ impl<R: Read + Seek> Tree<R> {
             let mut entry = Bytes::new(entry);
             entries.push((entry.u64()?, u64::from(entry.u32()?)));
         }
-        let block = &entries[..entries.len().min(STRIDE)];
+        let block = entries.get(..STRIDE).unwrap_or(&entries);
         let Ok(i) = block.binary_search_by_key(&key, |e| e.0) else {
             return Ok(None);
         };
-        let start = entries[i].1;
+        let Some(&(_, start)) = block.get(i) else {
+            return Ok(None);
+        };
         let end = entries.get(i + 1).map_or(self.data_len, |e| e.1);
         if start > end || end > self.data_len {
             return Err(Error::Offsets);

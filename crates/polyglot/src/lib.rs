@@ -2,6 +2,18 @@
 //! themselves are read by `femtochess-engines`; the opening tree and the puzzles store the same
 //! numbers in files of their own.
 
+// Outside data: an index is one that was checked, and a number keeps its value.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        clippy::indexing_slicing,
+        clippy::string_slice
+    )
+)]
+
 use shakmaty::zobrist::Zobrist64;
 use shakmaty::{Chess, EnPassantMode, Move, Position, Role, Square};
 
@@ -16,8 +28,8 @@ pub fn key(position: &Chess) -> u64 {
 /// The Polyglot encoding of a move: to square, from square, promotion; castling is the king
 /// taking its own rook.
 pub fn encode(m: Move) -> u16 {
-    let from = m.from().map_or(0, |s| s.to_u32() as u16);
-    let to = m.to().to_u32() as u16;
+    let from = m.from().map_or(0, u16::from);
+    let to = u16::from(m.to());
     let promotion = match m.promotion() {
         Some(Role::Knight) => 1,
         Some(Role::Bishop) => 2,

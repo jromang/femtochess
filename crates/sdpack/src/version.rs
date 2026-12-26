@@ -1,5 +1,8 @@
 //! Semantic versions (semver.org 2.0.0), to tell whether a firmware is newer than the running one.
 
+// Outside data: an index is one that was checked.
+#![cfg_attr(not(test), warn(clippy::indexing_slicing, clippy::string_slice))]
+
 use std::cmp::Ordering;
 use std::fmt;
 

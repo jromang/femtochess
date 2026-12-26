@@ -1,6 +1,9 @@
 //! The card's own record of its content, `femtochess/pack.json`: plain and unsigned, written by
 //! the web installer and, after an update, by the board.
 
+// Outside data: an index is one that was checked.
+#![cfg_attr(not(test), warn(clippy::indexing_slicing, clippy::string_slice))]
+
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};

@@ -33,7 +33,7 @@ fn move_command(mv: &str) -> Option<String> {
             else {
                 return None;
             };
-            let mut s = format!("{}-{}", &mv[..2], &mv[2..4]);
+            let mut s = format!("{}-{}", mv.get(..2)?, mv.get(2..4)?);
             match suffix {
                 [] => (),
                 [p @ (b'q' | b'n' | b'b' | b'r')] => {

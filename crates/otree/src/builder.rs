@@ -15,7 +15,8 @@ fn put_varint(out: &mut Vec<u8>, mut value: u32) {
         out.push((value & 0x7f) as u8 | 0x80);
         value >>= 7;
     }
-    out.push(value as u8);
+    let [last, ..] = value.to_le_bytes();
+    out.push(last);
 }
 
 /// Hashes a Polyglot key and a move: the key is random already.
@@ -116,20 +117,21 @@ impl Sketch {
         let seed = key ^ u64::from(raw).wrapping_mul(0x2545_f491_4f6c_dd1d);
         std::array::from_fn(|row| {
             let h = splitmix(seed ^ (row as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15));
-            (row << self.width_bits) | (h >> (64 - self.width_bits)) as usize
+            // The highest bits, as many as a row's index has.
+            let column = usize::try_from(h >> (64 - self.width_bits)).unwrap_or_default();
+            (row << self.width_bits) | column
         })
     }
 
     fn add(&mut self, key: u64, raw: u16) {
-        let slots = self.slots(key, raw);
-        let least = slots.iter().map(|&s| self.counters[s]).min().unwrap_or(0);
+        let least = self.estimate(key, raw);
         if least == u16::MAX {
             return;
         }
         // Conservative update: only the counters at the least grow.
-        for s in slots {
-            if self.counters[s] == least {
-                self.counters[s] = least + 1;
+        for slot in self.slots(key, raw) {
+            if let Some(counter) = self.counters.get_mut(slot).filter(|n| **n == least) {
+                *counter = least + 1;
             }
         }
     }
@@ -138,7 +140,7 @@ impl Sketch {
     pub fn estimate(&self, key: u64, raw: u16) -> u16 {
         self.slots(key, raw)
             .iter()
-            .map(|&s| self.counters[s])
+            .filter_map(|&slot| self.counters.get(slot).copied())
             .min()
             .unwrap_or(0)
     }
@@ -245,7 +247,9 @@ impl Builder {
                 },
             };
             let counts = counts.entry(entry).or_default();
-            counts.bands[band_of(&BANDS, rating)].add(one);
+            if let Some(band) = counts.bands.get_mut(band_of(&BANDS, rating)) {
+                band.add(one);
+            }
             counts.rating_sum += u64::from(rating);
         });
         self.games += 1;
@@ -269,7 +273,10 @@ impl Builder {
     fn prune(&mut self) {
         let mut histogram = [0usize; 65];
         for c in self.counts.values() {
-            histogram[c.games().min(64) as usize] += 1;
+            let games = usize::try_from(c.games()).unwrap_or(usize::MAX);
+            if let Some(moves) = histogram.get_mut(games.min(64)) {
+                *moves += 1;
+            }
         }
         let target = self.counts.len() / 2;
         let (mut dropped, mut floor) = (0, 0);
@@ -304,17 +311,21 @@ impl Builder {
         });
         let mut index = Vec::new();
         let mut data = Vec::new();
+        let small = |size: usize| u32::try_from(size).map_err(|_| Error::TooManyMoves);
         for group in kept.chunk_by(|a, b| a.0.0 == b.0.0) {
-            let offset = u32::try_from(data.len()).map_err(|_| Error::TooManyMoves)?;
-            index.push((group[0].0.0, offset));
-            put_varint(&mut data, group.len() as u32);
+            let Some(((key, _), _)) = group.first() else {
+                continue;
+            };
+            index.push((*key, small(data.len())?));
+            put_varint(&mut data, small(group.len())?);
             for ((_, raw), counts) in group {
                 let mean = counts.rating_sum / counts.games().max(1);
                 data.extend(raw.to_le_bytes());
                 data.extend(u16::try_from(mean).unwrap_or(u16::MAX).to_le_bytes());
-                let present = (0..BANDS.len())
-                    .filter(|&i| counts.bands[i].games() > 0)
-                    .fold(0u16, |mask, i| mask | 1 << i);
+                let bands = counts.bands.iter().enumerate();
+                let present = bands
+                    .filter(|(_, results)| results.games() > 0)
+                    .fold(0u16, |mask, (i, _)| mask | 1 << i);
                 data.extend(present.to_le_bytes());
                 for results in counts.bands.iter().filter(|r| r.games() > 0) {
                     put_varint(&mut data, results.wins);
@@ -323,15 +334,14 @@ impl Builder {
                 }
             }
         }
-        let positions = u32::try_from(index.len()).map_err(|_| Error::TooManyMoves)?;
-        let mut name: String = source.chars().take(1000).collect();
-        while name.len() > usize::from(u16::MAX) {
-            name.pop();
-        }
+        let positions = small(index.len())?;
+        // A character takes four bytes at most.
+        let name: String = source.chars().take(1000).collect();
+        let named = u16::try_from(name.len()).unwrap_or(u16::MAX);
         let mut head = Vec::new();
         head.extend(MAGIC);
         head.extend(VERSION.to_le_bytes());
-        head.push(BANDS.len() as u8);
+        head.push(u8::try_from(BANDS.len()).map_err(|_| Error::Bands)?);
         for band in BANDS {
             head.extend(band.to_le_bytes());
         }
@@ -339,10 +349,10 @@ impl Builder {
         head.extend(min_games.to_le_bytes());
         head.extend(self.games.to_le_bytes());
         head.extend(positions.to_le_bytes());
-        head.extend((name.len() as u16).to_le_bytes());
+        head.extend(named.to_le_bytes());
         head.extend(name.as_bytes());
-        for chunk in index.chunks(STRIDE) {
-            head.extend(chunk[0].0.to_le_bytes());
+        for (key, _) in index.iter().step_by(STRIDE) {
+            head.extend(key.to_le_bytes());
         }
         for (key, offset) in &index {
             head.extend(key.to_le_bytes());

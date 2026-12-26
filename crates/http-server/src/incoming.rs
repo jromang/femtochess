@@ -22,11 +22,13 @@ impl Incoming {
                 Err(e) => return Err(e),
             };
             let from = self.0.len();
-            self.0.extend_from_slice(&chunk[..n]);
+            let read = chunk.get(..n).ok_or(io::ErrorKind::InvalidData)?;
+            self.0.extend_from_slice(read);
             match end(&self.0, from) {
                 Some(end) if end <= LONGEST => {
-                    let read = std::mem::take(&mut self.0);
-                    return Ok(Some(Received { read, end }));
+                    let mut head = std::mem::take(&mut self.0);
+                    let began = head.split_off(end);
+                    return Ok(Some(Received { head, began }));
                 }
                 None if self.0.len() < LONGEST => {}
                 _ => return Err(io::ErrorKind::InvalidData.into()),
@@ -38,18 +40,19 @@ impl Incoming {
 /// A request whose head is whole.
 #[derive(Debug)]
 pub struct Received {
-    read: Vec<u8>,
-    end: usize,
+    head: Vec<u8>,
+    /// What came with it of the body.
+    began: Vec<u8>,
 }
 
 impl Received {
     pub fn head(&self) -> io::Result<Head<'_>> {
-        Head::parse(&self.read[..self.end])
+        Head::parse(&self.head)
     }
 
     /// What came of the body with the head.
     pub fn began(&self) -> &[u8] {
-        &self.read[self.end..]
+        &self.began
     }
 
     /// The body, of the `length` that the caller takes: what came with the head, then what `rest`

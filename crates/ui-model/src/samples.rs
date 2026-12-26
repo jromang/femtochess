@@ -131,7 +131,7 @@ impl Table {
         let mut effects = self.session.on_board(&codes, self.now);
         self.ui.on_board(&self.session);
         effects.extend(self.ui.puzzle_follow(&mut self.session, self.now).0);
-        effects.extend(self.ui.opening_follow(&mut self.session, self.now).0);
+        effects.extend(self.ui.opening_follow(&mut self.session, self.now).effects);
         self.ui.tutor_follow(&self.session, self.now);
         self.ask(&effects);
         effects

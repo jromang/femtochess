@@ -87,7 +87,9 @@ pub use online::{AiView, ChallengeView, LichessView, LobbyView, OnlineTags, Seek
 pub use phone::PhoneView;
 pub use profiles::{MAX_PROFILES, PlayingProfile};
 pub use rating::{PlayerRating, RatingSource, RatingView, Told, WhoView, lichess_pool};
-pub use repertoire::{Opened, RepertoireNews, RepertoireRequest, RepertoireTab};
+pub use repertoire::{
+    BookNews, BookRequest, Opened, RepertoireNews, RepertoireRequest, RepertoireTab,
+};
 pub use settings::{CardVoice, SettingsRow, SettingsView, SoundView};
 pub use setup::SetupView;
 pub use time::{Light, RestView, SetTimeView, StatusBar, TimeField, TimeZoneView};
@@ -147,6 +149,8 @@ pub(crate) struct Applied {
     pub(crate) puzzles_changed: bool,
     /// For the card: its answer is [`HostEvent::Repertoire`].
     pub(crate) repertoire: Option<RepertoireRequest>,
+    /// For the card: its answer is [`HostEvent::Book`].
+    pub(crate) book: Option<BookRequest>,
     /// The player's progress in their openings changed: keep it ([`Ui::repertoires`]).
     pub(crate) repertoires_changed: bool,
     /// The player's rating by their games changed: keep it ([`Ui::estimate`]).

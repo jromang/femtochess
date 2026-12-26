@@ -252,7 +252,9 @@ fn asked_of_the_host(effect: &HostEffect) -> Option<(u8, String)> {
     Some(match effect {
         HostEffect::Session(effect) => (0, name(effect)),
         // What answers it is seen, not that it was asked.
-        HostEffect::ReadTree(_) | HostEffect::PickPuzzle(_) => return None,
+        HostEffect::ReadBook(_) | HostEffect::ReadTree(_) | HostEffect::PickPuzzle(_) => {
+            return None;
+        }
         HostEffect::Online(request) => (1, name(request)),
         HostEffect::Wifi(request) => (2, format!("Wifi{}", name(request))),
         HostEffect::Computers(request) => (3, format!("Computers{}", name(request))),

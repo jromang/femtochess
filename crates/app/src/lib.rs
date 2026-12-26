@@ -295,6 +295,8 @@ pub struct App {
     /// The card's opening tree and puzzles, when it has them.
     tree: Option<card::SharedTree>,
     puzzles: Option<femtochess_puzzles::Puzzles<Box<dyn femtochess_platform::ReadSeek>>>,
+    /// The opening book trained, once one is.
+    training: Option<repertoires::Training>,
     /// What a power cut must not lose (the game in progress): the board's NVS.
     store: Box<dyn Store>,
     /// The wall clock, for the time shown and the games' dates.
@@ -869,6 +871,7 @@ impl App {
             files,
             tree: tree.map(|tree| Arc::new(Mutex::new(tree))),
             puzzles,
+            training: None,
             store,
             clock,
             started: uptime.elapsed(),
@@ -1562,10 +1565,14 @@ impl App {
             }
             // Their openings: a file is read whole.
             HostEffect::Repertoire(request) if self.card => {
-                let news = repertoires::answer(&mut self.files, request);
+                let news = repertoires::answer(&mut self.files, &mut self.training, request);
                 return Some(HostEvent::Repertoire(news));
             }
             HostEffect::Games(_) | HostEffect::Repertoire(_) => {}
+            HostEffect::ReadBook(request) => {
+                let news = repertoires::look_up(self.training.as_mut(), request);
+                return Some(HostEvent::Book(news));
+            }
             HostEffect::ReadTree(request) => {
                 let moves = card::moves_in_tree(self.tree.as_ref(), &request.position);
                 return Some(HostEvent::Tree(TreeNews { request, moves }));

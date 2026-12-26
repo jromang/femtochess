@@ -19,10 +19,10 @@ use femtochess_platform::{Capabilities, TimeSource};
 use femtochess_puzzles::Puzzle;
 
 use crate::{
-    Applied, CardVoice, Command, ComputerEvent, ComputerRequest, GamesNews, GamesRequest, Language,
-    LichessEvent, OnlineRequest, PlayingProfile, Power, RepertoireNews, RepertoireRequest,
-    TreeNews, TreeRequest, Ui, UpdateRequest, UpdateState, VintageModule, WifiRequest, WifiState,
-    tutor,
+    Applied, BookNews, BookRequest, CardVoice, Command, ComputerEvent, ComputerRequest, GamesNews,
+    GamesRequest, Language, LichessEvent, OnlineRequest, PlayingProfile, Power, RepertoireNews,
+    RepertoireRequest, TreeNews, TreeRequest, Ui, UpdateRequest, UpdateState, VintageModule,
+    WifiRequest, WifiState, tutor,
 };
 
 /// What happened, for the screens.
@@ -67,6 +67,8 @@ pub enum HostEvent {
     Games(GamesNews),
     /// The answer to [`HostEffect::Repertoire`].
     Repertoire(RepertoireNews),
+    /// The answer to [`HostEffect::ReadBook`].
+    Book(BookNews),
     /// The answer to [`HostEffect::ReadTree`].
     Tree(TreeNews),
     /// The answer to [`HostEffect::PickPuzzle`]: none when no puzzle is as asked.
@@ -225,6 +227,8 @@ pub enum HostEffect {
     Install,
     /// Say a sample move with the voice.
     TryVoice,
+    /// Read a position in the opening book trained: the answer is [`HostEvent::Book`].
+    ReadBook(BookRequest),
     /// Read a position in the card's opening tree: the answer is [`HostEvent::Tree`], without
     /// moves when it cannot be read.
     ReadTree(TreeRequest),
@@ -256,6 +260,7 @@ impl From<Applied> for Vec<HostEffect> {
         effects.extend(flag(applied.preferences_changed, HostEffect::Preferences));
         effects.extend(applied.effects.into_iter().map(HostEffect::Session));
         effects.extend(applied.tree.map(HostEffect::ReadTree));
+        effects.extend(applied.book.map(HostEffect::ReadBook));
         effects.extend(applied.puzzle.map(HostEffect::PickPuzzle));
         effects.extend(applied.online.into_iter().map(HostEffect::Online));
         effects.extend(applied.wifi.into_iter().map(HostEffect::Wifi));
@@ -362,6 +367,7 @@ impl Ui {
                 repertoire: self.on_repertoire(news),
                 ..Applied::default()
             },
+            HostEvent::Book(news) => self.on_book(session, news, now),
             HostEvent::Tree(news) => self.on_tree(session, news, now),
             HostEvent::Puzzle(puzzle) => Applied {
                 effects: self.on_puzzle(session, puzzle, now),
@@ -380,15 +386,11 @@ impl Ui {
     /// Time passes: the puzzle or the opening's line on the board, the tutor, the clock at rest.
     fn tick(&mut self, session: &mut Session, now: Duration) -> Vec<HostEffect> {
         let (mut effects, puzzles_changed) = self.puzzle_follow(session, now);
-        let (more, repertoires_changed) = self.opening_follow(session, now);
-        effects.extend(more);
-        let applied = Applied {
-            effects,
-            puzzles_changed,
-            repertoires_changed,
-            tree: self.tutor_follow(session, now),
-            ..Applied::default()
-        };
+        let mut applied = self.opening_follow(session, now);
+        effects.append(&mut applied.effects);
+        applied.effects = effects;
+        applied.puzzles_changed = puzzles_changed;
+        applied.tree = self.tutor_follow(session, now);
         let mut effects: Vec<HostEffect> = applied.into();
         effects.extend(self.tutor.take_said().into_iter().map(HostEffect::Say));
         self.rest(session, now);

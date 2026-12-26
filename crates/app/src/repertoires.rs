@@ -2,39 +2,41 @@
 //! opening books.
 
 use std::io::BufReader;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use femtochess_core::books;
-use femtochess_core::repertoire::{BookMoves, DIR, Source, Tree};
-use femtochess_core::shakmaty::{Chess, Move};
+use femtochess_core::repertoire::{DIR, Source, Tree};
 use femtochess_engines::polyglot::Book;
 use femtochess_platform::{Files, ReadSeek};
 use femtochess_storage::Storage as _;
-use femtochess_ui_model::{Opened, RepertoireNews, RepertoireRequest};
+use femtochess_ui_model::{BookNews, BookRequest, Opened, RepertoireNews, RepertoireRequest};
 use log::{info, warn};
 
 use crate::engines;
 
-/// A book of the card, read a position at a time.
-struct CardBook(Book<Box<dyn ReadSeek>>);
-
-impl std::fmt::Debug for CardBook {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "CardBook({} entries)", self.0.len())
-    }
+/// The book of the card that is trained, by its file's name, read a position at a time.
+pub(crate) struct Training {
+    name: String,
+    book: Book<Box<dyn ReadSeek>>,
 }
 
-impl BookMoves for CardBook {
-    fn moves(&mut self, position: &Chess) -> Vec<(Move, u16)> {
-        self.0.moves(position).unwrap_or_else(|e| {
-            warn!("opening book: {e}");
-            Vec::new()
-        })
-    }
+/// What `book` has in the position asked for.
+pub(crate) fn look_up(training: Option<&mut Training>, request: BookRequest) -> BookNews {
+    let book = training.filter(|training| training.name == request.book);
+    let moves = book.map(|training| training.book.moves(&request.position));
+    let moves = moves.unwrap_or_else(|| Ok(Vec::new())).unwrap_or_else(|e| {
+        warn!("opening book: {e}");
+        Vec::new()
+    });
+    BookNews { request, moves }
 }
 
-/// Reads what the openings' screens ask for.
-pub(crate) fn answer(files: &mut dyn Files, request: RepertoireRequest) -> RepertoireNews {
+/// Reads what the openings' screens ask for; a book opened goes to `training`.
+pub(crate) fn answer(
+    files: &mut dyn Files,
+    training: &mut Option<Training>,
+    request: RepertoireRequest,
+) -> RepertoireNews {
     match request {
         RepertoireRequest::Files => {
             let mut names = files.list_kept(DIR).unwrap_or_else(|e| {
@@ -52,7 +54,9 @@ pub(crate) fn answer(files: &mut dyn Files, request: RepertoireRequest) -> Reper
                     let opened = files.open(&format!("{}/{name}", books::DIR));
                     match engines::open_book(opened, name) {
                         Some(book) if !book.is_empty() => {
-                            Opened::Book(Arc::new(Mutex::new(CardBook(book))))
+                            let name = name.clone();
+                            *training = Some(Training { name, book });
+                            Opened::Book
                         }
                         _ => Opened::Unreadable,
                     }
@@ -90,7 +94,7 @@ fn file(files: &dyn Files, name: &str) -> Opened {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use femtochess_core::shakmaty::{Color, Position};
+    use femtochess_core::shakmaty::{Chess, Color, Position};
     use femtochess_engines::polyglot::Entry;
     use femtochess_polyglot::{encode, key};
 
@@ -99,7 +103,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("femtochess-openings-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let mut card = crate::FolderFiles::new(root.clone());
-        let RepertoireNews::Files(none) = answer(&mut card, RepertoireRequest::Files) else {
+        let RepertoireNews::Files(none) = answer(&mut card, &mut None, RepertoireRequest::Files)
+        else {
             panic!("the files")
         };
         assert!(none.is_empty(), "no folder yet");
@@ -123,28 +128,37 @@ mod tests {
         write("books/engine/one.bin", &entry.to_bytes());
         write("books/engine/a-nobook.bin", b"");
 
-        let RepertoireNews::Files(mut names) = answer(&mut card, RepertoireRequest::Files) else {
+        let RepertoireNews::Files(mut names) =
+            answer(&mut card, &mut None, RepertoireRequest::Files)
+        else {
             panic!("the files")
         };
         names.sort();
         assert_eq!(names, ["White.PGN", "odd.pgn"]);
-        let open = |source| match answer(&mut card.clone(), RepertoireRequest::Open(source)) {
-            RepertoireNews::Opened(_, opened) => opened,
-            other @ RepertoireNews::Files(_) => panic!("{other:?}"),
+        let mut training = None;
+        let mut open = |source| {
+            let request = RepertoireRequest::Open(source);
+            match answer(&mut card.clone(), &mut training, request) {
+                RepertoireNews::Opened(_, opened) => opened,
+                other @ RepertoireNews::Files(_) => panic!("{other:?}"),
+            }
         };
-        let file = |name: &str| open(Source::File(name.into()));
-        let book = |name: &str| open(Source::Book(name.into()));
-        let Opened::File(tree) = file("White.PGN") else {
+        let file = |name: &str| Source::File(name.into());
+        let book = |name: &str| Source::Book(name.into());
+        let Opened::File(tree) = open(file("White.PGN")) else {
             panic!("a file")
         };
         assert_eq!(tree.lines(Color::White).len(), 2);
-        assert!(matches!(file("odd.pgn"), Opened::Unreadable));
-        assert!(matches!(file("gone.pgn"), Opened::Unreadable));
-        let Opened::Book(one) = book("one.bin") else {
-            panic!("a book")
+        assert!(matches!(open(file("odd.pgn")), Opened::Unreadable));
+        assert!(matches!(open(file("gone.pgn")), Opened::Unreadable));
+        assert!(matches!(open(book("a-nobook.bin")), Opened::Unreadable));
+        assert!(matches!(open(book("one.bin")), Opened::Book));
+        let mut moves = |book: &str| {
+            let (book, position) = (book.into(), start.clone());
+            look_up(training.as_mut(), BookRequest { book, position }).moves
         };
-        assert_eq!(one.lock().expect("alone").moves(&start), [(e4, 3)]);
-        assert!(matches!(book("a-nobook.bin"), Opened::Unreadable));
+        assert_eq!(moves("one.bin"), [(e4, 3)]);
+        assert_eq!(moves("another.bin"), []);
         let _ = std::fs::remove_dir_all(root);
     }
 }

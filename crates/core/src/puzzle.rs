@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use shakmaty::{Chess, Move, Position};
 
-use crate::exercise::{Exercise, Script};
+use crate::exercise::{Exercise, Script, Unread};
 use crate::game::Game;
 use crate::personal::{Named, Problem, Record, by_name};
 use crate::rating::{self, Outcome, Rating};
@@ -36,8 +36,8 @@ impl Script for Solution {
         self.answer(game) == Some(m) || after.is_checkmate()
     }
 
-    fn reply(&mut self, game: &Game) -> Option<Move> {
-        self.answer(game).filter(|_| !game.current().is_checkmate())
+    fn reply(&mut self, game: &Game) -> Result<Option<Move>, Unread> {
+        Ok(self.answer(game).filter(|_| !game.current().is_checkmate()))
     }
 }
 

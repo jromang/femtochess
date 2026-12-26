@@ -12,13 +12,11 @@ use std::time::Duration;
 
 use femtochess_core::board::Orientation;
 use femtochess_core::books;
-use femtochess_core::exercise::{Exercise, Help, News, Stage};
+use femtochess_core::exercise::{Exercise, Help, News, Stage, Unread};
 use femtochess_core::game::Game;
-use femtochess_core::repertoire::{
-    FromBook, Guide, Line, Lines, Progress, SharedBook, Source, Tree,
-};
+use femtochess_core::repertoire::{FromBook, Guide, Line, Lines, Progress, Source, Tree};
 use femtochess_core::session::{Effect, Session};
-use femtochess_core::shakmaty::{Board, Color, Position, Square};
+use femtochess_core::shakmaty::{Board, Chess, Color, Move, Position, Square};
 
 use crate::analysis::line_text;
 use crate::command::OpeningCommand;
@@ -59,11 +57,26 @@ pub enum RepertoireNews {
     Opened(Source, Opened),
 }
 
+/// A position to look up in the opening book trained, by its file's name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BookRequest {
+    pub book: String,
+    pub position: Chess,
+}
+
+/// The book's moves there, with their weights: none when it has none, or cannot be read.
+#[derive(Clone, Debug)]
+pub struct BookNews {
+    pub request: BookRequest,
+    pub moves: Vec<(Move, u16)>,
+}
+
 /// A repertoire read.
 #[derive(Clone, Debug)]
 pub enum Opened {
     File(Arc<Tree>),
-    Book(SharedBook),
+    /// It stays with the host, which reads it a position at a time ([`BookRequest`]).
+    Book,
     /// It is not there, or not what it should be.
     Unreadable,
 }
@@ -82,6 +95,26 @@ pub(crate) struct Study {
     nothing: bool,
     /// The line on the board.
     running: Option<Exercise<Guide>>,
+    /// The line being drawn from the book, while what it takes is read.
+    drawing: Option<Drawing>,
+}
+
+/// A line being drawn from a book.
+#[derive(Clone, Debug)]
+struct Drawing {
+    script: FromBook,
+    /// After this one, from another reply on the way; else from the first move.
+    before: Option<Game>,
+    then: Then,
+}
+
+/// What a line drawn is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Then {
+    /// The first line on the board, or the next one.
+    Next,
+    /// The board shows the starting position: from there, in place of the line on it.
+    FromStart,
 }
 
 impl Study {
@@ -89,7 +122,7 @@ impl Study {
     fn ready(&self) -> bool {
         match &self.opened {
             Some(Opened::File(_)) => !self.lines.is_empty(),
-            Some(Opened::Book(_)) => !self.nothing,
+            Some(Opened::Book) => !self.nothing,
             Some(Opened::Unreadable) | None => false,
         }
     }
@@ -206,6 +239,7 @@ impl Ui {
         };
         match command {
             OpeningCommand::CloseOpenings => {
+                study.drawing = None;
                 if study.running.take().is_some() {
                     applied.effects = session.leave(self.prefs.mode, now);
                     self.enter_home(session);
@@ -237,7 +271,7 @@ impl Ui {
                 self.repertoires.shown = shown;
                 applied.repertoires_changed = true;
             }
-            OpeningCommand::NextLine => applied.effects = self.next_line(session, now),
+            OpeningCommand::NextLine => *applied = self.next_line(session, now),
             OpeningCommand::OpeningHint | OpeningCommand::OpeningMove => {
                 if let Some(line) = study.running.as_mut() {
                     let news = if command == OpeningCommand::OpeningHint {
@@ -245,7 +279,7 @@ impl Ui {
                     } else {
                         line.solution()
                     };
-                    (applied.effects, applied.repertoires_changed) = self.opening_news(news);
+                    *applied = self.opening_news(news);
                 }
             }
             OpeningCommand::PlayOn => {
@@ -289,29 +323,49 @@ impl Ui {
         }
     }
 
-    /// The first line on the board, or the next one: the session is suspended while it lasts.
-    fn next_line(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
-        let study = self.stack.openings.as_mut();
-        let before = study.and_then(|study| study.running.take());
-        let line = self.line(before.as_ref());
+    /// The first line on the board, or the next one: the file's first due, or one drawn from the
+    /// book.
+    fn next_line(&mut self, session: &mut Session, now: Duration) -> Applied {
+        let Some(study) = self.stack.openings.as_ref() else {
+            return Applied::default();
+        };
+        let before = study.running.clone();
+        if let Some(Opened::Book) = study.opened {
+            let before = before.map(|line| line.game().clone());
+            return self.draw_line(before, Then::Next, session, now);
+        }
+        let line = self.due(before.as_ref());
+        Applied {
+            effects: self.on_the_board(line, session, now),
+            ..Applied::default()
+        }
+    }
+
+    /// The next line on the board: the session is suspended while it lasts. None: there is
+    /// nothing to train.
+    fn on_the_board(
+        &mut self,
+        line: Option<Exercise<Guide>>,
+        session: &mut Session,
+        now: Duration,
+    ) -> Vec<Effect> {
         let Some(study) = self.stack.openings.as_mut() else {
             return Vec::new();
         };
-        match line {
+        let first = study.running.is_none();
+        study.nothing = line.is_none();
+        study.running = line;
+        match &study.running {
             Some(line) => {
                 let effects = session.suspend(now);
-                if before.is_none() {
+                if first {
                     session.turn_to(&line.expected(), line.player());
                 }
-                study.running = Some(line);
                 self.show_game();
                 effects
             }
+            None if first => Vec::new(),
             None => {
-                study.nothing = true;
-                if before.is_none() {
-                    return Vec::new();
-                }
                 let effects = session.leave(self.prefs.mode, now);
                 self.enter_home(session);
                 effects
@@ -319,76 +373,150 @@ impl Ui {
         }
     }
 
-    /// The next line to ask for: the first due, after `before`.
-    fn line(&mut self, before: Option<&Exercise<Guide>>) -> Option<Exercise<Guide>> {
+    /// The file's next line to ask for: the first due, after `before`.
+    fn due(&self, before: Option<&Exercise<Guide>>) -> Option<Exercise<Guide>> {
         let study = self.stack.openings.as_ref()?;
         let progress = &self.repertoires;
-        let (side, shown) = (progress.side(), progress.shown);
-        let game: Option<&Game> = before.map(Exercise::game);
-        match (study.opened.as_ref()?, progress.source.as_ref()?) {
-            (Opened::File(tree), Source::File(name)) => {
-                let just: Vec<Line> = match before.map(Exercise::script) {
-                    Some(Guide::File(lines)) => lines.left().chain([lines.line()]).collect(),
-                    _ => Vec::new(),
-                };
-                let order = progress.order(name, &study.lines, &just);
-                Lines::start(tree.clone(), side, study.lines.clone(), order, game, shown)
+        let (Opened::File(tree), Source::File(name)) =
+            (study.opened.as_ref()?, progress.source.as_ref()?)
+        else {
+            return None;
+        };
+        let just: Vec<Line> = match before.map(Exercise::script) {
+            Some(Guide::File(lines)) => lines.left().chain([lines.line()]).collect(),
+            _ => Vec::new(),
+        };
+        let order = progress.order(name, &study.lines, &just);
+        let (lines, game) = (study.lines.clone(), before.map(Exercise::game));
+        Lines::start(
+            tree.clone(),
+            progress.side(),
+            lines,
+            order,
+            game,
+            progress.shown,
+        )
+    }
+
+    /// Draws a line from the book: what it takes is read a position at a time.
+    fn draw_line(
+        &mut self,
+        before: Option<Game>,
+        then: Then,
+        session: &mut Session,
+        now: Duration,
+    ) -> Applied {
+        let script = FromBook::new(self.repertoires.side(), self.random.draw());
+        if let Some(study) = self.stack.openings.as_mut() {
+            study.drawing = Some(Drawing {
+                script,
+                before,
+                then,
+            });
+        }
+        self.go_on_drawing(session, now)
+    }
+
+    fn go_on_drawing(&mut self, session: &mut Session, now: Duration) -> Applied {
+        let shown = self.repertoires.shown;
+        let study = self.stack.openings.as_mut();
+        let Some((study, drawing)) = study.and_then(|s| s.drawing.take().map(|d| (s, d))) else {
+            return Applied::default();
+        };
+        match drawing.script.start(drawing.before.as_ref(), shown) {
+            Err(Unread(position)) => {
+                study.drawing = Some(drawing);
+                Applied {
+                    book: self.in_the_book(*position),
+                    ..Applied::default()
+                }
             }
-            (Opened::Book(book), _) => {
-                let draw = self.random.draw();
-                FromBook::start(book.clone(), side, draw, game, shown)
-            }
+            Ok(line) => Applied {
+                effects: match drawing.then {
+                    Then::Next => self.on_the_board(line, session, now),
+                    Then::FromStart => {
+                        if line.is_some() {
+                            study.running = line;
+                        }
+                        Vec::new()
+                    }
+                },
+                ..Applied::default()
+            },
+        }
+    }
+
+    /// What to read of the book trained.
+    fn in_the_book(&self, position: Chess) -> Option<BookRequest> {
+        match &self.repertoires.source {
+            Some(Source::Book(book)) => Some(BookRequest {
+                book: book.clone(),
+                position,
+            }),
             _ => None,
         }
+    }
+
+    /// The card's answer to a [`BookRequest`]: nothing when another repertoire was chosen
+    /// meanwhile.
+    pub(crate) fn on_book(
+        &mut self,
+        session: &mut Session,
+        news: BookNews,
+        now: Duration,
+    ) -> Applied {
+        let BookRequest { book, position } = news.request;
+        let trained = self.repertoires.source == Some(Source::Book(book));
+        let Some(study) = self.stack.openings.as_mut().filter(|_| trained) else {
+            return Applied::default();
+        };
+        if let Some(drawing) = study.drawing.as_mut() {
+            drawing.script.learn(position, news.moves);
+            return self.go_on_drawing(session, now);
+        }
+        let Some(line) = study.running.as_mut() else {
+            return Applied::default();
+        };
+        let news = line.told(|guide| guide.learn(position, news.moves));
+        self.opening_news(news)
     }
 
     /// The board as it was last read, for the line on it, as time passes: what happened, and
     /// whether the progress changed. The starting position set up asks for the line from its
     /// first move; once a line is finished, for the next one from there.
-    pub(crate) fn opening_follow(
-        &mut self,
-        session: &mut Session,
-        now: Duration,
-    ) -> (Vec<Effect>, bool) {
-        let nothing = (Vec::new(), false);
-        if session.board_lost() {
-            return nothing;
-        }
-        let shown = self.repertoires.shown;
-        let Some(running) = self
-            .stack
-            .openings
-            .as_ref()
-            .and_then(|s| s.running.as_ref())
-        else {
+    pub(crate) fn opening_follow(&mut self, session: &mut Session, now: Duration) -> Applied {
+        let nothing = Applied::default();
+        let study = self.stack.openings.as_ref();
+        let running = study
+            .filter(|study| study.drawing.is_none() && !session.board_lost())
+            .and_then(|study| study.running.as_ref());
+        let Some(running) = running else {
             return nothing;
         };
-        let restart = match running.stage() {
-            Stage::SetUp if at_start(session) => {
-                session.turn_to(&Board::new(), running.player());
-                (running.game().ply_count() > 0).then(|| running.from_the_start(shown))
+        let stage = running.stage();
+        let begins = stage == Stage::SetUp || stage == Stage::Solved;
+        if begins && at_start(session) {
+            session.turn_to(&Board::new(), running.player());
+            if stage == Stage::Solved || running.game().ply_count() > 0 {
+                if let Guide::Book(_) = running.script() {
+                    return self.draw_line(None, Then::FromStart, session, now);
+                }
+                let line = match stage {
+                    Stage::Solved => self.due(Some(running)),
+                    _ => Some(running.clone()),
+                };
+                let shown = self.repertoires.shown;
+                if let Some(line) = line.and_then(|line| line.from_the_start(shown))
+                    && let Some(study) = self.stack.openings.as_mut()
+                {
+                    study.running = Some(line);
+                }
             }
-            Stage::Solved if at_start(session) => {
-                session.turn_to(&Board::new(), running.player());
-                let before = running.clone();
-                Some(
-                    self.line(Some(&before))
-                        .and_then(|line| line.from_the_start(shown)),
-                )
-            }
-            _ => None,
-        };
-        let Some(running) = self
-            .stack
-            .openings
-            .as_mut()
-            .and_then(|s| s.running.as_mut())
-        else {
+        }
+        let study = self.stack.openings.as_mut();
+        let Some(running) = study.and_then(|study| study.running.as_mut()) else {
             return nothing;
         };
-        if let Some(Some(line)) = restart {
-            *running = line;
-        }
         let Some(seen) = session.board_seen(session.orientation()) else {
             return nothing;
         };
@@ -396,18 +524,22 @@ impl Ui {
         self.opening_news(news)
     }
 
-    fn opening_news(&mut self, news: Vec<News>) -> (Vec<Effect>, bool) {
-        let mut changed = false;
-        for news in &news {
-            changed |= match news {
+    fn opening_news(&mut self, news: Vec<News>) -> Applied {
+        let mut applied = Applied::default();
+        for news in news {
+            match news {
                 // At once, whether the line is finished or not.
-                News::Scored(false) => self.line_done(false),
-                News::Solved => self.line_done(true),
-                _ => false,
-            };
+                News::Scored(false) => applied.repertoires_changed |= self.line_done(false),
+                News::Solved => applied.repertoires_changed |= self.line_done(true),
+                News::Unread(position) => {
+                    applied.book = self.in_the_book(position);
+                    continue;
+                }
+                _ => {}
+            }
+            applied.effects.extend(said(&news).map(Effect::Announce));
         }
-        let effects = news.iter().filter_map(said).map(Effect::Announce).collect();
-        (effects, changed)
+        applied
     }
 
     /// The line on the board is `finished`, or missed already: whether there is something to
@@ -511,7 +643,7 @@ impl Ui {
                 _ if study.ready() => String::new(),
                 None => String::new(),
                 Some(Opened::File(tree)) if !tree.is_empty() => text::repertoire_no_line(lang),
-                Some(Opened::Book(_)) => text::repertoire_no_line(lang),
+                Some(Opened::Book) => text::repertoire_no_line(lang),
                 _ => text::repertoire_unreadable(lang),
             },
             back: Command::CloseOpenings,

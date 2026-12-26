@@ -108,7 +108,7 @@ fn download(folder: &Path, file: &File) -> Result<()> {
     std::fs::create_dir_all(parent).with_context(|| parent.display().to_string())?;
     let part = path.with_extension("part");
     run(Command::new("curl")
-        .args(["-fsSL", "--retry", "3", "-A", "FemtoChess", "-o"])
+        .args(["-fsSL", "--retry", "6", "-A", "FemtoChess", "-o"])
         .arg(&part)
         .arg(&file.url))?;
     if hash(&part).as_ref() != Some(&file.sha256) {

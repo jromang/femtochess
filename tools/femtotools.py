@@ -92,8 +92,9 @@ def verify(path: Path, expected: str) -> None:
 
 def curl(url: str, target: Path) -> None:
     """Downloads `url`, over HTTPS even after a redirection. A transfer that stalls for a minute
-    fails, however long the whole takes."""
-    command = ["curl", "--silent", "--show-error", "--fail", "--location", "--retry", "3"]
+    fails, however long the whole takes. A server that is busy (GitHub's, now and then) is asked
+    again for a minute."""
+    command = ["curl", "--silent", "--show-error", "--fail", "--location", "--retry", "6"]
     command += ["--connect-timeout", "30", "--speed-limit", "1", "--speed-time", "60"]
     command += ["--proto", "=https", "--output", str(target), url]
     subprocess.run(command, check=True)

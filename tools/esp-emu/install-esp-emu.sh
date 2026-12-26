@@ -25,7 +25,7 @@ name="esp-emu-$version-$platform"
 mkdir -p "$dir"
 work="$(mktemp -d "$dir/install.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-curl -fsSL --retry 3 --proto =https -o "$work/$name.tar.gz" \
+curl -fsSL --retry 6 --proto =https -o "$work/$name.tar.gz" \
     "https://github.com/espressif/esp-emulator/releases/download/v$version/$name.tar.gz"
 # macOS has shasum rather than sha256sum.
 if command -v sha256sum >/dev/null; then check=sha256sum; else check="shasum -a 256"; fi

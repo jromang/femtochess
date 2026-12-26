@@ -143,7 +143,10 @@ def smoke(page: Page, url: str) -> None:
     click("Close")
     click("Spectator link")
     spectator = page.context.new_page()
-    watch = page.locator("dialog input").input_value()
+    link = page.locator("dialog input")
+    # The dialog before it had fields too.
+    expect(link).to_have_value(re.compile("^http"))
+    watch = link.input_value()
     spectator.goto(watch)
     expect(spectator.locator("#board .square")).to_have_count(64)
     expect(spectator.get_by_role("button", name="New game")).to_have_count(0)

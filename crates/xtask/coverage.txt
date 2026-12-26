@@ -24,7 +24,10 @@ puzzles 95
 random 88
 release-tool 67
 remote 86
-retro 47
+retro 26
+retro-cpu 85
+retro-devices 88
+romset 94
 rv32-sim 93
 sdpack 96
 sim 54

@@ -41,10 +41,12 @@ bytemuck = "1"
 femtochess-bounded.workspace = true
 femtochess-engines.workspace = true
 flate2.workspace = true
+log.workspace = true
 # The 68k family's cores: rc-m68k, brought into the repository to be made faster (GPL-3.0-or-later).
 m68k.workspace = true
 sha2.workspace = true
 shakmaty.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

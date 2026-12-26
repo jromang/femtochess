@@ -5,7 +5,7 @@
 //!
 //! The machine's thinking is bounded by the game's clocks ([`longest`]): a machine that shows no
 //! move by then (it claims a draw, shows its mate, played an illegal move, its program crashed)
-//! gives up, as one gone astray.
+//! has failed ([`FollowError`]), as one gone astray.
 //!
 //! How the machine's time goes with the wall clock's is the engines' [`REAL_TIME`] option
 //! ([`Speed`]): as fast as the host allows (the tests' way, and the default); in real time, its
@@ -33,6 +33,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use femtochess_engines::{Limits, StopFlag};
+use log::warn;
 use shakmaty::{CastlingSide, Chess, Color, Move, Position, Role, Square};
 
 pub use crate::cpu::Halt;
@@ -69,6 +70,39 @@ pub fn longest(limits: &Limits, position: &Chess) -> f64 {
         .map_or(LONGEST, |seconds| seconds.min(LONGEST))
 }
 
+/// Why a machine gave no move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum FollowError {
+    #[error(transparent)]
+    Halted(#[from] Halt),
+    #[error("it showed no move in time")]
+    Silent,
+    #[error("what it showed is no move of the position")]
+    Misread,
+    /// Its program played a move that the rules forbid.
+    #[error("it played a move that the rules forbid")]
+    Illegal,
+    #[error("the game did not start from the starting position")]
+    OtherStart,
+    /// A move of its side in the game, which it did not choose, cannot be given to it.
+    #[error("the game has a move of its side that it did not choose")]
+    OtherMove,
+    #[error("no legal move leads from a position of the game to the next")]
+    Gap,
+}
+
+impl FollowError {
+    /// Whether the machine failed: not when it was stopped, nor when its own program ends the
+    /// game.
+    pub fn is_failure(self) -> bool {
+        !matches!(
+            self,
+            FollowError::Halted(Halt::Stopped) | FollowError::Illegal
+        )
+    }
+}
+
 /// What every machine shares, whatever its board: it runs for some of its time, and tells its
 /// time. Its thinking is paced, and a live machine run in the background, by these two alone.
 pub trait Clocked {
@@ -85,6 +119,19 @@ pub struct Shown {
     /// The machine's time when it began to show the move as its own (seconds): before the hands
     /// made it on its board, when the original's player would have seen it.
     pub at: f64,
+}
+
+impl Shown {
+    /// This move, promoting to `role` (a queen if the machine did not tell).
+    pub(crate) fn promoting(
+        self,
+        position: &Chess,
+        role: Option<Role>,
+    ) -> Result<Shown, FollowError> {
+        let from = self.m.from().ok_or(FollowError::Misread)?;
+        let m = move_from_to(position, from, self.m.to(), role).ok_or(FollowError::Misread)?;
+        Ok(Shown { m, ..self })
+    }
 }
 
 /// A machine played by hand.
@@ -107,15 +154,15 @@ pub trait Hands: Clocked + Clone {
         self.go(stop)
     }
     /// Lets the machine think until it shows its move in `position`, and completes the move on
-    /// its board; `None` if it shows none within `longest` seconds of its time, or was stopped.
+    /// its board. [`FollowError::Silent`] if it shows none within `longest` seconds of its time.
     fn answer_within(
         &mut self,
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown>;
+    ) -> Result<Shown, FollowError>;
     /// [`Hands::answer_within`]'s move, the machine given [`LONGEST`].
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
+    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Result<Move, FollowError> {
         self.answer_within(position, LONGEST, stop)
             .map(|shown| shown.m)
     }
@@ -275,14 +322,15 @@ impl<M> Follower<M> {
         }
     }
 
-    /// Takes the follower's own option, [`REAL_TIME`] (a value it does not know is ignored);
-    /// whether `name` was it.
+    /// Takes the follower's own option, [`REAL_TIME`] (a value it does not know changes
+    /// nothing); whether `name` was it.
     pub fn set_option(&mut self, name: &str, value: &str) -> bool {
         if !name.eq_ignore_ascii_case(REAL_TIME) {
             return false;
         }
-        if let Some(speed) = Speed::parse(value) {
-            self.set_speed(speed);
+        match Speed::parse(value) {
+            Some(speed) => self.set_speed(speed),
+            None => warn!("{REAL_TIME}: no speed is named {value:?}"),
         }
         true
     }
@@ -336,17 +384,16 @@ impl<M: Hands> Follower<M> {
             let wait = (BACKGROUND - behind).min(LONGEST_IDLE);
             return Some(Duration::try_from_secs_f64(wait).unwrap_or(Duration::ZERO));
         }
-        if live.machine.run(BACKGROUND, &|| false).is_err() {
+        if let Err(e) = live.machine.run(BACKGROUND, &|| false) {
+            warn!("the live machine is switched off: {e}");
             self.live = None;
             return None;
         }
         Some(Duration::ZERO)
     }
 
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game (it did not start from the starting position, or its own move was replaced),
-    /// shows no move within `longest` seconds of its time ([`longest`]), or was stopped.
-    /// `switched_on` gives the machine at the starting position, at its level.
+    /// The machine's move in `position` after the game `history`, given `longest` seconds of its
+    /// time ([`longest`]). `switched_on` gives the machine at the starting position, at its level.
     ///
     /// At [`Speed::Real`] or [`Speed::Live`], the move is given when the machine showed it, as
     /// long after this call as it thought (machine time) once the player's move was entered,
@@ -360,7 +407,7 @@ impl<M: Hands> Follower<M> {
         history: &[Chess],
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Result<Move, FollowError> {
         let begun = self.time.now();
         let live = self.live.take();
         let positions: Vec<&Chess> = if history.last().is_some_and(|last| last == position) {
@@ -369,7 +416,7 @@ impl<M: Hands> Follower<M> {
             history.iter().chain([position]).collect()
         };
         if *positions[0] != Chess::default() {
-            return None;
+            return Err(FollowError::OtherStart);
         }
         let ours = position.turn();
         // The longest stretch of the game the machine already knows.
@@ -392,7 +439,7 @@ impl<M: Hands> Follower<M> {
                 println!("start boot");
                 #[cfg(feature = "board-bench")]
                 let started = start_time();
-                let m = switched_on().ok()?;
+                let m = switched_on()?;
                 #[cfg(feature = "board-bench")]
                 report_time("boot", started, m.seconds());
                 #[cfg(feature = "rv32-bench")]
@@ -404,9 +451,9 @@ impl<M: Hands> Follower<M> {
         // The rest of the game on the board: the other side's moves by hand; a move of the
         // machine's side it did not choose cannot be given to it.
         for pair in positions[self.known.len() - 1..].windows(2) {
-            let m = move_between(pair[0], pair[1])?;
+            let m = move_between(pair[0], pair[1]).ok_or(FollowError::Gap)?;
             if pair[0].turn() == ours {
-                return None;
+                return Err(FollowError::OtherMove);
             }
             #[cfg(any(feature = "rv32-bench", feature = "board-bench"))]
             let mark = machine.seconds();
@@ -414,7 +461,7 @@ impl<M: Hands> Follower<M> {
             println!("start input");
             #[cfg(feature = "board-bench")]
             let started = start_time();
-            machine.play(pair[0], m, stop).ok()?;
+            machine.play(pair[0], m, stop)?;
             #[cfg(feature = "board-bench")]
             report_time("input", started, machine.seconds() - mark);
             #[cfg(feature = "rv32-bench")]
@@ -423,7 +470,7 @@ impl<M: Hands> Follower<M> {
         }
         // White's first move, or the machine takes the side it was waiting for.
         if self.known.last().is_some_and(|known| known.waits) {
-            machine.go(stop).ok()?;
+            machine.go(stop)?;
         }
         #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
         if option_env!("FEMTOCHESS_BENCH_REPLAY") == Some("1") {
@@ -481,7 +528,7 @@ impl<M: Hands> Follower<M> {
         let ready = begun + shown.at - entered;
         let hurry = || stop() || self.hurry.is_stopped();
         if self.speed != Speed::Fast && !self.time.wait_until(ready, &hurry) && stop() {
-            return None;
+            return Err(Halt::Stopped.into());
         }
         let mut after = position.clone();
         after.play_unchecked(shown.m);
@@ -495,7 +542,7 @@ impl<M: Hands> Follower<M> {
             });
         }
         self.remember(after, machine, true);
-        Some(shown.m)
+        Ok(shown.m)
     }
 
     /// The machine's move, its key pressed again if the player wants it at once. A machine that
@@ -507,37 +554,37 @@ impl<M: Hands> Follower<M> {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let begun = machine.seconds();
         let hurry = || stop() || self.hurry.is_stopped();
-        if let Some(shown) = machine.answer_within(position, longest, &hurry) {
-            return Some(shown);
-        }
-        if stop() || !self.hurry.is_stopped() {
-            return None;
+        let shown = machine.answer_within(position, longest, &hurry);
+        if shown.is_ok() || stop() || !self.hurry.is_stopped() {
+            return shown;
         }
         let left = LEAST - (machine.seconds() - begun);
         if left > 0.0
-            && let Some(shown) = machine.answer_within(position, left, stop)
+            && let Ok(shown) = machine.answer_within(position, left, stop)
         {
-            return Some(shown);
+            return Ok(shown);
         }
         if machine.hurry(stop).is_ok()
-            && let Some(shown) = machine.answer_within(position, PROMPT, stop)
+            && let Ok(shown) = machine.answer_within(position, PROMPT, stop)
         {
             #[cfg(feature = "key-survey")]
             survey::note(survey::Press::Taken, machine.seconds() - begun);
-            return Some(shown);
+            return Ok(shown);
         }
         if stop() {
-            return None;
+            return Err(Halt::Stopped.into());
         }
         #[cfg(feature = "key-survey")]
         survey::note(survey::Press::Lost, machine.seconds() - begun);
-        let known = self.known.last()?;
+        let Some(known) = self.known.last() else {
+            return shown;
+        };
         *machine = known.machine.clone();
         if known.waits {
-            machine.go(stop).ok()?;
+            machine.go(stop)?;
         }
         machine.answer_within(position, longest, stop)
     }
@@ -731,8 +778,8 @@ pub(crate) mod tests {
             Bitboard::EMPTY
         }
 
-        fn promotion(&mut self, _to: Square) -> Option<Role> {
-            None
+        fn promotion(&mut self, _to: Square) -> Result<Option<Role>, Halt> {
+            Ok(None)
         }
     }
 
@@ -766,7 +813,7 @@ pub(crate) mod tests {
             position: &Chess,
             longest: f64,
             stop: &dyn Fn() -> bool,
-        ) -> Option<Shown> {
+        ) -> Result<Shown, FollowError> {
             keypad::answer(self, position, longest, stop)
         }
     }
@@ -828,16 +875,20 @@ pub(crate) mod tests {
     fn a_machine_that_shows_no_move_gives_up_at_the_deadline() {
         let position = Chess::default();
         let mut dark = Dark::default();
-        assert_eq!(keypad::answer(&mut dark, &position, 75.0, &NEVER), None);
+        let answer = keypad::answer(&mut dark, &position, 75.0, &NEVER);
+        assert_eq!(answer, Err(FollowError::Silent));
         gave_up_at(dark.now(), 75.0);
         let mut dark = Dark::default();
-        assert_eq!(sensors::answer(&mut dark, &position, 75.0, &NEVER), None);
+        let answer = sensors::answer(&mut dark, &position, 75.0, &NEVER);
+        assert_eq!(answer, Err(FollowError::Silent));
         gave_up_at(dark.now(), 75.0);
         let mut dark = Dark::default();
-        assert_eq!(pressure::answer(&mut dark, &position, 75.0, &NEVER), None);
+        let answer = pressure::answer(&mut dark, &position, 75.0, &NEVER);
+        assert_eq!(answer, Err(FollowError::Silent));
         gave_up_at(dark.now(), 75.0);
         let mut dark = Dark::default();
-        assert_eq!(sensory::answer(&mut dark, &position, 75.0, &NEVER), None);
+        let answer = sensory::answer(&mut dark, &position, 75.0, &NEVER);
+        assert_eq!(answer, Err(FollowError::Silent));
         gave_up_at(dark.now(), 75.0);
     }
 
@@ -855,7 +906,7 @@ pub(crate) mod tests {
                 longest(&limits, &position),
                 &NEVER,
             );
-            assert_eq!(found, None);
+            assert_eq!(found, Err(FollowError::Silent));
             gave_up_at(clock.get(), deadline);
         }
     }
@@ -975,22 +1026,26 @@ pub(crate) mod tests {
             position: &Chess,
             longest: f64,
             stop: &dyn Fn() -> bool,
-        ) -> Option<Shown> {
+        ) -> Result<Shown, FollowError> {
             let start = self.seconds;
             while self.thinking.is_some_and(|left| left > 0.0) {
-                if self.seconds - start >= longest || stop() {
-                    return None;
+                if stop() {
+                    return Err(Halt::Stopped.into());
                 }
-                self.run(GLANCE, stop).ok()?;
+                if self.seconds - start >= longest {
+                    return Err(FollowError::Silent);
+                }
+                self.run(GLANCE, stop)?;
             }
             let at = self.seconds;
             self.thinking = None;
-            let m = position.legal_moves().first().copied()?;
+            let moves = position.legal_moves();
+            let m = *moves.first().ok_or(FollowError::Silent)?;
             let mut after = position.clone();
             after.play_unchecked(m);
             self.expected = after.legal_moves().first().copied();
-            self.run(PLACING, stop).ok()?;
-            Some(Shown { m, at })
+            self.run(PLACING, stop)?;
+            Ok(Shown { m, at })
         }
     }
 
@@ -1004,7 +1059,7 @@ pub(crate) mod tests {
 
     /// The machine's move found at once, `think` seconds a move on a host `slowness` times as
     /// slow; the fake clock's time when it was given.
-    fn answered(speed: Speed, think: f64, slowness: f64) -> (Option<Move>, f64) {
+    fn answered(speed: Speed, think: f64, slowness: f64) -> (Result<Move, FollowError>, f64) {
         let wall = Arc::new(Fake::default());
         let (position, history) = after_e4();
         let thinker = Thinker::new(&wall, think, slowness);
@@ -1061,10 +1116,10 @@ pub(crate) mod tests {
     #[test]
     fn a_machine_in_real_time_answers_when_it_shows_its_move() {
         let (found, given) = answered(Speed::Real, 30.0, 0.0);
-        assert!(found.is_some());
+        assert!(found.is_ok());
         assert_eq!(given, 30.0);
         let (found, given) = answered(Speed::Fast, 30.0, 0.0);
-        assert!(found.is_some());
+        assert!(found.is_ok());
         assert_eq!(given, 0.0);
     }
 
@@ -1073,7 +1128,7 @@ pub(crate) mod tests {
     #[test]
     fn a_machine_slower_than_real_time_is_not_held_back() {
         let (found, given) = answered(Speed::Real, 30.0, 2.0);
-        assert!(found.is_some());
+        assert!(found.is_ok());
         assert_eq!(given, 2.0 * (ENTRY + 30.0 + PLACING));
     }
 
@@ -1095,7 +1150,7 @@ pub(crate) mod tests {
         let found = follower.find(|| Ok(thinker), &position, &history, LONGEST, &stop);
         let waited = begun.elapsed();
         assert!(stopper.join().is_ok());
-        assert_eq!(found, None);
+        assert_eq!(found, Err(Halt::Stopped.into()));
         assert!(waited < Duration::from_millis(500), "{waited:?}");
         assert!(!follower.is_live());
     }
@@ -1136,7 +1191,7 @@ pub(crate) mod tests {
             LONGEST,
             &NEVER,
         );
-        assert_eq!(found, game[3].legal_moves().first().copied());
+        assert_eq!(found, Ok(game[3].legal_moves()[0]));
         let thought = wall.now() - now;
         assert!(thought < 10.0, "{thought}");
         assert!(follower.is_live());
@@ -1163,7 +1218,7 @@ pub(crate) mod tests {
             LONGEST,
             &NEVER,
         );
-        assert!(found.is_some());
+        assert!(found.is_ok());
         assert_eq!(wall.now() - now, 30.0);
     }
 
@@ -1190,7 +1245,7 @@ pub(crate) mod tests {
             LONGEST,
             &NEVER,
         );
-        assert_eq!(again, Some(ours));
+        assert_eq!(again, Ok(ours));
         assert_eq!(wall.now() - now, 30.0);
         // The copy went on from 2 s of its time, not from the live machine's 52 s.
         assert_eq!(follower.live_seconds(), Some(ENTRY + 30.0 + PLACING));
@@ -1202,10 +1257,11 @@ pub(crate) mod tests {
             LONGEST,
             &|| true,
         );
-        assert_eq!(stopped, None);
+        assert_eq!(stopped, Err(Halt::Stopped.into()));
         assert!(!follower.is_live());
 
-        follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+        let found = follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+        assert_eq!(found, Ok(ours));
         assert!(follower.is_live());
         let elsewhere = history[1].clone();
         assert_eq!(
@@ -1216,16 +1272,18 @@ pub(crate) mod tests {
                 LONGEST,
                 &NEVER,
             ),
-            None
+            Err(FollowError::OtherStart)
         );
         assert!(!follower.is_live());
 
-        follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+        let found = follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+        assert_eq!(found, Ok(ours));
         assert!(follower.is_live());
         follower.set_option(REAL_TIME, "real");
         assert!(!follower.is_live());
         follower.set_speed(Speed::Live);
-        follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+        let found = follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+        assert_eq!(found, Ok(ours));
         assert!(follower.is_live());
         follower.clear();
         assert!(!follower.is_live());
@@ -1279,16 +1337,16 @@ pub(crate) mod tests {
             position: &Chess,
             longest: f64,
             stop: &dyn Fn() -> bool,
-        ) -> Option<Shown> {
+        ) -> Result<Shown, FollowError> {
             let end = self.seconds + longest;
             while self.thinks.is_none_or(|at| self.seconds < at) {
                 if self.seconds > end {
-                    return None;
+                    return Err(FollowError::Silent);
                 }
-                self.run(0.25, stop).ok()?;
+                self.run(0.25, stop)?;
             }
             self.thinks = None;
-            Some(Shown {
+            Ok(Shown {
                 m: position.legal_moves()[0],
                 at: self.seconds,
             })
@@ -1318,7 +1376,9 @@ pub(crate) mod tests {
             hurried: false,
         };
         let position = game.last()?.clone();
-        let m = follower.find(|| Ok(toy), &position, game, 60.0, &NEVER)?;
+        let m = follower
+            .find(|| Ok(toy), &position, game, 60.0, &NEVER)
+            .ok()?;
         step(game, m);
         Some(m)
     }

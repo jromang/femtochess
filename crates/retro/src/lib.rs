@@ -42,7 +42,7 @@
 //!   Chess, Commodore's Chessmate.
 //!
 //! These 6502 machines run on the `m6502` module's scheduler, with the chips and boards they
-//! share in `via`, `pia`, `board`, `leds` and `keypad`.
+//! share in `devices` and the hands that play them in `player`.
 //!
 //! - Fidelity's 6502 machines, from the user's ROMs: [`elite`] (Prestige, Elite A/S, Elite
 //!   Avant Garde), [`csc`] (Champion Sensory, Elite Champion, Super 9), [`sc9`] (Sensory 9,
@@ -138,7 +138,6 @@ pub mod models;
 pub mod arb;
 pub mod avrmax;
 mod blitz;
-mod board;
 pub mod boris;
 pub mod brikett;
 mod bus65;
@@ -189,6 +188,7 @@ pub mod cyrus;
 pub mod debut;
 pub mod delta1;
 pub mod desdis;
+mod devices;
 pub mod diablo;
 pub mod dominator;
 pub mod eag68k;
@@ -204,11 +204,9 @@ pub mod follow;
 pub mod ggm;
 pub mod gk2000;
 mod h8pressure;
-mod hd44780;
 mod hitachi;
 mod hmcs;
 mod hmcs_keypad;
-mod i8255;
 pub mod im01;
 mod image;
 pub mod intchess;
@@ -216,9 +214,7 @@ pub mod intel02;
 pub mod ivan;
 #[cfg(feature = "m68k-jit")]
 pub mod jit68k;
-mod keypad;
 pub mod korchnoi;
-mod leds;
 pub mod leonardo;
 mod m6502;
 pub mod machines;
@@ -241,10 +237,8 @@ pub mod novag6301;
 pub mod novagh8;
 pub mod opponent;
 mod osa;
-mod pcf2112;
-mod pia;
+mod player;
 pub mod polgar;
-mod pressure;
 pub mod primo;
 pub mod prodigy;
 mod r65c02;
@@ -269,7 +263,6 @@ pub mod sc9;
 pub mod scc;
 pub mod scisys;
 mod sdiamond;
-mod sensors;
 pub mod sensory48;
 pub mod senterprise;
 pub mod sexpert;
@@ -284,9 +277,7 @@ pub mod tryom;
 pub mod tschess;
 pub mod turbo16k;
 pub mod turochamp;
-mod via;
 pub mod vip;
 pub mod y301xl;
 pub mod yeno;
-mod z80pio;
 mod zip;

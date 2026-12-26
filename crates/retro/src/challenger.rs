@@ -27,12 +27,14 @@ use shakmaty::{Chess, Move, Role, Square};
 
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
+use crate::devices::i8255::I8255;
+use crate::devices::led_sampler::{LedSampler, Lit};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::i8255::I8255;
-use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::opponent::Program;
+use crate::player::keypad::{self, ENTER, KEY, Keypad};
 use crate::rom::VerifiedSet;
-use crate::run80::{Lit, Memories, Sampler, Timebase};
+use crate::run80::{Memories, Timebase};
 
 models! {
     /// The machines of these drivers, by their MAME set.
@@ -84,7 +86,7 @@ impl Model {
 
     /// The ROM from `$0000`, 16 KB, from the set's ROM (`rom::load_set`): its files in a row.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 
     /// The highest level the machine takes.
@@ -166,7 +168,7 @@ struct Panel {
     /// The digits selected (bits 0 to 3) and their segments (bit 0 segment a … bit 6 g).
     digits: u8,
     segments: u8,
-    display: Sampler,
+    display: LedSampler<32, 512>,
 }
 
 impl Panel {
@@ -184,7 +186,7 @@ impl Panel {
 
     fn sample(&mut self) {
         self.display.sample(
-            u16::from(self.digits & 0x0f),
+            u32::from(self.digits & 0x0f),
             u32::from(self.segments & 0x7f),
         );
     }
@@ -465,7 +467,7 @@ impl Machine {
     /// The display's four digits over the look since the last call, left to right, as
     /// 7-segment patterns (bit 0 segment a … bit 6 g).
     pub fn display(&mut self) -> [u8; 4] {
-        let lit: Lit = self.panel().display.take(50, 4);
+        let lit: Lit = self.panel().display.take_bright(50, 4);
         std::array::from_fn(|digit| lit.row(digit) as u8)
     }
 }
@@ -473,16 +475,6 @@ impl Machine {
 // ---- The machine as an engine ----
 
 use crate::follow::{Clocked, Hands, Shown};
-
-/// The digit the display shows for each level, 1 to 10 (Ronco's interfaces; 10: `0` on the
-/// "10", `H` on the voice models).
-fn level_digit(model: Model, level: u8) -> u8 {
-    const SHOWN: [u8; 10] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x3f];
-    match (model.board(), level) {
-        (Board::Vcc, 10) => 0x76,
-        (_, n) => SHOWN[usize::from(n.clamp(1, 10) - 1)],
-    }
-}
 
 /// A level of the table: its number, 1 to the model's highest (`H` for 10 on the voice
 /// models).
@@ -503,12 +495,14 @@ impl Machine {
         let Some(n) = level_number(self.model, level) else {
             return Ok(false);
         };
-        let wanted = level_digit(self.model, n);
+        // The tenth is `0` on the "10", `H` on the voice models (Ronco's interfaces).
+        let letter = n == 10 && self.model.board() == Board::Vcc;
         let mut shown = false;
         for _ in 0..12 {
             self.display();
             self.run(keypad::LOOK, stop)?;
-            if self.display()[3] == wanted {
+            let digit = self.display()[3];
+            if (letter && digit == 0x76) || (!letter && seg7::digit(digit) == Some(n % 10)) {
                 shown = true;
                 break;
             }
@@ -542,8 +536,8 @@ impl Keypad for Machine {
         let d = self.display();
         keypad::move_shown(
             position,
-            keypad::square_in(d[0], d[1], &FILES_LOW_G, &RANKS),
-            keypad::square_in(d[2], d[3], &FILES_LOW_G, &RANKS),
+            seg7::square_in(d[0], d[1], &seg7::FILES_LOW_G, &seg7::RANKS),
+            seg7::square_in(d[2], d[3], &seg7::FILES_LOW_G, &seg7::RANKS),
         )
     }
 }

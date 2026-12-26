@@ -22,8 +22,10 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 
@@ -42,7 +44,7 @@ pub const CRYSTAL: u64 = 8_000_000;
 impl Model {
     /// The 16 KB of mask ROM at `$C000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
-        crate::hitachi::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 
     /// The level the machine starts at (Ronco's interfaces).
@@ -185,9 +187,9 @@ struct Io {
     /// The selected files (bits 0 to 7) and rows of keys (bits 8 to 10), high when selected.
     mux: u16,
     keys: [u8; 3],
-    squares: Squares,
+    pressed: Buttons,
     /// The LEDs on ports 1, 3 and 4.
-    rows: [Lamps; 3],
+    rows: [LedMatrix<256>; 3],
     lcd: Lc7580,
     now: u64,
 }
@@ -206,11 +208,7 @@ impl Io63 for Io {
         if self.model == Model::Europa {
             data &= 0x3f;
         }
-        for file in 0..8u32 {
-            if self.mux & (1 << file) != 0 {
-                data |= self.squares.pressed_on_file(file);
-            }
-        }
+        data |= self.pressed.on_files(self.mux as u8);
         !data
     }
 
@@ -218,9 +216,11 @@ impl Io63 for Io {
         self.now = now;
         let lit = u16::from(!value);
         match (port, self.model) {
-            (1, _) => self.rows[0].drive(self.now, 1, lit),
-            (3, Model::Europa | Model::Yeno416Xl) => self.rows[1].drive(self.now, 1, lit),
-            (4, _) => self.rows[2].drive(self.now, 1, lit),
+            (1, _) => self.rows[0].drive(self.now, 1, u32::from(lit)),
+            (3, Model::Europa | Model::Yeno416Xl) => {
+                self.rows[1].drive(self.now, 1, u32::from(lit));
+            }
+            (4, _) => self.rows[2].drive(self.now, 1, u32::from(lit)),
             (6, _) => self.mux = (self.mux & 0x700) | u16::from(!value),
             (2, Model::Europa) => {
                 let lines = (!value & 0x03) | (!value >> 2 & 0x04);
@@ -239,11 +239,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event()
+        self.pressed.next_event()
     }
 
     fn service(&mut self, _cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -255,9 +255,8 @@ const PRESSED: f64 = 0.15;
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The status LEDs at the last look.
-    last_status: Option<Lights>,
+    last_status: Option<Duty<256>>,
     /// The board is turned around: the machine plays White from the top.
     turned: bool,
 }
@@ -272,8 +271,8 @@ impl Machine {
             model,
             mux: 0,
             keys: [0; 3],
-            squares: Squares::default(),
-            rows: [Lamps::default(), Lamps::default(), Lamps::default()],
+            pressed: Buttons::default(),
+            rows: [LedMatrix::new(16), LedMatrix::new(16), LedMatrix::new(16)],
             lcd: Lc7580::default(),
             now: 0,
         };
@@ -286,7 +285,6 @@ impl Machine {
         Machine {
             model,
             core: Core::new(Variant::Hd6301Y0, io, CRYSTAL, memories),
-            looked: 0,
             last_status: None,
             turned: false,
         }
@@ -334,24 +332,17 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let square = self.board_square(square);
-        let until = self.core.cycles() + self.core.cycles_in(PRESSED);
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
     /// The LEDs since the last look, by port: row 0 the ranks' (port 1, column 0 the first
     /// rank), row 1 the status LEDs (port 3), row 2 the files' (port 4, column 0 the a-file).
-    pub fn leds(&mut self) -> [Lights; 3] {
+    pub fn leds(&mut self) -> [Duty<256>; 3] {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
         let rows = &mut self.core.board.rows;
-        [
-            rows[0].take(since, now),
-            rows[1].take(since, now),
-            rows[2].take(since, now),
-        ]
+        [rows[0].look(now), rows[1].look(now), rows[2].look(now)]
     }
 
     /// The Professor's LCD: whether segment `segment` of common `common` is on (MAME's
@@ -366,7 +357,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, PAUSE, Sensory};
+use crate::player::sensory::{self, FINGER, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -393,7 +384,7 @@ impl Machine {
     }
 
     /// The squares lit by a file's LED and a rank's, on the machine's board.
-    fn lit_squares(leds: &[Lights; 3]) -> Bitboard {
+    fn lit_squares(leds: &[Duty<256>; 3]) -> Bitboard {
         let mut lit = Bitboard::EMPTY;
         for f in 0..8usize {
             if leds[2].duty(0, f) <= LIT {
@@ -509,7 +500,7 @@ impl Clocked for Machine {
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// ENT (Europa), Move (Professor), Play (416 XL): the machine plays White; the Europa and
@@ -532,7 +523,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        let Shown { m, at } = r65c02::answer(self, position, longest, stop)?;
+        let Shown { m, at } = sensory::answer(self, position, longest, stop)?;
         if self.model != Model::Yeno416Xl || !m.is_promotion() {
             return Some(Shown { m, at });
         }

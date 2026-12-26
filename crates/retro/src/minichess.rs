@@ -21,10 +21,11 @@
 use std::sync::Arc;
 
 use crate::cpu::hmcs40::{self, Part, ROM_WORDS};
+use crate::devices::leds::LedMatrix;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::hmcs::{self, Board, Core};
 use crate::opponent::{Program, number_in};
-use crate::r65c02::Lamps;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -120,7 +121,7 @@ struct Io {
     lcd_select: u8,
     /// R2 (low nibble) and R3.
     lcd_data: u8,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -143,8 +144,11 @@ impl Io {
             | bit(1) << 2
             | bit(0) << 1
             | bit(3);
-        self.lamps
-            .drive(self.now, u16::from(self.lcd_select >> 2), segments);
+        self.lamps.drive(
+            self.now,
+            u32::from(self.lcd_select >> 2),
+            u32::from(segments),
+        );
     }
 }
 
@@ -186,7 +190,6 @@ impl Board for Io {
 #[derive(Clone)]
 pub struct Machine {
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -200,12 +203,11 @@ impl Machine {
             mux: 0,
             lcd_select: 0,
             lcd_data: 0,
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         Machine {
             core: Core::new(Part::Cmos, model.image(set.bytes()), io, OSCILLATOR),
-            looked: 0,
         }
     }
 
@@ -230,10 +232,8 @@ impl Machine {
     /// g).
     pub fn display(&mut self) -> [u8; 4] {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        let leds = self.core.board.lamps.take(since, now);
-        let lit = crate::fairchild::lit(&leds, 4);
-        [lit[0], lit[1], lit[2], lit[3]].map(|d| d & 0x7f)
+        let leds = self.core.board.lamps.look(now);
+        leds.brightest().map(|d| d & 0x7f)
     }
 
     /// The piece the machine's board in RAM has on `square`: Ronco's codes, 1 a pawn to 6 a
@@ -250,7 +250,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role, Square};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface), and the pause after Enter.
 const FINGER: f64 = 0.6;
@@ -269,8 +269,8 @@ impl Keypad for Machine {
     /// promotion's piece from the machine's board.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display();
-        let from = keypad::square_shown(d[0], d[1])?;
-        let to = keypad::square_shown(d[2], d[3])?;
+        let from = seg7::square(d[0], d[1])?;
+        let to = seg7::square(d[2], d[3])?;
         let promotion = match self.piece_at(to) & 7 {
             2 => Role::Knight,
             3 => Role::Bishop,

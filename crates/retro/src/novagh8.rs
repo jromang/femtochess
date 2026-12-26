@@ -11,11 +11,12 @@ use shakmaty::{Chess, File, Move, Rank, Role, Square};
 use std::sync::Arc;
 
 use crate::cpu::h8::{Board, Core, Part};
+use crate::devices::leds::{self, LedMatrix};
+use crate::devices::seg7;
 use crate::follow::{self, Clocked, Halt, Hands, Shown};
-use crate::keypad::{self, Keypad};
-use crate::leds::Matrix;
 use crate::opponent::Program;
-use crate::pressure::{self, PressureBoard};
+use crate::player::keypad::{self, Keypad};
+use crate::player::pressure::{self, PressureBoard};
 use crate::rom::VerifiedSet;
 
 models! {
@@ -79,9 +80,9 @@ struct Io {
     keys: [u8; 3],
     square: Option<Square>,
     ports: [u8; 8],
-    leds: Matrix<16>,
+    leds: LedMatrix<16>,
     shift: u32,
-    lcd: [Matrix<16>; 4],
+    lcd: [LedMatrix<16>; 4],
 }
 
 impl Io {
@@ -131,7 +132,7 @@ impl Io {
                 3 => !segments,
                 _ => 0,
             };
-            row.set(now, 1, data & 0xffff);
+            row.drive(now, 1, data & 0xffff);
         }
     }
 }
@@ -198,7 +199,8 @@ impl Board for Io {
             Zircon => !p[6] >> 6 & 1 | (!p[6] >> 4) & 2,
             _ => 0,
         };
-        self.leds.set(now, u32::from(select), u32::from(self.mux()));
+        self.leds
+            .drive(now, u32::from(select), u32::from(self.mux()));
         if self.model.banked() {
             if port != 6 {
                 return;
@@ -257,9 +259,9 @@ impl Machine {
             keys: [0; 3],
             square: None,
             ports: [0xff; 8],
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
             shift: 0,
-            lcd: std::array::from_fn(|_| Matrix::new(16)),
+            lcd: std::array::from_fn(|_| LedMatrix::new(16)),
         };
         let mut core = Core::new(part, &set.bytes()[..0x8000], clock, io);
         core.set_irq(if model.banked() { 2 } else { 0 }, true);
@@ -280,28 +282,21 @@ impl Machine {
         self.run(0.35, stop)?;
         let now = self.core.cycles();
         let rows = self.core.board.lcd.each_mut().map(|r| r.look(now));
-        let pins = match self.model {
-            Diamond | Sapphire | Zircon => [(0, 1), (1, 1), (2, 1), (3, 0), (2, 0), (0, 0), (1, 0)],
+        match self.model {
+            Diamond | Sapphire | Zircon => {
+                Ok(seg7::piece(seg7::on_four_commons(|common, line| {
+                    rows[common].lit(0, line, 0.07)
+                })))
+            }
             _ => {
-                return Ok([7, 9, 12, 14]
+                let lit = |&(bit, _): &(usize, Role)| rows[0].lit(0, bit, 0.07);
+                Ok([7, 9, 12, 14]
                     .into_iter()
                     .zip([Role::Queen, Role::Rook, Role::Bishop, Role::Knight])
-                    .find_map(|(bit, role)| rows[0].lit(0, bit, 0.07).then_some(role)));
+                    .find(lit)
+                    .map(|(_, role)| role))
             }
-        };
-        let digit = pins
-            .into_iter()
-            .enumerate()
-            .fold(0, |bits, (i, (row, col))| {
-                bits | (u8::from(rows[row].lit(0, col, 0.07)) << i)
-            });
-        Ok(match digit {
-            0x67 => Some(Role::Queen),
-            0x50 => Some(Role::Rook),
-            0x7c => Some(Role::Bishop),
-            0x54 => Some(Role::Knight),
-            _ => None,
-        })
+        }
     }
 
     fn press(&mut self, row: usize, mask: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -371,7 +366,7 @@ impl Machine {
         self.press(0, if self.model == Sapphire { 2 } else { 0x40 }, stop)
     }
 
-    fn read_digit(&mut self, digit: u32, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
+    fn read_digit(&mut self, digit: usize, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
         let now = self.core.cycles();
         for row in &mut self.core.board.lcd {
             row.look(now);
@@ -379,17 +374,9 @@ impl Machine {
         self.run(1., stop)?;
         let now = self.core.cycles();
         let rows = self.core.board.lcd.each_mut().map(|r| r.look(now));
-        let pins = [(0, 1), (1, 1), (2, 1), (3, 0), (2, 0), (0, 0), (1, 0)];
-        let bits = pins
-            .into_iter()
-            .enumerate()
-            .fold(0, |bits, (i, (row, col))| {
-                bits | (u8::from(rows[row].lit(0, 2 * digit + col, 0.04)) << i)
-            });
-        Ok([0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f]
-            .into_iter()
-            .position(|v| v == bits)
-            .map(|d| d as u8))
+        Ok(seg7::digit(seg7::on_four_commons(|common, line| {
+            rows[common].lit(0, 2 * digit + line, 0.04)
+        })))
     }
 
     fn change_level(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -471,18 +458,10 @@ impl PressureBoard for Machine {
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let now = self.core.cycles();
         let duty = self.core.board.leds.look(now);
-        let line = |row| {
-            let mut lit = (0..8u32).filter(|&bit| duty.lit(row, bit, 0.015));
-            let one = lit.next()?;
-            lit.next().is_none().then_some(one)
-        };
-        let sq = line(1).zip(line(0)).map(|(f, r)| {
-            Square::from_coords(
-                File::new(if self.model == Zircon { f } else { 7 - f }),
-                Rank::new(r),
-            )
-        });
-        (sq, None)
+        let square = leds::crossing(duty.row(1, 0.015), duty.row(0, 0.015));
+        let mirrored = self.model != Zircon;
+        let seen = |s: Square| if mirrored { s.flip_horizontal() } else { s };
+        (square.map(seen), None)
     }
 }
 

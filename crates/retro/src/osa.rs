@@ -4,8 +4,8 @@
 //! state and the wire states belong to the same takeback snapshot.
 use crate::{
     cpu::{h8, m65, sparclite},
+    devices::hd44780::Hd44780,
     follow::Halt,
-    hd44780::Hd44780,
 };
 use std::sync::Arc;
 
@@ -104,7 +104,7 @@ impl Maestro {
         Self {
             lines,
             extension: None,
-            rom: crate::r65c02::image(&[(0, rom)]),
+            rom: crate::image::placed(&[(0, rom)]),
             ram: Box::new([0; 0x2000]),
             banks: (model != Module::MaestroA).then(|| Box::new([0; 0x2000])),
             lcd: (model == Module::Analyst).then(Box::default),

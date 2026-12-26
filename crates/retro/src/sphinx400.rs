@@ -1,13 +1,14 @@
 //! CXG Sphinx Junior, Royal, Granada and Supra. Wiring follows MAME's
 //! newcrest/{junior,royal} (BSD-3-Clause, hap). Play follows Sandro Ronco's
 //! chessengine interfaces. Only the board LEDs are needed on the Royal family.
+use crate::devices::seg7;
 use crate::{
     cpu::hmcs400::{Bus, Cpu, Part},
+    devices::leds::{self, LedMatrix},
     follow::{Clocked, Halt, Hands, Shown, target},
-    keypad::{self, Keypad},
-    leds::Matrix,
     opponent::Program,
-    pressure::{self, PressureBoard},
+    player::keypad::{self, Keypad},
+    player::pressure::{self, PressureBoard},
     rom::VerifiedSet,
 };
 use shakmaty::{Chess, File, Move, Role, Square};
@@ -32,7 +33,7 @@ impl Machine<Junior> {
             segments: 0,
             common: false,
             key: 0,
-            lcd: Matrix::new(30),
+            lcd: LedMatrix::new(30),
         };
         Machine::on(Part::Hd614140, set, io, 8_000_000)
     }
@@ -45,7 +46,7 @@ impl Machine<Royal> {
             rows: 0,
             key: 0,
             square: None,
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
             // D12 selects the second clock panel on the Royal.
             straps: if model == RoyalModel::Royal {
                 0x140c
@@ -129,7 +130,7 @@ pub(crate) struct Junior {
     segments: u32,
     common: bool,
     key: u32,
-    lcd: Matrix<30>,
+    lcd: LedMatrix<30>,
 }
 impl Junior {
     fn display(&mut self, now: u64) {
@@ -138,7 +139,7 @@ impl Junior {
         } else {
             self.segments
         };
-        self.lcd.set(now, 1, lit & 0x3fff_ffff);
+        self.lcd.drive(now, 1, lit & 0x3fff_ffff);
     }
 }
 impl Bus for Junior {
@@ -206,7 +207,7 @@ impl Keypad for Machine<Junior> {
                 v | (u8::from(duty.lit(0, pin, 0.25)) << i)
             })
         });
-        keypad::move_shown(p, keypad::square_shown(a, b), keypad::square_shown(c, d))
+        keypad::move_shown(p, seg7::square(a, b), seg7::square(c, d))
     }
 }
 impl Hands for Machine<Junior> {
@@ -231,12 +232,12 @@ pub(crate) struct Royal {
     key: u8,
     square: Option<Square>,
     straps: u16,
-    leds: Matrix<16>,
+    leds: LedMatrix<16>,
 }
 impl Royal {
     fn display(&mut self, now: u64) {
         self.leds
-            .set(now, u32::from(self.rows & 3), u32::from(!self.mux));
+            .drive(now, u32::from(self.rows & 3), u32::from(!self.mux));
     }
 }
 impl Bus for Royal {
@@ -302,17 +303,11 @@ impl PressureBoard for Machine<Royal> {
     }
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let duty = self.io.leds.look(self.cpu.cycles());
-        let axis = |row| {
-            let mut active = (0..8).filter(|&i| duty.lit(row, i, 0.01));
-            let n = active.next()?;
-            active.next().is_none().then_some(n)
-        };
         // D8 is the thinking indicator. Ignore coordinates while it is on.
         if self.io.rows & 0x10 != 0 {
             return (None, None);
         }
-        let square = axis(1).zip(axis(0)).map(|(f, r)| Square::new(8 * r + f));
-        (square, None)
+        (leds::crossing(duty.row(1, 0.01), duty.row(0, 0.01)), None)
     }
 }
 impl Hands for Machine<Royal> {

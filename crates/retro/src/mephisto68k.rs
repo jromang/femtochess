@@ -26,8 +26,12 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
+use crate::devices::board::START;
+use crate::devices::periodic::Periodic;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::mephisto::{Key, segment_char};
+use crate::mephisto::Key;
+use crate::mephisto::panel::{Panel, Question};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -358,7 +362,7 @@ pub struct Machine {
     pins: Pins,
     io: Io,
     cycles: u64,
-    next_tick: u64,
+    tick: Periodic,
 }
 
 debug_by_time!(Machine);
@@ -388,10 +392,7 @@ impl Machine {
             leds: 0,
             lcd: 0,
             common: false,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             keys: [0; 2],
             lit: Bitboard::EMPTY,
         };
@@ -408,7 +409,7 @@ impl Machine {
             pins,
             io,
             cycles: 0,
-            next_tick: model.clock() / 50,
+            tick: Periodic::every(model.clock() / 50),
         }
     }
 
@@ -456,7 +457,7 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 }
@@ -469,10 +470,10 @@ pub fn interleave(even: &[u8], odd: &[u8]) -> Vec<u8> {
 
 // ---- The machine as an engine ----
 
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::follow::{Clocked, Hands, Shown};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a finger stays on a key when typing a level.
 const TYPING: f64 = 0.5;
@@ -512,11 +513,17 @@ impl Machine {
     }
 }
 
-impl SensorBoard for Machine {
+impl Panel for Machine {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
 
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+}
+
+impl SensorBoard for Machine {
     fn set_square(
         &mut self,
         square: Square,
@@ -527,72 +534,54 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        Machine::display_text(self)
-    }
-
-    fn display(&self) -> [u8; 4] {
-        Machine::display(self)
-    }
-
-    /// INFO, 1, then 0 to the next page, CL to close (Ronco's interface for Amsterdam); INFO
-    /// twice on the Glasgow.
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        Some(if self.model.board() == Board::Glasgow {
-            (&[Key::Info, Key::Info, Key::A1], Key::White, Key::Cl)
-        } else {
-            (&[Key::Info, Key::A1], Key::White, Key::Cl)
-        })
-    }
-
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::E5,
-            Role::Bishop => Key::D4,
-            Role::Knight => Key::C3,
-            _ => Key::F6,
-        }
-    }
-
     /// The move on the display (`C2C4`), as Ronco's interface reads it; the board's LEDs flash
     /// whole files as they are driven, and are not read.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         self.take_lit();
-        let text: Vec<char> = self.display_text().to_ascii_lowercase().chars().collect();
-        let square = |f: char, r: char| {
-            Some(Square::from_coords(
-                File::from_char(f)?,
-                Rank::from_char(r)?,
-            ))
+        self.move_on_display(position)
+    }
+
+    fn before_move(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.clear_time(stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.tell_promotion(role, stop)
+    }
+
+    /// INFO, 1, then 0 to the next page, CL to close (Ronco's interface for Amsterdam); INFO
+    /// twice on the Glasgow.
+    fn promotion_asked(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Role>, Halt> {
+        let open: &[Key] = if self.model.board() == Board::Glasgow {
+            &[Key::Info, Key::Info, Key::A1]
+        } else {
+            &[Key::Info, Key::A1]
         };
-        let [f1, r1, f2, r2] = text[..] else {
-            return None;
+        let question = Question {
+            open,
+            next: Key::White,
+            close: Key::Cl,
         };
-        let (from, to) = (square(f1, r1)?, square(f2, r2)?);
-        if !position.us().contains(from) {
-            return None;
-        }
-        move_from_to(position, from, to, None)
+        self.ask_promotion(&question, stop)
     }
 }
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let clock = self.model.clock();
-        let (tick, level) = (clock / 50, self.model.irq_level());
+        let level = self.model.irq_level();
         let end = self.cycles + (seconds * clock as f64) as u64;
         let mut count = 0u32;
         let bus = &mut self
             .mem
             .bus(self.model.board(), &mut self.pins, &mut self.io);
         while self.cycles < end {
-            if self.cycles >= self.next_tick {
-                self.next_tick += tick;
+            if self.tick.due(self.cycles) {
                 bus.pins.ipl = level;
             }
             // A step takes at least four clocks. Keep the original stop
             // check at exactly 50,000 instructions even across a long tick.
-            let budget = ((end.min(self.next_tick) - self.cycles) as u32).min(4 * (50_000 - count));
+            let budget = ((end.min(self.tick.at()) - self.cycles) as u32).min(4 * (50_000 - count));
             let (done, steps) = bus68k::run_cycles(&mut self.cpu, bus, budget);
             self.cycles += u64::from(done);
             if bus68k::halted(&self.cpu) {

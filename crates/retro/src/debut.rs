@@ -27,9 +27,12 @@ use std::sync::Arc;
 use shakmaty::{CastlingSide, File, Position, Rank, Role, Square};
 
 use crate::cpu::i86::{Bus, I8086};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::Periodic;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::{Lamps, Leds, Press};
 use crate::rom::VerifiedSet;
 
 models! {
@@ -43,7 +46,7 @@ models! {
 pub const CLOCK: u64 = 5_400_000;
 
 /// The periodic interrupt's rate.
-const INTERRUPTS: u64 = 380;
+const INTERRUPTS: u32 = 380;
 
 impl Model {
     /// The 16 KB ROM as the CPU sees it at 0x4000, from the set's two 8 KB ROMs in order
@@ -110,8 +113,8 @@ struct Io {
     /// a bit per line.
     latch: [u8; 5],
     keys: u8,
-    pressed: Press,
-    leds: Lamps,
+    pressed: Buttons,
+    leds: LedMatrix<128>,
     /// The LCD's four digits as last shown (segments, MAME's order).
     lcd: [u8; 4],
     now: u64,
@@ -124,7 +127,8 @@ impl Io {
     fn drive_leds(&mut self) {
         let column = 1u16 << (self.latch[0] & 15);
         let rows = (!self.latch[0] >> 4) & 3;
-        self.leds.drive(self.now, column, rows);
+        self.leds
+            .drive(self.now, u32::from(column), u32::from(rows));
     }
 
     /// The LCD while the interrupt flag is set: each digit's latch, inverted by the backplane
@@ -176,7 +180,7 @@ impl Bus for Io {
         let select = self.latch[0] & 15;
         let data = match select {
             0 => self.keys >> line & 1,
-            1..=8 => self.pressed.rank(u32::from(select) - 1) >> line & 1,
+            1..=8 => self.pressed.rank(select - 1) >> line & 1,
             _ => 0,
         };
         !data
@@ -222,10 +226,7 @@ pub struct Machine {
     cpu: I8086,
     io: Io,
     cycles: u64,
-    /// When the next interrupt comes; the period in whole cycles and the rest over the rate.
-    next_tick: u64,
-    carry: u64,
-    looked: u64,
+    tick: Periodic,
 }
 
 debug_by_time!(Machine);
@@ -238,8 +239,8 @@ impl Machine {
             rom: model.image(set.bytes()),
             latch: [0; 5],
             keys: 0,
-            pressed: Press::default(),
-            leds: Lamps::default(),
+            pressed: Buttons::default(),
+            leds: LedMatrix::new(8),
             lcd: [0; 4],
             now: 0,
         };
@@ -247,9 +248,7 @@ impl Machine {
             cpu: I8086::new(),
             io,
             cycles: 0,
-            next_tick: CLOCK / INTERRUPTS,
-            carry: 0,
-            looked: 0,
+            tick: Periodic::from_first(CLOCK, INTERRUPTS),
         }
     }
 
@@ -269,19 +268,16 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.io.pressed = Press {
-            square: Some(square),
-            until: self.cycles + PRESSED,
-        };
+        let now = self.cycles;
+        self.io.pressed.press(square, now, PRESSED);
         self.run(seconds, stop)
     }
 
     /// The LEDs since the last look: a row a column of the latch (1 to 8), a column the rank
     /// LED (0) and the file LED (1).
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.cycles;
-        let since = std::mem::replace(&mut self.looked, now);
-        self.io.leds.take(since, now)
+        self.io.leds.look(now)
     }
 
     /// The LCD's four digits as 7-segment patterns (bit 0 segment a … bit 6 g, bit 7 the dot):
@@ -296,15 +292,13 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, PAUSE, PressureBoard};
+use crate::player::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.02;
-/// The digits 0 to 9 on the LCD.
-const DIGITS: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
 
 /// The square the LEDs show: one rank LED and one file LED lit.
-fn square_lit(leds: &Leds) -> Option<Square> {
+fn square_lit(leds: &Duty<128>) -> Option<Square> {
     let lit = |column: usize, row: usize| leds.duty(column, row) > LIT;
     let ranks: Vec<usize> = (1..=8).filter(|&c| lit(c, 0)).collect();
     let files: Vec<usize> = (1..=8).filter(|&c| lit(c, 1)).collect();
@@ -326,7 +320,7 @@ impl Machine {
         };
         for _ in 0..12 {
             self.press(Key::Level, 0.5, stop)?;
-            if self.lcd()[3] & 0x7f == DIGITS[usize::from(n)] {
+            if seg7::digit(self.lcd()[3] & 0x7f) == Some(n) {
                 break;
             }
         }
@@ -396,20 +390,14 @@ impl Clocked for Machine {
         let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
         let mut slices = 0u32;
         while self.cycles < end {
-            if self.cycles >= self.next_tick {
+            if self.tick.due(self.cycles) {
                 self.cpu.hold_irq();
-                self.next_tick += CLOCK / INTERRUPTS;
-                self.carry += CLOCK % INTERRUPTS;
-                if self.carry >= INTERRUPTS {
-                    self.carry -= INTERRUPTS;
-                    self.next_tick += 1;
-                }
             }
             if self.cycles >= self.io.pressed.next_event() {
-                self.io.pressed.service(self.cycles);
+                self.io.pressed.advance(self.cycles);
             }
             let deadline = end
-                .min(self.next_tick)
+                .min(self.tick.at())
                 .min(self.io.pressed.next_event().max(self.cycles + 1))
                 .min(self.cycles + SLICE);
             let budget = (deadline - self.cycles) as u32;

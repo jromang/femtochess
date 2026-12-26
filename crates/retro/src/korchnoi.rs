@@ -86,7 +86,7 @@ impl Machine {
         Self {
             cpu: Cpu::new(),
             board: Board {
-                rom: crate::r65c02::image(&[(0, set.bytes())]),
+                rom: crate::image::placed(&[(0, set.bytes())]),
                 ram: vec![0; 1024].into_boxed_slice(),
                 input: 0,
                 irq: false,

@@ -15,9 +15,10 @@
 //! the first Mephistos, Mattel's Computer Chess, the AVR-Max…) and the Z80 and 8080 ones (the
 //! Chess Challengers, the SC 2 and SLC 1) share it.
 
-use shakmaty::{Chess, File, Move, Rank, Square};
+use shakmaty::{Chess, Move, Square};
 
 use crate::follow::{Clocked, Halt, Shown, move_from_to};
+use crate::player::steady::Steady;
 
 /// How long a finger stays on a key, and on Enter (seconds of the machine's time), for the
 /// machines typed as Ronco's Z80 and 8080 interfaces type them.
@@ -29,31 +30,6 @@ pub(crate) const LOOK: f64 = 0.25;
 /// quarter of a second) is the machine's: a display that flashes while the machine thinks (its
 /// best move so far) is not steady.
 const STEADY: f64 = 0.75;
-
-/// The files a to h as 7-segment patterns (bit 0 segment a … bit 6 g): `A b C d E F G H`.
-pub(crate) const FILES: [u8; 8] = [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76];
-/// The files a to h as the Chess Challengers and the SC 2 show them: `A b C d E F g H`, the g
-/// like a 9.
-pub(crate) const FILES_LOW_G: [u8; 8] = [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x6f, 0x76];
-/// The ranks 1 to 8 as 7-segment patterns.
-pub(crate) const RANKS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
-
-/// The square a letter and a digit of a 7-segment display show, in [`FILES`] and [`RANKS`]
-/// (the dots ignored).
-pub(crate) fn square_shown(file: u8, rank: u8) -> Option<Square> {
-    square_in(file, rank, &FILES, &RANKS)
-}
-
-/// The square a file's and a rank's segments show, in the tables `files` and `ranks` (the dots
-/// ignored).
-pub(crate) fn square_in(file: u8, rank: u8, files: &[u8; 8], ranks: &[u8; 8]) -> Option<Square> {
-    let f = files.iter().position(|&d| d == file & 0x7f)?;
-    let r = ranks.iter().position(|&d| d == rank & 0x7f)?;
-    Some(Square::from_coords(
-        File::new(f as u32),
-        Rank::new(r as u32),
-    ))
-}
 
 /// The move of `position` from `from` to `to` (a castling shown as the king's move), a
 /// promotion to a queen.
@@ -104,22 +80,13 @@ pub(crate) fn answer<M: Keypad>(
     let start = machine.seconds();
     let look = machine.look_time();
     let looks = (machine.steady_time() / look).ceil().max(1.0) as u32;
-    let mut steady = 0;
-    let mut last = None;
-    let mut since = start;
+    let mut steady = Steady::new(looks, start);
     machine.shown_move(position);
     while machine.seconds() - start < longest {
         machine.watch(look, stop).ok()?;
         let shown = machine.shown_move(position);
-        if shown.is_some() && shown == last {
-            steady += 1;
-        } else {
-            steady = 0;
-            since = machine.seconds();
-        }
-        last = shown;
-        if steady >= looks {
-            return shown.map(|m| Shown { m, at: since });
+        if let Some((m, at)) = steady.look(shown, machine.seconds()) {
+            return Some(Shown { m, at });
         }
         machine.between_looks(stop).ok()?;
     }

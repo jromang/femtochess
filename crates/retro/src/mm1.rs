@@ -22,14 +22,17 @@
 
 use std::sync::Arc;
 
-use shakmaty::{Bitboard, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
 use crate::brikett::{Lcd, Levels};
 use crate::cpu::cosmac::{self, Cpu};
+use crate::devices::board::START;
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 pub use crate::mephisto::Key;
+use crate::mephisto::panel::{Panel, Question};
 use crate::opponent::Program;
-use crate::r65c02::{Lamps, Leds};
 use crate::rom::VerifiedSet;
 
 models! {
@@ -60,7 +63,7 @@ impl Model {
 
     /// The 32 KB from `$0000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -124,7 +127,7 @@ struct Io {
     leds: u8,
     occupied: Bitboard,
     magnets: bool,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     lcd: Lcd,
     /// The cycle count the current slice started at.
     now: u64,
@@ -174,11 +177,13 @@ impl cosmac::Bus for Io {
             2 => self.keypad = !value,
             4 => {
                 self.mux = value;
-                self.lamps.drive(self.now, u16::from(!self.mux), self.leds);
+                self.lamps
+                    .drive(self.now, u32::from(!self.mux), u32::from(self.leds));
             }
             5 => {
                 self.leds = value;
-                self.lamps.drive(self.now, u16::from(!self.mux), self.leds);
+                self.lamps
+                    .drive(self.now, u32::from(!self.mux), u32::from(self.leds));
             }
             6 => self.lcd.write(self.now, value),
             _ => {}
@@ -212,7 +217,6 @@ pub struct Machine {
     model: Model,
     cpu: Cpu,
     io: Io,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -230,12 +234,9 @@ impl Machine {
             keys: [0; 2],
             mux: 0xff,
             leds: 0,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             magnets: model.plays_on_board(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             lcd: Lcd::default(),
             now: 0,
         };
@@ -243,7 +244,6 @@ impl Machine {
             model,
             cpu: Cpu::new(cosmac::Model::Cdp1806),
             io,
-            looked: 0,
         }
     }
 
@@ -273,10 +273,9 @@ impl Machine {
     }
 
     /// The board's LEDs since the last look: a row a rank, a column a file.
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.cpu.cycles;
-        let since = std::mem::replace(&mut self.looked, now);
-        self.io.lamps.take(since, now)
+        self.io.lamps.look(now)
     }
 
     /// The LCD's four digits, left to right, as 7-segment patterns (bit 0 segment a … bit 6 g,
@@ -289,7 +288,7 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| crate::mephisto::segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 
@@ -305,8 +304,8 @@ use shakmaty::{Chess, Move, Role};
 
 use crate::brikett::{HAND_PAUSE, LIT, TAP, coordinate_key, first_level, lcd_move, level_keys};
 use crate::follow::{Clocked, Hands, Shown, target};
-use crate::keypad::{self, Keypad};
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::player::keypad::{self, Keypad};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 impl Machine {
     /// Sets `level` as Ronco's interfaces do: LEV, the level's keys, ENT. MM I takes a digit,
@@ -354,11 +353,17 @@ impl Keypad for Machine {
     }
 }
 
-impl SensorBoard for Machine {
+impl Panel for Machine {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
 
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+}
+
+impl SensorBoard for Machine {
     /// A hand stays a second on each square, and waits a second before it lifts a piece (Ronco's
     /// interface waits half a second more around a castling).
     fn set_square(
@@ -374,35 +379,30 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds.max(HAND_PAUSE), stop)
     }
 
-    fn display_text(&self) -> String {
-        Machine::display_text(self)
-    }
-
-    fn display(&self) -> [u8; 4] {
-        Machine::display(self)
-    }
-
-    /// The piece keys: F (queen), E (rook), D (bishop), C (knight).
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::E5,
-            Role::Bishop => Key::D4,
-            Role::Knight => Key::C3,
-            _ => Key::F6,
-        }
-    }
-
-    /// INFO, 1, then 0 to the next page, INFO to close (Ronco's interface).
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        Some((&[Key::Info, Key::A1], Key::White, Key::Info))
-    }
-
     /// The move on the LCD, its squares' LEDs lit on the board (Ronco's interface).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let leds = self.leds();
         let m = lcd_move(self.display(), position)?;
         let lit = |s: Square| leds.duty(usize::from(s.rank()), usize::from(s.file())) > LIT;
         (lit(m.from()?) || lit(target(position, m))).then_some(m)
+    }
+
+    fn before_move(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.clear_time(stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.tell_promotion(role, stop)
+    }
+
+    /// INFO, 1, then 0 to the next page, INFO to close (Ronco's interface).
+    fn promotion_asked(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Role>, Halt> {
+        let question = Question {
+            open: &[Key::Info, Key::A1],
+            next: Key::White,
+            close: Key::Info,
+        };
+        self.ask_promotion(&question, stop)
     }
 }
 

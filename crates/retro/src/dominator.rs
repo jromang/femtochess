@@ -19,12 +19,15 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::board::{Buttons, START};
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Lamps, Leds, Press, Ticker};
+use crate::r65c02::{Board, Core};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -59,7 +62,7 @@ impl Model {
 
     /// The 64 KB the CPU's addresses read, the set's ROM at `$8000` (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 
     /// The level New Game leaves it at, as the square pressed after Level (Ronco's interfaces).
@@ -129,8 +132,8 @@ struct Io {
     /// The pieces the magnets see (Commander).
     occupied: Bitboard,
     /// The square pressed now (Dominator, Galaxy).
-    pressed: Press,
-    lamps: Lamps,
+    pressed: Buttons,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -140,7 +143,7 @@ impl Io {
     fn input(&self, offset: u16) -> u8 {
         let data = match offset {
             0..=7 if self.magnets => (self.occupied.0 >> (8 * offset)) as u8,
-            0..=7 => self.pressed.rank(u32::from(offset)),
+            0..=7 => self.pressed.rank(offset as u8),
             8 | 9 => self.keys[usize::from(offset & 1)],
             _ => 0,
         };
@@ -172,7 +175,7 @@ impl Io65 for Io {
         if address & 0xfff0 == 0x4000 {
             let row = address & 0x0f;
             if !self.galaxy || row < 8 {
-                self.lamps.drive(self.now, 1 << row, value);
+                self.lamps.drive(self.now, 1 << row, u32::from(value));
             }
         }
     }
@@ -192,7 +195,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -201,9 +204,8 @@ impl Board for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The LEDs at the last look.
-    last: Option<Leds>,
+    last: Option<Duty<128>>,
 }
 
 debug_by_time!(Machine);
@@ -219,19 +221,15 @@ impl Machine {
             galaxy: model.galaxy(),
             magnets: model.magnets(),
             keys: [0; 2],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: Press::default(),
-            lamps: Lamps::default(),
+            occupied: START,
+            pressed: Buttons::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         // The NMI from a 4020's output: a pulse every 8192 cycles.
         Machine {
             model,
-            core: Core::new(mem, io, CLOCK, Ticker::new(0x2000, 1, 1)),
-            looked: 0,
+            core: Core::new(mem, io, CLOCK, Pulse::new(Periodic::every(0x2000), 1)),
             last: None,
         }
     }
@@ -259,11 +257,11 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if !self.model.magnets() {
-            let until = self.core.cycles() + self.model.delay();
-            self.core.board().pressed = Press {
-                square: Some(square),
-                until,
-            };
+            let now = self.core.cycles();
+            self.core
+                .board()
+                .pressed
+                .press(square, now, self.model.delay());
             return self.run(seconds, stop);
         }
         self.core.board().occupied.toggle(square);
@@ -287,10 +285,9 @@ impl Machine {
     /// The LEDs since the last look: on the Dominator and the Commander a row a rank (8 the
     /// status LEDs), a column a file; on the Galaxy row n has the n-th file's LED in column 4,
     /// the rank n + 1's in column 5, status LEDs in column 6.
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board().lamps.take(since, now)
+        self.core.board().lamps.look(now)
     }
 }
 
@@ -299,7 +296,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, LOOK, PAUSE, Sensory};
+use crate::player::sensory::{self, FINGER, LOOK, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -438,7 +435,7 @@ impl Clocked for Machine {
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// Move: the machine plays the side to move.
@@ -452,7 +449,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

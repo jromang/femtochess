@@ -7,6 +7,7 @@
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
 use crate::follow::{Clocked, Halt, Shown, move_from_to, target};
+use crate::player::steady::Steady;
 
 /// How long a finger presses a square or a key, and the pause after a piece is lifted (seconds
 /// of the machine's time).
@@ -102,9 +103,7 @@ fn shown<M: PressureBoard>(
     stop: &dyn Fn() -> bool,
 ) -> Option<(Square, Option<Role>, f64)> {
     let start = machine.seconds();
-    let mut steady = 0;
-    let mut last = None;
-    let mut since = start;
+    let mut steady = Steady::new(STEADY, start);
     machine.look_squares();
     while machine.seconds() - start < longest {
         machine.watch(LOOK, stop).ok()?;
@@ -114,15 +113,8 @@ fn shown<M: PressureBoard>(
             .filter(|&s| wanted(s))
             .fold(Bitboard::EMPTY, shakmaty::Bitboard::with)
             .single_square();
-        if square.is_some() && square == last {
-            steady += 1;
-        } else {
-            steady = 0;
-            since = machine.seconds();
-        }
-        last = square;
-        if steady >= STEADY {
-            return square.map(|s| (s, promotion, since));
+        if let Some((square, since)) = steady.look(square, machine.seconds()) {
+            return Some((square, promotion, since));
         }
         machine.between_looks(stop).ok()?;
     }

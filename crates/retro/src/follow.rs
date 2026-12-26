@@ -628,11 +628,10 @@ pub(crate) mod tests {
     use shakmaty::{Bitboard, Square};
 
     use super::*;
-    use crate::keypad::{self, Keypad};
-    use crate::mephisto::Key;
-    use crate::pressure::{self, PressureBoard};
-    use crate::r65c02::{self, Sensory};
-    use crate::sensors::{self, SensorBoard};
+    use crate::player::keypad::{self, Keypad};
+    use crate::player::pressure::{self, PressureBoard};
+    use crate::player::sensors::{self, SensorBoard};
+    use crate::player::sensory::{self, Sensory};
 
     const NEVER: fn() -> bool = || false;
 
@@ -662,10 +661,6 @@ pub(crate) mod tests {
     }
 
     impl SensorBoard for Dark {
-        fn press(&mut self, _key: Key, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
         fn set_square(
             &mut self,
             _square: Square,
@@ -676,20 +671,8 @@ pub(crate) mod tests {
             self.wait(seconds)
         }
 
-        fn display_text(&self) -> String {
-            String::new()
-        }
-
-        fn display(&self) -> [u8; 4] {
-            [0; 4]
-        }
-
-        fn promotion_key(&self, _role: Role) -> Key {
-            Key::Ent
-        }
-
-        fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-            None
+        fn press_promotion(&mut self, _role: Role, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+            Ok(())
         }
 
         fn shown_move(&mut self, _position: &Chess) -> Option<Move> {
@@ -854,7 +837,7 @@ pub(crate) mod tests {
         assert_eq!(pressure::answer(&mut dark, &position, 75.0, &NEVER), None);
         gave_up_at(dark.now(), 75.0);
         let mut dark = Dark::default();
-        assert_eq!(r65c02::answer(&mut dark, &position, 75.0, &NEVER), None);
+        assert_eq!(sensory::answer(&mut dark, &position, 75.0, &NEVER), None);
         gave_up_at(dark.now(), 75.0);
     }
 
@@ -1417,6 +1400,14 @@ pub(crate) use crate::cpu::linked::{entry as linked_entry, step as linked_step};
 #[cfg(feature = "bench-waits")]
 static WAITS: std::sync::Mutex<[[u64; 4]; 2]> = std::sync::Mutex::new([[0; 4]; 2]);
 
+/// The counts, whole even after a panic: they are only added to.
+#[cfg(feature = "bench-waits")]
+fn waits() -> std::sync::MutexGuard<'static, [[u64; 4]; 2]> {
+    WAITS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[cfg(feature = "bench-waits")]
 pub(crate) fn reset_cycles() {
     LOCAL.set([0; 4]);
@@ -1434,7 +1425,7 @@ pub(crate) fn record_cycles(index: usize, start: u32, wait: u32) {
 #[cfg(feature = "bench-waits")]
 pub(crate) fn collect_cycles(role: usize) {
     let sample = LOCAL.replace([0; 4]);
-    for (total, value) in WAITS.lock().unwrap()[role].iter_mut().zip(sample) {
+    for (total, value) in waits()[role].iter_mut().zip(sample) {
         *total += value;
     }
 }
@@ -1451,7 +1442,7 @@ pub(crate) fn start_time() -> (Instant, Option<[u64; 15]>) {
     #[cfg(feature = "bench-waits")]
     {
         crate::cpu::linked::reset();
-        *WAITS.lock().unwrap() = [[0; 4]; 2];
+        *waits() = [[0; 4]; 2];
     }
     (Instant::now(), COUNTERS.get().map(|sample| sample(true)))
 }
@@ -1493,7 +1484,7 @@ pub(crate) fn report_time(
         if entries != 0 || steps != 0 {
             println!("P4LINKED {phase} {entries} {early} {steps}");
         }
-        let samples = *WAITS.lock().unwrap();
+        let samples = *waits();
         if samples != [[0; 4]; 2] {
             for (role, [work, native, rust, fallback]) in
                 ["primary", "secondary"].into_iter().zip(samples)

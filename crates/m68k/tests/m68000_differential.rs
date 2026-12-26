@@ -8,6 +8,7 @@
 //! or `m68k` runs on to an odd address without the address error the test data has, is not counted. Known
 //! disagreements are listed in `differs` (with why we keep our behaviour).
 
+use femtochess_random::Xorshift64;
 use m68k::m68000::Cpu;
 use m68k::m68000::opcodes::find;
 use m68k::{Bus, BusFault, FunctionCode, IackResponse, Size};
@@ -86,17 +87,6 @@ impl m68k_oracle::AddressBus for Ram {
     }
 }
 
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 >> 16) as u32
-    }
-}
-
 /// Instructions whose outcome the two cores legitimately differ on, with the reason.
 fn differs(text: &str) -> bool {
     // Line A/F and TRAP are reported to the host by `m68k` instead of taken as exceptions.
@@ -112,17 +102,17 @@ fn differs(text: &str) -> bool {
 #[test]
 #[ignore = "long: 20 000 instructions against another core"]
 fn measure_random_instruction_streams_match_m68k() {
-    let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+    let mut rng = Xorshift64::after(0x2545_F491_4F6C_DD1D);
     let mut mismatches = Vec::new();
     let mut checked = 0;
     while checked < 20_000 {
-        let op = rng.next() as u16;
+        let op = rng.draw_u32() as u16;
         if find(op).is_none() {
             continue;
         }
         let mut code = op.to_be_bytes().to_vec();
         for _ in 0..4 {
-            code.extend_from_slice(&((rng.next() as u16) & 0xFFFE).to_be_bytes());
+            code.extend_from_slice(&((rng.draw_u32() as u16) & 0xFFFE).to_be_bytes());
         }
         let (text, _) = disassemble(&code, START);
         if differs(&text) {
@@ -135,12 +125,12 @@ fn measure_random_instruction_streams_match_m68k() {
         mem.put(0, &0x0010_0000u32.to_be_bytes());
         mem.put(4, &START.to_be_bytes());
         mem.put(START, &code);
-        let d: Vec<u32> = (0..8).map(|_| rng.next()).collect();
+        let d: Vec<u32> = (0..8).map(|_| rng.draw_u32()).collect();
         // Even address registers inside RAM keep both cores away from address errors and wrapping.
         let a: Vec<u32> = (0..7)
-            .map(|_| (rng.next() & 0x000F_FFFE) | 0x0010_0000)
+            .map(|_| (rng.draw_u32() & 0x000F_FFFE) | 0x0010_0000)
             .collect();
-        let sr = 0x2700 | (rng.next() as u16 & 0x1F);
+        let sr = 0x2700 | (rng.draw_u32() as u16 & 0x1F);
 
         let mut ours_bus = mem.clone();
         let mut ours = Cpu::new();

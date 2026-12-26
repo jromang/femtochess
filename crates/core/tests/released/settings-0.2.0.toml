@@ -1,0 +1,39 @@
+# FemtoChess settings. A wrong value falls back to its default.
+
+[game]
+opponent = "vintage"  # human-like | strong | vintage
+vintage = "mm4"  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)
+vintage_level = 3  # its level, 1 the quickest
+vintage_speed = "real"  # live (on during your turn too, as the original) | real (real time) | fast
+vintage_recent = ["mm4", "rebel5"]  # the vintage programs chosen last, the latest first
+vintage_favourites = ["supercon", "mm5"]  # the vintage programs starred in the picker
+elo = 1850  # 600 to 2600
+player_elo = 1650  # yours, 600 to 2600; "auto": your Lichess rating, else Maia's level
+color = "random"  # white | black | random
+time = "40/90/30+30"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | depth 10 | nodes 500
+book = "performance.bin"  # a file of books/engine/, or none
+human_time = false  # Maia takes a human's time over its moves
+mode = "kibitz"  # normal | brain (Gaia thinks on your time) | analysis | kibitz | observe | ponder (Gaia watches)
+tutor = "players"  # off | mistakes (? and ?? stop the game; the saved game annotated) | players (and what players of your rating play)
+
+[sound]
+level = "all"  # off | essential | all
+voice = "fr-siwis"  # a voice of voices/ (en-al, nl-dirkjan…), or off
+speak = "both"  # opponent | both: whose moves the voice says
+
+[computer]  # the engine of a computer of the network (femtochess-bridge), in Gaia's place
+id = "b1d9e0f2"  # its bridge's id, empty: the board's own engine
+name = "Study PC"
+
+[online]
+rated = true  # Lichess games count for the ratings
+ai_level = 6  # the Lichess AI, 1 to 8
+
+[device]
+time_zone = "America/Santiago"  # Europe/Paris, America/New_York…: the time shown and the games' dates
+clock_at_rest = "never"  # minutes without a touch or a move, out of a game, before the clock shows; "never"
+time_in_bar = false  # the time and the date in the top bar
+time_format = "12"  # auto (as the language) | 24 | 12
+
+[ui]
+language = "fr"  # en | fr | de | nl | es | it

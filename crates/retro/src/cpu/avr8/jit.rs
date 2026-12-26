@@ -1,7 +1,7 @@
 //! Linked ATmega88 flash. The data space doubles as the register file.
 //! Return before I/O, sleep or interrupt-mask changes. Each entry checks
 //! the earlier of the next timer event and the board slice deadline.
-use super::{Cpu, DATA_SIZE, Decoded, FLASH_WORDS};
+use super::{Accelerator, Cpu, DATA_SIZE, Decoded, FLASH_WORDS, Halt};
 use crate::rv32::{Bounds, Image, Linked, RomCache};
 use std::sync::Arc;
 
@@ -100,6 +100,20 @@ impl Cpu {
             self.timer_due();
         }
         cycles
+    }
+}
+
+/// The translated flash.
+pub(super) struct Native;
+
+impl Accelerator<Cpu, ()> for Native {
+    fn start(_: &mut Cpu, (): &mut ()) -> Self {
+        Self
+    }
+
+    #[inline(always)]
+    fn try_run(&mut self, cpu: &mut Cpu, (): &mut (), budget: u32) -> Result<u32, Halt> {
+        Ok(cpu.run_native(budget))
     }
 }
 

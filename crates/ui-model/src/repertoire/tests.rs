@@ -311,7 +311,7 @@ fn lines_on_the_board() {
     assert_eq!(table.line().game().ply_count(), 0);
     let kept = table.ui.repertoires().to_toml();
     let mut again = Table::new(Orientation::WhiteBottom);
-    again.ui.set_repertoires(Some(&kept));
+    again.ui.restore_openings(Progress::from_toml(&kept).0);
     assert_eq!(again.ui.repertoires(), table.ui.repertoires());
 
     // Back to what to train, then Home: no game started.

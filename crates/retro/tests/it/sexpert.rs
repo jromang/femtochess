@@ -1,11 +1,12 @@
 //! Novag's Super Expert and Super Forte.
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
-use femtochess_retro::follow::Hands;
-use femtochess_retro::sexpert::{Key, Machine, Model, SuperExpert};
+use femtochess_retro::follow::{Clocked, Hands};
+use femtochess_retro::sexpert::{Key, Machine, Model};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position, Role, Square};
+use shakmaty::{Chess, Move, Position, Role, Square};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): the square pressed
 /// after Set Level, quickest first.
@@ -20,31 +21,6 @@ fn parse(position: &Chess, m: &str) -> Move {
         .expect("legal")
 }
 
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut SuperExpert, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
-
 /// Every model plays both sides, at its quickest level (5 s a move).
 #[test]
 #[ignore = "needs the ROMs"]
@@ -52,10 +28,10 @@ fn every_model_plays() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
-        let mut machine = SuperExpert::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         let (_, moves) = game(&mut machine, false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let mut machine = SuperExpert::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         let (_, moves) = game(&mut machine, true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
@@ -92,46 +68,9 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::SuperExpertC, Model::SuperForteC] {
         let set = roms::load(model.set());
-        let mut machine = SuperExpert::new(model, &set, LEVELS[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        let mut machine = engine_at(&set, LEVELS[0]);
+        takeback(&mut machine);
     }
-}
-
-/// Plays the game `moves` (UCI) with the machine as White if `white`: its moves must be the
-/// game's, and its last one is returned.
-fn replay(machine: &mut SuperExpert, white: bool, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let moves: Vec<&str> = moves.split_whitespace().collect();
-    for (ply, &expected) in moves.iter().enumerate() {
-        let m = if (ply % 2 == 0) == white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            parse(&position, expected)
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's last move")
 }
 
 /// The machine's own promotion, its piece read in its board in RAM (Ronco's interface): the
@@ -143,7 +82,7 @@ fn the_machines_promotion_is_read() {
         let set = roms::load(model.set());
         let game = "a2a3 g7g6 g1h3 f8g7 e2e3 d7d5 e3e4 c8h3 b1c3 h3e6 c3a4 d5e4 a1a2 e6a2 \
                     f2f4 e4f3 h1g1 f3f2 e1e2";
-        let last = replay(&mut SuperExpert::new(model, &set, "a1"), false, game);
+        let last = last_move(&mut engine_at(&set, "a1"), false, game);
         assert_eq!(uci(last), "f2g1q", "{model:?}");
     }
 }

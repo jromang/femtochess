@@ -125,6 +125,8 @@ def main() -> None:
         shutil.copyfile(ROOT / "LICENSE", folder / "GPL.txt")
         for name in ("OFL.txt", "DejaVu-LICENSE.txt"):
             shutil.copyfile(ROOT / "crates/ui/ui/fonts" / name, folder / name)
+        shutil.copyfile(ROOT / "THIRD_PARTY.md", folder / "THIRD_PARTY.md")
+        shutil.copytree(ROOT / "LICENSES", folder / "LICENSES")
         shutil.copyfile(ROOT / "tools/desktop/README.txt", folder / "README.txt")
         exe = package(folder, Path(tmp) / "extracted")
         smoke_test(exe, Path(tmp))

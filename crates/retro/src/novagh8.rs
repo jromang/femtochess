@@ -7,62 +7,31 @@
 //! second-generation firmware. The Sapphires have a keypad instead of a
 //! pressure board. The other models use rank and file LEDs to indicate moves.
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, File, Move, Rank, Role, Square};
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::cpu::h8::{Board, Core, Part};
-use crate::follow::{self, Clocked, Follower, Halt, Hands, Shown};
+use crate::follow::{self, Clocked, Halt, Hands, Shown};
 use crate::keypad::{self, Keypad};
 use crate::leds::Matrix;
+use crate::opponent::Program;
 use crate::pressure::{self, PressureBoard};
+use crate::rom::VerifiedSet;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Model {
-    Sapphire,
-    Sapphire2,
-    Diamond,
-    Diamond2,
-    Zircon,
-    Emerald,
-    Obsidian,
+models! {
+    pub enum Model {
+        Sapphire = "sapphire",
+        Sapphire2 = "sapphire2",
+        Diamond = "diamond",
+        Diamond2 = "diamond2",
+        Zircon = "zircon2",
+        Emerald = "emerclp",
+        Obsidian = "obsidian",
+    }
 }
 use Model::{Diamond, Diamond2, Emerald, Obsidian, Sapphire, Sapphire2, Zircon};
 
 impl Model {
-    pub const ALL: [Model; 7] = [
-        Sapphire, Sapphire2, Diamond, Diamond2, Zircon, Emerald, Obsidian,
-    ];
-
-    pub fn set(self) -> &'static str {
-        match self {
-            Sapphire => "sapphire",
-            Sapphire2 => "sapphire2",
-            Diamond => "diamond",
-            Diamond2 => "diamond2",
-            Zircon => "zircon2",
-            Emerald => "emerclp",
-            Obsidian => "obsidian",
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Sapphire => "Sapphire 1994",
-            Sapphire2 => "Sapphire II 1997",
-            Diamond => "Diamond 1994",
-            Diamond2 => "Diamond II 1997",
-            Zircon => "Zircon II 1995",
-            Emerald => "Emerald Classic Plus 1997",
-            Obsidian => "Obsidian 2003",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn keypad(self) -> bool {
         matches!(self, Sapphire | Sapphire2)
     }
@@ -70,15 +39,16 @@ impl Model {
         matches!(self, Diamond | Diamond2 | Sapphire | Sapphire2)
     }
 
+    fn first_level(self) -> Square {
+        if matches!(self, Emerald | Obsidian) {
+            Square::C1
+        } else {
+            Square::B2
+        }
+    }
+
     fn level(self, name: &str) -> Option<Square> {
         let name = name.trim();
-        if name.is_empty() {
-            return Some(if matches!(self, Emerald | Obsidian) {
-                Square::C1
-            } else {
-                Square::B2
-            });
-        }
         if matches!(self, Diamond | Diamond2 | Zircon) {
             return Square::from_ascii(name.as_bytes()).ok();
         }
@@ -265,23 +235,16 @@ impl Board for Io {
 }
 
 #[derive(Clone)]
-struct Machine {
+pub struct Machine {
     model: Model,
     core: Core<Io>,
     ply: usize,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
-    fn new(model: Model, set: &[u8]) -> Self {
+    pub fn new(model: Model, set: &VerifiedSet) -> Self {
         let (part, clock) = match model {
             Sapphire2 | Diamond2 => (Part::H8325, 16_000_000),
             Obsidian => (Part::H83214, 16_000_000),
@@ -289,7 +252,7 @@ impl Machine {
         };
         let io = Io {
             model,
-            book: Arc::from(&set[0x8000..]),
+            book: Arc::from(&set.bytes()[0x8000..]),
             ram: vec![0; if model.banked() { 0x20000 } else { 0 }].into_boxed_slice(),
             keys: [0; 3],
             square: None,
@@ -298,20 +261,13 @@ impl Machine {
             shift: 0,
             lcd: std::array::from_fn(|_| Matrix::new(16)),
         };
-        let mut core = Core::new(part, &set[..0x8000], clock, io);
-        core.irq(if model.banked() { 2 } else { 0 }, true);
+        let mut core = Core::new(part, &set.bytes()[..0x8000], clock, io);
+        core.set_irq(if model.banked() { 2 } else { 0 }, true);
         Self {
             model,
             core,
             ply: 0,
         }
-    }
-
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
-    }
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
     }
 
     /// Read the LCD over one scan interval. The older four-digit glass
@@ -463,12 +419,6 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    fn seconds(&self) -> f64 {
-        self.seconds()
-    }
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(seconds, stop)
-    }
     fn press_square(
         &mut self,
         square: Square,
@@ -537,12 +487,6 @@ impl PressureBoard for Machine {
 }
 
 impl Keypad for Machine {
-    fn seconds(&self) -> f64 {
-        self.seconds()
-    }
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(seconds, stop)
-    }
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         // Sapphire stores each played move as source then destination,
         // with rank 8 in the top row of its 0x88 board.
@@ -559,11 +503,12 @@ impl Keypad for Machine {
 }
 
 impl Clocked for Machine {
-    fn seconds(&self) -> f64 {
-        self.seconds()
-    }
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(seconds, stop)
+        self.core.run(seconds, stop)
+    }
+
+    fn seconds(&self) -> f64 {
+        self.core.seconds()
     }
 }
 
@@ -610,103 +555,21 @@ impl Hands for Machine {
     }
 }
 
-fn switched_on(fresh: &Machine, level: Square, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(6., stop)?;
-    m.change_level(level, stop)?;
-    Ok(m)
-}
+impl Program for Machine {
+    type Model = Model;
+    type Level = Square;
 
-#[derive(Clone, Debug)]
-pub struct Novag {
-    model: Model,
-    fresh: Machine,
-    level: Square,
-    follower: Follower<Machine>,
-}
-
-impl Novag {
-    pub fn new(model: Model, set: &[u8], level: &str) -> Novag {
-        let n = model.level(level).unwrap_or(Square::A1);
-        Novag {
-            model,
-            fresh: Machine::new(model, set),
-            level: n,
-            follower: Follower::default(),
-        }
+    fn level(&self, text: &str) -> Option<Square> {
+        self.model.level(text)
     }
 
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
+    fn first_level(&self) -> Square {
+        self.model.first_level()
     }
 
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Novag {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(n) = self.model.level(value)
-            && n != self.level
-        {
-            self.level = n;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(6., stop)?;
+        self.change_level(level, stop)?;
+        Ok(())
     }
 }

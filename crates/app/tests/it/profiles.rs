@@ -74,7 +74,7 @@ fn shared_profiles_survive_restart_and_only_start_replaces_play() {
 }
 
 #[test]
-fn damaged_profile_file_is_kept() {
+fn a_damaged_profile_file_is_kept_aside() {
     const PROFILES: &str = "config/profiles.json";
     let card = Card::new("broken-profiles");
     card.write(PROFILES, "bad profile");
@@ -82,6 +82,7 @@ fn damaged_profile_file_is_kept() {
     device.touch(Command::OpenSettings);
     device.touch(Command::OpenProfiles);
     device.touch(Command::SaveProfile);
-    assert!(device.ui().profiles().is_empty());
-    assert_eq!(card.text(PROFILES), "bad profile");
+    assert_eq!(device.ui().profiles().len(), 1);
+    assert_ne!(card.text(PROFILES), "bad profile");
+    assert_eq!(card.text("config/profiles.json.bad"), "bad profile");
 }

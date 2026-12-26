@@ -1,0 +1,153 @@
+// The look of every screen: its colours, fonts, sizes of text, spaces, corners and lines. A screen
+// takes them from here and writes none itself (crates/ui/tests/theme.rs).
+
+// The fonts, bundled as the board will have them (tools/fonts/subset.py). Noto Sans Regular comes
+// last: Slint 1.19 pre-renders the windows' default family from the file of that family imported
+// last, and would then leave that file's own weight out.
+import "fonts/NotoSans-SemiBold.ttf";
+import "fonts/NotoSans-Bold.ttf";
+import "fonts/NotoSans-Regular.ttf";
+import "fonts/DejaVuSansMono.ttf";
+import "fonts/DejaVuSansMono-Bold.ttf";
+import "fonts/NotoSansSymbols2-Regular.ttf";
+
+/// The colours and the fonts.
+export global Theme {
+    // Grounds, from the darkest.
+    out property <color> off: #000000;
+    out property <color> ground: #0D1012;
+    // Behind a sheet that covers the screen in part.
+    out property <color> veil: #0D1012A6;
+    // The side to move, and Lichess's part of the analysis.
+    out property <color> strip: #131A1F;
+    out property <color> sheet: #161B1F;
+    out property <color> card: #171C20;
+    out property <color> card-main: #1A2228;
+    out property <color> surface: #1F252A;
+    out property <color> sheet-surface: #222A30;
+    out property <color> surface-pressed: #2A323A;
+    // What is chosen, under its blue border.
+    out property <color> chosen: #1A2E3B;
+    // The grounds of a bar that asks for something: a move, a repair, praise.
+    out property <color> amber-ground: #2A2214;
+    out property <color> coral-ground: #2E1A16;
+    out property <color> blue-ground: #14242E;
+    // The emulated e-board's window.
+    out property <color> table: #2A2420;
+
+    // Lines, and what fills up or slides.
+    out property <color> row-line: #1A2025;
+    out property <color> line: #20262B;
+    out property <color> groove: #2B3339;
+    out property <color> scroll-bar: #3A4248;
+    out property <color> outline: #3A434A;
+
+    // Text, from the brightest.
+    out property <color> text: #EEE9DF;
+    out property <color> soft: #D9D5CC;
+    out property <color> muted: #A9AEA6;
+    out property <color> dim: #5E655E;
+
+    out property <color> amber: #F2B544;
+    out property <color> blue: #67B7EA;
+    out property <color> blue-pressed: #4E9CCF;
+    // The same, on two of Lichess's screens.
+    out property <color> blue-pressed-online: #4F9ACB;
+    // Blue text on a blue ground.
+    out property <color> blue-text: #9FD2F2;
+    out property <color> coral: #FF8A75;
+    out property <color> green: #7CC490;
+
+    out property <color> light-square: #D5CDBC;
+    out property <color> dark-square: #7A8B98;
+    out property <color> light-last: #E6C47C;
+    out property <color> dark-last: #B3995B;
+    out property <color> white-piece: #FAF6EC;
+    out property <color> black-piece: #15171A;
+
+    out property <string> sans: "Noto Sans";
+    // Has the chess figurines, for notation.
+    out property <string> mono: "DejaVu Sans Mono";
+    // Figures drawn on the boards (on the device: bitmaps at the square size).
+    out property <string> pieces: "Noto Sans Symbols 2";
+}
+
+/// The sizes of text. The largest and the smallest decide how the glyphs are embedded: see the
+/// crate's documentation before changing them.
+export global TextSize {
+    out property <length> sign: 16px;
+    out property <length> hand: 18px;
+    out property <length> fine: 20px;
+    out property <length> boot: 21px;
+    out property <length> note: 22px;
+    // Most of the text.
+    out property <length> body: 24px;
+    out property <length> strong: 26px;
+    out property <length> lead: 28px;
+    out property <length> title: 32px;
+    out property <length> program: 34px;
+    out property <length> value: 40px;
+    out property <length> reading: 46px;
+    out property <length> figure: 48px;
+    out property <length> set-time: 56px;
+    out property <length> clock: 64px;
+    out property <length> mark: 88px;
+    out property <length> move: 112px;
+    out property <length> rest: 136px;
+    // Between the figures of the clock at rest.
+    out property <length> rest-spacing: -3px;
+}
+
+/// The spaces between things and around them.
+export global Space {
+    out property <length> none: 0px;
+    out property <length> hair: 1px;
+    out property <length> thin: 2px;
+    out property <length> close: 4px;
+    // New game with a machine's module: one row more than the screen was made for.
+    out property <length> squeezed: 5px;
+    out property <length> tight: 6px;
+    out property <length> small: 8px;
+    out property <length> snug: 10px;
+    out property <length> medium: 12px;
+    out property <length> loose: 14px;
+    // The screens' margin.
+    out property <length> large: 16px;
+    out property <length> wide: 20px;
+    out property <length> broad: 24px;
+    out property <length> vast: 32px;
+}
+
+/// The corners. A disc or a pill takes half its height instead.
+export global Radius {
+    out property <length> none: 0px;
+    out property <length> scroll-bar: 2px;
+    out property <length> bar: 3px;
+    out property <length> gauge: 4px;
+    out property <length> progress: 5px;
+    out property <length> box: 6px;
+    // Buttons, and what is touched as one.
+    out property <length> control: 12px;
+    out property <length> card: 14px;
+    out property <length> sheet: 16px;
+    out property <length> mark: 24px;
+}
+
+/// The lines: a rule, a border, a stroke.
+export global Line {
+    out property <length> none: 0px;
+    out property <length> rule: 1px;
+    out property <length> border: 2px;
+    out property <length> stroke: 2.5px;
+    out property <length> strong: 3px;
+    out property <length> lifted: 4px;
+}
+
+/// The heights of the bars across the screen, and of the board in a screen that has a bar.
+export global Bar {
+    out property <length> status: 48px;
+    out property <length> banner: 64px;
+    out property <length> title: 72px;
+    out property <length> actions: 88px;
+    out property <length> foot: 96px;
+}

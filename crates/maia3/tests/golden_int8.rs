@@ -8,14 +8,15 @@
 //! (1.2e-2), 0.073, 0.025. The tolerances leave about twice that. The int8 file the
 //! installer puts on the card (`femtochess-maia3 quantize`) is checked too.
 
-use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
+mod support;
+
+use std::io::BufReader;
 
 use femtochess_maia3::encode::{PLANES, SQUARES, encode, move_index};
 use femtochess_maia3::model::{Int8, Model};
-use shakmaty::fen::Fen;
-use shakmaty::uci::UciMove;
-use shakmaty::{CastlingMode, Chess, Move, Position};
+use shakmaty::Position;
+
+use support::{Record, records, weights};
 
 /// Tolerances: the share of PyTorch's top moves kept, the mean and largest Kullback–Leibler
 /// divergence (nats), the largest total variation, the largest difference of a loss, draw or
@@ -36,68 +37,6 @@ const TOLERANCE: Tolerance = Tolerance {
     wdl_max: 0.06,
 };
 
-struct Record {
-    window: Vec<Chess>,
-    self_elo: f32,
-    oppo_elo: f32,
-    moves: Vec<Move>,
-    logits: Vec<f64>,
-    value: [f64; 3],
-}
-
-fn weights(name: &str) -> PathBuf {
-    femtochess_test_support::data(&format!("engines/maia3/{name}.safetensors"))
-}
-
-fn records(name: &str) -> Vec<Record> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join(format!("../../tools/maia3/golden/{name}.jsonl.gz"));
-    let file = std::fs::File::open(&path).expect("golden file");
-    BufReader::new(flate2::read::GzDecoder::new(file))
-        .lines()
-        .map(|line| {
-            let v: serde_json::Value = serde_json::from_str(&line.expect("line")).expect("json");
-            let window: Vec<Chess> = v["fens"]
-                .as_array()
-                .expect("fens")
-                .iter()
-                .map(|f| {
-                    f.as_str()
-                        .expect("fen")
-                        .parse::<Fen>()
-                        .expect("valid fen")
-                        .into_position(CastlingMode::Standard)
-                        .expect("legal position")
-                })
-                .collect();
-            let position = window.last().expect("a position");
-            let (moves, logits) = v["moves"]
-                .as_object()
-                .expect("moves")
-                .iter()
-                .map(|(m, l)| {
-                    let m = m
-                        .parse::<UciMove>()
-                        .expect("uci")
-                        .to_move(position)
-                        .expect("legal");
-                    (m, l.as_f64().expect("logit"))
-                })
-                .unzip();
-            let value = v["value"].as_array().expect("value");
-            let f = |x: &serde_json::Value| x.as_f64().expect("number");
-            Record {
-                self_elo: f(&v["self_elo"]) as f32,
-                oppo_elo: f(&v["oppo_elo"]) as f32,
-                value: [f(&value[0]), f(&value[1]), f(&value[2])],
-                window,
-                moves,
-                logits,
-            }
-        })
-        .collect()
-}
-
 /// The network's raw outputs for a record: its policy logits over the legal moves, its loss,
 /// draw and win logits.
 fn outputs(model: &Model, records: &[Record]) -> Vec<(Vec<f32>, [f32; 3])> {
@@ -106,13 +45,13 @@ fn outputs(model: &Model, records: &[Record]) -> Vec<(Vec<f32>, [f32; 3])> {
     records
         .iter()
         .map(|r| {
-            let position = r.window.last().expect("a position");
+            let position = r.position();
             encode(&r.window, model.config().history, &mut tokens);
             model.forward(&tokens, r.self_elo, r.oppo_elo, &mut ws);
             let logits = r
                 .moves
                 .iter()
-                .map(|&m| ws.policy[move_index(m, position.turn()).expect("an index")])
+                .map(|&(m, _)| ws.policy[move_index(m, position.turn()).expect("an index")])
                 .collect();
             (logits, ws.value)
         })
@@ -158,7 +97,7 @@ fn golden(name: &str, min_positions: usize) {
     let (mut top1, mut kl_sum, mut kl_max, mut tv_max, mut wdl_max) =
         (0, 0.0, 0.0f64, 0.0f64, 0.0f64);
     for (r, (logits, value)) in records.iter().zip(&ours) {
-        let p_ref = softmax(&r.logits);
+        let p_ref = softmax(&r.moves.iter().map(|m| m.1).collect::<Vec<_>>());
         let p = softmax(&logits.iter().map(|&l| f64::from(l)).collect::<Vec<_>>());
         top1 += usize::from(argmax(&p) == argmax(&p_ref));
         let kl: f64 = p_ref

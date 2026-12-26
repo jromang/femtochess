@@ -1,10 +1,11 @@
 //! The Mephisto pressure-board machines (Mondial, Mondial II, Super Mondial, Super Mondial II, Mega
 //! IV, Modena).
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{Find, ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::mondial::{Machine, Model, Mondial};
-use shakmaty::uci::UciMove;
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::mondial::{Machine, Model};
 use shakmaty::{Chess, Color, Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
@@ -22,30 +23,6 @@ fn levels(model: Model) -> &'static [&'static str] {
     }
 }
 
-fn game(machine: &mut Mondial, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
-
 #[test]
 #[ignore = "needs the ROMs"]
 fn the_machines_play_games() {
@@ -53,9 +30,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Mondial::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Mondial::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -86,63 +63,9 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Mondial2, Model::Smondial] {
         let set = roms::load(model.set());
-        let mut machine = Mondial::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        let mut machine = engine_at(&set, levels(model)[0]);
+        takeback(&mut machine);
     }
-}
-
-/// Plays the game `moves` (UCI) with the machine as White, its moves the game's: its next one
-/// is returned, once the game has gone on one more move after it.
-fn replay(machine: &mut Mondial, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    for (ply, expected) in moves.split_whitespace().enumerate() {
-        let m = if ply % 2 == 0 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    let last = machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's last move");
-    // The game goes on (#141), unless the move ended it: a move of the player's, and the
-    // machine's answer.
-    position.play_unchecked(last);
-    history.push(position.clone());
-    if position.is_game_over() {
-        return last;
-    }
-    let ours = player_move(&position, history.len());
-    position.play_unchecked(ours);
-    history.push(position.clone());
-    let next = machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's move after its last one");
-    assert!(position.is_legal(next), "{}", uci(next));
-    last
 }
 
 /// The machine's own promotion, against a player who gives his pieces away
@@ -184,7 +107,7 @@ fn the_machines_promotion_is_played() {
     ];
     for (model, game, promotion) in games {
         let set = roms::load(model.set());
-        let last = replay(&mut Mondial::new(model, &set, levels(model)[0]), game);
+        let last = ends_and_plays_on(&mut engine_at(&set, levels(model)[0]), true, game);
         assert_eq!(uci(last), promotion, "{model:?}");
     }
 }
@@ -224,7 +147,7 @@ fn measure_find_a_promotion() {
         .and_then(|s| Model::of_set(&s))
         .unwrap_or(Model::Mondial2);
     let set = roms::load(model.set());
-    let mut machine = Mondial::new(model, &set, levels(model)[0]);
+    let mut machine = engine_at(&set, levels(model)[0]);
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let mut moves = Vec::new();
@@ -233,7 +156,7 @@ fn measure_find_a_promotion() {
             break;
         }
         let m = if position.turn() == Color::White {
-            machine.find(&position, &history, &NEVER).expect("a move")
+            machine.find(&position, &history).expect("a move")
         } else {
             giving_move(&position)
         };

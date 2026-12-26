@@ -4,69 +4,18 @@
 //! 5M weights are fetched by `cargo xtask data`. The 23M ones are nowhere to fetch: convert them
 //! with `tools/maia3/convert.py` into `target/test-data/engines/maia3/`.
 
-use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
+mod support;
 
 use femtochess_maia3::encode::{PLANES, SQUARES, encode, move_index};
 use femtochess_maia3::model::Model;
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
-use shakmaty::{CastlingMode, Chess, Position};
+use shakmaty::{Move, Position};
+
+use support::{Record, records, weights};
 
 /// Largest allowed difference on a logit (policy logits are around 10–25).
 const TOLERANCE: f32 = 1e-4;
-
-struct Record {
-    window: Vec<Chess>,
-    self_elo: f32,
-    oppo_elo: f32,
-    moves: Vec<(String, f32)>,
-    value: [f32; 3],
-}
-
-fn weights(name: &str) -> PathBuf {
-    femtochess_test_support::data(&format!("engines/maia3/{name}.safetensors"))
-}
-
-fn records(name: &str) -> Vec<Record> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join(format!("../../tools/maia3/golden/{name}.jsonl.gz"));
-    let file = std::fs::File::open(&path).expect("golden file");
-    BufReader::new(flate2::read::GzDecoder::new(file))
-        .lines()
-        .map(|line| {
-            let v: serde_json::Value = serde_json::from_str(&line.expect("line")).expect("json");
-            let window = v["fens"]
-                .as_array()
-                .expect("fens")
-                .iter()
-                .map(|f| {
-                    f.as_str()
-                        .expect("fen")
-                        .parse::<Fen>()
-                        .expect("valid fen")
-                        .into_position(CastlingMode::Standard)
-                        .expect("legal position")
-                })
-                .collect();
-            let moves = v["moves"]
-                .as_object()
-                .expect("moves")
-                .iter()
-                .map(|(m, l)| (m.clone(), l.as_f64().expect("logit") as f32))
-                .collect();
-            let value = v["value"].as_array().expect("value");
-            let f = |x: &serde_json::Value| x.as_f64().expect("number") as f32;
-            Record {
-                window,
-                self_elo: f(&v["self_elo"]),
-                oppo_elo: f(&v["oppo_elo"]),
-                moves,
-                value: [f(&value[0]), f(&value[1]), f(&value[2])],
-            }
-        })
-        .collect()
-}
 
 #[derive(Default)]
 struct Stats {
@@ -81,16 +30,13 @@ fn check(model: &Model, records: &[Record]) -> Stats {
     let mut tokens = vec![0.0; SQUARES * PLANES * model.config().history];
     let mut stats = Stats::default();
     for r in records {
-        let position = r.window.last().expect("a position");
+        let position = r.position();
         encode(&r.window, model.config().history, &mut tokens);
         model.forward(&tokens, r.self_elo, r.oppo_elo, &mut ws);
 
-        let mut legal: Vec<String> = position
-            .legal_moves()
-            .into_iter()
-            .map(|m| UciMove::from_standard(m).to_string())
-            .collect();
-        let mut expected: Vec<String> = r.moves.iter().map(|(m, _)| m.clone()).collect();
+        let uci = |m: Move| UciMove::from_standard(m).to_string();
+        let mut legal: Vec<String> = position.legal_moves().into_iter().map(uci).collect();
+        let mut expected: Vec<String> = r.moves.iter().map(|&(m, _)| uci(m)).collect();
         legal.sort();
         expected.sort();
         assert_eq!(
@@ -101,19 +47,15 @@ fn check(model: &Model, records: &[Record]) -> Stats {
         );
 
         let mut ours = Vec::new();
-        for (uci, logit) in &r.moves {
-            let m = uci
-                .parse::<UciMove>()
-                .expect("uci")
-                .to_move(position)
-                .expect("legal");
+        for &(m, logit) in &r.moves {
+            let logit = logit as f32;
             let index = move_index(m, position.turn()).expect("an index");
             let got = ws.policy[index];
             stats.max_policy_error = stats.max_policy_error.max((got - logit).abs());
-            ours.push((uci.clone(), got, *logit));
+            ours.push((uci(m), got, logit));
         }
         for (got, want) in ws.value.iter().zip(r.value) {
-            stats.max_value_error = stats.max_value_error.max((got - want).abs());
+            stats.max_value_error = stats.max_value_error.max((got - want as f32).abs());
         }
         let best = |key: fn(&(String, f32, f32)) -> f32| {
             ours.iter()

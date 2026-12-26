@@ -67,6 +67,11 @@ pub fn updates_updated(lang: Language, version: &str) -> String {
     message!(lang, "updates-updated", version = version)
 }
 
+/// The notice on Home: `copies` are the names of the damaged files kept.
+pub fn files_damaged(lang: Language, copies: &str) -> String {
+    message!(lang, "files-damaged", files = copies)
+}
+
 /// The page's headline: the firmware that runs.
 pub fn updates_firmware(lang: Language, version: &str) -> String {
     message!(lang, "updates-firmware", version = version)

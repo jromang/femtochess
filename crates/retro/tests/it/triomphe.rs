@@ -1,37 +1,13 @@
 //! Chess King's Triomphe.
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::NEVER;
+use crate::support::play::{engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::triomphe::{Key, Machine, Model, Triomphe};
-use shakmaty::{Chess, Color, Position};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::triomphe::{Key, Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 const LEVELS: [&str; 8] = ["1", "2", "3", "4", "5", "6", "7", "8"];
-
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut Triomphe, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
 
 /// The machine plays both sides, at its quickest level (10 s a move).
 #[test]
@@ -39,17 +15,9 @@ fn game(machine: &mut Triomphe, machine_white: bool, plies: usize) -> (Vec<Chess
 fn the_machine_plays_both_sides() {
     let set = roms::load(Model::Triomphe.set());
     let start = std::time::Instant::now();
-    let (_, moves) = game(
-        &mut Triomphe::new(Model::Triomphe, &set, LEVELS[0]),
-        false,
-        12,
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
     eprintln!("as Black: {}", moves.join(" "));
-    let (_, moves) = game(
-        &mut Triomphe::new(Model::Triomphe, &set, LEVELS[0]),
-        true,
-        8,
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -79,21 +47,8 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Triomphe.set());
-    let mut machine = Triomphe::new(Model::Triomphe, &set, LEVELS[0]);
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    let mut machine = engine_at(&set, LEVELS[0]);
+    takeback(&mut machine);
 }
 
 /// The machine's speed: machine seconds per host second, thinking at 6 minutes a move (out of

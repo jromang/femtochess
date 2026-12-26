@@ -22,21 +22,24 @@ header, and gets its line here.
 
 | Rust file | MAME files and revisions | Copyright holders |
 |---|---|---|
-| `cpu/avr8.rs` | `devices/cpu/avr8/avr8.cpp` a8e7c6b6bc, `avr8ops.hxx` 2f0201f77a | Ryan Holtz, Sandro Ronco, Felipe Sanches |
-| `cpu/cosmac.rs` | `devices/cpu/cosmac/cosmac.cpp` e1ff15862c | Curt Coder |
-| `cpu/f8.rs` | `devices/cpu/f8/f8.cpp` 8089ec90d3, `devices/machine/f3853.cpp` 0baa5b7fdd | Juergen Buchmueller, Wilbert Pol, hap |
-| `cpu/hd6301.rs` | `devices/cpu/m6800/m6801.cpp` 2eb40cf6c6, `m6800.cpp` f7daafde0f, `6800ops.hxx` 035b34aa99 | Aaron Giles |
-| `cpu/i8080.rs` | `devices/cpu/i8085/i8085.cpp` 48f2c99365 | Juergen Buchmueller, Roberto Fresca, Grull Osgo |
-| `cpu/i86.rs` | `devices/cpu/i86/i86.cpp` 1bc2ebe1a3, `i86inline.h` fa9419ba91, `devices/cpu/nec/nec.cpp` 58f90f43e7, `necinstr.hxx` 8be362219b, `necmacro.h` 58f90f43e7, `necea.h` 6caef2579a | Carl, Bryan McPhail |
-| `cpu/m65.rs` | `devices/cpu/m6502/om6502.lst` e59c49eb85, `ow65c02.lst` 370d8dffb7, `ow65c02s.lst` 370d8dffb7, `dm6502.lst` 0409e04151, `dw65c02.lst` af66ca419b, `dr65c02.lst` 29eb0038ad, `dw65c02s.lst` 3f690ce5ee, `m6502.cpp` e59c49eb85, `w65c02.cpp` e59c49eb85 | Olivier Galibert |
-| `cpu/mcs48.rs` | `devices/cpu/mcs48/mcs48.cpp` 90c0a195dc | Dan Boris, Mirko Buffoni, Aaron Giles, Couriersud |
-| `cpu/t11.rs` | `devices/cpu/t11/t11.cpp` edbffa754e, `t11ops.hxx` 8f9b0e3517, `t11table.hxx` edbffa754e | Aaron Giles |
-| `cpu/z80.rs` | `devices/cpu/z80/z80.cpp` 2b4bd12bbc, `z80.lst` 47d7645d81 | Juergen Buchmueller, Andrei I. Holub |
-| `cpu/h8.rs` | `devices/cpu/h8/h8.cpp` acdfcf74a2, `h8.lst` c45ff20be5, `h8325.cpp` df8be62800, `h83217.cpp` 49de3de4b0 | Olivier Galibert, hap |
-| `cpu/h8s.rs` | `devices/cpu/h8/h8.cpp` acdfcf74a2, `h8.lst` c45ff20be5, `h8s2000.cpp` 3bb9487dfc, `h8s2319.cpp` 49de3de4b0 | Olivier Galibert, hap |
-| `cpu/hmcs40.rs` | `devices/cpu/hmcs40/hmcs40.cpp` b1181f8602, `hmcs40op.cpp` 9ca21b386b | hap |
-| `cpu/hmcs400.rs` | `devices/cpu/hmcs400/hmcs400.cpp` b76d72b20c, `hmcs400op.cpp` 10a4b1a6ce | hap |
-| `cpu/z8.rs` | `devices/cpu/z8/z8.cpp` 8089ec90d3, `z8ops.hxx` c91b3755d7 | Curt Coder, AJR |
+| `cpu/avr8/` | `devices/cpu/avr8/avr8.cpp` a8e7c6b6bc, `avr8ops.hxx` 2f0201f77a | Ryan Holtz, Sandro Ronco, Felipe Sanches |
+| `cpu/cosmac/` | `devices/cpu/cosmac/cosmac.cpp` e1ff15862c | Curt Coder |
+| `cpu/f8/` | `devices/cpu/f8/f8.cpp` 8089ec90d3, `devices/machine/f3853.cpp` 0baa5b7fdd | Juergen Buchmueller, Wilbert Pol, hap |
+| `cpu/hd6301/` | `devices/cpu/m6800/m6801.cpp` 2eb40cf6c6, `m6800.cpp` f7daafde0f, `6800ops.hxx` 035b34aa99 | Aaron Giles |
+| `cpu/i8080/` | `devices/cpu/i8085/i8085.cpp` 48f2c99365 | Juergen Buchmueller, Roberto Fresca, Grull Osgo |
+| `cpu/i86/` | `devices/cpu/i86/i86.cpp` 1bc2ebe1a3, `i86inline.h` fa9419ba91, `devices/cpu/nec/nec.cpp` 58f90f43e7, `necinstr.hxx` 8be362219b, `necmacro.h` 58f90f43e7, `necea.h` 6caef2579a | Carl, Bryan McPhail |
+| `cpu/m65/` | `devices/cpu/m6502/om6502.lst` e59c49eb85, `ow65c02.lst` 370d8dffb7, `ow65c02s.lst` 370d8dffb7, `dm6502.lst` 0409e04151, `dw65c02.lst` af66ca419b, `dr65c02.lst` 29eb0038ad, `dw65c02s.lst` 3f690ce5ee, `m6502.cpp` e59c49eb85, `w65c02.cpp` e59c49eb85 | Olivier Galibert |
+| `cpu/mcs48/` | `devices/cpu/mcs48/mcs48.cpp` 90c0a195dc | Dan Boris, Mirko Buffoni, Aaron Giles, Couriersud |
+| `cpu/t11/` | `devices/cpu/t11/t11.cpp` edbffa754e, `t11ops.hxx` 8f9b0e3517, `t11table.hxx` edbffa754e | Aaron Giles |
+| `cpu/z80/` | `devices/cpu/z80/z80.cpp` 2b4bd12bbc, `z80.lst` 47d7645d81 | Juergen Buchmueller, Andrei I. Holub |
+| `cpu/h8/` | `devices/cpu/h8/h8.cpp` acdfcf74a2, `h8.lst` c45ff20be5, `h8325.cpp` df8be62800, `h83217.cpp` 49de3de4b0 | Olivier Galibert, hap |
+| `cpu/h8s/` | `devices/cpu/h8/h8.cpp` acdfcf74a2, `h8.lst` c45ff20be5, `h8s2000.cpp` 3bb9487dfc, `h8s2319.cpp` 49de3de4b0 | Olivier Galibert, hap |
+| `cpu/hmcs40/` | `devices/cpu/hmcs40/hmcs40.cpp` b1181f8602, `hmcs40op.cpp` 9ca21b386b | hap |
+| `cpu/hmcs400/` | `devices/cpu/hmcs400/hmcs400.cpp` b76d72b20c, `hmcs400op.cpp` 10a4b1a6ce | hap |
+| `cpu/z8/` | `devices/cpu/z8/z8.cpp` 8089ec90d3, `z8ops.hxx` c91b3755d7 | Curt Coder, AJR |
+
+`cpu/arm/` was written from ARM's public documentation, says the owner of this project; it follows
+no MAME file.
 
 The translators (`arm/jit.rs`, `avr8/jit*`, `h8/jit*`, `h8_jit*`, `h8s/jit.rs`, `sparclite/jit*`,
 and in `src/`, `jit68k*` and `rv32*`) name no upstream source. MAME's own recompilers target other
@@ -52,31 +55,31 @@ file.
 
 | Core | What it says of itself | What the comparison shows |
 |---|---|---|
-| `avr8.rs` | "Follows MAME's `src/devices/cpu/avr8/`" | **Adapted.** Timer 2's control is MAME's `update_timer_clock_source`, step for step, with its divisor table and its 0xffff for a stopped timer. The header lists MAME's departures from the data sheet that are kept |
-| `f8.rs` | "Follows MAME's `f8.cpp` and `f3853.cpp`" | **Adapted.** The timer's count table is built as `f3853.cpp` builds it: the same shift register, the same start at 0xfe, the same 0xff that stops it |
-| `hd6301.rs` | "Follows MAME's `src/devices/cpu/m6800/`" | **Adapted.** The cycle table equals `cycles_63701` in all 256 entries, the filler value of undefined opcodes included. Fourteen of MAME's names recur (`pending_tcsr`, `port2_written`, `clear_pending_isf`…) |
-| `hmcs40.rs` | "Follows MAME's `src/devices/cpu/hmcs40/`" | **Adapted.** The program counter's successor is `increment_pc`, line for line; `clock_timer`, `take_interrupt`, `ram_r`, `ram_w`, `read_r`, `write_d` are MAME's functions |
-| `hmcs400.rs` | "following MAME's devices/cpu/hmcs400" | **Adapted.** MAME's two divisor tables, port direction masks (0x16affe, 0xffc00) and prescaler logic |
-| `i8080.rs` | "as MAME's `i8085` core runs it in 8080 mode" | **Adapted.** The cycles its tests expect equal `lut_cycles_8080` in all 256 entries |
-| `i86.rs` | "Follows MAME's `src/devices/cpu/i86/` … and `src/devices/cpu/nec/`" | **Adapted.** MAME's `m_i8086_timing` and `m_i8086_ea_timing` are reproduced under the names of the table's entries, their departures from the data sheet included |
-| `m65.rs` | "Follows MAME's `src/devices/cpu/m6502/`" | **Adapted.** The decimal ADC, SBC and ARR are `do_adc_d`, `do_sbc_d` and `do_arr_d`, statement for statement on unpacked flags. The tests hold a second copy of MAME's arithmetic as their reference (`mod mame`), and commit `ebf7034` checked the core against MAME's microcode made into an interpreter |
-| `mcs48.rs` | "as MAME models them" | **Adapted.** The cycle table equals the cycles of MAME's 256 handlers; the decimal adjustment is MAME's `da_a`; seven of MAME's names recur |
-| `t11.rs` | "as MAME models it" | **Adapted.** The interrupt table is MAME's `irq_table`, entry for entry; nine of MAME's names recur |
-| `cosmac.rs` | "Follows MAME's `cosmac.cpp`" | **Written after MAME's**, by its header and commit `c37f21f`. The interrupt cycle does the same steps in the same order. No shared table or comment in the sample |
-| `z80.rs` | "as MAME models the NMOS part" | **Written after MAME's**, by its header and commit `a61fd56`. It has MAME's flag details (Q, WZ, the block instructions). No shared table or comment in the sample; the functions compared are built differently |
-| `h8.rs`, `h8s.rs` | encodings, timings and peripheral maps "follow MAME's H8 core" | **The facts are credited to MAME, the code is its own** in the sample: another decoder, flags computed another way, whole instructions where MAME steps through microcode. `tools/vintage/h8s.md` also names Renesas's manual |
-| `z8.rs` | "References: Zilog Z8 CPU User Manual UM0016 and MAME src/devices/cpu/z8" | **The code is its own** in the sample: one function for the arithmetic, timers counted another way, only what the machine needs |
-| `sparclite.rs` | Fujitsu's manual for the processor, MAME's `sparc.cpp` of the OSA bus for the board only | **The processor names no MAME source.** Nothing in common with MAME's `src/devices/cpu/sparc/sparc.cpp` (Ryan Holtz): another way to keep the register windows and to test conditions |
-| `arm.rs` | nothing | **Origin not recorded.** See below |
+| `avr8/` | "Follows MAME's `src/devices/cpu/avr8/`" | **Adapted.** Timer 2's control is MAME's `update_timer_clock_source`, step for step, with its divisor table and its 0xffff for a stopped timer. The header lists MAME's departures from the data sheet that are kept |
+| `f8/` | "Follows MAME's `f8.cpp` and `f3853.cpp`" | **Adapted.** The timer's count table is built as `f3853.cpp` builds it: the same shift register, the same start at 0xfe, the same 0xff that stops it |
+| `hd6301/` | "Follows MAME's `src/devices/cpu/m6800/`" | **Adapted.** The cycle table equals `cycles_63701` in all 256 entries, the filler value of undefined opcodes included. Fourteen of MAME's names recur (`pending_tcsr`, `port2_written`, `clear_pending_isf`…) |
+| `hmcs40/` | "Follows MAME's `src/devices/cpu/hmcs40/`" | **Adapted.** The program counter's successor is `increment_pc`, line for line; `clock_timer`, `take_interrupt`, `ram_r`, `ram_w`, `read_r`, `write_d` are MAME's functions |
+| `hmcs400/` | "following MAME's devices/cpu/hmcs400" | **Adapted.** MAME's two divisor tables, port direction masks (0x16affe, 0xffc00) and prescaler logic |
+| `i8080/` | "as MAME's `i8085` core runs it in 8080 mode" | **Adapted.** The cycles its tests expect equal `lut_cycles_8080` in all 256 entries |
+| `i86/` | "Follows MAME's `src/devices/cpu/i86/` … and `src/devices/cpu/nec/`" | **Adapted.** MAME's `m_i8086_timing` and `m_i8086_ea_timing` are reproduced under the names of the table's entries, their departures from the data sheet included. DAA, DAS, AAA, AAS, AAM, IMUL's flags, and the V20's ENTER, INS, ROL4, ROR4, ADD4S, SUB4S, CMP4S, REPC and FPO2 follow recordings of real chips instead |
+| `m65/` | "Follows MAME's `src/devices/cpu/m6502/`" | **Adapted.** The decimal ADC, SBC and ARR are `do_adc_d`, `do_sbc_d` and `do_arr_d`, statement for statement on unpacked flags. The tests hold a second copy of MAME's arithmetic as their reference (`m65/tests/flags.rs`), and commit `ebf7034` checked the core against MAME's microcode made into an interpreter |
+| `mcs48/` | "as MAME models them" | **Adapted.** The cycle table equals the cycles of MAME's 256 handlers; the decimal adjustment is MAME's `da_a`; seven of MAME's names recur |
+| `t11/` | "as MAME models it" | **Adapted.** The interrupt table is MAME's `irq_table`, entry for entry; nine of MAME's names recur |
+| `cosmac/` | "Follows MAME's `cosmac.cpp`" | **Written after MAME's**, by its header and commit `c37f21f`. The interrupt cycle does the same steps in the same order. No shared table or comment in the sample |
+| `z80/` | "as MAME models the NMOS part" | **Written after MAME's**, by its header and commit `a61fd56`. It has MAME's flag details (Q, WZ, the block instructions). No shared table or comment in the sample; the functions compared are built differently |
+| `h8/`, `h8s/` | encodings, timings and peripheral maps "follow MAME's H8 core" | **The facts are credited to MAME, the code is its own** in the sample: another decoder, flags computed another way, whole instructions where MAME steps through microcode. `tools/vintage/h8s.md` also names Renesas's manual |
+| `z8/` | "References: Zilog Z8 CPU User Manual UM0016 and MAME src/devices/cpu/z8" | **The code is its own** in the sample: one function for the arithmetic, timers counted another way, only what the machine needs |
+| `sparclite/` | Fujitsu's manual for the processor, MAME's `sparc.cpp` of the OSA bus for the board only | **The processor names no MAME source.** Nothing in common with MAME's `src/devices/cpu/sparc/sparc.cpp` (Ryan Holtz): another way to keep the register windows and to test conditions |
+| `arm/` | nothing | **Origin not recorded.** See below |
 
-### `arm.rs`
+### `arm/`
 
 The ARM2 and ARM60 core and its translator arrived together in commit `f47d698` (20 December 2026),
 whose message names no source, and no later commit does. `tools/vintage/rv32/arm.md` lists the
 hardware references of that work: MAME's drivers of the machines and an
 [ARM instruction and timing reference](https://wss.co.uk/pinknoise/ARMinstrs/ARMinstrs.html). MAME's
 core, `src/devices/cpu/arm/arm.cpp` (BSD-3-Clause, Bryan McPhail, Phil Stroffolino), is not in the
-list. Compared with it at `mame0289`, `arm.rs` shares no comment, table or name, banks the registers
+list. Compared with it at `mame0289`, `arm/` shares no comment, table or name, banks the registers
 by copy where MAME maps them through a table, keeps the program counter apart from the flags, and
 reads it 12 bytes ahead in register-specified shifts, which MAME's source leaves to do.
 
@@ -200,7 +203,7 @@ is built differently. The arm of `robotadv.rs` is adapted from the simulation in
 | `y301xl.rs` | `mame/yeno/301xl.cpp` 5f4e3730d9 | hap |
 | `yeno.rs` | `mame/yeno/532xl.cpp` d066f16134, `devices/video/hd61603.cpp` 7410d18d46 | hap |
 | `osa.rs` | `devices/bus/saitek_osa/bruteforce.cpp` d39e7ca85f, `expansion.cpp` 774a180df2, `maestro.cpp` 891eebbd29, `maestroa.cpp` 891eebbd29, `sparc.cpp` 891eebbd29 | hap, Dirk Best |
-| `cpu/sparclite.rs` | `devices/bus/saitek_osa/sparc.cpp` 891eebbd29 | hap |
+| `cpu/sparclite/` | `devices/bus/saitek_osa/sparc.cpp` 891eebbd29 | hap |
 
 Two machines name no MAME driver in their source, but their documentation does:
 `tools/vintage/rv32/corep4x/chesscard.md` and `tools/vintage/ssapphire.md`.

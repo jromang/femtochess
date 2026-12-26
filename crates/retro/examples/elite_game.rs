@@ -4,7 +4,7 @@
 //!     cargo run --release -p femtochess-retro --example elite_game -- feag [level]
 
 use femtochess_retro::elite::{Machine, Model};
-use femtochess_retro::follow::Hands;
+use femtochess_retro::follow::{Clocked, Hands};
 use femtochess_retro::rom;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};

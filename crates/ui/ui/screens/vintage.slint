@@ -1,0 +1,197 @@
+// The vintage machines' picker (mockups "Vintage …"): its tabs, a maker's programs, a program's
+// versions.
+
+import { Theme, TextSize, Space, Radius } from "../theme.slint";
+import { ChoiceData, ItemData, ScreenId } from "../types.slint";
+import { Rule, TitleBar } from "../components/bars.slint";
+import { FlatButton } from "../components/buttons.slint";
+import { TabBar } from "../components/choices.slint";
+import { ItemList } from "../components/lists.slint";
+
+export struct VintageTabsData {
+    title: string,
+    status: string,
+    tabs: [ChoiceData],
+    // The Strength tab: "near", "1900", "Elo"; empty elsewhere.
+    near: string,
+    elo: string,
+    elo-unit: string,
+    items: [ItemData],
+    // Which list: another one starts at its top.
+    list: string,
+}
+
+export struct VintageMakerData {
+    title: string,
+    status: string,
+    items: [ItemData],
+}
+
+export struct VintageVersionsData {
+    title: string,
+    items: [ItemData],
+}
+
+export global VintageTouches {
+    callback back();
+    callback pick-tab(int);
+    callback weaker();
+    callback stronger();
+    callback pick-row(int);
+    callback touch-star(int);
+}
+
+component VintageTabsScreen inherits VerticalLayout {
+    in property <VintageTabsData> tabs;
+    // Another tab, another Elo: the list from its top.
+    property <string> list-key: root.tabs.list;
+    changed list-key => {
+        tabs-list.to-top();
+    }
+    TitleBar {
+        title: root.tabs.title;
+        status: root.tabs.status;
+        back => {
+            VintageTouches.back();
+        }
+    }
+    TabBar {
+        margin: Space.large;
+        tabs: root.tabs.tabs;
+        picked(i) => {
+            VintageTouches.pick-tab(i);
+        }
+    }
+    // The Strength tab: weaker, the Elo, stronger.
+    if root.tabs.elo != "": Rectangle {
+        height: 72px;
+        HorizontalLayout {
+            padding-left: Space.large;
+            padding-right: Space.large;
+            padding-top: Space.close;
+            padding-bottom: Space.close;
+            spacing: Space.medium;
+            FlatButton {
+                width: 88px;
+                border-radius: Radius.control;
+                text: "−";
+                font-size: TextSize.figure;
+                clicked => {
+                    VintageTouches.weaker();
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: Space.snug;
+                Text {
+                    text: root.tabs.near;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.tabs.elo;
+                    font-family: Theme.mono;
+                    font-size: TextSize.figure;
+                    font-weight: 700;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.tabs.elo-unit;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+            }
+            FlatButton {
+                width: 88px;
+                border-radius: Radius.control;
+                text: "+";
+                font-size: TextSize.figure;
+                clicked => {
+                    VintageTouches.stronger();
+                }
+            }
+        }
+        Rule {
+            y: parent.height - self.height;
+        }
+    }
+    tabs-list := ItemList {
+        vertical-stretch: 1;
+        items: root.tabs.items;
+        row-clicked(i) => {
+            VintageTouches.pick-row(i);
+        }
+        side-clicked(i) => {
+            VintageTouches.touch-star(i);
+        }
+    }
+}
+
+component VintageMakerScreen inherits VerticalLayout {
+    in property <VintageMakerData> maker;
+    // Another maker: its list from the top.
+    property <string> list-key: root.maker.title;
+    changed list-key => {
+        maker-list.to-top();
+    }
+    TitleBar {
+        title: root.maker.title;
+        status: root.maker.status;
+        back => {
+            VintageTouches.back();
+        }
+    }
+    maker-list := ItemList {
+        vertical-stretch: 1;
+        items: root.maker.items;
+        row-clicked(i) => {
+            VintageTouches.pick-row(i);
+        }
+    }
+}
+
+component VintageVersionsScreen inherits VerticalLayout {
+    in property <VintageVersionsData> versions;
+    TitleBar {
+        title: root.versions.title;
+        back => {
+            VintageTouches.back();
+        }
+    }
+    ItemList {
+        vertical-stretch: 1;
+        items: root.versions.items;
+        row-clicked(i) => {
+            VintageTouches.pick-row(i);
+        }
+    }
+}
+
+/// The vintage machines' picker. The tabs' and the maker's lists stay while the versions show, to
+/// come back where they were.
+export component VintageScreens inherits Rectangle {
+    in property <ScreenId> screen;
+    in property <VintageTabsData> tabs;
+    in property <VintageMakerData> maker;
+    in property <VintageVersionsData> versions;
+    VintageTabsScreen {
+        visible: root.screen == ScreenId.vintage-tabs;
+        width: parent.width;
+        height: parent.height;
+        tabs: root.tabs;
+    }
+    VintageMakerScreen {
+        visible: root.screen == ScreenId.vintage-maker;
+        width: parent.width;
+        height: parent.height;
+        maker: root.maker;
+    }
+    if root.screen == ScreenId.vintage-versions: VintageVersionsScreen {
+        width: parent.width;
+        height: parent.height;
+        versions: root.versions;
+    }
+}

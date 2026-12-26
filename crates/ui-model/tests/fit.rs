@@ -57,6 +57,7 @@ fn value(name: &str, count: u64) -> Arg<'static> {
             "eval" => "+0.32",
             "file" => "en-al.opus",
             "mode" => "Kibitz",
+            "files" => "settings.toml.bad",
             "month" => "Dec",
             "move" => "♞xf6",
             "network" => "FemtoChess-A1B2",

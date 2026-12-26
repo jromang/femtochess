@@ -1,45 +1,22 @@
 //! The Novag machines.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::novag::{Key, Machine, Model, Novag};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::novag::{Key, Machine, Model};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Position};
-
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut Novag, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
+use shakmaty::{Chess, Position};
 
 #[test]
 #[ignore = "needs the ROMs"]
 fn the_machine_plays_games() {
     let rom = roms::load(Model::SuperConstellation.set());
     let start = std::time::Instant::now();
-    let mut machine = Novag::new(Model::SuperConstellation, &rom, 1);
+    let mut machine = engine_at(&rom, "1");
     let (_, moves) = game(&mut machine, false, 16);
     eprintln!("as Black: {}", moves.join(" "));
-    let mut machine = Novag::new(Model::SuperConstellation, &rom, 1);
+    let mut machine = engine_at(&rom, "1");
     let (_, moves) = game(&mut machine, true, 8);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
@@ -49,21 +26,8 @@ fn the_machine_plays_games() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let rom = roms::load(Model::SuperConstellation.set());
-    let mut machine = Novag::new(Model::SuperConstellation, &rom, 1);
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    let mut machine = engine_at(&rom, "1");
+    takeback(&mut machine);
 }
 
 /// Every model plays both sides, at its quickest level.
@@ -73,9 +37,9 @@ fn every_model_plays() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
-        let (_, moves) = game(&mut Novag::new(model, &set, 1), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, "1"), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Novag::new(model, &set, 1), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, "1"), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -131,7 +95,7 @@ fn the_constellation_36as_speed() {
 #[ignore = "needs the ROMs"]
 fn the_super_sensor_follows_a_castling() {
     let set = roms::load(Model::SuperSensor4.set());
-    let mut machine = Novag::new(Model::SuperSensor4, &set, 1);
+    let mut machine = engine_at(&set, "1");
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let mut moves = Vec::new();
@@ -145,7 +109,7 @@ fn the_super_sensor_follows_a_castling() {
         position.play_unchecked(m);
         history.push(position.clone());
         let reply = machine
-            .find(&position, &history, &NEVER)
+            .find(&position, &history)
             .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
         moves.push(uci(reply));
         position.play_unchecked(reply);

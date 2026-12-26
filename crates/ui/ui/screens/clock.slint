@@ -1,0 +1,98 @@
+// The clock of the next game: the modes, the usual clocks, the way to one's own.
+
+import { Theme, TextSize, Space, Radius, Line } from "../theme.slint";
+import { ChoiceData, TileRowData } from "../types.slint";
+import { OpenTitleBar } from "../components/bars.slint";
+import { Tile } from "../components/buttons.slint";
+import { Segments } from "../components/choices.slint";
+
+export struct ClockData {
+    title: string,
+    modes: [ChoiceData],
+    rows: [TileRowData],
+    columns: int,
+    // The player's own: its value, or the way to set one.
+    custom: ChoiceData,
+}
+
+export global ClockTouches {
+    callback back();
+    callback pick-mode(int);
+    callback pick-clock(int);
+    callback open-custom();
+}
+
+export component ClockScreen inherits VerticalLayout {
+    in property <ClockData> clock;
+    OpenTitleBar {
+        title: root.clock.title;
+        back-lights: false;
+        back => {
+            ClockTouches.back();
+        }
+        VerticalLayout {
+            alignment: center;
+            padding-right: Space.large;
+            Rectangle {
+                height: 56px;
+                border-radius: Radius.control;
+                border-width: Line.border;
+                border-color: root.clock.custom.selected ? Theme.blue : transparent;
+                background: custom-touch.pressed ? Theme.surface-pressed : (root.clock.custom.selected ? Theme.chosen : transparent);
+                custom-touch := TouchArea {
+                    clicked => {
+                        ClockTouches.open-custom();
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: Space.medium;
+                    padding-right: Space.small;
+                    spacing: Space.small;
+                    Text {
+                        text: root.clock.custom.label;
+                        font-size: TextSize.body;
+                        font-weight: root.clock.custom.selected ? 700 : 400;
+                        color: root.clock.custom.selected ? Theme.text : Theme.blue;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "›";
+                        font-size: TextSize.lead;
+                        color: Theme.blue;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.small;
+        spacing: Space.small;
+        Segments {
+            height: 64px;
+            spacing: Space.tight;
+            choices: root.clock.modes;
+            picked(i) => {
+                ClockTouches.pick-mode(i);
+            }
+        }
+        for row[r] in root.clock.rows: HorizontalLayout {
+            height: 72px;
+            spacing: Space.small;
+            for tile[c] in row.tiles: Tile {
+                label-size: TextSize.lead;
+                label: tile.label;
+                sub: tile.sub;
+                selected: tile.selected;
+                clicked => {
+                    ClockTouches.pick-clock(r * root.clock.columns + c);
+                }
+            }
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+    }
+}

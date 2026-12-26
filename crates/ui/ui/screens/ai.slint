@@ -1,0 +1,87 @@
+// A game against Lichess's AI: its level, the side, the clock, Start.
+
+import { Theme, TextSize, Space, Radius, Bar } from "../theme.slint";
+import { ChoiceData } from "../types.slint";
+import { TitleBar } from "../components/bars.slint";
+import { FlatButton, Tile } from "../components/buttons.slint";
+import { Segments } from "../components/choices.slint";
+
+export struct AiData {
+    title: string,
+    // The levels, 1 to 4 and 5 to 8.
+    levels-top: [ChoiceData],
+    levels-bottom: [ChoiceData],
+    colors: [ChoiceData],
+    clock-label: string,
+    time: string,
+    start: string,
+}
+
+export global AiTouches {
+    callback back();
+    // From 1.
+    callback pick-level(int);
+    callback pick-color(int);
+    callback next-time();
+    callback start();
+}
+
+export component AiScreen inherits VerticalLayout {
+    in property <AiData> ai;
+    TitleBar {
+        title: root.ai.title;
+        back-lights: false;
+        back => {
+            AiTouches.back();
+        }
+    }
+    VerticalLayout {
+        padding: Space.large;
+        spacing: Space.small;
+        Segments {
+            height: 72px;
+            choices: root.ai.levels-top;
+            picked(i) => {
+                AiTouches.pick-level(i + 1);
+            }
+        }
+        Segments {
+            height: 72px;
+            choices: root.ai.levels-bottom;
+            picked(i) => {
+                AiTouches.pick-level(i + 5);
+            }
+        }
+        Segments {
+            height: 72px;
+            choices: root.ai.colors;
+            picked(i) => {
+                AiTouches.pick-color(i);
+            }
+        }
+        HorizontalLayout {
+            height: Bar.actions;
+            spacing: Space.small;
+            Tile {
+                width: 160px;
+                label: root.ai.time;
+                sub: root.ai.clock-label;
+                clicked => {
+                    AiTouches.next-time();
+                }
+            }
+            FlatButton {
+                border-radius: Radius.control;
+                base: Theme.blue;
+                pressed-base: Theme.blue-pressed-online;
+                ink: Theme.ground;
+                font-size: TextSize.title;
+                font-weight: 700;
+                text: root.ai.start;
+                clicked => {
+                    AiTouches.start();
+                }
+            }
+        }
+    }
+}

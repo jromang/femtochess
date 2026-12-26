@@ -13,9 +13,10 @@ use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Chess, Color, Position};
 use femtochess_engines::worker::EngineWorker;
 use femtochess_engines::{Engine, Limits, SearchResult};
-use femtochess_retro::{follow, machines, rom, stratos};
+use femtochess_retro::{follow, machines, opponent, rom, stratos};
+use femtochess_ui_model::{Command, View, VintageItem, VintageTab};
 
-use crate::support::locked;
+use crate::support::{Card, HANG, Setup, locked};
 
 /// Exercise the actual menu values, including non-consecutive levels.
 #[test]
@@ -183,7 +184,7 @@ fn check_menu_levels(sets: &[&str]) {
     for &set in sets {
         let archive = femtochess_test_support::rom_archive(rom::archive_set(set));
         let bytes = rom::load_set(&archive, set).expect(set);
-        let mut engine = machines::engine(set, &bytes).expect(set);
+        let mut engine = machines::engine(&bytes).expect(set);
         let levels = preferences::vintage_levels(set);
         assert!(!levels.is_empty());
         for level in levels {
@@ -204,12 +205,52 @@ fn final_chesscard_menu_levels_play_from_their_roms() {
     check_menu_levels(&["fcc20", "fcc36", "fcc10", "fcc15"]);
 }
 
+/// A machine whose ROM is on the card, taken from the picker's list, plays the new game.
+#[test]
+#[ignore = "needs the ROMs"]
+fn a_machine_of_the_card_is_picked_and_plays() {
+    let card = Card::new("picked");
+    let set = femtochess_test_support::rom_archive(rom::archive_set("mm5"));
+    card.write("engines/retro/mm5.zip", set);
+    let mut setup = Setup::on(&card);
+    // As fast as possible.
+    setup.config.scripted = true;
+    let mut device = setup.play();
+    for command in [
+        Command::OpenNewGame,
+        Command::Opponent(Opponent::Vintage),
+        Command::OpenVintagePicker,
+        Command::VintageTab(VintageTab::Strength),
+    ] {
+        device.touch(command);
+    }
+    let View::Vintage(picker) = device.view() else {
+        panic!("the picker: {:?}", device.view())
+    };
+    let row = picker.items.iter().find_map(|item| match item {
+        VintageItem::Row(row) if !row.missing && row.name.contains("MM V") => Some(row),
+        _ => None,
+    });
+    let row = row.unwrap_or_else(|| panic!("the MM V: {:?}", picker.items));
+    device.touch(row.command);
+    device.touch(Command::Start);
+    assert!(device.opponent().contains("MM V"), "{}", device.opponent());
+    device.play("e2e4");
+    let deadline = Instant::now() + HANG;
+    while !device.engine_moved() {
+        assert!(Instant::now() < deadline, "no move of the machine");
+        device.tick();
+        std::thread::yield_now();
+    }
+    assert_eq!(device.plies(), 1);
+}
+
 /// At each request, the wall clock's time and the live machine's (none before it is live).
 type Seen = Arc<Mutex<Vec<(f64, Option<f64>)>>>;
 
 /// The Stratos, its machine's time noted at each request with the wall clock's.
 struct Watched {
-    machine: stratos::Stratos,
+    machine: opponent::Opponent<stratos::Machine>,
     started: Instant,
     seen: Seen,
 }
@@ -267,11 +308,13 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
     };
     let started = Instant::now();
     let seen = Arc::new(Mutex::new(Vec::new()));
+    let stratos = stratos::Machine::new(stratos::Model::Stratos, &rom);
     let mut machine = Watched {
-        machine: stratos::Stratos::new(stratos::Model::Stratos, &rom, "c1"),
+        machine: opponent::Opponent::new("Stratos", stratos),
         started,
         seen: seen.clone(),
     };
+    machine.set_option("Level", "c1");
     machine.set_option(follow::REAL_TIME, prefs.vintage_speed.option());
     let (tx, replies) = mpsc::channel();
     let mut worker = EngineWorker::spawn(Box::new(machine), tx).expect("thread");

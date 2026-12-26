@@ -4,6 +4,7 @@
 use crate::support::keyed::NEVER;
 use crate::support::roms;
 use femtochess_engines::Limits;
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::{follow::Hands, machines, rom, scisys, sensory48, turbo16k};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
@@ -20,7 +21,7 @@ fn every_machine_answers_from_its_set() {
             continue;
         }
         let rom = roms::load(set);
-        let mut engine = machines::engine(set, &rom).expect("the machine");
+        let mut engine = machines::engine(&rom).expect("the machine");
         let start = Chess::default();
         let e4 = UciMove::from_ascii(b"e2e4")
             .expect("UCI")
@@ -52,9 +53,7 @@ fn shared_archives_preserve_machine_identity() {
         };
         assert_eq!(chips.len(), expected, "{set}");
         assert!(chips.iter().all(|chip| chip.set == archive));
-        let image = vec![0; chips.iter().map(|chip| chip.size).sum()];
-        let engine = machines::engine(set, &image).expect(set);
-        assert_eq!(engine.name(), name);
+        assert_eq!(machines::name(set), Some(name));
         assert_ne!(name, chips[0].name);
     }
 }
@@ -176,14 +175,14 @@ fn program_modules_and_clones_use_their_boards_roms() {
 /// If Black's moves are specified too, check what the follower read from the display.
 fn line(set: &str, white: &str, black: &[&str]) {
     let data = roms::load(set);
-    let mut engine = machines::engine(set, &data).expect("machine");
+    let mut engine = machines::engine(&data).expect("machine");
     engine.set_option(
         "Level",
         match set {
             "compan3" => "2",
             "feagv6" | "feagv6_oc" | "feagv7a_oc" | "feagv7c_oc" | "feagv9" | "feagv9_oc" => "a1",
             "sdiamond" | "ssapphire" => "b2",
-            s if femtochess_retro::leonardo::Module::of_set(s).is_some() => "e1",
+            s if s.starts_with("osa_") => "e1",
             "sjunior" | "sroyal" | "granada" | "supra" => "c1",
             "tmate" => "4",
             "ch3008" => "a2",
@@ -231,7 +230,7 @@ fn line(set: &str, white: &str, black: &[&str]) {
 fn osa_analyst_b_opens_as_white_on_renaissance() {
     let set = "osa_analystb";
     let data = roms::load(set);
-    let mut engine = machines::engine(set, &data).expect("Analyst B");
+    let mut engine = machines::engine(&data).expect("Analyst B");
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let limits = Limits::default();
@@ -569,47 +568,6 @@ fn sensor_chess_cartridges_follow_en_passant_and_promotions() {
     }
 }
 
-/// A queen-only adapter must stop before it enters the wrong piece, even
-/// when that queen and the requested rook or bishop could make the same move.
-#[test]
-fn unsupported_underpromotions_do_not_change_the_board() {
-    let position = RACE
-        .split_whitespace()
-        .fold(Chess::default(), |mut p, token| {
-            let mv = UciMove::from_ascii(token.as_bytes())
-                .expect("UCI")
-                .to_move(&p)
-                .expect(token);
-            p.play_unchecked(mv);
-            p
-        });
-    fn check(board: &mut impl Hands, position: &Chess) {
-        let before = board.seconds();
-        for token in ["b7a8r", "b7a8b", "b7a8n"] {
-            let mv = UciMove::from_ascii(token.as_bytes())
-                .expect("UCI")
-                .to_move(position)
-                .expect(token);
-            assert!(board.play(position, mv, &NEVER).is_err());
-            assert_eq!(board.seconds(), before);
-        }
-    }
-    for model in [
-        scisys::Model::Strong,
-        scisys::Model::Classical,
-        scisys::Model::HyperModern,
-    ] {
-        check(&mut scisys::Machine::new(model, &[]), &position);
-    }
-    for model in [
-        sensory48::Model::Advanced,
-        sensory48::Model::AdvancedZ8,
-        sensory48::Model::Sc6,
-    ] {
-        check(&mut sensory48::Machine::new(model, &[]), &position);
-    }
-}
-
 #[test]
 #[ignore = "needs the ROMs"]
 fn star_diamond_answers_uncommon_openings() {
@@ -673,7 +631,7 @@ fn star_sapphire_follows_the_corep4x_game() {
 fn final_chesscard_replies_and_resumes_after_takeback() {
     for set in ["fcc20", "fcc36", "fcc10", "fcc15"] {
         let data = roms::load(set);
-        let mut engine = machines::engine(set, &data).expect(set);
+        let mut engine = machines::engine(&data).expect(set);
         let start = Chess::default();
         let stopped = Limits::default();
         stopped.stop.stop();

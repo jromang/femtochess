@@ -2,6 +2,8 @@
 
 use std::f32::consts::TAU;
 
+use femtochess_random::Xorshift32;
+
 use crate::Cue;
 
 /// Peak level of every cue (-6 dBFS), so that nothing clips and the cues sound alike in loudness.
@@ -135,16 +137,13 @@ pub fn render(cue: Cue, rate: u32) -> Vec<i16> {
         }
     }
     // A wooden knock under each piece sound: low-passed noise, very short.
-    let mut seed = 0x9E37_79B9u32;
+    let mut chance = Xorshift32::after(0x9E37_79B9);
     for &start in &knocks {
         let first = (start * rate_f) as usize;
         let n = (0.03 * rate_f) as usize;
         let mut low = 0.0;
         for (i, sample) in out[first..].iter_mut().take(n).enumerate() {
-            seed ^= seed << 13;
-            seed ^= seed >> 17;
-            seed ^= seed << 5;
-            let white = seed as f32 / u32::MAX as f32 * 2.0 - 1.0;
+            let white = chance.draw() as f32 / u32::MAX as f32 * 2.0 - 1.0;
             low += 0.25 * (white - low);
             let time = i as f32 / rate_f;
             *sample += 1.5 * low * (-time / 0.006).exp() * fade(i, n, rate_f);

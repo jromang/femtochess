@@ -3,10 +3,10 @@ use crate::{Command, Language, View, view};
 use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::preferences::{Opponent, Preferences};
 use femtochess_core::session::{Effect, FinishedGame, Settings};
-use femtochess_core::shakmaty::fen::Fen;
+use femtochess_core::shakmaty::Color;
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{CastlingMode, Color};
 use femtochess_engines::Line;
+use femtochess_test_support::position;
 
 const T: Duration = Duration::from_secs(1);
 
@@ -14,13 +14,6 @@ const EN: Language = Language::En;
 
 /// The mock-up's position: the Ruy Lopez, White to play its fifth move.
 const RUY: &str = "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 5";
-
-fn position(fen: &str) -> Chess {
-    fen.parse::<Fen>()
-        .expect("FEN")
-        .into_position(CastlingMode::Standard)
-        .expect("legal")
-}
 
 fn uci(position: &Chess, text: &str) -> Move {
     text.parse::<UciMove>()

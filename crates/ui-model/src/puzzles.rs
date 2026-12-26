@@ -70,21 +70,19 @@ fn rating_text(progress: &Progress) -> String {
 }
 
 impl Ui {
-    /// The card's puzzles, and the player's progress as it was kept (its text), if any.
+    /// The card's puzzles, and the player's progress as it was kept, if it was: `kept` is told a
+    /// first guess of their rating.
     pub fn set_puzzles(
         &mut self,
         puzzles: Puzzles<Box<dyn femtochess_platform::ReadSeek>>,
-        progress: Option<&str>,
+        kept: impl FnOnce(u32) -> Option<Progress>,
     ) {
         let rating = self.player_rating();
         let guess = match rating.source {
             RatingSource::Maia => FIRST_GUESS,
             _ => rating.elo,
         };
-        self.progress = Some(match progress {
-            Some(text) => Progress::from_toml(text, guess),
-            None => Progress::new(guess),
-        });
+        self.progress = Some(kept(guess).unwrap_or_else(|| Progress::new(guess)));
         self.card.puzzles = Some(Arc::new(Mutex::new(puzzles)));
     }
 
@@ -213,7 +211,7 @@ impl Ui {
             progress.done(id) || left.as_ref().is_some_and(|left| left.as_bytes() == id)
         };
         let picked = match puzzles.lock() {
-            Ok(mut puzzles) => puzzles.pick(&wanted, &board, &seen, &mut self.rng),
+            Ok(mut puzzles) => puzzles.pick(&wanted, &board, &seen, &mut self.random),
             Err(_) => return Vec::new(),
         };
         let running = picked.ok().flatten().and_then(|puzzle| {
@@ -551,7 +549,9 @@ mod tests {
         let file: Box<dyn femtochess_platform::ReadSeek> = Box::new(Cursor::new(bytes));
         let available = vec![Opponent::HumanLike, Opponent::Strong];
         let mut ui = Ui::new(Preferences::default(), available, 1);
-        ui.set_puzzles(Puzzles::open(file).expect("opened"), kept);
+        ui.set_puzzles(Puzzles::open(file).expect("opened"), |guess| {
+            kept.map(|text| Progress::from_toml(text, guess).0)
+        });
         let mut s = Session::new(Settings::default());
         show(&mut s, &mut ui, &Board::new(), 0);
         (s, ui)

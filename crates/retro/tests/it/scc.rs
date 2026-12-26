@@ -1,10 +1,12 @@
 //! Fidelity's Sensory Chess Challenger "8" and Voice Sensory Chess Challenger.
 
-use crate::support::keyed::{NEVER, uci};
+use crate::support::keyed::{NEVER, player_move_to_a_queen, uci};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::scc::{Key, Machine, Model, SensoryChallenger};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::scc::{Key, Machine, Model};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position, Role};
+use shakmaty::{Chess, Color, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(model: Model) -> &'static [&'static str] {
@@ -12,47 +14,6 @@ fn levels(model: Model) -> &'static [&'static str] {
         Model::Scc8 => &["1", "2", "3", "4", "8", "7", "5"],
         Model::Vsc => &["1", "2", "3", "4", "5", "6", "7", "8", "9"],
     }
-}
-
-/// The player's move: the first legal one in UCI order, shifted by the ply; never an
-/// underpromotion, which these machines cannot be given.
-fn player_move(position: &Chess, ply: usize) -> Move {
-    let mut moves: Vec<Move> = position
-        .legal_moves()
-        .into_iter()
-        .filter(|m| m.promotion().is_none_or(|r| r == Role::Queen))
-        .collect();
-    moves.sort_by_key(|m| uci(*m));
-    moves[(ply * 5) % moves.len()]
-}
-
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(
-    machine: &mut SensoryChallenger,
-    machine_white: bool,
-    plies: usize,
-) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
 }
 
 /// Every machine plays both sides, at its quickest level.
@@ -63,9 +24,9 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut SensoryChallenger::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut SensoryChallenger::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -101,21 +62,8 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut machine = SensoryChallenger::new(model, &set, "1");
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        let mut machine = engine_at(&set, "1");
+        takeback(&mut machine);
     }
 }
 
@@ -149,7 +97,7 @@ fn speed() {
 fn the_players_castling_is_followed() {
     for model in [Model::Scc8, Model::Vsc] {
         let set = roms::load(model.set());
-        let mut machine = SensoryChallenger::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let plan = [
             "e2e4", "g1f3", "f1c4", "f1e2", "f1d3", "f1b5", "e1g1", "f1e1",
         ];
@@ -161,11 +109,9 @@ fn the_players_castling_is_followed() {
                 break;
             }
             let m = if position.turn() == Color::Black {
-                let m = machine
-                    .find(&position, &history, &NEVER)
-                    .unwrap_or_else(|| {
-                        panic!("{model:?}: the machine's move after {}", moves.join(" "))
-                    });
+                let m = machine.find(&position, &history).unwrap_or_else(|| {
+                    panic!("{model:?}: the machine's move after {}", moves.join(" "))
+                });
                 assert!(position.is_legal(m), "{}", uci(m));
                 m
             } else {
@@ -177,7 +123,7 @@ fn the_players_castling_is_followed() {
                             .to_move(&position)
                             .ok()
                     })
-                    .unwrap_or_else(|| player_move(&position, ply))
+                    .unwrap_or_else(|| player_move_to_a_queen(&position, ply))
             };
             moves.push(uci(m));
             position.play_unchecked(m);
@@ -187,7 +133,7 @@ fn the_players_castling_is_followed() {
         assert!(moves.iter().any(|m| m == "e1g1"), "{model:?}: no castling");
         if moves.iter().any(|m| m == "f1e1") && !position.is_game_over() {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("{model:?}: no move after the rook's"));
             assert!(position.is_legal(m));
         }

@@ -1,11 +1,13 @@
 //! The SC 2 and the SLC 1.
 
-use crate::support::keyed::{NEVER, uci};
+use crate::support::keyed::{NEVER, player_move_to_a_queen, uci};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::rom;
-use femtochess_retro::sc2::{Key, Machine, Model, Sc2};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::sc2::{Key, Machine, Model};
+use femtochess_retro::{machines, rom};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position};
+use shakmaty::{Chess, Color, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(model: Model) -> &'static [&'static str] {
@@ -17,43 +19,6 @@ fn levels(model: Model) -> &'static [&'static str] {
     }
 }
 
-/// The player's move: the first legal one in UCI order, shifted by the ply; never an
-/// underpromotion, which these machines cannot be given.
-fn player_move(position: &Chess, ply: usize) -> Move {
-    let mut moves: Vec<Move> = position
-        .legal_moves()
-        .into_iter()
-        .filter(|m| m.promotion().is_none_or(|r| r == shakmaty::Role::Queen))
-        .collect();
-    moves.sort_by_key(|m| uci(*m));
-    moves[(ply * 5) % moves.len()]
-}
-
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut Sc2, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
-
 /// Every machine plays both sides, at its quickest level.
 #[test]
 #[ignore = "needs the ROMs"]
@@ -62,9 +27,9 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Sc2::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Sc2::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -93,21 +58,8 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Sc2, Model::Slc1A, Model::Lc80E, Model::Poly880S] {
         let set = roms::load(model.set());
-        let mut machine = Sc2::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        let mut machine = engine_at(&set, levels(model)[0]);
+        takeback(&mut machine);
     }
 }
 
@@ -118,7 +70,8 @@ fn archive_aliases_resolve_to_one_machine_and_one_set_of_chips() {
         ("sc880", Model::Poly880S),
         ("slc10", Model::Poly880S),
     ] {
-        assert_eq!(Model::of_set(alias), Some(model));
+        assert_eq!(rom::canonical_set(alias), model.set());
+        assert!(machines::plays(alias), "{alias}");
         let chips = |s| rom::set_files(s).map(|r| r.sha256).collect::<Vec<_>>();
         assert_eq!(chips(alias), chips(model.set()));
         assert!(!chips(alias).is_empty());
@@ -167,7 +120,7 @@ fn the_players_castling_is_followed() {
         Model::Poly880S,
     ] {
         let set = roms::load(model.set());
-        let mut machine = Sc2::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let plan = [
             "e2e4", "g1f3", "f1c4", "f1e2", "f1d3", "f1b5", "e1g1", "f1e1",
         ];
@@ -179,11 +132,9 @@ fn the_players_castling_is_followed() {
                 break;
             }
             let m = if position.turn() == Color::Black {
-                let m = machine
-                    .find(&position, &history, &NEVER)
-                    .unwrap_or_else(|| {
-                        panic!("{model:?}: the machine's move after {}", moves.join(" "))
-                    });
+                let m = machine.find(&position, &history).unwrap_or_else(|| {
+                    panic!("{model:?}: the machine's move after {}", moves.join(" "))
+                });
                 assert!(position.is_legal(m), "{}", uci(m));
                 m
             } else {
@@ -195,7 +146,7 @@ fn the_players_castling_is_followed() {
                             .to_move(&position)
                             .ok()
                     })
-                    .unwrap_or_else(|| player_move(&position, ply))
+                    .unwrap_or_else(|| player_move_to_a_queen(&position, ply))
             };
             moves.push(uci(m));
             position.play_unchecked(m);
@@ -205,7 +156,7 @@ fn the_players_castling_is_followed() {
         assert!(moves.iter().any(|m| m == "e1g1"), "{model:?}: no castling");
         if moves.iter().any(|m| m == "f1e1") && !position.is_game_over() {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("{model:?}: no move after the rook's"));
             assert!(position.is_legal(m));
         }

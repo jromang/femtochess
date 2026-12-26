@@ -103,11 +103,6 @@ fn at_start(session: &Session) -> bool {
 }
 
 impl Ui {
-    /// The player's progress in their openings, as it was kept (its text), if any.
-    pub fn set_repertoires(&mut self, kept: Option<&str>) {
-        self.repertoires = kept.map(Progress::from_toml).unwrap_or_default();
-    }
-
     /// The player's progress in their openings, to keep on the card.
     pub fn repertoires(&self) -> &Progress {
         &self.repertoires
@@ -341,7 +336,7 @@ impl Ui {
                 Lines::start(tree.clone(), side, study.lines.clone(), order, game, shown)
             }
             (Opened::Book(book), _) => {
-                let draw = crate::draw(&mut self.rng);
+                let draw = self.random.draw();
                 FromBook::start(book.clone(), side, draw, game, shown)
             }
             _ => None,

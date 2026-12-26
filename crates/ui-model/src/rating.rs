@@ -138,11 +138,6 @@ pub(crate) struct Rating {
 }
 
 impl Ui {
-    /// The player's rating by their games, as it was kept (its text).
-    pub fn set_estimate(&mut self, kept: &str) {
-        self.rating.estimate = Estimate::from_toml(kept);
-    }
-
     /// To keep on the card.
     pub fn estimate(&self) -> &Estimate {
         &self.rating.estimate

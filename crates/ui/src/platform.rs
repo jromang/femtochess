@@ -1,6 +1,6 @@
 //! The board's way of drawing: Slint's software renderer into memory, at scale 1, in the 16-bit
 //! RGB565 of the CoreP4X's LCD, with no window system. The boards draw with it, and so do the
-//! simulator's scripted runs (`--snapshots`, `--lichess-demo`, `--vintage-demo`): a frame drawn
+//! simulator's scripted runs (`--snapshots`, `--capabilities-demo`): a frame drawn
 //! here is the board's pixels exactly, its pre-rendered glyphs, anti-aliasing and 16-bit colours.
 //!
 //! A window is drawn when asked ([`render`]), or when it changed ([`render_if_needed`], a board's
@@ -250,7 +250,7 @@ mod tests {
     use slint::ComponentHandle;
 
     use super::*;
-    use crate::{BootStage, DeviceWindow, HEIGHT, Screen, WIDTH, sample};
+    use crate::{BootStage, DeviceWindow, HEIGHT, Screen, ScreenId, WIDTH, sample};
 
     /// The checks, on one platform (once a process).
     #[test]
@@ -270,7 +270,7 @@ mod tests {
         let received = Rc::clone(&commands);
         let screen = Screen::new(window, move |cmd| received.borrow_mut().push(cmd));
         let device = screen.window();
-        device.set_screen(25); // Home
+        device.set_screen(ScreenId::Home);
         let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
         let play = Some(slint::LogicalPosition::new(120., 100.));
         let tap = || {

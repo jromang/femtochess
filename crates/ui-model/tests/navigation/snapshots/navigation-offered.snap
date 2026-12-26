@@ -19,6 +19,24 @@ home-notice: Home
   → Setup: Analyse
   → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
   → Training · ClosePuzzles: OpenPuzzles
+home-damaged: Home
+  → Games · CloseGames [GamesFiles]: OpenGames
+  → Lichess: OpenLichess
+  → NewGame: OpenNewGame
+  → SetUp: SetUpPieces
+  → Settings · OpenLanguages: OpenSettings
+  → Setup: Analyse
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
+home-damaged-two: Home
+  → Games · CloseGames [GamesFiles]: OpenGames
+  → Lichess: OpenLichess
+  → NewGame: OpenNewGame
+  → SetUp: SetUpPieces
+  → Settings · OpenLanguages: OpenSettings
+  → Setup: Analyse
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
 set-up: SetUp
   → Home: Home
   → Setup: OpenSetup
@@ -95,6 +113,18 @@ setup: Setup
 setup-wrong: Setup
   → Home: CloseSetup
 analysis: Analysis
+  → Game [Analyze, preferences]: SetMode(Observe)
+  → Game [StopAnalysis, preferences]: SetMode(Normal)
+  → Home [StopAnalysis, Announce]: Home
+  → NewGame: OpenNewGame
+  → stays [preferences]: SetMode(Analysis)
+analysis-lichess: Analysis
+  → Game [Analyze, preferences]: SetMode(Observe)
+  → Game [StopAnalysis, preferences]: SetMode(Normal)
+  → Home [StopAnalysis, Announce]: Home
+  → NewGame: OpenNewGame
+  → stays [preferences]: SetMode(Analysis)
+analysis-cloud: Analysis
   → Game [Analyze, preferences]: SetMode(Observe)
   → Game [StopAnalysis, preferences]: SetMode(Normal)
   → Home [StopAnalysis, Announce]: Home

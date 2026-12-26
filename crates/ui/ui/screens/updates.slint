@@ -1,0 +1,147 @@
+// Settings › Updates: where they stand, a download's progress, what a release brings.
+
+import { Theme, TextSize, Space, Radius, Line } from "../theme.slint";
+import { ActionData, SwitchState } from "../types.slint";
+import { ActionBar, ProgressBar, Rule, TitleBar } from "../components/bars.slint";
+import { Tick } from "../components/icons.slint";
+import { ScrollBar } from "../components/lists.slint";
+
+/// A line of what a release brings: one to read, or an item offered, ticked when taken.
+export struct UpdateRowData {
+    label: string,
+    value: string,
+    tick: SwitchState,
+}
+
+export struct UpdatesData {
+    title: string,
+    headline: string,
+    text: string,
+    // The text says what went wrong.
+    problem: bool,
+    downloading: bool,
+    // From 0 to 1.
+    progress: float,
+    rows: [UpdateRowData],
+    actions: [ActionData],
+}
+
+export global UpdatesTouches {
+    callback back();
+    callback pick-row(int);
+    callback pick-action(int);
+}
+
+export component UpdatesScreen inherits VerticalLayout {
+    in property <UpdatesData> updates;
+    TitleBar {
+        title: root.updates.title;
+        back => {
+            UpdatesTouches.back();
+        }
+    }
+    // Where the updates stand, and a download's progress: as tall as its texts, the list
+    // under it taking the rest.
+    VerticalLayout {
+        vertical-stretch: 0;
+        alignment: start;
+        padding-left: Space.wide;
+        padding-right: Space.wide;
+        padding-top: Space.loose;
+        padding-bottom: Space.loose;
+        spacing: Space.small;
+        Text {
+            text: root.updates.headline;
+            font-size: TextSize.lead;
+            font-weight: 600;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        if root.updates.text != "": Text {
+            text: root.updates.text;
+            font-size: TextSize.body;
+            color: root.updates.problem ? Theme.coral : Theme.muted;
+            wrap: word-wrap;
+        }
+        if root.updates.downloading: ProgressBar {
+            height: 10px;
+            border-radius: Radius.progress;
+            background: Theme.surface;
+            value: root.updates.progress;
+        }
+    }
+    Rule { }
+    // What the release brings: they scroll by finger, a thin bar for the position.
+    Rectangle {
+        vertical-stretch: 1;
+        updates-list := Flickable {
+            content-height: updates-column.preferred-height;
+            updates-column := VerticalLayout {
+                width: updates-list.width;
+                for row[i] in root.updates.rows: Rectangle {
+                    // An item offered is a finger's target.
+                    height: row.tick == SwitchState.absent ? 76px : 90px;
+                    background: update-touch.pressed ? Theme.surface-pressed : transparent;
+                    HorizontalLayout {
+                        padding-left: Space.wide;
+                        padding-right: Space.large;
+                        spacing: Space.medium;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: row.label;
+                                font-size: TextSize.lead;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+                            if row.value != "": Text {
+                                text: row.value;
+                                font-size: TextSize.body;
+                                color: Theme.muted;
+                                overflow: elide;
+                            }
+                        }
+                        // Its box: ticked when taken.
+                        if row.tick != SwitchState.absent: VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 36px;
+                                height: 36px;
+                                border-radius: Radius.box;
+                                border-width: Line.border;
+                                border-color: row.tick == SwitchState.on ? Theme.blue : Theme.dim;
+                                background: row.tick == SwitchState.on ? Theme.blue : transparent;
+                                if row.tick == SwitchState.on: Tick {
+                                    stroke: Theme.ground;
+                                    stroke-width: Line.strong;
+                                }
+                            }
+                        }
+                    }
+                    Rule {
+                        y: parent.height - self.height;
+                    }
+                    update-touch := TouchArea {
+                        enabled: row.tick != SwitchState.absent;
+                        clicked => {
+                            UpdatesTouches.pick-row(i);
+                        }
+                    }
+                }
+            }
+        }
+        if updates-list.content-height > updates-list.height: ScrollBar {
+            x: parent.width - 8px;
+            shown: updates-list.height;
+            content: updates-list.content-height;
+            offset: -updates-list.content-y;
+        }
+    }
+    if root.updates.actions.length > 0: ActionBar {
+        actions: root.updates.actions;
+        picked(i) => {
+            UpdatesTouches.pick-action(i);
+        }
+    }
+}

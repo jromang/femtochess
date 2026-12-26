@@ -8,6 +8,7 @@ use std::time::Duration;
 use femtochess_core::preferences::{Opponent, Preferences};
 use femtochess_core::session::{Effect, Session};
 use femtochess_platform::{Capabilities, Part};
+use femtochess_random::Xorshift64;
 
 pub mod text;
 pub mod tutor;
@@ -211,15 +212,7 @@ pub struct Ui {
     time: TimeState,
     /// The firmware's version and its updates.
     updates: Updates,
-    rng: u64,
-}
-
-/// The next number of a sequence drawn at random (xorshift).
-fn draw(rng: &mut u64) -> u64 {
-    *rng ^= *rng << 13;
-    *rng ^= *rng >> 7;
-    *rng ^= *rng << 17;
-    *rng
+    random: Xorshift64,
 }
 
 impl Ui {
@@ -251,7 +244,7 @@ impl Ui {
             profiles: Profiles::default(),
             time: TimeState::default(),
             updates: Updates::default(),
-            rng: seed | 1,
+            random: Xorshift64::new(seed),
         }
     }
 
@@ -338,5 +331,20 @@ impl Ui {
 
     pub fn restore_rating(&mut self, rating: femtochess_core::estimate::Estimate) {
         self.rating.estimate = rating;
+    }
+
+    /// Says on Home that files of the player's were damaged: `copies` are kept beside them.
+    pub fn kept_aside(&mut self, copies: &[String], now: Duration) {
+        let Some(first) = copies.first() else {
+            return;
+        };
+        // One line for a name: the log has them all, with their folders.
+        let name = first.rsplit('/').next().unwrap_or(first);
+        let shown = match copies.len() {
+            1 => name.to_string(),
+            all => format!("{name} +{}", all - 1),
+        };
+        let notice = text::files_damaged(self.language(), &shown);
+        self.notice = Some((notice, now + updates::NEWS));
     }
 }

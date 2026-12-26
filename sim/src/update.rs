@@ -1,11 +1,10 @@
 //! The simulator's side of the updates (#58): a pretend firmware install, which logs and
-//! remembers the version installed for the next run; the card's free space; an HTTP client kept
-//! to this PC, for the scripted runs.
+//! remembers the version installed for the next run; the card's free space.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
-use femtochess_platform::{Http, HttpRequest, HttpResponse, Update};
+use femtochess_platform::Update;
 use femtochess_sdpack::Manifest;
 
 /// A pretend firmware: its version is the simulator's, until an install changes it. The version
@@ -41,7 +40,7 @@ impl SimUpdate {
 }
 
 /// Keeps in `memory` that the pretend firmware is `version`, over the simulator's own.
-pub(crate) fn remember(memory: &Path, version: &str) -> io::Result<()> {
+fn remember(memory: &Path, version: &str) -> io::Result<()> {
     if let Some(folder) = memory.parent() {
         std::fs::create_dir_all(folder)?;
     }
@@ -86,23 +85,6 @@ impl Update for SimUpdate {
 /// The free space of the file system that holds `folder`.
 pub(crate) fn free_space(folder: &Path) -> io::Result<u64> {
     fs2::available_space(folder)
-}
-
-/// An HTTP client that reaches this PC alone: the scripted runs never leave it.
-#[derive(Debug)]
-pub(crate) struct LocalOnly<H>(pub H);
-
-impl<H: Http> Http for LocalOnly<H> {
-    fn send(&self, request: &HttpRequest<'_>) -> io::Result<HttpResponse> {
-        let local = ["http://127.0.0.1:", "http://localhost:"]
-            .iter()
-            .any(|prefix| request.url.starts_with(prefix));
-        if !local {
-            eprintln!("scripted run: {} not asked (off this PC)", request.url);
-            return Err(io::ErrorKind::PermissionDenied.into());
-        }
-        self.0.send(request)
-    }
 }
 
 #[cfg(test)]

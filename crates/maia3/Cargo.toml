@@ -8,15 +8,21 @@ publish.workspace = true
 # Follows the architecture of the reference implementation (CSSLab/maia3, AGPL-3.0) closely.
 license = "AGPL-3.0-or-later"
 
+[features]
+# Writing weights files (src/safetensors/write.rs): for the PC's tools, never the boards'.
+builder = []
+
 [dependencies]
 femtochess-bounded.workspace = true
 femtochess-engines.workspace = true
 femtochess-nn.workspace = true
+femtochess-random.workspace = true
 serde_json.workspace = true
 shakmaty.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+femtochess-maia3 = { path = ".", features = ["builder"] }
 femtochess-test-support.workspace = true
 flate2.workspace = true
 

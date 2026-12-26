@@ -9,10 +9,10 @@ use femtochess_core::clock::{Cadence, TimeControl};
 use femtochess_core::game::GameEnd;
 use femtochess_core::preferences::Pace;
 use femtochess_core::session::Note;
-use femtochess_core::shakmaty::fen::Fen;
+use femtochess_core::shakmaty::Color;
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{CastlingMode, Chess, Color};
 use femtochess_platform::{DateTime, Part};
+use femtochess_test_support::position;
 use femtochess_ui_model::text::{self, Language};
 use femtochess_ui_model::{LinkStatus, language_of};
 
@@ -129,11 +129,7 @@ fn moves_said_in_words() {
             ("k7/8/1K6/8/8/8/8/7R w - - 0 1", "h1h8"),
         ]
         .map(|(fen, uci)| {
-            let position: Chess = fen
-                .parse::<Fen>()
-                .expect("FEN")
-                .into_position(CastlingMode::Standard)
-                .expect("legal");
+            let position = position(fen);
             let m = uci.parse::<UciMove>().expect("UCI").to_move(&position);
             text::spoken(lang, &position, m.expect("legal"))
         })

@@ -33,7 +33,7 @@ type Failure = Box<dyn std::error::Error>;
 type Inputs = Vec<(&'static str, Vec<u8>)>;
 
 fn main() -> Result<(), Failure> {
-    let seeds: [(&str, Inputs); 16] = [
+    let seeds: [(&str, Inputs); 17] = [
         ("opening_tree", vec![("tree", opening_tree()?)]),
         ("puzzles", vec![("puzzles", puzzles()?)]),
         ("polyglot_book", vec![("book", book()?)]),
@@ -46,6 +46,7 @@ fn main() -> Result<(), Failure> {
         ("eboards", eboards()),
         ("web_request", texts(&WEB)),
         ("setup_requests", setup()),
+        ("request_head", heads()),
         ("lichess_stream", texts(&LICHESS)),
         ("engine_lines", texts(&ENGINE)),
         ("voice_pack", vec![("voice", voice()?)]),
@@ -133,7 +134,8 @@ fn puzzles() -> Result<Vec<u8>, Failure> {
 }
 
 fn book() -> Result<Vec<u8>, Failure> {
-    use femtochess_engines::polyglot::{Entry, encode, key};
+    use femtochess_engines::polyglot::Entry;
+    use femtochess_polyglot::{encode, key};
     let mut position = Chess::default();
     let mut entries = Vec::new();
     for m in played("e2e4 e7e5 g1f3")? {
@@ -268,7 +270,7 @@ fn records() -> Result<Inputs, Failure> {
         moves = \"e2e4 e7e5\"\nhuman = \"white\"\nbottom = \"white\"\ncadence = \"40/90/30+30\"\n\
         mode = \"normal\"\nwhite_ms = 900000\nwhite_moves = 1\nblack_ms = 890000\nblack_moves = 1\n\
         engine_move = \"g1f3\"\n";
-    let interrupted = Interrupted::parse(interrupted).ok_or("a game in progress")?;
+    let interrupted = Interrupted::parse(interrupted)?;
     let openings = "eco\tname\tpgn\nC20\tKing's Pawn Game\t1. e4 e5\nA00\tNone\t1. e4 e4\n";
     let books = "; books\n[a.bin]\nsmall = a_b\nlarge = A book\n[b.bin]\n";
     Ok([
@@ -399,6 +401,12 @@ fn eboards() -> Inputs {
             ),
         ),
     ]
+}
+
+/// The requests of [`WEB`], the second read from the fortieth byte on.
+fn heads() -> Inputs {
+    let cut = |(name, text): (&'static str, &str)| (name, format!("({text}").into_bytes());
+    WEB.map(cut).into()
 }
 
 fn setup() -> Inputs {

@@ -7,21 +7,41 @@ use crate::{
     cpu::h8::{Board, Core, Part},
     follow::{Clocked, Halt, Hands, Shown},
     leds::Matrix,
-    opponent::{self, Program},
-    pressure::{self, PressureBoard},
+    opponent::{Program, number_in, square_named},
+    pressure::{self, PAUSE, PressureBoard},
+    rom::VerifiedSet,
 };
-use Model::{Academy, Legend, Prisma};
+use Kind::{Academy, Legend, Prisma};
 use shakmaty::{Bitboard, Chess, Move, Role, Square};
 
+models! {
+    pub(crate) enum Model {
+        Prisma = "prisma",
+        Academy = "chessac" | "schachak",
+        Legend = "slegend" | "kchala",
+        /// The Legend's board with an H8/3256.
+        Challenge = "kchal" | "regency",
+    }
+}
+
+/// The three boards.
 #[derive(Clone, Copy, PartialEq)]
-enum Model {
+enum Kind {
     Legend,
     Prisma,
     Academy,
 }
+
+/// A level: the Legend and the Academy number theirs, the Prisma has a square for each.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Level {
+    Number(u8),
+    Square(Square),
+}
+
 #[derive(Clone)]
 struct Io {
-    model: Model,
+    model: Kind,
     buttons: Buttons,
     keys: [u8; 3],
     mux: u16,
@@ -156,44 +176,58 @@ impl Board for Io {
     }
 }
 #[derive(Clone)]
-struct Machine {
+pub(crate) struct Machine {
     core: Core<Io>,
     hz: u32,
 }
-pub(crate) fn engine(set: &str, rom: &[u8]) -> Option<Box<dyn femtochess_engines::Engine>> {
-    let (model, part, hz) = match set {
-        "chessac" | "schachak" => (Academy, Part::H83214, 16_000_000),
-        "prisma" => (Prisma, Part::H8325, 10_000_000),
-        "kchal" | "regency" => (Legend, Part::H83256, 10_000_000),
-        _ => (Legend, Part::H8325, 10_000_000),
-    };
-    let io = Io {
-        model,
-        buttons: Buttons::default(),
-        keys: [0; 3],
-        mux: 0,
-        rows: 0,
-        data: 0,
-        leds: Matrix::new(8),
-        ports: [255; 8],
-        piece: 0,
-        lcd: Matrix::new(4),
-    };
-    opponent::engine(
-        set,
-        Machine {
-            core: Core::new(part, rom, hz, io),
-            hz,
-        },
-    )
-}
-
 impl Machine {
+    pub(crate) fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let (model, part, hz) = match model {
+            Model::Academy => (Academy, Part::H83214, 16_000_000),
+            Model::Prisma => (Prisma, Part::H8325, 10_000_000),
+            Model::Challenge => (Legend, Part::H83256, 10_000_000),
+            Model::Legend => (Legend, Part::H8325, 10_000_000),
+        };
+        let io = Io {
+            model,
+            buttons: Buttons::default(),
+            keys: [0; 3],
+            mux: 0,
+            rows: 0,
+            data: 0,
+            leds: Matrix::new(8),
+            ports: [255; 8],
+            piece: 0,
+            lcd: Matrix::new(4),
+        };
+        Machine {
+            core: Core::new(part, set.bytes(), hz, io),
+            hz,
+        }
+    }
+
     fn key(&mut self, row: usize, bit: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        // The Legend loses a third of its levels at a quarter of a second, a press falling now
+        // and then where it does not look at its keys; from half a second it repeats the key.
+        let time = if self.core.board.model == Legend {
+            0.3
+        } else {
+            0.25
+        };
         self.core.board.keys[row] = bit;
-        self.core.run(0.25, stop)?;
+        self.core.run(time, stop)?;
         self.core.board.keys[row] = 0;
-        self.core.run(0.25, stop)
+        self.core.run(time, stop)
+    }
+    /// Presses the key of a piece.
+    fn piece(&mut self, r: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let idx = r as usize - 2;
+        let (row, bit) = match self.core.board.model {
+            Legend => [(0, 1), (1, 64), (0, 64), (0, 2)],
+            Prisma => [(1, 4), (0, 8), (2, 8), (2, 4)],
+            Academy => [(1, 32), (1, 64), (0, 64), (1, 128)],
+        }[idx];
+        self.key(row, bit, stop)
     }
     fn lights(&mut self) -> (Bitboard, Option<Role>) {
         let now = self.core.cycles();
@@ -239,14 +273,32 @@ impl Machine {
     }
 }
 impl Program for Machine {
-    fn start(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    type Model = Model;
+    type Level = Level;
+
+    fn level(&self, text: &str) -> Option<Level> {
+        match self.core.board.model {
+            Legend | Academy => number_in(text, 1..=100).map(Level::Number),
+            Prisma => square_named(text).map(Level::Square),
+        }
+    }
+    fn first_level(&self) -> Level {
+        match self.core.board.model {
+            Legend => Level::Number(6),
+            Prisma => Level::Square(Square::A3),
+            Academy => Level::Number(63),
+        }
+    }
+    fn begin(&mut self, level: Level, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let set = level != self.first_level();
         match self.core.board.model {
             Legend => {
                 self.core.run(2., stop)?;
-                let n = level.parse::<i32>().unwrap_or(6);
-                if (1..=100).contains(&n) && n != 6 {
+                if let Level::Number(n) = level
+                    && set
+                {
                     self.key(0, 8, stop)?;
-                    let delta = (n - 6 + 50).rem_euclid(100) - 50;
+                    let delta = (i32::from(n) - 6 + 50).rem_euclid(100) - 50;
                     for _ in 0..delta.abs() {
                         self.key(usize::from(delta < 0), 16, stop)?;
                     }
@@ -256,8 +308,8 @@ impl Program for Machine {
             Prisma => {
                 self.core.ram_mut().fill(0xff);
                 self.core.run(6., stop)?;
-                if let Ok(s) = Square::from_ascii(level.to_ascii_lowercase().as_bytes())
-                    && s != Square::A3
+                if let Level::Square(s) = level
+                    && set
                 {
                     self.key(2, 1, stop)?;
                     for _ in 0..s.file() as u8 {
@@ -280,10 +332,11 @@ impl Program for Machine {
                 for (row, key) in [(1, 1), (0, 16), (0, 1), (0, 1), (0, 1), (0, 1), (0, 2)] {
                     self.key(row, key, stop)?;
                 }
-                let n = level.parse::<i32>().unwrap_or(63);
-                if (1..=100).contains(&n) && n != 63 {
+                if let Level::Number(n) = level
+                    && set
+                {
                     self.key(1, 2, stop)?;
-                    let delta = (n - 63).rem_euclid(100);
+                    let delta = (i32::from(n) - 63).rem_euclid(100);
                     let tens = (delta + 4) / 10;
                     for _ in 0..tens {
                         self.key(1, 2, stop)?;
@@ -300,30 +353,57 @@ impl Program for Machine {
     }
 }
 impl PressureBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(s, stop)
-    }
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
     fn press_square(&mut self, s: Square, t: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core
-            .board
-            .buttons
-            .press(s, self.core.cycles(), u64::from(self.hz) * 15 / 100);
+        // The Legend misses a finger of a quarter of a second now and then, and takes one of
+        // nearly half a second for two.
+        let hundredths = if self.core.board.model == Legend {
+            37
+        } else {
+            15
+        };
+        let touch = u64::from(self.hz) * hundredths / 100;
+        self.core.board.buttons.press(s, self.core.cycles(), touch);
         self.core.run(t, stop)
     }
     fn press_promotion(&mut self, r: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let idx = r as usize - 2;
-        let (row, bit) = match self.core.board.model {
-            Legend => [(0, 1), (1, 64), (0, 64), (0, 2)],
-            Prisma => [(1, 4), (0, 8), (2, 8), (2, 4)],
-            Academy => [(1, 32), (1, 64), (0, 64), (1, 128)],
-        }[idx];
         if self.core.board.model == Legend && r != Role::Queen {
-            self.key(row, bit, stop)?;
+            self.piece(r, stop)?;
         }
-        self.key(row, bit, stop)
+        self.piece(r, stop)
+    }
+    /// The Legend names the piece on its display, and waits for its key. A copy of the machine
+    /// tries the four: once it has the right one it can take the move back, and shows it.
+    fn promotion_after(
+        &mut self,
+        _to: Square,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Option<Role>, Halt> {
+        if self.core.board.model != Legend {
+            return Ok(None);
+        }
+        for role in [Role::Queen, Role::Rook, Role::Knight, Role::Bishop] {
+            let mut trial = self.clone();
+            trial.own_promotion(Square::A1, role, stop)?;
+            trial.lights();
+            trial.key(1, 16, stop)?;
+            if !trial.lights().0.is_empty() {
+                return Ok(Some(role));
+            }
+        }
+        Ok(None)
+    }
+    fn own_promotion(
+        &mut self,
+        _to: Square,
+        role: Role,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        if self.core.board.model != Legend {
+            return Ok(());
+        }
+        self.core.run(PAUSE, stop)?;
+        self.piece(role, stop)?;
+        self.core.run(PAUSE, stop)
     }
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let (b, p) = self.lights();

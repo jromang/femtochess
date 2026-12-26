@@ -1,0 +1,84 @@
+// Lend your voice (mockup "Prêter sa voix avec la carte"): its entry in the settings, and the
+// recorder's screens.
+
+import { Theme, TextSize, Space, Bar } from "../theme.slint";
+import { ActionData } from "../types.slint";
+import { ReadingData, ReviewData, VoicePage, VoicePageData, VoiceReading, VoiceReview, VoiceTouches } from "voice-parts.slint";
+import { ActionBar, ProgressBar, TitleBar } from "../components/bars.slint";
+
+/// What is between the bars.
+export enum VoiceBody { page, reading, review }
+
+export struct VoiceData {
+    title: string,
+    // In the title's place: the part, "61/89", and how far, 0 to 1.
+    has-progress: bool,
+    part: string,
+    place: string,
+    done: float,
+    body: VoiceBody,
+    page: VoicePageData,
+    reading: ReadingData,
+    review: ReviewData,
+    actions: [ActionData],
+}
+
+export component VoiceScreen inherits VerticalLayout {
+    in property <VoiceData> voice;
+    // The voice's level, not in the struct: it comes ten times a second.
+    in property <float> level;
+    if !root.voice.has-progress: TitleBar {
+        title: root.voice.title;
+        back => {
+            VoiceTouches.back();
+        }
+    }
+    if root.voice.has-progress: VerticalLayout {
+        height: Bar.title;
+        padding-left: Space.wide;
+        padding-right: Space.wide;
+        padding-top: Space.loose;
+        spacing: Space.small;
+        HorizontalLayout {
+            height: 32px;
+            spacing: Space.medium;
+            Text {
+                horizontal-stretch: 1;
+                text: root.voice.part;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: root.voice.place;
+                font-family: Theme.mono;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                vertical-alignment: center;
+            }
+        }
+        ProgressBar {
+            value: root.voice.done;
+        }
+    }
+    if root.voice.body == VoiceBody.reading: VoiceReading {
+        vertical-stretch: 1;
+        reading: root.voice.reading;
+        level: root.level;
+    }
+    if root.voice.body == VoiceBody.review: VoiceReview {
+        vertical-stretch: 1;
+        review: root.voice.review;
+    }
+    if root.voice.body == VoiceBody.page: VoicePage {
+        vertical-stretch: 1;
+        page: root.voice.page;
+    }
+    if root.voice.actions.length > 0: ActionBar {
+        actions: root.voice.actions;
+        picked(i) => {
+            VoiceTouches.pick-action(i);
+        }
+    }
+}

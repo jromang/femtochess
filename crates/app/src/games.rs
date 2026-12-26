@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use femtochess_core::record::{Record, next_game};
 use femtochess_platform::{DateTime, Files, Store};
+use femtochess_storage::Storage as _;
 use femtochess_ui_model::{Entry, GamesNews, GamesRequest};
 use log::warn;
 
@@ -127,7 +128,7 @@ fn read(
 }
 
 /// Reads what the games' screens ask for. A file that cannot be read has its row without a game.
-pub(crate) fn answer(files: &dyn Files, request: GamesRequest) -> GamesNews {
+pub(crate) fn answer(files: &mut dyn Files, request: GamesRequest) -> GamesNews {
     let entry = |file: &str, record: Option<Record>, several| Entry {
         file: file.to_string(),
         record: record.map(Arc::new),
@@ -136,7 +137,7 @@ pub(crate) fn answer(files: &dyn Files, request: GamesRequest) -> GamesNews {
     let failed = |file: &str, e: std::io::Error| warn!("{file}: {e}");
     match request {
         GamesRequest::Files => {
-            let names = files.list(DIR).unwrap_or_else(|e| {
+            let names = files.list_kept(DIR).unwrap_or_else(|e| {
                 failed(DIR, e);
                 Vec::new()
             });
@@ -283,7 +284,8 @@ mod tests {
             .expect("written");
         card.write("games/none.pgn", b"\n\n").expect("written");
         let files = ["many", "one", "none", "gone"].map(|n| format!("games/{n}.pgn"));
-        let GamesNews::Firsts(firsts) = answer(&card, GamesRequest::Firsts(files.to_vec())) else {
+        let GamesNews::Firsts(firsts) = answer(&mut card, GamesRequest::Firsts(files.to_vec()))
+        else {
             panic!("the first games")
         };
         let told: Vec<_> = firsts
@@ -299,7 +301,7 @@ mod tests {
         let mut names = Vec::new();
         while let Some(at) = from {
             let GamesNews::Of { entries, next } = answer(
-                &card,
+                &mut card,
                 GamesRequest::Of {
                     file: files[0].clone(),
                     from: at,

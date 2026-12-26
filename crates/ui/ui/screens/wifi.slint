@@ -1,0 +1,74 @@
+// Wi-Fi, and the pages of the Web: a QR code, what to do, the buttons.
+
+import { Theme, TextSize, Space } from "../theme.slint";
+import { ActionData, QrData } from "../types.slint";
+import { ActionBar, TitleBar } from "../components/bars.slint";
+import { QrCode } from "../components/icons.slint";
+
+export struct WifiData {
+    title: string,
+    qr: QrData,
+    headline: string,
+    text: string,
+    // The text says what went wrong.
+    problem: bool,
+    detail: string,
+    actions: [ActionData],
+}
+
+export global WifiTouches {
+    callback back();
+    callback pick-action(int);
+}
+
+export component WifiScreen inherits VerticalLayout {
+    in property <WifiData> wifi;
+    TitleBar {
+        title: root.wifi.title;
+        back-lights: false;
+        back => {
+            WifiTouches.back();
+        }
+    }
+    HorizontalLayout {
+        padding: Space.wide;
+        spacing: Space.wide;
+        vertical-stretch: 1;
+        if root.wifi.qr.shown: VerticalLayout {
+            alignment: start;
+            QrCode {
+                source: root.wifi.qr.code;
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            spacing: Space.snug;
+            horizontal-stretch: 1;
+            Text {
+                text: root.wifi.headline;
+                font-size: root.wifi.qr.shown ? TextSize.strong : TextSize.title;
+                font-weight: 600;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.wifi.text;
+                font-size: root.wifi.qr.shown ? TextSize.fine : TextSize.body;
+                color: root.wifi.problem ? Theme.coral : Theme.muted;
+                wrap: word-wrap;
+            }
+            if root.wifi.detail != "": Text {
+                text: root.wifi.detail;
+                font-size: TextSize.fine;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if root.wifi.actions.length > 0: ActionBar {
+        actions: root.wifi.actions;
+        picked(i) => {
+            WifiTouches.pick-action(i);
+        }
+    }
+}

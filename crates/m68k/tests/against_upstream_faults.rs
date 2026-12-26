@@ -11,6 +11,8 @@
 
 use std::collections::HashMap;
 
+use femtochess_random::Xorshift64;
+
 const MASK: u32 = 0xFF_FFFF;
 const CODE: u32 = 0x2000;
 const HANDLER: u32 = 0x0001_0000;
@@ -152,17 +154,6 @@ macro_rules! refusing_bus {
 refusing_bus!(m68k, NewBus);
 refusing_bus!(m68k_ref, OldBus);
 
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 >> 16) as u32
-    }
-}
-
 const STEPS: usize = 8;
 
 fn cases() -> usize {
@@ -176,15 +167,15 @@ fn cases() -> usize {
     clippy::too_many_lines,
     reason = "one scenario, told from start to end"
 )]
-fn one_case(rng: &mut Rng, model: m68k::Model) -> Result<(), String> {
+fn one_case(rng: &mut Xorshift64, model: m68k::Model) -> Result<(), String> {
     let mut mem = Mem::default();
     let mut words = Vec::new();
     for _ in 0..24 {
-        let w = if rng.next().is_multiple_of(4) {
-            rng.next() as u16
+        let w = if rng.draw_u32().is_multiple_of(4) {
+            rng.draw_u32() as u16
         } else {
             loop {
-                let w = rng.next() as u16;
+                let w = rng.draw_u32() as u16;
                 if m68k::m68000::opcodes::find(w).is_some() {
                     break w;
                 }
@@ -203,11 +194,11 @@ fn one_case(rng: &mut Rng, model: m68k::Model) -> Result<(), String> {
         }
     }
     let refusal = Refusal {
-        seed: rng.next(),
-        rate: [32, 96, 160, 255][(rng.next() % 4) as usize],
-        by_translation: rng.next().is_multiple_of(2),
-        fetches: rng.next().is_multiple_of(4),
-        writes_only: rng.next().is_multiple_of(4),
+        seed: rng.draw_u32(),
+        rate: [32, 96, 160, 255][(rng.draw_u32() % 4) as usize],
+        by_translation: rng.draw_u32().is_multiple_of(2),
+        fetches: rng.draw_u32().is_multiple_of(4),
+        writes_only: rng.draw_u32().is_multiple_of(4),
     };
     let old_model = match model {
         m68k::Model::M68000 => m68k_ref::Model::M68000,
@@ -220,24 +211,24 @@ fn one_case(rng: &mut Rng, model: m68k::Model) -> Result<(), String> {
     let mut new = m68k::Cpu::new(model);
     let mut old = m68k_ref::Cpu::new(old_model);
     for r in 0..8 {
-        let v = match rng.next() % 4 {
+        let v = match rng.draw_u32() % 4 {
             0 => 0,
-            1 => rng.next() & 0xFF,
-            2 => rng.next() & 0xFFFF,
-            _ => rng.next(),
+            1 => rng.draw_u32() & 0xFF,
+            2 => rng.draw_u32() & 0xFFFF,
+            _ => rng.draw_u32(),
         };
         new.d[r] = v;
         old.d[r] = v;
         // into the program and the refused blocks
-        let a = (0x1F00 + (rng.next() % 0x3000)) & !1;
+        let a = (0x1F00 + (rng.draw_u32() % 0x3000)) & !1;
         new.a[r] = a;
         old.a[r] = a;
     }
-    let supervisor = !rng.next().is_multiple_of(3);
+    let supervisor = !rng.draw_u32().is_multiple_of(3);
     let sr = (if supervisor { 0x2000 } else { 0 })
-        | (rng.next() as u16 & 0x1F)
-        | ((rng.next() % 8) as u16) << 8;
-    let (usp, ssp) = (0x6000, 0x5000 + ((rng.next() % 0x400) & !1));
+        | (rng.draw_u32() as u16 & 0x1F)
+        | ((rng.draw_u32() % 8) as u16) << 8;
+    let (usp, ssp) = (0x6000, 0x5000 + ((rng.draw_u32() % 0x400) & !1));
     new.usp = usp;
     old.usp = usp;
     new.isp = ssp;
@@ -262,14 +253,14 @@ fn one_case(rng: &mut Rng, model: m68k::Model) -> Result<(), String> {
         refusal,
     };
     for step in 0..STEPS {
-        let ipl = if rng.next().is_multiple_of(7) {
-            (rng.next() % 8) as u8
+        let ipl = if rng.draw_u32().is_multiple_of(7) {
+            (rng.draw_u32() % 8) as u8
         } else {
             0
         };
         new.ipl = ipl;
         old.ipl = ipl;
-        if rng.next().is_multiple_of(7) {
+        if rng.draw_u32().is_multiple_of(7) {
             new = new.clone();
             old = old.clone();
         }
@@ -318,7 +309,7 @@ fn one_case(rng: &mut Rng, model: m68k::Model) -> Result<(), String> {
 #[test]
 fn refused_accesses_do_what_they_did() {
     use m68k::Model;
-    let mut rng = Rng(0x5555_AAAA_1234_9876);
+    let mut rng = Xorshift64::after(0x5555_AAAA_1234_9876);
     for model in [
         Model::M68000,
         Model::M68010,

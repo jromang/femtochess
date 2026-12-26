@@ -19,7 +19,8 @@ are added (`crates/retro`). Python 3, no packages.
    (`crates/i18n/locales/en.ftl`) and the known ROMs' names. A spec: `{"after": "<set already in the list>", "machines": [{"set",
    "name", "detail"}…], "levels": {"CONST": {"sets": […], "rows": "level(\"a1\", Move(5)), …"}}}`.
    To share an existing level table use `{"sets": […], "reuse": "TURBO16K"}`. Translate the descriptions
-   in the other locales. Register the machine's engine in `crates/retro/src/machines.rs` by hand.
+   in the other locales. Add the machine's set to its family's `models!` by hand, or a
+   new family to `FAMILIES` (`crates/retro/src/machines.rs`).
 5. `catalogue.py sets.json DIR/retro.ini`: writes `crates/core/src/vintage.rs` (the picker's
    family, maker, author, year and Elo of every program of the list). Its `FAMILY`, `MAKER` and
    `AUTHOR` tables correct what MAME's data does not say well.

@@ -5,8 +5,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
-# It includes the Maia-3 port (crates/maia3), under the AGPL.
-license = "AGPL-3.0-or-later"
+# Its own code. With the Maia-3 port (crates/maia3) in it, the program is handed out under the AGPL.
+license = "GPL-3.0-or-later"
 
 [features]
 default = ["std"]
@@ -28,16 +28,19 @@ femtochess-puzzles.workspace = true
 femtochess-remote.workspace = true
 femtochess-retro.workspace = true
 femtochess-sdpack.workspace = true
+femtochess-storage.workspace = true
 femtochess-tablebase.workspace = true
 femtochess-ui = { path = "../ui", default-features = false }
 femtochess-ui-model.workspace = true
 femtochess-update.workspace = true
 femtochess-web.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 femtochess-wifi.workspace = true
 log.workspace = true
 
 [dev-dependencies]
+femtochess-polyglot.workspace = true
 femtochess-test-support.workspace = true
 # Releases signed with the test key, in the tests, checked in software.
 ed25519-dalek.workspace = true

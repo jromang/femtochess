@@ -1,43 +1,16 @@
 //! Novag's Chess Robot Adversary.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{Find, engine_at, game, replay, takeback};
 use crate::support::roms;
-use femtochess_retro::robotadv::{Key, Machine, Model, RobotAdversary};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::robotadv::{Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(_model: Model) -> &'static [&'static str] {
     &["1", "2", "3", "6", "4", "5"]
-}
-
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(
-    machine: &mut RobotAdversary,
-    machine_white: bool,
-    plies: usize,
-) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
 }
 
 /// Every machine plays both sides, at its quickest level.
@@ -48,9 +21,9 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut RobotAdversary::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut RobotAdversary::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -96,21 +69,8 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut machine = RobotAdversary::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        let mut machine = engine_at(&set, levels(model)[0]);
+        takeback(&mut machine);
     }
 }
 
@@ -142,7 +102,7 @@ fn speed() {
 fn the_players_castling_is_followed() {
     for model in [Model::RobotAdversary] {
         let set = roms::load(model.set());
-        let mut machine = RobotAdversary::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let plan = [
             "e2e4", "g1f3", "f1c4", "f1e2", "f1d3", "f1b5", "e1g1", "f1e1",
         ];
@@ -154,11 +114,9 @@ fn the_players_castling_is_followed() {
                 break;
             }
             let m = if position.turn() == Color::Black {
-                let m = machine
-                    .find(&position, &history, &NEVER)
-                    .unwrap_or_else(|| {
-                        panic!("{model:?}: the machine's move after {}", moves.join(" "))
-                    });
+                let m = machine.find(&position, &history).unwrap_or_else(|| {
+                    panic!("{model:?}: the machine's move after {}", moves.join(" "))
+                });
                 assert!(position.is_legal(m), "{}", uci(m));
                 m
             } else {
@@ -180,34 +138,11 @@ fn the_players_castling_is_followed() {
         assert!(moves.iter().any(|m| m == "e1g1"), "{model:?}: no castling");
         if moves.iter().any(|m| m == "f1e1") && !position.is_game_over() {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("{model:?}: no move after the rook's"));
             assert!(position.is_legal(m));
         }
     }
-}
-
-/// Plays the game `moves` (UCI) with the machine as Black: its moves must be the game's.
-fn replay(machine: &mut RobotAdversary, moves: &str) -> (Chess, Vec<Chess>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    for (ply, expected) in moves.split_whitespace().enumerate() {
-        let m = if ply % 2 == 1 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (position, history)
 }
 
 /// The machine's own promotion, its arm leaving the pawn on e1, the piece asked with Verify and
@@ -217,15 +152,16 @@ fn replay(machine: &mut RobotAdversary, moves: &str) -> (Chess, Vec<Chess>) {
 fn the_machines_promotion_is_read() {
     let model = Model::RobotAdversary;
     let set = roms::load(model.set());
-    let mut machine = RobotAdversary::new(model, &set, "1");
+    let mut machine = engine_at(&set, "1");
     let (mut position, mut history) = replay(
         &mut machine,
+        false,
         "a2a4 g8f6 b1a3 b8c6 a4a5 c6a5 c2c3 e7e5 d1a4 a5c6 a4b5 f8e7 b5b7 c8b7 f2f4 e7a3 g2g3 \
          c6e7 g3g4 b7h1 h2h4 a3c5 a1a2 c5g1 a2a7 a8a7 h4h5 e5f4 e1d1 f6g4 e2e3 f4e3 h5h6 g7h6 \
          d1c2 e8g8 c2b3 a7a1 f1e2 a1c1 d2d4 f7f5 e2f3 h1f3 b3b4 c1c2 b4c5 c2b2 c5c4 e3e2 c4c5",
     );
     let promotion = machine
-        .find(&position, &history, &NEVER)
+        .find(&position, &history)
         .expect("the machine's promotion");
     assert_eq!(uci(promotion), "e2e1q");
     position.play_unchecked(promotion);
@@ -235,7 +171,7 @@ fn the_machines_promotion_is_read() {
     history.push(position.clone());
     if !position.is_game_over() {
         let next = machine
-            .find(&position, &history, &NEVER)
+            .find(&position, &history)
             .expect("a move after the promotion");
         assert!(position.is_legal(next));
     }

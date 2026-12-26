@@ -278,7 +278,7 @@ impl Ui {
         let human = match draft.color {
             ColorChoice::White => Color::White,
             ColorChoice::Black => Color::Black,
-            ColorChoice::Random if crate::draw(&mut self.rng) & 1 == 0 => Color::White,
+            ColorChoice::Random if self.random.draw() & 1 == 0 => Color::White,
             ColorChoice::Random => Color::Black,
         };
         session.set_cadence(draft.game_cadence());

@@ -1,10 +1,11 @@
 //! The Roma II and Montreal, Lang's Roma program of 1987.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
-use femtochess_retro::roma2::{Machine, Model, Roma2};
-use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::roma2::{Machine, Model};
+use shakmaty::{Chess, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first, as
 /// typed after LEV.
@@ -28,30 +29,6 @@ fn levels(model: Model) -> &'static [&'static str] {
     }
 }
 
-fn game(machine: &mut Roma2, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
-
 #[test]
 #[ignore = "needs the ROMs"]
 fn the_machines_play_games() {
@@ -59,9 +36,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Roma2::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Roma2::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -74,7 +51,7 @@ fn the_machines_play_games() {
 fn every_level_is_taken() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let fresh = Machine::new(model, &model.image(&set));
+        let fresh = Machine::new(model, &set);
         for level in levels(model) {
             let mut m = fresh.clone();
             m.run(1.0, &NEVER).expect("runs");
@@ -97,48 +74,8 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Roma2.set());
-    let mut machine = Roma2::new(Model::Roma2, &set, "03");
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
-}
-
-/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
-/// its last one is returned.
-fn replay(machine: &mut Roma2, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let moves: Vec<&str> = moves.split_whitespace().collect();
-    for (ply, &expected) in moves.iter().enumerate() {
-        let m = if ply % 2 == 0 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's last move")
+    let mut machine = engine_at(&set, "03");
+    takeback(&mut machine);
 }
 
 /// The machine's own promotion, asked on its display after INFO 1 (`Pr d`), as Ronco's
@@ -148,7 +85,7 @@ fn replay(machine: &mut Roma2, moves: &str) -> Move {
 fn the_machines_promotion_is_read() {
     let set = roms::load(Model::Roma2.set());
     let game = "c2c4 d7d5 c4d5 c7c6 d5c6 g8f6 c6b7 e7e6";
-    let last = replay(&mut Roma2::new(Model::Roma2, &set, "03"), game);
+    let last = last_move(&mut engine_at(&set, "03"), true, game);
     assert_eq!(uci(last), "b7a8q");
 }
 
@@ -160,7 +97,7 @@ fn measure_speed() {
     use femtochess_retro::follow::Hands;
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut m = Machine::new(model, &model.image(&set));
+        let mut m = Machine::new(model, &set);
         m.run(1.0, &NEVER).expect("runs");
         m.set_level(levels(model)[1], &NEVER).expect("runs");
         let mut position = Chess::default();

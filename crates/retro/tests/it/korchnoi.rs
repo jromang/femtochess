@@ -2,11 +2,13 @@
 
 use crate::support::keyed::uci;
 use crate::support::roms;
-use femtochess_retro::korchnoi::Korchnoi;
+use femtochess_retro::korchnoi::{Machine, Model};
+use femtochess_retro::opponent::Opponent;
 use shakmaty::{Chess, Position, uci::UciMove};
 
-fn machine() -> Korchnoi {
-    Korchnoi::new(&roms::load("cncchess3"))
+fn machine() -> Opponent<Machine> {
+    let set = roms::load(Model::Conic7013.set());
+    Opponent::new("7013", Machine::new(Model::Conic7013, &set))
 }
 
 #[test]

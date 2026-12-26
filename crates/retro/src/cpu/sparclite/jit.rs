@@ -21,25 +21,39 @@ const WORDS: usize = (TEXT / 4) as usize;
 pub(super) struct Cache {
     image: RomCache,
     verified: Option<bool>,
+    #[cfg(feature = "sparc-jit-check")]
+    check: Check,
 }
 impl Cache {
-    pub(super) fn written(&mut self, offset: usize) {
-        if (START..START + WORDS).contains(&offset) {
+    /// Before a store of `value` in the RAM's word `at`.
+    pub(super) fn stored(&mut self, at: usize, value: u32) {
+        if (START..START + WORDS).contains(&at) {
             self.verified = None;
+        }
+        #[cfg(feature = "sparc-jit-check")]
+        self.check.write(at, value);
+        #[cfg(not(feature = "sparc-jit-check"))]
+        let _: u32 = value;
+    }
+    /// The machine is put aside.
+    pub(super) fn park(&mut self) {
+        #[cfg(feature = "sparc-jit-check")]
+        {
+            self.check = Check::default();
         }
     }
 }
 
 #[cfg(feature = "sparc-jit-check")]
 #[derive(Clone, Default)]
-pub(super) struct Check {
+struct Check {
     shadow: Box<[u32]>,
     replay: bool,
     touched: Vec<usize>,
 }
 #[cfg(feature = "sparc-jit-check")]
 impl Check {
-    pub(super) fn write(&mut self, i: usize, v: u32) {
+    fn write(&mut self, i: usize, v: u32) {
         if self.replay {
             self.touched.push(i);
         } else if !self.shadow.is_empty() {
@@ -52,13 +66,13 @@ impl<P: Port> Core<P> {
     pub(super) fn native(&mut self, budget: &mut i32) -> Result<(), Halt> {
         let text = &self.rom[0x28000 / 4..0x28000 / 4 + WORDS];
         if !*self
-            .jit
+            .native
             .verified
             .get_or_insert_with(|| self.ram[START..START + WORDS] == *text)
         {
             return Ok(());
         }
-        let Some(link) = self.jit.image.get(|| compile(text)) else {
+        let Some(link) = self.native.image.get(|| compile(text)) else {
             return Ok(());
         };
         let c = &mut self.cpu;
@@ -83,8 +97,8 @@ impl<P: Port> Core<P> {
         #[cfg(feature = "sparc-jit-check")]
         let before = (c.clone(), self.port.clone());
         #[cfg(feature = "sparc-jit-check")]
-        if self.check.shadow.is_empty() {
-            self.check.shadow = self.ram.clone();
+        if self.native.check.shadow.is_empty() {
+            self.native.check.shadow = self.ram.clone();
         }
         link.enter(
             &mut f,
@@ -105,28 +119,28 @@ impl<P: Port> Core<P> {
             let native = std::mem::replace(&mut self.cpu, before.0);
             let pins = std::mem::replace(&mut self.port, before.1);
             let start = self.cpu.pc;
-            std::mem::swap(&mut self.check.shadow, &mut self.ram);
-            self.check.replay = true;
+            std::mem::swap(&mut self.native.check.shadow, &mut self.ram);
+            self.native.check.replay = true;
             let mut left = *budget;
             for _ in 0..f[18] {
                 assert!(left > 0, "crossed deadline at {start:x}");
                 left -= self.step()? as i32;
             }
-            self.check.replay = false;
-            std::mem::swap(&mut self.check.shadow, &mut self.ram);
+            self.native.check.replay = false;
+            std::mem::swap(&mut self.native.check.shadow, &mut self.ram);
             assert_eq!(self.port, pins, "port from {start:x}");
             assert_eq!(self.cpu, native, "from {start:x}, {} steps", f[18]);
             assert_eq!(left, f[17] as i32, "cycles from {start:x}");
-            for i in self.check.touched.drain(..) {
+            for i in self.native.check.touched.drain(..) {
                 assert_eq!(
-                    self.ram[i], self.check.shadow[i],
+                    self.ram[i], self.native.check.shadow[i],
                     "store {i:x} from {start:x}"
                 );
             }
         }
         *budget = f[17] as i32;
         #[cfg(feature = "bench-waits")]
-        crate::follow::linked_entry(*budget > 0);
+        crate::cpu::linked::entry(*budget > 0);
         Ok(())
     }
 }
@@ -1255,14 +1269,14 @@ mod tests {
             verified: Some(true),
             ..Cache::default()
         };
-        cache.written(START - 1);
-        cache.written(START + WORDS);
+        cache.stored(START - 1, 0);
+        cache.stored(START + WORDS, 0);
         assert_eq!(cache.verified, Some(true));
         let snapshot = cache.clone();
-        cache.written(START);
+        cache.stored(START, 0);
         assert_eq!(cache.verified, None);
         cache.verified = Some(false);
-        cache.written(START + WORDS - 1);
+        cache.stored(START + WORDS - 1, 0);
         assert_eq!(cache.verified, None);
         assert_eq!(snapshot.verified, Some(true));
     }

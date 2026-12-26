@@ -1,33 +1,27 @@
 //! Tasc The Final ChessCard. Act as the PC/C64 host on the card's byte port.
 //! The program, move validation and search all run on the card's G65SC02.
 
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role, Square, uci::UciMove};
 
 use crate::cpu::m65::{Bus, Cpu, G65sc02};
-use crate::follow::{self, Clocked, Follower, Halt, Hands, Shown};
+use crate::follow::{Clocked, Halt, Hands, Shown};
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 
 const HZ: f64 = 5_000_000.0;
 const POLL: u32 = 10_000;
+/// The search depth, 1 to 4, before a level is asked for.
+const FIRST_DEPTH: u8 = 3;
 
-#[derive(Clone, Copy)]
-pub(super) struct Model {
-    name: &'static str,
-    // 1.5 and 3.6 use bit 7 of the reply to synchronise with the host.
-    sync: bool,
-}
-
-pub(super) fn model(set: &str) -> Option<Model> {
-    let (name, sync) = match set {
-        "fcc20" => ("The Final ChessCard 2.0", false),
-        "fcc36" => ("The Final ChessCard 3.6", true),
-        "fcc10" => ("The Final ChessCard 1.0", false),
-        "fcc15" => ("The Final ChessCard 1.5", true),
-        _ => return None,
-    };
-    Some(Model { name, sync })
+models! {
+    pub(crate) enum Model {
+        /// Versions 1.0 and 2.0.
+        Plain = "fcc10" | "fcc20",
+        /// Versions 1.5 and 3.6, which use bit 7 of the reply to synchronise with the host.
+        Sync = "fcc15" | "fcc36",
+    }
 }
 
 #[derive(Clone)]
@@ -60,39 +54,26 @@ impl Bus for Memory {
 }
 
 #[derive(Clone)]
-struct Card {
+pub(crate) struct Card {
     cpu: Cpu<G65sc02>,
     memory: Memory,
-    model: Model,
+    sync: bool,
     depth: u8,
 }
 
 impl Card {
-    fn boot(
-        model: Model,
-        rom: Arc<[u8]>,
-        depth: u8,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<Self, Halt> {
-        let mut card = Card {
+    pub(crate) fn new(model: Model, set: &VerifiedSet) -> Card {
+        Card {
             cpu: Cpu::new(),
             memory: Memory {
                 ram: vec![0; 8192].into_boxed_slice(),
-                rom,
+                rom: Arc::from(set.bytes()),
                 input: 0,
                 output: None,
             },
-            model,
-            depth,
-        };
-        card.cpu.reset(&mut card.memory);
-        card.run(0.003, stop)?;
-        card.command(&[1, 0, 0x80])?; // start at $8000
-        card.cycles(2000, false);
-        card.command(&[0x13, 0x40])?; // no pondering between host commands
-        card.command(&[0x0c])?; // new game
-        card.run(0.020, stop)?;
-        Ok(card)
+            sync: model == Model::Sync,
+            depth: FIRST_DEPTH,
+        }
     }
 
     fn cycles(&mut self, count: u32, until_write: bool) {
@@ -117,7 +98,7 @@ impl Card {
         self.cycles(POLL, true);
         let reply = self.memory.output.take().ok_or(Halt::Crashed)?;
         self.cycles(100, false);
-        Ok(if self.model.sync { reply & 0x7f } else { reply })
+        Ok(if self.sync { reply & 0x7f } else { reply })
     }
 
     fn command(&mut self, bytes: &[u8]) -> Result<(), Halt> {
@@ -211,7 +192,7 @@ fn squares(m: Move, sync: bool) -> Option<[u8; 2]> {
 
 impl Hands for Card {
     fn play(&mut self, _: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let [from, to] = squares(m, self.model.sync).ok_or(Halt::Crashed)?;
+        let [from, to] = squares(m, self.sync).ok_or(Halt::Crashed)?;
         self.command(&[0x0a, to, from])?;
         match self.wait(8, 1.0, stop)?[0] {
             0 => Err(Halt::Crashed),
@@ -230,7 +211,7 @@ impl Hands for Card {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        if self.model.sync {
+        if self.sync {
             self.command(&[0x0d, 0, 0, 0x80, self.depth, 0, 0]).ok()?;
         } else {
             self.command(&[0x10, 0, self.depth, 2, 0x0d]).ok()?;
@@ -239,7 +220,7 @@ impl Hands for Card {
         let m = position
             .legal_moves()
             .into_iter()
-            .find(|&m| squares(m, self.model.sync) == Some([from, to]))?;
+            .find(|&m| squares(m, self.sync) == Some([from, to]))?;
         Some(Shown {
             m,
             at: self.seconds(),
@@ -247,82 +228,41 @@ impl Hands for Card {
     }
 }
 
-struct ChessCard {
-    model: Model,
-    rom: Arc<[u8]>,
-    depth: u8,
-    follower: Follower<Card>,
-}
+impl Program for Card {
+    type Model = Model;
+    type Level = u8;
 
-pub(super) fn engine(model: Model, rom: &[u8]) -> Option<Box<dyn Engine>> {
-    if rom.len() != 32768 {
-        return None;
-    }
-    Some(Box::new(ChessCard {
-        model,
-        rom: Arc::from(rom),
-        depth: 3,
-        follower: Follower::default(),
-    }))
-}
-
-impl Engine for ChessCard {
-    fn name(&self) -> &str {
-        self.model.name
+    /// `Level`: the search's depth, `1` to `4`.
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=4)
     }
 
-    fn set_option(&mut self, name: &str, value: &str) {
-        if !self.follower.set_option(name, value)
-            && name.eq_ignore_ascii_case("level")
-            && let Ok(depth @ 1..=4) = value.trim().parse()
-            && depth != self.depth
-        {
-            self.depth = depth;
-            self.follower.clear();
-        }
+    fn first_level(&self) -> u8 {
+        FIRST_DEPTH
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let best = self.follower.find(
-            || Card::boot(self.model, self.rom.clone(), self.depth, &stop),
-            position,
-            history,
-            follow::longest(limits, position),
-            &stop,
-        )?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.depth = level;
+        self.cpu.reset(&mut self.memory);
+        self.run(0.003, stop)?;
+        self.command(&[1, 0, 0x80])?; // start at $8000
+        self.cycles(2000, false);
+        self.command(&[0x13, 0x40])?; // no pondering between host commands
+        self.command(&[0x0c])?; // new game
+        self.run(0.020, stop)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::Catalogued;
 
     #[test]
-    fn rejects_missing_or_silent_programs() {
-        let model = model("fcc20").expect("2.0");
-        assert!(engine(model, &[0; 20]).is_none());
-        assert!(matches!(
-            Card::boot(model, vec![0xea; 32768].into(), 1, &|| false),
-            Err(Halt::Crashed)
-        ));
+    fn a_silent_program_is_a_crash() {
+        let set = VerifiedSet::made_of("fcc20", vec![0xea; 32768]);
+        let mut card = Card::new(Model::Plain, &set);
+        assert_eq!(card.begin(1, &|| false), Err(Halt::Crashed));
     }
 
     fn enter(card: &mut Card, position: &mut Chess, moves: &str) {
@@ -343,7 +283,8 @@ mod tests {
         for set in ["fcc20", "fcc36", "fcc10", "fcc15"] {
             let archive = femtochess_test_support::rom_archive(set);
             let rom = crate::rom::load_set(&archive, set).expect(set);
-            let fresh = Card::boot(model(set).expect(set), rom.into(), 1, &|| false).expect(set);
+            let mut fresh = Card::new(Model::of_set(set).expect(set), &rom);
+            fresh.begin(1, &|| false).expect(set);
             for moves in [
                 "e2e4 a7a6 e4e5 d7d5 e5d6",
                 "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1",

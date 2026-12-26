@@ -11,6 +11,16 @@ home-notice: Home
   a move from the start: Game
   a phone app: PhoneApp
   an online game: Game
+home-damaged: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+home-damaged-two: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
 set-up: SetUp
   the pieces at the start: SetUp → Home
   the board empty, then at the start: Game
@@ -226,6 +236,34 @@ setup-wrong: Setup
   the sound lost for good: Setup → Home
   the game shown to a browser: Game
 analysis: Analysis
+  the pieces at the start: Analysis → Home
+  the board empty, then at the start: Analysis → Home
+  a move from the start: Analysis → Home
+  the board lost: Analysis → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Analysis → Home
+  an hour: Analysis → Home
+  an online game: Game
+  signed out of Lichess: Analysis → Home
+  Lichess out of reach: Analysis → Home
+  Wi-Fi lost for good: Analysis → Home
+  the sound lost for good: Analysis → Home
+  the game shown to a browser: Analysis → Home
+analysis-lichess: Analysis
+  the pieces at the start: Analysis → Home
+  the board empty, then at the start: Analysis → Home
+  a move from the start: Analysis → Home
+  the board lost: Analysis → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Analysis → Home
+  an hour: Analysis → Home
+  an online game: Game
+  signed out of Lichess: Analysis → Home
+  Lichess out of reach: Analysis → Home
+  Wi-Fi lost for good: Analysis → Home
+  the sound lost for good: Analysis → Home
+  the game shown to a browser: Analysis → Home
+analysis-cloud: Analysis
   the pieces at the start: Analysis → Home
   the board empty, then at the start: Analysis → Home
   a move from the start: Analysis → Home

@@ -1,0 +1,43 @@
+# FemtoChess settings. A wrong value falls back to its default.
+
+[game]
+opponent = "human-like"  # human-like | strong | vintage
+vintage = "turochamp"  # turochamp | microchess | a machine's MAME set, with its ROM (rebel5, supercon, amsterd…)
+vintage_level = 1  # its level, 1 the quickest
+vintage_module = "auto"  # auto | none | compatible cartridge set (hg170, egr2…)
+vintage_speed = "live"  # live (on during your turn too, as the original) | real (real time) | fast
+vintage_recent = []  # the vintage programs chosen last, the latest first
+vintage_favourites = []  # the vintage programs starred in the picker
+elo = 1500  # 600 to 2600
+maia_follows = "no"  # Maia's elo is yours and this much more (-200 to 200); "no": as set
+player_elo = "auto"  # yours, 600 to 2600; "auto": your Lichess rating, else by your games
+color = "white"  # white | black | random
+time = "15+10"  # 15+10 | 40/90/30+30 (moves/minutes/then minutes+s) | 10s | ~10s (on average) | depth 10 | nodes 500
+custom_times = []  # your own, one of each kind
+book = "h-varied.bin"  # a file of books/engine/, or none
+human_time = true  # Maia takes a human's time over its moves
+mode = "normal"  # normal | brain (Gaia thinks on your time) | analysis | kibitz | observe | ponder (Gaia watches)
+tutor = "off"  # off | mistakes (? and ?? stop the game; the saved game annotated) | players (and what players of your rating play)
+
+[sound]
+level = "essential"  # off | essential | all
+voice = "en-m"  # a voice of voices/ (en-al, nl-dirkjan…), or off
+speak = "opponent"  # opponent | both: whose moves the voice says
+
+[computer]  # the engine of a computer of the network (femtochess-bridge), in Gaia's place
+id = ""  # its bridge's id, empty: the board's own engine
+name = ""
+
+[online]
+rated = false  # Lichess games count for the ratings
+ai_level = 3  # the Lichess AI, 1 to 8
+
+[device]
+time_zone = "Europe/Paris"  # Europe/Paris, America/New_York…: the time shown and the games' dates
+clock_at_rest = 2  # minutes without a touch or a move, out of a game, before the clock shows; "never"
+screen_off = 10  # minutes idle before the screen turns off (1 to 60), or "never"
+time_in_bar = true  # the time and the date in the top bar
+time_format = "auto"  # auto (as the language) | 24 | 12
+
+[ui]
+language = "en"  # en | fr | de | nl | es | it

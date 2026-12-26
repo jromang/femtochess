@@ -6,9 +6,9 @@ use std::path::Path;
 use toml::Table;
 
 /// From the bottom up.
-const LAYERS: [&[&str]; 6] = [
+const LAYERS: [&[&str]; 7] = [
+    &["bounded", "http-server", "polyglot", "random"],
     &[
-        "bounded",
         "eboard-proto",
         "engines",
         "i18n",
@@ -27,11 +27,19 @@ const LAYERS: [&[&str]; 6] = [
         "puzzles",
         "remote",
         "retro",
+        "storage",
         "tablebase",
         "update",
         "wifi",
     ],
-    &["audio", "bridge", "release-tool", "ui-model", "web"],
+    &[
+        "audio",
+        "bridge",
+        "release-tool",
+        "tools",
+        "ui-model",
+        "web",
+    ],
     &["ui", "voice-recorder"],
     &["app"],
     &["sim"],

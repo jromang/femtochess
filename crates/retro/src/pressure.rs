@@ -6,7 +6,7 @@
 
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
-use crate::follow::{Halt, Shown, move_from_to, target};
+use crate::follow::{Clocked, Halt, Shown, move_from_to, target};
 
 /// How long a finger presses a square or a key, and the pause after a piece is lifted (seconds
 /// of the machine's time).
@@ -18,9 +18,12 @@ pub(crate) const LOOK: f64 = 0.25;
 const STEADY: u32 = 3;
 
 /// What a pressure-board machine offers its player.
-pub(crate) trait PressureBoard {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt>;
-    fn seconds(&self) -> f64;
+pub(crate) trait PressureBoard: Clocked {
+    /// Runs the machine as [`Clocked::run`] does while its display must be watched: for the
+    /// machines whose display flashes or changes too fast for a look now and then.
+    fn watch(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(seconds, stop)
+    }
     /// Presses a piece down on `square`, then waits for the rest of `seconds`.
     fn press_square(
         &mut self,
@@ -104,7 +107,7 @@ fn shown<M: PressureBoard>(
     let mut since = start;
     machine.look_squares();
     while machine.seconds() - start < longest {
-        machine.run(LOOK, stop).ok()?;
+        machine.watch(LOOK, stop).ok()?;
         let (lit, promotion) = machine.look_squares();
         let square = lit
             .into_iter()
@@ -138,13 +141,13 @@ fn finish<M: PressureBoard>(
         Move::Castle { king, rook } if machine.follows_castling_rook() => {
             let side = CastlingSide::from_queen_side(rook < king);
             machine.press_square(rook, FINGER, stop)?;
-            machine.run(PAUSE, stop)?;
+            machine.watch(PAUSE, stop)?;
             let to = Square::from_coords(side.rook_to_file(), position.turn().backrank());
             machine.press_square(to, FINGER, stop)
         }
         Move::EnPassant { from, to } if machine.follows_en_passant() => {
             machine.press_square(Square::from_coords(to.file(), from.rank()), FINGER, stop)?;
-            machine.run(PAUSE, stop)
+            machine.watch(PAUSE, stop)
         }
         _ => Ok(()),
     }
@@ -163,7 +166,7 @@ pub(crate) fn play<M: PressureBoard>(
         return Ok(());
     };
     machine.press_square(from, FINGER, stop)?;
-    machine.run(PAUSE, stop)?;
+    machine.watch(PAUSE, stop)?;
     let early = machine.promotion_before_target();
     if let Some(role) = m.promotion().filter(|_| early) {
         machine.press_promotion(role, stop)?;
@@ -171,7 +174,7 @@ pub(crate) fn play<M: PressureBoard>(
     machine.press_square(target(position, m), FINGER, stop)?;
     finish(machine, position, m, stop)?;
     if let Some(role) = m.promotion().filter(|_| !early) {
-        machine.run(PAUSE + FINGER, stop)?;
+        machine.watch(PAUSE + FINGER, stop)?;
         machine.press_promotion(role, stop)?;
     }
     Ok(())
@@ -190,7 +193,7 @@ pub(crate) fn answer<M: PressureBoard>(
     let ours = position.us();
     let (from, _, at) = shown(machine, |s| ours.contains(s), longest, stop)?;
     machine.press_square(from, FINGER, stop).ok()?;
-    machine.run(PAUSE, stop).ok()?;
+    machine.watch(PAUSE, stop).ok()?;
     let moves: Vec<Move> = position
         .legal_moves()
         .into_iter()
@@ -206,7 +209,7 @@ pub(crate) fn answer<M: PressureBoard>(
         if !promotes || promotion.is_some() {
             break;
         }
-        machine.run(LOOK, stop).ok()?;
+        machine.watch(LOOK, stop).ok()?;
         promotion = machine.look_squares().1;
     }
     let mut m = move_from_to(position, from, to, promotion)?;

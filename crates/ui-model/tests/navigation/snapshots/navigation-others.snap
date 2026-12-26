@@ -58,6 +58,62 @@ home-notice: Home
   → stays [WifiSetup]: WifiSetup
   → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), SetMode(Normal), SetMode(Analysis), SetMode(Observe), NextMode, RatingByHand(true), MaiaFollows(true), ToggleGuest, NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes)
   → stays [try voice]: SetVoice(Some(0)), TryVoice
+home-damaged: Home
+  → Ai: OpenAi
+  → Books: OpenBooks, BooksPage(0)
+  → Lichess: OpenLichessAccount
+  → Rating: OpenRating
+  → SetTime: OpenSetTime
+  → Settings · OpenTimeZones: OpenDateTime
+  → Settings · OpenTimeZones [preferences]: PickTimeZone(3)
+  → Settings · SaveProfile: OpenProfiles
+  → Settings · SetLanguage: OpenLanguages
+  → Settings · SetTutor: OpenTutor
+  → Settings · SetVoice: OpenVoices
+  → Settings · UseComputer [ComputersFind]: OpenComputers
+  → Setup: OpenSetup
+  → Sound: OpenSoundSettings
+  → TimeZones: OpenTimeZones
+  → Updates: OpenUpdates
+  → Voice: OpenVoiceRecorder
+  → Wifi · ToggleWeb: OpenWeb
+  → Wifi · WifiSetup: OpenWifi
+  → stays [ComputersCancelPairing]: CancelPairing
+  → stays [ComputersFind]: FindComputers
+  → stays [UpdateCheck]: CheckUpdates
+  → stays [WifiCancel]: WifiCancel
+  → stays [WifiForget]: WifiForget
+  → stays [WifiSetup]: WifiSetup
+  → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), SetMode(Normal), SetMode(Analysis), SetMode(Observe), NextMode, RatingByHand(true), MaiaFollows(true), ToggleGuest, NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes)
+  → stays [try voice]: SetVoice(Some(0)), TryVoice
+home-damaged-two: Home
+  → Ai: OpenAi
+  → Books: OpenBooks, BooksPage(0)
+  → Lichess: OpenLichessAccount
+  → Rating: OpenRating
+  → SetTime: OpenSetTime
+  → Settings · OpenTimeZones: OpenDateTime
+  → Settings · OpenTimeZones [preferences]: PickTimeZone(3)
+  → Settings · SaveProfile: OpenProfiles
+  → Settings · SetLanguage: OpenLanguages
+  → Settings · SetTutor: OpenTutor
+  → Settings · SetVoice: OpenVoices
+  → Settings · UseComputer [ComputersFind]: OpenComputers
+  → Setup: OpenSetup
+  → Sound: OpenSoundSettings
+  → TimeZones: OpenTimeZones
+  → Updates: OpenUpdates
+  → Voice: OpenVoiceRecorder
+  → Wifi · ToggleWeb: OpenWeb
+  → Wifi · WifiSetup: OpenWifi
+  → stays [ComputersCancelPairing]: CancelPairing
+  → stays [ComputersFind]: FindComputers
+  → stays [UpdateCheck]: CheckUpdates
+  → stays [WifiCancel]: WifiCancel
+  → stays [WifiForget]: WifiForget
+  → stays [WifiSetup]: WifiSetup
+  → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), SetMode(Normal), SetMode(Analysis), SetMode(Observe), NextMode, RatingByHand(true), MaiaFollows(true), ToggleGuest, NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes)
+  → stays [try voice]: SetVoice(Some(0)), TryVoice
 set-up: SetUp
   → Ai: OpenAi
   → Books: OpenBooks, BooksPage(0)
@@ -804,6 +860,74 @@ setup-wrong: Setup
   → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), SetMode(Normal), SetMode(Analysis), SetMode(Observe), NextMode, RatingByHand(true), MaiaFollows(true), ToggleGuest, NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes)
   → stays [try voice]: SetVoice(Some(0)), TryVoice
 analysis: Analysis
+  → Ai: OpenAi
+  → Books: OpenBooks, BooksPage(0)
+  → Game [StopAnalysis, Ponder, preferences]: NextMode
+  → Games · CloseGames [GamesFiles]: OpenGames
+  → Lichess: OpenLichess, OpenLichessAccount
+  → Rating: OpenRating
+  → SetTime: OpenSetTime
+  → Settings · OpenLanguages: OpenSettings
+  → Settings · OpenTimeZones: OpenDateTime
+  → Settings · OpenTimeZones [preferences]: PickTimeZone(3)
+  → Settings · SaveProfile: OpenProfiles
+  → Settings · SetLanguage: OpenLanguages
+  → Settings · SetTutor: OpenTutor
+  → Settings · SetVoice: OpenVoices
+  → Settings · UseComputer [ComputersFind]: OpenComputers
+  → Setup [StopAnalysis]: OpenSetup
+  → Sound: OpenSoundSettings
+  → TimeZones: OpenTimeZones
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
+  → Updates: OpenUpdates
+  → Voice: OpenVoiceRecorder
+  → Wifi · ToggleWeb: OpenWeb
+  → Wifi · WifiSetup: OpenWifi
+  → stays [ComputersCancelPairing]: CancelPairing
+  → stays [ComputersFind]: FindComputers
+  → stays [StopAnalysis, Analyze, Announce]: Undo
+  → stays [UpdateCheck]: CheckUpdates
+  → stays [WifiCancel]: WifiCancel
+  → stays [WifiForget]: WifiForget
+  → stays [WifiSetup]: WifiSetup
+  → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), RatingByHand(true), MaiaFollows(true), ToggleGuest, NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes)
+  → stays [try voice]: SetVoice(Some(0)), TryVoice
+analysis-lichess: Analysis
+  → Ai: OpenAi
+  → Books: OpenBooks, BooksPage(0)
+  → Game [StopAnalysis, Ponder, preferences]: NextMode
+  → Games · CloseGames [GamesFiles]: OpenGames
+  → Lichess: OpenLichess, OpenLichessAccount
+  → Rating: OpenRating
+  → SetTime: OpenSetTime
+  → Settings · OpenLanguages: OpenSettings
+  → Settings · OpenTimeZones: OpenDateTime
+  → Settings · OpenTimeZones [preferences]: PickTimeZone(3)
+  → Settings · SaveProfile: OpenProfiles
+  → Settings · SetLanguage: OpenLanguages
+  → Settings · SetTutor: OpenTutor
+  → Settings · SetVoice: OpenVoices
+  → Settings · UseComputer [ComputersFind]: OpenComputers
+  → Setup [StopAnalysis]: OpenSetup
+  → Sound: OpenSoundSettings
+  → TimeZones: OpenTimeZones
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
+  → Updates: OpenUpdates
+  → Voice: OpenVoiceRecorder
+  → Wifi · ToggleWeb: OpenWeb
+  → Wifi · WifiSetup: OpenWifi
+  → stays [ComputersCancelPairing]: CancelPairing
+  → stays [ComputersFind]: FindComputers
+  → stays [StopAnalysis, Analyze, Announce]: Undo
+  → stays [UpdateCheck]: CheckUpdates
+  → stays [WifiCancel]: WifiCancel
+  → stays [WifiForget]: WifiForget
+  → stays [WifiSetup]: WifiSetup
+  → stays [preferences]: ToggleFavourite(0), ToggleHumanTime, NextVintageSpeed, ToggleRated, AiLevel(3), AiColor(Black), SetLanguage(Fr), SetSound(All), SetVoice(None), SetSpeak(Both), UseComputer(None), RatingByHand(true), MaiaFollows(true), ToggleGuest, NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar, SetTutor(Mistakes)
+  → stays [try voice]: SetVoice(Some(0)), TryVoice
+analysis-cloud: Analysis
   → Ai: OpenAi
   → Books: OpenBooks, BooksPage(0)
   → Game [StopAnalysis, Ponder, preferences]: NextMode

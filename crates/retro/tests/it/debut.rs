@@ -1,37 +1,23 @@
 //! Energopribor's Debut-M.
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{Find, engine_at, game, replay, takeback};
 use crate::support::roms;
-use femtochess_retro::debut::{Debut, Key, Machine, Model};
-use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position};
+use femtochess_engines::Engine;
+use femtochess_retro::debut::{Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
+use shakmaty::{Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): 40 moves in 3, 5, 10,
 /// 15, 30, 45, 60, 90, 120, 150 minutes.
 const LEVELS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
-fn game(machine: &mut Debut, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
+/// The machine's move after `moves` ([`replay`]); `None` if it has none to give.
+fn move_after(machine: &mut dyn Engine, white: bool, moves: &str) -> Option<Move> {
+    let (position, history) = replay(machine, white, moves);
+    let m = machine.find(&position, &history)?;
+    assert!(position.is_legal(m));
+    Some(m)
 }
 
 #[test]
@@ -39,9 +25,9 @@ fn game(machine: &mut Debut, machine_white: bool, plies: usize) -> (Vec<Chess>, 
 fn the_machine_plays_games() {
     let set = roms::load(Model::DebutM.set());
     let start = std::time::Instant::now();
-    let (_, moves) = game(&mut Debut::new(Model::DebutM, &set, LEVELS[0]), false, 12);
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
     eprintln!("as Black: {}", moves.join(" "));
-    let (_, moves) = game(&mut Debut::new(Model::DebutM, &set, LEVELS[0]), true, 8);
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -70,47 +56,8 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::DebutM.set());
-    let mut machine = Debut::new(Model::DebutM, &set, "0");
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
-}
-
-/// Plays `moves` (UCI) from the start, the machine on the side of `machine_white`; its moves
-/// must be the game's. The machine's move after them, if it has one.
-fn replay(machine: &mut Debut, machine_white: bool, moves: &str) -> Option<Move> {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    for (ply, expected) in moves.split_whitespace().enumerate() {
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    let m = machine.find(&position, &history, &NEVER)?;
-    assert!(position.is_legal(m));
-    Some(m)
+    let mut machine = engine_at(&set, "0");
+    takeback(&mut machine);
 }
 
 /// The machine's own promotion (a queen: it shows no piece), and the player's (a queen: the
@@ -120,33 +67,15 @@ fn replay(machine: &mut Debut, machine_white: bool, moves: &str) -> Option<Move>
 fn promotions() {
     let set = roms::load(Model::DebutM.set());
     let machine_promotes = "d2d4 e7e5 d4e5 g8f6 e5f6 f8e7 f6e7 g7g6";
-    let m = replay(
-        &mut Debut::new(Model::DebutM, &set, "0"),
-        true,
-        machine_promotes,
-    );
+    let m = move_after(&mut engine_at(&set, "0"), true, machine_promotes);
     assert_eq!(m.map(uci).as_deref(), Some("e7d8q"));
     let player_promotes = "h2h4 d7d5 e2e4 d5e4 b2b3 e7e5 h4h5 f8c5 h5h6 c5f2 e1f2 d8d4 f2g3 \
                            d4a1 h6g7 c8g4 g7h8q g4d1 d2d4 a1b1 d4e5";
-    assert!(
-        replay(
-            &mut Debut::new(Model::DebutM, &set, "0"),
-            false,
-            player_promotes
-        )
-        .is_some()
-    );
+    assert!(move_after(&mut engine_at(&set, "0"), false, player_promotes).is_some());
     // An underpromotion cannot be told to the machine: it cannot follow the game.
     let player_underpromotes = "h2h4 d7d5 e2e4 d5e4 b2b3 e7e5 h4h5 f8c5 h5h6 c5f2 e1f2 d8d4 \
                                 f2g3 d4a1 h6g7 c8g4 g7h8n";
-    assert!(
-        replay(
-            &mut Debut::new(Model::DebutM, &set, "0"),
-            false,
-            player_underpromotes
-        )
-        .is_none()
-    );
+    assert!(move_after(&mut engine_at(&set, "0"), false, player_underpromotes).is_none());
 }
 
 /// En passant captures, the machine's (it takes the pawn off itself) and the player's (the
@@ -164,7 +93,7 @@ fn en_passant_and_castling() {
         "e2e4 c7c5 g1f3 d7d6 f1e2 e7e5 e1g1 g8f6 b1c3 b8c6 d2d3 c8e6 a2a4",
     ];
     for game in games {
-        let m = replay(&mut Debut::new(Model::DebutM, &set, "0"), false, game);
+        let m = move_after(&mut engine_at(&set, "0"), false, game);
         assert!(m.is_some(), "{game}");
     }
 }

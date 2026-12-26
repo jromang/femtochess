@@ -1,17 +1,10 @@
 use super::*;
-use femtochess_core::shakmaty::fen::Fen;
+use femtochess_core::shakmaty::Chess;
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{CastlingMode, Chess};
 use femtochess_engines::Line;
+use femtochess_test_support::position;
 
 const EN: Language = Language::En;
-
-fn position(fen: &str) -> Chess {
-    fen.parse::<Fen>()
-        .expect("FEN")
-        .into_position(CastlingMode::Standard)
-        .expect("legal")
-}
 
 fn moves(position: &Chess, ucis: &[&str]) -> Vec<Move> {
     let mut pos = position.clone();

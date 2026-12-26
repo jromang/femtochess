@@ -237,7 +237,8 @@ impl Ui {
             command,
         };
         let no_gaia = (!self.offers(Opponent::Strong)).then(|| text::no_gaia(lang));
-        let puzzles = self.puzzles_tile();
+        let rating = self.puzzles_rating();
+        let no_puzzles = rating.is_none().then(|| text::puzzles_missing(lang));
         let no_card = device::missing_short(lang, &self.capabilities, Part::Card);
         let no_network = device::missing_short(lang, &self.capabilities, Part::Wifi);
         HomeView {
@@ -268,8 +269,8 @@ impl Ui {
                 ),
                 tile(
                     text::puzzles(lang),
-                    puzzles.clone().unwrap_or_default(),
-                    no_card.clone().or(puzzles.err()),
+                    rating.unwrap_or_default(),
+                    no_card.clone().or(no_puzzles),
                     Some(Command::OpenPuzzles),
                 ),
                 tile(

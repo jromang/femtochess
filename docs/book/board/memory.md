@@ -60,11 +60,23 @@ ESP-IDF memory protection remains enabled. See the [physical board results](http
 for timings.
 
 **Current release budget.** The [restored resources](#compressed-resources)
-occupy 6.03 MiB of PSRAM. Gaia uses a 4 MiB transposition table on the board. The JIT
+occupy 6.03 MiB of PSRAM. Gaia uses a 2 MiB transposition table on the board. The JIT
 reserves another 2 MiB. The desktop simulator keeps 8 MiB. In the JIT tutor test, an 8 MiB table required
 8.25 MiB contiguous while the largest available block was 6.75 MiB.
 The smaller tables leave space for both engines and the same allocation
 size is reused across games.
+
+The table was of 4 MiB until 26 December 2026. A smaller one costs the board nothing that shows: the
+nodes searched for 27 positions, all together, in millions (the same count on the PC and the board):
+
+| Table | Depth 12 | Depth 15 | Depth 18 |
+|---|---|---|---|
+| 1 MiB | 2.0 | 7.9 | 22.3 |
+| 2 MiB | 2.1 | 6.9 | 19.1 |
+| 4 MiB | 3.1 | 8.4 | 20.2 |
+| 8 MiB | 2.7 | 8.0 | 24.4 |
+
+A position at depth 18 is some 35 s on the board.
 
 The two DEFLATE tutor runs in esp-emu with radio off on 2026-12-19
 loaded Gaia beside Maia, then Maia beside Gaia and saved both games.

@@ -292,6 +292,7 @@ dependencies = [
  "femtochess-platform",
  "femtochess-polyglot",
  "femtochess-puzzles",
+ "femtochess-random",
  "femtochess-remote",
  "femtochess-retro",
  "femtochess-sdpack",

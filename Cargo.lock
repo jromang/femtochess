@@ -2235,6 +2235,7 @@ dependencies = [
  "femtochess-maia3",
  "femtochess-platform",
  "femtochess-puzzles",
+ "femtochess-random",
  "femtochess-sdpack",
  "femtochess-ui",
  "femtochess-ui-model",

@@ -63,6 +63,7 @@ hidapi = "2.6"
 
 [dev-dependencies]
 tempfile = "3"
+femtochess-random.workspace = true
 femtochess-engines.workspace = true
 femtochess-gaia.workspace = true
 femtochess-maia3.workspace = true

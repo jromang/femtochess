@@ -28,7 +28,19 @@ def assets() -> Iterator[PackFile]:
                 yield entry
 
 
+def stand_ins() -> None:
+    """Empty files for those that are missing: the simulator then compiles without a download.
+    The packages' build finds that they are not the real ones, and fetches them."""
+    for entry in assets():
+        path = DEST / entry["path"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+
 def main() -> None:
+    if sys.argv[1:] == ["--stand-ins"]:
+        stand_ins()
+        return
     for entry in assets():
         print("Preparing", entry["path"], flush=True)
         fetch(entry, DEST)

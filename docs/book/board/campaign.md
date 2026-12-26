@@ -26,8 +26,11 @@ not count. The C library is told to use its plainest functions, whatever the pro
 first lines name the compiler, the C library and Valgrind: with others the counts move a little without
 a change in the code. To be sure, count both releases on one PC, each in its own worktree.
 
-The same program counts the same twice, but for the views (a ten-thousandth) and the drawing (up to 2 %
-for the seconds of the clock), where Slint and the hash tables draw lots.
+The same program counts the same twice, to a millionth, but for the views (a ten-thousandth or two) and
+the drawing (up to 2 % for the seconds of the clock), where Slint and the hash tables draw lots.
+
+The first record is of 26 December 2026, between releases 0.2.9 and the next:
+[`2026-12-26.csv`](https://github.com/jromang/femtochess/blob/main/docs/measurements/releases/2026-12-26.csv).
 
 The network kernels are those of the PC. The board's own, in assembly, are checked and timed by
 [the firmware](kernels.md).

@@ -3,7 +3,7 @@
 //! the distances of branches and jumps can only shrink.
 
 use crate::code::position;
-use crate::inst::{Alu, AluImm, Inst, Load, Shift, Store, Test, Word};
+use crate::inst::{Alu, AluImm, Load, Part, Shift, Size, Store, Test, Word};
 use crate::{Error, Reg};
 
 /// A register of the eight that a compressed instruction numbers with three bits.
@@ -39,84 +39,55 @@ fn word_offset(offset: i32, limit: u32) -> Option<u32> {
     (offset < limit && offset & 3 == 0).then_some(offset)
 }
 
-/// The compressed form of an instruction that does not depend on its place.
+const JALR: u32 = Word::RETURN.bits() & 0x707f;
+const LW: u32 = Load::Lw.encode();
+const SW: u32 = Store::Sw.encode();
+const ADDI: u32 = AluImm::Addi.encode();
+const ANDI: u32 = AluImm::Andi.encode();
+const SLLI: u32 = Shift::Slli.encode();
+const SRLI: u32 = Shift::Srli.encode();
+const SRAI: u32 = Shift::Srai.encode();
+const ADD: u32 = Alu::Add.encode();
+const SUB: u32 = Alu::Sub.encode();
+const XOR: u32 = Alu::Xor.encode();
+const OR: u32 = Alu::Or.encode();
+const AND: u32 = Alu::And.encode();
+const BEQ: u32 = Test::Eq.encode();
+const BNE: u32 = Test::Ne.encode();
+
+/// The compressed form of an instruction that does not depend on its place. It is asked of every
+/// instruction, most of which have none: the bits are looked at as they are.
 fn short(word: Word) -> Option<u32> {
-    let half = match word.inst() {
-        Inst::Lui { rd, value } if rd != Reg::ZERO && rd != Reg::SP => {
-            let upper = value.value().cast_signed() >> 12;
-            if upper == 0 || !is_small(upper) {
-                return None;
-            }
-            with_six(0x6001, rd, bits(upper)) // c.lui
-        }
-        Inst::Jalr { rd, base, offset }
-            if offset.value() == 0 && base != Reg::ZERO && (rd == Reg::ZERO || rd == Reg::RA) =>
-        {
-            0x8002 | rd.number() << 12 | base.number() << 7 // c.jr, c.jalr
-        }
-        Inst::Load {
-            op: Load::Lw,
-            rd,
-            base,
-            offset,
-        } => {
-            if base.is_compact() && rd.is_compact() {
-                with_word_offset(0x4000, rd, base, word_offset(offset.value(), 128)?) // c.lw
-            } else if base == Reg::SP && rd != Reg::ZERO {
-                let n = word_offset(offset.value(), 256)?; // c.lwsp
+    let w = word.bits();
+    let (rd, rs1, rs2) = (word.rd(), word.rs1(), word.rs2());
+    // The immediate of most forms, and the register's number in it.
+    let (value, amount) = (w.cast_signed() >> 20, rs2.number());
+    let is_same = rd == rs1;
+    let half = match w & 0x707f {
+        ADDI if rd != Reg::ZERO => return short_addi(rd, rs1, value),
+        LW => {
+            if rs1.is_compact() && rd.is_compact() {
+                with_word_offset(0x4000, rd, rs1, word_offset(value, 128)?) // c.lw
+            } else if rs1 == Reg::SP && rd != Reg::ZERO {
+                let n = word_offset(value, 256)?; // c.lwsp
                 0x4002 | rd.number() << 7 | (n & 32) << 7 | (n & 28) << 2 | (n & 192) >> 4
             } else {
                 return None;
             }
         }
-        Inst::Store {
-            op: Store::Sw,
-            value,
-            base,
-            offset,
-        } => {
-            if base.is_compact() && value.is_compact() {
-                with_word_offset(0xc000, value, base, word_offset(offset.value(), 128)?) // c.sw
-            } else if base == Reg::SP {
-                let n = word_offset(offset.value(), 256)?; // c.swsp
-                0xc002 | value.number() << 2 | (n & 60) << 7 | (n & 192) << 1
+        SW => {
+            let offset = (w.cast_signed() >> 25) << 5 | rd.number().cast_signed();
+            if rs1.is_compact() && rs2.is_compact() {
+                with_word_offset(0xc000, rs2, rs1, word_offset(offset, 128)?) // c.sw
+            } else if rs1 == Reg::SP {
+                let n = word_offset(offset, 256)?; // c.swsp
+                0xc002 | rs2.number() << 2 | (n & 60) << 7 | (n & 192) << 1
             } else {
                 return None;
             }
         }
-        Inst::AluImm {
-            op: AluImm::Addi,
-            rd,
-            rs1,
-            value,
-        } if rd != Reg::ZERO => short_addi(rd, rs1, value.value())?,
-        Inst::AluImm {
-            op: AluImm::Andi,
-            rd,
-            rs1,
-            value,
-        } if rd == rs1 && rd.is_compact() && is_small(value.value()) => {
-            let six = bits(value.value());
-            0x8801 | compact(rd) << 7 | (six & 31) << 2 | (six & 32) << 7 // c.andi
-        }
-        Inst::Shift {
-            op,
-            rd,
-            rs1,
-            amount,
-        } if rd == rs1 && amount.value() != 0 => match op {
-            Shift::Slli if rd != Reg::ZERO => with_six(0x0002, rd, amount.value()), // c.slli
-            Shift::Srli if rd.is_compact() => 0x8001 | compact(rd) << 7 | amount.value() << 2,
-            Shift::Srai if rd.is_compact() => 0x8401 | compact(rd) << 7 | amount.value() << 2,
-            _ => return None,
-        },
-        Inst::Alu {
-            op: Alu::Add,
-            rd,
-            rs1,
-            rs2,
-        } if rd != Reg::ZERO && rs1 != Reg::ZERO && rs2 != Reg::ZERO => {
-            let other = if rd == rs1 {
+        ADD if rs1 != Reg::ZERO && rs2 != Reg::ZERO && rd != Reg::ZERO && w >> 25 == 0 => {
+            let other = if is_same {
                 rs2
             } else if rd == rs2 {
                 rs1
@@ -125,19 +96,45 @@ fn short(word: Word) -> Option<u32> {
             };
             0x9002 | rd.number() << 7 | other.number() << 2 // c.add
         }
-        Inst::Alu { op, rd, rs1, rs2 } if rd == rs1 && rd.is_compact() && rs2.is_compact() => {
-            let function = match op {
-                Alu::Sub => 0,
-                Alu::Xor => 1,
-                Alu::Or => 2,
-                Alu::And => 3,
+        SLLI if is_same && rd != Reg::ZERO && w >> 25 == 0 && amount != 0 => {
+            with_six(0x0002, rd, amount) // c.slli
+        }
+        _ if !is_same || !rd.is_compact() => return short_upper(word),
+        ANDI if is_small(value) => {
+            let six = bits(value);
+            0x8801 | compact(rd) << 7 | (six & 31) << 2 | (six & 32) << 7 // c.andi
+        }
+        SRLI if amount != 0 => match w & 0xfe00_707f {
+            SRLI => 0x8001 | compact(rd) << 7 | amount << 2,
+            SRAI => 0x8401 | compact(rd) << 7 | amount << 2,
+            _ => return None,
+        },
+        ADD | XOR | OR | AND if rs2.is_compact() => {
+            let function = match w & 0xfe00_707f {
+                SUB => 0,
+                XOR => 1,
+                OR => 2,
+                AND => 3,
                 _ => return None,
             };
             0x8c01 | compact(rd) << 7 | function << 5 | compact(rs2) << 2
         }
-        _ => return None,
+        _ => return short_upper(word),
     };
     Some(half)
+}
+
+/// The two whose bits of an operation are something else.
+fn short_upper(word: Word) -> Option<u32> {
+    let (w, rd, rs1) = (word.bits(), word.rd(), word.rs1());
+    if word.is_upper() && rd != Reg::ZERO && rd != Reg::SP {
+        let upper = w.cast_signed() >> 12;
+        (upper != 0 && is_small(upper)).then(|| with_six(0x6001, rd, bits(upper))) // c.lui
+    } else if w & 0xfff0_707f == JALR && rs1 != Reg::ZERO && (rd == Reg::ZERO || rd == Reg::RA) {
+        Some(0x8002 | rd.number() << 12 | rs1.number() << 7) // c.jr, c.jalr
+    } else {
+        None
+    }
 }
 
 /// Whether an instruction that does not depend on its place has a compressed form.
@@ -160,60 +157,44 @@ fn short_addi(rd: Reg, rs1: Reg, value: i32) -> Option<u32> {
 }
 
 /// The compressed form of a branch or a jump over the distance that it has.
-fn short_transfer(word: Word) -> Option<u32> {
-    match word.inst() {
-        Inst::Jal { rd, offset } if rd == Reg::ZERO || rd == Reg::RA => {
-            if !(-2048..2048).contains(&offset.bytes()) {
-                return None;
-            }
-            let d = bits(offset.bytes());
-            let op = if rd == Reg::ZERO { 0xa001 } else { 0x2001 }; // c.j, c.jal
-            Some(
-                op | (d & 0x800) << 1
-                    | (d & 16) << 7
-                    | (d & 0x300) << 1
-                    | (d & 0x400) >> 2
-                    | (d & 64) << 1
-                    | (d & 128) >> 1
-                    | (d & 14) << 2
-                    | (d & 32) >> 3,
-            )
-        }
-        Inst::Branch {
-            test,
-            rs1,
-            rs2: Reg::ZERO,
-            offset,
-        } if rs1.is_compact() && (-256..256).contains(&offset.bytes()) => {
-            let op = match test {
-                Test::Eq => 0xc001, // c.beqz
-                Test::Ne => 0xe001, // c.bnez
-                _ => return None,
-            };
-            let d = bits(offset.bytes());
-            Some(
-                op | (d & 256) << 4
-                    | (d & 24) << 7
-                    | compact(rs1) << 7
-                    | (d & 192) >> 1
-                    | (d & 6) << 2
-                    | (d & 32) >> 3,
-            )
-        }
-        _ => None,
+fn short_transfer(word: Word, bytes: i32) -> Option<u32> {
+    let d = bits(bytes);
+    if !word.is_branch() {
+        let op = match word.rd() {
+            Reg::ZERO => 0xa001, // c.j
+            Reg::RA => 0x2001,   // c.jal
+            _ => return None,
+        };
+        let is_near = (-2048..2048).contains(&bytes);
+        return is_near.then_some(
+            op | (d & 0x800) << 1
+                | (d & 16) << 7
+                | (d & 0x300) << 1
+                | (d & 0x400) >> 2
+                | (d & 64) << 1
+                | (d & 128) >> 1
+                | (d & 14) << 2
+                | (d & 32) >> 3,
+        );
     }
-}
-
-/// The compressed form of an instruction where it is.
-fn half(word: Word) -> Option<u32> {
-    if word.offset().is_some() {
-        short_transfer(word)
-    } else {
-        short(word)
-    }
+    let op = match word.bits() & 0x707f {
+        BEQ => 0xc001, // c.beqz
+        BNE => 0xe001, // c.bnez
+        _ => return None,
+    };
+    let is_near = (-256..256).contains(&bytes);
+    (is_near && word.rs2() == Reg::ZERO && word.rs1().is_compact()).then_some(
+        op | (d & 256) << 4
+            | (d & 24) << 7
+            | compact(word.rs1()) << 7
+            | (d & 192) >> 1
+            | (d & 6) << 2
+            | (d & 32) >> 3,
+    )
 }
 
 /// `word`, which was at instruction `at`, over its distance once each instruction is at `offsets`.
+#[inline]
 fn relocated(word: Word, at: usize, offsets: &[u32]) -> Result<Word, Error> {
     let Some(bytes) = word.offset() else {
         return Ok(word);
@@ -223,8 +204,11 @@ fn relocated(word: Word, at: usize, offsets: &[u32]) -> Result<Word, Error> {
     word.with_offset(target.wrapping_sub(offsets[at]).cast_signed())
 }
 
-/// Where each instruction of some code goes when it is compressed.
+/// Finished code whose instructions have the size and the place that they will have when it is
+/// written.
 pub(crate) struct Packed {
+    /// Those that do not depend on their place are as they will be written.
+    parts: Vec<Part>,
     /// In bytes from the first one, and the end of the last.
     offsets: Vec<u32>,
 }
@@ -236,29 +220,42 @@ impl Packed {
     /// The sizes follow from the distances before compression: no transfer is shortened for what
     /// the others gain.
     pub(crate) fn plan(
-        body: &mut [Word],
+        mut body: Vec<Word>,
         entries: impl Iterator<Item = usize>,
         reorder: impl FnOnce(&mut [Word], &[u32]),
     ) -> Result<Self, Error> {
         let mut offsets = Vec::new();
         offsets.try_reserve_exact(body.len() + 1)?;
         offsets.resize(body.len() + 1, 0);
-        crate::optimize::linked(body, entries, &mut offsets)?;
-        reorder(body, &offsets[..body.len()]);
-        offsets.clear();
+        crate::optimize::linked(&mut body, entries, &mut offsets)?;
+        let (_, entered) = offsets.split_last().ok_or(Error::Destination(0))?;
+        reorder(&mut body, entered);
         let mut bytes = 0;
-        for &word in &*body {
-            offsets.push(bytes);
-            bytes += if word == Word::NOP {
-                0
-            } else if half(word).is_some() {
-                2
+        let mut places = offsets.iter_mut();
+        let place = |word| {
+            if let Some(offset) = places.next() {
+                *offset = bytes;
+            }
+            if word == Word::NOP {
+                return Part::whole(word);
+            }
+            let (part, is_half) = if let Some(distance) = word.offset() {
+                let half = short_transfer(word, distance);
+                (Part::whole(word), half.is_some())
+            } else if let Some(half) = short(word) {
+                (Part::half(half), true)
             } else {
-                4
+                (Part::whole(word), false)
             };
+            bytes += if is_half { 2 } else { 4 };
+            part
+        };
+        // This is collected in the memory of the body: a translation can take megabytes.
+        let parts = body.into_iter().map(place).collect();
+        if let Some(end) = offsets.last_mut() {
+            *end = bytes;
         }
-        offsets.push(bytes);
-        Ok(Self { offsets })
+        Ok(Self { parts, offsets })
     }
 
     /// Where instruction `at` goes.
@@ -273,27 +270,40 @@ impl Packed {
             .map_or(0, |bytes| bytes.div_ceil(4) as usize)
     }
 
-    /// Writes `body` as planned.
-    pub(crate) fn write(&self, body: &[Word], words: &mut Vec<u32>) -> Result<(), Error> {
+    /// Adds the code to `words`.
+    pub(crate) fn write(&self, words: &mut Vec<u32>) -> Result<(), Error> {
         // The first half of a word, which the next instruction completes.
         let mut pending = None;
-        let mut push = |half: u32| match pending.take() {
-            None => pending = Some(half),
-            Some(low) => words.push(low | half << 16),
-        };
-        for (at, &word) in body.iter().enumerate() {
-            match self.offsets[at + 1] - self.offsets[at] {
-                0 => {}
-                2 => {
-                    let half = half(relocated(word, at, &self.offsets)?);
-                    push(half.ok_or(Error::Destination(at))?);
+        for (at, part) in self.parts.iter().enumerate() {
+            let half = match part.size() {
+                Size::Half(half) => half,
+                Size::Whole(word) => {
+                    let size = self.offsets[at + 1] - self.offsets[at];
+                    if size == 0 {
+                        continue;
+                    }
+                    let word = relocated(word, at, &self.offsets)?;
+                    if size == 4 {
+                        let bits = word.bits();
+                        if let Some(low) = pending {
+                            words.push(low | bits << 16);
+                            pending = Some(bits >> 16);
+                        } else {
+                            words.push(bits);
+                        }
+                        continue;
+                    }
+                    let half = word.offset().and_then(|bytes| short_transfer(word, bytes));
+                    half.ok_or(Error::Destination(at))?
                 }
-                _ => {
-                    let bits = relocated(word, at, &self.offsets)?.bits();
-                    push(bits & 0xffff);
-                    push(bits >> 16);
+            };
+            pending = match pending {
+                None => Some(half),
+                Some(low) => {
+                    words.push(low | half << 16);
+                    None
                 }
-            }
+            };
         }
         words.extend(pending);
         Ok(())
@@ -303,7 +313,7 @@ impl Packed {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Code, Emitter, Header};
+    use crate::{Code, Emitter, Header, Inst};
     use femtochess_rv32_sim as sim;
 
     const T0: Reg = Reg::new(5);
@@ -365,9 +375,9 @@ mod tests {
             None, // the stack pointer's is another instruction
         ];
         assert_eq!(found, expected);
-        let link = |rd| crate::code::jump(rd, 2).expect("in reach").encode();
-        assert_eq!(short_transfer(link(Reg::RA)), Some(0x2009));
-        assert_eq!(short_transfer(link(T0)), None);
+        let link = |rd| crate::code::jump(rd, 2).expect("in reach");
+        assert_eq!(short_transfer(link(Reg::RA), 2), Some(0x2009));
+        assert_eq!(short_transfer(link(T0), 2), None);
     }
 
     /// Each short form stands for the instruction that it was made from.
@@ -478,13 +488,17 @@ mod tests {
     }
 
     #[test]
+    fn the_parts_take_the_place_of_the_body() {
+        let body = vec![Word::RETURN; 1000];
+        let place = body.as_ptr().addr();
+        let packed = Packed::plan(body, std::iter::empty(), |_, _| {}).expect("a plan");
+        assert_eq!(packed.parts.as_ptr().addr(), place);
+    }
+
+    #[test]
     fn a_jump_to_nowhere_is_an_error() {
         let offsets: Vec<u32> = (0..=2048).map(|at| 2 * at).collect();
-        let jump = |bytes| {
-            crate::code::jump(Reg::ZERO, bytes)
-                .expect("in reach")
-                .encode()
-        };
+        let jump = |bytes| crate::code::jump(Reg::ZERO, bytes).expect("in reach");
         for bytes in [-4096, -2052, -4, 4, 2048, 4092] {
             let moved = relocated(jump(bytes), 1024, &offsets).expect("somewhere");
             assert_eq!(moved, jump(bytes / 2));

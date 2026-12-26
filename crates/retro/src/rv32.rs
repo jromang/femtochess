@@ -5,7 +5,7 @@
 //! publishes them. Linked validates every call before platform dispatch.
 use femtochess_rv32::{Binary, Stats};
 #[cfg(any(feature = "arm-jit", feature = "h8-jit", feature = "sparc-jit"))]
-use femtochess_rv32::{Code, Error, Header, Inst};
+use femtochess_rv32::{Code, Error, Header};
 use std::sync::{Arc, OnceLock};
 
 #[cfg(feature = "rv32-bench")]
@@ -45,8 +45,7 @@ impl Compiled {
 /// change together.
 #[cfg(any(feature = "arm-jit", feature = "h8-jit", feature = "sparc-jit"))]
 pub(crate) fn compacted(code: Code, header: Header) -> Result<Binary, Error> {
-    let is_far = |word: &femtochess_rv32::Word| matches!(word.inst(), Inst::Auipc { .. });
-    if COMPRESSED && !code.iter().any(is_far) {
+    if COMPRESSED && !code.iter().any(|word| word.is_address()) {
         code.finish_compact(header, |_, _| {})
     } else {
         code.finish(header)

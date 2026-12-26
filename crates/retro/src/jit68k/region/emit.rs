@@ -318,7 +318,7 @@ impl Builder<'_> {
         };
         let span = self.code.len() - first.site;
         if span >= Self::FLUSH_AT / 3
-            && (self.code.last().is_some_and(|word| is_jump(*word))
+            && (self.code.last().is_some_and(|word| word.is_jump())
                 || self.links.last().is_some_and(|&(site, _, conditional)| {
                     !conditional && site + 1 == self.code.len()
                 }))
@@ -545,7 +545,7 @@ impl Builder<'_> {
         let end = single_entry(&self.code, start);
         if self.code[end..]
             .iter()
-            .any(|word| matches!(word.inst(), Inst::Jal { offset, .. } if offset.bytes() < 0))
+            .any(|word| !word.is_branch() && word.offset().is_some_and(|bytes| bytes < 0))
         {
             return;
         }
@@ -654,7 +654,7 @@ impl Builder<'_> {
             if written & PAGE.bit() != 0
                 || self.code[start..]
                     .iter()
-                    .any(|&word| reads_value(word, PAGE))
+                    .any(|word| word.reads_values() & PAGE.bit() != 0)
             {
                 self.links.truncate(links);
                 return None;
@@ -717,33 +717,16 @@ const fn index(pc: u32) -> usize {
     pc as usize / 2
 }
 
-/// A jump that leaves no return address.
-fn is_jump(word: Word) -> bool {
-    matches!(word.inst(), Inst::Jal { rd: ZERO, .. })
-}
-
 /// Where the code from `start` on stops being a straight line whose only branches are the guards
 /// that still wait for their exits.
 fn single_entry(code: &[Word], start: usize) -> usize {
-    let ends = |word: &Word| match word.inst() {
-        Inst::Unresolved | Inst::Jal { .. } => true,
-        Inst::Branch { .. } => !word.is_open_branch(),
-        _ => false,
+    let ends = |word: &Word| {
+        word.offset().is_some() && !word.is_open_branch() || *word == Word::UNRESOLVED
     };
     code[start..]
         .iter()
         .position(ends)
         .map_or(code.len(), |at| start + at)
-}
-
-/// Whether an instruction computes with the register, or stores it. A load or a store may use it
-/// as its base.
-fn reads_value(word: Word, reg: Reg) -> bool {
-    match word.inst() {
-        Inst::Store { value, .. } => value == reg,
-        Inst::Load { .. } | Inst::Jalr { .. } => false,
-        _ => word.reads() & reg.bit() != 0,
-    }
 }
 
 /// The value of A5 that a program loads with LEA absolute.l,A5.

@@ -35,6 +35,12 @@ impl Reg {
         Self((word >> shift).to_le_bytes()[0] & 31)
     }
 
+    /// Its number, as a place in what has one for each register.
+    #[inline]
+    pub const fn index(self) -> usize {
+        self.0 as usize
+    }
+
     #[inline]
     pub(crate) const fn number(self) -> u32 {
         self.0 as u32
@@ -47,8 +53,9 @@ impl Reg {
     }
 
     /// One of the eight registers that most compressed instructions can name.
+    #[inline]
     pub(crate) const fn is_compact(self) -> bool {
-        matches!(self.0, 8..16)
+        self.0 & 0x18 == 8
     }
 }
 

@@ -1,8 +1,8 @@
 //! Forward equal values within one single-entry run. Each new definition
 //! gets a fresh number. Low bytes and words can agree even when a 68k
 //! partial write leaves the two registers' high bits different.
-use super::{Guard, Inst, Recovery, Reg, Word};
-use femtochess_rv32::{Alu, AluImm, Imm, Load, Shift, Unary};
+use super::{Guard, Recovery, Reg, Word};
+use femtochess_rv32::{Alu, AluImm, Imm, Inst, Load, Shift, Unary};
 
 const S8: u8 = 1;
 const S16: u8 = 2;
@@ -53,11 +53,11 @@ impl Held {
     }
 
     fn of(&self, reg: Reg) -> Value {
-        self.0[place(reg)]
+        self.0[reg.index()]
     }
 
     fn set(&mut self, reg: Reg, value: Value) {
-        self.0[place(reg)] = value;
+        self.0[reg.index()] = value;
     }
 
     /// The first register for which `test` is so.
@@ -79,26 +79,9 @@ impl Held {
     }
 }
 
-fn place(reg: Reg) -> usize {
-    reg.bit().trailing_zeros() as usize
-}
-
 /// The number of a definition. A run is shorter than the numbers there are.
 fn number(definition: usize) -> u16 {
     definition.try_into().unwrap_or(u16::MAX)
-}
-
-/// The register that an instruction of the run writes.
-fn written(word: Word) -> Option<Reg> {
-    match word.inst() {
-        Inst::Alu { rd, .. }
-        | Inst::AluImm { rd, .. }
-        | Inst::Shift { rd, .. }
-        | Inst::Unary { rd, .. }
-        | Inst::Lui { rd, .. }
-        | Inst::Load { rd, .. } => Some(rd).filter(|&rd| rd != Reg::ZERO),
-        _ => None,
-    }
 }
 
 // XOR t,d,s / ZEXT.H t,t / XOR d,d,t copies exactly the low word
@@ -116,15 +99,17 @@ fn word_merge(code: &[Word]) -> Option<(Reg, Reg, Reg)> {
     let &[first, low, last, ..] = code else {
         return None;
     };
-    let (t, d, s) = xor(first)?;
-    let keeps_low = low.inst()
-        == Inst::Unary {
-            op: Unary::ZextH,
-            rd: t,
-            rs1: t,
-        };
-    (t != Reg::ZERO && t != d && t != s && keeps_low && xor(last)? == (d, d, t))
-        .then_some((t, d, s))
+    let t = first.result()?;
+    let keep = Inst::Unary {
+        op: Unary::ZextH,
+        rd: t,
+        rs1: t,
+    };
+    if low != keep.encode() {
+        return None;
+    }
+    let (_, d, s) = xor(first)?;
+    (t != d && t != s && xor(last)? == (d, d, t)).then_some((t, d, s))
 }
 
 /// What an instruction that only keeps a field of its operand does.
@@ -185,7 +170,7 @@ pub(super) fn forward(code: &mut [Word], guards: &[Guard<Recovery>]) {
     while i < code.len() {
         let word = code[i];
         let new = Value::new(number(i + 32));
-        if matches!(word.inst(), Inst::Branch { .. })
+        if word.is_branch()
             && exits
                 .next()
                 .is_some_and(|guard| guard.recovery.rom_probe.is_some())
@@ -218,7 +203,7 @@ pub(super) fn forward(code: &mut [Word], guards: &[Guard<Recovery>]) {
         let rewritten = word.with_registers(|rd| rd, original, original);
         code[i] = rewritten;
         i += 1;
-        let Some(d) = written(word) else { continue };
+        let Some(d) = word.result() else { continue };
         let mut value = new;
         let mut copy = None;
         let inst = word.inst();
@@ -237,12 +222,11 @@ pub(super) fn forward(code: &mut [Word], guards: &[Guard<Recovery>]) {
             };
         } else if let Inst::AluImm {
             op: AluImm::Addi,
-            rs1,
             value: Imm::ZERO,
             ..
-        } = rewritten.inst()
+        } = inst
         {
-            copy = Some(rs1);
+            copy = rewritten.first_operand();
         } else {
             value.properties = properties(inst);
             if let Inst::Alu {

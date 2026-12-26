@@ -2,12 +2,13 @@
 
 use crate::code::{self, Code};
 use crate::imm::{Amount, Constant, Imm, Upper};
-use crate::inst::{Alu, AluImm, Fence, Inst, Load, Shift, Store, Test, Unary, Vector};
+use crate::inst::{Alu, AluImm, Fence, Inst, Load, Shift, Store, Test, Unary, Vector, Word};
 use crate::{Error, Reg};
 
 /// Declares a method for each operation of a kind, which gives it to the method of the kind.
 macro_rules! named {
     (@one $kind:ident $through:ident ($($field:ident: $type:ty),*) $name:ident $operation:ident) => {
+        #[inline]
         fn $name(&mut self, $($field: $type),*) {
             self.$through($kind::$operation, $($field),*);
         }
@@ -22,47 +23,38 @@ macro_rules! named {
 pub trait Emitter {
     fn code(&mut self) -> &mut Code;
 
+    #[inline]
     fn op(&mut self, op: Alu, rd: Reg, rs1: Reg, rs2: Reg) {
-        self.code().push(Inst::Alu { op, rd, rs1, rs2 });
+        self.code().push(Word::alu(op, rd, rs1, rs2));
     }
 
+    #[inline]
     fn op_imm(&mut self, op: AluImm, rd: Reg, rs1: Reg, value: impl Constant) {
-        let inst = Imm::new(value).map(|value| Inst::AluImm { op, rd, rs1, value });
-        self.code().push_checked(inst);
+        let word = Imm::new(value).map(|value| Word::alu_imm(op, rd, rs1, value));
+        self.code().push_checked(word);
     }
 
+    #[inline]
     fn op_shift(&mut self, op: Shift, rd: Reg, rs1: Reg, amount: u32) {
-        let inst = Amount::new(amount).map(|amount| Inst::Shift {
-            op,
-            rd,
-            rs1,
-            amount,
-        });
-        self.code().push_checked(inst);
+        let word = Amount::new(amount).map(|amount| Word::shift(op, rd, rs1, amount));
+        self.code().push_checked(word);
     }
 
+    #[inline]
     fn op_unary(&mut self, op: Unary, rd: Reg, rs1: Reg) {
-        self.code().push(Inst::Unary { op, rd, rs1 });
+        self.code().push(Word::unary(op, rd, rs1));
     }
 
+    #[inline]
     fn op_load(&mut self, op: Load, rd: Reg, base: Reg, offset: impl Constant) {
-        let inst = Imm::new(offset).map(|offset| Inst::Load {
-            op,
-            rd,
-            base,
-            offset,
-        });
-        self.code().push_checked(inst);
+        let word = Imm::new(offset).map(|offset| Word::load(op, rd, base, offset));
+        self.code().push_checked(word);
     }
 
+    #[inline]
     fn op_store(&mut self, op: Store, value: Reg, base: Reg, offset: impl Constant) {
-        let inst = Imm::new(offset).map(|offset| Inst::Store {
-            op,
-            value,
-            base,
-            offset,
-        });
-        self.code().push_checked(inst);
+        let word = Imm::new(offset).map(|offset| Word::store(op, value, base, offset));
+        self.code().push_checked(word);
     }
 
     named! { Alu op(rd: Reg, rs1: Reg, rs2: Reg):
@@ -146,15 +138,23 @@ pub trait Emitter {
 
     /// A constant, in one instruction or two.
     fn li(&mut self, rd: Reg, value: impl Constant) {
-        for inst in code::constant(rd, value.bits()) {
-            self.code().push(inst);
+        let value = value.bits();
+        let (upper, lower) = (Upper::nearest(value), Imm::lowest(value));
+        let code = self.code();
+        if upper == Upper::ZERO {
+            code.push(Word::alu_imm(AluImm::Addi, rd, Reg::ZERO, lower));
+        } else {
+            code.push(Word::lui(rd, upper));
+            if lower != Imm::ZERO {
+                code.push(Word::alu_imm(AluImm::Addi, rd, rd, lower));
+            }
         }
     }
 
     /// The upper bits of a constant, whose twelve lowest are zero.
     fn lui(&mut self, rd: Reg, value: u32) {
-        let inst = Upper::new(value).map(|value| Inst::Lui { rd, value });
-        self.code().push_checked(inst);
+        let word = Upper::new(value).map(|value| Word::lui(rd, value));
+        self.code().push_checked(word);
     }
 
     /// 1 if `rs1` is zero, or else 0.
@@ -190,7 +190,7 @@ pub trait Emitter {
         let code = self.code();
         let (first, second) = code::goto(link, scratch, code::distance(code.len(), to));
         code.push(first);
-        code.extend(second.map(Inst::encode));
+        code.extend(second);
     }
 
     /// A branch to instruction `to`, which is written already.
@@ -208,7 +208,7 @@ pub trait Emitter {
 
     fn jalr(&mut self, rd: Reg, base: Reg, offset: impl Constant) {
         let inst = Imm::new(offset).map(|offset| Inst::Jalr { rd, base, offset });
-        self.code().push_checked(inst);
+        self.code().push_checked(inst.map(Inst::encode));
     }
 
     /// Goes to an absolute address, through `scratch`.

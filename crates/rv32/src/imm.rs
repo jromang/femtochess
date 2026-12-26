@@ -9,12 +9,14 @@ pub trait Constant: Copy {
 }
 
 impl Constant for u32 {
+    #[inline]
     fn bits(self) -> u32 {
         self
     }
 }
 
 impl Constant for i32 {
+    #[inline]
     fn bits(self) -> u32 {
         self.cast_unsigned()
     }
@@ -27,6 +29,7 @@ pub struct Imm(i32);
 impl Imm {
     pub const ZERO: Self = Self(0);
 
+    #[inline]
     pub fn new(value: impl Constant) -> Result<Self, Error> {
         let value = value.bits().cast_signed();
         if Self::holds(value) {
@@ -42,37 +45,45 @@ impl Imm {
         Self(value)
     }
 
+    #[inline]
     const fn holds(value: i32) -> bool {
         -2048 <= value && value < 2048
     }
 
     /// Whether `value` can be one.
+    #[inline]
     pub fn fits(value: impl Constant) -> bool {
         Self::holds(value.bits().cast_signed())
     }
 
     /// The lowest twelve bits of `value`, which with [`Upper::nearest`] make it up.
+    #[inline]
     pub(crate) const fn lowest(value: u32) -> Self {
         Self((value << 20).cast_signed() >> 20)
     }
 
+    #[inline]
     pub const fn value(self) -> i32 {
         self.0
     }
 
+    #[inline]
     pub(crate) const fn encode(self) -> u32 {
         self.0.cast_unsigned() << 20
     }
 
+    #[inline]
     pub(crate) const fn encode_store(self) -> u32 {
         let bits = self.0.cast_unsigned();
         (bits & 0xfe0) << 20 | (bits & 31) << 7
     }
 
+    #[inline]
     pub(crate) const fn decode(word: u32) -> Self {
         Self(word.cast_signed() >> 20)
     }
 
+    #[inline]
     pub(crate) const fn decode_store(word: u32) -> Self {
         Self((word.cast_signed() >> 25) << 5 | (word >> 7 & 31).cast_signed())
     }
@@ -86,6 +97,7 @@ impl Amount {
     /// The size of half a register.
     pub(crate) const HALF: Self = Self(16);
 
+    #[inline]
     pub const fn new(value: u32) -> Result<Self, Error> {
         if value < 32 {
             Ok(Self(value))
@@ -94,10 +106,12 @@ impl Amount {
         }
     }
 
+    #[inline]
     pub const fn value(self) -> u32 {
         self.0
     }
 
+    #[inline]
     pub(crate) const fn decode(word: u32) -> Self {
         Self(word >> 20 & 31)
     }
@@ -110,6 +124,7 @@ pub struct Upper(u32);
 impl Upper {
     pub const ZERO: Self = Self(0);
 
+    #[inline]
     pub const fn new(value: u32) -> Result<Self, Error> {
         if value & 0xfff == 0 {
             Ok(Self(value))
@@ -119,14 +134,17 @@ impl Upper {
     }
 
     /// The one from which an [`Imm`] reaches `value`.
+    #[inline]
     pub(crate) const fn nearest(value: u32) -> Self {
         Self(value.wrapping_add(2048) & !0xfff)
     }
 
+    #[inline]
     pub const fn value(self) -> u32 {
         self.0
     }
 
+    #[inline]
     pub(crate) const fn decode(word: u32) -> Self {
         Self(word & !0xfff)
     }
@@ -140,6 +158,7 @@ impl BranchOffset {
     /// To itself: a branch whose destination is still to come.
     pub const ZERO: Self = Self(0);
 
+    #[inline]
     pub const fn new(bytes: i32) -> Result<Self, Error> {
         if bytes & 1 == 0 && -0x1000 <= bytes && bytes < 0x1000 {
             Ok(Self(bytes))
@@ -148,15 +167,18 @@ impl BranchOffset {
         }
     }
 
+    #[inline]
     pub const fn bytes(self) -> i32 {
         self.0
     }
 
+    #[inline]
     pub(crate) const fn encode(self) -> u32 {
         let bits = self.0.cast_unsigned();
         (bits & 0x1000) << 19 | (bits & 0x7e0) << 20 | (bits & 30) << 7 | (bits & 0x800) >> 4
     }
 
+    #[inline]
     pub(crate) const fn decode(word: u32) -> Self {
         let low = word << 4 & 0x800 | word >> 20 & 0x7e0 | word >> 7 & 30;
         Self((word.cast_signed() >> 31) << 12 | low.cast_signed())
@@ -168,6 +190,7 @@ impl BranchOffset {
 pub struct JumpOffset(i32);
 
 impl JumpOffset {
+    #[inline]
     pub const fn new(bytes: i32) -> Result<Self, Error> {
         if bytes & 1 == 0 && -0x10_0000 <= bytes && bytes < 0x10_0000 {
             Ok(Self(bytes))
@@ -176,15 +199,18 @@ impl JumpOffset {
         }
     }
 
+    #[inline]
     pub const fn bytes(self) -> i32 {
         self.0
     }
 
+    #[inline]
     pub(crate) const fn encode(self) -> u32 {
         let bits = self.0.cast_unsigned();
         (bits & 0x10_0000) << 11 | (bits & 0x7fe) << 20 | (bits & 0x800) << 9 | bits & 0xf_f000
     }
 
+    #[inline]
     pub(crate) const fn decode(word: u32) -> Self {
         let low = word & 0xf_f000 | word >> 9 & 0x800 | word >> 20 & 0x7fe;
         Self((word.cast_signed() >> 31) << 20 | low.cast_signed())

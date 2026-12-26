@@ -1,6 +1,6 @@
 //! Schedule the ordered part of a linked Fidelity search image. All
 //! register numbers are physical here. RV32C relaxation still follows.
-use super::{Inst, Reg, Word};
+use super::{Reg, Word};
 
 #[derive(Clone, Copy, Default)]
 struct Effects {
@@ -19,22 +19,17 @@ impl Effects {
         // through different base registers that might alias.
         let memory = Reg::ZERO.bit();
         let (read, write) = (word.reads() & !memory, word.writes() & !memory);
-        Some(match word.inst() {
-            Inst::Load { .. } | Inst::Store { .. } => Self {
-                read,
-                write: write | memory,
-            },
-            _ => Self { read, write },
-        })
+        let write = if word.is_access() {
+            write | memory
+        } else {
+            write
+        };
+        Some(Self { read, write })
     }
 
     fn independent(self, other: Self) -> bool {
         self.read & other.write == 0 && self.write & (other.read | other.write) == 0
     }
-}
-
-fn is_load(word: Word) -> bool {
-    matches!(word.inst(), Inst::Load { .. })
 }
 
 pub(super) fn run(code: &mut [Word], labels: &[u32]) {
@@ -77,7 +72,7 @@ pub(super) fn run(code: &mut [Word], labels: &[u32]) {
         // Leave two slots after a load. Never insert an instruction to fill
         // a gap.
         load = if previous & 1 != 0 { previous } else { 0 };
-        previous = if is_load(code[i]) { op.write } else { 0 };
+        previous = if code[i].is_load() { op.write } else { 0 };
     }
 }
 

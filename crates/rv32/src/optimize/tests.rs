@@ -20,9 +20,7 @@ fn linked(mut code: Vec<Word>, entries: &[usize]) -> Vec<Word> {
 
 /// A jump that leaves the address of what follows it: a call.
 fn call(bytes: i32) -> Word {
-    crate::code::jump(Reg::RA, bytes)
-        .expect("in reach")
-        .encode()
+    crate::code::jump(Reg::RA, bytes).expect("in reach")
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! guard must still see the state just before its original instruction.
 mod width;
 
-use super::{Code, Guard, Inst, Recovery, Reg, Word, single_entry};
+use super::{Code, Guard, Recovery, Reg, Word, single_entry};
 
 const ZERO: u32 = Reg::ZERO.bit();
 
@@ -59,7 +59,7 @@ fn sink(code: &mut [Word], guards: &mut [Guard<Recovery>], start: usize, words: 
         let word = code[i];
         let uses = word.reads();
         let written = word.writes();
-        if matches!(word.inst(), Inst::Branch { .. }) {
+        if word.is_branch() {
             let Some(g) = branches.next() else { return };
             if g.site != i {
                 return;

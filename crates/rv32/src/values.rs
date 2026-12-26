@@ -39,6 +39,10 @@ struct Step {
     /// The register that it writes, unless it is x0 or the whole of the registers' state is at
     /// stake.
     written: Option<Reg>,
+    /// All registers but that one, or none if the whole of their state is at stake.
+    keeps: u32,
+    /// The registers that it reads, as a set: all of them in that case.
+    reads: u32,
     /// The registers that it reads.
     operands: [Option<Reg>; 2],
     /// The values that they hold.
@@ -55,16 +59,27 @@ fn is_known(word: Word) -> bool {
 }
 
 impl Step {
+    #[inline]
     fn new(word: Word) -> Self {
-        let (written, operands) = if is_known(word) {
-            registers(word)
-        } else {
-            (None, [None; 2])
-        };
+        if !is_known(word) {
+            return Self {
+                word,
+                written: None,
+                keeps: 0,
+                reads: ALL,
+                operands: [None; 2],
+                inputs: [None; 2],
+                entry: false,
+                live: 0,
+            };
+        }
+        let writes = word.writes() & !Reg::ZERO.bit();
         Self {
             word,
-            written,
-            operands,
+            written: (writes != 0).then(|| word.rd()),
+            keeps: !writes,
+            reads: word.reads(),
+            operands: [word.first_operand(), word.second_operand()],
             inputs: [None; 2],
             entry: false,
             live: 0,
@@ -97,32 +112,12 @@ impl Step {
 
     /// The registers whose value is wanted before it.
     fn live_before(self) -> u32 {
-        if is_known(self.word) {
-            let written = self.written.map_or(0, Reg::bit);
-            self.live & !written | self.word.reads()
-        } else {
-            ALL
-        }
+        self.live & self.keeps | self.reads
     }
 
     /// Whether the value that `made` leaves in its register is for this instruction alone.
     fn is_last_user(self, made: Reg) -> bool {
         self.written == Some(made) || self.live & made.bit() == 0
-    }
-}
-
-fn registers(word: Word) -> (Option<Reg>, [Option<Reg>; 2]) {
-    let written = |rd: Reg| (rd != Reg::ZERO).then_some(rd);
-    match word.inst() {
-        Inst::Alu { rd, rs1, rs2, .. } => (written(rd), [Some(rs1), Some(rs2)]),
-        Inst::AluImm { rd, rs1, .. }
-        | Inst::Shift { rd, rs1, .. }
-        | Inst::Unary { rd, rs1, .. } => (written(rd), [Some(rs1), None]),
-        Inst::Lui { rd, .. } => (written(rd), [None; 2]),
-        Inst::Load { rd, base, .. } => (written(rd), [Some(base), None]),
-        Inst::Store { value, base, .. } => (None, [Some(base), Some(value)]),
-        Inst::Branch { rs1, rs2, .. } => (None, [Some(rs1), Some(rs2)]),
-        _ => (None, [None; 2]),
     }
 }
 
@@ -184,15 +179,18 @@ fn liveness(steps: &mut [Step]) {
         let mut next = ALL;
         for at in (0..steps.len()).rev() {
             let step = steps[at];
-            let taken = step
-                .target(at)
-                .and_then(|to| steps.get(to))
-                .map_or(ALL, |to| to.live_before());
-            let live = match step.word.inst() {
-                Inst::Branch { .. } => next | taken,
-                _ if step.is_plain_jump() => taken,
-                _ if step.ends_block() => ALL,
-                _ => next,
+            let taken = || {
+                let to = step.target(at).and_then(|to| steps.get(to));
+                to.map_or(ALL, |to| to.live_before())
+            };
+            let live = if !step.ends_block() {
+                next
+            } else if step.word.is_branch() {
+                next | taken()
+            } else if step.is_plain_jump() {
+                taken()
+            } else {
+                ALL
             };
             changed |= live != step.live;
             steps[at].live = live;
@@ -230,15 +228,20 @@ fn fold(steps: &mut [Step], stats: &mut Stats) {
     let mut known = [None; 32];
     known[0] = Some(0);
     for step in steps {
-        let inst = step.word.inst();
-        let value = constant(inst, |reg| known[reg.number() as usize]);
         let Some(rd) = step.written else { continue };
+        let holds = |reg: Option<Reg>| reg.and_then(|reg| known[reg.number() as usize]);
+        // Most instructions work on what is not known.
+        let value = if step.word.is_upper() || holds(step.operands[0]).is_some() {
+            constant(step.word.inst(), |reg| known[reg.number() as usize])
+        } else {
+            None
+        };
         let simpler = if let Some(value) = value {
             literal(rd, value)
-        } else if let Inst::Alu { op, rs1, rs2, .. } = inst
-            && let Some(op) = op.with_immediate()
-            && let Some(value) = known[rs2.number() as usize]
+        } else if let Some(value) = holds(step.operands[1])
             && let Ok(value) = Imm::new(value)
+            && let Inst::Alu { op, rs1, .. } = step.word.inst()
+            && let Some(op) = op.with_immediate()
         {
             Some(Inst::AluImm { op, rd, rs1, value })
         } else {
@@ -322,6 +325,9 @@ fn fuse(steps: &mut [Step], stats: &mut Stats) {
         let (before, step) = (steps[at - 1], steps[at]);
         let Some(made) = before.written else { continue };
         let uses = step.inputs.map(|input| input == Some(value_of(at - 1)));
+        if uses == [false, false] {
+            continue;
+        }
         let joined = match (uses, before.word.inst()) {
             (
                 [true, false],

@@ -9,6 +9,7 @@ use std::ops::{Deref, DerefMut, Range};
 
 /// The instruction that is `bytes` after instruction `at`, both before compression, where each has
 /// four bytes.
+#[inline]
 pub(crate) fn position(at: usize, bytes: i32) -> Option<usize> {
     if bytes & 3 != 0 {
         return None;
@@ -17,6 +18,7 @@ pub(crate) fn position(at: usize, bytes: i32) -> Option<usize> {
 }
 
 /// The distance in bytes between two instructions before compression.
+#[inline]
 pub(crate) fn distance(from: usize, to: usize) -> i32 {
     let at = |place: usize| i32::try_from(place).unwrap_or(i32::MAX / 8);
     (at(to) - at(from)).saturating_mul(4)
@@ -89,11 +91,17 @@ impl Code {
 
     /// The same code again, if there is room for it.
     pub fn duplicate(&self) -> Result<Self, Error> {
-        let mut copy = Self::with_capacity(self.table.len(), self.body.len())?;
-        copy.table.copy_from_slice(&self.table);
-        copy.body.extend_from_slice(&self.body);
-        copy.error = self.error;
-        Ok(copy)
+        let mut table = Vec::new();
+        table.try_reserve_exact(self.table.len())?;
+        table.extend_from_slice(&self.table);
+        let mut body = Vec::new();
+        body.try_reserve_exact(self.body.len())?;
+        body.extend_from_slice(&self.body);
+        Ok(Self {
+            table,
+            body,
+            error: self.error,
+        })
     }
 
     #[inline]
@@ -101,6 +109,7 @@ impl Code {
         self.body.push(inst.into());
     }
 
+    #[inline]
     pub fn extend(&mut self, words: impl IntoIterator<Item = Word>) {
         self.body.extend(words);
     }
@@ -128,16 +137,21 @@ impl Code {
 
     /// Puts an instruction at the end, or keeps the reason why there is none.
     #[inline]
-    pub(crate) fn push_checked(&mut self, inst: Result<Inst, Error>) {
-        match inst {
-            Ok(inst) => self.push(inst),
-            Err(error) => {
-                self.push(Inst::Unresolved);
-                self.fail(self.body.len() - 1, error);
-            }
+    pub(crate) fn push_checked(&mut self, word: Result<Word, Error>) {
+        match word {
+            Ok(word) => self.body.push(word),
+            Err(error) => self.refuse(error),
         }
     }
 
+    #[cold]
+    #[inline(never)]
+    fn refuse(&mut self, error: Error) {
+        self.body.push(Word::UNRESOLVED);
+        self.fail(self.body.len() - 1, error);
+    }
+
+    #[inline]
     fn set_checked(&mut self, at: usize, word: Result<Word, Error>) {
         match word {
             Ok(word) => self.body[at] = word,
@@ -171,36 +185,43 @@ impl Code {
 
     /// A direct jump at instruction `at`, to instruction `to`.
     pub fn set_jump(&mut self, at: usize, to: usize) {
-        self.set_checked(at, jump(Reg::ZERO, distance(at, to)).map(Inst::encode));
+        self.set_checked(at, jump(Reg::ZERO, distance(at, to)));
     }
 
     /// The two instructions at `at` go to instruction `to`, however far it is.
     pub fn set_goto(&mut self, at: usize, to: usize, scratch: Reg) {
         let (first, second) = goto(Reg::ZERO, scratch, distance(at, to));
-        self.body[at] = first.encode();
-        self.body[at + 1] = second.map_or(Word::NOP, Inst::encode);
+        self.body[at] = first;
+        self.body[at + 1] = second.unwrap_or(Word::NOP);
     }
 
     /// The branch at instruction `at` goes to instruction `to`.
+    #[inline]
     pub fn set_destination(&mut self, at: usize, to: usize) {
         self.set_checked(at, self.body[at].with_offset(distance(at, to)));
     }
 
     /// Leaves out an instruction, to be filled in with one of the three that follow.
+    #[inline]
     pub fn hole(&mut self) -> Hole {
-        self.push(Inst::Unresolved);
+        self.push(Word::UNRESOLVED);
         Hole(self.body.len() - 1)
     }
 
     /// The instruction left out is a jump to the next one that is written.
+    #[inline]
     pub fn jump_here(&mut self, Hole(at): Hole) {
         self.set_jump(at, self.body.len());
     }
 
     /// The instruction left out is a branch to the next one that is written.
+    #[inline]
     pub fn branch_here(&mut self, Hole(at): Hole, test: Test, rs1: Reg, rs2: Reg) {
-        self.body[at] = open_branch(test, rs1, rs2).encode();
-        self.set_destination(at, self.body.len());
+        let offset = BranchOffset::new(distance(at, self.body.len()));
+        self.set_checked(
+            at,
+            offset.map(|offset| Word::branch(test, rs1, rs2, offset)),
+        );
     }
 
     /// How many places of the guest's text the table has.
@@ -209,11 +230,13 @@ impl Code {
     }
 
     /// Where the guest's place `index` starts, if it is translated.
+    #[inline]
     pub fn entry(&self, index: usize) -> Option<usize> {
         self.table.get(index).and_then(|entry| entry.place())
     }
 
     /// The guest's place `index` starts at instruction `at`, or nowhere yet.
+    #[inline]
     pub fn set_entry(&mut self, index: usize, at: Option<usize>) {
         self.table[index] = at.map_or_else(Entry::default, Entry::at);
     }
@@ -242,19 +265,19 @@ impl Code {
     /// instructions between two places that something jumps to: it gets, for each instruction,
     /// a number other than zero if it is one of these places.
     pub fn finish_compact(
-        mut self,
+        self,
         header: Header,
         reorder: impl FnOnce(&mut [Word], &[u32]),
     ) -> Result<Binary, Error> {
         self.check()?;
         let entries = self.table.iter().filter_map(|entry| entry.place());
-        let packed = Packed::plan(&mut self.body, entries, reorder)?;
+        let packed = Packed::plan(self.body, entries, reorder)?;
         let mut binary = Binary::new(&header, self.table.len(), packed.words())?;
         for (index, entry) in self.table.iter().enumerate() {
             let at = entry.place().ok_or(Error::Entry(index))?;
             binary.push_entry(packed.offset(at));
         }
-        packed.write(&self.body, &mut binary.words)?;
+        packed.write(&mut binary.words)?;
         Ok(binary)
     }
 
@@ -268,16 +291,27 @@ impl Code {
         let mut body = Vec::new();
         body.try_reserve_exact(len)?;
         body.extend_from_slice(self.body.get(..len).ok_or(Error::Destination(len))?);
-        let packed = Packed::plan(&mut body, std::iter::empty(), |_, _| {})?;
+        let packed = Packed::plan(body, std::iter::empty(), |_, _| {})?;
         let mut binary = Binary::new(&header, table.len(), packed.words())?;
         binary.words.extend_from_slice(table);
-        packed.write(&body, &mut binary.words)?;
+        packed.write(&mut binary.words)?;
         Ok(binary)
+    }
+
+    /// The instructions alone, once they are known to be complete.
+    pub(crate) fn into_body(self) -> Result<Vec<Word>, Error> {
+        self.check()?;
+        Ok(self.body)
     }
 
     fn check(&self) -> Result<(), Error> {
         if let Some((_, error)) = self.error {
             return Err(error);
+        }
+        // Counted, without a branch for each: an image has hundreds of thousands of them.
+        let is_open = |word: &&Word| **word == Word::UNRESOLVED;
+        if self.body.iter().filter(is_open).count() == 0 {
+            return Ok(());
         }
         match self.body.iter().position(|&word| word == Word::UNRESOLVED) {
             Some(at) => Err(Error::Unresolved(at)),
@@ -286,14 +320,15 @@ impl Code {
     }
 }
 
-pub(crate) fn jump(rd: Reg, bytes: i32) -> Result<Inst, Error> {
-    let offset = JumpOffset::new(bytes)?;
-    Ok(Inst::Jal { rd, offset })
+#[inline]
+pub(crate) fn jump(rd: Reg, bytes: i32) -> Result<Word, Error> {
+    Ok(Word::jal(rd, JumpOffset::new(bytes)?))
 }
 
 /// What goes `bytes` far, and leaves the address of what follows it in `link`: a jump, or two
 /// instructions that use `scratch` if a jump does not reach.
-pub(crate) fn goto(link: Reg, scratch: Reg, bytes: i32) -> (Inst, Option<Inst>) {
+#[inline]
+pub(crate) fn goto(link: Reg, scratch: Reg, bytes: i32) -> (Word, Option<Word>) {
     if let Ok(near) = jump(link, bytes) {
         return (near, None);
     }
@@ -307,16 +342,12 @@ pub(crate) fn goto(link: Reg, scratch: Reg, bytes: i32) -> (Inst, Option<Inst>) 
         base: scratch,
         offset: Imm::lowest(bytes),
     };
-    (address, Some(jump))
+    (address.encode(), Some(jump.encode()))
 }
 
-pub(crate) const fn open_branch(test: Test, rs1: Reg, rs2: Reg) -> Inst {
-    Inst::Branch {
-        test,
-        rs1,
-        rs2,
-        offset: BranchOffset::ZERO,
-    }
+#[inline]
+pub(crate) const fn open_branch(test: Test, rs1: Reg, rs2: Reg) -> Word {
+    Word::branch(test, rs1, rs2, BranchOffset::ZERO)
 }
 
 /// What stands before the table of an image, for its first instruction to run and for the others
@@ -342,7 +373,7 @@ impl Header {
             }
         }
         let over = jump(Reg::ZERO, distance(0, entries + 1))?;
-        words.push(over.encode().bits());
+        words.push(over.bits());
         Ok(())
     }
 
@@ -411,21 +442,6 @@ impl Binary {
             .iter()
             .map(move |entry| base.wrapping_add(*entry))
     }
-}
-
-/// `lui` and `addi`, or one of them, that make `value`.
-pub(crate) fn constant(rd: Reg, value: u32) -> impl Iterator<Item = Inst> {
-    let upper = Upper::nearest(value);
-    let lower = Imm::lowest(value);
-    let from = if upper == Upper::ZERO { Reg::ZERO } else { rd };
-    let high = (upper != Upper::ZERO).then_some(Inst::Lui { rd, value: upper });
-    let low = (upper == Upper::ZERO || lower != Imm::ZERO).then_some(Inst::AluImm {
-        op: crate::inst::AluImm::Addi,
-        rd,
-        rs1: from,
-        value: lower,
-    });
-    high.into_iter().chain(low)
 }
 
 #[cfg(test)]

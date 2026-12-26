@@ -3,14 +3,18 @@
 
 use crate::code::{distance, position};
 use crate::imm::{Amount, Imm};
-use crate::inst::{AluImm, Inst, Load, Shift, Unary, Word};
+use crate::inst::{Inst, Load, Shift, Unary, Word};
 use crate::{Error, Reg};
 
 const ALL: u32 = u32::MAX;
 
 /// A value made by `prev` and then extended with its sign by `next`, made so by `prev` alone. A
 /// shift by 16 comes before the extension where a big-endian word is read.
+#[inline]
 fn signed_result(prev: Word, next: Word) -> Option<Word> {
+    if !next.is_sign_extension() {
+        return None;
+    }
     let Inst::Unary { op, rd, .. } = next.inst() else {
         return None;
     };
@@ -77,12 +81,12 @@ pub(crate) fn thread_edges(code: &mut [Word]) -> u32 {
     let mut changed = 0;
     for at in 0..code.len() {
         let word = code[at];
-        if word.is_call() {
-            continue;
-        }
         let Some(mut to) = word.offset().and_then(|bytes| position(at, bytes)) else {
             continue;
         };
+        if word.is_call() {
+            continue;
+        }
         for _ in 0..8 {
             let Some(next) = plain_jump(code, to) else {
                 break;
@@ -101,14 +105,6 @@ pub(crate) fn thread_edges(code: &mut [Word]) -> u32 {
     changed
 }
 
-/// The registers whose value somebody may still want, going backwards over the code.
-struct Backwards<'a> {
-    /// For each instruction, zero if it is only ever reached from the one before it. Otherwise
-    /// all registers, until the walk has passed it: then those that it needs.
-    needs: &'a mut [u32],
-    live: u32,
-}
-
 /// Works on `code`, which is entered at `entries` and wherever one of its jumps goes, and after
 /// each of its calls. `needs` has room for a set of registers for each instruction and one more,
 /// all of them empty.
@@ -120,11 +116,7 @@ pub(crate) fn linked(
     thread_edges(code);
     mark(code, entries, needs)?;
     skip_jumps(code, needs);
-    let mut walk = Backwards { needs, live: ALL };
-    for at in (0..code.len()).rev() {
-        walk.visit(code, at)?;
-    }
-    Ok(())
+    prune(code, needs)
 }
 
 fn mark(
@@ -153,7 +145,10 @@ fn mark(
 /// if something else goes to the jump.
 fn skip_jumps(code: &mut [Word], needs: &[u32]) {
     for at in 1..code.len() {
-        let Some(bytes) = code[at].offset().filter(|_| code[at].is_jump()) else {
+        if !code[at].is_jump() {
+            continue;
+        }
+        let Some(bytes) = code[at].offset() else {
             continue;
         };
         if bytes == 4 {
@@ -172,119 +167,89 @@ fn skip_jumps(code: &mut [Word], needs: &[u32]) {
     }
 }
 
-impl Backwards<'_> {
-    fn needed_at(&self, at: usize, bytes: i32) -> Result<u32, Error> {
-        let to = position(at, bytes).and_then(|to| self.needs.get(to));
-        to.copied().ok_or(Error::Destination(at))
-    }
-
-    fn visit(&mut self, code: &mut [Word], at: usize) -> Result<(), Error> {
-        let word = code[at];
+/// Takes out the instructions whose result nobody wants, going backwards over the code. `needs` is
+/// zero for one that is only ever reached from the one before it, and otherwise has all registers,
+/// until the walk has passed it: then those that it needs.
+fn prune(code: &mut [Word], needs: &mut [u32]) -> Result<(), Error> {
+    let mut live = ALL;
+    for at in (0..code.len()).rev() {
+        let mut word = code[at];
         if !word.is_plain() {
-            self.live = match word.offset() {
+            let needed = |bytes| {
+                let to = position(at, bytes).and_then(|to| needs.get(to));
+                to.copied().ok_or(Error::Destination(at))
+            };
+            live = match word.offset() {
                 // Both ways, that of a failed check included, may look at what arrives here.
-                Some(bytes) if word.is_branch() => {
-                    self.live | self.needed_at(at, bytes)? | word.reads()
-                }
-                Some(bytes) if word.is_jump() => self.needed_at(at, bytes)?,
+                Some(bytes) if word.is_branch() => live | needed(bytes)? | word.reads(),
+                Some(bytes) if word.is_jump() => needed(bytes)?,
                 // Calls and indirect jumps may look at every register.
                 _ => ALL,
             };
-            self.needs[at] = self.live;
-            return Ok(());
+            needs[at] = live;
+            continue;
         }
-        let is_entered = self.needs[at] != 0;
-        let written = word.writes() & !Reg::ZERO.bit();
-        if word.is_pure() && written != 0 && self.live & written == 0 {
+        let is_entered = needs[at] != 0;
+        let written = word.writes();
+        if written & !Reg::ZERO.bit() != 0 && live & written == 0 && word.is_pure() {
             code[at] = Word::NOP;
         } else {
-            self.live &= !word.writes();
-            let word = if at != 0 && !is_entered {
-                match self.fold(code, at) {
-                    Some(word) => word,
+            live &= !written;
+            if at != 0
+                && !is_entered
+                && let Some(source) = word.first_operand()
+                && source != Reg::ZERO
+                && live & source.bit() == 0
+            {
+                let before = code[at - 1];
+                if before.writes() == source.bit()
+                    && let Some(signed) = signed_result(before, word)
+                {
                     // The one before does it all, and is visited next.
-                    None => return Ok(()),
+                    code[at - 1] = signed;
+                    code[at] = Word::NOP;
+                    live |= written;
+                    continue;
                 }
-            } else {
-                word
-            };
-            self.live |= word.reads();
+                word = without_sum(before, word, source);
+                code[at] = word;
+            }
+            live |= word.reads();
         }
         if is_entered {
-            self.needs[at] = self.live;
+            needs[at] = live;
         }
-        Ok(())
     }
+    Ok(())
+}
 
-    /// Does what instruction `at` does without the value that the one before it makes for it, if
-    /// nobody else wants that value. `None` if the one before then does the work of both.
-    fn fold(&mut self, code: &mut [Word], at: usize) -> Option<Word> {
-        let word = code[at];
-        let Some(source) = word.first_operand() else {
-            return Some(word);
-        };
-        if source == Reg::ZERO || self.live & source.bit() != 0 {
-            return Some(word);
-        }
-        let before = code[at - 1];
-        if before.writes() == source.bit()
-            && let Some(signed) = signed_result(before, word)
-        {
-            code[at - 1] = signed;
-            code[at] = Word::NOP;
-            self.live |= word.writes();
-            return None;
-        }
-        let Inst::AluImm {
-            op: AluImm::Addi,
-            rd,
-            rs1: input,
-            value,
-        } = before.inst()
-        else {
-            return Some(word);
-        };
-        if rd != source || input == source {
-            return Some(word);
-        }
-        // The addition stays, for the pass to find it dead: if it copies a register, another
-        // operand may still read the copy (as in `add t0, t0, t0`).
-        let folded = if value == Imm::ZERO {
-            word.with_registers(|rd| rd, |_| input, |rs2| rs2)
-        } else {
-            add_to_offset(word, input, value).unwrap_or(word)
-        };
-        code[at] = folded;
-        Some(folded)
+/// Does what `word` does without the value that the one before it makes for it in `source`, which
+/// nobody else wants, if that is a sum with a constant.
+#[inline]
+fn without_sum(before: Word, word: Word, source: Reg) -> Word {
+    let Some((rd, input, value)) = before.sum() else {
+        return word;
+    };
+    if rd != source || input == source {
+        return word;
+    }
+    // The addition stays, for the pass to find it dead: if it copies a register, another
+    // operand may still read the copy (as in `add t0, t0, t0`).
+    if value == Imm::ZERO {
+        word.with_first_operand(input)
+    } else {
+        add_to_offset(word, input, value).unwrap_or(word)
     }
 }
 
 /// A load or an `addi` from `base` and `more` than its own constant, if the sum is one.
 fn add_to_offset(word: Word, base: Reg, more: Imm) -> Option<Word> {
-    let sum = |own: Imm| Imm::new(own.value() + more.value()).ok();
-    Some(
-        match word.inst() {
-            Inst::Load { op, rd, offset, .. } => Inst::Load {
-                op,
-                rd,
-                base,
-                offset: sum(offset)?,
-            },
-            Inst::AluImm {
-                op: op @ AluImm::Addi,
-                rd,
-                value,
-                ..
-            } => Inst::AluImm {
-                op,
-                rd,
-                rs1: base,
-                value: sum(value)?,
-            },
-            _ => return None,
-        }
-        .encode(),
-    )
+    let own = word.addend()?;
+    // One that is out of an immediate's reach leaves the addition where it is.
+    match Imm::new(own.value() + more.value()) {
+        Ok(sum) => Some(word.with_first_operand(base).with_addend(sum)),
+        Err(_) => None,
+    }
 }
 
 #[cfg(test)]

@@ -11,18 +11,19 @@ macro_rules! operations {
     ($(#[$doc:meta])* $name:ident { $($(#[$variant:meta])* $operation:ident = $bits:literal,)* }) => {
         $(#[$doc])*
         #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        #[repr(u32)]
         pub enum $name {
-            $($(#[$variant])* $operation,)*
+            $($(#[$variant])* $operation = $bits,)*
         }
 
         impl $name {
             #[cfg(test)]
             const ALL: &[Self] = &[$(Self::$operation,)*];
 
-            const fn encode(self) -> u32 {
-                match self {
-                    $(Self::$operation => $bits,)*
-                }
+            /// Its bits are its number: nothing is looked up.
+            #[inline]
+            pub(crate) const fn encode(self) -> u32 {
+                self as u32
             }
 
             const fn decode(bits: u32) -> Option<Self> {
@@ -164,6 +165,39 @@ mod form {
     pub(super) const JALR: u32 = 0x67;
     pub(super) const JAL: u32 = 0x6f;
     pub(super) const SYSTEM: u32 = 0x73;
+}
+
+/// What the passes over finished code ask of each instruction, several times of some: a byte for each
+/// form, a bit for each question.
+mod shape {
+    use super::form;
+
+    pub(super) const WRITES: u8 = 1;
+    pub(super) const FIRST: u8 = 2;
+    pub(super) const SECOND: u8 = 4;
+    /// Gives a register a value made of others.
+    pub(super) const PURE: u8 = 8;
+    /// Reads or writes memory.
+    pub(super) const ACCESS: u8 = 16;
+    /// Goes to a place that is known.
+    pub(super) const GOES: u8 = 32;
+    /// The first register that it reads is an address.
+    pub(super) const BASE: u8 = 64;
+
+    pub(super) const OF: [u8; 128] = {
+        let mut shapes = [0; 128];
+        shapes[form::ALU as usize] = PURE | WRITES | FIRST | SECOND;
+        shapes[form::IMMEDIATE as usize] = PURE | WRITES | FIRST;
+        shapes[form::LUI as usize] = PURE | WRITES;
+        shapes[form::LOAD as usize] = ACCESS | BASE | WRITES | FIRST;
+        shapes[form::STORE as usize] = ACCESS | BASE | FIRST | SECOND;
+        shapes[form::BRANCH as usize] = GOES | FIRST | SECOND;
+        shapes[form::JALR as usize] = BASE | WRITES | FIRST;
+        shapes[form::JAL as usize] = GOES | WRITES;
+        shapes[form::AUIPC as usize] = WRITES;
+        shapes[form::SYSTEM as usize] = WRITES;
+        shapes
+    };
 }
 
 /// `esp.vld.128.ip q, a5, 16`: 16 bytes into q0 to q3, and a5 moves past them.
@@ -320,56 +354,46 @@ pub enum Inst {
 pub struct Word(u32);
 
 impl Inst {
-    /// The one encoder.
     #[inline]
     pub const fn encode(self) -> Word {
-        const fn d(reg: Reg) -> u32 {
-            reg.number() << 7
-        }
-        const fn a(reg: Reg) -> u32 {
-            reg.number() << 15
-        }
-        const fn b(reg: Reg) -> u32 {
-            reg.number() << 20
-        }
-        Word(match self {
-            Self::Alu { op, rd, rs1, rs2 } => op.encode() | d(rd) | a(rs1) | b(rs2),
-            Self::AluImm { op, rd, rs1, value } => op.encode() | d(rd) | a(rs1) | value.encode(),
+        match self {
+            Self::Alu { op, rd, rs1, rs2 } => Word::alu(op, rd, rs1, rs2),
+            Self::AluImm { op, rd, rs1, value } => Word::alu_imm(op, rd, rs1, value),
             Self::Shift {
                 op,
                 rd,
                 rs1,
                 amount,
-            } => op.encode() | d(rd) | a(rs1) | amount.value() << 20,
-            Self::Unary { op, rd, rs1 } => op.encode() | d(rd) | a(rs1),
-            Self::Lui { rd, value } => form::LUI | d(rd) | value.value(),
-            Self::Auipc { rd, value } => form::AUIPC | d(rd) | value.value(),
+            } => Word::shift(op, rd, rs1, amount),
+            Self::Unary { op, rd, rs1 } => Word::unary(op, rd, rs1),
+            Self::Lui { rd, value } => Word::lui(rd, value),
+            Self::Auipc { rd, value } => Word(form::AUIPC | d(rd) | value.value()),
             Self::Load {
                 op,
                 rd,
                 base,
                 offset,
-            } => op.encode() | d(rd) | a(base) | offset.encode(),
+            } => Word::load(op, rd, base, offset),
             Self::Store {
                 op,
                 value,
                 base,
                 offset,
-            } => op.encode() | b(value) | a(base) | offset.encode_store(),
+            } => Word::store(op, value, base, offset),
             Self::Branch {
                 test,
                 rs1,
                 rs2,
                 offset,
-            } => test.encode() | a(rs1) | b(rs2) | offset.encode(),
-            Self::Jal { rd, offset } => form::JAL | d(rd) | offset.encode(),
-            Self::Jalr { rd, base, offset } => form::JALR | d(rd) | a(base) | offset.encode(),
-            Self::Fence(fence) => fence.encode(),
-            Self::ReadCycles { rd } => READ_CYCLES | d(rd),
-            Self::VectorLoad(q) => VECTOR_LOAD | q.encode(),
-            Self::VectorStore(q) => VECTOR_STORE | q.encode(),
-            Self::Unresolved => 0,
-        })
+            } => Word::branch(test, rs1, rs2, offset),
+            Self::Jal { rd, offset } => Word::jal(rd, offset),
+            Self::Jalr { rd, base, offset } => Word(form::JALR | d(rd) | a(base) | offset.encode()),
+            Self::Fence(fence) => Word(fence.encode()),
+            Self::ReadCycles { rd } => Word(READ_CYCLES | d(rd)),
+            Self::VectorLoad(q) => Word(VECTOR_LOAD | q.encode()),
+            Self::VectorStore(q) => Word(VECTOR_STORE | q.encode()),
+            Self::Unresolved => Word(0),
+        }
     }
 
     /// The sum of a register and a constant.
@@ -389,7 +413,100 @@ impl Inst {
     }
 }
 
+/// An instruction of finished code, in the four bytes that it had: as it was, or already as its
+/// compressed half. The two lowest bits tell them apart, as they do for the processor.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Part(u32);
+
+pub(crate) enum Size {
+    Half(u32),
+    Whole(Word),
+}
+
+impl Part {
+    #[inline]
+    pub(crate) const fn half(bits: u32) -> Self {
+        debug_assert!(bits & 3 != 3);
+        Self(bits)
+    }
+
+    #[inline]
+    pub(crate) const fn whole(Word(bits): Word) -> Self {
+        Self(bits)
+    }
+
+    #[inline]
+    pub(crate) const fn size(self) -> Size {
+        if self.0 & 3 == 3 {
+            Size::Whole(Word(self.0))
+        } else {
+            Size::Half(self.0)
+        }
+    }
+}
+
+/// A register's number where a result, a first and a second operand have it.
+const fn d(reg: Reg) -> u32 {
+    reg.number() << 7
+}
+const fn a(reg: Reg) -> u32 {
+    reg.number() << 15
+}
+const fn b(reg: Reg) -> u32 {
+    reg.number() << 20
+}
+
+/// The encoder, form by form: what the emitters call with an operation that they know, and
+/// [`Inst::encode`] with any.
+impl Word {
+    #[inline]
+    pub(crate) const fn alu(op: Alu, rd: Reg, rs1: Reg, rs2: Reg) -> Self {
+        Self(op.encode() | d(rd) | a(rs1) | b(rs2))
+    }
+
+    #[inline]
+    pub(crate) const fn alu_imm(op: AluImm, rd: Reg, rs1: Reg, value: Imm) -> Self {
+        Self(op.encode() | d(rd) | a(rs1) | value.encode())
+    }
+
+    #[inline]
+    pub(crate) const fn shift(op: Shift, rd: Reg, rs1: Reg, amount: Amount) -> Self {
+        Self(op.encode() | d(rd) | a(rs1) | amount.value() << 20)
+    }
+
+    #[inline]
+    pub(crate) const fn unary(op: Unary, rd: Reg, rs1: Reg) -> Self {
+        Self(op.encode() | d(rd) | a(rs1))
+    }
+
+    #[inline]
+    pub(crate) const fn lui(rd: Reg, value: Upper) -> Self {
+        Self(form::LUI | d(rd) | value.value())
+    }
+
+    #[inline]
+    pub(crate) const fn load(op: Load, rd: Reg, base: Reg, offset: Imm) -> Self {
+        Self(op.encode() | d(rd) | a(base) | offset.encode())
+    }
+
+    #[inline]
+    pub(crate) const fn store(op: Store, value: Reg, base: Reg, offset: Imm) -> Self {
+        Self(op.encode() | b(value) | a(base) | offset.encode_store())
+    }
+
+    #[inline]
+    pub(crate) const fn branch(test: Test, rs1: Reg, rs2: Reg, offset: BranchOffset) -> Self {
+        Self(test.encode() | a(rs1) | b(rs2) | offset.encode())
+    }
+
+    #[inline]
+    pub(crate) const fn jal(rd: Reg, offset: JumpOffset) -> Self {
+        Self(form::JAL | d(rd) | offset.encode())
+    }
+}
+
 impl From<Inst> for Word {
+    #[inline]
     fn from(inst: Inst) -> Self {
         inst.encode()
     }
@@ -399,6 +516,13 @@ impl Word {
     /// Does nothing; the end of the work on some code takes it out.
     pub const NOP: Self = Inst::copy(Reg::ZERO, Reg::ZERO).encode();
     pub const UNRESOLVED: Self = Inst::Unresolved.encode();
+    /// `ret`.
+    pub(crate) const RETURN: Self = Inst::Jalr {
+        rd: Reg::ZERO,
+        base: Reg::RA,
+        offset: Imm::ZERO,
+    }
+    .encode();
 
     /// What the processor reads.
     pub const fn bits(self) -> u32 {
@@ -509,76 +633,144 @@ impl Word {
     /// The bits that tell the forms of the instructions apart. The questions below are asked of every
     /// instruction of a translation, some of them several times: they are answered without decoding
     /// it all.
+    #[inline]
     const fn form(self) -> u32 {
         self.0 & 0x7f
+    }
+
+    #[inline]
+    const fn is(self, any: u8) -> bool {
+        shape::OF[(self.0 & 0x7f) as usize] & any != 0
     }
 
     /// The register that it writes, as a set: `x0` for one that forgets its result. Empty for the
     /// instructions that write none.
     #[inline]
     pub const fn writes(self) -> u32 {
-        match self.form() {
-            form::ALU
-            | form::IMMEDIATE
-            | form::LUI
-            | form::AUIPC
-            | form::LOAD
-            | form::JAL
-            | form::JALR
-            | form::SYSTEM => Reg::field(self.0, 7).bit(),
-            _ => 0,
-        }
+        (self.is(shape::WRITES) as u32) << self.rd().number()
     }
 
     /// The registers that it names as its operands, as a set, `x0` among them. The vector
     /// transfers' own pointers are not in it.
     #[inline]
     pub const fn reads(self) -> u32 {
-        let (rs1, rs2) = (Reg::field(self.0, 15).bit(), Reg::field(self.0, 20).bit());
-        match self.form() {
-            form::ALU | form::BRANCH | form::STORE => rs1 | rs2,
-            form::IMMEDIATE | form::LOAD | form::JALR => rs1,
-            _ => 0,
+        (self.is(shape::FIRST) as u32) << self.rs1().number()
+            | (self.is(shape::SECOND) as u32) << self.rs2().number()
+    }
+
+    /// The field of the first register that it reads, whether it has one or not.
+    #[inline]
+    pub(crate) const fn rs1(self) -> Reg {
+        Reg::field(self.0, 15)
+    }
+
+    /// The field of the second register that it reads, whether it has one or not.
+    #[inline]
+    pub(crate) const fn rs2(self) -> Reg {
+        Reg::field(self.0, 20)
+    }
+
+    /// The field of the register that it writes, whether it has one or not.
+    #[inline]
+    pub(crate) const fn rd(self) -> Reg {
+        Reg::field(self.0, 7)
+    }
+
+    /// Those of the registers that it reads whose value it works on, or stores, as a set: not the
+    /// base of an address.
+    #[inline]
+    pub const fn reads_values(self) -> u32 {
+        let first = self.is(shape::FIRST) && !self.is(shape::BASE);
+        (first as u32) << self.rs1().number()
+            | (self.is(shape::SECOND) as u32) << self.rs2().number()
+    }
+
+    /// The register that a plain instruction gives a value.
+    #[inline]
+    pub const fn result(self) -> Option<Reg> {
+        if self.is_plain() && self.is(shape::WRITES) && self.0 & 0xf80 != 0 {
+            Some(self.rd())
+        } else {
+            None
         }
     }
 
-    /// The first register that a plain instruction reads.
+    /// The first register that it reads.
     #[inline]
-    pub(crate) const fn first_operand(self) -> Option<Reg> {
-        match self.form() {
-            form::ALU | form::IMMEDIATE | form::LOAD | form::STORE => Some(Reg::field(self.0, 15)),
-            _ => None,
+    pub const fn first_operand(self) -> Option<Reg> {
+        if self.is(shape::FIRST) {
+            Some(self.rs1())
+        } else {
+            None
         }
+    }
+
+    /// The second register that it reads.
+    #[inline]
+    pub(crate) const fn second_operand(self) -> Option<Reg> {
+        if self.is(shape::SECOND) {
+            Some(self.rs2())
+        } else {
+            None
+        }
+    }
+
+    /// Whether it makes a constant of its own, or an address of its own place.
+    #[inline]
+    pub(crate) const fn is_upper(self) -> bool {
+        self.form() == form::LUI
+    }
+
+    #[inline]
+    pub const fn is_address(self) -> bool {
+        self.form() == form::AUIPC
+    }
+
+    /// Whether it never goes on to the next one: a jump, or a return.
+    #[inline]
+    pub(crate) const fn is_final(self) -> bool {
+        matches!(self.0 & 0xfff, form::JAL | form::JALR)
     }
 
     /// Whether it does nothing but give a register a value made of others: no memory, no jump.
     #[inline]
     pub const fn is_pure(self) -> bool {
-        matches!(self.form(), form::ALU | form::IMMEDIATE | form::LUI)
+        self.is(shape::PURE)
     }
 
     /// Whether what follows it in memory always follows it in time, and it is known in full:
     /// neither a transfer nor one of the instructions that order others.
     #[inline]
     pub const fn is_plain(self) -> bool {
-        self.is_pure() || matches!(self.form(), form::LOAD | form::STORE)
+        self.is(shape::PURE | shape::ACCESS)
     }
 
     #[inline]
-    pub(crate) const fn is_branch(self) -> bool {
+    pub const fn is_load(self) -> bool {
+        self.form() == form::LOAD
+    }
+
+    /// Whether it reads or writes memory.
+    #[inline]
+    pub const fn is_access(self) -> bool {
+        self.is(shape::ACCESS)
+    }
+
+    #[inline]
+    pub const fn is_branch(self) -> bool {
         self.form() == form::BRANCH
     }
 
     /// Whether it goes to a place that is known, and leaves no return address.
     #[inline]
-    pub(crate) const fn is_jump(self) -> bool {
-        self.form() == form::JAL && self.writes() == Reg::ZERO.bit()
+    pub const fn is_jump(self) -> bool {
+        self.0 & 0xfff == form::JAL
     }
 
     /// Whether it goes to a place that is known, and leaves the address of what follows it.
     #[inline]
     pub(crate) const fn is_call(self) -> bool {
-        self.form() == form::JAL && self.writes() != Reg::ZERO.bit()
+        self.form() == form::JAL && self.0 & 0xf80 != 0
     }
 
     /// Whether it is a branch whose destination is still to come.
@@ -590,50 +782,76 @@ impl Word {
     /// The distance to where a branch or a direct jump goes, in bytes.
     #[inline]
     pub const fn offset(self) -> Option<i32> {
-        match self.form() {
-            form::BRANCH => Some(BranchOffset::decode(self.0).bytes()),
-            form::JAL => Some(JumpOffset::decode(self.0).bytes()),
-            _ => None,
+        if !self.is(shape::GOES) {
+            None
+        } else if self.is_branch() {
+            Some(BranchOffset::decode(self.0).bytes())
+        } else {
+            Some(JumpOffset::decode(self.0).bytes())
         }
     }
 
     /// The same branch or jump over another distance. Any other instruction as it is.
+    #[inline]
     pub fn with_offset(self, bytes: i32) -> Result<Self, Error> {
-        Ok(match self.inst() {
-            Inst::Branch { test, rs1, rs2, .. } => Inst::Branch {
-                test,
-                rs1,
-                rs2,
-                offset: BranchOffset::new(bytes)?,
-            }
-            .encode(),
-            Inst::Jal { rd, .. } => Inst::Jal {
-                rd,
-                offset: JumpOffset::new(bytes)?,
-            }
-            .encode(),
+        Ok(match self.form() {
+            form::BRANCH => Self(self.0 & 0x01ff_f07f | BranchOffset::new(bytes)?.encode()),
+            form::JAL => Self(self.0 & 0xfff | JumpOffset::new(bytes)?.encode()),
             _ => self,
         })
     }
 
     /// The same branch, taken when this one is not. Any other instruction as it is.
     #[must_use]
+    #[inline]
     pub const fn inverted(self) -> Self {
-        match self.inst() {
-            Inst::Branch {
-                test,
-                rs1,
-                rs2,
-                offset,
-            } => Inst::Branch {
-                test: test.inverse(),
-                rs1,
-                rs2,
-                offset,
-            }
-            .encode(),
-            _ => self,
+        // The tests and their opposites are pairs, told apart by one bit.
+        if self.is_branch() {
+            Self(self.0 ^ Test::Eq.encode() ^ Test::Ne.encode())
+        } else {
+            self
         }
+    }
+
+    /// A plain instruction with another register as its first operand.
+    #[must_use]
+    #[inline]
+    pub(crate) const fn with_first_operand(self, rs1: Reg) -> Self {
+        Self(self.0 & !(31 << 15) | a(rs1))
+    }
+
+    /// What `addi` adds, to what, and where to, if it is one.
+    #[inline]
+    pub(crate) const fn sum(self) -> Option<(Reg, Reg, Imm)> {
+        if self.0 & 0x707f != AluImm::Addi.encode() {
+            return None;
+        }
+        let (rd, rs1) = (Reg::field(self.0, 7), Reg::field(self.0, 15));
+        Some((rd, rs1, Imm::decode(self.0)))
+    }
+
+    /// The constant that a load or an `addi` adds to its first operand.
+    #[inline]
+    pub(crate) const fn addend(self) -> Option<Imm> {
+        if self.form() == form::LOAD || self.0 & 0x707f == AluImm::Addi.encode() {
+            Some(Imm::decode(self.0))
+        } else {
+            None
+        }
+    }
+
+    /// The same load or `addi` with another constant.
+    #[must_use]
+    #[inline]
+    pub(crate) const fn with_addend(self, value: Imm) -> Self {
+        Self(self.0 & 0xf_ffff | value.encode())
+    }
+
+    /// Whether it extends a byte or a half with its sign.
+    #[inline]
+    pub(crate) const fn is_sign_extension(self) -> bool {
+        let bits = self.0 & 0xfff0_707f;
+        bits == Unary::SextB.encode() || bits == Unary::SextH.encode()
     }
 
     /// With each register replaced by what `to` says of it.
@@ -651,28 +869,20 @@ impl Word {
         rs1: impl Fn(Reg) -> Reg,
         rs2: impl Fn(Reg) -> Reg,
     ) -> Self {
-        let mut inst = self.inst();
-        match &mut inst {
-            Inst::Alu {
-                rd: d,
-                rs1: a,
-                rs2: b,
-                ..
-            } => (*d, *a, *b) = (rd(*d), rs1(*a), rs2(*b)),
-            Inst::AluImm { rd: d, rs1: a, .. }
-            | Inst::Shift { rd: d, rs1: a, .. }
-            | Inst::Unary { rd: d, rs1: a, .. }
-            | Inst::Load { rd: d, base: a, .. }
-            | Inst::Jalr { rd: d, base: a, .. } => (*d, *a) = (rd(*d), rs1(*a)),
-            Inst::Store { value, base, .. } => (*base, *value) = (rs1(*base), rs2(*value)),
-            Inst::Branch { rs1: a, rs2: b, .. } => (*a, *b) = (rs1(*a), rs2(*b)),
-            Inst::Lui { rd: d, .. }
-            | Inst::Auipc { rd: d, .. }
-            | Inst::Jal { rd: d, .. }
-            | Inst::ReadCycles { rd: d } => *d = rd(*d),
-            Inst::Fence(_) | Inst::VectorLoad(_) | Inst::VectorStore(_) | Inst::Unresolved => {}
+        let Self(mut w) = self;
+        if self.writes() != 0 {
+            w = w & !(31 << 7) | d(rd(Reg::field(w, 7)));
         }
-        inst.encode()
+        let form = self.form();
+        let has_second = matches!(form, form::ALU | form::BRANCH | form::STORE);
+        if has_second || matches!(form, form::IMMEDIATE | form::LOAD | form::JALR) {
+            w = w & !(31 << 15) | a(rs1(Reg::field(w, 15)));
+        }
+        // The bits of a unary operation are where the others have a register.
+        if has_second && w & 0xfff0_707f != Unary::ZextH.encode() {
+            w = w & !(31 << 20) | b(rs2(Reg::field(w, 20)));
+        }
+        Self(w)
     }
 }
 

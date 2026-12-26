@@ -1,7 +1,7 @@
 //! Place hot blocks together, optionally sharing their deadline checks.
 use crate::jit68k::Recorded;
 
-use super::{Builder, Error, Inst, Reg, SideExits, Word, index};
+use super::{Builder, Error, Reg, SideExits, Word, index};
 
 /// Of a hundred times that a block ran, how many times the next one in the
 /// order must have come before or after it for the two to be paid for at once.
@@ -129,7 +129,7 @@ impl Builder<'_> {
 pub(super) fn dense(words: &mut [Word]) -> Result<(), Error> {
     for (at, word) in words.iter_mut().enumerate() {
         // The table's address and the calls are not among these instructions.
-        if matches!(word.inst(), Inst::Auipc { .. } | Inst::Unresolved) {
+        if word.is_address() || *word == Word::UNRESOLVED {
             return Err(Error::Unresolved(at));
         }
         *word = word.renamed(compact);
@@ -138,21 +138,27 @@ pub(super) fn dense(words: &mut [Word]) -> Result<(), Error> {
 }
 
 fn compact(reg: Reg) -> Reg {
-    const PAIRS: [(Reg, Reg); 4] = [
-        (Reg::new(5), Reg::new(14)),
-        (Reg::new(6), Reg::new(15)),
-        (Reg::new(7), Reg::new(13)),
-        (Reg::new(9), Reg::new(19)),
-    ];
-    for (one, other) in PAIRS {
-        if reg == one {
-            return other;
+    /// Asked three times of each instruction: the pairs are looked up, not compared.
+    const OTHERS: [Reg; 32] = {
+        let mut others = [Reg::ZERO; 32];
+        let mut at = 0;
+        while at < 32 {
+            others[at as usize] = Reg::new(match at {
+                5 => 14,
+                14 => 5,
+                6 => 15,
+                15 => 6,
+                7 => 13,
+                13 => 7,
+                9 => 19,
+                19 => 9,
+                _ => at,
+            });
+            at += 1;
         }
-        if reg == other {
-            return one;
-        }
-    }
-    reg
+        others
+    };
+    OTHERS[reg.index()]
 }
 
 #[cfg(test)]

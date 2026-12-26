@@ -3,15 +3,19 @@
 //! once, nor two big ones where they do not fit.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
 
 use femtochess_app::Makers;
 use femtochess_core::preferences::{Opponent, Preferences, TutorLevel};
 use femtochess_core::session::Phase;
-use femtochess_core::shakmaty::Board;
+use femtochess_core::shakmaty::{Board, Chess, Position};
 use femtochess_engines::provisional::Provisional;
+use femtochess_engines::{Engine, Limits, SearchResult};
+use femtochess_platform::{Secrets, Threads};
 use femtochess_ui_model::Command;
 
-use crate::support::{Card, Cast, Device, Human, Plain, Policied, Seer, Setup};
+use crate::support::{Card, Cast, Device, Human, Plain, Policied, Seer, Setup, capabilities};
 
 /// A device on `card`, with Maia, Gaia and Turochamp, `opponent` playing.
 fn against(card: &Card, opponent: Opponent) -> Setup<'_> {
@@ -287,4 +291,110 @@ fn the_provisional_engine_plays_for_one_that_cannot_be_built() {
         let pgn = device.game_pgn();
         assert!(!pgn.contains("BlackElo"), "Maia's rating is not its: {pgn}");
     }
+}
+
+/// A Gaia that thinks until it is stopped when it is `endless`, and says that it does; else it
+/// plays its first legal move.
+struct Thinker {
+    endless: bool,
+    thinks: Arc<AtomicBool>,
+}
+
+impl Engine for Thinker {
+    fn name(&self) -> &'static str {
+        "Gaia"
+    }
+
+    fn go(&mut self, position: &Chess, _: &[Chess], limits: &Limits) -> Option<SearchResult> {
+        if self.endless {
+            self.thinks.store(true, Ordering::Relaxed);
+            while !limits.stop.is_stopped() {
+                std::thread::yield_now();
+            }
+            return None;
+        }
+        Some(SearchResult {
+            best: position.legal_moves()[0],
+            ponder: None,
+            score: None,
+        })
+    }
+}
+
+/// The computer in Gaia's place is gone with Wi-Fi as Gaia thinks for it: the engine that
+/// replaces it is asked for the move the game waits for.
+#[test]
+fn an_opponent_replaced_as_it_thinks_leaves_its_move_to_the_next() {
+    let card = Card::new("replaced-thinking");
+    card.add_engines();
+    card.prefer(&Preferences {
+        computer: Some(("b1d9e".to_string(), "Study PC".to_string())),
+        opponent: Opponent::Strong,
+        ..Preferences::default()
+    });
+    let thinks = Arc::new(AtomicBool::new(false));
+    let (said, built) = (thinks.clone(), AtomicBool::new(false));
+    let mut setup = Setup::on(&card).engines(|cast| Makers {
+        gaia: Arc::new(move |_| {
+            let engine = Thinker {
+                endless: !built.swap(true, Ordering::Relaxed),
+                thinks: said.clone(),
+            };
+            Box::new(|_| Ok(Box::new(engine)))
+        }),
+        ..cast.makers(Human::maia, Plain::gaia)
+    });
+    setup
+        .secrets
+        .set(&femtochess_remote::service::token_key("b1d9e"), "token")
+        .expect("kept");
+    setup.capabilities.wifi = true;
+    let mut device = setup.play();
+    device.play("e2e4");
+    device.until_told(|_| thinks.load(Ordering::Relaxed));
+    device.set_capabilities(capabilities(true));
+    assert_eq!(device.session().phase(), Phase::EngineThinking);
+    device.ticks(20);
+    device.until_told(Device::engine_moved);
+    assert_eq!(device.plies(), 1);
+}
+
+/// The cast's threads, while the board has room for them.
+struct Room {
+    cast: Cast,
+    full: Arc<AtomicBool>,
+}
+
+impl Threads for Room {
+    fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
+        if self.full.load(Ordering::Relaxed) {
+            return Err(std::io::ErrorKind::OutOfMemory.into());
+        }
+        self.cast.spawn(name, run)
+    }
+}
+
+/// No room for the opponent's thread: the game waits and says so, and goes on once there is.
+#[test]
+fn an_opponent_without_a_thread_is_tried_again() {
+    let card = Card::new("no-thread");
+    let full = Arc::new(AtomicBool::new(false));
+    let mut setup = against(&card, Opponent::HumanLike);
+    setup.threads = Some(Arc::new(Room {
+        cast: setup.cast.clone(),
+        full: full.clone(),
+    }));
+    let mut device = setup.play();
+    full.store(true, Ordering::Relaxed);
+    device.new_game_against(Opponent::Strong);
+    device.until(Device::players_turn);
+    device.play("e2e4");
+    device.until(|device| device.session().engine_lost());
+    full.store(false, Ordering::Relaxed);
+    device.until(Device::engine_moved);
+    assert!(!device.session().engine_lost());
+    assert_eq!(
+        device.cast.events(),
+        ["Maia built", "Maia dropped", "Gaia built"]
+    );
 }

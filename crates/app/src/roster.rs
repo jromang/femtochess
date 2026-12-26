@@ -336,11 +336,22 @@ impl EngineRoster {
     }
 
     /// The opponent of `wanted` plays from now on, Maia at `elo`, unless it does already. Gaia's
-    /// place is built again for a `new_computer`.
-    pub(crate) fn play(&mut self, wanted: OpponentSpec, new_computer: bool, elo: u32) {
-        if wanted != self.spec || (new_computer && self.plays_strong()) {
-            self.replace_opponent(wanted, elo);
+    /// place is built again for a `new_computer`. The last request of the opponent that went, if
+    /// it had one: nobody else answers it.
+    pub(crate) fn play(
+        &mut self,
+        wanted: OpponentSpec,
+        new_computer: bool,
+        elo: u32,
+    ) -> Option<RequestId> {
+        if wanted == self.spec && !(new_computer && self.plays_strong()) {
+            return None;
         }
+        let asked = self
+            .current(Role::Opponent)
+            .and_then(EngineWorker::current_id);
+        self.replace_opponent(wanted, elo);
+        asked
     }
 
     /// The opponent before goes first, its memory given back, and the analysing Gaia

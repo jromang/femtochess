@@ -42,10 +42,19 @@ impl App {
         }
         let plays = self.roster.engines().plays(prefs.opponent);
         let wanted = OpponentSpec::of(prefs, plays);
-        self.roster.play(wanted, new_computer, prefs.elo);
+        let unanswered = self.roster.play(wanted, new_computer, prefs.elo);
         self.roster.follow_book(prefs, self.records.files());
         self.roster.set_vintage_speed(prefs.vintage_speed);
         self.apply_maia();
+        // Replaced while the game waited for its move (the computer it ran on is gone): the new
+        // one is asked.
+        if let Some(RequestId::Session(id)) = unanswered {
+            let now = self.now();
+            if self.session.on_engine_failed(id, now) {
+                let effects = self.session.ask_again(now);
+                self.run(effects);
+            }
+        }
     }
 
     /// The network, for the computers of the network: Wi-Fi, and its services started.
@@ -93,14 +102,20 @@ impl App {
         self.answers.wait(self.now());
         let infos = self.roster.infos();
         let maia = self.maia_settings();
-        let id = RequestId::Session(id);
-        if let Some(engine) = self.roster.opponent(maia) {
-            let limits = engine_limits(limits);
-            if heard {
-                engine.search_reporting(id, position, history, limits, infos);
-            } else {
-                engine.search(id, position, history, limits);
+        let request = RequestId::Session(id);
+        let Some(engine) = self.roster.opponent(maia) else {
+            // No thread for it now: the game waits, and it is tried again.
+            let now = self.now();
+            if self.session.on_engine_failed(id, now) {
+                self.answers.failed(now);
             }
+            return;
+        };
+        let limits = engine_limits(limits);
+        if heard {
+            engine.search_reporting(request, position, history, limits, infos);
+        } else {
+            engine.search(request, position, history, limits);
         }
     }
 

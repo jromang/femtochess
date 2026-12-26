@@ -43,6 +43,11 @@ impl Answers {
         self.kept.take_if(|_| now >= from)
     }
 
+    /// The opponent failed: it is asked for its move again a little later.
+    pub(crate) fn failed(&mut self, now: Duration) {
+        self.ask_again = Some(now + ASK_AGAIN);
+    }
+
     /// Whether the opponent, which failed, is to be asked again now: once.
     pub(crate) fn asks_again(&mut self, now: Duration) -> bool {
         self.ask_again.take_if(|at| now >= *at).is_some()
@@ -115,7 +120,7 @@ impl App {
             Err(e) => {
                 warn!("engine: {e}");
                 if self.session.on_engine_failed(id, now) {
-                    self.answers.ask_again = Some(now + ASK_AGAIN);
+                    self.answers.failed(now);
                 }
                 return;
             }

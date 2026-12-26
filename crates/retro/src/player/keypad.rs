@@ -18,6 +18,7 @@
 use shakmaty::{Chess, Move, Square};
 
 use crate::follow::{Clocked, Halt, Shown, move_from_to};
+use crate::player::steady::Steady;
 
 /// How long a finger stays on a key, and on Enter (seconds of the machine's time), for the
 /// machines typed as Ronco's Z80 and 8080 interfaces type them.
@@ -79,22 +80,13 @@ pub(crate) fn answer<M: Keypad>(
     let start = machine.seconds();
     let look = machine.look_time();
     let looks = (machine.steady_time() / look).ceil().max(1.0) as u32;
-    let mut steady = 0;
-    let mut last = None;
-    let mut since = start;
+    let mut steady = Steady::new(looks, start);
     machine.shown_move(position);
     while machine.seconds() - start < longest {
         machine.watch(look, stop).ok()?;
         let shown = machine.shown_move(position);
-        if shown.is_some() && shown == last {
-            steady += 1;
-        } else {
-            steady = 0;
-            since = machine.seconds();
-        }
-        last = shown;
-        if steady >= looks {
-            return shown.map(|m| Shown { m, at: since });
+        if let Some((m, at)) = steady.look(shown, machine.seconds()) {
+            return Some(Shown { m, at });
         }
         machine.between_looks(stop).ok()?;
     }

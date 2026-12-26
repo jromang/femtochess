@@ -10,7 +10,7 @@ use crate::mephisto::Key;
 use crate::opponent::{Program, square_named};
 use crate::player::sensors::{self, SensorBoard};
 use crate::rom::VerifiedSet;
-use shakmaty::{Chess, Move, Position, Role, Square};
+use shakmaty::{Chess, Move, Role, Square};
 
 models! {
     pub enum Model {
@@ -239,7 +239,7 @@ impl Machine {
             led: 0,
             keys: [0; 2],
             mux: 0,
-            board: Chess::default().board().occupied().0,
+            board: START.0,
             clock: false,
             lcd: 0,
             symbols: 0,
@@ -302,43 +302,23 @@ impl SensorBoard for Machine {
         }
         self.run(seconds, stop)
     }
-    fn press(&mut self, key: Key, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.press(key, s, stop)
-    }
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-    fn display_text(&self) -> String {
-        String::new()
-    }
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::E5,
-            Role::Bishop => Key::D4,
-            Role::Knight => Key::C3,
-            _ => Key::F6,
-        }
-    }
-    fn promotion_entered(&self) -> bool {
-        false
-    }
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        None
-    }
     // The destination flashes for half a second in each one-second cycle.
     fn look(&self) -> f64 {
         1.05
     }
     fn shown_move(&mut self, pos: &Chess) -> Option<Move> {
         let lit = self.seen.take(BOARD_SHARE).squares();
-        let from = (lit & pos.us()).single_square()?;
-        let to = (lit & !pos.us()).single_square()?;
+        let (from, to) = sensors::two_lit(pos, lit)?;
         // LCD common 1, outputs 14, 16, 17, 19 after the display module wiring.
         let role = [2, 8, 9, 3]
             .into_iter()
             .zip([Role::Queen, Role::Rook, Role::Bishop, Role::Knight])
             .find_map(|(i, r)| (self.core.board.symbols & (1 << i) != 0).then_some(r));
         move_from_to(pos, from, to, role)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.press(Key::piece(role), sensors::FINGER, stop)
     }
 }
 impl Clocked for Machine {

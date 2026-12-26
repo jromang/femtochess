@@ -35,6 +35,7 @@ use crate::cpu::z80;
 use crate::devices::board::Buttons;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
+use crate::player::steady::Steady;
 use crate::rom::VerifiedSet;
 use crate::run80::Memories;
 
@@ -786,23 +787,13 @@ impl Hands for Player {
             })
             .collect();
         let start = self.machine.seconds();
-        let mut steady = 0;
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
         self.machine.lcd();
         while self.machine.seconds() - start < longest {
             self.machine.run(LOOK, stop).ok()?;
             let board = self.board();
             let shown = moves.iter().find(|(_, b)| *b == board).map(|&(m, _)| m);
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.machine.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
-                let m = shown?;
+            if let Some((m, since)) = steady.look(shown, self.machine.seconds()) {
                 if !m.is_promotion() {
                     return Some(Shown { m, at: since });
                 }

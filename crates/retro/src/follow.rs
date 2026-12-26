@@ -628,7 +628,6 @@ pub(crate) mod tests {
     use shakmaty::{Bitboard, Square};
 
     use super::*;
-    use crate::mephisto::Key;
     use crate::player::keypad::{self, Keypad};
     use crate::player::pressure::{self, PressureBoard};
     use crate::player::sensors::{self, SensorBoard};
@@ -662,10 +661,6 @@ pub(crate) mod tests {
     }
 
     impl SensorBoard for Dark {
-        fn press(&mut self, _key: Key, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
         fn set_square(
             &mut self,
             _square: Square,
@@ -676,20 +671,8 @@ pub(crate) mod tests {
             self.wait(seconds)
         }
 
-        fn display_text(&self) -> String {
-            String::new()
-        }
-
-        fn display(&self) -> [u8; 4] {
-            [0; 4]
-        }
-
-        fn promotion_key(&self, _role: Role) -> Key {
-            Key::Ent
-        }
-
-        fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-            None
+        fn press_promotion(&mut self, _role: Role, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+            Ok(())
         }
 
         fn shown_move(&mut self, _position: &Chess) -> Option<Move> {

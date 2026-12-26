@@ -439,39 +439,15 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::mephisto::Key as MephistoKey;
 use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a look at the LEDs lasts.
 const LOOK: f64 = 0.25;
 
 impl SensorBoard for Machine {
-    /// The shared moves press only CL (on a display the ARB has not) and a promotion's piece
-    /// (as the Mephistos name them: F6 the queen, E5 the rook, D4 the bishop, C3 the knight):
-    /// Sargon 4.0 takes it from its piece keys; Sargon 2.5 and 3.5 take a queen whatever is
-    /// pressed (Ronco's interface), so nothing is pressed.
-    fn press(
-        &mut self,
-        key: MephistoKey,
-        seconds: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
-        let piece = match key {
-            MephistoKey::F6 => Some(Key::Queen),
-            MephistoKey::E5 => Some(Key::Rook),
-            MephistoKey::D4 => Some(Key::ChangeColor),
-            MephistoKey::C3 => Some(Key::ChangeLevel),
-            _ => None,
-        };
-        match piece {
-            Some(key) if self.model.gms() => Machine::press(self, key, seconds, stop),
-            _ => Machine::run(self, seconds, stop),
-        }
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -482,32 +458,10 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        String::new()
-    }
-
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    fn promotion_key(&self, role: Role) -> MephistoKey {
-        match role {
-            Role::Rook => MephistoKey::E5,
-            Role::Bishop => MephistoKey::D4,
-            Role::Knight => MephistoKey::C3,
-            _ => MephistoKey::F6,
-        }
-    }
-
     /// GMS 4.0 flashes its move's square once a second (on half the time): a look lasts a
     /// whole flash.
     fn look(&self) -> f64 {
         if self.model == Model::Gms4 { 1.0 } else { LOOK }
-    }
-
-    /// No display: its promotion is read on its status LEDs instead, in `shown_move`.
-    fn promotion_pages(&self) -> Option<(&'static [MephistoKey], MephistoKey, MephistoKey)> {
-        None
     }
 
     /// Two square LEDs lit: a piece of the side to move, and where it goes; a promotion's
@@ -522,8 +476,7 @@ impl SensorBoard for Machine {
             Machine::press(self, Key::White, LOOK * 2.0, &|| false).ok()?;
             return None;
         }
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        let (from, to) = sensors::two_lit(position, lit)?;
         let promotion = [
             (3, Role::Queen),
             (4, Role::Rook),
@@ -534,6 +487,24 @@ impl SensorBoard for Machine {
         .find(|&(column, _)| leds.status(column))
         .map(|(_, role)| role);
         move_from_to(position, from, to, promotion)
+    }
+
+    /// Sargon 4.0 takes the piece from its key; Sargon 2.5 and 3.5 take a queen whatever is
+    /// pressed (Ronco's interface), so nothing is pressed.
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Rook,
+            Role::Bishop => Key::ChangeColor,
+            Role::Knight => Key::ChangeLevel,
+            _ => Key::Queen,
+        };
+        if self.model.gms() {
+            Machine::press(self, key, FINGER, stop)?;
+        } else {
+            Machine::run(self, FINGER, stop)?;
+        }
+        // A moment for the machine to take it.
+        Machine::run(self, FINGER, stop)
     }
 }
 

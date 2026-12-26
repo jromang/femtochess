@@ -264,7 +264,7 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let occupied = self.m.io_ref().lines_ref().board.contains(square);
+        let occupied = self.m.io_ref().lines_ref().board.occupied(square);
         self.set_square(square, !occupied, seconds * 2.0 / 3.0, stop)?;
         self.set_square(square, occupied, seconds / 3.0, stop)
     }
@@ -295,7 +295,7 @@ impl Machine {
         const CODES: [u8; 12] = [1, 2, 4, 8, 16, 32, 64, 128, 255, 63, 31, 15];
         self.leds();
         self.run(0.25, stop)?;
-        let bits = (self.leds().row(7, LIT) & 0xff) as u8;
+        let bits = self.leds().row(7, LIT);
         Ok(CODES.iter().position(|&c| c == bits).map(|i| i as u8 + 1))
     }
 
@@ -318,32 +318,12 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::mephisto::Key as MephistoKey;
 use crate::player::sensors::{self, FINGER, SensorBoard};
 
 impl SensorBoard for Machine {
-    /// The shared moves press CL, and a promotion's piece as the Mephistos name them (F6 the
-    /// queen, E5 the rook, D4 the bishop, C3 the knight), then ENT, which this machine has not.
-    fn press(
-        &mut self,
-        key: MephistoKey,
-        seconds: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
-        let key = match key {
-            MephistoKey::Cl => Key::Cl,
-            MephistoKey::F6 => Key::Pv,
-            MephistoKey::E5 => Key::Lv,
-            MephistoKey::D4 => Key::Tb,
-            MephistoKey::C3 => Key::Dm,
-            _ => return Machine::run(self, seconds, stop),
-        };
-        Machine::press(self, key, seconds, stop)
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -352,27 +332,6 @@ impl SensorBoard for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         Machine::set_square(self, square, occupied, seconds, stop)
-    }
-
-    fn display_text(&self) -> String {
-        String::new()
-    }
-
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    fn promotion_key(&self, role: Role) -> MephistoKey {
-        match role {
-            Role::Rook => MephistoKey::E5,
-            Role::Bishop => MephistoKey::D4,
-            Role::Knight => MephistoKey::C3,
-            _ => MephistoKey::F6,
-        }
-    }
-
-    fn promotion_pages(&self) -> Option<(&'static [MephistoKey], MephistoKey, MephistoKey)> {
-        None
     }
 
     /// Two square LEDs lit: a piece of the side to move, and where it goes; a promotion's
@@ -386,8 +345,7 @@ impl SensorBoard for Machine {
             self.unsee();
             return None;
         }
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        let (from, to) = sensors::two_lit(position, lit)?;
         let promotion = [
             (6, Role::Queen),
             (5, Role::Rook),
@@ -398,6 +356,18 @@ impl SensorBoard for Machine {
         .find(|&(c, _)| status >> c & 1 != 0)
         .map(|(_, role)| role);
         move_from_to(position, from, to, promotion)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Lv,
+            Role::Bishop => Key::Tb,
+            Role::Knight => Key::Dm,
+            _ => Key::Pv,
+        };
+        Machine::press(self, key, FINGER, stop)?;
+        // A moment for the machine to take it.
+        Machine::run(self, FINGER, stop)
     }
 }
 

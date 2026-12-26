@@ -25,6 +25,7 @@ use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::hitachi::{Core, Memories};
 use crate::opponent::Program;
+use crate::player::steady::Steady;
 use crate::primo::{Lcd, SEGMENT, lcd_digits};
 use crate::rom::VerifiedSet;
 
@@ -415,9 +416,7 @@ impl Hands for Machine {
     ) -> Option<Shown> {
         let start = self.seconds();
         let quiet = self.speaker();
-        let mut steady = 0;
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
         self.lcd();
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
@@ -426,15 +425,7 @@ impl Hands for Machine {
                 continue;
             }
             let shown = move_shown(position, digits);
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
-                let (m, told) = shown?;
+            if let Some(((m, told), since)) = steady.look(shown, self.seconds()) {
                 if !m.is_promotion() || told {
                     return Some(Shown { m, at: since });
                 }

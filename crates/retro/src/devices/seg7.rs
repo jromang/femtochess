@@ -52,6 +52,18 @@ pub(crate) fn piece(pattern: u8) -> Option<Role> {
     }
 }
 
+/// The piece of a promotion by its letter on the Mephistos: D(ame), T(urm), L(äufer),
+/// S(pringer) (the dot ignored).
+pub(crate) fn german_piece(pattern: u8) -> Option<Role> {
+    match pattern & 0x7f {
+        0x5e => Some(Role::Queen),
+        0x31 => Some(Role::Rook),
+        0x38 => Some(Role::Bishop),
+        0x6d => Some(Role::Knight),
+        _ => None,
+    }
+}
+
 /// The piece Saitek's LCDs draw, with the segments of a symbol of its own.
 pub(crate) fn piece_symbol(pattern: u8) -> Option<Role> {
     match pattern {
@@ -141,6 +153,8 @@ mod tests {
     fn a_promotion_is_a_letter_or_a_symbol() {
         assert_eq!(piece(0x67 | 0x80), Some(Role::Queen));
         assert_eq!(piece(0x7c), Some(Role::Bishop));
+        assert_eq!(german_piece(0x5e), Some(Role::Queen));
+        assert_eq!(german_piece(0x7c), None);
         assert_eq!(piece_symbol(0x7c), Some(Role::Knight));
         assert_eq!(piece(0), None);
     }

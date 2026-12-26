@@ -3,9 +3,8 @@
 //! Vancouver 1991, Genius 1993, and Richard Lang's London upgrade of 1996), the tournament
 //! machines on a 68030 (TM Lyon, TM Vancouver, TM London…), and the Berlin and Berlin
 //! Professional. The hardware follows MAME's drivers (`src/mame/hegenerglaser/modular.cpp`,
-//! `modular_tm.cpp`, `berlin.cpp`, `mboard.cpp`, `mdisplay2.cpp`, and the HD44780 of
-//! `src/devices/video/hd44780.cpp`; BSD-3-Clause, copyright Dirk Verwiebe, Cowering, Sandro
-//! Ronco, hap):
+//! `modular_tm.cpp`, `berlin.cpp`, `mboard.cpp`, `mdisplay2.cpp`; BSD-3-Clause, copyright Dirk
+//! Verwiebe, Cowering, Sandro Ronco, hap):
 //!
 //! - a 68000 at 12.288 MHz (16 bit modules, Berlin), a 68020 at 12.288 MHz (32 bit modules), a
 //!   68EC020 at 24.576 MHz (Berlin Professional), a 68EC030 at 33.333 or 66.666 MHz (Genius, 20 wait
@@ -37,7 +36,7 @@
 use std::sync::{Arc, Mutex};
 
 use m68k::{IackResponse, Processor, Size};
-use shakmaty::{Bitboard, Rank};
+use shakmaty::Bitboard;
 
 use crate::bus68k::{Bus68k, Io68k, Pins};
 use crate::devices::board::START;
@@ -45,6 +44,7 @@ use crate::devices::hd44780::Hd44780;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
+use crate::player::steady::Steady;
 use crate::rom::VerifiedSet;
 use crate::run68k::{Timebase, ranks_of};
 
@@ -185,7 +185,7 @@ impl Model {
     }
 
     /// The periodic interrupt: its frequency and its level.
-    fn interrupt(self) -> (u64, u8) {
+    fn interrupt(self) -> (u32, u8) {
         // The modified 68020 modules and 1992 Berlin ROMs double their
         // timer divisors. With the original interrupt rate their chess
         // clocks run at half speed. Berlin London keeps its original ROM.
@@ -728,7 +728,6 @@ impl Machine {
 use shakmaty::{Chess, Move, Position, Role, Square};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::mephisto::Key;
 use crate::player::pressure::{self, PressureBoard};
 use crate::player::sensors::{self, SensorBoard};
 
@@ -933,9 +932,7 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
         let start = self.seconds();
-        let mut steady = 0;
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
         self.led_move(position);
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
@@ -943,15 +940,8 @@ impl Machine {
                 return None;
             }
             let shown = self.led_move(position);
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
-                return shown.map(|m| Shown { m, at: since });
+            if let Some((m, at)) = steady.look(shown, self.seconds()) {
+                return Some(Shown { m, at });
             }
         }
         None
@@ -959,15 +949,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    /// The display module has ENT and CL of the modular keys, no others.
-    fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        match key {
-            Key::Ent => Machine::press(self, Button::Ent, seconds, stop),
-            Key::Cl => Machine::press(self, Button::Cl, seconds, stop),
-            _ => Machine::run(self, seconds, stop),
-        }
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -978,27 +959,12 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        self.text()
-    }
-
-    /// No 7-segment digits.
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    /// The promotion is told by [`Machine::tell_promotion`], not by one key.
-    fn promotion_key(&self, _role: Role) -> Key {
-        Key::Ent
-    }
-
-    /// The machine's promotion is read on the display with its move.
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        None
-    }
-
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         self.led_move(position)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.tell_promotion(role, stop)
     }
 }
 

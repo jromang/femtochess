@@ -29,6 +29,7 @@ use crate::cpu::i86::{Bus, V20};
 use crate::devices::periodic::Periodic;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
+use crate::player::steady::Steady;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -453,25 +454,17 @@ impl Hands for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
         let start = self.seconds();
-        let (mut steady, mut changed) = (0, 0);
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
+        let mut changed = 0;
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             if self.ram(MOVES) != self.moves {
                 changed += 1;
             }
             let shown = self.shown_move(position);
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
+            if let Some((m, at)) = steady.look(shown, self.seconds()) {
                 self.moves = self.ram(MOVES);
-                return shown.map(|m| Shown { m, at: since });
+                return Some(Shown { m, at });
             }
             if changed > 4 * STEADY && shown.is_none() {
                 return None;

@@ -17,7 +17,7 @@
 use std::sync::Arc;
 
 use m68k::{IackResponse, Processor, Size};
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
 use crate::bus68k::{Bus68k, Io68k, Pins};
 use crate::devices::board::START;
@@ -25,6 +25,7 @@ use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::mephisto::Key;
+use crate::mephisto::panel::{Panel, Question};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use crate::run68k::{Timebase, ranks_of};
@@ -290,9 +291,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a finger stays on a key when typing a level.
@@ -386,11 +387,17 @@ impl Machine {
     }
 }
 
-impl SensorBoard for Machine {
+impl Panel for Machine {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
 
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+}
+
+impl SensorBoard for Machine {
     fn set_square(
         &mut self,
         square: Square,
@@ -401,45 +408,27 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        Machine::display_text(self)
-    }
-
-    fn display(&self) -> [u8; 4] {
-        Machine::display(self)
-    }
-
-    /// INFO, 1, then 0 to the next page, CL to close (Ronco's interfaces).
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        Some((&[Key::Info, Key::A1], Key::White, Key::Cl))
-    }
-
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::E5,
-            Role::Bishop => Key::D4,
-            Role::Knight => Key::C3,
-            _ => Key::F6,
-        }
-    }
-
     /// The move on the display (`C2C4`), as Ronco's interfaces read it.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
-        let text: Vec<char> = self.display_text().to_ascii_lowercase().chars().collect();
-        let square = |f: char, r: char| {
-            Some(Square::from_coords(
-                File::from_char(f)?,
-                Rank::from_char(r)?,
-            ))
+        self.move_on_display(position)
+    }
+
+    fn before_move(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.clear_time(stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.tell_promotion(role, stop)
+    }
+
+    /// INFO, 1, then 0 to the next page, CL to close (Ronco's interface).
+    fn promotion_asked(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Role>, Halt> {
+        let question = Question {
+            open: &[Key::Info, Key::A1],
+            next: Key::White,
+            close: Key::Cl,
         };
-        let [f1, r1, f2, r2] = text[..] else {
-            return None;
-        };
-        let (from, to) = (square(f1, r1)?, square(f2, r2)?);
-        if !position.us().contains(from) {
-            return None;
-        }
-        move_from_to(position, from, to, None)
+        self.ask_promotion(&question, stop)
     }
 }
 

@@ -32,6 +32,7 @@ use crate::cpu::z80;
 use crate::devices::led_sampler::{LedSampler, Lit};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
+use crate::player::steady::Steady;
 use crate::rom::VerifiedSet;
 use crate::run80::{Line, Memories, Signal, Timebase};
 
@@ -639,9 +640,7 @@ impl Hands for Machine {
             })
             .collect();
         let start = self.seconds();
-        let mut steady = 0;
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             let board = self.board();
@@ -650,15 +649,7 @@ impl Hands for Machine {
             } else {
                 None
             };
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
-                let m = shown?;
+            if let Some((m, since)) = steady.look(shown, self.seconds()) {
                 if !m.is_promotion() {
                     return Some(Shown { m, at: since });
                 }

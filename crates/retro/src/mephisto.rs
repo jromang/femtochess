@@ -22,6 +22,11 @@
 
 use std::sync::Arc;
 
+pub(crate) mod panel;
+
+pub use panel::Key;
+use panel::{Panel, Question};
+
 use crate::bus65::{self, Io65, Mem, Memory};
 use crate::cpu::m65::{Cpu, R65c02};
 use crate::devices::board::START;
@@ -29,7 +34,7 @@ use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
 use crate::cmos65::{blank_image, put};
 use crate::devices::led_sampler::LedSampler;
@@ -175,98 +180,6 @@ impl Model {
         let mut image = blank_image(0xff);
         put(&mut image, 0x10000 - set.len().min(0x10000), set);
         image
-    }
-}
-
-/// The keys, as MAME's `KEY.0` and `KEY.1` ports of the modular machines; the B&P's are the
-/// same keys elsewhere ([`Key::bank_bit`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Key {
-    Cl,
-    Pos,
-    Mem,
-    Info,
-    Lev,
-    Ent,
-    /// Right, White, 0.
-    White,
-    /// Left, Black, 9.
-    Black,
-    /// E, 5, Queen.
-    E5,
-    /// F, 6, King.
-    F6,
-    /// G, 7 (the B&P's BEST).
-    G7,
-    /// A, 1, Pawn.
-    A1,
-    /// H, 8 (the B&P's MON).
-    H8,
-    /// B, 2, Knight.
-    B2,
-    /// C, 3, Bishop.
-    C3,
-    /// D, 4, Rook.
-    D4,
-}
-
-impl Key {
-    /// The key's bank and bit, on the modular keyboard or the B&P's (`bup`).
-    fn bank_bit(self, bup: bool) -> (usize, u8) {
-        if bup {
-            return match self {
-                Key::A1 => (0, 0x01),
-                Key::B2 => (0, 0x02),
-                Key::C3 => (0, 0x04),
-                Key::D4 => (0, 0x08),
-                Key::E5 => (0, 0x10),
-                Key::F6 => (0, 0x20),
-                Key::White => (0, 0x40),
-                Key::Black => (0, 0x80),
-                Key::Cl => (1, 0x01),
-                Key::Ent => (1, 0x02),
-                Key::G7 => (1, 0x04),
-                Key::Info => (1, 0x08),
-                Key::H8 => (1, 0x10),
-                Key::Pos => (1, 0x20),
-                Key::Lev => (1, 0x40),
-                Key::Mem => (1, 0x80),
-            };
-        }
-        match self {
-            Key::Cl => (0, 0x01),
-            Key::Pos => (0, 0x02),
-            Key::Mem => (0, 0x04),
-            Key::Info => (0, 0x08),
-            Key::Lev => (0, 0x10),
-            Key::Ent => (0, 0x20),
-            Key::White => (0, 0x40),
-            Key::Black => (0, 0x80),
-            Key::E5 => (1, 0x01),
-            Key::F6 => (1, 0x02),
-            Key::G7 => (1, 0x04),
-            Key::A1 => (1, 0x08),
-            Key::H8 => (1, 0x10),
-            Key::B2 => (1, 0x20),
-            Key::C3 => (1, 0x40),
-            Key::D4 => (1, 0x80),
-        }
-    }
-
-    /// The key of a digit, 0 to 9.
-    pub fn digit(n: u8) -> Key {
-        [
-            Key::White,
-            Key::A1,
-            Key::B2,
-            Key::C3,
-            Key::D4,
-            Key::E5,
-            Key::F6,
-            Key::G7,
-            Key::H8,
-            Key::Black,
-        ][usize::from(n.min(9))]
     }
 }
 
@@ -752,22 +665,27 @@ impl Program for Machine {
 /// is lifted.
 const ALONE: u32 = 5;
 
-/// The piece a Mephisto's display names: D(ame), T(urm), L(äufer), S(pringer).
-fn promotion_letter(segments: u8) -> Option<Role> {
-    match segments & 0x7f {
-        0x5e => Some(Role::Queen),
-        0x31 => Some(Role::Rook),
-        0x38 => Some(Role::Bishop),
-        0x6d => Some(Role::Knight),
-        _ => None,
+/// The key of a promotion's piece.
+fn promotion_key(role: Role) -> Key {
+    match role {
+        Role::Rook => Key::D4,
+        Role::Bishop => Key::C3,
+        Role::Knight => Key::B2,
+        _ => Key::E5,
     }
 }
 
-impl SensorBoard for Machine {
+impl Panel for Machine {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
 
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+}
+
+impl SensorBoard for Machine {
     fn set_square(
         &mut self,
         square: Square,
@@ -776,32 +694,6 @@ impl SensorBoard for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         Machine::set_square(self, square, occupied, seconds, stop)
-    }
-
-    fn display_text(&self) -> String {
-        Machine::display_text(self)
-    }
-
-    fn display(&self) -> [u8; 4] {
-        Machine::display(self)
-    }
-
-    /// INFO, 1, then 0 to the next page, INFO to close (Ronco's interface for MM IV, Rebel 5);
-    /// the B&P and MM II show their promotion unasked.
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        if self.model.move_on_display() {
-            return None;
-        }
-        Some((&[Key::Info, Key::A1], Key::White, Key::Info))
-    }
-
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::D4,
-            Role::Bishop => Key::C3,
-            Role::Knight => Key::B2,
-            _ => Key::E5,
-        }
     }
 
     /// Two LEDs lit: a piece of the side to move, and where it goes (a castling shows the
@@ -844,7 +736,7 @@ impl SensorBoard for Machine {
                 let from = (lit & position.us()).single_square()?;
                 let to = (lit & !Bitboard::from_square(from)).single_square()?;
                 let m =
-                    crate::follow::move_from_to(position, from, to, promotion_letter(digits[3]))?;
+                    crate::follow::move_from_to(position, from, to, seg7::german_piece(digits[3]))?;
                 return m.is_promotion().then_some(m);
             }
             if let (Some(from), Some(to)) = shown {
@@ -855,8 +747,7 @@ impl SensorBoard for Machine {
             }
             // A move that mates may light its two squares, the display left as it was.
         }
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        let (from, to) = sensors::two_lit(position, lit)?;
         crate::follow::move_from_to(position, from, to, None)
     }
 
@@ -874,11 +765,6 @@ impl SensorBoard for Machine {
         Ok(())
     }
 
-    /// The B&P and MM II take the piece's key alone (Ronco's interfaces).
-    fn promotion_entered(&self) -> bool {
-        self.promotion_pages().is_some()
-    }
-
     /// The B&P and MM II wait for their own promotion's piece on its key, `Pr` and the piece
     /// shown until then (Ronco's interfaces).
     fn own_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -886,8 +772,7 @@ impl SensorBoard for Machine {
             return Ok(());
         }
         self.run(0.5, stop)?;
-        let key = self.promotion_key(role);
-        self.press(key, FINGER, stop)
+        Machine::press(self, promotion_key(role), FINGER, stop)
     }
 
     /// A second, as Ronco's plugin waits once a move shows (MM IV Rebel, like the Polgar,
@@ -907,6 +792,34 @@ impl SensorBoard for Machine {
         } else {
             sensors::LOOK
         }
+    }
+
+    fn before_move(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.clear_time(stop)
+    }
+
+    /// The piece's key and ENT; the B&P and MM II take the key alone (Ronco's interfaces).
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = promotion_key(role);
+        Machine::press(self, key, FINGER, stop)?;
+        if self.model.move_on_display() {
+            return Ok(());
+        }
+        Machine::press(self, Key::Ent, FINGER, stop)
+    }
+
+    /// INFO, 1, then 0 to the next page, INFO to close (Ronco's interface for MM IV, Rebel 5);
+    /// the B&P and MM II show their promotion unasked.
+    fn promotion_asked(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Role>, Halt> {
+        if self.model.move_on_display() {
+            return Ok(None);
+        }
+        let question = Question {
+            open: &[Key::Info, Key::A1],
+            next: Key::White,
+            close: Key::Info,
+        };
+        self.ask_promotion(&question, stop)
     }
 }
 

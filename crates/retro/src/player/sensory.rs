@@ -4,6 +4,7 @@
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
 use crate::follow::{Clocked, Halt, Shown, move_from_to, target};
+use crate::player::steady::Steady;
 
 /// How long a hand stays on a square or a finger on a key, and the pause between two touches
 /// (seconds of the machine's time).
@@ -165,22 +166,14 @@ fn shown<M: Sensory>(
     stop: &dyn Fn() -> bool,
 ) -> Option<(Square, f64)> {
     let start = machine.seconds();
-    let mut steady = 0;
-    let mut last = None;
-    let mut since = start;
+    let mut steady = Steady::new(STEADY, start);
     machine.look();
     while machine.seconds() - start < longest {
         machine.run(machine.look_time(), stop).ok()?;
         let square = (machine.look() & wanted).single_square();
-        if square.is_some() && square == last {
-            steady += 1;
-        } else {
-            steady = 0;
-            since = machine.seconds();
-        }
-        last = square;
-        if steady >= STEADY {
-            return square.map(|s| (s, since));
+        let shown = steady.look(square, machine.seconds());
+        if shown.is_some() {
+            return shown;
         }
         machine.between_looks(stop).ok()?;
     }

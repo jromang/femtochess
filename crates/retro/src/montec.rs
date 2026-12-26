@@ -22,7 +22,7 @@ use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
 use crate::devices::led_sampler::LedSampler;
@@ -315,10 +315,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::mephisto::Key as ModularKey;
 use crate::player::sensors::{self, FINGER, SensorBoard};
 
 impl Model {
@@ -333,17 +332,6 @@ impl Model {
     /// The level a new game starts at (Ronco's interfaces).
     fn first_level(self) -> Square {
         if self.four() { Square::A2 } else { Square::C2 }
-    }
-}
-
-/// The piece a Mephisto's display names: D(ame), T(urm), L(äufer), S(pringer).
-fn promotion_letter(segments: u8) -> Option<Role> {
-    match segments & 0x7f {
-        0x5e => Some(Role::Queen),
-        0x31 => Some(Role::Rook),
-        0x38 => Some(Role::Bishop),
-        0x6d => Some(Role::Knight),
-        _ => None,
     }
 }
 
@@ -374,9 +362,9 @@ impl Machine {
         let d = self.digits();
         let pr = |p: u8, r: u8| p & 0x7f == 0x73 && r & 0x7f == 0x50;
         if pr(d[0], d[1]) {
-            promotion_letter(d[3])
+            seg7::german_piece(d[3])
         } else if pr(d[4], d[5]) {
-            promotion_letter(d[7])
+            seg7::german_piece(d[7])
         } else {
             None
         }
@@ -384,33 +372,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    /// The modular machines' keys, as this keyboard has them.
-    fn press(
-        &mut self,
-        key: ModularKey,
-        seconds: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
-        let key = match key {
-            ModularKey::Cl => Key::Cl,
-            ModularKey::Ent => Key::Ent,
-            ModularKey::Lev => Key::Lev,
-            ModularKey::Pos => Key::Pos,
-            ModularKey::Mem => Key::Mem,
-            ModularKey::Info => Key::Info,
-            ModularKey::A1 => Key::Pawn,
-            ModularKey::B2 => Key::Knight,
-            ModularKey::C3 => Key::Bishop,
-            ModularKey::D4 => Key::Rook,
-            ModularKey::E5 => Key::Queen,
-            ModularKey::F6 => Key::King,
-            ModularKey::Black => Key::Black,
-            ModularKey::White => Key::White,
-            ModularKey::G7 | ModularKey::H8 => return Machine::run(self, seconds, stop),
-        };
-        Machine::press(self, key, seconds, stop)
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -419,29 +380,6 @@ impl SensorBoard for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         Machine::set_square(self, square, occupied, seconds, stop)
-    }
-
-    fn display_text(&self) -> String {
-        Machine::display_text(self)
-    }
-
-    fn display(&self) -> [u8; 4] {
-        let d = self.digits();
-        [d[0], d[1], d[2], d[3]]
-    }
-
-    /// The machine shows its promotion's piece on a display, unasked.
-    fn promotion_pages(&self) -> Option<(&'static [ModularKey], ModularKey, ModularKey)> {
-        None
-    }
-
-    fn promotion_key(&self, role: Role) -> ModularKey {
-        match role {
-            Role::Rook => ModularKey::D4,
-            Role::Bishop => ModularKey::C3,
-            Role::Knight => ModularKey::B2,
-            _ => ModularKey::E5,
-        }
     }
 
     /// Two LEDs lit (turned round if the board is): a piece of the side to move, and where it
@@ -454,14 +392,8 @@ impl SensorBoard for Machine {
             return None;
         }
         let lit: Bitboard = lit.into_iter().map(|s| self.seen(s)).collect();
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        let (from, to) = sensors::two_lit(position, lit)?;
         move_from_to(position, from, to, self.shown_promotion())
-    }
-
-    /// The piece's key alone (Ronco's interface).
-    fn promotion_entered(&self) -> bool {
-        false
     }
 
     /// A second, as Ronco's plugin waits once a move shows.
@@ -473,6 +405,17 @@ impl SensorBoard for Machine {
     /// quarter of a second each.
     fn look(&self) -> f64 {
         0.6
+    }
+
+    /// The piece's key alone (Ronco's interface).
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Rook,
+            Role::Bishop => Key::Bishop,
+            Role::Knight => Key::Knight,
+            _ => Key::Queen,
+        };
+        Machine::press(self, key, FINGER, stop)
     }
 }
 

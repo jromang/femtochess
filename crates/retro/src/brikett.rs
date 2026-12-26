@@ -27,7 +27,7 @@
 
 use std::sync::Arc;
 
-use shakmaty::{Bitboard, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
 use crate::cpu::cosmac::{self, Cpu};
 use crate::devices::board::START;
@@ -35,6 +35,7 @@ use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::seg7;
 pub use crate::follow::Halt;
 pub use crate::mephisto::Key;
+use crate::mephisto::panel::{Panel, Question};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -621,7 +622,7 @@ pub(crate) fn lcd_move(digits: [u8; 4], position: &Chess) -> Option<Move> {
 /// Plays `m`, the other side's move in `position`, on a Mephisto board (the III's, MM I's): the
 /// pieces moved as [`sensors::play`] moves them; a promotion's piece told once the machine asks
 /// for it (`Pr` on the LCD, a second or two after the pawn is put down), then ENT.
-pub(crate) fn play_on_board<M: SensorBoard>(
+pub(crate) fn play_on_board<M: SensorBoard + Panel>(
     machine: &mut M,
     position: &Chess,
     m: Move,
@@ -652,8 +653,7 @@ pub(crate) fn play_on_board<M: SensorBoard>(
         }
         machine.run(keypad::LOOK, stop)?;
     }
-    let key = machine.promotion_key(piece);
-    machine.press(key, TAP, stop)?;
+    machine.press(Key::piece(piece), TAP, stop)?;
     machine.press(Key::Ent, TAP, stop)
 }
 
@@ -664,11 +664,17 @@ impl Keypad for Machine {
     }
 }
 
-impl SensorBoard for Machine {
+impl Panel for Machine {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
 
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+}
+
+impl SensorBoard for Machine {
     /// A hand stays a second on each square, and waits a second before it lifts a piece: the III
     /// takes a piece put down for a move only after a while, and misses a castling's rook lifted
     /// sooner (Ronco's interface waits as long).
@@ -685,35 +691,30 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds.max(HAND_PAUSE), stop)
     }
 
-    fn display_text(&self) -> String {
-        Machine::display_text(self)
-    }
-
-    fn display(&self) -> [u8; 4] {
-        Machine::display(self)
-    }
-
-    /// The piece keys: F (queen), E (rook), D (bishop), C (knight).
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::E5,
-            Role::Bishop => Key::D4,
-            Role::Knight => Key::C3,
-            _ => Key::F6,
-        }
-    }
-
-    /// INFO, 1, then 0 to the next page, INFO to close (Ronco's interface).
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        Some((&[Key::Info, Key::A1], Key::White, Key::Info))
-    }
-
     /// The move on the LCD, its squares' LEDs flashing on the board.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let leds = self.leds()?;
         let m = self.lcd_move(position)?;
         let lit = |s: Square| leds.duty(usize::from(s.rank()), usize::from(s.file())) > LIT;
         (lit(m.from()?) || lit(target(position, m))).then_some(m)
+    }
+
+    fn before_move(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.clear_time(stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.tell_promotion(role, stop)
+    }
+
+    /// INFO, 1, then 0 to the next page, INFO to close (Ronco's interface).
+    fn promotion_asked(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Role>, Halt> {
+        let question = Question {
+            open: &[Key::Info, Key::A1],
+            next: Key::White,
+            close: Key::Info,
+        };
+        self.ask_promotion(&question, stop)
     }
 }
 

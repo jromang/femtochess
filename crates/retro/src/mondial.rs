@@ -637,17 +637,6 @@ impl Model {
     }
 }
 
-/// The piece a Mephisto's display names: D(ame), T(urm), L(äufer), S(pringer).
-fn promotion_letter(segments: u8) -> Option<Role> {
-    match segments & 0x7f {
-        0x5e => Some(Role::Queen),
-        0x31 => Some(Role::Rook),
-        0x38 => Some(Role::Bishop),
-        0x6d => Some(Role::Knight),
-        _ => None,
-    }
-}
-
 impl Machine {
     /// Waits for the machine to show something after it is switched on (the later Super
     /// Mondial takes some seconds), then starts a new game as Ronco's interfaces do: RES, or
@@ -748,14 +737,14 @@ impl Machine {
             .map(|(_, role)| role),
             Board::SmondialA | Board::SmondialB => {
                 if pr(d[0], d[1]) {
-                    promotion_letter(d[3])
+                    seg7::german_piece(d[3])
                 } else if pr(d[4], d[5]) {
-                    promotion_letter(d[7])
+                    seg7::german_piece(d[7])
                 } else {
                     None
                 }
             }
-            Board::Modena => pr(d[3], d[2]).then(|| promotion_letter(d[0])).flatten(),
+            Board::Modena => pr(d[3], d[2]).then(|| seg7::german_piece(d[0])).flatten(),
         }
     }
 }

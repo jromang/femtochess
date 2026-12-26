@@ -5,8 +5,11 @@
 //! - [`pressure`]: a board of squares to press, the machine's move shown a square at a time;
 //! - [`sensors`]: a board of magnets, the machine's move shown whole;
 //! - [`sensory`]: squares to press or magnets, the machine's move shown a square at a time.
+//!
+//! What a machine shows is its move once it is [`steady`].
 
 pub(crate) mod keypad;
 pub(crate) mod pressure;
 pub(crate) mod sensors;
 pub(crate) mod sensory;
+pub(crate) mod steady;

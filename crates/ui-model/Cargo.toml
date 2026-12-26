@@ -28,6 +28,7 @@ qrcodegen.workspace = true
 serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]
+allocation-counter.workspace = true
 femtochess-test-support.workspace = true
 femtochess-ui-model = { path = ".", features = ["samples"] }
 insta.workspace = true

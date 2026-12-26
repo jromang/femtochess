@@ -29,9 +29,10 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use femtochess_engines::EngineError;
-use gaiachess::position::Position as GaiaPosition;
+use gaiachess::position::{FenParseError, Position as GaiaPosition};
 use gaiachess::threads::ThreadPool;
 use gaiachess::timeman::SearchLimits;
+use log::warn;
 
 pub mod kernels;
 mod position;
@@ -55,6 +56,15 @@ pub enum GaiaError {
     Network(String),
     #[error("Gaia's table is of {settled} MiB in this process: it cannot be of {asked}")]
     Hash { asked: usize, settled: usize },
+    #[error("Gaia does not take the position: {0}")]
+    Position(FenParseError),
+    /// A move of the game that gaiachess does not find legal, or two positions without one
+    /// between them.
+    #[error("Gaia does not follow the game")]
+    Game,
+    /// No thread to watch the search and to tell what it sees.
+    #[error("Gaia's helper: {0}")]
+    Helper(#[source] std::io::Error),
 }
 
 /// The size of the transposition table in this process, in MiB, once it is settled.
@@ -112,7 +122,14 @@ pub fn is_network(path: &Path) -> bool {
         Ok(Some(footer)) => {
             word(&footer[..4]) == Some(ARCH_HASH) && word(&footer[FOOTER_SIZE - 4..]) == Some(MAGIC)
         }
-        _ => false,
+        Ok(None) => false,
+        Err(e) => {
+            // Most cards have none.
+            if e.kind() != std::io::ErrorKind::NotFound {
+                warn!("Gaia's network: {}: {e}", path.display());
+            }
+            false
+        }
     }
 }
 

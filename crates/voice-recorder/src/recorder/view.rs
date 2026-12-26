@@ -1,5 +1,7 @@
 //! What the recorder's screens show.
 
+use std::sync::OnceLock;
+
 use femtochess_audio::listen::Problem;
 use femtochess_i18n::Arg;
 use femtochess_ui_model::{Choice, HeardLine, HeardMark, Qr, VoiceView};
@@ -10,6 +12,12 @@ use crate::lines::Kind;
 
 /// The topic of the forum where the volunteers come forward.
 const FORUM: &str = "https://femtochess.discourse.group/t/22";
+
+/// Its code, made once.
+fn forum() -> Option<Qr> {
+    static CODE: OnceLock<Option<Qr>> = OnceLock::new();
+    CODE.get_or_init(|| Qr::new(FORUM)).clone()
+}
 
 impl Recorder {
     /// What the screen shows.
@@ -230,7 +238,7 @@ impl Recorder {
             title: self.text("voice-thanks"),
             said: self.text("voice-send"),
             file,
-            qr: Qr::new(FORUM),
+            qr: forum(),
             main: self.text("voice-play"),
             ..VoiceView::default()
         }

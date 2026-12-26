@@ -6,8 +6,6 @@ mod state;
 mod updates;
 pub(super) mod words;
 
-use std::time::Duration;
-
 use femtochess_core::game::Game;
 use femtochess_core::preferences::{self, Opponent};
 use femtochess_core::reader::BoardRequest;
@@ -67,7 +65,7 @@ fn replayed(fen: &str, moves: &str) -> Result<Game, WebError> {
 
 impl App {
     pub(super) fn toggle_web(&mut self) {
-        self.web_lights = Duration::ZERO;
+        self.board.end_test();
         if self.web.take().is_some() {
             self.stop_variation();
             self.ui.web_status(None, None, false);
@@ -377,7 +375,7 @@ impl App {
 
     fn pause(&self) -> Result<Command, WebError> {
         self.is_running()?;
-        if self.session.board_lost() && self.occupancy.is_none() {
+        if self.session.board_lost() && self.board.occupancy().is_none() {
             return Err(WebError::BoardDisconnected);
         }
         Ok(Command::OpenSetup)
@@ -417,7 +415,7 @@ impl App {
     fn play_from(&mut self, game: &Game, confirmed: Confirmation) -> Outcome {
         self.is_confirmed(confirmed)?;
         self.follow_on_board(game)?;
-        let orientation = if self.occupancy.is_some() {
+        let orientation = if self.board.occupancy().is_some() {
             Orientation::WhiteBottom
         } else {
             self.session.orientation()
@@ -447,23 +445,24 @@ impl App {
     }
 
     /// Tells a board that only knows which squares are taken what stands on them.
-    fn follow_on_board(&self, game: &Game) -> Result<(), WebError> {
-        if self.occupancy.is_none() {
+    fn follow_on_board(&mut self, game: &Game) -> Result<(), WebError> {
+        if self.board.occupancy().is_none() {
             return Ok(());
         }
         let follow = BoardRequest::Follow(Box::new(game.current().clone()));
-        self.board_requests
-            .as_ref()
-            .and_then(|requests| requests.send(follow).ok())
-            .ok_or(WebError::BoardDisconnected)
+        if self.board.ask(follow) {
+            Ok(())
+        } else {
+            Err(WebError::BoardDisconnected)
+        }
     }
 
     fn flash_lights(&mut self) -> Outcome {
-        if self.board_requests.is_none() || self.session.board_lost() {
+        if !self.board.listens() || self.session.board_lost() {
             return Err(WebError::BoardDisconnected);
         }
         self.no_game_in_progress()?;
-        self.web_lights = self.now() + Duration::from_secs(3);
+        self.board.test_lights(self.now());
         Ok(Reply::Done)
     }
 

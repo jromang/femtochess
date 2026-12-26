@@ -80,8 +80,8 @@ impl App {
         let s = &self.session;
         state.switch_sides = Some(self.ui.switches_sides() && s.can_switch_sides());
         state.move_now = Some(self.ui.moves_now() && s.phase() == Phase::EngineThinking);
-        state.connected = Some(self.occupancy.is_some() || !s.board_lost());
-        if let Some(fields) = &self.occupancy {
+        state.connected = Some(self.board.occupancy().is_some() || !s.board_lost());
+        if let Some(fields) = self.board.occupancy() {
             // Such a board always has White at its bottom, a8 through h1.
             let taken = fields.iter().map(|&taken| if taken { '1' } else { '0' });
             state.occupied = Some(taken.collect());

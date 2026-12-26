@@ -27,6 +27,7 @@
 //!
 //! The simulator calls it from Slint's event loop, a board from its own.
 
+mod board_io;
 mod clocks;
 mod engines;
 mod games;
@@ -34,6 +35,7 @@ mod journal;
 mod kept;
 mod makers;
 mod news;
+mod phone;
 mod profiles;
 mod records;
 mod repertoires;
@@ -55,30 +57,26 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
+use femtochess_audio::Level;
 use femtochess_audio::voice;
-use femtochess_audio::{Cue, Level};
 use femtochess_core::books::{self, Books};
 use femtochess_core::estimate::{self, Estimate};
 use femtochess_core::game::GameEnd;
-use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
 use femtochess_core::preferences::{self, Opponent, Preferences, VintageSpeed};
 use femtochess_core::puzzle;
-use femtochess_core::reader::{BoardEvent, BoardRequest, Lost};
+use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::repertoire;
-use femtochess_core::session::{Effect, FinishedGame, Phase, Session, Settings};
-use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{CastlingMode, Color, Move, Position, Square};
+use femtochess_core::session::{Effect, FinishedGame, Session, Settings};
+use femtochess_core::shakmaty::Color;
 use femtochess_core::zones;
-use femtochess_eboard_proto::pegasus::{self, PegasusBoard};
-use femtochess_eboard_proto::{Field, PieceCode};
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Info, Policy, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
-    AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, LOAD_THREAD,
+    AudioOut, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, LOAD_THREAD,
     LocalNetwork, MemorySecrets, Part, Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
@@ -88,14 +86,16 @@ use femtochess_ui_model::{
 };
 use log::{info, warn};
 
+use board_io::BoardIo;
 use clocks::Clocks;
 pub use engines::engine_limits;
 use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
 pub use femtochess_storage::{FolderFiles, FreeSpace};
-use journal::{log_announcement, placement};
+use journal::log_announcement;
 use kept::Reading;
 pub use makers::{MaiaWeights, MakeGaia, MakeMaia, Makers};
 pub use news::NewsFrom;
+use phone::Phone;
 use records::{Keeps, Records};
 use sound::{Sound, VoiceChoice, card_voices};
 
@@ -300,19 +300,9 @@ pub struct App {
     /// A scripted demo runs: no waiting for a human's time.
     scripted: bool,
     ui: Ui,
+    board: BoardIo,
     /// The Pegasus emulation, when it is on.
-    phone: Option<(Box<dyn BleUart>, PegasusBoard)>,
-    /// The last pieces seen, for the app when it connects.
-    last_codes: Option<[PieceCode; 64]>,
-    /// Raw Sentio readings, including partial diagrams before any game.
-    occupancy: Option<[bool; Field::COUNT]>,
-    /// Where the e-board's lights are asked for, and the fields last asked.
-    board_requests: Option<Sender<BoardRequest>>,
-    lit: Vec<Field>,
-    /// Game, ply and reply already requested on a move-reporting board.
-    sent_move: Option<(u64, usize, Move)>,
-    /// The board's first snapshot since it answered is to be logged.
-    log_pieces: bool,
+    phone: Option<Phone>,
     /// The opponent is Maia, whose Elo follows the preferences (put away or not).
     maia: bool,
     /// The kind of opponent the engine plays, and the vintage program at its level; another
@@ -340,22 +330,19 @@ pub struct App {
     policies: Receiver<Policy>,
     /// The engine's opening book (none for Maia, which plays its own openings).
     book: Option<EngineBook>,
-    board_events: Receiver<BoardEvent>,
     replies: Receiver<Reply>,
     /// The opponent's answer, given to the game from this time on ([`MIN_THINKING`]).
     answer: Option<Reply>,
     answer_from: Duration,
-    link_status: LinkStatus,
     /// Lichess: the account and the games, off the screen's thread.
     lichess: Option<Service>,
     /// Wi-Fi, off the screen's thread.
     wifi: Option<femtochess_wifi::service::Service>,
     /// The computers of the network, off the screen's thread.
     computers: Option<femtochess_remote::service::Service>,
-    /// Optional local companion, disabled at boot. Its LED test expires even after disconnect.
+    /// Optional local companion, disabled at boot.
     web: Option<femtochess_web::Server>,
     web_port: u16,
-    web_lights: Duration,
     variations: variations::Explorer,
     cartridges: std::collections::BTreeSet<&'static str>,
     /// Read the wired lease independently of station scans and phone setup.
@@ -497,9 +484,7 @@ impl App {
         let choice = voice.map_or(VoiceChoice::Preferred, VoiceChoice::Forced);
         let speaker = speaker.filter(|_| capabilities.audio_out);
         let sound = Sound::open(speaker, prefs.sound, sounds, choice, &threads);
-        let phone = phone
-            .filter(|_| capabilities.ble)
-            .map(|uart| (uart, PegasusBoard::new(*b"10001", *b"1000000001")));
+        let phone = phone.filter(|_| capabilities.ble).map(Phone::new);
         // Without Wi-Fi, the network's parts wait for it.
         let local_network = network.as_ref().map(|n| n.local.clone());
         let (network, waiting_network) = if capabilities.wifi {
@@ -507,15 +492,8 @@ impl App {
         } else {
             (None, network)
         };
-        // No link to an e-board: the board is lost from the start, as one unplugged.
-        let board_events = match board.filter(|_| capabilities.eboard) {
-            Some(events) => events,
-            None => {
-                let (lost, events) = mpsc::channel();
-                let _ = lost.send(BoardEvent::Disconnected(Lost::NoLink));
-                events
-            }
-        };
+        let board = board.filter(|_| capabilities.eboard);
+        let board = BoardIo::new(board, board_requests, link_status);
 
         let (reply_tx, replies) = mpsc::channel();
         let (infos_tx, infos) = mpsc::channel();
@@ -809,12 +787,7 @@ impl App {
             session,
             ui,
             phone,
-            last_codes: None,
-            occupancy: None,
-            board_requests: board_requests.filter(|_| capabilities.eboard),
-            lit: Vec::new(),
-            sent_move: None,
-            log_pieces: true,
+            board,
             maia,
             kind,
             engines,
@@ -848,17 +821,14 @@ impl App {
             secrets,
             threads,
             engine: Some(engine),
-            board_events,
             replies,
             answer: None,
             answer_from: Duration::ZERO,
-            link_status,
             lichess,
             computers,
             wifi,
             web: None,
             web_port: web_port.unwrap_or(femtochess_web::PORT),
-            web_lights: Duration::ZERO,
             variations: variations::Explorer::default(),
             cartridges: offered.modules,
             local_network,
@@ -1639,63 +1609,7 @@ impl App {
     #[expect(clippy::too_many_lines, reason = "to be split by #285")]
     pub fn tick(&mut self) {
         self.show_time();
-        while let Ok(event) = self.board_events.try_recv() {
-            match event {
-                BoardEvent::Occupancy(fields) => self.occupancy = Some(fields),
-                BoardEvent::Pieces(codes) | BoardEvent::LogicalPieces(codes) => {
-                    if self.log_pieces {
-                        self.log_pieces = false;
-                        info!("board: its pieces {}", placement(&codes));
-                    }
-                    // A piece moved wakes the clock at rest.
-                    if self.last_codes != Some(codes) {
-                        let now = self.now();
-                        self.ui.activity(now);
-                    }
-                    self.last_codes = Some(codes);
-                    if self.ui.phone_mode()
-                        && let Some((_, board)) = self.phone.as_mut()
-                    {
-                        board.set_pieces(&codes);
-                    }
-                    let effects = if matches!(event, BoardEvent::LogicalPieces(_)) {
-                        self.session.on_logical_board(&codes, self.now())
-                    } else {
-                        self.session.on_board(&codes, self.now())
-                    };
-                    // Home or the game: a game the board starts shows, but not its first reading's.
-                    self.ui.on_board(&self.session);
-                    if self.ui.follow_level(&self.session) {
-                        self.preferences_changed();
-                    }
-                    self.run(effects);
-                }
-                BoardEvent::Connected { trademark } => {
-                    info!("board: connected, {trademark:?}");
-                    self.log_pieces = true;
-                    self.link_status = LinkStatus::Connected(trademark);
-                }
-                BoardEvent::Draw => {
-                    info!("board: draw declared");
-                    let effects = self.session.on_board_draw(self.now());
-                    self.run(effects);
-                }
-                BoardEvent::Note(note) => info!("board: {note}"),
-                BoardEvent::Disconnected(why) => {
-                    self.occupancy = None;
-                    self.sent_move = None;
-                    info!("board lost: {why}");
-                    // Without a link, the screen says why itself.
-                    self.link_status = if self.capabilities.eboard {
-                        LinkStatus::Lost(why)
-                    } else {
-                        LinkStatus::Quiet
-                    };
-                    let effects = self.session.on_board_lost(self.now());
-                    self.run(effects);
-                }
-            }
-        }
+        self.follow_board();
         // The engines built on their threads meanwhile.
         if let Some(built) = self.engine.as_mut().and_then(EngineWorker::try_built) {
             match built {
@@ -1915,142 +1829,6 @@ impl App {
     /// The firmware's version.
     pub fn version(&self) -> &str {
         &self.version
-    }
-
-    /// The fields the board's lights should show, in the board's numbering, as PicoChess lights
-    /// them: what a phone app asks (the Pegasus emulation's lights); else the squares to correct
-    /// on a board shown wrong; else the engine's move to play; else the hint; a puzzle's, or an
-    /// opening's line's, while one is on the board. None otherwise.
-    pub fn board_lights(&self) -> Vec<Field> {
-        let squares: Vec<Square> = if let Some(phone) = self.ui.lit_by_phone() {
-            phone.to_vec()
-        } else if self.session.board_lost() {
-            Vec::new()
-        } else if self.web_lights > self.now()
-            && !self.session.remote()
-            && !self.ui.game_in_progress(&self.session)
-        {
-            vec![Square::A1, Square::A8, Square::H1, Square::H8]
-        } else if let Some(squares) = self.ui.puzzle_lights().or_else(|| self.ui.opening_lights()) {
-            squares
-        } else if let Some(fixes) = self.session.corrections().filter(|f| !f.is_empty()) {
-            fixes
-                .iter()
-                .map(|fix| match *fix {
-                    Correction::Put { square, .. } | Correction::Clear { square } => square,
-                })
-                .collect()
-        } else if let Phase::EngineMoveToPlay(m) = self.session.phase() {
-            move_squares(m)
-        } else if let Some(m) = self.ui.hint_move(&self.session) {
-            move_squares(m)
-        } else {
-            Vec::new()
-        };
-        let orientation = self.session.field_orientation();
-        squares.into_iter().map(|s| orientation.field(s)).collect()
-    }
-
-    /// Updates display lights and commits engine replies independently.
-    fn light_board(&mut self) {
-        let Some(requests) = &self.board_requests else {
-            return;
-        };
-        let lights = self.board_lights();
-        if lights != self.lit {
-            if requests.send(BoardRequest::Lights(lights.clone())).is_err() {
-                self.board_requests = None;
-                return;
-            }
-            self.lit = lights;
-        }
-
-        // A hint, correction or phone LED is never a move. Wait until the
-        // physical board agrees with the position the reply was chosen for.
-        let session = &self.session;
-        let Phase::EngineMoveToPlay(mv) = session.phase() else {
-            self.sent_move = None;
-            return;
-        };
-        if session.board_lost() {
-            self.sent_move = None;
-            return;
-        }
-        let key = (session.game_id(), session.game().ply_count(), mv);
-        if self.sent_move == Some(key)
-            || session.suspended()
-            || session.actual_board() != Some(session.game().current().board())
-        {
-            return;
-        }
-        if let Some(before) = self.last_codes {
-            if requests
-                .send(BoardRequest::EngineMove {
-                    mv,
-                    before: Box::new(before),
-                    flip_opening: session.logical_board()
-                        && session.facing() == Color::Black
-                        && session.game().ply_count() == 0
-                        && session.game().current() == &femtochess_core::shakmaty::Chess::default(),
-                })
-                .is_err()
-            {
-                self.board_requests = None;
-            }
-            self.sent_move = Some(key);
-        }
-    }
-
-    /// The Pegasus emulation: the app's connection, its commands, and what to send it.
-    fn serve_phone(&mut self) {
-        let Some((mut uart, mut board)) = self.phone.take() else {
-            return;
-        };
-        while let Some(event) = uart.poll() {
-            let now = self.now();
-            match event {
-                BleEvent::Connected => {
-                    info!("phone app connected");
-                    if let Some(codes) = &self.last_codes {
-                        board.set_pieces(codes);
-                    }
-                    let effects = self.ui.phone_connected(&mut self.session, now);
-                    self.run(effects);
-                }
-                BleEvent::Disconnected => {
-                    info!("phone app disconnected");
-                    let effects = self.ui.phone_disconnected(&mut self.session, now);
-                    self.run(effects);
-                }
-                BleEvent::Received(data) => {
-                    for event in board.receive(&data) {
-                        match event {
-                            pegasus::Event::Unlocked => info!("phone app unlocked the board"),
-                            pegasus::Event::Leds(leds) => {
-                                let orientation = self.session.field_orientation();
-                                let squares =
-                                    leds.fields.iter().map(|&f| orientation.square(f)).collect();
-                                self.ui.phone_lights(squares);
-                                self.sound.play(Cue::EngineMove);
-                            }
-                            pegasus::Event::LedsOff => self.ui.phone_lights(Vec::new()),
-                        }
-                    }
-                }
-            }
-        }
-        for message in board.take_notifications() {
-            uart.notify(&message);
-        }
-        self.phone = Some((uart, board));
-    }
-}
-
-/// A move's squares, from then to (the king's for castling, as UCI writes it).
-fn move_squares(m: Move) -> Vec<Square> {
-    match m.to_uci(CastlingMode::Standard) {
-        UciMove::Normal { from, to, .. } => vec![from, to],
-        _ => Vec::new(),
     }
 }
 

@@ -260,7 +260,7 @@ impl App {
             && !s.replaying()
             && !s.watching()
             && self.hinting.is_none()
-            && (!s.board_lost() || self.occupancy.is_some())
+            && (!s.board_lost() || self.board.occupancy().is_some())
     }
 
     /// A replay analysis may borrow the analyst only while live play is idle.

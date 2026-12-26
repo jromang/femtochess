@@ -24,7 +24,7 @@ impl App {
         }
         screen.show(self.view());
         screen.window().set_link_status(
-            ui_model::text::link_status(self.ui.language(), &self.link_status).into(),
+            ui_model::text::link_status(self.ui.language(), self.board.status()).into(),
         );
     }
 }

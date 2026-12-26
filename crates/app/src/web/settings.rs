@@ -47,7 +47,7 @@ impl App {
         Settings {
             version: self.version().to_owned(),
             network: self.web.as_ref().map(|server| server.address.clone()),
-            lights: self.board_requests.is_some()
+            lights: self.board.listens()
                 && !self.session.board_lost()
                 && !self.ui.game_in_progress(&self.session),
             wifi: self.wifi.is_some(),

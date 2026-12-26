@@ -197,15 +197,22 @@ written whole, else "Out of buffer"): it is 4 KB now, 2 KB before. The receive b
 `python3 tools/release/announce.py vX.Y.Z`. After a stable release deploys to Pages, the workflow
 saves the same Markdown as the `forum-announcement` artefact. Manual deployments skip this job.
 
-To publish to [Announcements](https://femtochess.discourse.group/c/announcements/4), set the
+**Manual publication (default).** Sign in to the forum, then choose **Publish on the forum** in
+the GitHub Actions run summary. This opens a draft in
+[Announcements](https://femtochess.discourse.group/c/announcements/4). If the text is too long
+for the link, the summary asks you to paste the body from the artefact. Check both downloads
+and make sure the version has no announcement yet, then select **Create Topic**.
+To generate the same link locally, add `--forum-summary` to the preview command.
+
+**Optional automatic publication.** On a forum with API access, set the
 repository's Actions variable `DISCOURSE_API_USERNAME` to the exact forum username and store the
 key in the Actions secret `DISCOURSE_API_KEY`. [Create a single-user key](https://meta.discourse.org/t/create-and-configure-an-api-key/230124)
 with only the granular `topics:write` permission. Leave `topic_id` blank to allow new topics.
 The key can post wherever the account can, so prefer a dedicated account with limited permissions
 that can start topics in Announcements.
 
-Without both settings the workflow only prepares the preview. When configured, it waits up to
-15 minutes for both desktop downloads before posting.
+With both settings present, the workflow skips the manual link and waits up to 15 minutes
+for both desktop downloads before posting.
 If publication fails, check the forum and moderation queue before rerunning the failed job.
 The workflow recognises its own topics by release tag. A manually created post lacks that identifier.
 

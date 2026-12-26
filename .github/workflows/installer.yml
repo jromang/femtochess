@@ -195,13 +195,13 @@ jobs:
           name: forum-announcement
           path: announcement.md
           if-no-files-found: error
-      - name: Announce the release once both desktop packages are available
+      - name: Prepare a forum link or publish automatically when configured
         env:
           DISCOURSE_API_KEY: ${{ secrets.DISCOURSE_API_KEY }}
           DISCOURSE_API_USERNAME: ${{ vars.DISCOURSE_API_USERNAME }}
         run: |
           if [[ -z "$DISCOURSE_API_KEY" || -z "$DISCOURSE_API_USERNAME" ]]; then
-            echo "::warning::Discourse is not configured. See the forum-announcement artefact."
+            python3 tools/release/announce.py "$TAG" --forum-summary >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           python3 tools/release/announce.py "$TAG" --publish

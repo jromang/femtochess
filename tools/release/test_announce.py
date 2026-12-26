@@ -1,9 +1,11 @@
 """Release announcements with a simulated forum and no posting credentials."""
 
 import json
+import re
 import sys
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import announce
 import pytest
@@ -63,6 +65,59 @@ def test_preview_is_offline(capsys: pytest.CaptureFixture[str], tmp_path: Path) 
         announce.main()
     request.assert_not_called()
     assert POST.body in capsys.readouterr().out
+
+
+def composer_fields(summary: str) -> dict[str, list[str]]:
+    links = re.findall(r"\]\((https://[^)\s]+)\)", summary)
+    assert len(links) == 1
+    assert len(links[0]) <= announce.MAX_COMPOSER_URL
+    url = urlsplit(links[0])
+    assert (url.scheme, url.netloc, url.path) == ("https", announce.FORUM, "/new-topic")
+    assert not url.fragment
+    return parse_qs(url.query, keep_blank_values=True, strict_parsing=True)
+
+
+def test_summary_opens_a_complete_draft_offline(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    changelog = CHANGELOG.replace("Report", "Échecs & C++ (100%) 🏆\n#1 &category_id=9")
+    (tmp_path / "CHANGELOG.md").write_text(changelog)
+    post = announce.announcement(TAG, changelog)
+    with (
+        patch.object(sys, "argv", ["announce.py", TAG, "--forum-summary"]),
+        patch.object(announce, "ROOT", tmp_path),
+        patch.dict("os.environ", {}, clear=True),
+        patch("announce.request") as request,
+    ):
+        announce.main()
+    request.assert_not_called()
+    assert composer_fields(capsys.readouterr().out) == {
+        "category_id": [str(announce.CATEGORY)],
+        "title": [post.title],
+        "body": [post.body],
+    }
+
+
+def test_long_encoded_body_leaves_the_editor_empty_for_the_artefact() -> None:
+    changelog = CHANGELOG.replace("Report", "♟" * 1000)
+    post = announce.announcement(TAG, changelog)
+    summary = announce.forum_summary(post)
+    assert composer_fields(summary) == {
+        "category_id": [str(announce.CATEGORY)],
+        "title": [post.title],
+    }
+    assert "forum-announcement" in summary
+
+
+def test_summary_and_publication_are_mutually_exclusive() -> None:
+    with (
+        patch.object(sys, "argv", ["announce.py", TAG, "--forum-summary", "--publish"]),
+        patch("announce.request") as request,
+        pytest.raises(SystemExit) as error,
+    ):
+        announce.main()
+    assert error.value.code == 2
+    request.assert_not_called()
 
 
 def test_missing_key_cannot_publish(tmp_path: Path) -> None:

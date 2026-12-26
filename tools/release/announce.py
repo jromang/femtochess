@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 from http.client import HTTPSConnection
 from pathlib import Path
+from urllib.parse import quote, urlencode
 
 from notes import changes, fill
 
@@ -16,6 +17,8 @@ FORUM = "femtochess.discourse.group"
 CATEGORY = 4  # Announcements
 REPO = "jromang/femtochess"
 ROOT = Path(__file__).resolve().parents[2]
+# Leave room for the rest of the HTTP request line on proxies with an 8 KiB buffer.
+MAX_COMPOSER_URL = 8000
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,27 @@ def announcement(tag: str, changelog: str) -> Announcement:
     body += f"\n[Full release notes]({base}/releases/tag/{tag})\n"
     body += "\nThank you to everyone who tested this release and shared feedback on the forum!\n"
     return Announcement(tag, body, frozenset(packages))
+
+
+def forum_summary(post: Announcement) -> str:
+    """Render a review link for the Actions summary without contacting Discourse."""
+    base = f"https://{FORUM}/new-topic?"
+    fields = {"category_id": str(CATEGORY), "title": post.title}
+    url = base + urlencode({**fields, "body": post.body}, quote_via=quote)
+    if len(url) > MAX_COMPOSER_URL:
+        url = base + urlencode(fields, quote_via=quote)
+        instructions = (
+            "The announcement is too long for a link. Paste the body of `announcement.md` "
+            "from the `forum-announcement` artefact into the editor."
+        )
+    else:
+        instructions = "The editor opens with the announcement ready for review."
+    return (
+        f"### Forum announcement for {post.tag}\n\n"
+        f"**[Publish on the forum]({url})**\n\n"
+        f"{instructions} Check both downloads and look for an existing announcement "
+        "before selecting **Create Topic** in Discourse.\n"
+    )
 
 
 def request(host: str, path: str, payload: bytes | None = None) -> tuple[int, bytes]:
@@ -136,9 +160,16 @@ def publish(post: Announcement) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag")
-    parser.add_argument("--publish", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--forum-summary", action="store_true", help="Print a manual publication link"
+    )
+    mode.add_argument("--publish", action="store_true")
     args = parser.parse_args()
     post = announcement(args.tag, (ROOT / "CHANGELOG.md").read_text())
+    if args.forum_summary:
+        print(forum_summary(post))
+        return
     if not args.publish:
         print(f"# {post.title}\n\n{post.body}")
         return

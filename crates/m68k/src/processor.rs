@@ -1,11 +1,8 @@
 //! One CPU type for a machine that picks its processor by model.
 //!
 //! The 68000 has an engine that follows every bus cycle ([`m68000::Cpu`]); the 68010 to 68040 have an instruction-exact one
-//! ([`Cpu`]). A machine whose model is a setting (the Amiga 500 and 1200, the Sharp X68000 with its 68000 or 68030) holds a
-//! `Processor` and runs it through the same methods whichever it is. The variants are public: a machine that needs an
+//! ([`Cpu`]). What runs machines with either holds a `Processor` and runs it through the same methods whichever it is. The variants are public: a machine that needs an
 //! engine's own settings (the family engine's address mask or timing level) builds the variant itself.
-//!
-//! The serialised form is the externally tagged enum, `{"M68000": ...}` or `{"M68k": ...}`, as the Amiga's own enum had it.
 
 use alloc::boxed::Box;
 

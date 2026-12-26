@@ -461,7 +461,7 @@ impl Slot {
         match &mut self.processor {
             Processor::Rockwell(cpu, _) if self.model == Module::MaestroA => cpu.set_nmi(active),
             Processor::Rockwell(cpu, _) => cpu.set_irq(active),
-            Processor::Hitachi(c) => c.irq(0, active),
+            Processor::Hitachi(c) => c.set_irq(0, active),
             Processor::Fujitsu(c) => c.irq = active,
         }
     }

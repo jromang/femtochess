@@ -277,14 +277,14 @@ fn main() {
         .map(|_| jit::Report);
     #[cfg(feature = "arm-check")]
     if std::env::var_os("ARM_BLOCKS").is_some() {
-        eprintln!("{} ARM block cases", retro::cpu::check_arm_blocks());
+        eprintln!("{} ARM block cases", retro::checks::arm());
         return;
     }
     #[cfg(feature = "sparc-check")]
     if std::env::var_os("SPARC_OPCODES").is_some() {
         eprintln!(
             "{} SPARClite arithmetic cases",
-            retro::cpu::check_sparc_arithmetic()
+            retro::checks::sparclite()
         );
         return;
     }
@@ -300,20 +300,20 @@ fn main() {
     }
     #[cfg(feature = "avr-check")]
     if std::env::var_os("AVR_OPCODES").is_some() {
-        let n = retro::cpu::avr8::check_opcodes();
+        let n = retro::checks::avr8();
         eprintln!("{n} native AVR opcode forms");
         return;
     }
     #[cfg(feature = "h8-check")]
     if std::env::var_os("H8S_OPCODES").is_some() {
-        let n = retro::cpu::h8s::check_opcodes();
+        let n = retro::checks::h8s();
         eprintln!("{n} native H8S opcode forms");
         assert!(n > 40_000);
         return;
     }
     #[cfg(feature = "h8-check")]
     if std::env::var_os("H8_OPCODES").is_some() {
-        let n = retro::cpu::h8::check_opcodes();
+        let n = retro::checks::h8();
         eprintln!("{n} native H8 opcode forms");
         return;
     }

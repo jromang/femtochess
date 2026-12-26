@@ -55,7 +55,7 @@ impl Processor for Cpu {
             self.r[register as usize] = value as u8;
         }
         let before = self.cycles();
-        Cpu::step(self, &mut rom);
+        Cpu::step(self, &mut rom).ok()?;
         board.found("registers", 4, &self.r[4..0x80]);
         Some(((self.cycles() - before) / 2) as u32)
     }

@@ -592,7 +592,7 @@ impl Machine {
                 Processor::Zilog(cpu) => {
                     while cpu.cycles() < deadline {
                         self.io.now = cpu.cycles();
-                        if !cpu.step(&mut self.io) {
+                        if cpu.step(&mut self.io).is_err() {
                             return Err(Halt::Crashed);
                         }
                     }

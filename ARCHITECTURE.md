@@ -66,8 +66,10 @@ Espressif's emulator.
 
 ### Inside `retro`
 
-`cpu/` holds the processor cores, `jit68k/` and the `*/jit*` modules compile guest code to RISC-V on
-the board, one file per machine (or family) wires a core to its chips, keys and lamps, and `follow`
+`cpu/` holds the processor cores, a folder for each: the processor and its lines in `mod.rs`, the
+instructions in `exec.rs`, the timers and ports of the chips that have them in `peripherals.rs`.
+`jit68k/` and the `*/jit*` modules compile guest code to RISC-V on the board; a core asks for it at
+one place (`cpu/accelerator.rs`). One file per machine (or family) wires a core to its chips, keys and lamps, and `follow`
 makes a machine play a game: it enters the moves on the machine's own board and reads its answer.
 `rom` is the catalogue of known ROMs. No ROM is in the repository.
 

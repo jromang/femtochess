@@ -276,18 +276,7 @@ impl Machine {
             // At most SLICE cycles: counted in 32 bits.
             let budget = (end - self.cycles).min(SLICE) as u32;
             self.io.now = self.cycles;
-            let mut used = 0u32;
-            while used < budget {
-                #[cfg(feature = "avr-jit")]
-                {
-                    used += self.cpu.run_native(budget - used);
-                    if used >= budget {
-                        break;
-                    }
-                }
-                used += self.cpu.step(&mut self.io);
-            }
-            self.cycles += u64::from(used);
+            self.cycles += u64::from(self.cpu.run(&mut self.io, budget)?);
             slices = slices.wrapping_add(1);
             if slices.is_multiple_of(STOP_EVERY) && stop() {
                 return Err(Halt::Stopped);

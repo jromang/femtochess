@@ -67,7 +67,7 @@ impl<P: Port> Core<P> {
         if offset as usize >= mem.len().min(MAX_TEXT) || pc & 3 != 0 {
             return 0;
         }
-        let cache = &mut self.cache;
+        let cache = &mut self.native.code;
         let region = &mut cache.regions[usize::from(rom)];
         let page = (offset >> PAGE) as usize;
         if region.pages.is_empty() {

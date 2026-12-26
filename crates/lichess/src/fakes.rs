@@ -6,10 +6,9 @@ use std::net::{SocketAddr, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use femtochess_platform::{HTTP_SILENCE, Http, HttpRequest, HttpResponse, response_headers};
+use femtochess_platform::{Clock, HTTP_SILENCE, Http, HttpRequest, HttpResponse, response_headers};
 
 use crate::client::Client;
-use crate::clock::Clock;
 
 /// A request as the fake server saw it, and when.
 #[derive(Clone, Debug)]

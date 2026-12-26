@@ -13,7 +13,9 @@ use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Chess, Color, Position};
 use femtochess_engines::worker::EngineWorker;
 use femtochess_engines::{Engine, Limits, SearchResult};
+use femtochess_platform::{ThreadClass, Threads as _};
 use femtochess_retro::{follow, machines, opponent, rom, stratos};
+use femtochess_test_support::StdThreads;
 use femtochess_ui_model::{Command, View, VintageItem, VintageTab};
 
 use crate::support::{Card, HANG, Setup, locked};
@@ -317,7 +319,10 @@ fn a_live_machine_keeps_time_with_the_games_clocks() {
     machine.set_option("Level", "c1");
     machine.set_option(follow::REAL_TIME, prefs.vintage_speed.option());
     let (tx, replies) = mpsc::channel();
-    let mut worker = EngineWorker::spawn(Box::new(machine), tx).expect("thread");
+    let mut worker = EngineWorker::spawn_on(Box::new(machine), tx, |run| {
+        StdThreads.spawn(ThreadClass::Engine, run)
+    })
+    .expect("thread");
     let mut session = Session::new(Settings {
         cadence: prefs.game_cadence(),
         ..Settings::default()

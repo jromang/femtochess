@@ -3,25 +3,21 @@
 use super::{Accelerator, Cpu, Halt};
 use crate::{
     cpu::h8_jit,
-    rv32::{Bounds, Image, Linked},
+    rv32::{Bounds, Linked},
 };
 use std::sync::Arc;
 
 pub(super) fn get(cpu: &Cpu) -> Option<Arc<Linked>> {
     cpu.native
         .get(|| {
-            let (words, seed) = h8_jit::compile_advanced(&cpu.rom)?;
-            Some(Image(
-                words,
-                Bounds {
-                    text: h8_jit::TEXT as u32,
-                    bank: 8192,
-                    window_bytes: 0,
-                    rom_bytes: 0x80000,
-                    cpu: "H8S",
-                },
-                seed,
-            ))
+            let compiled = h8_jit::compile_advanced(&cpu.rom)?;
+            Some(compiled.image(Bounds {
+                text: h8_jit::TEXT as u32,
+                bank: 8192,
+                window_bytes: 0,
+                rom_bytes: 0x80000,
+                cpu: "H8S",
+            }))
         })
         .cloned()
 }

@@ -40,7 +40,7 @@ The revisions are those current on 16 December 2026, but for the Pegasus, 12 Dec
 
 | What | From, and revision | Licence and holders | Changes |
 |---|---|---|---|
-| The Certabo, ChessLink and Chessnut protocols (`crates/eboard-proto`), the move debouncer and the occupancy-only boards' game (`crates/core`: `debounce`, `sentio`) | [PicoChess](https://github.com/JohanSjoblom/picochess), `eboard/`, `827653a1` | GPL-3.0-or-later, PicoChess's authors | Ported to Rust. Each file names the Python files it follows |
+| The Certabo, ChessLink and Chessnut protocols (`crates/eboard-proto`), the move debouncer and the occupancy-only boards' game (`crates/eboard-reader`: `debounce`, `sentio`) | [PicoChess](https://github.com/JohanSjoblom/picochess), `eboard/`, `827653a1` | GPL-3.0-or-later, PicoChess's authors | Ported to Rust. Each file names the Python files it follows |
 | The ChessLink protocol, through PicoChess | [domschl/python-mchess](https://github.com/domschl/python-mchess), `74ccfd40`; its `magic-board.md`, by Dave Woodfield, was read too | MIT, Copyright 2018 Dominik Schlösser | As above |
 | The recordings of Certabo and Chessnut boards in the tests (`certabo/recordings.rs`, `chessnut.rs`) | PicoChess, `tests/test_certabo_parser.py`, `tests/test_certabo_rgb_led_command_translator.py`, `tests/test_chessnut_parser.py`, `827653a1` | GPL-3.0-or-later, PicoChess's authors | None |
 | The Chessnut transport, piece codes, lights and USB IDs (`chessnut.rs`, `crates/platform/src/usb.rs`) | [chessnutech/EasyLinkSDK](https://github.com/chessnutech/EasyLinkSDK), `4554d17b` | MIT, Chessnut | Values checked or taken, no code |

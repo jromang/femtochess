@@ -80,6 +80,7 @@ fn same_game(computer: Color, plies: usize, player: &[&str]) -> Vec<String> {
                 .expect("a legal move");
             let by_adapter = adapter
                 .find(&position, &history, &StopFlag::new())
+                .expect("no failure")
                 .expect("the adapter's move");
             assert_eq!(uci(by_adapter), uci(by_keys), "ply {ply}");
             // The program moves only its king when it castles: the rook is moved for it.
@@ -147,7 +148,8 @@ fn plays_a_whole_game_against_itself() {
         if position.is_game_over() {
             break;
         }
-        let Some(m) = micro.find(&position, &history, &StopFlag::new()) else {
+        let found = micro.find(&position, &history, &StopFlag::new());
+        let Some(m) = found.expect("no failure") else {
             // It resigns, or proposes a move the rules forbid: the session ends the game.
             break;
         };

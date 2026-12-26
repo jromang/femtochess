@@ -1,0 +1,95 @@
+checked	68000 from 0x3000 opcodes	361	11df504d51bdff80
+checked	68000 from 0x3000 streams	352	8e57a84e13d1330a
+checked	68000 of the Berlin opcodes	477	759f78c658d0eab0
+checked	68000 of the Berlin streams	468	062e4564ad6d87ea
+checked	68000 opcodes	361	efe14bab55d42687
+checked	68000 streams	352	5018ee75a4d32e2b
+checked	68000, the V5's first opcodes	489	f9f3a63a1a66d65f
+checked	68000, the V5's first streams	480	a919c6dc99f4576a
+checked	68000, the V5's second opcodes	361	f39c198aa71b140f
+checked	68000, the V5's second streams	352	14ddcda448ff2294
+checked	68020 opcodes	174	84366975fcfff3b6
+checked	68020 streams	124	b7e2e32d08cdc6ac
+checked	68020 with a megabyte, high opcodes	361	d3b2c15058155ae0
+checked	68020 with a megabyte, high streams	352	5574e52133d8f0c6
+checked	68020 with a megabyte, low opcodes	361	92cdafc64f8def2d
+checked	68020 with a megabyte, low streams	352	10a4002058fc9777
+checked	68020 without a ROM opcodes	205	0ee243e5da3d269d
+checked	68020 without a ROM streams	180	de31e659e43d7634
+checked	68030 at zero, bank of 0x200000 opcodes	361	a311b2ca883ea4cf
+checked	68030 at zero, bank of 0x200000 streams	352	c2e8fedd2caa938e
+checked	68030 at zero, bank of 0x800000 opcodes	361	b8d0fff879393c79
+checked	68030 at zero, bank of 0x800000 streams	352	1c9df73ced977ccc
+checked	68030 of the Genius opcodes	17	687107fcb0538135
+checked	68030 of the Genius streams	8	5822d78b4cc1e230
+checked	68040 elsewhere opcodes	174	a9bdecf2931408da
+checked	68040 elsewhere streams	124	9d6c5b062a44d269
+checked	68040 on the board opcodes	174	3e3614b94f9d90d6
+checked	68040 on the board streams	156	d47c503ef16f6e44
+checked	68040 opcodes	174	e9c74e9e32c62c29
+checked	68040 streams	132	5bb981acab0c5fb0
+checked	68k loops	200	d5408b6d982a9fab
+checked	ARM	148	db55ee1fb11736aa
+checked	AVR	136	447024ece99f79c1
+checked	H8, 512 bytes	196	75b32305a8164d96
+checked	H8, a kilobyte	368	e0440d3f9dff5f1f
+checked	H8, two kilobytes	536	ad3653d4b59f4bf6
+checked	H8S	524	2d917715169e9434
+checked	SPARClite	572	49156530e25d3213
+checked	avrmax	23	ee21ea442e9496f7
+checked	fdes2265	87	d2a6761946416559
+checked	feagv7	3012	c53f8a3c323f63d0
+checked	gk2000	44	c4f15d04cb2beacd
+checked	osa_sparc	141	ef587d7447844282
+checked	risc2500	255	fa1bfe3f35670fa7
+checked	ssapphire	129	6cc4ab3035444057
+plain	68000 from 0x3000 opcodes	361	3e177adeeb4cf21a
+plain	68000 from 0x3000 streams	352	c3fbd900e66ad647
+plain	68000 of the Berlin opcodes	477	759f78c658d0eab0
+plain	68000 of the Berlin streams	468	062e4564ad6d87ea
+plain	68000 opcodes	361	698dc1a71cb840c9
+plain	68000 streams	352	b9f3002c45ec7fc9
+plain	68000, the V5's first opcodes	489	597b08b50acec3ef
+plain	68000, the V5's first streams	480	9cc2df40484abb77
+plain	68000, the V5's second opcodes	361	d50f4c6366ee270b
+plain	68000, the V5's second streams	352	b343650177e814ab
+plain	68020 opcodes	174	84366975fcfff3b6
+plain	68020 streams	124	b7e2e32d08cdc6ac
+plain	68020 with a megabyte, high opcodes	361	d3b2c15058155ae0
+plain	68020 with a megabyte, high streams	352	5574e52133d8f0c6
+plain	68020 with a megabyte, low opcodes	361	92cdafc64f8def2d
+plain	68020 with a megabyte, low streams	352	10a4002058fc9777
+plain	68020 without a ROM opcodes	205	0ee243e5da3d269d
+plain	68020 without a ROM streams	180	de31e659e43d7634
+plain	68030 at zero, bank of 0x200000 opcodes	361	a311b2ca883ea4cf
+plain	68030 at zero, bank of 0x200000 streams	352	c2e8fedd2caa938e
+plain	68030 at zero, bank of 0x800000 opcodes	361	b8d0fff879393c79
+plain	68030 at zero, bank of 0x800000 streams	352	1c9df73ced977ccc
+plain	68030 of the Genius opcodes	17	687107fcb0538135
+plain	68030 of the Genius streams	8	5822d78b4cc1e230
+plain	68040 elsewhere opcodes	174	10d46f1e93f471aa
+plain	68040 elsewhere streams	124	99d4abadc4137dd3
+plain	68040 on the board opcodes	174	7a8936cb27300906
+plain	68040 on the board streams	156	9d518e8f8fa19baa
+plain	68040 opcodes	174	8c137db2671370ca
+plain	68040 streams	132	302b91f6342fadf3
+plain	68k loops	200	d5408b6d982a9fab
+plain	ARM	148	86e4e281acc703a3
+plain	AVR	136	f33dbf565451e152
+plain	H8, 512 bytes	196	61d8829c0cee157b
+plain	H8, a kilobyte	368	044b9431e12eb881
+plain	H8, two kilobytes	536	c3cc5a455a784ba3
+plain	H8S	524	7c86abb109545134
+plain	SPARClite	572	a64a122391dce2f6
+plain	avrmax	23	cd385a66d1679e1f
+plain	berl16	116	cd329a7d273a196c
+plain	fdes2265	87	4eeaea53fdd77e2f
+plain	feagv11	3544	f8f8ec6bbbcf8ef2
+plain	feagv7	3012	c53f8a3c323f63d0
+plain	gen32	2	0870b8603f965673
+plain	gk2000	44	76eebc82cd510e07
+plain	lyon32	418	1ed01e382a5cbd12
+plain	lyon32t	2740	6b69cab9520c5eb2
+plain	osa_sparc	141	3d20519cd4df5c9a
+plain	risc2500	255	a881107a8a0c8894
+plain	ssapphire	129	a6b14485c05ccb7f

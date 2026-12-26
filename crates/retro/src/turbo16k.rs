@@ -437,7 +437,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::companion2::UnseenRook;
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -527,22 +527,22 @@ impl Sensory for Machine {
     /// The machine's own promotion, as Ronco's interfaces find it: once the pawn is down, its
     /// square stays lit until the piece's key is pressed; the keys of the queen, the rook, the
     /// bishop and the knight are tried in turn.
-    fn promotion(&mut self, to: Square) -> Option<Role> {
+    fn promotion(&mut self, to: Square) -> Result<Option<Role>, Halt> {
         if self.promoted != Some(to) {
             self.promoted = Some(to);
-            return None;
+            return Ok(None);
         }
         self.promoted = None;
         let never = || false;
         for role in [Role::Queen, Role::Rook, Role::Bishop, Role::Knight] {
-            self.press(Key::of_role(role), TAP, &never).ok()?;
+            self.press(Key::of_role(role), TAP, &never)?;
             self.leds();
-            self.run(TAP, &never).ok()?;
+            self.run(TAP, &never)?;
             if !self.look().contains(to) {
-                return Some(role);
+                return Ok(Some(role));
             }
         }
-        None
+        Ok(None)
     }
 }
 
@@ -574,7 +574,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         self.rook.expect(position);
         sensory::answer(self, position, longest, stop)
     }

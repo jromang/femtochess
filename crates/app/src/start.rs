@@ -13,7 +13,7 @@ use femtochess_core::openings::{self, Openings};
 use femtochess_core::preferences::{self, Opponent, Preferences};
 use femtochess_core::session::{Session, Settings};
 use femtochess_core::{puzzle, repertoire};
-use femtochess_platform::{Capabilities, Content, Files as _, LOAD_THREAD, Recovery, Threads};
+use femtochess_platform::{Capabilities, Content, Recovery, ThreadClass, Threads};
 use femtochess_storage::FolderFiles;
 use femtochess_tablebase::Tablebases;
 use femtochess_ui::BootStage;
@@ -23,7 +23,7 @@ use log::{info, warn};
 use crate::board_io::BoardIo;
 use crate::card::{self, OpenFiles};
 use crate::clocks::Clocks;
-use crate::engines::{Engines, Error};
+use crate::engines::Engines;
 use crate::kept::Reading;
 use crate::phone::Phone;
 use crate::records::{Keeps, Records};
@@ -37,11 +37,20 @@ use crate::{
     App, Config, ListFolder, Overrides, Parts, Timings, engines, rom_cache, tutor, variations, web,
 };
 
+/// Why the application does not start. What it can do without (a service, a file of the card)
+/// is logged instead.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum StartError {
+    #[error("no thread for the opponent: {0}")]
+    Opponent(#[source] std::io::Error),
+}
+
 impl App {
     /// Reads the card (the preferences, the opening names and tree, the books, the voices, the
     /// ROMs), builds the engine of the preferences, starts the services the board has, and
     /// offers the game a power cut interrupted.
-    pub fn new(config: Config, parts: Parts) -> Result<App, Error> {
+    pub fn new(config: Config, parts: Parts) -> Result<App, StartError> {
         Self::new_with_progress(config, parts, |_, _| {})
     }
 
@@ -50,7 +59,7 @@ impl App {
         mut config: Config,
         parts: Parts,
         mut progress: impl FnMut(BootStage, ui_model::Language),
-    ) -> Result<App, Error> {
+    ) -> Result<App, StartError> {
         let begun = Instant::now();
         let scripted = config.scripted;
         let mut capabilities = present(&parts);
@@ -91,7 +100,7 @@ impl App {
         if scripted {
             prefs.computer = None;
         }
-        let engines = engines_of(&config, &sd, &prefs, &services, &capabilities)?;
+        let engines = engines_of(&config, &files, &prefs, &services, &capabilities);
         progress(BootStage::Engine, lang);
         let building = Instant::now();
         let roster = EngineRoster::start(
@@ -100,7 +109,8 @@ impl App {
             Pace::of(scripted),
             capabilities.maia_and_gaia,
             &prefs,
-        )?;
+        )
+        .map_err(StartError::Opponent)?;
         let engine = building.elapsed();
         let session = session_of(&prefs, roster.engines());
 
@@ -115,9 +125,10 @@ impl App {
         if let Some(language) = config.overrides.language {
             screens.tell(HostEvent::Found(Found::Language(language)));
         }
-        let offered = rom_cache::vintages(&sd, config.rom_directory, scripted, |checked, total| {
-            progress(BootStage::Roms { checked, total }, lang);
-        });
+        let offered =
+            rom_cache::vintages(&files, config.rom_directory, scripted, |checked, total| {
+                progress(BootStage::Roms { checked, total }, lang);
+            });
         let web = web::Companion::new(config.web_port, offered.modules.clone());
         offer(&mut screens, offered);
         progress(BootStage::Openings, lang);
@@ -126,7 +137,7 @@ impl App {
         let records = Records::new(files, parts.store, Keeps::of(scripted), capabilities.card);
         let mut updates = UpdateFlow::new(parts.update, config.updates, &records, &mut screens);
         if capabilities.wifi {
-            services.start(&mut updates, threads.as_ref(), records.files());
+            services.start(&mut updates, &threads, records.files());
         }
         let mut app = App {
             session: screens.session,
@@ -261,25 +272,24 @@ fn read_preferences(
 /// What builds the engines, with the endgame tables of the card and the computers of the network.
 fn engines_of(
     config: &Config,
-    sd: &Path,
+    files: &FolderFiles,
     prefs: &Preferences,
     services: &Services,
     capabilities: &Capabilities,
-) -> Result<Engines, Error> {
-    let tables = open_tables(sd, config.list_folder);
+) -> Engines {
+    let tables = open_tables(files.root(), config.list_folder);
     // The computer chosen, when the device has the network; else kept in the preferences,
     // unused, for when it has.
     let remote = services
         .waiting()
         .filter(|_| capabilities.wifi)
-        .map(|network| services.remote(network))
-        .transpose()?;
+        .and_then(|network| services.remote(network));
     let engines = Engines {
         tables: tables.map(Arc::new),
         choice: config.overrides.engine.clone(),
         maia_dir: config.maia_dir.clone(),
         int8: config.maia_int8,
-        sd: sd.to_path_buf(),
+        card: files.clone(),
         book: config.overrides.book.clone(),
         seed: config.seed,
         computer: remote.as_ref().and_then(|_| services.computer(prefs)),
@@ -296,7 +306,7 @@ fn engines_of(
             "none (no Gaia network on the card)"
         }
     );
-    Ok(engines)
+    engines
 }
 
 fn open_tables(sd: &Path, list_folder: Option<ListFolder>) -> Option<Tablebases> {
@@ -375,8 +385,7 @@ fn furnish(screens: &mut Screens, files: &FolderFiles, player_files: &mut Readin
     if let Some(openings) = player_files.read(repertoire::PATH, repertoire::Progress::from_toml) {
         screens.tell(HostEvent::Restored(Restored::Openings(openings)));
     }
-    let books = files
-        .read(books::INI)
+    let books = card::whole(files, books::INI)
         .map(|bytes| Books::from_ini(&String::from_utf8_lossy(&bytes)))
         .unwrap_or_default();
     info!("opening books: {}", books.len());
@@ -421,7 +430,7 @@ impl OpeningNames {
             // The start gave up: nobody waits for them.
             let _ = named.send(card_openings(&files));
         });
-        if let Err(e) = threads.spawn(LOAD_THREAD, naming) {
+        if let Err(e) = threads.spawn(ThreadClass::Load, naming) {
             warn!("no thread for the opening names: {e}");
         }
         OpeningNames(names)
@@ -435,7 +444,7 @@ impl OpeningNames {
 
 /// The openings' names on the card.
 fn card_openings(files: &FolderFiles) -> Openings {
-    let Ok(bytes) = files.read(openings::PATH) else {
+    let Some(bytes) = card::whole(files, openings::PATH) else {
         return Openings::default();
     };
     let (openings, problems) = Openings::from_tsv(&String::from_utf8_lossy(&bytes));

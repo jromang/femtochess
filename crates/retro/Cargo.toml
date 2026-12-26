@@ -10,19 +10,18 @@ license.workspace = true
 [features]
 # examples/keys.rs: what the machines' keys do while they think, and on the player's turn.
 key-survey = []
-genius-jit = ["m68k-jit"]
 rv32-bench = []
 board-bench = []
 bench-waits = ["board-bench", "m68k-jit"]
-arm-jit = []
+arm-jit = ["dep:femtochess-rv32"]
 arm-jit-check = ["arm-jit"]
-sparc-jit = []
+sparc-jit = ["dep:femtochess-rv32"]
 sparc-jit-check = ["sparc-jit"]
-avr-jit = []
+avr-jit = ["dep:femtochess-rv32"]
 avr-jit-check = ["avr-jit"]
-h8-jit = []
+h8-jit = ["dep:femtochess-rv32"]
 h8-jit-check = ["h8-jit"]
-m68k-jit = []
+m68k-jit = ["dep:femtochess-rv32"]
 # ESP32-P4 only. Enables Xespv in the native 68040 backend.
 m68k-p4 = ["m68k-jit"]
 m68k-jit-check = ["m68k-jit"]
@@ -40,11 +39,15 @@ jit-check = [
 bytemuck = "1"
 femtochess-bounded.workspace = true
 femtochess-engines.workspace = true
+# What the JITs write their code with.
+femtochess-rv32 = { workspace = true, optional = true }
 flate2.workspace = true
+log.workspace = true
 # The 68k family's cores: rc-m68k, brought into the repository to be made faster (GPL-3.0-or-later).
 m68k.workspace = true
 sha2.workspace = true
 shakmaty.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

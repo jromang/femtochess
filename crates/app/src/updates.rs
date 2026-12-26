@@ -85,6 +85,7 @@ impl UpdateFlow {
             config,
             service: None,
             checked: None,
+            // One that is no number looks for a release now.
             checked_utc: records
                 .recall(CHECKED_KEY)
                 .and_then(|seconds| seconds.parse().ok()),

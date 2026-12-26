@@ -78,7 +78,7 @@ The e-boards' USB IDs and serial settings (`crates/platform/src/usb.rs`) come fr
 `eboard/chesslink/chess_link_usb.py`, `eboard/citrine/board.py`), Chessnut's EasyLinkSDK
 (github.com/chessnutech/EasyLinkSDK, MIT), cer2nut (github.com/gkalab/cer2nut, GPL-3.0), HIARCS's
 ChessLink driver page and the developer's own board, as each entry says. The boards' protocols
-the reader speaks (`crates/eboard-proto`'s `certabo`, `chesslink`, `chessnut`; `crates/core`'s
-`debounce` and `sentio`) are ported from PicoChess's `eboard/` (GPL-3.0), partly from Dominik
+the reader speaks (`crates/eboard-proto`'s `certabo`, `chesslink`, `chessnut`;
+`crates/eboard-reader`'s `debounce` and `sentio`) are ported from PicoChess's `eboard/` (GPL-3.0), partly from Dominik
 Schlösser's python-mchess (MIT), checked against Chessnut's EasyLinkSDK and the ChessLink
 protocol's description (python-mchess's `magic-board.md`).

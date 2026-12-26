@@ -583,7 +583,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, PressureBoard};
 
 /// A level: a number (Mondial and Mondial II: 1 to 16), or the square pressed after LEV (the
@@ -598,15 +598,12 @@ impl Model {
     /// The level as Ronco's interfaces write it: a number or a square (a file the machine
     /// offers).
     pub fn level(self, text: &str) -> Option<Level> {
-        let text = text.trim().to_ascii_lowercase();
         match self.board() {
-            Board::Mondial | Board::Mondial2 => text
-                .parse::<u8>()
-                .ok()
-                .filter(|n| (1..=16).contains(n))
-                .map(Level::Number),
+            Board::Mondial | Board::Mondial2 => {
+                crate::opponent::number_in(text, 1..=16).map(Level::Number)
+            }
             _ => {
-                let square: Square = text.parse().ok()?;
+                let square = crate::opponent::square_named(text)?;
                 let files = if matches!(self, Model::Smondial2 | Model::Mega4 | Model::Mega4a) {
                     6
                 } else {
@@ -864,7 +861,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         pressure::answer(self, position, longest, stop)
     }
 }

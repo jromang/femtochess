@@ -442,7 +442,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, PressureBoard};
 
 /// How long a finger stays on a key while a level is set.
@@ -682,6 +682,7 @@ impl PressureBoard for Machine {
         let lit = self.seen();
         let first = Bitboard::from_rank(shakmaty::Rank::First);
         if self.model == Model::Super9 && lit & first == first {
+            // A processor that stops here stops the next look too.
             let _ = self.press(Key::Cl, FINGER, &|| false);
             self.recent.clear();
             return (Bitboard::EMPTY, None);
@@ -723,11 +724,11 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         self.recent.clear();
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
-        fidel::extra_pieces(self, position, m, stop).ok()?;
-        Some(Shown { m, at })
+        fidel::extra_pieces(self, position, m, stop)?;
+        Ok(Shown { m, at })
     }
 }
 

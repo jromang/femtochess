@@ -39,7 +39,7 @@ use crate::ffi::ethernet;
 use crate::hosted;
 use crate::https::Https;
 use crate::localnet::{self, LocalNet};
-use crate::tasks::{self, Class};
+use crate::tasks::{self, Driver};
 use crate::wifi::Radio;
 
 /// How long after its start the module's bring-up may take, before the boot goes on without it:
@@ -104,7 +104,7 @@ pub(crate) fn start() -> Option<Pending> {
     let (bluetooth_tx, bluetooth) = mpsc::channel();
     let started = Instant::now();
     let spawned = tasks::spawn(
-        Class::Radio,
+        Driver::Radio,
         Box::new(move || {
             let (up, linked) = match link() {
                 Ok(link) => (wifi(link, &events), true),
@@ -283,7 +283,7 @@ fn network(up: Option<Up>, sysloop: EspSystemEventLoop) -> (femtochess_app::Netw
         board::step(STEP, WHAT, describe(up, mdns.is_ok(), sntp.is_ok()));
     }
     if let Err(e) = tasks::spawn(
-        Class::Ethernet,
+        Driver::Ethernet,
         Box::new(|| {
             if let Err(e) = ethernet::start() {
                 warn!("ethernet: unavailable ({e})");

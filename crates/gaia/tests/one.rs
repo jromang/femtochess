@@ -67,7 +67,7 @@ fn a_second_is_refused() {
     // Mated, it has no move to give: that is not a failure.
     let mated = position("3R2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1");
     let none = first.go(&mated, std::slice::from_ref(&mated), &shallow());
-    assert_eq!((none, first.failure()), (None, None));
+    assert!(none.is_none() && first.failure().is_none());
 
     // Dropped, it leaves its place to the next.
     drop(first);

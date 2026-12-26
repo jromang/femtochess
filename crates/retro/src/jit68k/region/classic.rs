@@ -1,6 +1,11 @@
 //! MC68000 ROM execution. The original bus takes two transfers per long,
 //! has a two-word prefetch queue and charges internal clocks separately.
-use super::{Bounds, Image, Linked, display, emit};
+#[cfg(feature = "m68k-jit-check")]
+mod check;
+#[cfg(feature = "m68k-jit-check")]
+pub use check::check_classic;
+
+use super::{Bounds, Linked, display, emit};
 use crate::bus68k::Bus68k;
 use m68k::m68000::{Cpu, RunState};
 use std::sync::Arc;
@@ -9,8 +14,8 @@ const TEXT: usize = 0x8000;
 
 #[derive(Clone, Copy)]
 pub(super) struct Map {
-    pub(super) ram: usize,
-    pub(super) rom: usize,
+    pub(super) ram: u32,
+    pub(super) rom: u32,
     pub(super) count_steps: bool,
 }
 
@@ -87,32 +92,32 @@ impl Classic {
                 && c.count_steps == count_steps
         }) {
             let map = Map {
-                ram: bus.ram.len(),
-                rom: bus.rom.len(),
+                ram: bus.ram.len() as u32,
+                rom: bus.rom.len() as u32,
                 count_steps,
             };
-            let code = emit::compile(
-                &bus.rom[base as usize..base as usize + len],
+            let code = emit::compile(emit::Source {
+                text: &bus.rom[base as usize..base as usize + len],
                 base,
-                bus.ram_base,
-                true,
-                None,
-                0,
-                Some(map),
-            )
-            .and_then(|(words, seed)| {
-                Image(
-                    words,
-                    Bounds {
-                        text: len as u32,
-                        bank: bus.ram.len(),
-                        rom_bytes: bus.rom.len(),
-                        window_bytes: 0,
-                        cpu: "68000",
-                    },
-                    seed,
-                )
-                .publish()
+                ram_base: bus.ram_base,
+                ram_size: map.ram,
+                rom: true,
+                anchor: None,
+                hash_bytes: 0,
+                profile: &crate::jit68k::FAST_RAM,
+                classic: Some(map),
+            })
+            // The interpreter goes on alone with what cannot be translated.
+            .ok()
+            .and_then(|compiled| {
+                let bounds = Bounds {
+                    text: len as u32,
+                    bank: bus.ram.len(),
+                    rom_bytes: bus.rom.len(),
+                    window_bytes: 0,
+                    cpu: "68000",
+                };
+                compiled.image(bounds).publish()
             });
             *cache = Some(Self {
                 rom: retain(),
@@ -336,7 +341,7 @@ impl Classic {
         {
             let mut actual = cpu.clone();
             if state.live {
-                self.restore(&mut actual, frame)
+                self.restore(&mut actual, frame);
             }
             check(saved, bus, &actual, cost, frame[18], left);
         }
@@ -358,9 +363,9 @@ impl Classic {
         cpu.d.copy_from_slice(&frame[..8]);
         cpu.a.copy_from_slice(&frame[8..15]);
         if cpu.sr() & 0x2000 != 0 {
-            cpu.ssp = frame[15]
+            cpu.ssp = frame[15];
         } else {
-            cpu.usp = frame[15]
+            cpu.usp = frame[15];
         }
         cpu.set_sr((cpu.sr() & !31) | super::flags(frame));
         cpu.pc = self.base + frame[16];
@@ -422,7 +427,7 @@ fn check(
     let mut used = 0;
     for _ in 0..n {
         assert!(used < left, "deadline {pc:x}");
-        used += c.step(&mut b)
+        used += c.step(&mut b);
     }
     assert_eq!(
         used,
@@ -526,198 +531,6 @@ pub(super) fn internal(op: u32) -> Option<u32> {
         }
         _ => 0,
     })
-}
-
-#[cfg(feature = "m68k-jit-check")]
-pub fn check_classic() -> usize {
-    use crate::bus68k::{Io68k, Pins};
-    struct NoIo;
-    impl Io68k for NoIo {
-        fn read(&mut self, _: &mut Pins, _: u32, _: m68k::Size) -> u32 {
-            unreachable!()
-        }
-        fn write(&mut self, _: &mut Pins, _: u32, _: m68k::Size, _: u32) {
-            unreachable!()
-        }
-    }
-    {
-        // MOVE.L D0,(A0) / MOVE.L (A0),D1 / NOP at the end of Berlin RAM.
-        // Check the native entry directly so interpreter fallback cannot mask a miss.
-        let mut rom = vec![0xff; 0x20000];
-        rom[0x100..0x106].copy_from_slice(&[0x20, 0x80, 0x22, 0x10, 0x4e, 0x71]);
-        let rom: Arc<[u8]> = rom.into();
-        let mut ram = vec![0; 0x80000];
-        let mut pins = Pins::default();
-        let mut io = NoIo;
-        let mut bus = Bus68k::new(0xffffff, &mut pins, &mut io)
-            .rom(0, &rom, 0)
-            .ram(0x800000, &mut ram, 0);
-        Classic::attach_berlin(&mut bus, &rom);
-        let jit = bus.pins.classic.take().expect("Berlin test ROM");
-        assert!(jit.counts_steps());
-        let mut c = Cpu::new();
-        c.pc = 0x100;
-        c.set_prefetch(queue(&rom, c.pc));
-        c.a[0] = 0x87fffc;
-        c.d[0] = 0x12345678;
-        let mut frame = Frame::default();
-        let result = jit.enter(
-            jit.code.as_ref().expect("Berlin test block"),
-            &mut c,
-            &mut bus,
-            28,
-            &mut frame,
-            None,
-        );
-        jit.flush(&mut c, &mut frame);
-        assert_eq!(result, (28, 3));
-        assert_eq!(c.d[1], c.d[0]);
-        assert_eq!(&bus.ram[0x7fffc..], &c.d[0].to_be_bytes());
-    }
-    let mut ram = vec![0x83; 0x4000];
-    let mut supported = 0;
-    {
-        let mut rom = vec![0xff; 0x20000];
-        for pair in rom[0x4100..0x4130].as_chunks_mut::<2>().0 {
-            pair.copy_from_slice(&[0x4e, 0x71]);
-        }
-        rom[0x411e..0x4122].copy_from_slice(&[0x30, 0x3c, 0x12, 0x34]);
-        let rom: Arc<[u8; 131072]> = Arc::<[u8]>::from(rom).try_into().expect("128 KiB test ROM");
-        let mut pins = Pins::default();
-        let mut io = NoIo;
-        let mut bus = Bus68k::new(0xffffff, &mut pins, &mut io)
-            .rom(0, &rom[..], 0)
-            .ram(0x104000, &mut ram, 0);
-        Classic::attach(&mut bus, &rom, 0);
-        let jit = bus.pins.classic.take().expect("primary test ROM");
-        crate::eag68k::Handoff::check_primary(|flow, pc| {
-            let mut c = Cpu::new();
-            c.pc = pc;
-            c.set_prefetch(queue(&rom[..], c.pc));
-            jit.enter(
-                jit.code.as_ref().expect("primary test block"),
-                &mut c,
-                &mut bus,
-                crate::eag68k::LINK_SLICE,
-                &mut Frame::default(),
-                Some(flow),
-            )
-            .0
-        });
-    }
-    for root in (0..65536).step_by(1024) {
-        let mut rom = vec![0xff; 0x10000];
-        for i in 0..1024 {
-            rom[i * 12..i * 12 + 2].copy_from_slice(&((root + i) as u16).to_be_bytes());
-            rom[i * 12 + 2..i * 12 + 6].copy_from_slice(&[0, 4, 0, 8]);
-        }
-        // All 16 registers including the addressing register and A7.
-        // Exercise a negative displacement and word-aligned longwords.
-        if root == 0x4800 {
-            rom[0x4000..0x4006].copy_from_slice(&[0x48, 0xe8, 0xff, 0xff, 0xff, 0xfe]);
-            rom[0x4010..0x4016].copy_from_slice(&[0x4c, 0xe8, 0xff, 0xff, 0xff, 0xfe]);
-            // A word-aligned stack with all registers except A7.
-            rom[0x4020..0x4024].copy_from_slice(&[0x48, 0xe7, 0xff, 0xfe]);
-            rom[0x4030..0x4034].copy_from_slice(&[0x4c, 0xdf, 0x7f, 0xff]);
-            for ccr in 0..32 {
-                let at = 0x4200 + 4 * ccr;
-                rom[at..at + 4].copy_from_slice(&[0x44, 0xfc, 0xff, 0xe0 | ccr as u8]);
-            }
-            // 24 NOPs take 96 clocks. The unsupported word after them
-            // ends a resumed slice before it could wait for another peer.
-            for pair in rom[0x4100..0x4130].as_chunks_mut::<2>().0 {
-                pair.copy_from_slice(&[0x4e, 0x71]);
-            }
-        }
-        let rom: Arc<[u8; 65536]> = Arc::<[u8]>::from(rom).try_into().expect("64 KiB test ROM");
-        let mut pins = Pins::default();
-        let mut io = NoIo;
-        let mut bus = Bus68k::new(0xffffff, &mut pins, &mut io)
-            .rom(0, &rom[..], 0)
-            .ram(0x44000, &mut ram, 0);
-        Classic::attach(&mut bus, &rom, 0);
-        let jit = bus.pins.classic.take().expect("test ROM attached");
-        if root == 0x4800 {
-            crate::eag68k::Handoff::check(|flow| {
-                let mut c = Cpu::new();
-                c.pc = 0x4100;
-                c.set_prefetch(queue(&rom[..], c.pc));
-                jit.enter(
-                    jit.code.as_ref().expect("worker test block"),
-                    &mut c,
-                    &mut bus,
-                    crate::eag68k::LINK_SLICE,
-                    &mut Frame::default(),
-                    Some(flow),
-                )
-                .0
-            });
-            for pc in (0x4200..0x4280).step_by(4) {
-                let mut c = Cpu::new();
-                c.pc = pc;
-                c.set_prefetch(queue(&rom[..], pc));
-                c.set_sr(0x271f);
-                let run = jit.enter(
-                    jit.code.as_ref().expect("MOVE to CCR test block"),
-                    &mut c,
-                    &mut bus,
-                    1,
-                    &mut Frame::default(),
-                    None,
-                );
-                assert_eq!(run, (16, 1));
-            }
-            for (pc, end) in [
-                (0x4000, 0x47fc0),
-                (0x4010, 0x47fbe),
-                (0x4020, 0x47fc4),
-                (0x4030, 0x47fc2),
-            ] {
-                for addr in [0x43ffe, 0x44000, 0x44001, 0x44002, end, end + 2] {
-                    let mut c = Cpu::new();
-                    c.pc = pc;
-                    c.set_prefetch(queue(&rom[..], pc));
-                    c.set_sr(0x201f);
-                    c.a[0] = addr + 2;
-                    c.ssp = if pc == 0x4020 { addr + 60 } else { addr };
-                    c.d = std::array::from_fn(|r| 0x12345670 + r as u32);
-                    let (_, n) = jit.enter(
-                        jit.code.as_ref().expect("MOVEM test block"),
-                        &mut c,
-                        &mut bus,
-                        1,
-                        &mut Frame::default(),
-                        None,
-                    );
-                    // A restore also reads the word following the mask's data.
-                    assert_eq!(n == 1, (0x44000..=end).contains(&addr) && addr & 1 == 0);
-                }
-            }
-        }
-        for i in 0..1024 {
-            let pc = i * 12;
-            let mut c = Cpu::new();
-            c.pc = pc;
-            c.set_prefetch(queue(&rom[..], pc));
-            c.set_sr(0x2000 | i as u16 & 31);
-            c.d = [
-                4, 0xffffffff, 0x7fff, 0x8000, 0x7fffffff, 0x80000000, 0x7f, 0x80,
-            ];
-            c.a = std::array::from_fn(|r| 0x45000 + 64 * r as u32);
-            c.ssp = 0x46000;
-            let (_, n) = jit.enter(
-                jit.code.as_ref().expect("test ROM compiled"),
-                &mut c,
-                &mut bus,
-                1,
-                &mut Frame::default(),
-                None,
-            );
-            assert!(n <= 1);
-            supported += n as usize;
-        }
-    }
-    supported
 }
 
 // A 68000 hash-table sweep can leave the linked primary RAM window on

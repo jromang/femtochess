@@ -331,7 +331,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 impl PressureBoard for Machine {
@@ -403,16 +403,16 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         if let Move::EnPassant { .. } = m {
             // The pawn taken off the board, out of the hand.
             self.core.io_mut().magnets.drop_hand();
         }
         if matches!(m, Move::Castle { .. } | Move::EnPassant { .. }) {
-            self.press(Key::Enter, FINGER, stop).ok()?;
+            self.press(Key::Enter, FINGER, stop)?;
         }
-        Some(Shown { m, at })
+        Ok(Shown { m, at })
     }
 }
 

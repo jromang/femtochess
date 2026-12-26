@@ -6,7 +6,7 @@ use std::thread::JoinHandle;
 
 use crate::Error;
 use crate::ffi::assets::{Unpacked, unpacked};
-use crate::tasks::{self, Class};
+use crate::tasks::{self, Driver};
 
 /// Their unpacking, under way.
 pub(crate) struct Unpacking {
@@ -16,7 +16,7 @@ pub(crate) struct Unpacking {
 
 impl Unpacking {
     pub(crate) fn start() -> std::io::Result<Unpacking> {
-        let thread = cfg!(packed_assets).then(|| tasks::spawn(Class::Assets, Box::new(run)));
+        let thread = cfg!(packed_assets).then(|| tasks::spawn(Driver::Assets, Box::new(run)));
         Ok(Unpacking {
             thread: thread.transpose()?,
         })

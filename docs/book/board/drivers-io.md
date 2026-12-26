@@ -100,7 +100,7 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   link's bytes (2 s at most), or a HID output report (`SET_REPORT`, the first byte its report ID,
   as hidapi takes it). The link says which board it is (`BoardLink::kind`) and, when its IDs are a
   USB-serial chip's own, which boards to probe for (`BoardLink::probe`, from the table): the
-  application's reader (`femtochess_core::reader`) speaks each board's protocol
+  application's reader (`femtochess_eboard_reader`) speaks each board's protocol
   (`femtochess-eboard-proto`: the e-board's; Certabo's, ChessLink's and Chessnut's, ported from
   PicoChess, #138), probes the uncertain ones as PicoChess does (it listens 2 s, a Certabo talks;
   then asks a ChessLink for its version, an e-board for its trademark), and sends the lights the
@@ -115,7 +115,7 @@ factory firmware's `lcd_init()` and `touch_init()` with the values of its
   host starts), then reports it lost. Whenever the link fails (unplugged: the driver's
   disconnection event; or a transfer error, after which the drivers stop reading) the device is
   closed at once, the loss reported, and the devices attached are looked at every second
-  (`femtochess_core::reader`'s `RETRY`) until a known board is back. So a board plugged after the
+  (`femtochess_eboard_reader`'s `RETRY`) until a known board is back. So a board plugged after the
   boot, unplugged and plugged again, or dropping by itself (the e-board did, 3 s after being
   plugged in, on Linux; possibly a Linux service probing the new serial port, which nothing does
   here) all take the same path; the application reads the board's pieces anew each time.

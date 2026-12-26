@@ -67,17 +67,21 @@ pub(crate) struct Slices<'a> {
 }
 
 impl<'a> Slices<'a> {
-    pub(crate) fn new(cpu: &'a mut Processor, _bus: &Bus68k<'_>) -> Self {
+    #[cfg_attr(
+        not(feature = "m68k-jit"),
+        expect(unused_variables, reason = "what it has for the translator")
+    )]
+    pub(crate) fn new(cpu: &'a mut Processor, bus: &Bus68k<'_>) -> Self {
         Self {
             cpu,
             #[cfg(feature = "m68k-jit")]
-            native: if _bus.classic {
-                _bus.pins.classic.clone()
+            native: if bus.classic {
+                bus.pins.classic.clone()
             } else {
                 None
             },
             #[cfg(feature = "m68k-jit")]
-            frame: Default::default(),
+            frame: crate::jit68k::Frame::default(),
         }
     }
     #[inline]
@@ -160,26 +164,33 @@ pub(crate) fn run_cycles(cpu: &mut Processor, bus: &mut Bus68k<'_>, cycles: u32)
     run_inner(cpu, bus, cycles, true)
 }
 
+#[cfg_attr(
+    not(feature = "m68k-jit"),
+    expect(
+        unused_variables,
+        reason = "for the translator, which may not count them"
+    )
+)]
 #[inline(never)]
 fn run_inner(
     cpu: &mut Processor,
     bus: &mut Bus68k<'_>,
     cycles: u32,
-    _count_steps: bool,
+    count_steps: bool,
 ) -> (u32, u32) {
     // Some classic ROMs reuse the step register for latch status.
     #[cfg(feature = "m68k-jit")]
     if bus.classic
-        && (!_count_steps
+        && (!count_steps
             || bus
                 .pins
                 .classic
                 .as_ref()
-                .is_some_and(|jit| jit.counts_steps()))
+                .is_some_and(crate::jit68k::Classic::counts_steps))
         && let Processor::M68000(c) = cpu
         && let Some(jit) = bus.pins.classic.take()
     {
-        let mut frame = Default::default();
+        let mut frame = crate::jit68k::Frame::default();
         let result = jit.run(c, bus, cycles, &mut frame);
         jit.flush(c, &mut frame);
         bus.pins.classic = Some(jit);
@@ -192,7 +203,7 @@ fn run_inner(
         && cycles > 0
         && let Some(mut jit) = bus.pins.jit.take().or_else(crate::jit68k::Cache::new)
     {
-        let result = jit.run(cpu, bus, cycles, _count_steps);
+        let result = jit.run(cpu, bus, cycles, count_steps);
         bus.pins.jit = Some(jit);
         return result;
     }
@@ -205,13 +216,17 @@ pub(crate) const NO_LOOP: (u32, u32) = (1, 1);
 
 /// Resume at a cycle offset within the original slice. Timed I/O must see
 /// the elapsed clocks even when translated blocks precede the access.
+#[cfg_attr(
+    not(feature = "m68k-jit"),
+    expect(unused_variables, reason = "for the translator's loops")
+)]
 #[inline(never)]
 pub(crate) fn interpret(
     cpu: &mut Processor,
     bus: &mut Bus68k<'_>,
     cycles: u32,
     start: u32,
-    _watch: (u32, u32),
+    watch: (u32, u32),
 ) -> (u32, u32) {
     let mut used = start;
     let mut steps = 0;
@@ -235,11 +250,11 @@ pub(crate) fn interpret(
                 // while full trace discovery is on cooldown. Re-decode
                 // the entire loop on a hit in case its code has changed.
                 #[cfg(feature = "m68k-jit")]
-                if c.pc == _watch.0
+                if c.pc == watch.0
                     && used < cycles
                     && crate::jit68k::eligible(c, bus)
                     && let Some((cost, n)) =
-                        crate::jit68k::counted::run(c, bus, _watch.1, cycles - used)
+                        crate::jit68k::counted::run(c, bus, watch.1, cycles - used)
                 {
                     used += cost;
                     steps += n;

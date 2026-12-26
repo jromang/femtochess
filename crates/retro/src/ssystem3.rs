@@ -401,7 +401,7 @@ const SS4_DIGITS: [[(usize, u8); 7]; 4] = [
 
 use shakmaty::{Chess, Color, Move, Position, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to, target};
 use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key.
@@ -468,15 +468,15 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = keypad::answer(self, position, longest, stop)?;
         if !m.is_promotion() {
-            return Some(Shown { m, at });
+            return Ok(Shown { m, at });
         }
         // The piece on its board once it has made the move there.
         let mut piece = None;
         for _ in 0..12 {
-            self.run(0.25, stop).ok()?;
+            self.run(0.25, stop)?;
             piece = self.piece_at(m.to(), position.turn());
             if piece.is_some() {
                 break;
@@ -488,7 +488,7 @@ impl Hands for Machine {
             Some(2) => Role::Knight,
             _ => Role::Queen,
         };
-        move_from_to(position, m.from()?, m.to(), Some(role)).map(|m| Shown { m, at })
+        Shown { m, at }.promoting(position, Some(role))
     }
 }
 

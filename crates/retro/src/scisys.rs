@@ -458,7 +458,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 impl PressureBoard for Machine {
@@ -528,7 +528,7 @@ impl Hands for Machine {
         // Sensor Chess promotes to a queen. Its piece keys select a piece
         // for verification, leaving the queen on the board.
         if self.model.cartridge() && m.promotion().is_some_and(|role| role != Role::Queen) {
-            return Err(Halt::Stopped);
+            return Err(Halt::Refused);
         }
         pressure::play(self, position, m, stop)?;
         self.taken_en_passant(m);
@@ -551,23 +551,23 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         // The cartridges light the checked king before showing the reply.
         // Pressing the king then would lose the actual move's starting square.
         if position.is_check() && self.model.cartridge() {
-            self.run(2.0, stop).ok()?;
+            self.run(2.0, stop)?;
         }
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         self.taken_en_passant(m);
         if m.is_promotion() {
-            self.run(PAUSE, stop).ok()?;
-            Machine::press_square(self, m.to(), FINGER, stop).ok()?;
+            self.run(PAUSE, stop)?;
+            Machine::press_square(self, m.to(), FINGER, stop)?;
             if self.model.president() {
-                Machine::press_square(self, m.to(), FINGER, stop).ok()?;
+                Machine::press_square(self, m.to(), FINGER, stop)?;
             }
         }
-        self.until_dark(stop).ok()?;
-        Some(Shown { m, at })
+        self.until_dark(stop)?;
+        Ok(Shown { m, at })
     }
 }
 

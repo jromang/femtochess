@@ -6,11 +6,11 @@ use std::time::Instant;
 
 use femtochess_core::preferences::{Opponent, Preferences, VintageSpeed};
 use femtochess_engines::provisional::Provisional;
-use femtochess_platform::{ENGINE_THREAD, Threads};
+use femtochess_platform::{ThreadClass, Threads};
 use femtochess_storage::FolderFiles;
 use log::{info, warn};
 
-use crate::engines::{Computer, EngineBook, Engines, Error, OpponentSpec, Plan, Ready};
+use crate::engines::{Computer, EngineBook, Engines, OpponentSpec, Plan, Ready};
 use crate::request::{EngineWorker, Info, Policy, Reply, RequestId};
 
 /// What an engine is there for.
@@ -128,7 +128,7 @@ impl EngineRoster {
         pace: Pace,
         together: bool,
         prefs: &Preferences,
-    ) -> Result<EngineRoster, Error> {
+    ) -> std::io::Result<EngineRoster> {
         let spec = OpponentSpec::of(prefs, engines.plays(prefs.opponent));
         let replies = Inbox::default();
         let plan = engines.build(&spec, prefs.elo);
@@ -544,16 +544,16 @@ fn close(worker: &mut Option<EngineWorker>) {
 }
 
 /// An engine on its own thread, started by the board: a big one built there (Gaia on its own
-/// thread, [`femtochess_platform::GAIA_THREAD`]), a small one built before.
+/// thread, [`femtochess_platform::ThreadClass::Gaia`]), a small one built before.
 fn launch(
     threads: &dyn Threads,
     ready: Ready,
     replies: Sender<Reply>,
 ) -> std::io::Result<EngineWorker> {
     match ready {
-        Ready::Built(engine) => {
-            EngineWorker::spawn_on(engine, replies, |run| threads.spawn(ENGINE_THREAD, run))
-        }
+        Ready::Built(engine) => EngineWorker::spawn_on(engine, replies, |run| {
+            threads.spawn(ThreadClass::Engine, run)
+        }),
         Ready::Make { thread, make } => {
             EngineWorker::build_on(make, replies, |run| threads.spawn(thread, run))
         }

@@ -176,7 +176,7 @@ impl Engine for Failing {
     }
 
     fn failure(&self) -> Option<EngineError> {
-        self.failed.then(|| EngineError::Unreachable("cut".into()))
+        self.failed.then(|| EngineError::unreachable("cut"))
     }
 }
 

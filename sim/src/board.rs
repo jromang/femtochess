@@ -3,14 +3,15 @@
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use femtochess_core::reader::{self, BoardEvent, BoardRequest};
 use femtochess_eboard_proto::BoardEmulator;
-use femtochess_platform::BoardLink;
+use femtochess_eboard_reader::{BoardEvent, BoardRequest, read_reconnecting};
+use femtochess_platform::{BoardLink, LinkError, SystemClock, ThreadClass, Threads as _};
 use femtochess_ui::{EboardWindow, platform};
 use femtochess_ui_model::LinkStatus;
 use slint::ComponentHandle;
 
 use crate::links::{EmulatedLink, PcBoard};
+use crate::threads::StdThreads;
 use crate::{Args, Error, diagnostics, eboard};
 
 /// The size of the emulated board's picture, without a window manager to give it one.
@@ -68,14 +69,14 @@ impl Desk {
             Board::Real(board, link) => {
                 eprintln!("board on {}: {}", board.path, board.how);
                 let status = LinkStatus::WaitingOn(board.path.clone());
-                reader::spawn_reconnecting(link, move || board.open(), seen, asked)?;
+                read(link, move || board.open(), seen, asked)?;
                 (status, None)
             }
             Board::Emulated => {
                 diagnostics::event("virtual board");
                 let board = Arc::new(Mutex::new(BoardEmulator::new()));
                 let again = board.clone();
-                reader::spawn_reconnecting(
+                read(
                     Box::new(EmulatedLink::new(board.clone())),
                     move || EmulatedLink::open(again.clone()),
                     seen,
@@ -95,4 +96,18 @@ impl Desk {
             emulated,
         })
     }
+}
+
+/// Starts the thread that reads a board, from `link`, then from what `reopen` finds.
+fn read(
+    link: Box<dyn BoardLink>,
+    reopen: impl FnMut() -> Result<Box<dyn BoardLink>, LinkError> + Send + 'static,
+    events: Sender<BoardEvent>,
+    requests: Receiver<BoardRequest>,
+) -> std::io::Result<()> {
+    let clock = SystemClock::new();
+    let run = move || read_reconnecting(&clock, link, reopen, &events, &requests);
+    StdThreads
+        .spawn(ThreadClass::EboardReader, Box::new(run))
+        .map(drop)
 }

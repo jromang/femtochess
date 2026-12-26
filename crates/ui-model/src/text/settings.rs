@@ -326,17 +326,19 @@ pub fn accept_on(lang: Language, computer: &str) -> String {
 }
 
 /// Why a pairing failed: "Not paired: refused on the computer".
-pub fn not_paired(lang: Language, why: &crate::NotPaired) -> String {
+pub fn not_paired(lang: Language, why: crate::NotPaired) -> String {
     use crate::NotPaired;
     let why = match why {
         NotPaired::Cancelled => message!(lang, "pairing-cancelled"),
         NotPaired::NotInTime => message!(lang, "pairing-not-in-time"),
         NotPaired::Refused => message!(lang, "pairing-refused"),
+        NotPaired::Busy => message!(lang, "pairing-busy"),
+        NotPaired::NoAnswer => message!(lang, "pairing-no-answer"),
         NotPaired::NotFound => message!(lang, "pairing-not-found"),
         NotPaired::NotABridge => message!(lang, "pairing-not-a-bridge"),
         NotPaired::OldBridge => message!(lang, "pairing-old-bridge"),
         NotPaired::OldBoard => message!(lang, "pairing-old-board"),
-        NotPaired::Failed(why) => why.clone(),
+        NotPaired::NotKept => message!(lang, "pairing-not-kept"),
     };
     message!(lang, "not-paired", why = &why)
 }

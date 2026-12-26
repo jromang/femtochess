@@ -23,7 +23,7 @@ use femtochess_wifi::service::{Request, State};
 use log::{info, warn};
 
 use crate::ffi::console::Console as UsbConsole;
-use crate::tasks::{self, Class};
+use crate::tasks::{self, Driver};
 
 /// The driver's buffers: received (a packet is 266 bytes at most), sent (a list of networks).
 const RECEIVE_BUFFER: u32 = 512;
@@ -60,7 +60,7 @@ pub(crate) fn start() -> Option<Console> {
     let (actions_tx, actions) = mpsc::channel();
     let (news, news_rx) = mpsc::channel();
     let spawned = tasks::spawn(
-        Class::Improv,
+        Driver::Improv,
         Box::new(move || serve(usb, &actions_tx, &news_rx)),
     );
     match spawned {

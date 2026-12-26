@@ -6,7 +6,7 @@
 //! (`femtochess_platform::usb::KNOWN`: its IDs, its transport, its serial settings, its kind, the
 //! boards to probe for when its IDs are a USB-serial chip's own) is opened as a [`UsbLink`], the
 //! [`BoardLink`] the application's reader reads with the board's protocol (the e-board's,
-//! Certabo's, ChessLink's, Chessnut's: `femtochess_core::reader`); what a board other than the
+//! Certabo's, ChessLink's, Chessnut's: `femtochess_eboard_reader`); what a board other than the
 //! e-board sends first is logged too, until real boards have confirmed their protocols.
 //!
 //! The reader runs on a thread of its own ([`spawn_reader`]), which opens the link and, whenever
@@ -26,16 +26,16 @@ use esp_idf_svc::sys::{
     ESP_ERR_INVALID_RESPONSE, ESP_ERR_NOT_FOUND, ESP_ERR_NOT_SUPPORTED, ESP_OK, EspError, esp_err_t,
 };
 use femtochess_board_logic::text::{dump, zero_ended};
-use femtochess_core::reader::{self, BoardEvent, BoardRequest};
+use femtochess_eboard_reader::{self as reader, BoardEvent, BoardRequest};
 use femtochess_platform::usb::{KnownBoard, Parity, Serial, StopBits, Transport};
-use femtochess_platform::{BoardKind, BoardLink, LinkError};
+use femtochess_platform::{BoardKind, BoardLink, LinkError, SystemClock, ThreadClass, Threads};
 use log::{info, warn};
 
 use crate::ble::{self, Boards};
 use crate::board::{self, Board};
 use crate::ffi::chips::Voltmeter;
 use crate::ffi::usb as host;
-use crate::tasks::{self, Class};
+use crate::tasks::AppThreads;
 
 /// How long the reader waits for a board at the boot, before it says the board is lost: a board
 /// plugged in at the boot is enumerated half a second or so after the USB host starts.
@@ -110,8 +110,8 @@ pub(crate) fn spawn_reader(
     events: Sender<BoardEvent>,
     requests: Receiver<BoardRequest>,
 ) -> std::io::Result<JoinHandle<()>> {
-    tasks::spawn(
-        Class::BoardReader,
+    AppThreads.spawn(
+        ThreadClass::EboardReader,
         Box::new(move || {
             let first: Box<dyn BoardLink> = match UsbLink::find(AT_BOOT, voltmeter) {
                 Ok(link) => Box::new(link),
@@ -119,6 +119,7 @@ pub(crate) fn spawn_reader(
             };
             let mut next_look = Instant::now();
             reader::read_reconnecting(
+                &SystemClock::new(),
                 first,
                 move || {
                     let why = match UsbLink::find(Duration::ZERO, voltmeter) {

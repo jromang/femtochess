@@ -2,7 +2,7 @@
 
 use std::fs::{self, File};
 use std::io::{BufWriter, Error, ErrorKind, Result};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use femtochess_bounded::read_whole;
@@ -60,6 +60,11 @@ pub(super) struct Archive {
     pub(super) size: u32,
 }
 
+/// What a reading's own file says of it.
+fn read_about(path: &Path) -> Result<Value> {
+    Ok(serde_json::from_str(&fs::read_to_string(path)?)?)
+}
+
 impl Session {
     /// The reader agreed: the reading's folder, with what they answered.
     pub(super) fn begin(config: &Config, answers: Answers) -> Result<Session> {
@@ -94,24 +99,27 @@ impl Session {
 
     /// The reading that has a folder on the card, in the device's language.
     pub(super) fn unfinished(config: &Config) -> Option<Session> {
-        fs::read_dir(&config.folder)
-            .ok()?
-            .flatten()
-            .find_map(|entry| {
-                let name = entry.file_name().to_str()?.to_string();
-                let text = fs::read_to_string(entry.path().join(ABOUT)).ok()?;
-                let about: Value = serde_json::from_str(&text).ok()?;
-                let list = about["list"].as_str()?;
-                if about["language"] != config.language.code() || !LISTS.contains(&list) {
-                    return None;
-                }
-                Some(Session {
-                    parent: config.folder.clone(),
-                    script: Script::new(config.language, list),
-                    name,
-                    about,
-                })
+        let entries = fs::read_dir(&config.folder).inspect_err(|e| {
+            if e.kind() != ErrorKind::NotFound {
+                warn!("recorder: {}: {e}", config.folder.display());
+            }
+        });
+        entries.into_iter().flatten().flatten().find_map(|entry| {
+            let name = entry.file_name().to_str()?.to_string();
+            let about = read_about(&entry.path().join(ABOUT))
+                .inspect_err(|e| warn!("recorder: the reading {name} is passed over: {e}"))
+                .ok()?;
+            let list = about["list"].as_str()?;
+            if about["language"] != config.language.code() || !LISTS.contains(&list) {
+                return None;
+            }
+            Some(Session {
+                parent: config.folder.clone(),
+                script: Script::new(config.language, list),
+                name,
+                about,
             })
+        })
     }
 
     fn folder(&self) -> PathBuf {
@@ -134,7 +142,7 @@ impl Session {
             .count()
     }
 
-    /// The parts heard again and approved, if that was kept.
+    /// The parts heard again and approved, if that was kept: else they are heard again.
     pub(super) fn reviewed(&self) -> Option<usize> {
         let kept = fs::read_to_string(self.folder().join(REVIEWED)).ok()?;
         kept.parse().ok()

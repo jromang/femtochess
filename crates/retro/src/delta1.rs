@@ -262,7 +262,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to, target};
 use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
@@ -328,7 +328,7 @@ impl Hands for Machine {
     /// underpromotion.
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.promotion().is_some_and(|role| role != Role::Queen) {
-            return Err(Halt::Crashed);
+            return Err(Halt::Refused);
         }
         let Some(from) = m.from() else {
             return Ok(());
@@ -351,7 +351,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         keypad::answer(self, position, longest, stop)
     }
 }

@@ -119,8 +119,9 @@ without a header. Keep the raw data outside version control.
 python -B tools/vintage/rv32/block_order.py "$profile.labels" "$profile.blocks" "$profile.edges" \
   > target/order.rs
 rustfmt --edition 2024 target/order.rs
-cmp target/order.rs crates/retro/src/jit68k/region/emit/order.rs
 ```
+
+The result is `ORDER` and `SHARES` in `crates/retro/src/eag68k/profile.rs`.
 
 ## Reproduction on the board
 

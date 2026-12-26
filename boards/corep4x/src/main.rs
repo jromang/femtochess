@@ -85,7 +85,7 @@ use log::{error, info, warn};
 
 use crate::ffi::heap::PsramFirst;
 use crate::ffi::system::{self, DataCache};
-use crate::tasks::Class;
+use crate::tasks::Driver;
 
 /// Where the SD card is mounted.
 const SD: &str = "/sdcard";
@@ -116,7 +116,7 @@ fn main() {
     tasks::report("boot");
     // With a stack of its own size (the main task's is set by ESP-IDF's configuration).
     let app = tasks::spawn(
-        Class::App,
+        Driver::App,
         Box::new(move || {
             // Without the application the screen would stay as it is until the power goes: a crash
             // tells why, and the next start may do better.

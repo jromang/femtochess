@@ -5,10 +5,11 @@
 //! a book of any size costs no memory (on the board it stays on the SD card).
 
 use std::io::{self, Read, Seek, SeekFrom};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use femtochess_polyglot::{decode, key};
 use femtochess_random::Xorshift64;
+use log::warn;
 use shakmaty::{Chess, Move};
 
 use crate::{Engine, EngineError, Limits, SearchResult};
@@ -181,8 +182,12 @@ impl<E, R: Read + Seek> WithBook<E, R> {
     /// cannot be read: the engine plays).
     fn book_move(&mut self, position: &Chess) -> Option<Move> {
         let random = self.chance.draw();
-        let mut book = self.book.lock().ok()?;
-        book.as_mut()?.pick(position, random).ok()?
+        // A book is only read: whole even after a panic.
+        let mut book = self.book.lock().unwrap_or_else(PoisonError::into_inner);
+        book.as_mut()?
+            .pick(position, random)
+            .inspect_err(|e| warn!("the opening book is not read, the engine plays: {e}"))
+            .unwrap_or_default()
     }
 }
 

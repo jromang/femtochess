@@ -250,7 +250,7 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 
 /// The Chess Challenger's ranks A to H and files 1 to 8 (its 6 without a top bar).
 const CC1_RANKS: [u8; 8] = seg7::FILES_LOW_G;
@@ -265,8 +265,7 @@ fn level_number(model: Model, level: &str) -> Option<u8> {
     if level.is_empty() {
         return Some(1);
     }
-    let n: u8 = level.parse().ok()?;
-    (1..=model.levels()).contains(&n).then_some(n)
+    crate::opponent::number_in(level, 1..=model.levels())
 }
 
 /// The machine's state of the game: its board turned round or not.
@@ -423,7 +422,7 @@ impl Hands for Player {
     /// piece cannot be given to them.
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.promotion().is_some_and(|role| role != Role::Queen) {
-            return Err(Halt::Stopped);
+            return Err(Halt::Refused);
         }
         let two_steps = self.machine.model != Model::Cc10c;
         match m {
@@ -478,7 +477,7 @@ impl Hands for Player {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         keypad::answer(self, position, longest, stop)
     }
 }

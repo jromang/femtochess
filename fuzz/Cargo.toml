@@ -76,9 +76,9 @@ femtochess-engines = { path = "../crates/engines" }
 femtochess-http-server = { path = "../crates/http-server" }
 femtochess-lichess = { path = "../crates/lichess" }
 femtochess-maia3 = { path = "../crates/maia3" }
-femtochess-otree = { path = "../crates/otree" }
+femtochess-otree = { path = "../crates/otree", features = ["builder"] }
 femtochess-platform = { path = "../crates/platform" }
-femtochess-puzzles = { path = "../crates/puzzles" }
+femtochess-puzzles = { path = "../crates/puzzles", features = ["builder"] }
 femtochess-random = { path = "../crates/random" }
 femtochess-remote = { path = "../crates/remote" }
 femtochess-retro = { path = "../crates/retro" }

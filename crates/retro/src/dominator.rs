@@ -295,7 +295,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, LOOK, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -391,8 +391,10 @@ impl Sensory for Machine {
 
     /// The status LED of the promotion's piece at the last look: on the Dominator row 8, columns 4 (queen), 3,
     /// 2, 1 (knight); on the Galaxy column 6, rows 4 (queen) to 1 (Ronco's interfaces).
-    fn promotion(&mut self, _to: Square) -> Option<Role> {
-        let leds = self.last?;
+    fn promotion(&mut self, _to: Square) -> Result<Option<Role>, Halt> {
+        let Some(leds) = self.last else {
+            return Ok(None);
+        };
         let lit = |n: usize| {
             if self.model.galaxy() {
                 leds.duty(n, 6) > LIT
@@ -400,15 +402,15 @@ impl Sensory for Machine {
                 leds.duty(8, n) > LIT
             }
         };
-        [
+        let lit = [
             (4, Role::Queen),
             (3, Role::Rook),
             (2, Role::Bishop),
             (1, Role::Knight),
         ]
         .into_iter()
-        .find(|&(n, _)| lit(n))
-        .map(|(_, role)| role)
+        .find(|&(n, _)| lit(n));
+        Ok(lit.map(|(_, role)| role))
     }
 
     /// Once its promotion's piece is read, the square it goes to is pressed again (Ronco's
@@ -448,7 +450,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, position, longest, stop)
     }
 }

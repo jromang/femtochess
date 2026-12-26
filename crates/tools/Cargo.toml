@@ -15,8 +15,8 @@ femtochess-eboard-proto.workspace = true
 # With the int8 weights' writer.
 femtochess-maia3 = { workspace = true, features = ["builder"] }
 femtochess-nn.workspace = true
-femtochess-otree.workspace = true
-femtochess-puzzles.workspace = true
+femtochess-otree = { workspace = true, features = ["builder"] }
+femtochess-puzzles = { workspace = true, features = ["builder"] }
 femtochess-random.workspace = true
 femtochess-retro.workspace = true
 # The Maia-3 golden positions (gzipped JSON lines).

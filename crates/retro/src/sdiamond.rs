@@ -4,7 +4,7 @@
 use crate::{
     cpu::h8s::{Board, Cpu},
     devices::leds::{self, LedMatrix},
-    follow::{Clocked, Halt, Hands, Shown},
+    follow::{Clocked, FollowError, Halt, Hands, Shown},
     opponent::{Program, square_named},
     player::pressure::{self, PressureBoard},
     rom::VerifiedSet,
@@ -178,7 +178,7 @@ impl PressureBoard for Machine {
             Role::Rook => 16,
             Role::Bishop => 32,
             Role::Knight => 64,
-            _ => return Err(Halt::Crashed),
+            _ => return Err(Halt::Refused),
         };
         self.key(1, key, stop)
     }
@@ -203,7 +203,7 @@ impl PressureBoard for Machine {
                 }
             }
         }
-        Err(Halt::Crashed)
+        Err(Halt::Refused)
     }
 
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
@@ -223,7 +223,12 @@ impl Hands for Machine {
         self.key(2, 1, stop)
     }
 
-    fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
+    fn answer_within(
+        &mut self,
+        p: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
         pressure::answer(self, p, longest, stop)
     }
 }

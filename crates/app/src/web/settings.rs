@@ -59,6 +59,7 @@ impl App {
             computers: self.services.computers().is_some(),
             audio: self.capabilities.audio_out,
             card: self.records.has_card(),
+            // Not shown when the card does not say.
             free: self.records.files().free_space().ok(),
             language: language.code().to_owned(),
             zone: p.time_zone.clone(),

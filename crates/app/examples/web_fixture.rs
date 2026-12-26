@@ -22,8 +22,8 @@ use std::time::{Duration, Instant};
 
 use femtochess_app::TICK;
 use femtochess_core::board::{Orientation, codes_from_board};
+use femtochess_core::eboard::BoardEvent;
 use femtochess_core::preferences::Preferences;
-use femtochess_core::reader::BoardEvent;
 use femtochess_core::shakmaty::Board;
 use femtochess_core::{estimate, puzzle, repertoire};
 use femtochess_ui_model::Command;

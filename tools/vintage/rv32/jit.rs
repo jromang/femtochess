@@ -290,7 +290,7 @@ pub fn region(
         };
         #[cfg(feature = "aot")]
         let aot = image.aot_source().is_some_and(|(raw, _, _)| {
-            let matched = v11_matches(raw.as_ptr(), size_of_val(raw)) != 0;
+            let matched = v11_matches(raw.as_ptr(), size_of_val(&raw[..])) != 0;
             if std::env::var_os("AOT_REQUIRE").is_some() {
                 assert!(matched, "stale AOT object");
             }
@@ -320,7 +320,7 @@ pub fn region(
                 std::fs::write(dir.join("guest"), text).unwrap();
                 std::fs::write(dir.join("bases"), format!("{base} {anchor}")).unwrap();
             }
-            for (file, words) in [("raw", raw), ("compact", image.words())] {
+            for (file, words) in [("raw", &raw[..]), ("compact", image.words())] {
                 let bytes: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
                 std::fs::write(dir.join(file), bytes).unwrap();
             }

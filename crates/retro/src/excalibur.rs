@@ -19,7 +19,7 @@ pub use crate::follow::Halt;
 use crate::mephisto::Key;
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
 use crate::player::sensors::{self, FINGER, SensorBoard};
 // MAME's effective clock, allowing for bus arbitration and wait states.
 const CLOCK: u64 = 5_000_000;
@@ -296,7 +296,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensors::answer(self, position, longest, stop)
     }
 }

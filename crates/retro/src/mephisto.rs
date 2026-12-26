@@ -39,7 +39,7 @@ use shakmaty::{Bitboard, Square};
 use crate::cmos65::{blank_image, put};
 use crate::devices::led_sampler::LedSampler;
 pub use crate::follow::Halt;
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 
 /// The crystal of Rebel 5.0, MM IV and MM V: 4.9152 MHz.
 pub const CLOCK: u64 = 4_915_200;
@@ -887,7 +887,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         (self.alone, self.lifted) = (None, None);
         let shown = sensors::answer(self, position, longest, stop);
         (self.alone, self.lifted) = (None, None);

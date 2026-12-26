@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use femtochess_app::{App, Config, Makers, Network, NewsFrom, OpenSpeaker, Parts, TICK};
 use femtochess_core::board::{Orientation, codes_from_board};
+use femtochess_core::eboard::{BoardEvent, BoardRequest};
 use femtochess_core::preferences::Opponent;
-use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Color, Position, Role, Square};

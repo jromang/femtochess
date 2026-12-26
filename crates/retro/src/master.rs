@@ -3,7 +3,7 @@
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
 use crate::devices::led_sampler::LedSampler;
-use crate::follow::{Clocked, Halt, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
 use crate::opponent::{Program, number_in};
 use crate::player::pressure::{self, PressureBoard};
 use crate::rom::VerifiedSet;
@@ -123,7 +123,7 @@ impl Machine {
                 return Ok(());
             }
         }
-        Err(Halt::Crashed)
+        Err(Halt::Refused)
     }
     fn promote(&mut self, to: Square, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.press_promotion(role, stop)?;
@@ -158,7 +158,7 @@ impl PressureBoard for Machine {
             Role::Rook => (8, 64),
             Role::Bishop => (9, 1),
             Role::Knight => (9, 2),
-            _ => return Err(Halt::Crashed),
+            _ => return Err(Halt::Refused),
         };
         self.press(row, bit, 1., stop)
     }
@@ -204,7 +204,7 @@ impl Hands for Machine {
         pos: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         pressure::answer(self, pos, longest, stop)
     }
 }

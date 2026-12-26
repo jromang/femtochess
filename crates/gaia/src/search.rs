@@ -10,10 +10,11 @@ use std::time::Duration;
 use femtochess_engines::uci::{InfoReader, read_move};
 use femtochess_engines::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
 use gaiachess::threads::STOP;
+use log::warn;
 use shakmaty::{Chess, Position};
 
 use crate::position::{gaia_position, search_limits};
-use crate::{Gaia, HELPER_STACK};
+use crate::{Gaia, GaiaError, HELPER_STACK};
 
 /// How often the helper looks at FemtoChess's stop: well within the 50 ms an engine has to stop.
 const WATCH: Duration = Duration::from_millis(5);
@@ -86,8 +87,7 @@ impl Gaia {
         limits: &Limits,
         mode: Mode,
     ) -> Result<Option<SearchResult>, EngineError> {
-        let gaia = gaia_position(position, history)
-            .ok_or_else(|| EngineError::NoSearch("Gaia does not read the position".into()))?;
+        let gaia = gaia_position(position, history).map_err(EngineError::no_search)?;
         let (lines, report) = match mode {
             Mode::Play => (1, None),
             Mode::Analyze { lines, report } => (lines.max(1), Some(report)),
@@ -106,9 +106,13 @@ impl Gaia {
                 });
             let helper = match helper {
                 Err(e) if needed => {
-                    return Err(EngineError::NoSearch(format!("Gaia's helper: {e}")));
+                    return Err(EngineError::no_search(GaiaError::Helper(e)));
                 }
-                helper => helper.ok(),
+                Err(e) => {
+                    warn!("Gaia searches without its helper: {e}");
+                    None
+                }
+                Ok(helper) => Some(helper),
             };
             let limits = search_limits(position, limits);
             let (best, ponder) = self.pool.start_search(&gaia, limits);

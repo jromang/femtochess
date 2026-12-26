@@ -48,6 +48,11 @@ pub(crate) trait Io68k: std::any::Any {
     fn link_status(&self) -> super::LinkStatus {
         super::LinkStatus::ABSENT
     }
+    /// What the translator of the later processors has to know of the machine.
+    #[cfg(feature = "m68k-jit")]
+    fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
+        None
+    }
     /// Dedicated digit/LED and row selector ports. Writes here cannot insert
     /// waits, change interrupt levels or remap memory.
     #[cfg(feature = "m68k-jit")]
@@ -199,6 +204,10 @@ impl<'a> Bus68k<'a> {
         self
     }
 
+    #[cfg(feature = "m68k-jit")]
+    pub(crate) fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
+        self.io.jit_profile()
+    }
     #[cfg(feature = "m68k-jit")]
     pub(crate) fn link_status(&self) -> super::LinkStatus {
         self.io.link_status()

@@ -7,6 +7,7 @@
 use super::copy_test::NoIo;
 use super::{BANK, Region, TEXT, check_copy};
 use crate::bus68k::{Bus68k, Pins};
+use crate::eag68k::EAG_040;
 use m68k::{Cpu, Model};
 use std::sync::Arc;
 
@@ -26,34 +27,33 @@ macro_rules! cases {
 
         #[cfg(all(test, feature = "jit-check"))]
         mod tests {
-            use crate::jit68k::TraceMode;
+            use crate::jit68k::Target;
             use crate::rv32::tests::host;
 
-            /// In the layout of a PC or QEMU, then in the board's, which copies with the P4's
-            /// vector unit.
-            fn in_both_layouts(case: fn()) {
+            /// As for a PC or QEMU, then as for the board.
+            fn on_both_targets(case: fn()) {
                 host::install();
-                for mode in [TraceMode::LongCounted, TraceMode::Latency] {
-                    mode.select();
+                for target in [Target::Rv32, Target::P4] {
+                    target.select();
                     case();
                 }
             }
 
             #[test]
             fn check_copy() {
-                in_both_layouts(super::check_copy);
+                on_both_targets(super::check_copy);
             }
 
             #[test]
             fn every_opcode_word() {
                 // One that goes down says that the emitter declines what it used to translate.
-                in_both_layouts(|| assert_eq!(super::every_opcode_word(), 33_897));
+                on_both_targets(|| assert_eq!(super::every_opcode_word(), 33_897));
             }
 
             $(
                 #[test]
                 fn $case() {
-                    in_both_layouts(super::$module::$case);
+                    on_both_targets(super::$module::$case);
                 }
             )*
         }
@@ -137,7 +137,7 @@ impl Board {
 }
 
 fn compile(bus: &Bus68k<'_>, anchor: Option<u32>) -> Arc<Region> {
-    Region::compile(bus, 0..TEXT, anchor).expect("a region")
+    Region::compile(bus, &EAG_040, anchor).expect("a region")
 }
 
 /// A 68040 at `pc` in the region, with the A5 that it was compiled for.

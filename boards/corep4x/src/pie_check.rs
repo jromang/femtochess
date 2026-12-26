@@ -52,7 +52,7 @@ use shakmaty::fen::Fen;
 use shakmaty::{CastlingMode, Chess};
 
 use crate::ffi::pie;
-use crate::tasks::{self, Class};
+use crate::tasks::{self, Driver};
 
 mod gaia;
 
@@ -65,7 +65,7 @@ const HZ: f64 = 400e6;
 fn on_second_core<T: Send + 'static>(check: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     let spawned = tasks::spawn(
-        Class::KernelCheck,
+        Driver::KernelCheck,
         Box::new(move || {
             let _ = tx.send(check());
         }),

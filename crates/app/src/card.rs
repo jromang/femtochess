@@ -1,5 +1,6 @@
 //! The card's files that stay open: the opening tree, the puzzles, the opening book trained.
 
+use std::io::ErrorKind;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use femtochess_core::shakmaty::Chess;
@@ -14,6 +15,19 @@ type CardFile = Box<dyn ReadSeek>;
 
 /// The opening tree, which the comparison of moves reads from a thread of its own.
 pub(crate) type SharedTree = Arc<Mutex<Tree<CardFile>>>;
+
+/// The whole of a file that a card may lack; one that is there and cannot be read is logged.
+pub(crate) fn whole(files: &impl Files, path: &str) -> Option<Vec<u8>> {
+    match files.read(path) {
+        Ok(bytes) => Some(bytes),
+        Err(e) => {
+            if e.kind() != ErrorKind::NotFound {
+                warn!("{path}: {e}");
+            }
+            None
+        }
+    }
+}
 
 /// The card's opening tree, if it has one that can be read.
 pub(crate) fn opening_tree(files: &impl Files) -> Option<Tree<CardFile>> {

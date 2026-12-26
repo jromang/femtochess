@@ -203,7 +203,7 @@ pub fn link_status(lang: Language, status: &crate::LinkStatus) -> String {
         LinkStatus::WaitingOn(port) => message!(lang, "link-waiting-on", port = port),
         LinkStatus::Connected(name) => message!(lang, "link-connected", name = name),
         LinkStatus::Lost(why) => {
-            use femtochess_core::reader::Lost;
+            use femtochess_core::eboard::Lost;
             match why {
                 Lost::Unplugged => message!(lang, "link-unplugged"),
                 Lost::Unanswered(_) => message!(lang, "link-unanswered"),

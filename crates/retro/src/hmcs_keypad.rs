@@ -5,7 +5,7 @@ use crate::devices::seg7;
 use crate::{
     cpu::hmcs40::{Bus, Part},
     devices::leds::LedMatrix,
-    follow::{Clocked, Halt, Hands, Shown, target},
+    follow::{Clocked, FollowError, Halt, Hands, Shown, target},
     hmcs::{self, Core},
     opponent::{Program, number_in},
     player::keypad::{self, Keypad},
@@ -172,7 +172,7 @@ impl Program for Machine {
                         return Ok(());
                     }
                 }
-                Err(Halt::Crashed)
+                Err(Halt::Refused)
             }
             Model::Deluxe => {
                 self.key(0, 4, stop)?;
@@ -200,9 +200,9 @@ impl Keypad for Machine {
 impl Hands for Machine {
     fn play(&mut self, p: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.promotion().is_some_and(|r| r != Role::Queen) {
-            return Err(Halt::Crashed);
+            return Err(Halt::Refused);
         }
-        for sq in [m.from().ok_or(Halt::Crashed)?, target(p, m)] {
+        for sq in [m.from().ok_or(Halt::Refused)?, target(p, m)] {
             self.coordinate(u8::from(sq.file()), stop)?;
             self.coordinate(u8::from(sq.rank()), stop)?;
         }
@@ -219,7 +219,12 @@ impl Hands for Machine {
             stop,
         )
     }
-    fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
+    fn answer_within(
+        &mut self,
+        p: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
         keypad::answer(self, p, longest, stop)
     }
 }

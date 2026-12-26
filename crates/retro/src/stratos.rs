@@ -744,7 +744,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 impl Machine {
@@ -850,10 +850,10 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         self.taken_en_passant(m);
-        Some(Shown { m, at })
+        Ok(Shown { m, at })
     }
 }
 

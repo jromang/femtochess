@@ -193,6 +193,22 @@ written whole, else "Out of buffer"): it is 4 KB now, 2 KB before. The receive b
    that the manifest names, its attestation. To retry the workflow, select the latest stable release
    tag: an image that it built from that tag is taken again.
 
+**Forum announcements.** Preview the changelog entry and downloads locally with
+`python3 tools/release/announce.py vX.Y.Z`. After a stable release deploys to Pages, the workflow
+saves the same Markdown as the `forum-announcement` artefact. Manual deployments skip this job.
+
+To publish to [Announcements](https://femtochess.discourse.group/c/announcements/4), set the
+repository's Actions variable `DISCOURSE_API_USERNAME` to the exact forum username and store the
+key in the Actions secret `DISCOURSE_API_KEY`. [Create a single-user key](https://meta.discourse.org/t/create-and-configure-an-api-key/230124)
+with only the granular `topics:write` permission. Leave `topic_id` blank to allow new topics.
+The key can post wherever the account can, so prefer a dedicated account with limited permissions
+that can start topics in Announcements.
+
+Without both settings the workflow only prepares the preview. When configured, it waits up to
+15 minutes for both desktop downloads before posting.
+If publication fails, check the forum and moderation queue before rerunning the failed job.
+The workflow recognises its own topics by release tag. A manually created post lacks that identifier.
+
 **The `release` environment**, in the repository's settings on GitHub, guards the key: restrict it to
 release tags, limit the creation of tags to maintainers, and give it a **required reviewer**, so that
 no signature is made before someone has looked at the run.

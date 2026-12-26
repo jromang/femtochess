@@ -122,6 +122,7 @@ impl Record {
             .set_supported_comment_length(4096)
             .finish()
             .read_game(&mut Reading)
+            // A text in memory is always read.
             .ok()
             .flatten()
             .flatten()

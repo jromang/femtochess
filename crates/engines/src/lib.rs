@@ -4,6 +4,7 @@
 //! runs one on its own thread, and can build it there. Stopping goes through the [`StopFlag`] in [`Limits`], which the
 //! engine polls (a `stop(&mut self)` method could not be called during a search).
 
+use std::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -111,16 +112,29 @@ pub struct SearchResult {
     pub score: Option<Score>,
 }
 
+/// What made an engine fail, in the engine's own terms.
+pub type Cause = Arc<dyn Error + Send + Sync>;
+
 /// An engine that failed, as opposed to one that has no move to give.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum EngineError {
     /// The computer it runs on does not answer.
     #[error("no answer: {0}")]
-    Unreachable(String),
+    Unreachable(#[source] Cause),
     /// It could not search, on this device.
     #[error("no search: {0}")]
-    NoSearch(String),
+    NoSearch(#[source] Cause),
+}
+
+impl EngineError {
+    pub fn unreachable(cause: impl Into<Box<dyn Error + Send + Sync>>) -> EngineError {
+        EngineError::Unreachable(cause.into().into())
+    }
+
+    pub fn no_search(cause: impl Into<Box<dyn Error + Send + Sync>>) -> EngineError {
+        EngineError::NoSearch(cause.into().into())
+    }
 }
 
 /// A chess engine.

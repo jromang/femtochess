@@ -356,7 +356,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -451,10 +451,12 @@ impl Sensory for Machine {
 
     /// The Europa: the piece's status LED at the last look; the Professor: the piece's symbol
     /// on the LCD (Ronco's interfaces).
-    fn promotion(&mut self, _to: Square) -> Option<Role> {
-        match self.model {
+    fn promotion(&mut self, _to: Square) -> Result<Option<Role>, Halt> {
+        Ok(match self.model {
             Model::Europa => {
-                let status = self.last_status?;
+                let Some(status) = self.last_status else {
+                    return Ok(None);
+                };
                 [
                     (6, Role::Queen),
                     (5, Role::Rook),
@@ -475,7 +477,7 @@ impl Sensory for Machine {
             .find(|&(s, _)| self.lcd_segment(0, s))
             .map(|(_, role)| role),
             Model::Yeno416Xl => None,
-        }
+        })
     }
 
     /// The Europa and the Professor want the promotion's square pressed once more (Ronco's
@@ -522,14 +524,13 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = sensory::answer(self, position, longest, stop)?;
         if self.model != Model::Yeno416Xl || !m.is_promotion() {
-            return Some(Shown { m, at });
+            return Ok(Shown { m, at });
         }
-        let role = self.tried_promotion(m.to(), stop).ok()?;
-        crate::follow::move_from_to(position, m.from()?, m.to(), Some(role))
-            .map(|m| Shown { m, at })
+        let role = self.tried_promotion(m.to(), stop)?;
+        Shown { m, at }.promoting(position, Some(role))
     }
 }
 

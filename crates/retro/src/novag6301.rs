@@ -439,7 +439,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 /// An LED on for this share of a look is lit.
@@ -465,8 +465,7 @@ impl Level {
     fn of(model: Model, level: &str) -> Option<Level> {
         let level = level.trim().to_ascii_lowercase();
         if model == Model::ConstellationJr {
-            let n: u8 = level.parse().ok()?;
-            return (1..=8).contains(&n).then_some(Level::Number(n));
+            return crate::opponent::number_in(&level, 1..=8).map(Level::Number);
         }
         let mut chars = level.chars();
         let file = File::from_char(chars.next()?)?;
@@ -561,7 +560,7 @@ impl PressureBoard for Machine {
         if role == Role::Queen {
             Ok(())
         } else {
-            Err(Halt::Stopped)
+            Err(Halt::Refused)
         }
     }
 
@@ -587,7 +586,7 @@ impl Clocked for Machine {
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.promotion().is_some_and(|r| r != Role::Queen) {
-            return Err(Halt::Stopped);
+            return Err(Halt::Refused);
         }
         pressure::play(self, position, m, stop)?;
         if self.model == Model::ConstellationJr {
@@ -608,13 +607,13 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         if self.model == Model::ConstellationJr {
-            self.extra_pieces(m, stop).ok()?;
+            self.extra_pieces(m, stop)?;
         }
-        self.run(SETTLE, stop).ok()?;
-        Some(Shown { m, at })
+        self.run(SETTLE, stop)?;
+        Ok(Shown { m, at })
     }
 }
 

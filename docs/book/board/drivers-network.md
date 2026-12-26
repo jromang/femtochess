@@ -234,7 +234,7 @@ and `components/femtochess_net/shim.c`.
 - **Other boards over Bluetooth** (not done): the Pegasus as a board would need a central to the
   same Nordic UART service, the developer key sent first, the USB e-board's protocol in the
   Pegasus's framing and its occupancy-only dump (a codec of the Pegasus's own, the occupancy-only
-  game of `crates/core`'s `sentio`, the promotion piece asked on the screen). Square Off would need
+  game of `crates/eboard-reader`'s `sentio`, the promotion piece asked on the screen). Square Off would need
   its service's UUIDs and its protocol (none in PicoChess), the occupancy-only game, and the
   engine's moves sent for its arm to play. Millennium's ChessLink module over Bluetooth would need
   only its UUIDs (PicoChess has a Bluetooth transport for it): its codec is the USB one.

@@ -6,12 +6,11 @@ use std::io::{self, BufRead, BufReader, Read};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use femtochess_platform::{Http, HttpRequest, HttpResponse, Method};
+use femtochess_platform::{Clock, Http, HttpRequest, HttpResponse, Method};
 use log::warn;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::clock::Clock;
 use crate::pace::{Limits, Server, slow_down};
 use crate::{Error, HOST};
 

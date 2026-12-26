@@ -12,22 +12,27 @@ use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, EnPassantMode, Position};
 
+use crate::GaiaError;
+
 /// The game in Gaia's terms: its first position, then its moves, so that Gaia sees the
 /// repetitions; the position alone if `history` does not lead to it.
-pub(crate) fn gaia_position(position: &Chess, history: &[Chess]) -> Option<GaiaPosition> {
+pub(crate) fn gaia_position(
+    position: &Chess,
+    history: &[Chess],
+) -> Result<GaiaPosition, GaiaError> {
     let fen = |p: &Chess| Fen::from_position(p, EnPassantMode::Legal).to_string();
     let game = history.last().is_some_and(|last| last == position);
     let Some(first) = history.first().filter(|_| game) else {
-        return GaiaPosition::from_fen(&fen(position)).ok();
+        return GaiaPosition::from_fen(&fen(position)).map_err(GaiaError::Position);
     };
-    let mut gaia = GaiaPosition::from_fen(&fen(first)).ok()?;
+    let mut gaia = GaiaPosition::from_fen(&fen(first)).map_err(GaiaError::Position)?;
     for pair in history.windows(2) {
-        let m = move_between(&pair[0], &pair[1])?;
+        let m = move_between(&pair[0], &pair[1]).ok_or(GaiaError::Game)?;
         let uci = UciMove::from_standard(m).to_string();
-        gaia.make_move(gaia_move(&gaia, &uci)?);
+        gaia.make_move(gaia_move(&gaia, &uci).ok_or(GaiaError::Game)?);
         gaia.rebase_history();
     }
-    Some(gaia)
+    Ok(gaia)
 }
 
 /// Gaia's legal move written `uci`.

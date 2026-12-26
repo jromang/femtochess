@@ -324,7 +324,7 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, Sensory};
 
 /// A short press, as Ronco's interfaces press keys while setting a level (a longer one
@@ -333,9 +333,8 @@ const TAP: f64 = 0.3;
 
 /// A level of the table: La Régence's 1 to 8, the Chess 2001's 1 to 12.
 fn level_number(model: Model, level: &str) -> Option<u8> {
-    let n: u8 = level.trim().parse().ok()?;
     let highest = if model == Model::Regence { 8 } else { 12 };
-    (1..=highest).contains(&n).then_some(n)
+    crate::opponent::number_in(level, 1..=highest)
 }
 
 impl Machine {
@@ -421,25 +420,25 @@ impl Sensory for Machine {
     /// La Régence's own promotion, asked once the pawn is down (Ronco's interface): each
     /// piece's key, queen, knight, bishop, rook, until the promotion square's LED lights; the
     /// Chess 2001 promotes to a queen.
-    fn promotion(&mut self, to: Square) -> Option<Role> {
+    fn promotion(&mut self, to: Square) -> Result<Option<Role>, Halt> {
         if self.model == Model::Chess2001 {
-            return Some(Role::Queen);
+            return Ok(Some(Role::Queen));
         }
         if self.put != Some(to) {
             // Not yet: the pawn is not down.
-            return None;
+            return Ok(None);
         }
         for role in [Role::Queen, Role::Knight, Role::Bishop, Role::Rook] {
-            self.press(Machine::piece_key(role), TAP, &|| false).ok()?;
+            self.press(Machine::piece_key(role), TAP, &|| false)?;
             for _ in 0..5 {
                 self.lit();
-                self.run(0.1, &|| false).ok()?;
+                self.run(0.1, &|| false)?;
                 if self.leds().contains(to) {
-                    return Some(role);
+                    return Ok(Some(role));
                 }
             }
         }
-        Some(Role::Queen)
+        Ok(Some(Role::Queen))
     }
 }
 
@@ -468,7 +467,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, position, longest, stop)
     }
 }

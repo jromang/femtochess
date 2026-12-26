@@ -39,7 +39,7 @@ use crate::board::{self, Board};
 use crate::ffi::audio;
 use crate::ffi::chips::Output;
 use crate::ffi::i2c::Bus;
-use crate::tasks::{self, Class};
+use crate::tasks::{self, Driver};
 
 /// The rate of the samples, in Hz: the voices' own (see the module's documentation).
 pub(crate) const RATE: u32 = 24_000;
@@ -201,7 +201,7 @@ impl Microphones {
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&stop);
         let thread = tasks::spawn(
-            Class::Microphones,
+            Driver::Microphones,
             Box::new(move || {
                 let mut failed = false;
                 while !stopped.load(Ordering::Relaxed) {
@@ -283,7 +283,7 @@ impl Speaker {
     pub(crate) fn start(codec: Codec, amplifier: Option<Output>) -> std::io::Result<Speaker> {
         let (sources, given) = mpsc::channel();
         let thread = tasks::spawn(
-            Class::Sound,
+            Driver::Sound,
             Box::new(move || play(&codec, amplifier, &given)),
         )?;
         Ok(Speaker {

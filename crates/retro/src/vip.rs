@@ -279,7 +279,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to, target};
 use crate::primo::{level_number, level_shown};
 
 /// A key press, as Ronco's interfaces press them.
@@ -331,10 +331,10 @@ fn move_shown(position: &Chess, d: [u8; 4]) -> Option<(Move, bool)> {
 impl Machine {
     /// The level the LCD shows after Level (its group and number, `Ft 2`), as a number from 1 to
     /// 48.
-    pub fn shown_level(&mut self) -> Option<u8> {
+    pub fn shown_level(&mut self) -> Result<Option<u8>, Halt> {
         self.lcd();
-        self.run(LOOK, &|| false).ok()?;
-        level_shown(self.lcd())
+        self.run(LOOK, &|| false)?;
+        Ok(level_shown(self.lcd()))
     }
 
     /// Sets the level as Ronco's interfaces do: Level, Level again until its group shows, the
@@ -344,7 +344,7 @@ impl Machine {
         let (group, number) = (level / 8, level % 8);
         self.press(Key::Level, TAP, stop)?;
         self.run(1.0, stop)?;
-        let shown = self.shown_level().map_or(0, |n| n - 1);
+        let shown = self.shown_level()?.map_or(0, |n| n - 1);
         for _ in 0..(6 + group - shown / 8) % 6 {
             self.press(Key::Level, TAP, stop)?;
         }
@@ -413,13 +413,13 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let start = self.seconds();
         let quiet = self.speaker();
         let mut steady = Steady::new(STEADY, start);
         self.lcd();
         while self.seconds() - start < longest {
-            self.run(LOOK, stop).ok()?;
+            self.run(LOOK, stop)?;
             let digits = self.lcd();
             if self.speaker() == quiet {
                 continue;
@@ -427,23 +427,22 @@ impl Hands for Machine {
             let shown = move_shown(position, digits);
             if let Some(((m, told), since)) = steady.look(shown, self.seconds()) {
                 if !m.is_promotion() || told {
-                    return Some(Shown { m, at: since });
+                    return Ok(Shown { m, at: since });
                 }
                 // The piece may follow on the LCD; else Verify tells it.
                 for _ in 0..8 {
-                    self.run(LOOK, stop).ok()?;
+                    self.run(LOOK, stop)?;
                     if let Some((p, true)) = move_shown(position, self.lcd())
                         && p.from() == m.from()
                     {
-                        return Some(Shown { m: p, at: since });
+                        return Ok(Shown { m: p, at: since });
                     }
                 }
-                let piece = self.verified_piece(m.to(), stop).ok()?;
-                let (from, to) = (m.from()?, m.to());
-                return move_from_to(position, from, to, piece).map(|m| Shown { m, at: since });
+                let piece = self.verified_piece(m.to(), stop)?;
+                return Shown { m, at: since }.promoting(position, piece);
             }
         }
-        None
+        Err(FollowError::Silent)
     }
 }
 

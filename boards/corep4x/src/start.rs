@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use femtochess_app::{App, Config, OpenSpeaker, Overrides, Parts};
-use femtochess_core::reader::{BoardEvent, BoardRequest};
+use femtochess_eboard_reader::{BoardEvent, BoardRequest};
 use femtochess_platform::{
     AudioOut, BleUart, Capabilities, Content, Part, Recovery, Screen, Secrets,
 };
@@ -44,7 +44,7 @@ use crate::interface::{Interface, Program};
 use crate::nvs::{NvsSecrets, NvsStore};
 #[cfg(feature = "pie-check")]
 use crate::pie_check;
-use crate::tasks::{self, Class};
+use crate::tasks::{self, Driver};
 use crate::touch::Touch;
 use crate::{Error, SD, improv, install, jit, net, recorder, sdcard, sha, update, usb};
 
@@ -245,7 +245,7 @@ fn install_kernels() {
     femtochess_retro::jit68k::install(jit::execute_68k);
     // The secondary CPU only emulates the guest and never writes flash.
     femtochess_retro::eag68k::install_v5_worker(|job| {
-        let worker = tasks::spawn(Class::VintageWorker, job);
+        let worker = tasks::spawn(Driver::VintageWorker, job);
         #[cfg(feature = "board-bench")]
         if worker.is_err() {
             println!("BOARDTEST ERROR feagv5 worker unavailable");

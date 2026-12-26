@@ -64,9 +64,15 @@ pub(crate) trait Cpu<B: ?Sized> {
 }
 
 /// Why a run stopped early.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Halt {
+    #[error("stopped")]
     Stopped,
     /// The CPU met an instruction it cannot run.
+    #[error("its processor met an instruction that it cannot run")]
     Crashed,
+    /// The machine does not take what its hands ask: a promotion that it has no key for, a level
+    /// that it never shows.
+    #[error("it does not take what it is asked")]
+    Refused,
 }

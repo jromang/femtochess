@@ -2,9 +2,10 @@
 
 ## Report a vulnerability
 
-Open an [issue](https://github.com/jromang/femtochess/issues/new) that asks for a private contact, without
-the details. Then say what an attacker needs (the same network, the card, the USB port) and what they
-gain. Fixes go into the latest release only.
+Use GitHub's [private vulnerability report form](https://github.com/jromang/femtochess/security/advisories/new).
+Include the affected version, what access an attacker needs (the same network, the card or the USB
+port) and what they could gain. Keep the details out of public issues and the forum.
+Fixes go into the latest release only.
 
 ## Threat model
 

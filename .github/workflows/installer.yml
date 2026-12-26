@@ -178,3 +178,30 @@ jobs:
     steps:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         id: deployment
+
+  announce:
+    needs: deploy
+    if: github.event_name == 'release' && github.repository == 'jromang/femtochess'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Preview the forum announcement
+        run: python3 tools/release/announce.py "$TAG" > announcement.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: forum-announcement
+          path: announcement.md
+          if-no-files-found: error
+      - name: Announce the release once both desktop packages are available
+        env:
+          DISCOURSE_API_KEY: ${{ secrets.DISCOURSE_API_KEY }}
+          DISCOURSE_API_USERNAME: ${{ vars.DISCOURSE_API_USERNAME }}
+        run: |
+          if [[ -z "$DISCOURSE_API_KEY" || -z "$DISCOURSE_API_USERNAME" ]]; then
+            echo "::warning::Discourse is not configured. See the forum-announcement artefact."
+            exit 0
+          fi
+          python3 tools/release/announce.py "$TAG" --publish

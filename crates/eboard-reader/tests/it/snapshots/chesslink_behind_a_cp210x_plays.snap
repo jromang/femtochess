@@ -1,0 +1,38 @@
+---
+source: crates/eboard-reader/tests/it/traces.rs
+---
+each read waits {20ms}
+      0  open at 38400, DTR false
+   4000  > V56
+   4010  note: probe: Millennium ChessLink answers
+   4010  > V56
+   4010  > W020752
+   4010  > R0153
+   4010  > W013055
+   4010  > R0153
+   4010  > S53
+   4010  > X58
+   4020  connected: Millennium ChessLink 01.10
+   4020  note: Millennium ChessLink: setting 02 set to 07
+   4020  note: Millennium ChessLink: setting 01 is 30
+   4020  note: Millennium ChessLink: setting 01 set to 30
+   4020  note: Millennium ChessLink: setting 01 is 30
+   4030  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+   6000  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR
+   6100  pieces: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR
+   6500  -- asked: lights e7 e5
+   6500  > L20000000000000000000000000000000000000000000000000000000000000000000000000000F0F0F0F00000000000F0F0F0F000000000000000000000000000000000000000000000000000000000000004E
+   6505  -- asked: lights e7 e5
+   7000  pieces: rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR
+   7010  -- asked: lights 
+   7020  > X58
+   8000  pieces: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR
+   9000  pieces: Q3k3/8/8/8/8/8/8/4K3
+  10000  -- asked: lights a8
+  10000  > L200F0F000000000000000F0F000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004E
+  10500  -- unplugged
+  10500  lost: board disconnected
+  10500  close
+  10600  -- asked: lights e1 e2
+  10700  -- plugged in
+  11500  open at 38400, DTR false

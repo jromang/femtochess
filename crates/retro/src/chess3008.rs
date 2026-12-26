@@ -6,7 +6,7 @@ use crate::{
     cpu::hd6301::Variant,
     devices::board::Magnets,
     devices::leds::{self, LedMatrix},
-    follow::{Clocked, Halt, Hands, Shown},
+    follow::{Clocked, FollowError, Halt, Hands, Shown},
     hitachi::{Core, Memories},
     opponent::{Program, square_named},
     player::sensory::{self, Sensory},
@@ -144,8 +144,8 @@ impl Sensory for Machine {
             .map(|square| self.orient(square))
             .collect()
     }
-    fn promotion(&mut self, _: Square) -> Option<Role> {
-        self.piece
+    fn promotion(&mut self, _: Square) -> Result<Option<Role>, Halt> {
+        Ok(self.piece)
     }
 }
 impl Clocked for Machine {
@@ -173,7 +173,12 @@ impl Hands for Machine {
         self.turned = true;
         self.key(0, 1, stop)
     }
-    fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
+    fn answer_within(
+        &mut self,
+        p: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, p, longest, stop)
     }
 }

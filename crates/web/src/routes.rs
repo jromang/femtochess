@@ -2,7 +2,6 @@
 
 use std::io::{self, Read};
 use std::net::TcpStream;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -260,7 +259,6 @@ fn install_rom(worker: &mut Worker, call: &mut Call<'_>) -> Outcome {
     worker.ask(Job::MayMoveRoms)?;
     let length = call.body.length;
     let stop = worker.stop.clone();
-    let card: Option<&Path> = worker.card();
-    library::install_rom(card, &set, length, &mut call.body, &stop)?;
+    library::install_rom(worker.card(), &set, length, &mut call.body, &stop)?;
     worker.tell(Job::RomInstalled(set))
 }

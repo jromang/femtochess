@@ -6,7 +6,7 @@
 
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role, Square};
 
-use crate::follow::{Clocked, Halt, Shown, move_from_to, target};
+use crate::follow::{Clocked, FollowError, Halt, Shown, move_from_to, target};
 use crate::player::steady::Steady;
 
 /// How long a finger presses a square or a key, and the pause after a piece is lifted (seconds
@@ -101,12 +101,12 @@ fn shown<M: PressureBoard>(
     wanted: impl Fn(Square) -> bool,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<(Square, Option<Role>, f64)> {
+) -> Result<(Square, Option<Role>, f64), FollowError> {
     let start = machine.seconds();
     let mut steady = Steady::new(STEADY, start);
     machine.look_squares();
     while machine.seconds() - start < longest {
-        machine.watch(LOOK, stop).ok()?;
+        machine.watch(LOOK, stop)?;
         let (lit, promotion) = machine.look_squares();
         let square = lit
             .into_iter()
@@ -114,11 +114,11 @@ fn shown<M: PressureBoard>(
             .fold(Bitboard::EMPTY, shakmaty::Bitboard::with)
             .single_square();
         if let Some((square, since)) = steady.look(square, machine.seconds()) {
-            return Some((square, promotion, since));
+            return Ok((square, promotion, since));
         }
-        machine.between_looks(stop).ok()?;
+        machine.between_looks(stop)?;
     }
-    None
+    Err(FollowError::Silent)
 }
 
 /// The rest of a move once its piece is put down: the rook of a castling, the pawn taken en
@@ -181,11 +181,11 @@ pub(crate) fn answer<M: PressureBoard>(
     position: &Chess,
     longest: f64,
     stop: &dyn Fn() -> bool,
-) -> Option<Shown> {
+) -> Result<Shown, FollowError> {
     let ours = position.us();
     let (from, _, at) = shown(machine, |s| ours.contains(s), longest, stop)?;
-    machine.press_square(from, FINGER, stop).ok()?;
-    machine.watch(PAUSE, stop).ok()?;
+    machine.press_square(from, FINGER, stop)?;
+    machine.watch(PAUSE, stop)?;
     let moves: Vec<Move> = position
         .legal_moves()
         .into_iter()
@@ -201,21 +201,21 @@ pub(crate) fn answer<M: PressureBoard>(
         if !promotes || promotion.is_some() {
             break;
         }
-        machine.watch(LOOK, stop).ok()?;
+        machine.watch(LOOK, stop)?;
         promotion = machine.look_squares().1;
     }
-    let mut m = move_from_to(position, from, to, promotion)?;
-    machine.press_square(to, FINGER, stop).ok()?;
-    finish(machine, position, m, stop).ok()?;
+    let mut m = move_from_to(position, from, to, promotion).ok_or(FollowError::Misread)?;
+    machine.press_square(to, FINGER, stop)?;
+    finish(machine, position, m, stop)?;
     if m.is_promotion() {
         // The piece shown, else asked once the move is made (some machines tell it only
         // then), else the queen the move was read as.
         if promotion.is_none()
-            && let Some(asked) = machine.promotion_after(to, stop).ok()?
+            && let Some(asked) = machine.promotion_after(to, stop)?
         {
-            m = move_from_to(position, from, to, Some(asked))?;
+            m = move_from_to(position, from, to, Some(asked)).ok_or(FollowError::Misread)?;
         }
-        machine.own_promotion(to, m.promotion()?, stop).ok()?;
+        machine.own_promotion(to, m.promotion().ok_or(FollowError::Misread)?, stop)?;
     }
-    Some(Shown { m, at })
+    Ok(Shown { m, at })
 }

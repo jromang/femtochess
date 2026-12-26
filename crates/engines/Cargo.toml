@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 femtochess-polyglot.workspace = true
 femtochess-random.workspace = true
+log.workspace = true
 shakmaty.workspace = true
 thiserror.workspace = true
 

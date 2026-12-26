@@ -514,7 +514,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit: eight rows share the time.
@@ -604,8 +604,8 @@ impl Sensory for Machine {
     }
 
     /// The piece on the promotion square in the program's board (Ronco's interface).
-    fn promotion(&mut self, to: Square) -> Option<Role> {
-        self.program_piece(to)
+    fn promotion(&mut self, to: Square) -> Result<Option<Role>, Halt> {
+        Ok(self.program_piece(to))
     }
 }
 
@@ -634,7 +634,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, position, longest, stop)
     }
 }

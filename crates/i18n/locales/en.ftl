@@ -836,16 +836,19 @@ pairing-code = Code { $code }
 # Under the pairing's code; then, on a line of its own, tap-to-cancel.
 accept-on = Accept it on { $computer }
 tap-to-cancel = Tap to cancel
-# $why: one of the reasons below, or the system's words, in English.
+# $why: one of the reasons below.
 not-paired = Not paired: { $why }
 # Why a pairing failed, after "Not paired:".
 pairing-cancelled = cancelled
 pairing-not-in-time = not accepted in time
 pairing-refused = refused on the computer
+pairing-busy = the computer is busy
 pairing-not-found = not found on the network
+pairing-no-answer = no answer
 pairing-not-a-bridge = not a femtochess-bridge
 pairing-old-bridge = update femtochess-bridge
 pairing-old-board = update FemtoChess
+pairing-not-kept = could not be saved
 
 ## Settings › Wi-Fi
 

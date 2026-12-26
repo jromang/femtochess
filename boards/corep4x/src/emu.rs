@@ -7,7 +7,7 @@
 //!   USB link (bring-up step 16) cannot run. `--uart1-tcp` bridges UART1 to a TCP socket on the PC,
 //!   where `femtochess-eboard` is the board (its pieces moved by a script), or
 //!   passes the bytes on to a real e-board. The same 9600 8N1 bytes as over USB, read by the same
-//!   reader with the same protocols (`femtochess_core::reader`): only the link differs. The USB
+//!   reader with the same protocols (`femtochess_eboard_reader`): only the link differs. The USB
 //!   host is still brought up (step 16), to see that it starts.
 //! - **A request to a neutral site** and **an mDNS query** once either uplink has an address
 //!   ([`spawn_network_check`]): the board makes HTTPS requests only to Lichess, which the emulated
@@ -26,15 +26,16 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::sys::EspError;
-use femtochess_core::reader::{self, BoardEvent, BoardRequest};
+use femtochess_eboard_reader::{self as reader, BoardEvent, BoardRequest};
 use femtochess_platform::{
-    BoardLink, Http, HttpRequest, HttpResponse, LinkError, LocalNetwork, Method,
+    BoardLink, Http, HttpRequest, HttpResponse, LinkError, LocalNetwork, Method, SystemClock,
+    ThreadClass, Threads,
 };
 use log::{info, warn};
 
 use crate::ffi::ethernet::station_address;
 use crate::ffi::uart::{Pins, Uart};
-use crate::tasks::{self, Class};
+use crate::tasks::{self, AppThreads, Driver};
 
 /// The pins of UART1, which `--uart1-tcp` bridges: any, the emulator bridging the UART itself; none of the board's
 /// (`docs/book/board/architecture.md`, "Pins and settings").
@@ -145,8 +146,8 @@ pub(crate) fn spawn_reader(
     events: Sender<BoardEvent>,
     requests: Receiver<BoardRequest>,
 ) -> std::io::Result<JoinHandle<()>> {
-    tasks::spawn(
-        Class::BoardReader,
+    AppThreads.spawn(
+        ThreadClass::EboardReader,
         Box::new(move || {
             let link = match UartLink::open() {
                 Ok(link) => {
@@ -163,6 +164,7 @@ pub(crate) fn spawn_reader(
             };
             // A UART is never unplugged: the reader asks the board again on the same link.
             reader::read_reconnecting(
+                &SystemClock::new(),
                 Box::new(link),
                 || Ok(Box::new(link) as Box<dyn BoardLink>),
                 &events,
@@ -181,7 +183,7 @@ pub(crate) fn spawn_network_check(
     // In PSRAM: a board has no such thread, and its services find the internal RAM that this one
     // would take from theirs.
     tasks::spawn(
-        Class::NetworkCheck,
+        Driver::NetworkCheck,
         Box::new(move || {
             let start = Instant::now();
             let (link, address) = loop {

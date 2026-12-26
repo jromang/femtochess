@@ -28,7 +28,7 @@ fn both_sides_and_castling() {
             p.play_unchecked(mv);
             let reply = m
                 .answer_within(&p, 45., &NEVER)
-                .unwrap_or_else(|| panic!("{level} after {text}"));
+                .unwrap_or_else(|e| panic!("{level} after {text}: {e}"));
             assert!(p.is_legal(reply.m));
             p.play_unchecked(reply.m);
         }

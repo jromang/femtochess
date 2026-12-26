@@ -264,6 +264,7 @@ impl Machine {
         let now = Machine::squares(&glow);
         let first = Bitboard::from_rank(shakmaty::Rank::First);
         if now & first == first {
+            // A processor that stops here stops the next look too.
             let _ = self.press(Key::Cl, FINGER, &|| false);
             self.recent.clear();
             return Bitboard::EMPTY;
@@ -302,7 +303,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
 use crate::player::pressure::{self, FINGER, PressureBoard};
 use crate::player::sensors::{self, SensorBoard};
 
@@ -404,14 +405,14 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         self.recent.clear();
         if self.model.magnets() {
             sensors::answer(self, position, longest, stop)
         } else {
             let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
-            fidel::extra_pieces(self, position, m, stop).ok()?;
-            Some(Shown { m, at })
+            fidel::extra_pieces(self, position, m, stop)?;
+            Ok(Shown { m, at })
         }
     }
 }

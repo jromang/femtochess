@@ -1,4 +1,4 @@
-//! The board's threads, by class: which core, which priority, how large a stack, and where.
+//! The board's threads: which core, which priority, how large a stack, and where.
 //!
 //! The first core is the application's, with the drivers and the network's services. The second is
 //! the engines': one at work keeps it busy, and its idle task does not run then. The sizes are
@@ -10,9 +10,7 @@
 
 use std::ffi::CStr;
 
-use femtochess_platform::{
-    ENGINE_THREAD, GAIA_THREAD, LOAD_THREAD, UPDATE_THREAD, VOICE_THREAD, WEB_THREAD,
-};
+use femtochess_platform::ThreadClass;
 
 const KB: usize = 1024;
 
@@ -41,36 +39,20 @@ pub struct Build {
     pub large_l2: bool,
 }
 
-/// A thread of the firmware's.
+/// A thread of the board's own. The application's are [`ThreadClass`]'s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Class {
+pub enum Driver {
     /// The screen, the session, the card, the small engines built: Slint's drawing, a machine's ROM
-    /// unpacked. The only one of these that writes the flash: the NVS, a new firmware.
+    /// unpacked. It writes the flash: the NVS, a new firmware.
     App,
     /// The fonts and tables unpacked while the drivers start, then gone.
     Assets,
-    /// The e-board's link, over USB or Bluetooth, and its protocol; the chess that the reader does
-    /// for some boards (the move debouncer, an occupancy-only board's game: shakmaty's lists of
-    /// legal moves, 1.6 KB each, two at most at once). Above the application, below the USB
-    /// drivers' tasks (10, 11).
-    BoardReader,
-    /// Maia's weights read and its inference (its buffers are on the heap: 5 KB of stack on the PC
-    /// with the firmware's optimisation), a vintage machine's emulation and its snapshots, the
-    /// provisional engine. Above the idle task only.
-    Engine,
     /// The Ethernet port's start, then gone.
     Ethernet,
-    /// Gaia built (its per-thread data on the stack) and its searches (466 KB and up to 320 KB
-    /// measured, 735 KB for the deepest search it allows), and the endgame tables' probes before
-    /// them (130 KB, on the PC with the firmware's optimisation). The threads that it starts (each
-    /// search's helper, gaiachess's reporter) take its core, its priority and its memory.
-    Gaia,
     /// Improv Serial on the USB console.
     Improv,
     /// The `pie-check` build alone: the engines' kernels checked on the engines' core.
     KernelCheck,
-    /// The openings' names read during the start, then gone.
-    Load,
     /// The microphones read, for the voice recorder.
     Microphones,
     /// The emulator's build alone: one request and one query. In PSRAM: a board has no such thread,
@@ -86,27 +68,16 @@ pub enum Class {
     /// The touch panel read, its touches queued for the application: above it, so that the panel is
     /// read while the application works. The I2C driver's transactions, the log.
     Touch,
-    /// The releases checked and downloaded: a manifest's Ed25519 signature and its JSON, each file
-    /// streamed to the card with its SHA-256, over HTTPS (mbedTLS's handshake, some 6 KB more).
-    /// Under esp-emu, over plain HTTP, 12.8 KB of 16 KB were used (#58); twice that.
-    Update,
     /// The second processor of a vintage machine, beside its engine.
     VintageWorker,
-    /// The voice's clips decoded: `opus-pure`'s decoder keeps its buffers on the stack, 37 KB deep
-    /// on the PC with the firmware's optimisation (`opt-level = "s"`, fat LTO; 41 to 53 KB with
-    /// others), and a margin. Above the engines and the threads that ESP-IDF places on either core
-    /// at 5 (the services'), which it holds up while it decodes a sentence (some 0.2 s), so that a
-    /// search does not hold the voice up.
-    Voice,
-    /// The local browser service.
-    Web,
 }
 
 /// What a thread is started with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub name: &'static CStr,
-    pub core: Core,
+    /// `None`: either.
+    pub core: Option<Core>,
     pub priority: u8,
     /// In bytes.
     pub stack: usize,
@@ -117,83 +88,117 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Whether the thread may write the flash.
-    pub const fn may_write_flash(&self) -> bool {
-        matches!(self.memory, Memory::Internal)
-    }
-}
-
-impl Class {
-    pub const ALL: [Class; 18] = [
-        Class::App,
-        Class::Assets,
-        Class::BoardReader,
-        Class::Engine,
-        Class::Ethernet,
-        Class::Gaia,
-        Class::Improv,
-        Class::KernelCheck,
-        Class::Load,
-        Class::Microphones,
-        Class::NetworkCheck,
-        Class::Radio,
-        Class::Sound,
-        Class::Touch,
-        Class::Update,
-        Class::VintageWorker,
-        Class::Voice,
-        Class::Web,
-    ];
-
-    /// The class of the thread that the application calls `name` ([`femtochess_platform::Threads`]).
-    pub fn named(name: &str) -> Option<Class> {
-        Some(match name {
-            ENGINE_THREAD => Class::Engine,
-            GAIA_THREAD => Class::Gaia,
-            LOAD_THREAD => Class::Load,
-            UPDATE_THREAD => Class::Update,
-            VOICE_THREAD => Class::Voice,
-            WEB_THREAD => Class::Web,
-            _ => return None,
-        })
-    }
-
-    pub const fn settings(self, build: &Build) -> Settings {
-        use Core::{First, Second};
-        use Memory::{Internal, Psram};
-        let engines = if build.large_l2 { Psram } else { Internal };
-        let (name, core, priority, stack, memory) = match self {
-            // 5 is ESP-IDF's default for threads.
-            Class::App => (c"app", First, 5, 96 * KB, Internal),
-            Class::Assets => (c"assets", Second, 5, 32 * KB, Internal),
-            Class::BoardReader => (c"board-reader", First, 6, 16 * KB, Internal),
-            Class::Engine => (c"engine", Second, 1, 64 * KB, engines),
-            Class::Ethernet => (c"ethernet", First, 5, 6 * KB, Internal),
-            Class::Gaia => (c"gaia", Second, 1, build.gaia_stack, Psram),
-            Class::Improv => (c"improv", First, 4, 8 * KB, Internal),
-            Class::KernelCheck => (c"pie-check", Second, 1, 64 * KB, Internal),
-            Class::Load => (c"load", Second, 2, 64 * KB, Psram),
-            Class::Microphones => (c"microphones", First, 7, 4 * KB, Internal),
-            Class::NetworkCheck => (c"emu-net", First, 4, 16 * KB, Psram),
-            Class::Radio => (c"radio", First, 5, 12 * KB, Internal),
-            Class::Sound => (c"sound", First, 7, 8 * KB, Internal),
-            Class::Touch => (c"touch", First, 6, 6 * KB, Internal),
-            Class::Update => (c"update", First, 5, 32 * KB, Psram),
-            Class::VintageWorker => (c"v5-sub", First, 1, 16 * KB, engines),
-            Class::Voice => (c"voice", Second, 6, 64 * KB, Psram),
-            Class::Web => (c"web", First, 5, 48 * KB, Psram),
-        };
+    const fn new(
+        name: &'static CStr,
+        core: Option<Core>,
+        priority: u8,
+        stack: usize,
+        memory: Memory,
+    ) -> Settings {
         Settings {
             name,
             core,
             priority,
             stack,
             memory,
-            children: match self {
-                Class::Gaia => Some(c"gaia-helper"),
-                _ => None,
-            },
+            children: None,
         }
+    }
+
+    /// Whether the thread is let to the flash's driver.
+    pub const fn reaches_flash(&self) -> bool {
+        matches!(self.memory, Memory::Internal)
+    }
+}
+
+const FIRST: Option<Core> = Some(Core::First);
+const SECOND: Option<Core> = Some(Core::Second);
+const INTERNAL: Memory = Memory::Internal;
+const PSRAM: Memory = Memory::Psram;
+
+/// ESP-IDF's own settings for threads (`CONFIG_PTHREAD_TASK_*`), which the services keep: the
+/// stack is for TLS, a handshake taking some 6 KB under the application's own frames.
+const fn service(name: &'static CStr) -> Settings {
+    Settings::new(name, None, 5, 16 * KB, INTERNAL)
+}
+
+impl Build {
+    const fn engines(&self) -> Memory {
+        if self.large_l2 { PSRAM } else { INTERNAL }
+    }
+
+    pub const fn driver(&self, driver: Driver) -> Settings {
+        match driver {
+            // 5 is ESP-IDF's default for threads.
+            Driver::App => Settings::new(c"app", FIRST, 5, 96 * KB, INTERNAL),
+            Driver::Assets => Settings::new(c"assets", SECOND, 5, 32 * KB, INTERNAL),
+            Driver::Ethernet => Settings::new(c"ethernet", FIRST, 5, 6 * KB, INTERNAL),
+            Driver::Improv => Settings::new(c"improv", FIRST, 4, 8 * KB, INTERNAL),
+            Driver::KernelCheck => Settings::new(c"pie-check", SECOND, 1, 64 * KB, INTERNAL),
+            Driver::Microphones => Settings::new(c"microphones", FIRST, 7, 4 * KB, INTERNAL),
+            Driver::NetworkCheck => Settings::new(c"emu-net", FIRST, 4, 16 * KB, PSRAM),
+            Driver::Radio => Settings::new(c"radio", FIRST, 5, 12 * KB, INTERNAL),
+            Driver::Sound => Settings::new(c"sound", FIRST, 7, 8 * KB, INTERNAL),
+            Driver::Touch => Settings::new(c"touch", FIRST, 6, 6 * KB, INTERNAL),
+            Driver::VintageWorker => Settings::new(c"v5-sub", FIRST, 1, 16 * KB, self.engines()),
+        }
+    }
+
+    /// The settings of a thread of the application's.
+    pub const fn application(&self, class: ThreadClass) -> Settings {
+        match class {
+            // Maia's weights read and its inference (its buffers are on the heap: 5 KB of stack on
+            // the PC with the firmware's optimisation), a vintage machine's emulation and its
+            // snapshots, the provisional engine. Above the idle task only.
+            ThreadClass::Engine => Settings::new(c"engine", SECOND, 1, 64 * KB, self.engines()),
+            // Its construction (its per-thread data on the stack) and its searches (466 KB and up
+            // to 320 KB measured, 735 KB for the deepest search it allows), and the endgame
+            // tables' probes before them (130 KB, on the PC with the firmware's optimisation).
+            ThreadClass::Gaia => Settings {
+                children: Some(c"gaia-helper"),
+                ..Settings::new(c"gaia", SECOND, 1, self.gaia_stack, PSRAM)
+            },
+            // `opus-pure`'s decoder keeps its buffers on the stack, 37 KB deep on the PC with the
+            // firmware's optimisation (`opt-level = "s"`, fat LTO; 41 to 53 KB with others), and
+            // 62 KB under the emulator. Above the engines and the threads that take either core at
+            // 5 (the services'), which it holds up while it decodes a sentence (some 0.2 s), so
+            // that a search does not hold the voice up.
+            ThreadClass::Voice => Settings::new(c"voice", SECOND, 6, 64 * KB, PSRAM),
+            // A manifest's Ed25519 signature and its JSON, each file streamed to the card with its
+            // SHA-256, over HTTPS (mbedTLS's handshake, some 6 KB more). Under esp-emu, over plain
+            // HTTP, 12.8 KB of 16 KB were used (#58); twice that.
+            ThreadClass::Update => Settings::new(c"update", FIRST, 5, 32 * KB, PSRAM),
+            ThreadClass::Web => Settings::new(c"web", FIRST, 5, 48 * KB, PSRAM),
+            ThreadClass::Load => Settings::new(c"load", SECOND, 2, 64 * KB, PSRAM),
+            // The link's protocol, and the chess that the reader does for some boards (the move
+            // debouncer, an occupancy-only board's game: shakmaty's lists of legal moves, 1.6 KB
+            // each, two at most at once). Above the application, below the USB drivers' tasks (10,
+            // 11).
+            ThreadClass::EboardReader => {
+                Settings::new(c"board-reader", FIRST, 6, 16 * KB, INTERNAL)
+            }
+            ThreadClass::Wifi => service(c"wifi"),
+            ThreadClass::Computers => service(c"computers"),
+            ThreadClass::Pairing => service(c"pairing"),
+            ThreadClass::Lichess => service(c"lichess"),
+            ThreadClass::LichessStream => service(c"lichess-stream"),
+            // Its whole name is longer than FreeRTOS keeps.
+            ThreadClass::LichessAnalysis => service(c"lichess-analys"),
+        }
+    }
+
+    /// Whether every thread that may write the flash has its stack in internal RAM: the board
+    /// refuses to be built otherwise.
+    pub const fn keeps_the_flash_reachable(&self) -> bool {
+        let mut i = 0;
+        while i < ThreadClass::ALL.len() {
+            let class = ThreadClass::ALL[i];
+            if class.may_write_flash() && !self.application(class).reaches_flash() {
+                return false;
+            }
+            i += 1;
+        }
+        self.driver(Driver::App).reaches_flash()
     }
 }
 
@@ -206,80 +211,83 @@ mod tests {
         large_l2: true,
     };
 
-    fn of(class: Class) -> Settings {
-        class.settings(&BUILD)
+    const DRIVERS: [Driver; 11] = [
+        Driver::App,
+        Driver::Assets,
+        Driver::Ethernet,
+        Driver::Improv,
+        Driver::KernelCheck,
+        Driver::Microphones,
+        Driver::NetworkCheck,
+        Driver::Radio,
+        Driver::Sound,
+        Driver::Touch,
+        Driver::VintageWorker,
+    ];
+
+    fn all(build: &Build) -> Vec<Settings> {
+        let drivers = DRIVERS.iter().map(|&driver| build.driver(driver));
+        let application = ThreadClass::ALL.iter().map(|&c| build.application(c));
+        drivers.chain(application).collect()
     }
 
-    /// FreeRTOS cuts a task's name at 15 characters, and std refuses a stack that is not of 16
-    /// bytes' multiple.
+    /// FreeRTOS cuts a task's name at 15 characters.
     #[test]
-    fn every_class_can_be_started() {
-        for class in Class::ALL {
-            let settings = of(class);
-            assert!(settings.name.count_bytes() <= 15, "{class:?}");
-            assert!(settings.stack >= 4 * KB, "{class:?}");
-            assert!(settings.stack.is_multiple_of(16), "{class:?}");
-            assert!((1..25).contains(&settings.priority), "{class:?}");
-            let same = Class::ALL.map(of).map(|s| s.name);
-            let same = same.iter().filter(|name| **name == settings.name);
-            assert_eq!(same.count(), 1, "{class:?}");
+    fn every_thread_can_be_started_and_told_by_its_name() {
+        let threads = all(&BUILD);
+        for thread in &threads {
+            assert!(thread.name.count_bytes() <= 15, "{thread:?}");
+            assert!(thread.stack >= 4 * KB, "{thread:?}");
+            assert!(thread.stack.is_multiple_of(16), "{thread:?}");
+            let same = threads.iter().filter(|other| other.name == thread.name);
+            assert_eq!(same.count(), 1, "{thread:?}");
         }
     }
 
     #[test]
-    fn the_thread_that_writes_the_flash_has_its_stack_in_internal_ram() {
-        assert!(of(Class::App).may_write_flash());
-        for class in [Class::Gaia, Class::Voice, Class::Update, Class::Web] {
-            assert!(!of(class).may_write_flash(), "{class:?}");
+    fn a_thread_of_the_applications_has_the_name_of_its_class() {
+        for class in ThreadClass::ALL {
+            let name = BUILD.application(class).name;
+            let name = name.to_str().expect("ASCII");
+            assert!(class.name().starts_with(name), "{class:?}");
+        }
+    }
+
+    #[test]
+    fn who_may_write_the_flash_reaches_it() {
+        for large_l2 in [false, true] {
+            let build = Build { large_l2, ..BUILD };
+            assert!(build.keeps_the_flash_reachable());
+        }
+        for class in [ThreadClass::Gaia, ThreadClass::Voice, ThreadClass::Update] {
+            assert!(!BUILD.application(class).reaches_flash(), "{class:?}");
         }
     }
 
     #[test]
     fn a_large_l2_leaves_the_engines_no_internal_ram() {
-        for class in Class::ALL {
-            let small = class.settings(&Build {
-                large_l2: false,
-                ..BUILD
-            });
-            let moves = matches!(class, Class::Engine | Class::VintageWorker);
-            assert_eq!(small != of(class), moves, "{class:?}");
-        }
+        let small = Build {
+            large_l2: false,
+            ..BUILD
+        };
+        let moved = all(&small).into_iter().zip(all(&BUILD));
+        let moved = moved.filter(|(small, large)| small != large);
+        let names: Vec<_> = moved.map(|(small, _)| small.name).collect();
+        assert_eq!(names, [c"v5-sub", c"engine"]);
     }
 
     #[test]
     fn what_must_not_wait_goes_before_what_may() {
-        let priority = |class| of(class).priority;
-        assert!(priority(Class::Sound) > priority(Class::Touch));
-        assert!(priority(Class::Touch) > priority(Class::App));
-        assert!(priority(Class::BoardReader) > priority(Class::App));
+        let driver = |driver| BUILD.driver(driver).priority;
+        let of = |class| BUILD.application(class).priority;
+        assert!(driver(Driver::Sound) > driver(Driver::Touch));
+        assert!(driver(Driver::Touch) > driver(Driver::App));
+        assert!(of(ThreadClass::EboardReader) > driver(Driver::App));
         // On the second core, the engines give way to everything.
-        assert!(priority(Class::Voice) > priority(Class::Load));
-        assert!(priority(Class::Load) > priority(Class::Engine));
-        assert_eq!(priority(Class::Engine), priority(Class::Gaia));
+        assert!(of(ThreadClass::Voice) > of(ThreadClass::Load));
+        assert!(of(ThreadClass::Load) > of(ThreadClass::Engine));
+        assert_eq!(of(ThreadClass::Engine), of(ThreadClass::Gaia));
         // Below the USB drivers' tasks and NimBLE's.
-        assert!(Class::ALL.iter().all(|&class| priority(class) < 10));
-    }
-
-    #[test]
-    fn the_applications_threads_have_a_class() {
-        for (name, class) in [
-            (ENGINE_THREAD, Class::Engine),
-            (GAIA_THREAD, Class::Gaia),
-            (LOAD_THREAD, Class::Load),
-            (UPDATE_THREAD, Class::Update),
-            (VOICE_THREAD, Class::Voice),
-            (WEB_THREAD, Class::Web),
-        ] {
-            assert_eq!(Class::named(name), Some(class));
-            assert_eq!(of(class).name.to_str(), Ok(name));
-        }
-        assert_eq!(Class::named("another"), None);
-    }
-
-    #[test]
-    fn gaia_alone_has_children() {
-        for class in Class::ALL {
-            assert_eq!(of(class).children.is_some(), class == Class::Gaia);
-        }
+        assert!(all(&BUILD).iter().all(|thread| thread.priority < 10));
     }
 }

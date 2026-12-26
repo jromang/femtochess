@@ -33,7 +33,7 @@ use log::{info, warn};
 use crate::display::UPSIDE_DOWN;
 use crate::ffi::i2c::Bus;
 use crate::ffi::touch as panel;
-use crate::tasks::{self, Class};
+use crate::tasks::{self, Driver};
 
 /// The panel's size, in the window's pixels.
 const SIZE: i32 = 480;
@@ -130,7 +130,7 @@ impl Touch {
         femtochess_ui::touch::read_on_thread(
             move || self.events(),
             PERIOD,
-            |run| tasks::spawn(Class::Touch, run).map(|_| ()),
+            |run| tasks::spawn(Driver::Touch, run).map(|_| ()),
         )
     }
 

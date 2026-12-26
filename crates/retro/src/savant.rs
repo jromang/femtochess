@@ -568,7 +568,7 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 
 /// How long a finger stays on a key or a square, and the pause after a move (Ronco's
 /// interface).
@@ -689,11 +689,11 @@ impl Player {
     }
 
     /// The piece the LCD draws on `square` of the real board.
-    fn piece(&mut self, square: Square) -> Option<Role> {
+    fn piece(&mut self, square: Square) -> Result<Option<Role>, Halt> {
         self.machine.lcd();
-        self.machine.run(LOOK, &|| false).ok()?;
+        self.machine.run(LOOK, &|| false)?;
         let seen = self.seen(square);
-        piece_drawn(&self.machine.lcd(), seen)
+        Ok(piece_drawn(&self.machine.lcd(), seen))
     }
 
     fn touch(&mut self, square: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -746,7 +746,7 @@ impl Hands for Player {
         self.touch(to, stop)?;
         self.machine.run(AFTER_MOVE, stop)?;
         if let Some(role) = m.promotion()
-            && self.piece(to) != Some(role)
+            && self.piece(to)? != Some(role)
         {
             self.machine.press(Key::Promote, FINGER, stop)?;
             self.machine.press(Player::piece_key(role), FINGER, stop)?;
@@ -775,7 +775,7 @@ impl Hands for Player {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let moves: Vec<(Move, [Option<Color>; 64])> = position
             .legal_moves()
             .into_iter()
@@ -790,19 +790,18 @@ impl Hands for Player {
         let mut steady = Steady::new(STEADY, start);
         self.machine.lcd();
         while self.machine.seconds() - start < longest {
-            self.machine.run(LOOK, stop).ok()?;
+            self.machine.run(LOOK, stop)?;
             let board = self.board();
             let shown = moves.iter().find(|(_, b)| *b == board).map(|&(m, _)| m);
             if let Some((m, since)) = steady.look(shown, self.machine.seconds()) {
                 if !m.is_promotion() {
-                    return Some(Shown { m, at: since });
+                    return Ok(Shown { m, at: since });
                 }
-                let piece = self.piece(m.to()).unwrap_or(Role::Queen);
-                return crate::follow::move_from_to(position, m.from()?, m.to(), Some(piece))
-                    .map(|m| Shown { m, at: since });
+                let piece = self.piece(m.to())?.unwrap_or(Role::Queen);
+                return Shown { m, at: since }.promoting(position, Some(piece));
             }
         }
-        None
+        Err(FollowError::Silent)
     }
 }
 

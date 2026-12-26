@@ -29,8 +29,17 @@
 
 mod dual;
 #[cfg(feature = "m68k-jit")]
+mod profile;
+#[cfg(feature = "m68k-jit")]
 pub(crate) use dual::Handoff;
 pub use dual::install_v5_worker;
+#[cfg(any(
+    feature = "m68k-jit-check",
+    all(feature = "m68k-jit", any(test, feature = "board-bench"))
+))]
+pub(crate) use profile::EAG_040;
+#[cfg(feature = "m68k-jit")]
+pub(crate) use profile::{STATUS_PORTS, V5};
 use std::sync::Arc;
 
 use m68k::{IackResponse, Processor, Size};
@@ -818,6 +827,15 @@ impl Io68k for Io {
     }
 
     #[cfg(feature = "m68k-jit")]
+    fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
+        Some(if self.kind == Kind::Eag040 {
+            &profile::EAG_040
+        } else {
+            &crate::jit68k::FAST_RAM
+        })
+    }
+
+    #[cfg(feature = "m68k-jit")]
     fn link_status(&self) -> bus68k::LinkStatus {
         if self.map.v5 {
             bus68k::LinkStatus::new(0x50_0002, self.port.main_status())
@@ -1327,7 +1345,7 @@ impl Leds {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
 use crate::player::pressure::{self, PressureBoard};
 use crate::player::sensors::{self, SensorBoard};
 
@@ -1392,7 +1410,8 @@ impl SensorBoard for Machine {
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let leds = self.leds();
         if leds.announcement() {
-            self.clear_announcement(&leds, &|| false).ok()?;
+            // A processor that stops here stops the next look too.
+            let _ = self.clear_announcement(&leds, &|| false);
             return None;
         }
         let lit = leds.squares();
@@ -1531,7 +1550,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         if self.io.kind == Kind::Excel {
             pressure::answer(self, position, longest, stop)
         } else {

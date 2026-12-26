@@ -60,7 +60,7 @@ fn what_is_valid_is_read() {
     );
     let (kept, problems) = read(&damaged);
     assert_eq!(kept, profiles()[..1]);
-    assert!(matches!(&problems[..], [Problem::Value { key, .. }] if key == "[1]"));
+    assert!(matches!(&problems[..], [Problem::Entry { key, .. }] if key == "[1]"));
     let twice = RELEASED.replace("Mephisto", "Club [B90] é");
     assert_eq!(read(&twice).0.len(), 1);
     let (kept, problems) = read("{\"version\":2,\"profiles\":[{}]}");
@@ -73,4 +73,32 @@ fn what_is_valid_is_read() {
         assert!(kept.is_empty());
         assert!(matches!(problems[..], [Problem::Unread { .. }]), "{odd}");
     }
+}
+
+/// Each value that the device does not take is a cause of its own.
+#[test]
+fn a_profile_that_is_not_valid_says_why() {
+    let list: Vec<Value> = serde_json::from_str(RELEASED).expect("a list");
+    let cause = |key: &str, value: Value| {
+        let mut entry = list[1].clone();
+        entry[key] = value;
+        decode(entry, &profiles()[..1]).expect_err(key)
+    };
+    assert!(matches!(cause("name", "\n".into()), ProfileError::Name(_)));
+    assert!(matches!(
+        cause("clock", "5+x".into()),
+        ProfileError::Clock(_)
+    ));
+    assert!(matches!(cause("tutor", "?".into()), ProfileError::Tutor(_)));
+    assert!(matches!(cause("elo", 9.into()), ProfileError::Elo(9)));
+    assert!(matches!(
+        cause("bookFile", "../b".into()),
+        ProfileError::File(_)
+    ));
+    let level = cause("level", 200.into());
+    assert!(matches!(level, ProfileError::Level { level: 200, .. }));
+    let twice = cause("name", profiles()[0].name.clone().into());
+    assert!(matches!(twice, ProfileError::Twice(_)));
+    let unreadable = cause("elo", "many".into());
+    assert!(matches!(unreadable, ProfileError::Unreadable(_)));
 }

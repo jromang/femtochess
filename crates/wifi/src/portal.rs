@@ -101,6 +101,7 @@ impl Portal {
     }
 
     fn answer(&self, mut stream: TcpStream, progress: &Progress) -> Option<Visit> {
+        // A phone that leaves before its request is read, or its answer sent, asks again.
         let request = Request::read(&stream).ok()?;
         if request.host != self.host {
             // A phone checking for the Internet: show it the board's page.

@@ -8,6 +8,7 @@ use femtochess_core::session::{Effect, Session};
 use femtochess_core::shakmaty::fen::Fen;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move};
+use log::warn;
 
 use crate::board::{GameFull, GameState, GameStatus, Player, Side};
 use crate::service::Request;
@@ -65,8 +66,20 @@ fn ms(millis: u64) -> Duration {
     Duration::from_millis(millis)
 }
 
+/// The position that a game's FEN describes, if it does.
+fn start_of(fen: &str) -> Option<Chess> {
+    let fen = fen.parse::<Fen>().ok()?;
+    fen.into_position(CastlingMode::Standard).ok()
+}
+
+/// The game's moves, up to one that does not read: what follows it would be played elsewhere.
 fn moves(state: &GameState) -> Vec<UciMove> {
-    state.moves().filter_map(|m| m.parse().ok()).collect()
+    let read = |m: &str| {
+        m.parse()
+            .inspect_err(|e| warn!("Lichess: a move that does not read, {m:?}: {e}"))
+            .ok()
+    };
+    state.moves().map_while(read).collect()
 }
 
 /// How Lichess says a game ended.
@@ -113,11 +126,10 @@ impl Followed {
         };
         let start = match full.initial_fen.as_str() {
             "" | "startpos" => Chess::default(),
-            fen => fen
-                .parse::<Fen>()
-                .ok()
-                .and_then(|f| f.into_position(CastlingMode::Standard).ok())
-                .unwrap_or_default(),
+            fen => start_of(fen).unwrap_or_else(|| {
+                warn!("Lichess: the game starts from {fen:?}, which is no position");
+                Chess::default()
+            }),
         };
         let control = full
             .clock

@@ -303,7 +303,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, PressureBoard};
 
 impl PressureBoard for Machine {
@@ -365,10 +365,10 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
-        fidel::extra_pieces(self, position, m, stop).ok()?;
-        Some(Shown { m, at })
+        fidel::extra_pieces(self, position, m, stop)?;
+        Ok(Shown { m, at })
     }
 }
 

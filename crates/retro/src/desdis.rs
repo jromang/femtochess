@@ -376,6 +376,12 @@ impl Io16 {
 }
 
 impl Io68k for Io16 {
+    #[cfg(feature = "m68k-jit")]
+    fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
+        // The Mach IV's 68020. The others have a 68000.
+        self.mach4.then_some(&crate::jit68k::FAST_RAM)
+    }
+
     fn read(&mut self, pins: &mut Pins68k, a: u32, size: Size) -> u32 {
         self.panel.elapsed = pins.elapsed;
         let mut value = 0;
@@ -637,7 +643,7 @@ impl Leds {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, PressureBoard};
 
 /// How long to wait around a key or a square while a level is set (Ronco's interface).
@@ -766,7 +772,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         pressure::answer(self, position, longest, stop)
     }
 }

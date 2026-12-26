@@ -303,7 +303,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::brikett::{HAND_PAUSE, LIT, TAP, coordinate_key, first_level, lcd_move, level_keys};
-use crate::follow::{Clocked, Hands, Shown, target};
+use crate::follow::{Clocked, FollowError, Hands, Shown, target};
 use crate::player::keypad::{self, Keypad};
 use crate::player::sensors::{self, FINGER, SensorBoard};
 
@@ -335,7 +335,7 @@ impl Machine {
             return Ok(());
         };
         if m.promotion().is_some_and(|role| role != Role::Queen) {
-            return Err(Halt::Stopped);
+            return Err(Halt::Refused);
         }
         let to = target(position, m);
         for square in [from, to] {
@@ -460,7 +460,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         if self.model.plays_on_board() {
             sensors::answer(self, position, longest, stop)
         } else {

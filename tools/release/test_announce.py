@@ -1,0 +1,145 @@
+"""Release announcements with a simulated forum and no posting credentials."""
+
+import json
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import announce
+import pytest
+
+TAG = "v1.2.3"
+CHANGELOG = """## [Unreleased]
+
+- [Next](https://example.org/next)
+
+## [1.2.3] - 2026-12-25
+
+- [Report](https://example.org/report) (#123)
+
+## [1.2.2] - 2026-12-01
+
+- [Earlier](https://example.org/earlier)
+"""
+POST = announce.announcement(TAG, CHANGELOG)
+
+
+def release(**fields: object) -> tuple[int, bytes]:
+    data = {
+        "tag_name": TAG,
+        "prerelease": False,
+        "draft": False,
+        "assets": [{"name": name, "state": "uploaded", "size": 20} for name in POST.downloads],
+        **fields,
+    }
+    return 200, json.dumps(data).encode()
+
+
+def test_version_and_public_links() -> None:
+    assert "https://example.org/report" in POST.body
+    assert "https://example.org/next" not in POST.body
+    assert "https://example.org/earlier" not in POST.body
+    assert "https://github.com/jromang/femtochess/issues/123" in POST.body
+    assert "https://jromang.github.io/femtochess/" in POST.body
+    assert len(POST.downloads) == 2
+    for name in POST.downloads:
+        assert f"/download/{TAG}/{name}" in POST.body
+    assert "{{" not in POST.body
+
+
+@pytest.mark.parametrize("tag", ["main", "1.2.3", "v1.2.3-beta", "v1.2.3/other"])
+def test_stable_tags_only(tag: str) -> None:
+    with pytest.raises(ValueError):
+        announce.announcement(tag, CHANGELOG)
+
+
+def test_preview_is_offline(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    (tmp_path / "CHANGELOG.md").write_text(CHANGELOG)
+    with (
+        patch.object(sys, "argv", ["announce.py", TAG]),
+        patch.object(announce, "ROOT", tmp_path),
+        patch("announce.request") as request,
+    ):
+        announce.main()
+    request.assert_not_called()
+    assert POST.body in capsys.readouterr().out
+
+
+def test_missing_key_cannot_publish(tmp_path: Path) -> None:
+    (tmp_path / "CHANGELOG.md").write_text(CHANGELOG)
+    with (
+        patch.object(sys, "argv", ["announce.py", TAG, "--publish"]),
+        patch.object(announce, "ROOT", tmp_path),
+        patch.dict("os.environ", {}, clear=True),
+        patch("announce.request") as request,
+        pytest.raises(SystemExit),
+    ):
+        announce.main()
+    request.assert_not_called()
+
+
+def test_waits_for_both_uploads_then_posts_once() -> None:
+    pending = [{"name": name, "state": "uploaded", "size": 0} for name in POST.downloads]
+    responses = [
+        (404, b""),
+        release(assets=[]),
+        release(assets=pending),
+        release(),
+        (200, b'{"topic_id": 7}'),
+    ]
+    with patch("announce.request", side_effect=responses) as http, patch("time.sleep") as wait:
+        announce.publish(POST)
+    assert wait.call_count == 2
+    assert http.call_count == len(responses)
+    host, path, payload = http.call_args.args
+    assert host == announce.FORUM and path == "/posts.json"
+    assert json.loads(payload) == {
+        "title": POST.title,
+        "raw": POST.body,
+        "category": announce.CATEGORY,
+        "external_id": POST.external_id,
+    }
+
+
+def test_rerun_finds_the_existing_topic() -> None:
+    with patch("announce.request", return_value=(302, b"")) as http:
+        announce.publish(POST)
+    http.assert_called_once_with(announce.FORUM, f"/t/external_id/{POST.external_id}")
+
+
+@pytest.mark.parametrize(
+    "response",
+    [release(tag_name="v1.2.4"), release(draft=True), release(prerelease=True)],
+)
+def test_ineligible_release_is_never_sent(response: tuple[int, bytes]) -> None:
+    with patch("announce.request", side_effect=[(404, b""), response]), pytest.raises(ValueError):
+        announce.publish(POST)
+
+
+def test_missing_download_times_out() -> None:
+    with (
+        patch("announce.request", side_effect=[(404, b"")] + [release(assets=[])] * 31) as http,
+        patch("time.sleep"),
+        pytest.raises(TimeoutError),
+    ):
+        announce.publish(POST)
+    assert all(len(call.args) == 2 for call in http.call_args_list)
+
+
+@pytest.mark.parametrize("failure", [401, 403, 429, 500])
+def test_lookup_errors_do_not_create_a_topic(failure: int) -> None:
+    with (
+        patch("announce.request", return_value=(failure, b"")) as http,
+        pytest.raises(RuntimeError),
+    ):
+        announce.publish(POST)
+    assert http.call_count == 1
+
+
+def test_a_failed_post_is_not_repeated() -> None:
+    with (
+        patch("announce.request", side_effect=[(404, b""), release(), (502, b"")]) as http,
+        pytest.raises(RuntimeError),
+    ):
+        announce.publish(POST)
+    assert http.call_count == 3

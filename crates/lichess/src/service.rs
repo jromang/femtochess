@@ -7,12 +7,11 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::Duration;
 
 use femtochess_i18n::Language;
-use femtochess_platform::{Http, LocalNetwork, Secrets};
+use femtochess_platform::{Clock, Http, LocalNetwork, Secrets, SystemClock, ThreadClass, Threads};
 use log::{debug, error, info, warn};
 
 use crate::board::{self, AiChallenge, Challenge, GameInfo, GameMessage, Seek};
 use crate::client::Client;
-use crate::clock::{Clock, SystemClock};
 use crate::signin::{self, SignIn};
 use crate::{Error, TOKEN_KEY};
 
@@ -176,26 +175,37 @@ pub struct Service {
 impl Service {
     /// Starts the thread; it first checks a saved sign-in. `port`: where the sign-in page
     /// listens; `local` tells the board's address at sign-in time, including after failover.
-    pub fn start_with_network(
+    /// Fails without room for the thread; the streams' come from `threads` too.
+    pub fn start(
+        threads: Arc<dyn Threads>,
         http: Arc<dyn Http>,
         secrets: Box<dyn Secrets>,
         port: u16,
         local: Option<Arc<dyn LocalNetwork>>,
-    ) -> Service {
-        Service::start_on(Arc::new(SystemClock::new()), http, secrets, port, local)
+    ) -> std::io::Result<Service> {
+        Service::start_on(
+            threads,
+            Arc::new(SystemClock::new()),
+            http,
+            secrets,
+            port,
+            local,
+        )
     }
 
     /// The same, on a clock of the caller's.
     fn start_on(
+        threads: Arc<dyn Threads>,
         clock: Arc<dyn Clock>,
         http: Arc<dyn Http>,
         secrets: Box<dyn Secrets>,
         port: u16,
         local: Option<Arc<dyn LocalNetwork>>,
-    ) -> Service {
+    ) -> std::io::Result<Service> {
         let (inbox, input) = mpsc::channel();
         let (out, events) = mpsc::channel();
         let worker = Worker {
+            threads: threads.clone(),
             local,
             client: Arc::new(Client::new(http, clock)),
             secrets,
@@ -211,13 +221,8 @@ impl Service {
             refuse_until: None,
             outbox: Outbox::default(),
         };
-        if let Err(e) = std::thread::Builder::new()
-            .name("lichess".into())
-            .spawn(move || worker.run(input))
-        {
-            error!("Lichess: no thread: {e}");
-        }
-        Service { inbox, events }
+        threads.spawn(ThreadClass::Lichess, Box::new(move || worker.run(input)))?;
+        Ok(Service { inbox, events })
     }
 
     pub fn send(&self, request: Request) {
@@ -265,6 +270,7 @@ const STEP: Duration = Duration::from_millis(50);
 const CANCELLED_SEEK: Duration = Duration::from_secs(20);
 
 struct Worker {
+    threads: Arc<dyn Threads>,
     local: Option<Arc<dyn LocalNetwork>>,
     client: Arc<Client>,
     secrets: Box<dyn Secrets>,
@@ -506,16 +512,17 @@ impl Worker {
             Request::Analyse { id, ask } => {
                 let (client, token, out) =
                     (self.client.clone(), self.token.clone(), self.out.clone());
-                let spawned = std::thread::Builder::new()
-                    .name("lichess-analysis".into())
-                    .spawn(move || {
-                        let help = crate::analysis::help(&client, token.as_deref(), &ask);
-                        if out.send(Event::Analysis { id, help }).is_err() {
-                            debug!("Lichess: the screen's side is gone");
-                        }
-                    });
-                if let Err(e) = spawned {
+                let analyse = Box::new(move || {
+                    let help = crate::analysis::help(&client, token.as_deref(), &ask);
+                    if out.send(Event::Analysis { id, help }).is_err() {
+                        debug!("Lichess: the screen's side is gone");
+                    }
+                });
+                if let Err(e) = self.threads.spawn(ThreadClass::LichessAnalysis, analyse) {
                     error!("Lichess: no analysis thread: {e}");
+                    // The screen waits for an answer: Lichess gave nothing.
+                    let help = crate::analysis::Help::default();
+                    self.say(Event::Analysis { id, help });
                 }
             }
             Request::Resign(game) => self.outbox.push(game, Action::Resign),
@@ -613,10 +620,8 @@ impl Worker {
             inbox: self.inbox.clone(),
             out: self.out.clone(),
         };
-        let spawned = std::thread::Builder::new()
-            .name(name.into())
-            .spawn(move || run(link, token));
-        match spawned {
+        let follow = Box::new(move || run(link, token));
+        match self.threads.spawn(ThreadClass::LichessStream, follow) {
             Ok(_) => Some(stop),
             Err(e) => {
                 error!("Lichess: no thread for {name}: {e}");

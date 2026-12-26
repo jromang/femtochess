@@ -393,7 +393,7 @@ const GHOST_DUTY: f32 = 0.01;
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
 use crate::player::sensors::{self, SensorBoard};
 
 /// How long a finger stays on a key while a level is set (Ronco's interface).
@@ -531,7 +531,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensors::answer(self, position, longest, stop)
     }
 }

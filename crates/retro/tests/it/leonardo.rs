@@ -358,7 +358,7 @@ fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
                 Hands::go(&mut white, &NEVER).expect("play White");
                 let first = white
                     .answer_within(&p, 35., &NEVER)
-                    .unwrap_or_else(|| panic!("{host:?} {set} as White"));
+                    .unwrap_or_else(|e| panic!("{host:?} {set} as White: {e}"));
                 assert!(p.is_legal(first.m), "{set} as White");
             }
             let mv = "e2e4"
@@ -371,13 +371,13 @@ fn osa_modules_exchange_data_with_all_three_hosts_and_replay_a_snapshot() {
             let mut saved = m.clone();
             let reply = m
                 .answer_within(&p, 35., &NEVER)
-                .unwrap_or_else(|| panic!("{host:?} {set} after e4"));
+                .unwrap_or_else(|e| panic!("{host:?} {set} after e4: {e}"));
             assert!(p.is_legal(reply.m));
             assert!(
                 m.module_requests() > saved.module_requests(),
                 "{host:?} {set}"
             );
-            assert_eq!(saved.answer_within(&p, 35., &NEVER), Some(reply));
+            assert_eq!(saved.answer_within(&p, 35., &NEVER), Ok(reply));
             assert_eq!(m.module_requests(), saved.module_requests());
         }
     }

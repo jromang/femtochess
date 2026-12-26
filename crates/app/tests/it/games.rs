@@ -1,10 +1,10 @@
 //! The games on the e-board: kept, saved, replayed, rated; a puzzle solved.
 
 use femtochess_core::board::Orientation;
+use femtochess_core::eboard::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::estimate::{self, Estimate};
 use femtochess_core::exercise::{Exercise, Stage};
 use femtochess_core::interrupted;
-use femtochess_core::reader::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::repertoire;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{Board, Color, Position, Role, Square};

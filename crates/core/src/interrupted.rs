@@ -8,7 +8,6 @@
 //! moves it made, and the engine's move still to be made on the board. The engine and its level
 //! are the preferences', kept on the card whenever they change.
 
-use std::fmt;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -94,7 +93,8 @@ impl Interrupted {
         // The version first: another's keys are its own.
         match table.get("version").and_then(toml::Value::as_integer) {
             Some(VERSION) => {}
-            other => return Err(Unreadable::Version(other)),
+            Some(other) => return Err(Unreadable::Version(other)),
+            None => return Err(Unreadable::NoVersion),
         }
         let kept = Kept::deserialize(table).map_err(Unreadable::Text)?;
         let start: Chess = kept
@@ -141,31 +141,21 @@ impl Interrupted {
 }
 
 /// Why a text kept gives no game back.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Unreadable {
     /// Not TOML, or a value missing or wrong.
-    Text(toml::de::Error),
-    /// Of another version, or without one.
-    Version(Option<i64>),
-    /// The starting position is none.
+    #[error("{}", .0.message())]
+    Text(#[source] toml::de::Error),
+    #[error("of version {0}")]
+    Version(i64),
+    #[error("without a version")]
+    NoVersion,
+    #[error("{0:?} is no position to start from")]
     Start(String),
     /// Not a legal move where it is.
+    #[error("{0:?} is not legal")]
     Move(String),
 }
-
-impl fmt::Display for Unreadable {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Unreadable::Text(e) => write!(f, "{}", e.message()),
-            Unreadable::Version(Some(version)) => write!(f, "of version {version}"),
-            Unreadable::Version(None) => write!(f, "without a version"),
-            Unreadable::Start(fen) => write!(f, "{fen:?} is no position"),
-            Unreadable::Move(uci) => write!(f, "{uci:?} is not legal"),
-        }
-    }
-}
-
-impl std::error::Error for Unreadable {}
 
 /// The text's values.
 #[derive(Serialize, Deserialize)]
@@ -285,8 +275,8 @@ mod tests {
     #[test]
     fn another_text_is_not_read() {
         let parse = |text: &str| Interrupted::parse(text).map(|_| ());
-        assert_eq!(parse(""), Err(Unreadable::Version(None)));
-        assert_eq!(parse("version = 2"), Err(Unreadable::Version(Some(2))));
+        assert_eq!(parse(""), Err(Unreadable::NoVersion));
+        assert_eq!(parse("version = 2"), Err(Unreadable::Version(2)));
         assert!(matches!(parse("version = 1"), Err(Unreadable::Text(_))));
         let kept = Interrupted {
             aids: Aids::default(),

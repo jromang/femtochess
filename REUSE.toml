@@ -232,8 +232,8 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 [[annotations]]
 path = [
-    "crates/core/src/debounce.rs",
-    "crates/core/src/sentio.rs",
+    "crates/eboard-reader/src/debounce.rs",
+    "crates/eboard-reader/src/sentio.rs",
     "crates/eboard-proto/src/certabo/**",
     "crates/eboard-proto/src/chessnut.rs",
 ]

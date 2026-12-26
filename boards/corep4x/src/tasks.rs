@@ -1,7 +1,7 @@
 //! FreeRTOS runs the application on the first core and the engines and voice on the second: a
-//! thread is started by its class ([`Class`], `femtochess_board_logic::threads`), which tells its
-//! core, its priority, its stack and where that is. The board reports the stacks' high-water marks
-//! and the free heap.
+//! thread is one of the application's ([`ThreadClass`]) or of the board's own ([`Driver`]), and one
+//! table has the core, the priority and the stack of each (`femtochess_board_logic::threads`). The
+//! board reports the stacks' high-water marks and the free heap.
 //!
 //! The engines' second core is theirs: the task watchdog does not watch that core's idle task
 //! (`CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n`, `sdkconfig.defaults`).
@@ -9,18 +9,15 @@
 //! Not started here: NimBLE's host task (`nimble_host`, by ESP-IDF's NimBLE port at the bring-up's
 //! step 19: the first core, priority 21, `CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE`); the threads
 //! Gaia starts from its own (`gaia-helper`: each search's helper, `femtochess_gaia::HELPER_STACK`;
-//! gaiachess's reporter, 64 KB), which take the settings `gaia` leaves them; and the services'
-//! threads (Lichess and each of its streams, Wi-Fi, the set-up page's clients, the computers),
-//! which std starts without a size: ESP-IDF's default for threads,
-//! `CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT` (16 KB, for TLS), named `pthread` among the tasks.
+//! gaiachess's reporter, 64 KB), which take the settings `gaia` leaves them.
 
 use std::thread::JoinHandle;
 
 use esp_idf_svc::hal::cpu;
 use esp_idf_svc::hal::task::thread::{MallocCap, ThreadSpawnConfiguration};
-pub(crate) use femtochess_board_logic::threads::Class;
+pub(crate) use femtochess_board_logic::threads::Driver;
 use femtochess_board_logic::threads::{Build, Core, Memory, Settings};
-use femtochess_platform::Threads;
+use femtochess_platform::{ThreadClass, Threads};
 use log::info;
 
 use crate::ffi::heap;
@@ -31,12 +28,21 @@ const BUILD: Build = Build {
     large_l2: cfg!(esp_idf_cache_l2_cache_256kb),
 };
 
-/// Starts `run` on a thread of `class`, told of by [`report`] while it runs.
+const _: () = assert!(
+    BUILD.keeps_the_flash_reachable(),
+    "a thread that may write the flash has its stack in internal RAM"
+);
+
+/// Starts `run` on a thread of the board's own.
 pub(crate) fn spawn(
-    class: Class,
+    driver: Driver,
     run: Box<dyn FnOnce() + Send>,
 ) -> std::io::Result<JoinHandle<()>> {
-    let settings = class.settings(&BUILD);
+    start(BUILD.driver(driver), run)
+}
+
+/// Starts `run` on a thread with `settings`, told of by [`report`] while it runs.
+fn start(settings: Settings, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
     let label = settings.name.to_str().unwrap_or("thread");
     // ESP-IDF's settings for the threads this one starts next; set back afterwards.
     let before = ThreadSpawnConfiguration::get();
@@ -78,7 +84,7 @@ pub(crate) fn spawn(
 fn placed(settings: &Settings) -> ThreadSpawnConfiguration {
     ThreadSpawnConfiguration {
         priority: settings.priority,
-        pin_to_core: Some(match settings.core {
+        pin_to_core: settings.core.map(|core| match core {
             Core::First => cpu::Core::Core0,
             Core::Second => cpu::Core::Core1,
         }),
@@ -94,13 +100,17 @@ fn placed(settings: &Settings) -> ThreadSpawnConfiguration {
 /// it only has to be one ESP-IDF accepts.
 const CHILD_STACK: usize = 16 * 1024;
 
-/// The application's threads, by their name; one that has no class of its own is an engine's.
+/// The application's threads, by their class.
 #[derive(Debug)]
 pub(crate) struct AppThreads;
 
 impl Threads for AppThreads {
-    fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
-        spawn(Class::named(name).unwrap_or(Class::Engine), run)
+    fn spawn(
+        &self,
+        class: ThreadClass,
+        run: Box<dyn FnOnce() + Send>,
+    ) -> std::io::Result<JoinHandle<()>> {
+        start(BUILD.application(class), run)
     }
 }
 

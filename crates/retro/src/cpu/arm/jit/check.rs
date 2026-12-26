@@ -1,5 +1,6 @@
 //! The translated blocks against the interpreter.
-use super::{Arc, Board, C, Core, N, PAGE, Port, Registers, V};
+use super::super::{C, Registers, V};
+use super::{Arc, Board, Core, N, PAGE, Port};
 
 #[derive(Clone)]
 struct Pins;
@@ -64,7 +65,8 @@ pub fn check_blocks() -> usize {
                     }
                     assert_eq!(spent, clocks);
                     assert_eq!(cpu.regs, reference.regs);
-                    assert!(cpu.ram == reference.ram);
+                    let is_same = cpu.ram == reference.ram;
+                    assert!(is_same, "another RAM");
                     if addr == 0x100 && budget == 16 {
                         assert_eq!(cpu.regs.pc, 32);
                     }
@@ -121,7 +123,8 @@ pub(crate) fn check_bounds() {
                 assert_eq!(reference.step().expect("reference ARM step"), spent);
             }
             assert_eq!(cpu.regs, reference.regs);
-            assert!(cpu.ram == reference.ram);
+            let is_same = cpu.ram == reference.ram;
+            assert!(is_same, "another RAM");
         }
     }
 }

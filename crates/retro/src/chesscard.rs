@@ -6,7 +6,7 @@ use std::sync::Arc;
 use shakmaty::{Chess, Move, Position, Role, Square, uci::UciMove};
 
 use crate::cpu::m65::{Bus, Cpu, G65sc02};
-use crate::follow::{Clocked, Halt, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 
@@ -110,7 +110,13 @@ impl Card {
 
     // $fe reports a message number plus busy/sync bits. Read the payload
     // by descending index. Index zero acknowledges it, including interim PVs.
-    fn wait(&mut self, wanted: u8, seconds: f64, stop: &dyn Fn() -> bool) -> Result<[u8; 3], Halt> {
+    // `None` when it does not come within `seconds`.
+    fn wait(
+        &mut self,
+        wanted: u8,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Option<[u8; 3]>, Halt> {
         let end = self.seconds() + seconds;
         while self.seconds() < end {
             if stop() {
@@ -130,10 +136,10 @@ impl Card {
             }
             self.send(0)?;
             if message == wanted {
-                return Ok(payload);
+                return Ok(Some(payload));
             }
         }
-        Err(Halt::Stopped)
+        Ok(None)
     }
 }
 
@@ -192,11 +198,11 @@ fn squares(m: Move, sync: bool) -> Option<[u8; 2]> {
 
 impl Hands for Card {
     fn play(&mut self, _: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let [from, to] = squares(m, self.sync).ok_or(Halt::Crashed)?;
+        let [from, to] = squares(m, self.sync).ok_or(Halt::Refused)?;
         self.command(&[0x0a, to, from])?;
-        match self.wait(8, 1.0, stop)?[0] {
-            0 => Err(Halt::Crashed),
-            _ => Ok(()),
+        match self.wait(8, 1.0, stop)? {
+            None | Some([0, ..]) => Err(Halt::Refused),
+            Some(_) => Ok(()),
         }
     }
 
@@ -210,18 +216,20 @@ impl Hands for Card {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         if self.sync {
-            self.command(&[0x0d, 0, 0, 0x80, self.depth, 0, 0]).ok()?;
+            self.command(&[0x0d, 0, 0, 0x80, self.depth, 0, 0])?;
         } else {
-            self.command(&[0x10, 0, self.depth, 2, 0x0d]).ok()?;
+            self.command(&[0x10, 0, self.depth, 2, 0x0d])?;
         }
-        let [_, from, to] = self.wait(7, longest, stop).ok()?;
+        let told = self.wait(7, longest, stop)?;
+        let [_, from, to] = told.ok_or(FollowError::Silent)?;
         let m = position
             .legal_moves()
             .into_iter()
-            .find(|&m| squares(m, self.sync) == Some([from, to]))?;
-        Some(Shown {
+            .find(|&m| squares(m, self.sync) == Some([from, to]))
+            .ok_or(FollowError::Misread)?;
+        Ok(Shown {
             m,
             at: self.seconds(),
         })
@@ -293,7 +301,7 @@ mod tests {
                 let mut position = Chess::default();
                 enter(&mut card, &mut position, moves);
                 assert!(
-                    card.answer_within(&position, 10.0, &|| false).is_some(),
+                    card.answer_within(&position, 10.0, &|| false).is_ok(),
                     "{set} {moves}"
                 );
             }

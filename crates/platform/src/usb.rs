@@ -302,6 +302,26 @@ mod tests {
         assert_eq!(known(0x2D80, 0x7FFF), None);
     }
 
+    /// How each device's line is opened, as the real boards needed it: 8N1 for all, and the baud
+    /// rate, DTR and RTS of each.
+    #[test]
+    fn each_line_is_opened_as_its_boards_need() {
+        for (vid, pid, chip, baud, dtr) in [
+            (0x04D8, 0x000A, "CDC-ACM", 9600, true),
+            (0x10C4, 0xEA60, "CP210x", 38400, false),
+            (0x0403, 0x6001, "FTDI", 9600, true),
+            (0x0403, 0x6015, "FTDI", 38400, false),
+            (0x1A86, 0x7522, "CH34x", 9600, true),
+            (0x1A86, 0x7523, "CH34x", 9600, true),
+            (0x1A86, 0x5523, "CH34x", 9600, true),
+        ] {
+            let board = known(vid, pid).expect("a known device");
+            assert_eq!(board.transport.name(), chip, "{vid:04x}:{pid:04x}");
+            let wanted = line(baud, dtr, true);
+            assert_eq!(board.transport.serial(), Some(&wanted), "{}", board.name);
+        }
+    }
+
     /// A board's own IDs are sure; a chip's generic ones are probed, at their line's speed: the
     /// e-board at 9600 baud, Certabo and ChessLink at 38400.
     #[test]

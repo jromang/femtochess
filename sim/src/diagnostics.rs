@@ -78,7 +78,9 @@ fn prune(dir: &Path, current: &Path) -> io::Result<()> {
     }
     old.sort_unstable();
     for path in old.iter().rev().skip(KEEP - 1) {
-        let _ = fs::remove_file(path);
+        if let Err(e) = fs::remove_file(path) {
+            eprintln!("{}: an old report stays: {e}", path.display());
+        }
     }
     Ok(())
 }
@@ -99,7 +101,9 @@ impl Session {
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let file = options.open(&path)?;
-        let _ = prune(dir, &path);
+        if let Err(e) = prune(dir, &path) {
+            eprintln!("{}: the old reports stay: {e}", dir.display());
+        }
         let mut session = Self {
             file,
             start: Instant::now(),
@@ -179,15 +183,20 @@ pub(crate) fn app(message: &str) {
     }
 }
 
-/// The application's messages and its updates' on the standard error, as they are (the other
-/// crates' are not wanted); the application's in the report too.
+/// The application's messages and its updates' on the standard error, as they are, and the other
+/// crates' warnings; the application's in the report too.
 struct Stderr;
 
 impl log::Log for Stderr {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
         let target = metadata.target();
-        (target.starts_with("femtochess_app") || target.starts_with("femtochess_update"))
-            && metadata.level() <= log::Level::Info
+        let told = target.starts_with("femtochess_app") || target.starts_with("femtochess_update");
+        let least = if told {
+            log::Level::Info
+        } else {
+            log::Level::Warn
+        };
+        target.starts_with("femtochess") && metadata.level() <= least
     }
 
     fn log(&self, record: &log::Record<'_>) {

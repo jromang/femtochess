@@ -293,7 +293,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a finger stays on a key when typing a level.
@@ -458,7 +458,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensors::answer(self, position, longest, stop)
     }
 }

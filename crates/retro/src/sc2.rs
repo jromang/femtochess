@@ -379,17 +379,16 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 
 /// Levels reported by each keypad, including the LC 80's level zero.
 fn level_number(model: Model, level: &str) -> Option<u8> {
-    let n: u8 = level.trim().parse().ok()?;
     let range = match model {
         Model::Sc2 | Model::Sc2a => 1..=10,
         Model::Lc80E => 0..=6,
         _ => 1..=8,
     };
-    range.contains(&n).then_some(n)
+    crate::opponent::number_in(level, range)
 }
 
 impl Machine {
@@ -519,7 +518,7 @@ impl Hands for Machine {
     /// promote to a queen: another piece cannot be given to them.
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.promotion().is_some_and(|role| role != Role::Queen) {
-            return Err(Halt::Stopped);
+            return Err(Halt::Refused);
         }
         let Some(from) = m.from() else {
             return Ok(());
@@ -541,7 +540,7 @@ impl Hands for Machine {
                 }
             }
             if !accepted {
-                return Err(Halt::Stopped);
+                return Err(Halt::Refused);
             }
             self.press(Key::Number(u8::from(from.rank()) + 1), KEY, stop)?;
         } else {
@@ -571,7 +570,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         keypad::answer(self, position, longest, stop)
     }
 }

@@ -320,7 +320,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
 use crate::player::sensors::{self, FINGER, SensorBoard};
 
 impl SensorBoard for Machine {
@@ -341,7 +341,8 @@ impl SensorBoard for Machine {
         let (lit, status) = self.seen();
         let first = Bitboard::from_rank(shakmaty::Rank::First);
         if lit & first == first {
-            Machine::press(self, Key::Cl, FINGER, &|| false).ok()?;
+            // A processor that stops here stops the next look too.
+            let _ = Machine::press(self, Key::Cl, FINGER, &|| false);
             self.unsee();
             return None;
         }
@@ -396,7 +397,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         self.unsee();
         sensors::answer(self, position, longest, stop)
     }

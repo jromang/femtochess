@@ -45,7 +45,9 @@ pub struct Keys {
 
 /// The program named `set` in the preferences.
 pub fn program(set: &str) -> Option<&'static VintageProgram> {
-    PROGRAMS.iter().find(|p| p.set == set)
+    let program = |place: u16| &PROGRAMS[usize::from(place)];
+    let found = programs::BY_SET.binary_search_by_key(&set, |&place| program(place).set);
+    found.ok().map(|at| program(programs::BY_SET[at]))
 }
 
 /// The keys of the program `set`: none for one not tried, or that has no such key.
@@ -56,6 +58,17 @@ pub fn keys(set: &str) -> Keys {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each is found by its set, and nothing else is.
+    #[test]
+    fn every_program_is_found_by_its_set() {
+        for wanted in &PROGRAMS {
+            assert_eq!(program(wanted.set), Some(wanted));
+        }
+        for absent in ["", "aaa", "zzz", "Rebel5"] {
+            assert_eq!(program(absent), None);
+        }
+    }
 
     /// Whoever asks the keys of a program that is not there is told of none.
     #[test]

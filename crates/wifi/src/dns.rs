@@ -75,6 +75,7 @@ impl Dns {
         let mut buf = [0u8; 512];
         while let Ok((len, from)) = self.socket.recv_from(&mut buf) {
             if let Some(reply) = answer(&buf[..len], self.ip) {
+                // A phone that has no answer asks again.
                 let _ = self.socket.send_to(&reply, from);
             }
         }

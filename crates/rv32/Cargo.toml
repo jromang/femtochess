@@ -1,0 +1,18 @@
+[package]
+name = "femtochess-rv32"
+description = "An assembler of the board's RV32 instructions, for the JITs of the vintage machines"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+# Decodes what is encoded here, with a decoder of its own.
+femtochess-rv32-sim.workspace = true
+
+[lints]
+workspace = true

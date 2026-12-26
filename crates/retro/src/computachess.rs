@@ -5,7 +5,7 @@ use crate::{
     cpu::hmcs40::{Bus, Part},
     devices::board::Buttons,
     devices::leds::LedMatrix,
-    follow::{Clocked, Halt, Hands, Shown},
+    follow::{Clocked, FollowError, Halt, Hands, Shown},
     hmcs::{self, Core},
     opponent::{Program, number_in},
     player::pressure::{self, PressureBoard},
@@ -194,7 +194,7 @@ impl Program for Machine {
                 return Ok(());
             }
         }
-        Err(Halt::Crashed)
+        Err(Halt::Refused)
     }
 }
 impl Clocked for Machine {
@@ -269,7 +269,7 @@ impl PressureBoard for Machine {
 impl Hands for Machine {
     fn play(&mut self, p: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if self.core.board.model != Model::II && m.promotion().is_some_and(|r| r != Role::Queen) {
-            return Err(Halt::Crashed);
+            return Err(Halt::Refused);
         }
         pressure::play(self, p, m, stop)
     }
@@ -280,7 +280,12 @@ impl Hands for Machine {
             _ => self.key(1, 0x40, 1.0, stop),
         }
     }
-    fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
+    fn answer_within(
+        &mut self,
+        p: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
         pressure::answer(self, p, longest, stop)
     }
 }

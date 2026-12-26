@@ -11,7 +11,7 @@ license.workspace = true
 default = ["board"]
 # The board's side (the engine over the network, its pairing). Without it, the bridge's side
 # alone: no chess code, for a light bridge.
-board = ["dep:femtochess-engines", "dep:femtochess-platform", "dep:shakmaty"]
+board = ["dep:femtochess-engines", "dep:femtochess-platform", "dep:log", "dep:shakmaty"]
 
 [dependencies]
 femtochess-engines = { workspace = true, optional = true }
@@ -20,12 +20,15 @@ femtochess-random = { workspace = true, features = ["secret"] }
 hex.workspace = true
 hkdf.workspace = true
 hmac.workspace = true
+log = { workspace = true, optional = true }
 sha2.workspace = true
 shakmaty = { workspace = true, optional = true }
 subtle.workspace = true
+thiserror.workspace = true
 x25519-dalek.workspace = true
 
 [dev-dependencies]
+femtochess-test-support.workspace = true
 femtochess-engines.workspace = true
 femtochess-platform.workspace = true
 shakmaty.workspace = true

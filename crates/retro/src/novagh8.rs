@@ -13,7 +13,7 @@ use std::sync::Arc;
 use crate::cpu::h8::{Board, Core, Part};
 use crate::devices::leds::{self, LedMatrix};
 use crate::devices::seg7;
-use crate::follow::{self, Clocked, Halt, Hands, Shown};
+use crate::follow::{self, Clocked, FollowError, Halt, Hands, Shown};
 use crate::opponent::Program;
 use crate::player::keypad::{self, Keypad};
 use crate::player::pressure::{self, PressureBoard};
@@ -347,13 +347,13 @@ impl Machine {
             loop {
                 let current = self.read_digit(digit, stop)?;
                 let Some(current) = current else {
-                    return Err(Halt::Stopped);
+                    return Err(Halt::Refused);
                 };
                 if current == want {
                     break;
                 }
                 if attempts >= 10 {
-                    return Err(Halt::Stopped);
+                    return Err(Halt::Refused);
                 }
                 let (row, mask) = if current < want { inc } else { dec };
                 self.press(row, mask, stop)?;
@@ -424,7 +424,7 @@ impl PressureBoard for Machine {
             Role::Rook => 16,
             Role::Bishop => 32,
             Role::Knight => 64,
-            _ => return Err(Halt::Stopped),
+            _ => return Err(Halt::Refused),
         };
         if self.model.keypad() {
             self.press(1, mask.reverse_bits(), stop)
@@ -494,7 +494,7 @@ impl Clocked for Machine {
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if self.model.keypad() {
-            self.enter_square(m.from().ok_or(Halt::Stopped)?, stop)?;
+            self.enter_square(m.from().ok_or(Halt::Refused)?, stop)?;
             self.enter_square(follow::target(position, m), stop)?;
             if let Some(role) = m.promotion() {
                 self.press_promotion(role, stop)?;
@@ -513,21 +513,21 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         if self.model.keypad() {
             let mut shown = keypad::answer(self, position, longest, stop)?;
             // The computer writes the move before its beeps have ended.
             // Wait until it accepts the next key.
-            self.run(4., stop).ok()?;
+            self.run(4., stop)?;
             if shown.m.is_promotion() {
-                self.press(0, 0x20, stop).ok()?;
-                self.enter_square(shown.m.to(), stop).ok()?;
-                let role = self.promotion_shown(stop).ok()?;
-                self.go_key(stop).ok()?;
-                shown.m = follow::move_from_to(position, shown.m.from()?, shown.m.to(), role)?;
+                self.press(0, 0x20, stop)?;
+                self.enter_square(shown.m.to(), stop)?;
+                let role = self.promotion_shown(stop)?;
+                self.go_key(stop)?;
+                shown = shown.promoting(position, role)?;
             }
             self.ply += 1;
-            Some(shown)
+            Ok(shown)
         } else {
             pressure::answer(self, position, longest, stop)
         }

@@ -5,7 +5,7 @@ use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 
 use femtochess_core::board::{Orientation, codes_from_board};
-use femtochess_core::reader::{BoardEvent, BoardRequest, Lost};
+use femtochess_core::eboard::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::shakmaty::Board;
 use femtochess_lichess::TOKEN_KEY;
 use femtochess_platform::Secrets;

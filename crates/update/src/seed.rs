@@ -1,10 +1,11 @@
 //! The record of a card without one: filled before the cards had records, or by hand.
 
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 
 use femtochess_platform::Files;
 use femtochess_sdpack::hash::Sha256;
 use femtochess_sdpack::{CardRecord, Item, Manifest, hex};
+use log::warn;
 
 /// What the card's files say it holds, as a record to compare `new` with: the items of `new` of
 /// which a file is on the card, each with those of its files that are there as they are (their
@@ -58,14 +59,24 @@ pub(crate) fn record(new: &Manifest, files: &dyn Files) -> Option<CardRecord> {
 }
 
 /// The SHA-256 of the card's file at `path` when it is `size` bytes long; `None` otherwise (or
-/// unread, or its hash failed).
+/// unread, or its hash failed): the file is then downloaded.
 fn sha256_of(files: &dyn Files, path: &str, size: u64) -> Option<String> {
-    let mut file = files.open(path).ok()?;
+    let hash = read_sha256(files, path, size);
+    hash.unwrap_or_else(|e| {
+        if e.kind() != ErrorKind::NotFound {
+            warn!("updates: {path} not checked: {e}");
+        }
+        None
+    })
+}
+
+fn read_sha256(files: &dyn Files, path: &str, size: u64) -> std::io::Result<Option<String>> {
+    let mut file = files.open(path)?;
     // Another size: another file, not read.
-    if file.seek(SeekFrom::End(0)).ok()? != size {
-        return None;
+    if file.seek(SeekFrom::End(0))? != size {
+        return Ok(None);
     }
-    file.seek(SeekFrom::Start(0)).ok()?;
+    file.seek(SeekFrom::Start(0))?;
     let mut hash = Sha256::new();
     let mut buffer = vec![0u8; 16 * 1024];
     let mut read = 0u64;
@@ -75,16 +86,16 @@ fn sha256_of(files: &dyn Files, path: &str, size: u64) -> Option<String> {
             Ok(n) => {
                 read += n as u64;
                 if read > size {
-                    return None;
+                    return Ok(None);
                 }
                 hash.update(&buffer[..n]);
             }
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => return None,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
         }
     }
     if read != size {
-        return None;
+        return Ok(None);
     }
-    hash.finalize().map(|sum| hex(&sum))
+    Ok(hash.finalize().map(|sum| hex(&sum)))
 }

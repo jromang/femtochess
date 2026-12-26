@@ -19,7 +19,7 @@ fn play(mut m: impl Hands, line: &str) {
         last = Some(mv);
         let reply = m
             .answer_within(&p, 40., &NEVER)
-            .unwrap_or_else(|| panic!("{line} after {text}"));
+            .unwrap_or_else(|e| panic!("{line} after {text}: {e}"));
         assert!(p.is_legal(reply.m));
         p.play_unchecked(reply.m);
     }

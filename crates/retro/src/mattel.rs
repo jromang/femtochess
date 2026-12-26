@@ -323,7 +323,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface).
@@ -516,11 +516,11 @@ impl Hands for Player {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = keypad::answer(self, position, longest, stop)?;
         self.cursor = crate::follow::target(position, m);
-        self.machine.run(2.0, stop).ok()?;
-        Some(Shown { m, at })
+        self.machine.run(2.0, stop)?;
+        Ok(Shown { m, at })
     }
 }
 

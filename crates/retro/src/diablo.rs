@@ -445,7 +445,7 @@ impl Leds {
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
 use crate::player::pressure::{self, PressureBoard};
 use crate::player::sensors::{self, SensorBoard};
 
@@ -611,7 +611,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         if self.io.scorpio {
             pressure::answer(self, position, longest, stop)
         } else {

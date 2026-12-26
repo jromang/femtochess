@@ -2,7 +2,7 @@
 
 use std::thread::JoinHandle;
 
-use femtochess_platform::{GAIA_THREAD, Threads};
+use femtochess_platform::{ThreadClass, Threads};
 
 /// Gaia's stack on the PC: it builds its per-thread data on the stack and searches deep. A
 /// debug build needs several times the board's measured size (`femtochess_gaia::STACK`); the
@@ -13,9 +13,13 @@ const GAIA_STACK: usize = 16 * 1024 * 1024;
 pub struct StdThreads;
 
 impl Threads for StdThreads {
-    fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
-        let thread = std::thread::Builder::new().name(name.into());
-        if name == GAIA_THREAD {
+    fn spawn(
+        &self,
+        class: ThreadClass,
+        run: Box<dyn FnOnce() + Send>,
+    ) -> std::io::Result<JoinHandle<()>> {
+        let thread = std::thread::Builder::new().name(class.name().into());
+        if class == ThreadClass::Gaia {
             thread.stack_size(GAIA_STACK).spawn(run)
         } else {
             thread.spawn(run)

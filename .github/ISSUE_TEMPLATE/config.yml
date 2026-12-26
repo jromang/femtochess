@@ -1,0 +1,20 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Help and support
+    url: https://femtochess.discourse.group/c/support/6
+    about: Get help with installation, the simulator or a game.
+  - name: Suggest a feature
+    url: https://femtochess.discourse.group/c/feature-requests/10
+    about: Share an idea or support an existing suggestion.
+  - name: Electronic chessboards
+    url: https://femtochess.discourse.group/c/boards/7
+    about: Discuss compatibility, connections and tests on real boards.
+  - name: Vintage computers
+    url: https://femtochess.discourse.group/c/vintage/9
+    about: Discuss historical machines, their levels and their behaviour.
+  - name: Development
+    url: https://femtochess.discourse.group/c/development/1
+    about: Discuss builds, translations and contributions.
+  - name: Report a security vulnerability privately
+    url: https://github.com/jromang/femtochess/security/advisories/new
+    about: Send sensitive details privately to the maintainers.

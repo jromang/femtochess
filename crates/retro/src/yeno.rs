@@ -356,7 +356,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -371,8 +371,7 @@ const TIME_LEVELS: u8 = 0x31;
 /// A level of Randy's table, `TI n` (n from 1 to 10): its number.
 fn level_number(level: &str) -> Option<u8> {
     let level = level.trim().to_ascii_uppercase();
-    let n: u8 = level.strip_prefix("TI")?.trim().parse().ok()?;
-    (1..=10).contains(&n).then_some(n)
+    crate::opponent::number_in(level.strip_prefix("TI")?, 1..=10)
 }
 
 impl Machine {
@@ -452,12 +451,12 @@ impl Sensory for Machine {
     }
 
     /// `P` and the piece's letter on the LCD (Ronco's interface).
-    fn promotion(&mut self, _to: Square) -> Option<Role> {
+    fn promotion(&mut self, _to: Square) -> Result<Option<Role>, Halt> {
         let d = self.lcd();
         if d[7] & 0x7f != PROMOTING {
-            return None;
+            return Ok(None);
         }
-        seg7::piece(d[4])
+        Ok(seg7::piece(d[4]))
     }
 
     /// A pawn taken en passant is taken off the board unseen (Ronco's interface).
@@ -491,7 +490,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, position, longest, stop)
     }
 }

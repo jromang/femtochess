@@ -8,6 +8,7 @@ use femtochess_platform::{LocalNetwork, MemorySecrets, Secrets, Threads};
 use femtochess_remote::service::{self as remote, Service as Computers};
 use femtochess_storage::FolderFiles;
 use femtochess_wifi::service::Service as Wifi;
+use log::warn;
 
 use crate::Network;
 use crate::engines::{Computer, Remote};
@@ -43,10 +44,16 @@ enum Link {
     Started(Started),
 }
 
+/// Those whose thread started: the screens offer nothing of the others.
 struct Started {
-    lichess: Lichess,
-    computers: Computers,
+    lichess: Option<Lichess>,
+    computers: Option<Computers>,
     wifi: Option<Wifi>,
+}
+
+/// The service, or none and why in the log.
+fn there<T>(name: &str, started: std::io::Result<T>) -> Option<T> {
+    started.map_err(|e| warn!("{name}: no thread: {e}")).ok()
 }
 
 /// The services, started once the device has a network. What asks them something looks first
@@ -85,32 +92,39 @@ impl Services {
     pub(crate) fn start(
         &mut self,
         updates: &mut UpdateFlow,
-        threads: &dyn Threads,
+        threads: &Arc<dyn Threads>,
         files: &FolderFiles,
     ) {
         self.link = match std::mem::replace(&mut self.link, Link::Absent) {
             Link::Waiting(network) => {
-                updates.connect(threads, network.http.clone(), files.clone());
-                Link::Started(self.started(network))
+                updates.connect(threads.as_ref(), network.http.clone(), files.clone());
+                Link::Started(self.started(threads, network))
             }
             other => other,
         };
     }
 
-    fn started(&self, network: Network) -> Started {
+    fn started(&self, threads: &Arc<dyn Threads>, network: Network) -> Started {
         let secrets = &self.secrets;
+        let lichess = Lichess::start(
+            threads.clone(),
+            network.http,
+            secrets(),
+            femtochess_lichess::signin::PORT,
+            Some(network.local.clone()),
+        );
+        let computers = Computers::start(threads.clone(), network.local, secrets());
+        let wifi = network.wifi.map(|wifi| {
+            let (secrets, port) = match self.remembers {
+                Remembers::All => (secrets(), network.wifi_port),
+                Remembers::NoNetwork => (Box::new(MemorySecrets::default()) as _, 0),
+            };
+            Wifi::start(threads.as_ref(), wifi, secrets, port)
+        });
         Started {
-            lichess: Lichess::start_with_network(
-                network.http,
-                secrets(),
-                femtochess_lichess::signin::PORT,
-                Some(network.local.clone()),
-            ),
-            computers: Computers::start(network.local, secrets()),
-            wifi: network.wifi.map(|wifi| match self.remembers {
-                Remembers::All => Wifi::start(wifi, secrets(), network.wifi_port),
-                Remembers::NoNetwork => Wifi::start(wifi, Box::new(MemorySecrets::default()), 0),
-            }),
+            lichess: there("Lichess", lichess),
+            computers: there("the computers", computers),
+            wifi: wifi.and_then(|wifi| there("Wi-Fi", wifi)),
         }
     }
 
@@ -126,11 +140,11 @@ impl Services {
     }
 
     pub(crate) fn lichess(&self) -> Option<&Lichess> {
-        self.all().map(|started| &started.lichess)
+        self.all().and_then(|started| started.lichess.as_ref())
     }
 
     pub(crate) fn computers(&self) -> Option<&Computers> {
-        self.all().map(|started| &started.computers)
+        self.all().and_then(|started| started.computers.as_ref())
     }
 
     pub(crate) fn wifi(&self) -> Option<&Wifi> {

@@ -1,7 +1,7 @@
 //! Runs an engine on its own thread (on the board: the second core), built there or before.
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
-use std::thread::{self, JoinHandle};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use shakmaty::{Chess, Move};
@@ -86,18 +86,8 @@ pub struct EngineWorker<Id = u64> {
 }
 
 impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
-    /// Starts the thread. Replies go to `replies`.
-    pub fn spawn(
-        engine: Box<dyn Engine>,
-        replies: Sender<Reply<Id>>,
-    ) -> std::io::Result<EngineWorker<Id>> {
-        EngineWorker::spawn_on(engine, replies, |run| {
-            thread::Builder::new().name("engine".into()).spawn(run)
-        })
-    }
-
-    /// As [`EngineWorker::spawn`], on the thread `start` starts: a board gives it its stack size
-    /// and its core.
+    /// The engine served on the thread `start` starts: a board gives it its stack size and its
+    /// core. Its replies go to `replies`.
     pub fn spawn_on(
         mut engine: Box<dyn Engine>,
         replies: Sender<Reply<Id>>,
@@ -455,14 +445,22 @@ fn serve<Id: Copy + Send + Sync>(
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::thread;
 
     use super::*;
     use crate::provisional::Provisional;
 
+    fn spawn<Id: Copy + Send + Sync + 'static>(
+        engine: Box<dyn Engine>,
+        replies: Sender<Reply<Id>>,
+    ) -> std::io::Result<EngineWorker<Id>> {
+        EngineWorker::spawn_on(engine, replies, |run| thread::Builder::new().spawn(run))
+    }
+
     #[test]
     fn replies_with_the_request_id() {
         let (tx, rx) = mpsc::channel();
-        let mut worker = EngineWorker::spawn(Box::new(Provisional::new(3)), tx).expect("thread");
+        let mut worker = spawn(Box::new(Provisional::new(3)), tx).expect("thread");
         worker.search(
             42,
             Chess::default(),
@@ -549,7 +547,7 @@ mod tests {
                 presses: presses.then(StopFlag::default),
                 searches: count.clone(),
             };
-            let mut worker = EngineWorker::spawn(Box::new(engine), tx).expect("thread");
+            let mut worker = spawn(Box::new(engine), tx).expect("thread");
             worker.move_now();
             let ask = |worker: &mut EngineWorker, id| {
                 let start = Chess::default();
@@ -653,7 +651,7 @@ mod tests {
             idled: idled.clone(),
             dropped: dropped.clone(),
         };
-        let mut worker = EngineWorker::spawn(Box::new(busy), tx).expect("thread");
+        let mut worker = spawn(Box::new(busy), tx).expect("thread");
         assert!(soon(|| idled.load(Ordering::Relaxed) > 10));
         // A request still answered at once, and the engine back to its own work after it.
         worker.search(
@@ -778,8 +776,7 @@ mod tests {
     #[test]
     fn a_policy_and_a_search_that_reports() {
         let (tx, rx) = mpsc::channel();
-        let mut worker =
-            EngineWorker::spawn(Box::new(Human(Provisional::new(3))), tx).expect("thread");
+        let mut worker = spawn(Box::new(Human(Provisional::new(3))), tx).expect("thread");
         let (policies, policy_rx) = mpsc::channel();
         worker.policy(
             5,

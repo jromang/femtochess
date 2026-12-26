@@ -15,7 +15,7 @@ use shakmaty::{CastlingMode, Chess};
 
 pub mod esp_image;
 pub use maia::maia_weights;
-pub use threads::StdThreads;
+pub use threads::{NoRoomFor, StdThreads};
 
 mod maia;
 mod threads;

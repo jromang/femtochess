@@ -112,11 +112,7 @@ impl App {
         };
         let files = self.records.files();
         let card = self.records.has_card().then(|| files.root().to_path_buf());
-        match Server::start_with(ip, self.web.port, card, |run| {
-            self.threads
-                .spawn(femtochess_platform::ThreadClass::Web, run)
-                .map(drop)
-        }) {
+        match Server::start(self.threads.as_ref(), ip, self.web.port, card) {
             Ok(server) => {
                 let news = WebNews::Open {
                     url: server.address.clone(),

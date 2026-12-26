@@ -126,7 +126,7 @@ impl App {
         let records = Records::new(files, parts.store, Keeps::of(scripted), capabilities.card);
         let mut updates = UpdateFlow::new(parts.update, config.updates, &records, &mut screens);
         if capabilities.wifi {
-            services.start(&mut updates, threads.as_ref(), records.files());
+            services.start(&mut updates, &threads, records.files());
         }
         let mut app = App {
             session: screens.session,

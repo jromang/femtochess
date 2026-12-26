@@ -364,11 +364,8 @@ impl App {
                 Ok(remote) => self.roster.set_remote(remote),
                 Err(e) => warn!("the computers of the network: {e}"),
             }
-            self.services.start(
-                &mut self.updates,
-                self.threads.as_ref(),
-                self.records.files(),
-            );
+            self.services
+                .start(&mut self.updates, &self.threads, self.records.files());
         }
         capabilities.wifi &= self.services.are_started();
         if capabilities == self.capabilities {

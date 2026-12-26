@@ -20,7 +20,6 @@ mod session;
 
 use std::convert::Infallible;
 use std::sync::mpsc::{Receiver, Sender};
-use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use femtochess_eboard_proto::certabo::Certabo;
@@ -28,7 +27,7 @@ use femtochess_eboard_proto::chesslink::ChessLink;
 use femtochess_eboard_proto::chessnut::Chessnut;
 use femtochess_eboard_proto::saitek_osa::Osa;
 use femtochess_eboard_proto::{EBoardHost, Field, PieceCode, Protocol};
-use femtochess_platform::{BoardKind, BoardLink, Clock, LinkError, SystemClock};
+use femtochess_platform::{BoardKind, BoardLink, Clock, LinkError};
 use shakmaty::{Chess, Move};
 
 pub use femtochess_core::eboard::{BoardEvent, BoardRequest, Lost};
@@ -63,25 +62,10 @@ pub fn protocol_for(kind: BoardKind) -> Option<Box<dyn Protocol>> {
     }
 }
 
-/// Starts reading the board on its own thread, from `link` and, whenever the link fails (a
-/// board unplugged, its cable or its radio gone), from the link `reopen` gives once it can: every
-/// [`RETRY`] until then. Each failure is reported once, as [`BoardEvent::Disconnected`]. The
-/// thread ends when the receiver is dropped (at the next snapshot or failure).
-pub fn spawn_reconnecting(
-    link: Box<dyn BoardLink>,
-    reopen: impl FnMut() -> Result<Box<dyn BoardLink>, LinkError> + Send + 'static,
-    events: Sender<BoardEvent>,
-    requests: Receiver<BoardRequest>,
-) -> std::io::Result<JoinHandle<()>> {
-    thread::Builder::new()
-        .name("board-reader".into())
-        .spawn(move || read_reconnecting(&SystemClock::new(), link, reopen, &events, &requests))
-}
-
 /// Reads the board from `link` and, whenever the link fails (a board unplugged, its cable or its
 /// radio gone), from the link `reopen` gives once it can: every [`RETRY`] until then. Each failure
 /// is reported once, as [`BoardEvent::Disconnected`]. Returns when the receiver of the events is
-/// dropped, at the next event.
+/// dropped (at the next snapshot or failure).
 pub fn read_reconnecting(
     clock: &dyn Clock,
     mut link: Box<dyn BoardLink>,

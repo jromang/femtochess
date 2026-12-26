@@ -11,6 +11,7 @@ use api::{Anchor, Command, Question, Reply, Training, WebError};
 use connection::{Asked, Connections};
 use femtochess_core::repertoire::Tree;
 use femtochess_http_server::Head;
+use femtochess_platform::{ThreadClass, Threads};
 use femtochess_random::secret;
 use http::Content;
 pub use personal::{RecordData, StagedRecord};
@@ -142,22 +143,12 @@ impl Server {
             .ok()
             .filter(|r| Instant::now() < r.deadline)
     }
-    pub fn start(ip: IpAddr, port: u16, card: Option<PathBuf>) -> io::Result<Self> {
-        Self::start_with(ip, port, card, |run| {
-            thread::Builder::new()
-                .name("web".into())
-                .stack_size(1024 * 1024)
-                .spawn(run)
-                .map(drop)
-        })
-    }
-
-    /// The host chooses the worker's stack memory and scheduling policy.
-    pub fn start_with(
+    /// Listens on `port`, with a worker from `threads`; `card` is its root, if there is one.
+    pub fn start(
+        threads: &dyn Threads,
         ip: IpAddr,
         port: u16,
         card: Option<PathBuf>,
-        spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> io::Result<()>,
     ) -> io::Result<Self> {
         let socket_error = |e| io::Error::other(format!("TCP {port} · {e}"));
         let listener = TcpListener::bind((ip, port)).map_err(socket_error)?;
@@ -183,7 +174,8 @@ impl Server {
             clients: vec![],
             connections: Connections::default(),
         };
-        spawn(Box::new(move || worker.run(listener)))
+        threads
+            .spawn(ThreadClass::Web, Box::new(move || worker.run(listener)))
             .map_err(|e| io::Error::other(format!("Web task · {e}")))?;
         Ok(Self {
             address: format!("http://{addr}/"),
@@ -408,6 +400,7 @@ fn is_ours(h: &Head<'_>, local: io::Result<SocketAddr>) -> bool {
 mod tests {
     use super::*;
     use api::{Folder, Upload};
+    use femtochess_test_support::StdThreads;
     use serde_json::Value;
     use std::io::Read as _;
 
@@ -423,24 +416,35 @@ mod tests {
         s.read_to_string(&mut reply).expect("reply");
         reply
     }
+    /// A device whose memory is taken.
+    struct NoRoom;
+
+    impl Threads for NoRoom {
+        fn spawn(
+            &self,
+            _: ThreadClass,
+            _: Box<dyn FnOnce() + Send>,
+        ) -> io::Result<thread::JoinHandle<()>> {
+            Err(io::ErrorKind::OutOfMemory.into())
+        }
+    }
+
     #[test]
     fn reports_socket_and_worker_start_failures_separately() {
         let ip = IpAddr::from([127, 0, 0, 1]);
         let listener = TcpListener::bind((ip, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
-        let err = Server::start_with(ip, port, None, |_| panic!("no worker on bind failure"))
-            .unwrap_err();
+        let err = Server::start(&NoRoom, ip, port, None).unwrap_err();
         assert!(err.to_string().contains(&format!("TCP {port}")));
         drop(listener);
-        let err =
-            Server::start_with(ip, port, None, |_| Err(io::Error::other("no stack"))).unwrap_err();
+        let err = Server::start(&NoRoom, ip, port, None).unwrap_err();
         assert!(err.to_string().contains("Web task"));
-        let _retry = Server::start(ip, port, None).unwrap();
+        let _retry = Server::start(&StdThreads, ip, port, None).unwrap();
     }
 
     #[test]
     fn pair_once_and_protect_games() {
-        let server = Server::start([127, 0, 0, 1].into(), 0, None).expect("server");
+        let server = Server::start(&StdThreads, [127, 0, 0, 1].into(), 0, None).expect("server");
         let addr = server
             .address
             .trim_start_matches("http://")
@@ -492,7 +496,7 @@ mod tests {
     }
     /// A paired server, and its address for the requests' `Host`.
     fn paired_server() -> (Server, String, String) {
-        let server = Server::start([127, 0, 0, 1].into(), 0, None).expect("server");
+        let server = Server::start(&StdThreads, [127, 0, 0, 1].into(), 0, None).expect("server");
         let addr = server
             .address
             .trim_start_matches("http://")
@@ -796,7 +800,7 @@ mod tests {
 
     #[test]
     fn six_wrong_pins_lock_pairing_until_restart() {
-        let server = Server::start([127, 0, 0, 1].into(), 0, None).expect("server");
+        let server = Server::start(&StdThreads, [127, 0, 0, 1].into(), 0, None).expect("server");
         let addr = server
             .address
             .trim_start_matches("http://")

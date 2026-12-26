@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
 use femtochess_i18n::Language;
-use femtochess_platform::{Secrets, Wifi, WifiFailure, WifiNetwork};
+use femtochess_platform::{Secrets, ThreadClass, Threads, Wifi, WifiFailure, WifiNetwork};
 use femtochess_random::secret;
 
 use crate::dns::Dns;
@@ -107,17 +107,23 @@ pub struct Service {
 
 impl Service {
     /// Starts the thread, which first joins a remembered network. `port`: the page's port
-    /// ([`PORT`] on a board, any free one on a PC).
-    pub fn start(wifi: Box<dyn Wifi>, secrets: Box<dyn Secrets>, port: u16) -> Service {
-        Service::start_with(wifi, secrets, port, TIMING)
+    /// ([`PORT`] on a board, any free one on a PC). Fails without room for the thread.
+    pub fn start(
+        threads: &dyn Threads,
+        wifi: Box<dyn Wifi>,
+        secrets: Box<dyn Secrets>,
+        port: u16,
+    ) -> std::io::Result<Service> {
+        Service::start_with(threads, wifi, secrets, port, TIMING)
     }
 
     fn start_with(
+        threads: &dyn Threads,
         wifi: Box<dyn Wifi>,
         secrets: Box<dyn Secrets>,
         port: u16,
         timing: Timing,
-    ) -> Service {
+    ) -> std::io::Result<Service> {
         let (inbox, input) = mpsc::channel();
         let (out, states) = mpsc::channel();
         let (scanned, scans) = mpsc::channel();
@@ -131,17 +137,12 @@ impl Service {
             connected: None,
             timing,
         };
-        if let Err(e) = std::thread::Builder::new()
-            .name("wifi".into())
-            .spawn(move || worker.run())
-        {
-            eprintln!("wifi: no thread: {e}");
-        }
-        Service {
+        threads.spawn(ThreadClass::Wifi, Box::new(move || worker.run()))?;
+        Ok(Service {
             inbox,
             states,
             scans,
-        }
+        })
     }
 
     pub fn send(&self, request: Request) {
@@ -470,6 +471,7 @@ impl Worker {
 mod tests {
     use super::*;
     use femtochess_platform::MemorySecrets;
+    use femtochess_test_support::{NoRoomFor, StdThreads};
     use std::io::{Read, Write};
     use std::net::{Ipv4Addr, TcpStream};
 
@@ -544,11 +546,26 @@ mod tests {
     }
 
     #[test]
+    fn a_service_without_its_thread_is_none() {
+        let wifi = Box::new(FakeWifi::default());
+        let full = NoRoomFor(&[ThreadClass::Wifi]);
+        let started = Service::start(&full, wifi, Box::new(MemorySecrets::default()), 0);
+        let refused = started.expect_err("no room");
+        assert_eq!(refused.kind(), std::io::ErrorKind::OutOfMemory);
+    }
+
+    #[test]
     fn joins_a_remembered_network_at_start() {
         let mut secrets = MemorySecrets::default();
         known::remember(&mut secrets, "Club", "x").expect("stored");
         known::remember(&mut secrets, "Home", "secret").expect("stored");
-        let service = Service::start(Box::new(FakeWifi::default()), Box::new(secrets), 0);
+        let service = Service::start(
+            &StdThreads,
+            Box::new(FakeWifi::default()),
+            Box::new(secrets),
+            0,
+        )
+        .expect("a thread");
         // Home is the strongest of the two in range.
         assert_eq!(
             next(&service),
@@ -570,11 +587,13 @@ mod tests {
             retry: Duration::from_millis(20),
         };
         let service = Service::start_with(
+            &StdThreads,
             Box::new(wifi),
             Box::new(MemorySecrets::default()),
             0,
             timing,
-        );
+        )
+        .expect("a thread");
         assert_eq!(next(&service), State::NotSetUp);
 
         // The installer gives a network over USB: a wrong password, then the right one.
@@ -633,10 +652,12 @@ mod tests {
     #[test]
     fn sets_up_a_network_from_the_phone() {
         let service = Service::start(
+            &StdThreads,
             Box::new(FakeWifi::default()),
             Box::new(MemorySecrets::default()),
             0,
-        );
+        )
+        .expect("a thread");
         assert_eq!(next(&service), State::NotSetUp);
         service.send(Request::Setup(Language::En));
         let State::SettingUp(setup) = next(&service) else {

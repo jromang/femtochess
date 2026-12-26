@@ -10,11 +10,12 @@ use std::time::Duration;
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::uci::{info_line, parse_position};
 use femtochess_engines::{Engine, EngineError, Limits, Line, SearchResult, StopFlag};
-use femtochess_platform::{MemorySecrets, Secrets as _};
+use femtochess_platform::{MemorySecrets, Secrets as _, ThreadClass};
 use femtochess_remote::LineReader;
 use femtochess_remote::client::{Board, RemoteEngine, RemoteError, RemoteOrLocal, pair};
 use femtochess_remote::secret::Token;
 use femtochess_remote::server::{self, Admission, Answer, admit, prepare, relay};
+use femtochess_test_support::{NoRoomFor, StdThreads};
 use shakmaty::{Chess, Position};
 
 /// What the fake engine was told.
@@ -388,7 +389,12 @@ fn the_boards_errands() {
     let bridge = bridge(|| Answer::Accepted);
     let network = Arc::new(Here(bridge.port));
     let kept = MemorySecrets::default();
-    let service = Service::start(network.clone(), Box::new(kept.clone()));
+    let service = Service::start(
+        Arc::new(StdThreads),
+        network.clone(),
+        Box::new(kept.clone()),
+    )
+    .expect("a thread");
     let next = || loop {
         if let Some(event) = service.poll() {
             return event;
@@ -426,6 +432,37 @@ fn the_boards_errands() {
     assert!(kept.get(&token_key("b1d9e")).is_none());
 }
 
+/// Without room for its thread, a service is none, and a pairing says that it failed.
+#[test]
+fn without_room_for_its_thread_nothing_is_waited_for() {
+    use femtochess_remote::service::{Event, NotPaired, Request, Service};
+    let bridge = bridge(|| Answer::Accepted);
+    let start = |full: &'static [ThreadClass]| {
+        let network = Arc::new(Here(bridge.port));
+        Service::start(
+            Arc::new(NoRoomFor(full)),
+            network,
+            Box::new(MemorySecrets::default()),
+        )
+    };
+    assert!(start(&[ThreadClass::Computers]).is_err());
+    let service = start(&[ThreadClass::Pairing]).expect("its own thread");
+    let next = || loop {
+        if let Some(event) = service.poll() {
+            return event;
+        }
+        std::thread::yield_now();
+    };
+    service.send(Request::Find);
+    assert!(matches!(next(), Event::Found(_)));
+    service.send(Request::Pair("b1d9e".into()));
+    let failed = next();
+    assert!(
+        matches!(&failed, Event::NotPaired { id, why: NotPaired::Failed(_) } if id == "b1d9e"),
+        "{failed:?}"
+    );
+}
+
 /// A pairing that fails says why: the owner refuses, or answers too late; the board gives up; what
 /// answers is not a bridge; the computer is off.
 #[test]
@@ -439,7 +476,12 @@ fn a_pairing_that_fails_says_why() {
     };
     // Pairs with the computer at `port`, and gives up once the code shows if `cancel`.
     let why = |port: u16, cancel: bool| {
-        let service = Service::start(Arc::new(Here(port)), Box::new(MemorySecrets::default()));
+        let service = Service::start(
+            Arc::new(StdThreads),
+            Arc::new(Here(port)),
+            Box::new(MemorySecrets::default()),
+        )
+        .expect("a thread");
         service.send(Request::Find);
         assert!(matches!(next(&service), Event::Found(_)));
         service.send(Request::Pair("b1d9e".into()));

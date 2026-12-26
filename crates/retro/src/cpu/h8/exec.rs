@@ -146,6 +146,7 @@ impl Cpu {
         h8_flags::bit(&mut self.ccr, op, h, index, x)
     }
     #[expect(clippy::too_many_lines, reason = "one arm for each group of opcodes")]
+    #[inline(always)]
     pub(super) fn step(&mut self, b: &mut dyn Board) -> Result<u32, Halt> {
         let instruction = self.fetch(b);
         let op = (instruction >> 8) as u8;

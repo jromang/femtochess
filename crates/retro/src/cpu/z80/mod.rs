@@ -278,7 +278,9 @@ impl Cpu {
     }
 
     /// Runs one instruction, or takes a pending interrupt, or idles an M1 cycle while halted,
-    /// and returns the clock cycles (T-states) it took.
+    /// and returns the clock cycles (T-states) it took. Always inlined: the machines call it from
+    /// one loop.
+    #[inline(always)]
     pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         if self.attention == 0 {
             let op = self.fetch_op(bus);

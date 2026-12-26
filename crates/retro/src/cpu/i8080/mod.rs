@@ -156,7 +156,9 @@ impl Cpu {
         self.irq_hold = true;
     }
 
-    /// Runs one instruction, or takes an interrupt, and returns the clock cycles it took.
+    /// Runs one instruction, or takes an interrupt, and returns the clock cycles it took. Always
+    /// inlined: the machines call it from one loop.
+    #[inline(always)]
     pub(crate) fn step<B: Bus>(&mut self, bus: &mut B) -> u32 {
         if self.irq_line && self.inte && !self.after_ei {
             self.take_interrupt(bus)

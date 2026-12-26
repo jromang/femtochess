@@ -42,6 +42,6 @@ ui 96
 ui-model 94
 update 91
 voice-recorder 93
-web 91
+web 89
 wifi 92
 xtask 43

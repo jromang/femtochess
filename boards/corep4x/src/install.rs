@@ -43,7 +43,7 @@ use log::{error, info, warn};
 
 use crate::board::Board;
 use crate::ffi::assets::Unpacked;
-use crate::ffi::flash::{self, Factory};
+use crate::ffi::flash::{self, Access, Factory};
 use crate::ffi::watchdog::Watchdog;
 use crate::nvs::NvsStore;
 use crate::update::{self, VERSION};
@@ -277,7 +277,8 @@ fn install(
     // 6. The flasher.
     // The console's last lines out before the interrupts go.
     std::thread::sleep(Duration::from_millis(100));
-    let code = flash::install(factory, &image, sha256, screen.as_ref());
+    let access = Access::here().map_err(|e| e.to_string())?;
+    let code = flash::install(&access, factory, &image, sha256, screen.as_ref());
     Err(format!("the flasher refused the image (error {code})"))
 }
 
@@ -288,8 +289,9 @@ fn card(path: &str) -> PathBuf {
 
 /// Reads `buf.len()` bytes at `at` in the application's partition.
 fn read(factory: &Factory, at: usize, buf: &mut [u8]) -> Result<(), String> {
+    let access = Access::here().map_err(|e| e.to_string())?;
     factory
-        .read(at, buf)
+        .read(&access, at, buf)
         .map_err(|e| format!("the partition not read at {at} (error {})", e.code()))
 }
 

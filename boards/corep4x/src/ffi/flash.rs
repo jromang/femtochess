@@ -1,10 +1,16 @@
-//! What reads and writes the flash: the application's partition, the flasher
-//! (`components/femtochess_flasher`), the NVS's values.
+//! What goes through the flash's driver: the application's partition, the flasher
+//! (`components/femtochess_flasher`), the NVS.
+//!
+//! The driver turns the caches off, to read as to write, and a stack in PSRAM goes with them: ESP-IDF
+//! ends the firmware on such a thread. Each function here asks for an [`Access`], which only a
+//! thread whose stack is in internal RAM gets.
 
 use std::ffi::CStr;
+use std::fmt;
+use std::marker::PhantomData;
 
 use esp_idf_svc::handle::RawHandle;
-use esp_idf_svc::nvs::{EspNvs, NvsDefault};
+use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
 use esp_idf_svc::sys::{
     ESP_ERR_INVALID_SIZE, EspError, esp, esp_err_t, esp_partition_find_first, esp_partition_read,
     esp_partition_subtype_t_ESP_PARTITION_SUBTYPE_APP_FACTORY, esp_partition_t,
@@ -40,6 +46,40 @@ unsafe extern "C" {
     /// Whether the bootloader would start the image on this chip (its chip id, the chip and
     /// eFuse block revisions it accepts): ESP-IDF's own checks.
     fn fc_flasher_check_image(image: *const u8, size: u32) -> esp_err_t;
+    /// ESP-IDF's own check (`esp_memory_utils.h`), before it turns the caches off.
+    fn esp_task_stack_is_sane_cache_disabled() -> bool;
+}
+
+/// The running thread may use the flash's driver: it stays on that thread.
+#[derive(Debug)]
+pub(crate) struct Access(PhantomData<*const ()>);
+
+/// The running thread's stack is in PSRAM.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StackInPsram;
+
+impl fmt::Display for StackInPsram {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("?");
+        write!(
+            f,
+            "the thread {name} has its stack in PSRAM: no access to the flash"
+        )
+    }
+}
+
+impl std::error::Error for StackInPsram {}
+
+impl Access {
+    pub(crate) fn here() -> Result<Access, StackInPsram> {
+        // SAFETY: a look at the calling task's stack pointer.
+        if unsafe { esp_task_stack_is_sane_cache_disabled() } {
+            Ok(Access(PhantomData))
+        } else {
+            Err(StackInPsram)
+        }
+    }
 }
 
 /// The application's partition.
@@ -68,7 +108,7 @@ impl Factory {
     }
 
     /// Reads `buf.len()` bytes at `at` in the partition.
-    pub(crate) fn read(&self, at: usize, buf: &mut [u8]) -> Result<(), EspError> {
+    pub(crate) fn read(&self, _: &Access, at: usize, buf: &mut [u8]) -> Result<(), EspError> {
         // SAFETY: a read of the partition into `buf`, valid for its length, by ESP-IDF's flash
         // driver (which checks the range against the partition).
         esp!(unsafe { esp_partition_read(self.partition, at, buf.as_mut_ptr().cast(), buf.len()) })
@@ -101,6 +141,7 @@ pub(crate) struct Screen {
 /// restarts the chip. The flasher copies whole words: `image` has room for its last one. Returns
 /// only when it is refused, before writing anything: why.
 pub(crate) fn install(
+    _: &Access,
     factory: Factory,
     image: &Vec<u8>,
     sha256: [u8; 32],
@@ -129,22 +170,48 @@ pub(crate) fn install(
     // writes: they are alive until the chip restarts. The flasher reads them (the image up to a
     // whole word, which its allocation has: above), and writes only the
     // frame shown and the factory partition, which it checks against the partition table; it
-    // checks that the image and the frames are in PSRAM and that this thread's stack is in
-    // internal RAM.
+    // checks that the image and the frames are in PSRAM. This thread's stack is in internal RAM
+    // (`Access`).
     unsafe { fc_flasher_install(&raw const job) }
 }
 
-/// Writes `value` whole or not at all: the NVS keeps the old value until the new one is
-/// written (`EspNvs::set_blob` erases it first, which a power cut must not catch).
-pub(crate) fn set_value(
-    namespace: &EspNvs<NvsDefault>,
-    key: &CStr,
-    value: &[u8],
-) -> Result<(), EspError> {
-    let handle = namespace.handle();
-    // SAFETY: `handle` is the namespace's, open as long as it is; `key` is a zero-ended
-    // string and `value` a slice, both alive across the call, which only reads them.
-    esp!(unsafe { nvs_set_blob(handle, key.as_ptr(), value.as_ptr().cast(), value.len()) })?;
-    // SAFETY: as above; the commit only uses the handle.
-    esp!(unsafe { nvs_commit(handle) })
+/// A namespace of the NVS, opened for reading and writing.
+pub(crate) struct Namespace(EspNvs<NvsDefault>);
+
+impl Namespace {
+    /// Opens the namespace `name`, made if it is not there.
+    pub(crate) fn open(
+        _: &Access,
+        partition: EspDefaultNvsPartition,
+        name: &str,
+    ) -> Result<Namespace, EspError> {
+        EspNvs::new(partition, name, true).map(Namespace)
+    }
+
+    pub(crate) fn get(&self, _: &Access, key: &str) -> Result<Option<Vec<u8>>, EspError> {
+        let Some(len) = self.0.blob_len(key)? else {
+            return Ok(None);
+        };
+        let mut value = vec![0; len];
+        let read = self.0.get_blob(key, &mut value)?.map(<[u8]>::len);
+        Ok(read.map(|read| {
+            value.truncate(read);
+            value
+        }))
+    }
+
+    /// Writes `value` whole or not at all: the NVS keeps the old value until the new one is
+    /// written (`EspNvs::set_blob` erases it first, which a power cut must not catch).
+    pub(crate) fn set(&mut self, _: &Access, key: &CStr, value: &[u8]) -> Result<(), EspError> {
+        let handle = self.0.handle();
+        // SAFETY: `handle` is the namespace's, open as long as it is; `key` is a zero-ended
+        // string and `value` a slice, both alive across the call, which only reads them.
+        esp!(unsafe { nvs_set_blob(handle, key.as_ptr(), value.as_ptr().cast(), value.len()) })?;
+        // SAFETY: as above; the commit only uses the handle.
+        esp!(unsafe { nvs_commit(handle) })
+    }
+
+    pub(crate) fn remove(&mut self, _: &Access, key: &str) -> Result<(), EspError> {
+        self.0.remove(key).map(|_| ())
+    }
 }

@@ -33,6 +33,11 @@ optimisation (below). `gaia` sets the settings the threads it starts inherit (ES
 tasks, on the second core at priority 1, their stacks in PSRAM (without it, gaiachess's reporter
 would take 64 KB of internal RAM, and ESP-IDF's defaults: no core, priority 5).
 
+**A thread whose stack is in PSRAM never uses the flash's driver**, to read or to write: ESP-IDF
+turns the caches off meanwhile, and ends the firmware on such a stack. What reaches the flash
+(`src/ffi/flash.rs`: the NVS, the application's partition, the flasher) asks for a value that only a
+thread with its stack in internal RAM gets; on another, the call fails and the log names the thread.
+
 **The task watchdog does not watch the second core's idle task**
 (`CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n`): that core is the engines', and one at work at
 priority 1 (Gaia's search, an analysis without end, a vintage machine emulated, Maia's inference)

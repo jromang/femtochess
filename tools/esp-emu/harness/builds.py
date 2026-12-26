@@ -111,7 +111,7 @@ def build(args: argparse.Namespace, out: pathlib.Path) -> tuple[pathlib.Path, pa
         build_parts()
         if args.scenario != "ethernet":
             say("building the e-board")
-            nice_cargo(["build", "-p", "femtochess-sim", "--bin", "femtochess-eboard"], ROOT)
+            nice_cargo(["build", "-p", "femtochess-tools", "--bin", "femtochess-eboard"], ROOT)
         if not args.no_radio:
             build_c6()
     image, elf = out / "p4.bin", out / "p4.elf"

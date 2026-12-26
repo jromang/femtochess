@@ -7,12 +7,10 @@ use std::time::Duration;
 
 use femtochess_app::Network;
 use femtochess_platform::{
-    Connection, Found, Http, HttpRequest, HttpResponse, LocalNetwork, Wifi, WifiFailure,
-    WifiNetwork,
+    Connection, Found, Http, HttpRequest, HttpResponse, LocalNetwork, MemorySecrets, Wifi,
+    WifiFailure, WifiNetwork,
 };
 use femtochess_wifi::known;
-
-use super::SharedSecrets;
 
 /// No network in the air, and nothing on it but this PC.
 #[derive(Clone, Copy, Debug)]
@@ -80,9 +78,9 @@ pub(crate) struct Radio(Receiver<()>);
 
 impl Radio {
     /// The radio, what lets it join, and the secrets that remember the network.
-    pub(crate) fn new() -> (Radio, Sender<()>, SharedSecrets) {
+    pub(crate) fn new() -> (Radio, Sender<()>, MemorySecrets) {
         let (join, joined) = mpsc::channel();
-        let mut secrets = SharedSecrets::default();
+        let mut secrets = MemorySecrets::default();
         known::remember(&mut secrets, "Home", "password").expect("remembered");
         (Radio(joined), join, secrets)
     }

@@ -18,13 +18,13 @@ fn published(code: &[u32]) -> Core<Pins> {
         cpu.write(i as u32 * 4, *w, false);
     }
     // Force publication on the first entry without a ROM warmup.
-    let region = &mut cpu.cache.regions[0];
+    let region = &mut cpu.native.code.regions[0];
     region.pages = vec![1];
     region.precise = vec![false];
     region.countdown = 1;
-    cpu.cache.protected.resize(cpu.ram.len() >> PAGE, 0);
+    cpu.native.code.protected.resize(cpu.ram.len() >> PAGE, 0);
     cpu.native(256);
-    assert!(cpu.cache.regions[0].native.is_some());
+    assert!(cpu.native.code.regions[0].native.is_some());
     cpu
 }
 

@@ -1,0 +1,56 @@
+// Waiting for the starting position, from Home.
+
+import { Theme, TextSize, Space, Radius } from "../theme.slint";
+import { TitleBar } from "../components/bars.slint";
+import { FlatButton } from "../components/buttons.slint";
+
+export struct SetUpData {
+    title: string,
+    hint: string,
+    button: string,
+}
+
+export global SetUpTouches {
+    callback back();
+    callback open-setup();
+}
+
+export component SetUpScreen inherits VerticalLayout {
+    in property <SetUpData> set-up;
+    // What the e-board's link says.
+    in property <string> link-status;
+    TitleBar {
+        title: root.set-up.title;
+        back => {
+            SetUpTouches.back();
+        }
+    }
+    VerticalLayout {
+        vertical-stretch: 1;
+        padding: Space.vast;
+        spacing: Space.large;
+        alignment: center;
+        Text {
+            text: root.set-up.hint;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.link-status;
+            font-size: TextSize.body;
+            color: Theme.coral;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        FlatButton {
+            height: 80px;
+            border-radius: Radius.control;
+            text: root.set-up.button;
+            clicked => {
+                SetUpTouches.open-setup();
+            }
+        }
+    }
+}

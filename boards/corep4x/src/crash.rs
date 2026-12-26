@@ -17,10 +17,10 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 use std::time::SystemTime;
 
 use esp_idf_svc::sys::{esp_timer_get_time, pcTaskGetName};
-use femtochess_app::FolderFiles;
+use femtochess_app::{FolderFiles, Storage};
 use femtochess_board_logic::crash::{self, Fault, Report, Run, Slot};
 use femtochess_board_logic::start::{Crash, LastReset};
-use femtochess_platform::{CRASH_REPORT, Content, DateTime, Files, KNOWN_FROM, Recovery};
+use femtochess_platform::{CRASH_REPORT, Content, DateTime, KNOWN_FROM, Recovery};
 use log::{error, info, warn};
 
 use crate::SD;
@@ -196,13 +196,10 @@ impl LastCrash {
 /// Adds `report` to the card's file.
 fn add(report: &Report<'_>) -> io::Result<()> {
     let mut files = FolderFiles::new(PathBuf::from(SD));
-    let kept = match files.read(CRASH_REPORT) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(e) => {
-            warn!("crash: the crashes before this one are lost: {e}");
-            String::new()
-        }
-    };
-    files.write(CRASH_REPORT, crash::appended(&kept, report).as_bytes())
+    let kept = files.read_kept(CRASH_REPORT).unwrap_or_else(|e| {
+        warn!("crash: the crashes before this one are lost: {e}");
+        None
+    });
+    let kept = String::from_utf8_lossy(kept.as_deref().unwrap_or_default());
+    files.write_atomic(CRASH_REPORT, crash::appended(&kept, report).as_bytes())
 }

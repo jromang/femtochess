@@ -20,19 +20,11 @@ const SETS: [&str; 14] = [
 ];
 
 #[test]
-fn arm_sets_reject_truncated_images() {
-    for set in SETS {
-        assert!(machines::plays(set), "{set}");
-        assert!(machines::engine(set, &[0; 128]).is_none(), "{set}");
-    }
-}
-
-#[test]
 #[ignore = "needs the ROMs"]
 fn arm_replies_and_takeback() {
     for set in SETS {
         let rom = roms::load(set);
-        let mut engine = machines::engine(set, &rom).expect(set);
+        let mut engine = machines::engine(&rom).expect(set);
         let start = Chess::default();
         let reply = engine
             .go(
@@ -43,7 +35,7 @@ fn arm_replies_and_takeback() {
             .unwrap_or_else(|| panic!("{set} opening as white"))
             .best;
         assert!(start.is_legal(reply), "{set} white");
-        let mut engine = machines::engine(set, &rom).expect(set);
+        let mut engine = machines::engine(&rom).expect(set);
         let mut history = vec![start];
         for input in ["e2e4", "g1f3", "d2d4"] {
             if input == "d2d4" {

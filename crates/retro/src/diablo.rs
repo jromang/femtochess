@@ -17,63 +17,31 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use m68k::{Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins, Shared};
 pub use crate::follow::Halt;
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
 
 /// The hash table's RAM (MAME's `hashtable` RAM): a cache of the program's searches, shared
 /// by a machine's snapshots.
 const HASH: usize = 0x1_0000;
 
-/// The machines of the driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Diablo,
-    DiabloB,
-    DiabloC,
-    DiabloD,
-    Scorpio,
+models! {
+    /// The machines of the driver, by their MAME set.
+    pub enum Model {
+        Diablo = "diablo68",
+        DiabloB = "diablo68a",
+        DiabloC = "diablo68b",
+        DiabloD = "diablo68c",
+        Scorpio = "scorpio68",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 5] = [
-        Model::Diablo,
-        Model::DiabloB,
-        Model::DiabloC,
-        Model::DiabloD,
-        Model::Scorpio,
-    ];
-
-    /// The MAME set, the name on the card (`diablo68.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Diablo => "diablo68",
-            Model::DiabloB => "diablo68a",
-            Model::DiabloC => "diablo68b",
-            Model::DiabloD => "diablo68c",
-            Model::Scorpio => "scorpio68",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Diablo => "Diablo 68000 1991",
-            Model::DiabloB => "Diablo 68000 (2) 1991",
-            Model::DiabloC => "Diablo 68000 (3) 1991",
-            Model::DiabloD => "Diablo 68000 (4) 1991",
-            Model::Scorpio => "Scorpio 68000 1991",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The CPU clock.
     pub fn clock(self) -> u64 {
         16_000_000
@@ -416,14 +384,7 @@ pub struct Machine {
     pressed_until: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 /// The interrupt: 32.768 kHz / 128, a pulse of 1.38 µs.
 const TICKS: u64 = 256;
@@ -436,7 +397,8 @@ const GAP_MS: u64 = 50;
 impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position (`image`: [`Model::image`]).
-    pub fn new(model: Model, image: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let image = &model.image(set.bytes())[..];
         let mut mem = Memory {
             rom: bus68k::rom(image, 0),
             nvram: bus68k::filled(0xff),
@@ -479,53 +441,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let clock = self.model.clock();
-        let end = self.cycles + (seconds * clock as f64) as u64;
-        let pulse = clock * PULSE_NS / 1_000_000_000;
-        let shared = self.hash.clone();
-        let mut hash = shared.lock();
-        while self.cycles < end {
-            let now = self.cycles;
-            if now >= self.next_tick {
-                self.pins.ipl = 2;
-                self.irq_until = self.next_tick + pulse;
-                self.ticks += 1;
-                self.next_tick = (self.ticks + 1) * clock / TICKS;
-            }
-            if self.pins.ipl != 0 && now >= self.irq_until {
-                self.pins.ipl = 0;
-            }
-            if self.io.pressed.is_some() && now >= self.pressed_until {
-                self.io.pressed = None;
-            }
-            let mut deadline = end.min(self.next_tick);
-            if self.pins.ipl != 0 {
-                deadline = deadline.min(self.irq_until);
-            }
-            if self.io.pressed.is_some() {
-                deadline = deadline.min(self.pressed_until);
-            }
-            self.io.base = now;
-            let bus = &mut self.mem.bus(&mut self.pins, &mut self.io, &mut hash);
-            let used = bus68k::run_slice(&mut self.cpu, bus, (deadline - now).max(1) as u32);
-            self.cycles += u64::from(used);
-            if bus68k::halted(&self.cpu) {
-                return Err(Halt::Crashed);
-            }
-            if stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-        Ok(())
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -653,21 +568,15 @@ impl Leds {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as MephistoKey;
 use crate::pressure::{self, PressureBoard};
 use crate::sensors::{self, SensorBoard};
 
 /// How long a finger stays on a key or a square (Ronco's interfaces).
 const FINGER: f64 = 0.6;
-
-/// A level: the square pressed after Set Level (`a1` to `h8`).
-fn level_square(level: &str) -> Option<Square> {
-    level.trim().parse().ok()
-}
 
 /// The piece the LCD's character `c` draws, as the Novags' own characters do.
 fn piece_char(c: u8) -> Option<Role> {
@@ -683,7 +592,7 @@ fn piece_char(c: u8) -> Option<Role> {
 impl Machine {
     /// Sets the level: Set Level, the level's square, Go (Ronco's interfaces).
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let Some(square) = level_square(level) else {
+        let Some(square) = square_named(level) else {
             return Ok(());
         };
         self.press(Key::SetLevel, FINGER, stop)?;
@@ -702,14 +611,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The piece keys of a promotion; the others are not needed.
     fn press(
         &mut self,
@@ -784,14 +685,6 @@ impl SensorBoard for Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -822,11 +715,48 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let clock = self.model.clock();
+        let end = self.cycles + (seconds * clock as f64) as u64;
+        let pulse = clock * PULSE_NS / 1_000_000_000;
+        let shared = self.hash.clone();
+        let mut hash = shared.lock();
+        while self.cycles < end {
+            let now = self.cycles;
+            if now >= self.next_tick {
+                self.pins.ipl = 2;
+                self.irq_until = self.next_tick + pulse;
+                self.ticks += 1;
+                self.next_tick = (self.ticks + 1) * clock / TICKS;
+            }
+            if self.pins.ipl != 0 && now >= self.irq_until {
+                self.pins.ipl = 0;
+            }
+            if self.io.pressed.is_some() && now >= self.pressed_until {
+                self.io.pressed = None;
+            }
+            let mut deadline = end.min(self.next_tick);
+            if self.pins.ipl != 0 {
+                deadline = deadline.min(self.irq_until);
+            }
+            if self.io.pressed.is_some() {
+                deadline = deadline.min(self.pressed_until);
+            }
+            self.io.base = now;
+            let bus = &mut self.mem.bus(&mut self.pins, &mut self.io, &mut hash);
+            let used = bus68k::run_slice(&mut self.cpu, bus, (deadline - now).max(1) as u32);
+            self.cycles += u64::from(used);
+            if bus68k::halted(&self.cpu) {
+                return Err(Halt::Crashed);
+            }
+            if stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / self.model.clock() as f64
     }
 }
 
@@ -864,116 +794,28 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, New Game pressed, and set to `level` (Ronco's interfaces: it starts
-/// at `a1`).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    m.press(Key::NewGame, FINGER, stop)?;
-    m.run(if m.io.scorpio { 3.0 } else { 1.0 }, stop)?;
-    if level != "a1" {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A Diablo or Scorpio playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Diablo {
-    model: Model,
-    fresh: Machine,
-    /// The square pressed after Set Level (`a1`…).
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Diablo {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into its memory by
-    /// [`Model::image`]), at `level`: the square pressed after Set Level (`a1` to `h8`).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Diablo {
-        let level = match level_square(level) {
-            Some(_) => level.trim().to_ascii_lowercase(),
-            None => "a1".to_string(),
-        };
-        Diablo {
-            model,
-            fresh: Machine::new(model, &model.image(set)),
-            level,
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Diablo {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: the square pressed after Set Level, `a1` to `h8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        square_named(text).map(|_| text.trim().to_ascii_lowercase())
+    }
+
+    fn first_level(&self) -> String {
+        "a1".to_owned()
+    }
+
+    /// The machine switched on, New Game pressed, and set to `level` (Ronco's interfaces: it starts
+    /// at `a1`).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.press(Key::NewGame, FINGER, stop)?;
+        self.run(if self.io.scorpio { 3.0 } else { 1.0 }, stop)?;
+        if level != "a1" {
+            self.set_level(&level, stop)?;
         }
-        let value = value.trim().to_ascii_lowercase();
-        if name.eq_ignore_ascii_case("level")
-            && level_square(&value).is_some()
-            && value != self.level
-        {
-            self.level = value;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

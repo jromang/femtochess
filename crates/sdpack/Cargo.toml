@@ -23,6 +23,7 @@ digest = { version = "0.11", default-features = false }
 # Verifying only, here: signing is the release tool's (crates/release-tool). `hazmat`: Ed25519's
 # check with the SHA-512 a board installs.
 ed25519-dalek = { workspace = true, features = ["hazmat"] }
+hex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # SHA-256 when no board installed its own, and SHA-512 with `software-sha512`.

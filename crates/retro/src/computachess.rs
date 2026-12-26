@@ -7,38 +7,34 @@ use crate::{
     follow::{Clocked, Halt, Hands, Shown},
     hmcs::{self, Core},
     leds::Matrix,
-    opponent::{self, Program},
+    opponent::{Program, number_in},
     pressure::{self, PressureBoard},
+    rom::VerifiedSet,
 };
 use shakmaty::{Chess, Move, Role, Square};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Model {
-    Sensor,
-    Early,
-    II,
-    Trio,
-    Mk12,
+models! {
+    pub(crate) enum Model {
+        Sensor = "scpchess",
+        Early = "scpchessa",
+        II = "cpchess2",
+        Trio = "electrio",
+        Mk12 = "mk12",
+    }
 }
 
 impl Model {
-    pub(crate) fn of_set(set: &str) -> Option<Self> {
-        Some(match set {
-            "scpchess" => Model::Sensor,
-            "scpchessa" => Model::Early,
-            "cpchess2" => Model::II,
-            "electrio" => Model::Trio,
-            "mk12" => Model::Mk12,
-            _ => return None,
-        })
-    }
-
     fn hardware(self) -> (Part, u64) {
         match self {
             Self::Sensor | Self::Early => (Part::Cmos, 400_000),
             Self::II => (Part::Hd44840, 650_000),
             Self::Trio | Self::Mk12 => (Part::Hd44868, 600_000),
         }
+    }
+
+    /// The highest level.
+    fn levels(self) -> u8 {
+        if self == Self::Sensor { 16 } else { 8 }
     }
 
     fn scisys(self) -> bool {
@@ -139,32 +135,25 @@ impl hmcs::Board for Io {
     }
 }
 #[derive(Clone)]
-struct Machine {
+pub(crate) struct Machine {
     core: Core<Io>,
 }
-pub(crate) fn engine(
-    model: Model,
-    set: &str,
-    rom: &[u8],
-) -> Option<Box<dyn femtochess_engines::Engine>> {
-    let (part, clock) = model.hardware();
-    let io = Io {
-        model,
-        buttons: Buttons::default(),
-        leds: Matrix::new(if model.scisys() { 16 } else { 8 }),
-        keys: [0; 2],
-        mux: 0,
-        rows: 0,
-        now: 0,
-    };
-    opponent::engine(
-        set,
-        Machine {
-            core: Core::new(part, hmcs::image(rom), io, clock),
-        },
-    )
-}
 impl Machine {
+    pub(crate) fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let (part, clock) = model.hardware();
+        let io = Io {
+            model,
+            buttons: Buttons::default(),
+            leds: Matrix::new(if model.scisys() { 16 } else { 8 }),
+            keys: [0; 2],
+            mux: 0,
+            rows: 0,
+            now: 0,
+        };
+        Machine {
+            core: Core::new(part, hmcs::image(set.bytes()), io, clock),
+        }
+    }
     fn key(&mut self, row: usize, bit: u8, time: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.core.board.keys[row] = bit;
         let pressed = self.core.run(time * 2.0 / 3.0, stop);
@@ -174,27 +163,32 @@ impl Machine {
     }
 }
 impl Program for Machine {
-    fn start(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=self.core.board.model.levels())
+    }
+    fn first_level(&self) -> u8 {
+        1
+    }
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let model = self.core.board.model;
-        let level = level.parse::<usize>().unwrap_or(1);
         // Let the power-on display test finish before the first key or
         // level change. During startup these ROMs overwrite their settings.
         if model.scisys() {
             self.core
                 .run(if model == Model::Trio { 10.0 } else { 8.0 }, stop)?;
             // These ROMs store the zero-based chess level at nibble $18.
-            if (1..=8).contains(&level) {
-                self.core.cpu.set_ram(0x18, level as u8 - 1);
-            }
+            self.core.cpu.set_ram(0x18, level - 1);
             return Ok(());
         }
         self.core
             .run(if model == Model::II { 3.0 } else { 1.0 }, stop)?;
-        let max = if model == Model::Sensor { 16 } else { 8 };
-        if !(2..=max).contains(&level) {
+        if level == 1 {
             return Ok(());
         }
-        for _ in 0..max {
+        for _ in 0..model.levels() {
             self.key(1, 0x80, 0.6, stop)?;
             self.look();
             self.core.run(0.1, stop)?;
@@ -205,7 +199,7 @@ impl Program for Machine {
                 } else {
                     0
                 };
-            if lit == level {
+            if lit == usize::from(level) {
                 return Ok(());
             }
         }
@@ -221,12 +215,6 @@ impl Clocked for Machine {
     }
 }
 impl PressureBoard for Machine {
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(s, stop)
-    }
     fn press_square(&mut self, sq: Square, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.core
             .board

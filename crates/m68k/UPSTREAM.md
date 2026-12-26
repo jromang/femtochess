@@ -72,3 +72,5 @@ them.
 - 2026-12-25, `363eb12`: the workspace's lints: `From` in place of widening `as` casts, `#[expect]`
   with a reason in place of `#[allow]`, explicit imports, redundant conditions simplified. The tests
   that need vectors are ignored without them.
+- 2026-12-26, #298: the disassemblers behind the `disassemble` feature, which the machines leave
+  out. The documentation of `lib.rs`, `processor.rs` and `m68000/mod.rs` says what this crate is.

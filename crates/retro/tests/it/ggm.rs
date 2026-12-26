@@ -1,5 +1,6 @@
+use crate::support::play::{Find, engine_at};
 use crate::support::{roms, vintage};
-use femtochess_retro::ggm::{Ggm, Model};
+use femtochess_retro::ggm::Model;
 
 #[test]
 #[ignore = "needs the ROMs"]
@@ -7,13 +8,13 @@ fn both_colours_and_castling() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         eprintln!("{model:?}");
-        let make = || Ggm::new(model, &set, "");
+        let make = || engine_at(&set, "");
         let mut machine = make();
-        vintage::white(&mut |p, h| machine.find_within(p, h, 60., &|| false));
+        vintage::white(&mut |p, h| machine.find_soon(p, h));
         // Castle, then move the rook from its new square.
         let mut machine = make();
         vintage::black(
-            &mut |p, h| machine.find_within(p, h, 60., &|| false),
+            &mut |p, h| machine.find_soon(p, h),
             "e2e4 g1f3 f1c4 e1g1 f1e1",
         );
     }
@@ -35,7 +36,7 @@ fn en_passant_and_promotion() {
         ),
     ] {
         let set = roms::load(model.set());
-        let mut machine = Ggm::new(model, &set, "");
-        vintage::black(&mut |p, h| machine.find_within(p, h, 60., &|| false), line);
+        let mut machine = engine_at(&set, "");
+        vintage::black(&mut |p, h| machine.find_soon(p, h), line);
     }
 }

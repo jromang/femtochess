@@ -85,6 +85,11 @@ jobs:
             ]' site/firmware/manifest.json
           cargo build --locked -p femtochess-release-tool
           tools/release/extract.sh "${TAG#v}" site
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: mdbook@0.5.4
+      - name: Add the book
+        run: mdbook build docs --dest-dir "$PWD/site/docs"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: unsigned

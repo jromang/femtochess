@@ -43,7 +43,7 @@ What `tools/esp-emu/` holds:
 | `build-c6.sh` | the C6's firmware: ESP-Hosted's slave (`network_adapter`) from the `esp_hosted` the firmware builds with (2.13.1), with the firmware's ESP-IDF |
 | `install-esp-emu.sh` | esp-emu 1.6.0, by Espressif's `install.sh` (which checks the release's SHA-256) |
 
-`sim`'s `femtochess-eboard` is the e-board: the simulator's emulated board on the emulator's UART1,
+`femtochess-eboard` (`crates/tools`) is the e-board: the simulator's emulated board on the emulator's UART1,
 its pieces moved by `run.py` (or by hand: `move e2e4`, `back`, `setup FEN`…), or with `--real
 /dev/ttyACM0` a real e-board's bytes passed through.
 

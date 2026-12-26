@@ -179,6 +179,37 @@ pub(crate) fn app(message: &str) {
     }
 }
 
+/// The application's messages and its updates' on the standard error, as they are (the other
+/// crates' are not wanted); the application's in the report too.
+struct Stderr;
+
+impl log::Log for Stderr {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        let target = metadata.target();
+        (target.starts_with("femtochess_app") || target.starts_with("femtochess_update"))
+            && metadata.level() <= log::Level::Info
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if self.enabled(record.metadata()) {
+            eprintln!("{}", record.args());
+            if record.target() == "femtochess_app" {
+                app(&record.args().to_string());
+            }
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+static STDERR: Stderr = Stderr;
+
+pub(crate) fn log_to_stderr() {
+    if log::set_logger(&STDERR).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -4,10 +4,11 @@
 //!
 //!     cargo run --release -p femtochess-retro --example fidelity_speed [-- SET…]
 
-use femtochess_retro::follow::Hands;
-use femtochess_retro::rom;
+use femtochess_retro::follow::{Clocked, Hands};
+use femtochess_retro::machines;
+use femtochess_retro::rom::{self, VerifiedSet};
 
-fn set_bytes(set: &str) -> Option<Vec<u8>> {
+fn set_bytes(set: &str) -> Option<VerifiedSet> {
     let dir = std::path::PathBuf::from(std::env::var_os("HOME")?)
         .join(".local/share/femtochess/sd/engines/retro");
     rom::load_set(&std::fs::read(dir.join(format!("{set}.zip"))).ok()?, set)
@@ -38,7 +39,7 @@ macro_rules! measure {
             println!(
                 "{:10} {:32} {:6.1}× real time  {:5.1} M instructions/s",
                 model.set(),
-                model.name(),
+                machines::name(model.set()).unwrap_or_default(),
                 (m.seconds() - before) / host,
                 (m.instructions() - ran) as f64 / host / 1e6
             );
@@ -74,7 +75,7 @@ fn main() {
         println!(
             "{:10} {:32} {:6.1}× real time",
             model.set(),
-            model.name(),
+            machines::name(model.set()).unwrap_or_default(),
             (m.seconds() - before) / host
         );
     }

@@ -2,9 +2,11 @@
 //! Maia at its level, the vintage programs the catalogue rates. It moves after each game
 //! ([`crate::rating`]), and is kept on the card.
 
+use serde::{Deserialize, Serialize};
 use shakmaty::{Chess, Color};
 
-use crate::rating::{LOWEST, Outcome, Rating, SUREST, UNKNOWN};
+use crate::personal::{Problem, Record};
+use crate::rating::{self, Outcome, Rating};
 use crate::session::FinishedGame;
 
 /// Where it is kept on the card.
@@ -74,7 +76,7 @@ pub fn score(winner: Option<Color>, human: Color) -> f64 {
 }
 
 /// A game counted, for the screen.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Counted {
     pub opponent: String,
     pub score: f64,
@@ -127,64 +129,64 @@ impl Estimate {
     }
 
     pub fn to_toml(&self) -> String {
-        let mut t = toml::Table::new();
-        if let Some(r) = self.rating {
-            t.insert("rating".into(), r.rating.into());
-            t.insert("deviation".into(), r.deviation.into());
-            t.insert("volatility".into(), r.volatility.into());
+        File {
+            rating: self.rating.map(|r| r.rating),
+            deviation: self.rating.map(|r| r.deviation),
+            volatility: self.rating.map(|r| r.volatility),
+            games: self.games,
+            last: self.last.clone(),
         }
-        t.insert("games".into(), i64::from(self.games).into());
-        let last: Vec<toml::Value> = self
-            .last
-            .iter()
-            .map(|game| {
-                let mut t = toml::Table::new();
-                t.insert("opponent".into(), game.opponent.clone().into());
-                t.insert("score".into(), game.score.into());
-                t.insert("change".into(), i64::from(game.change).into());
-                t.into()
-            })
-            .collect();
-        t.insert("last".into(), last.into());
-        t.to_string()
+        .to_text()
     }
 
-    /// Reads [`Estimate::to_toml`]'s text; what is not one is as before the first game.
-    pub fn from_toml(text: &str) -> Estimate {
-        let read = || -> Option<Estimate> {
-            let t: toml::Table = text.parse().ok()?;
-            let number = |key: &str, low: f64, high: f64| {
-                let value = t.get(key)?.as_float()?;
-                (low..=high).contains(&value).then_some(value)
-            };
-            let rating = Rating {
-                rating: number("rating", LOWEST, 4000.0)?,
-                deviation: number("deviation", SUREST, UNKNOWN)?,
-                volatility: number("volatility", 0.001, 1.0)?,
-            };
-            let last = t.get("last").and_then(toml::Value::as_array);
-            let last = last
-                .into_iter()
-                .flatten()
-                .filter_map(|game| {
-                    Some(Counted {
-                        opponent: game.get("opponent")?.as_str()?.to_string(),
-                        score: game.get("score")?.as_float()?,
-                        change: i32::try_from(game.get("change")?.as_integer()?).ok()?,
-                    })
-                })
-                .take(KEPT)
-                .collect();
-            let games = t.get("games")?.as_integer()?;
-            Some(Estimate {
-                rating: Some(rating),
-                games: u32::try_from(games).ok()?,
-                last,
-            })
+    /// Reads [`Estimate::to_toml`]'s text, and the problems found. Without a rating, it is as
+    /// before the first game.
+    pub fn from_toml(text: &str) -> (Estimate, Vec<Problem>) {
+        let (file, problems) = File::from_text(text);
+        let (Some(rating), Some(deviation), Some(volatility)) =
+            (file.rating, file.deviation, file.volatility)
+        else {
+            return (Estimate::default(), problems);
         };
-        read().unwrap_or_default()
+        let mut last = file.last;
+        last.truncate(KEPT);
+        let estimate = Estimate {
+            rating: Some(Rating {
+                rating,
+                deviation,
+                volatility,
+            }),
+            games: file.games,
+            last,
+        };
+        (estimate, problems)
     }
 }
+
+/// The file.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct File {
+    #[serde(
+        deserialize_with = "rating::points",
+        skip_serializing_if = "Option::is_none"
+    )]
+    rating: Option<f64>,
+    #[serde(
+        deserialize_with = "rating::deviation",
+        skip_serializing_if = "Option::is_none"
+    )]
+    deviation: Option<f64>,
+    #[serde(
+        deserialize_with = "rating::volatility",
+        skip_serializing_if = "Option::is_none"
+    )]
+    volatility: Option<f64>,
+    games: u32,
+    last: Vec<Counted>,
+}
+
+impl Record for File {}
 
 #[cfg(test)]
 mod tests {
@@ -207,7 +209,10 @@ mod tests {
     fn it_settles_in_some_ten_games() {
         let mut estimate = Estimate::default();
         assert!(estimate.provisional() && estimate.elo().is_none());
-        assert_eq!(Estimate::from_toml(&estimate.to_toml()), estimate);
+        assert_eq!(
+            Estimate::from_toml(&estimate.to_toml()),
+            (estimate.clone(), Vec::new())
+        );
         let games = [
             (1400, 1.0),
             (1600, 0.0),
@@ -232,9 +237,14 @@ mod tests {
         }
         assert!(!estimate.provisional());
         assert_eq!((estimate.games, estimate.last.len()), (12, KEPT));
-        assert_eq!(Estimate::from_toml(&estimate.to_toml()), estimate);
-        for odd in ["", "rating = 'x'", "rating = nan\ndeviation = 60.0"] {
-            assert_eq!(Estimate::from_toml(odd), Estimate::default());
+        assert_eq!(
+            Estimate::from_toml(&estimate.to_toml()),
+            (estimate.clone(), Vec::new())
+        );
+        assert_eq!(Estimate::from_toml(""), (Estimate::default(), Vec::new()));
+        for odd in ["rating = 'x'", "rating = nan\ndeviation = 60.0"] {
+            let (read, problems) = Estimate::from_toml(odd);
+            assert_eq!((read, problems.len()), (Estimate::default(), 1));
         }
     }
 

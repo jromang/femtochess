@@ -4,11 +4,10 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use femtochess_engines::{Analysis, Engine, Limits, StopFlag};
+use femtochess_engines::{Analysis, Engine, Limits, Score, StopFlag};
 use femtochess_gaia::{Gaia, NETWORK, is_network};
-use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
-use shakmaty::{CastlingMode, Chess, Position};
+use shakmaty::{Chess, Position};
 
 fn depth(d: u32) -> Limits {
     Limits {
@@ -49,16 +48,12 @@ fn gaia_plays_finds_mates_and_stops() {
     eprintln!("Gaia against itself: {}", played.join(" "));
 
     // A mate in one.
-    let mate: Chess = "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1"
-        .parse::<Fen>()
-        .expect("FEN")
-        .into_position(CastlingMode::Standard)
-        .expect("position");
-    let m = gaia
+    let mate = femtochess_test_support::position("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1");
+    let found = gaia
         .go(&mate, std::slice::from_ref(&mate), &depth(4))
-        .expect("a move")
-        .best;
-    assert_eq!(UciMove::from_standard(m).to_string(), "d1d8");
+        .expect("a move");
+    assert_eq!(UciMove::from_standard(found.best).to_string(), "d1d8");
+    assert_eq!(found.score, Some(Score::Mate(1)));
 
     // Asked to stop, it answers at once.
     let stop = StopFlag::default();
@@ -148,24 +143,22 @@ fn gaia_plays_finds_mates_and_stops() {
     // A search that tells what it sees (the tutor reads the score after the player's move from
     // the opponent's own search): the same move as the search that tells nothing, its line
     // deeper and deeper, to the depth asked.
-    let middle: Chess = "r1bqkb1r/pppp1ppp/2n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 5"
-        .parse::<Fen>()
-        .expect("FEN")
-        .into_position(CastlingMode::Standard)
-        .expect("position");
+    let middle = femtochess_test_support::position(
+        "r1bqkb1r/pppp1ppp/2n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 5",
+    );
     let history = std::slice::from_ref(&middle);
     gaia.new_game();
-    let silent = gaia.go(&middle, history, &depth(9)).expect("a move").best;
+    let silent = gaia.go(&middle, history, &depth(9)).expect("a move");
     gaia.new_game();
     let mut told: Vec<Analysis> = Vec::new();
     let reporting = gaia
         .go_reporting(&middle, history, &depth(9), &mut |a| told.push(a))
-        .expect("a move")
-        .best;
+        .expect("a move");
     assert_eq!(reporting, silent);
     let last = told.last().expect("its lines");
     assert_eq!((last.depth, last.lines.len()), (9, 1));
-    assert_eq!(last.lines[0].moves[0], reporting);
+    assert_eq!(last.lines[0].moves[0], reporting.best);
     assert!(last.lines[0].score.is_some());
+    assert_eq!(last.lines[0].score, reporting.score);
     assert!(told.windows(2).all(|w| w[0].depth <= w[1].depth));
 }

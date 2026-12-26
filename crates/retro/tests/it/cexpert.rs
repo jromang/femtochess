@@ -1,11 +1,12 @@
 //! Novag's Constellation Expert and Constellation Forte.
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
-use femtochess_retro::cexpert::{Constellation, Key, Machine, Model};
-use femtochess_retro::follow::Hands;
+use femtochess_retro::cexpert::{Key, Machine, Model};
+use femtochess_retro::follow::{Clocked, Hands};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position, Role, Square};
+use shakmaty::{Chess, Move, Position, Role, Square};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first: the
 /// Expert's numbers; the Forte's squares after Set Level, with time controls after `b8` (his
@@ -37,35 +38,6 @@ fn parse(position: &Chess, m: &str) -> Move {
         .expect("legal")
 }
 
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(
-    machine: &mut Constellation,
-    machine_white: bool,
-    plies: usize,
-) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
-
 /// Every model plays both sides, at its quickest level (5 s a move).
 #[test]
 #[ignore = "needs the ROMs"]
@@ -74,9 +46,9 @@ fn every_model_plays() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let quickest = levels(model)[0];
-        let (_, moves) = game(&mut Constellation::new(model, &set, quickest), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, quickest), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Constellation::new(model, &set, quickest), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, quickest), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -168,46 +140,9 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Expert, Model::ForteB] {
         let set = roms::load(model.set());
-        let mut machine = Constellation::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        let mut machine = engine_at(&set, levels(model)[0]);
+        takeback(&mut machine);
     }
-}
-
-/// Plays the game `moves` (UCI) with the machine as White if `white`: its moves must be the
-/// game's, and its last one is returned.
-fn replay(machine: &mut Constellation, white: bool, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let moves: Vec<&str> = moves.split_whitespace().collect();
-    for (ply, &expected) in moves.iter().enumerate() {
-        let m = if (ply % 2 == 0) == white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            parse(&position, expected)
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's last move")
 }
 
 /// The machine's own promotion: the Expert's piece read in its board in RAM, the Forte's on
@@ -232,11 +167,7 @@ fn the_machines_promotion_is_read() {
     ];
     for (model, game, promotion) in games {
         let set = roms::load(model.set());
-        let last = replay(
-            &mut Constellation::new(model, &set, levels(model)[0]),
-            false,
-            game,
-        );
+        let last = last_move(&mut engine_at(&set, levels(model)[0]), false, game);
         assert_eq!(uci(last), promotion, "{model:?}");
     }
 }

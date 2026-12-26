@@ -6,7 +6,7 @@
 //! the board, among those of the right rating and theme ([`Puzzles::pick`]): some 7 pieces among
 //! two thousand.
 //!
-//! The file (`.puzzles`), little-endian, built by the simulator's `femtochess-puzzles` tool
+//! The file (`.puzzles`), little-endian, built by the `femtochess-puzzles` tool
 //! ([`Builder`]):
 //! - header: `FCPUZZLE`, version (u16), puzzles (u32), source (its length, u16, then UTF-8);
 //! - fence: where each [`STEP`] points of rating start among the records, and the last ones end
@@ -22,7 +22,8 @@
 use std::io::{self, Read, Seek, Write};
 
 use femtochess_bounded::Source;
-use femtochess_engines::polyglot;
+use femtochess_polyglot as polyglot;
+use femtochess_random::Xorshift64;
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
 use shakmaty::{
@@ -537,9 +538,7 @@ impl<R: Read + Seek> Puzzles<R> {
                 && candidates < ENOUGH
                 && bytes_read < if candidates == 0 { LAST } else { BUDGET }
             {
-                *random ^= *random << 13;
-                *random ^= *random >> 7;
-                *random ^= *random << 17;
+                *random = Xorshift64::after(*random).draw();
                 let step = steps.swap_remove((*random % steps.len() as u64) as usize);
                 read[step] = true;
                 bytes_read += self.each_record(step, &mut chunk, |bytes| {
@@ -670,11 +669,7 @@ mod tests {
     fn puzzles_are_read_back() {
         assert_eq!((file().len(), file().source()), (5, "Lichess"));
         for (id, fen, moves, rating, names) in SOME {
-            let start: Chess = fen
-                .parse::<Fen>()
-                .expect("fen")
-                .into_position(CastlingMode::Standard)
-                .expect("legal");
+            let start = femtochess_test_support::position(fen);
             // The one whose position is on the board already.
             let mut after = start.clone();
             let first = moves.split(' ').next().expect("a move");

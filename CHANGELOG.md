@@ -26,6 +26,9 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 ### Fixed
 
 - A CoreP4X whose screen no longer answers restarts by itself after 45 seconds (#278).
+- **Sphinx Legend, Krypton Challenge and Regency.** These vintage machines ignored a third of their
+  levels and stopped answering in most games, which counted as a resignation of theirs. They now play to
+  the end, and may promote to another piece than a queen (#269).
 - FemtoChess Web says what went wrong, in place of "Invalid file or request", and no longer translates
   the names you gave: a collection called "Games" stays "Games" (#294).
 - After a takeback, the clock waits while you put the pieces back, as the screen said (#273).
@@ -36,8 +39,19 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 - A connection to Lichess that died in silence no longer keeps a thread and its memory (#295).
 - `femtochess-bridge` no longer lets strangers on the network open connections, or fill its window with
   requests, without limit (#310).
+- A power cut while the board saves leaves the old file or the new one, for the settings, the rating,
+  the puzzles, the openings, the profiles and the games. It could leave half of the settings, or none
+  of your progress (#281).
+- When one of your files is damaged, what can still be read is kept, a copy of the file stays on the card
+  (`settings.toml.bad`), and Home says so. Your rating, your puzzles and your openings used to start
+  again without a word (#281).
+- One damaged Wi-Fi network no longer loses the others (#281).
+- Playing profiles whose names hold brackets no longer all disappear at the next start (#281).
+- FemtoChess Web gives back a backup of the puzzles made with 0.2.7 (#281).
 - A damaged file on the card (the opening tree, the puzzles, Maia's weights, a voice, an archive of
   ROMs) is refused and named in the log. Some could restart the device (#272).
+- The name of the network that the board opens to set Wi-Fi up no longer gives part of its password away
+  (#283).
 
 ## [0.2.9] - 2026-12-25
 

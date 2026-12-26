@@ -9,6 +9,7 @@ use femtochess_core::repertoire::{BookMoves, DIR, Source, Tree};
 use femtochess_core::shakmaty::{Chess, Move};
 use femtochess_engines::polyglot::Book;
 use femtochess_platform::{Files, ReadSeek};
+use femtochess_storage::Storage as _;
 use femtochess_ui_model::{Opened, RepertoireNews, RepertoireRequest};
 use log::{info, warn};
 
@@ -33,10 +34,10 @@ impl BookMoves for CardBook {
 }
 
 /// Reads what the openings' screens ask for.
-pub(crate) fn answer(files: &dyn Files, request: RepertoireRequest) -> RepertoireNews {
+pub(crate) fn answer(files: &mut dyn Files, request: RepertoireRequest) -> RepertoireNews {
     match request {
         RepertoireRequest::Files => {
-            let mut names = files.list(DIR).unwrap_or_else(|e| {
+            let mut names = files.list_kept(DIR).unwrap_or_else(|e| {
                 warn!("{DIR}: {e}");
                 Vec::new()
             });
@@ -90,14 +91,15 @@ fn file(files: &dyn Files, name: &str) -> Opened {
 mod tests {
     use super::*;
     use femtochess_core::shakmaty::{Color, Position};
-    use femtochess_engines::polyglot;
+    use femtochess_engines::polyglot::Entry;
+    use femtochess_polyglot::{encode, key};
 
     #[test]
     fn repertoires_are_read_from_the_card() {
         let root = std::env::temp_dir().join(format!("femtochess-openings-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let mut card = crate::FolderFiles::new(root.clone());
-        let RepertoireNews::Files(none) = answer(&card, RepertoireRequest::Files) else {
+        let RepertoireNews::Files(none) = answer(&mut card, RepertoireRequest::Files) else {
             panic!("the files")
         };
         assert!(none.is_empty(), "no folder yet");
@@ -112,21 +114,21 @@ mod tests {
         write("repertoires/odd.pgn", &[0xff; 300]);
         let start = Chess::default();
         let e4 = start.legal_moves()[0];
-        let entry = polyglot::Entry {
-            key: polyglot::key(&start),
-            raw_move: polyglot::encode(e4),
+        let entry = Entry {
+            key: key(&start),
+            raw_move: encode(e4),
             weight: 3,
             learn: 0,
         };
         write("books/engine/one.bin", &entry.to_bytes());
         write("books/engine/a-nobook.bin", b"");
 
-        let RepertoireNews::Files(mut names) = answer(&card, RepertoireRequest::Files) else {
+        let RepertoireNews::Files(mut names) = answer(&mut card, RepertoireRequest::Files) else {
             panic!("the files")
         };
         names.sort();
         assert_eq!(names, ["White.PGN", "odd.pgn"]);
-        let open = |source| match answer(&card, RepertoireRequest::Open(source)) {
+        let open = |source| match answer(&mut card.clone(), RepertoireRequest::Open(source)) {
             RepertoireNews::Opened(_, opened) => opened,
             other @ RepertoireNews::Files(_) => panic!("{other:?}"),
         };

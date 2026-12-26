@@ -6,8 +6,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
-# It includes the Maia-3 port (crates/maia3), under the AGPL.
-license = "AGPL-3.0-or-later"
+# Its own code. With the Maia-3 port (crates/maia3) in it, the program is handed out under the AGPL.
+license = "GPL-3.0-or-later"
 
 [features]
 # Only the desktop distribution opts in. Run tools/desktop/assets.py first.
@@ -15,9 +15,8 @@ desktop-bundle = ["dep:tempfile"]
 
 [dependencies]
 tempfile = { version = "3", optional = true }
+clap.workspace = true
 cpal.workspace = true
-# The test releases of the updates' demo, signed with the test key.
-ed25519-dalek = { workspace = true, features = ["zeroize"] }
 # The application, the boards' (on the PC with Slint's std).
 femtochess-app.workspace = true
 femtochess-audio.workspace = true
@@ -25,32 +24,20 @@ femtochess-voice-recorder.workspace = true
 femtochess-core.workspace = true
 femtochess-eboard-proto.workspace = true
 femtochess-lichess.workspace = true
-femtochess-maia3.workspace = true
-femtochess-nn.workspace = true
-femtochess-otree.workspace = true
-femtochess-puzzles.workspace = true
 femtochess-platform.workspace = true
-femtochess-remote.workspace = true
-femtochess-retro.workspace = true
-# The updates' signatures checked in software, as the PC does; the test key for the option and the
-# demo that ask for it (nothing is ever installed here).
+# The updates' signatures checked in software, as the PC does; the test key for the option
+# that asks for it (nothing is ever installed here).
 femtochess-sdpack = { workspace = true, features = ["software-sha512", "test-key"] }
 femtochess-ui = { workspace = true, features = ["desktop-chooser"] }
 femtochess-ui-model.workspace = true
 femtochess-update.workspace = true
-# The Maia-3 golden positions (gzipped JSON lines), for the int8 tool.
-flate2.workspace = true
 log.workspace = true
 # The sound card's callback is given what it plays without a lock.
 rtrb.workspace = true
 fs2 = "0.4"
 # mDNS, to find the bridges of the computers of the network (pure Rust).
 mdns-sd = "0.23"
-# Niklas Fiekas's PGN reader (GPL-3.0-or-later), for the opening tree tool.
-pgn-reader.workspace = true
-serde_json.workspace = true
 serialport.workspace = true
-sha2.workspace = true
 # Slint's default features: its desktop back-ends draw the windows (the scripted runs draw
 # headless, as the board does).
 slint = { workspace = true, features = [
@@ -62,6 +49,7 @@ slint = { workspace = true, features = [
   "compat-1-2",
   "system-tray",
 ] }
+thiserror.workspace = true
 toml.workspace = true
 ureq.workspace = true
 
@@ -75,48 +63,10 @@ hidapi = "2.6"
 
 [dev-dependencies]
 tempfile = "3"
-femtochess-gaia.workspace = true
 femtochess-engines.workspace = true
-
-[[bin]]
-name = "femtochess-sim"
-path = "src/main.rs"
-
-[[bin]]
-name = "femtochess-voice"
-path = "src/bin/voice.rs"
-
-[[bin]]
-name = "femtochess-probe"
-path = "src/bin/probe.rs"
-
-[[bin]]
-name = "femtochess-memory"
-path = "src/bin/memory.rs"
-
-[[bin]]
-name = "femtochess-sounds"
-path = "src/bin/sounds.rs"
-
-[[bin]]
-name = "femtochess-roms"
-path = "src/bin/roms.rs"
-
-[[bin]]
-name = "femtochess-puzzles"
-path = "src/bin/puzzles.rs"
-
-[[bin]]
-name = "femtochess-otree"
-path = "src/bin/otree.rs"
-
-[[bin]]
-name = "femtochess-maia3"
-path = "src/bin/maia3.rs"
-
-[[bin]]
-name = "femtochess-eboard"
-path = "src/bin/eboard.rs"
+femtochess-gaia.workspace = true
+femtochess-maia3.workspace = true
+femtochess-puzzles.workspace = true
 
 [lints]
 workspace = true

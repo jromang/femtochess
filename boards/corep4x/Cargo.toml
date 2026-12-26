@@ -5,7 +5,7 @@ version = "0.2.9"
 edition = "2024"
 rust-version = "1.98"
 publish = false
-license = "AGPL-3.0-or-later"
+license = "GPL-3.0-or-later"
 
 # Its own workspace: built for the ESP32-P4 with ESP-IDF, while the main workspace builds for the
 # host. The logic crates are shared by path.
@@ -81,7 +81,7 @@ test-sound = []
 # checked at the boot against the pure-Rust ones, bit for bit, and timed; with Maia's int8 weights
 # on the card, whole forward passes too (src/pie_check.rs). Off by default: the check holds the
 # boot up for some seconds. The SHA accelerator is checked too, on a signature of the test key's.
-pie-check = ["dep:femtochess-maia3", "dep:shakmaty", "femtochess-sdpack/test-key"]
+pie-check = ["dep:femtochess-maia3", "dep:femtochess-random", "dep:shakmaty", "femtochess-sdpack/test-key"]
 # Built for Espressif's emulator, esp-emu, never for a board (#190, src/emu.rs): the e-board on
 # UART1 in place of the USB host (esp-emu's USB-OTG is a device only), one HTTPS request to a
 # neutral site and one mDNS query once Wi-Fi has an address, and the releases from a test server on
@@ -122,6 +122,8 @@ femtochess-eboard-proto = { path = "../../crates/eboard-proto" }
 femtochess-maia3 = { path = "../../crates/maia3", optional = true }
 femtochess-nn = { path = "../../crates/nn" }
 femtochess-platform = { path = "../../crates/platform" }
+# The cases of the same check.
+femtochess-random = { path = "../../crates/random", optional = true }
 # The install mode's checks (#58): the release's signed manifest, the images' SHA-256, the previous
 # image's record. Without sha2's SHA-512: Ed25519's and the updates' large SHA-256s run on the SHA
 # accelerator (src/sha.rs, #203).

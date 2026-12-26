@@ -2,11 +2,13 @@
 //! machines, the Berlins). `MODELS=van32,berl16` limits the tests to some sets.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::modular::{Machine, Model, Modular};
-use femtochess_retro::rom;
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::modular::{Machine, Model};
+use femtochess_retro::{machines, rom};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Position};
+use shakmaty::{Chess, Position};
 
 #[test]
 fn the_24_mhz_berlins_only_share_the_london_archive() {
@@ -17,7 +19,7 @@ fn the_24_mhz_berlins_only_share_the_london_archive() {
     ] {
         let model = Model::of_set(set).expect(set);
         assert_eq!(model.clock(), 2 * original.clock());
-        assert!(model.name().contains("24 MHz"));
+        assert!(machines::name(set).is_some_and(|name| name.contains("24 MHz")));
         assert_eq!(rom::archive_set(set), archive);
         let chips = |id: &str| {
             rom::set_files(id)
@@ -51,7 +53,7 @@ fn the_24_mhz_modules_require_their_own_programs() {
         let new = rom::set_files(fast.set()).next().expect("24 MHz ROM");
         assert_eq!(old.file, new.file);
         assert_ne!(old.sha256, new.sha256);
-        assert_eq!(fast.name(), new.name);
+        assert_eq!(machines::name(fast.set()), Some(new.name));
     }
 }
 
@@ -67,7 +69,7 @@ fn the_66_mhz_genius_modules_share_their_original_programs() {
         assert_eq!(Model::of_set(fast.set()), Some(fast));
         assert_eq!(fast.clock(), 2 * original.clock());
         assert_eq!(rom::archive_set(fast.set()), original.set());
-        assert!(fast.name().contains("66 MHz"));
+        assert!(machines::name(fast.set()).is_some_and(|name| name.contains("66 MHz")));
     }
 }
 
@@ -78,7 +80,7 @@ fn accelerated_module_clocks_tick_once_per_second() {
     use femtochess_retro::modular::Button::{Cl, Down, Ent, Right};
     for (_, model) in MODULES_24.into_iter().chain(GENIUS_66) {
         let set = roms::load(model.set());
-        let mut machine = Machine::new(model, &model.image(&set));
+        let mut machine = Machine::new(model, &set);
         machine.wait_ready(&NEVER).expect("boot");
         for key in [Cl, Cl, Ent, Right, Right, Right, Down] {
             machine.press(key, 0.6, &NEVER).expect("clock display");
@@ -144,30 +146,6 @@ fn levels(model: Model) -> &'static [&'static str] {
     }
 }
 
-fn game(machine: &mut Modular, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
-
 /// Check the ROM's own clock. Matching CPU cycles alone cannot tell
 /// whether its timer divisors and the board interrupt rate agree.
 #[test]
@@ -178,7 +156,7 @@ fn the_24_mhz_berlins_count_real_seconds_on_the_lcd() {
 
     for model in [Model::Berl16Oc, Model::Berl16aOc, Model::Berl16lOc] {
         let set = roms::load(model.set());
-        let mut m = Machine::new(model, &model.image(&set));
+        let mut m = Machine::new(model, &set);
         m.wait_ready(&NEVER).expect("boot");
         assert!(m.set_level("NORML 05", &NEVER).expect("level"));
         // Select the clocks, then enter 1.Na3 and acknowledge 1...e5.
@@ -209,9 +187,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Modular::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Modular::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -223,7 +201,7 @@ fn the_machines_play_games() {
 fn every_level_is_taken() {
     for model in models() {
         let set = roms::load(model.set());
-        let fresh = Machine::new(model, &model.image(&set));
+        let fresh = Machine::new(model, &set);
         for &level in levels(model) {
             let mut m = fresh.clone();
             m.wait_ready(&NEVER).expect("runs");
@@ -256,21 +234,8 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
         Model::Berl16lOc,
     ] {
         let set = roms::load(model.set());
-        let mut machine = Modular::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        let mut machine = engine_at(&set, levels(model)[0]);
+        takeback(&mut machine);
     }
 }
 
@@ -283,13 +248,13 @@ fn the_machines_promotion_is_read() {
     for model in [Model::Lond16, Model::Berl16] {
         let set = roms::load(model.set());
         let game = "c2c4 d7d5 c4d5 c7c6 d5c6 g8f6 c6b7 e7e6";
-        let mut machine = Modular::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         for (ply, expected) in game.split_whitespace().enumerate() {
             let m = if ply % 2 == 0 {
                 let m = machine
-                    .find(&position, &history, &NEVER)
+                    .find(&position, &history)
                     .unwrap_or_else(|| panic!("{model:?}: the machine's move at ply {ply}"));
                 assert_eq!(uci(m), expected, "{model:?}: ply {ply}");
                 m
@@ -303,7 +268,7 @@ fn the_machines_promotion_is_read() {
             history.push(position.clone());
         }
         let last = machine
-            .find(&position, &history, &NEVER)
+            .find(&position, &history)
             .expect("the machine's last move");
         assert_eq!(uci(last), "b7a8q", "{model:?}");
     }
@@ -329,7 +294,7 @@ fn the_players_castling_is_followed() {
         Model::Berl16lOc,
     ] {
         let set = roms::load(model.set());
-        let mut machine = Modular::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         let mut moves = Vec::new();
@@ -341,11 +306,9 @@ fn the_players_castling_is_followed() {
             moves.push(uci(m));
             position.play_unchecked(m);
             history.push(position.clone());
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| {
-                    panic!("{model:?}: the machine's move after {}", moves.join(" "))
-                });
+            let m = machine.find(&position, &history).unwrap_or_else(|| {
+                panic!("{model:?}: the machine's move after {}", moves.join(" "))
+            });
             moves.push(uci(m));
             position.play_unchecked(m);
             history.push(position.clone());
@@ -363,7 +326,7 @@ fn measure_speed() {
     use femtochess_retro::follow::Hands;
     for model in models() {
         let set = roms::load(model.set());
-        let mut m = Machine::new(model, &model.image(&set));
+        let mut m = Machine::new(model, &set);
         m.wait_ready(&NEVER).expect("runs");
         assert!(m.set_level(levels(model)[1], &NEVER).expect("runs"));
         let mut position = Chess::default();

@@ -8,7 +8,8 @@ use femtochess_ui::Chooser;
 use slint::{ComponentHandle, SharedString};
 
 use crate::{
-    Mode, diagnostics,
+    board::Board,
+    diagnostics,
     links::{ESPRESSIF_SERIAL, OSA_RATES, PcBoard},
 };
 
@@ -62,7 +63,7 @@ fn board((path, vid, pid): &Device, protocol: i32, rate: i32) -> PcBoard {
     }
 }
 
-pub(crate) fn choose(trace: bool) -> Result<Option<Mode>, slint::PlatformError> {
+pub(crate) fn choose(trace: bool) -> Result<Option<Board>, slint::PlatformError> {
     let window = Chooser::new()?;
     window.set_trace_board(trace);
     window.set_osa_rates(slint::ModelRc::new(
@@ -101,8 +102,8 @@ pub(crate) fn choose(trace: bool) -> Result<Option<Mode>, slint::PlatformError> 
             }
             eprintln!("Cannot start diagnostics: {e}");
         }
-        let mode = if index == -1 {
-            Mode::Emulated
+        let chosen = if index == -1 {
+            Board::Emulated
         } else {
             let ports = ports.borrow();
             let Some(port) = ports.get(index as usize) else {
@@ -110,14 +111,14 @@ pub(crate) fn choose(trace: bool) -> Result<Option<Mode>, slint::PlatformError> 
             };
             let board = board(port, protocol, rate);
             match board.open() {
-                Ok(link) => Mode::Connected(board, link),
+                Ok(link) => Board::Real(board, link),
                 Err(error) => {
                     window.set_message(format!("Cannot open the board. {error}").into());
                     return;
                 }
             }
         };
-        *selected.borrow_mut() = Some(mode);
+        *selected.borrow_mut() = Some(chosen);
         let _ = window.hide();
     });
     window.run()?;

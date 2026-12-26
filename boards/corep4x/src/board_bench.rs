@@ -8,7 +8,8 @@ use femtochess_engines::Engine;
 use femtochess_gaia::{Gaia, NETWORK};
 use femtochess_platform::{ENGINE_THREAD, GAIA_THREAD, Threads};
 use femtochess_retro as retro;
-use femtochess_ui::{DeviceWindow, slint::ComponentHandle};
+use femtochess_retro::rom::VerifiedSet;
+use femtochess_ui::{BootData, DeviceWindow, slint::ComponentHandle};
 use shakmaty::{Chess, Position, uci::UciMove};
 
 use crate::{Error, SD, display::Display, tasks::AppThreads};
@@ -40,11 +41,12 @@ fn gaia() {
     }
 }
 
-fn program(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
+/// The engine of `set`, with the program `rom` of those that have one on the card.
+fn program(set: &str, rom: Option<&VerifiedSet>) -> Option<Box<dyn Engine>> {
     match set {
         "microchess" => Some(Box::new(retro::microchess::MicroChess::default())),
         "turochamp" => Some(Box::new(retro::turochamp::Turochamp::default())),
-        _ => retro::machines::engine(set, rom),
+        _ => retro::machines::engine(rom?),
     }
 }
 
@@ -52,7 +54,7 @@ fn program(set: &str, rom: &[u8]) -> Option<Box<dyn Engine>> {
 /// once, outside the measurements. The original boot, input and reply are timed separately.
 fn vintage(set: &str) {
     let rom = match set {
-        "microchess" | "turochamp" => vec![],
+        "microchess" | "turochamp" => None,
         _ => {
             let archive = retro::rom::archive_set(set);
             let path = Path::new(SD).join(format!("engines/retro/{archive}.zip"));
@@ -63,7 +65,7 @@ fn vintage(set: &str) {
                 println!("BOARDTEST ERROR ROM {set}");
                 return;
             };
-            rom
+            Some(rom)
         }
     };
     let openings = option_env!("FEMTOCHESS_BENCH_OPENINGS").unwrap_or("b1a3 g2g4");
@@ -78,7 +80,7 @@ fn vintage(set: &str) {
         pos.play_unchecked(mv);
         let history = [start, pos.clone()];
         println!("BOARDTEST BEGIN {set} {played}");
-        let Some(mut engine) = program(set, &rom) else {
+        let Some(mut engine) = program(set, rom.as_ref()) else {
             println!("BOARDTEST ERROR engine {set}");
             return;
         };
@@ -116,7 +118,7 @@ fn vintage(set: &str) {
     if let Some(line) = option_env!("FEMTOCHESS_BENCH_LINE") {
         let mut moves = line.split_whitespace();
         if moves.next() == Some(set)
-            && let Some(mut engine) = program(set, &rom)
+            && let Some(mut engine) = program(set, rom.as_ref())
         {
             let mut pos = Chess::default();
             let mut history = vec![pos.clone()];
@@ -149,9 +151,11 @@ fn vintage(set: &str) {
 
 pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
     let mut show = |label: String, fraction: f32| {
-        window.set_boot_label(label.into());
-        window.set_boot_stage(0);
-        window.set_boot_progress(fraction);
+        window.set_boot(BootData {
+            stage: 0,
+            progress: fraction,
+            label: label.into(),
+        });
         display.refresh(window.window());
     };
     #[cfg(feature = "bench-waits")]

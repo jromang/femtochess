@@ -1,38 +1,15 @@
 //! The Chesster and the Kishon Chesster.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{Find, engine_at, game, plays_on, takeback};
 use crate::support::roms;
-use femtochess_retro::chesster::{Chesster, Machine, Model};
+use femtochess_retro::chesster::{Machine, Model};
 use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position};
+use shakmaty::{Chess, Color, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(_model: Model) -> &'static [&'static str] {
     &["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"]
-}
-
-fn game(machine: &mut Chesster, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
 }
 
 #[test]
@@ -41,9 +18,9 @@ fn the_machines_play_games() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
-        let (_, moves) = game(&mut Chesster::new(model, &set, levels(model)[0]), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, levels(model)[0]), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Chesster::new(model, &set, levels(model)[0]), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, levels(model)[0]), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -72,21 +49,8 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Chesster.set());
-    let mut machine = Chesster::new(Model::Chesster, &set, levels(Model::Chesster)[0]);
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    let mut machine = engine_at(&set, levels(Model::Chesster)[0]);
+    takeback(&mut machine);
 }
 
 /// The player castles on the king's side early (and the machine often does too): the machine
@@ -99,7 +63,7 @@ fn castlings_are_followed() {
     ];
     for model in [Model::Chesster, Model::Kishon] {
         let set = roms::load(model.set());
-        let mut machine = Chesster::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         let mut moves = Vec::new();
@@ -109,7 +73,7 @@ fn castlings_are_followed() {
             }
             let m = if position.turn() == Color::Black {
                 let m = machine
-                    .find(&position, &history, &NEVER)
+                    .find(&position, &history)
                     .unwrap_or_else(|| panic!("{model:?}: its move after {}", moves.join(" ")));
                 assert!(position.is_legal(m), "{}", uci(m));
                 m
@@ -131,38 +95,6 @@ fn castlings_are_followed() {
     }
 }
 
-/// Plays the game `moves` (UCI) with the machine as Black: its moves must be the game's; then
-/// one move more of each side, the machine's from the position after its last move.
-fn replay(machine: &mut Chesster, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let moves: Vec<&str> = moves.split_whitespace().collect();
-    for (ply, &expected) in moves.iter().enumerate() {
-        let m = if ply % 2 == 1 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    let ours = player_move(&position, moves.len());
-    position.play_unchecked(ours);
-    history.push(position.clone());
-    let m = machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's move after its promotion");
-    assert!(position.is_legal(m), "{}", uci(m));
-    m
-}
-
 /// The machine's own promotion is made on its board, and the game goes on: a game found by
 /// `examples/promotion_search.rs`.
 #[test]
@@ -170,5 +102,5 @@ fn replay(machine: &mut Chesster, moves: &str) -> Move {
 fn the_machines_promotion_is_played_chesster() {
     let set = roms::load(Model::Chesster.set());
     let game = "a2a3 g8f6 e2e3 b8c6 d2d4 d7d5 f2f4 c8f5 b1d2 e7e6 h2h4 f8d6 g2g4 f6g4 d2c4 d5c4 f1d3 c4d3 a3a4 d3c2 e1e2 c2d1q";
-    replay(&mut Chesster::new(Model::Chesster, &set, "a1"), game);
+    plays_on(&mut engine_at(&set, "a1"), false, game);
 }

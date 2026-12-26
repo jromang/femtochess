@@ -12,8 +12,11 @@
 mod config;
 pub mod encode;
 pub mod engine;
+mod forward;
+mod layers;
+mod layout;
 pub mod model;
-mod weights;
+mod safetensors;
 
 pub use engine::Maia3;
 pub use model::{Config, Int8, LoadError, Model, Workspace};

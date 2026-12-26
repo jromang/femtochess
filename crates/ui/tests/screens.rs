@@ -1,5 +1,6 @@
 //! Every screen drawn as the board draws it, compared pixel for pixel with a picture of
-//! `tests/screens/`, in English and in German, whose words are the longest.
+//! `tests/screens/`, in English and in German, whose words are the longest; the notices of a start
+//! after a crash in every language, for they fill their two lines.
 //!
 //! A difference leaves the new picture, and one of what changed, in `target/screens/`. A change
 //! meant to be seen: look at them, then draw the pictures again with
@@ -11,10 +12,12 @@ use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 
 use femtochess_ui::platform::{self, Rgb565Pixel, SoftwarePlatform};
-use femtochess_ui::{DeviceWindow, HEIGHT, Screen, WIDTH};
+use femtochess_ui::{BootStage, DeviceWindow, HEIGHT, Screen, WIDTH};
 use femtochess_ui_model::Language;
 use femtochess_ui_model::samples;
 use slint::ComponentHandle as _;
+
+mod support;
 
 /// A picture: its pixels in reading order.
 type Pixels = Vec<[u8; 3]>;
@@ -59,38 +62,105 @@ fn difference(old: &Pixels, new: &Pixels) -> (Pixels, usize) {
     (drawn, count)
 }
 
+/// The board's start, stage by stage.
+const BOOT: [(&str, BootStage); 5] = [
+    ("boot-hardware", BootStage::Hardware),
+    ("boot-tables", BootStage::Tables),
+    ("boot-engine", BootStage::Engine),
+    ("boot-openings", BootStage::Openings),
+    (
+        "boot-roms",
+        BootStage::Roms {
+            checked: 3,
+            total: 7,
+        },
+    ),
+];
+
+/// Home's notices after a crash.
+const CRASH: [&str; 4] = [
+    "home-crash",
+    "home-crash-report",
+    "home-frozen",
+    "home-without-content",
+];
+
+/// The window's pictures, compared with the approved ones or, blessed, in their place.
+struct Pictures {
+    screen: Screen,
+    frame: Vec<Rgb565Pixel>,
+    bless: bool,
+    changed: Vec<String>,
+}
+
+impl Pictures {
+    fn check(&mut self, language: Language, name: &str) -> Result<(), Box<dyn Error>> {
+        platform::render(self.screen.window().window(), &mut self.frame).ok_or("not drawn")?;
+        let new: Pixels = self.frame.iter().map(|&p| platform::rgb888(p)).collect();
+        let file = format!("{}/{name}.png", language.code());
+        let approved = folder("tests/screens").join(&file);
+        if self.bless {
+            return save(&approved, &new);
+        }
+        let old = load(&approved).map_err(|e| format!("{}: {e}", approved.display()))?;
+        let (drawn, count) = difference(&old, &new);
+        if count > 0 || old.len() != new.len() {
+            let failures = folder("../../target/screens");
+            save(&failures.join(&file), &new)?;
+            save(&failures.join("changes").join(&file), &drawn)?;
+            self.changed.push(format!("{file}: {count} pixels"));
+        }
+        Ok(())
+    }
+}
+
 #[test]
 fn every_screen_is_drawn_as_it_was() -> Result<(), Box<dyn Error>> {
     SoftwarePlatform::install()?;
     let window = DeviceWindow::new()?;
     platform::set_size(window.window(), WIDTH, HEIGHT);
     window.show()?;
-    let screen = Screen::new(window, |_| {});
-    let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
-
-    let bless = std::env::var_os("FEMTOCHESS_BLESS").is_some();
-    let failures = folder("../../target/screens");
-    let mut changed = Vec::new();
+    let mut pictures = Pictures {
+        screen: Screen::new(window, |_| {}),
+        frame: vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize],
+        bless: std::env::var_os("FEMTOCHESS_BLESS").is_some(),
+        changed: Vec::new(),
+    };
     for language in [Language::En, Language::De] {
-        for (name, view) in samples::views(language) {
-            screen.show(view);
-            platform::render(screen.window().window(), &mut frame).ok_or("not drawn")?;
-            let new: Pixels = frame.iter().map(|&p| platform::rgb888(p)).collect();
-            let file = format!("{}/{name}.png", language.code());
-            let approved = folder("tests/screens").join(&file);
-            if bless {
-                save(&approved, &new)?;
-                continue;
-            }
-            let old = load(&approved).map_err(|e| format!("{}: {e}", approved.display()))?;
-            let (drawn, count) = difference(&old, &new);
-            if count > 0 || old.len() != new.len() {
-                save(&failures.join(&file), &new)?;
-                save(&failures.join("changes").join(&file), &drawn)?;
-                changed.push(format!("{file}: {count} pixels"));
-            }
+        for (name, view) in samples::views(language).chain(support::states(language)) {
+            pictures.screen.show(view);
+            pictures.check(language, name)?;
+        }
+        let window = pictures.screen.window();
+        window.set_link_status("Chessnut Air".into());
+        let set_up = samples::views(language).find(|(name, _)| *name == "set-up");
+        let (_, set_up) = set_up.ok_or("no set-up screen")?;
+        pictures.screen.show(set_up);
+        pictures.check(language, "set-up-board")?;
+        let window = pictures.screen.window();
+        window.set_link_status("".into());
+        window.set_screen_off(true);
+        pictures.check(language, "screen-off")?;
+        let window = pictures.screen.window();
+        window.set_screen_off(false);
+        window.set_boot_version("0.2.8".into());
+        for (name, stage) in BOOT {
+            pictures.screen.window().show_boot(stage, language);
+            pictures.check(language, name)?;
         }
     }
+    let window = pictures.screen.window();
+    window.set_boot_version("".into());
+    for language in Language::ALL {
+        if matches!(language, Language::En | Language::De) {
+            continue;
+        }
+        for (name, view) in samples::views(language).filter(|(name, _)| CRASH.contains(name)) {
+            pictures.screen.show(view);
+            pictures.check(language, name)?;
+        }
+    }
+    let changed = pictures.changed;
     assert!(
         changed.is_empty(),
         "drawn otherwise, see target/screens:\n  {}",

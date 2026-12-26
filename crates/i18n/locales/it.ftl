@@ -899,6 +899,8 @@ updates-ready-files = Nuovi file pronti
 updates-failed = { $version } · non aggiornato
 updates-notice = FemtoChess { $release } è disponibile: Impostazioni › Aggiornamenti
 updates-updated = Aggiornato a FemtoChess { $version }
+# Home, at the start: a file of the player's on the card could not be read whole.
+files-damaged = File danneggiato, copia salvata: { $files }
 
 crash-error = Errore all'ultimo avvio: { $message }
 crash-frozen = Il dispositivo non rispondeva più: si è riavviato da solo.

@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::uci::{info_line, parse_position};
-use femtochess_engines::{Engine, EngineError, Limits, Line, StopFlag};
-use femtochess_platform::Secrets;
+use femtochess_engines::{Engine, EngineError, Limits, Line, SearchResult, StopFlag};
+use femtochess_platform::{MemorySecrets, Secrets as _};
 use femtochess_remote::LineReader;
 use femtochess_remote::client::{Board, RemoteEngine, RemoteError, RemoteOrLocal, pair};
 use femtochess_remote::secret::Token;
@@ -87,7 +87,9 @@ struct Bridge {
     heard: Heard,
 }
 
-fn bridge(accepts: bool) -> Bridge {
+/// A bridge whose owner gives this answer to every board that asks.
+fn bridge(answer: impl Fn() -> Answer + Send + Sync + 'static) -> Bridge {
+    let answer = Arc::new(answer);
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = listener.local_addr().expect("address").port();
     let tokens: Arc<Mutex<HashMap<String, Token>>> = Arc::default();
@@ -96,18 +98,18 @@ fn bridge(accepts: bool) -> Bridge {
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { break };
-            let (tokens, heard) = (kept.clone(), told.clone());
+            let (tokens, heard, answer) = (kept.clone(), told.clone(), answer.clone());
             std::thread::spawn(move || {
                 let mut reader = LineReader::default();
                 let token_of = |board: &str| tokens.lock().expect("tokens").get(board).cloned();
                 let mut accept = |asking: server::Asking<'_>| {
                     assert!(asking.name.starts_with("FemtoChess-") && asking.code.len() == 6);
-                    if !accepts {
-                        return Answer::NotAccepted;
+                    let answer = answer();
+                    if answer == Answer::Accepted {
+                        let (board, token) = (asking.board.to_string(), asking.token.clone());
+                        tokens.lock().expect("tokens").insert(board, token);
                     }
-                    let (board, token) = (asking.board.to_string(), asking.token.clone());
-                    tokens.lock().expect("tokens").insert(board, token);
-                    Answer::Accepted
+                    answer
                 };
                 let bridge = server::Bridge {
                     id: "b1d9e",
@@ -152,7 +154,7 @@ fn connection(port: u16) -> Box<dyn femtochess_platform::Connection> {
 
 #[test]
 fn pair_then_play_and_analyse() {
-    let bridge = bridge(true);
+    let bridge = bridge(|| Answer::Accepted);
     let paired = pair(
         connection(bridge.port),
         &board(),
@@ -217,7 +219,7 @@ fn pair_then_play_and_analyse() {
 
 #[test]
 fn strangers_are_refused() {
-    let bridge = bridge(false);
+    let bridge = bridge(|| Answer::NotAccepted);
     let refused = pair(
         connection(bridge.port),
         &board(),
@@ -267,10 +269,45 @@ fn a_computer_out_of_reach_is_a_failure() {
     ));
 }
 
+/// An engine that never can search.
+struct Broken;
+
+impl Engine for Broken {
+    fn name(&self) -> &'static str {
+        "Broken"
+    }
+
+    fn go(&mut self, _: &Chess, _: &[Chess], _: &Limits) -> Option<SearchResult> {
+        None
+    }
+
+    fn failure(&self) -> Option<EngineError> {
+        Some(EngineError::NoSearch("no thread".into()))
+    }
+}
+
+/// The computer off, and the board's own engine failing: its failure, which is no resignation.
+#[test]
+fn the_boards_engine_failing_is_a_failure() {
+    let connect = Box::new(|| {
+        Err(RemoteError::Io(
+            std::io::ErrorKind::ConnectionRefused.into(),
+        ))
+    });
+    let mut engine = RemoteOrLocal::new(connect, Some(Box::new(Broken)));
+    let start = Chess::default();
+    let result = engine.go(&start, std::slice::from_ref(&start), &Limits::default());
+    assert!(result.is_none());
+    assert_eq!(
+        engine.failure(),
+        Some(EngineError::NoSearch("no thread".into()))
+    );
+}
+
 /// The connection cut during a search: the engine says why it has no move.
 #[test]
 fn a_connection_cut_during_a_search_is_a_failure() {
-    let bridge = bridge(true);
+    let bridge = bridge(|| Answer::Accepted);
     let paired = pair(
         connection(bridge.port),
         &board(),
@@ -293,7 +330,7 @@ fn a_connection_cut_during_a_search_is_a_failure() {
 /// The computer on: its engine plays; when it goes, the board's takes over at once.
 #[test]
 fn the_computer_plays_while_it_is_there() {
-    let bridge = bridge(true);
+    let bridge = bridge(|| Answer::Accepted);
     let paired = pair(
         connection(bridge.port),
         &board(),
@@ -343,35 +380,14 @@ impl femtochess_platform::LocalNetwork for Here {
     }
 }
 
-/// Secrets the test can look into.
-#[derive(Clone, Default)]
-struct Kept(Arc<Mutex<HashMap<String, String>>>);
-
-impl femtochess_platform::Secrets for Kept {
-    fn get(&self, key: &str) -> Option<String> {
-        self.0.lock().expect("kept").get(key).cloned()
-    }
-    fn set(&mut self, key: &str, value: &str) -> std::io::Result<()> {
-        self.0
-            .lock()
-            .expect("kept")
-            .insert(key.into(), value.into());
-        Ok(())
-    }
-    fn remove(&mut self, key: &str) -> std::io::Result<()> {
-        self.0.lock().expect("kept").remove(key);
-        Ok(())
-    }
-}
-
 /// The board's errands: the computer found, paired with (its token kept), then its engine
 /// reached by the connector.
 #[test]
 fn the_boards_errands() {
     use femtochess_remote::service::{Event, Pairing, Request, Service, connector, token_key};
-    let bridge = bridge(true);
+    let bridge = bridge(|| Answer::Accepted);
     let network = Arc::new(Here(bridge.port));
-    let kept = Kept::default();
+    let kept = MemorySecrets::default();
     let service = Service::start(network.clone(), Box::new(kept.clone()));
     let next = || loop {
         if let Some(event) = service.poll() {
@@ -408,4 +424,58 @@ fn the_boards_errands() {
     service.send(Request::Forget("b1d9e".into()));
     assert!(matches!(next(), Event::Found(f) if f[0].pairing == Pairing::None));
     assert!(kept.get(&token_key("b1d9e")).is_none());
+}
+
+/// A pairing that fails says why: the owner refuses, or answers too late; the board gives up; what
+/// answers is not a bridge; the computer is off.
+#[test]
+fn a_pairing_that_fails_says_why() {
+    use femtochess_remote::service::{Event, NotPaired, Request, Service};
+    let next = |service: &Service| loop {
+        if let Some(event) = service.poll() {
+            return event;
+        }
+        std::thread::yield_now();
+    };
+    // Pairs with the computer at `port`, and gives up once the code shows if `cancel`.
+    let why = |port: u16, cancel: bool| {
+        let service = Service::start(Arc::new(Here(port)), Box::new(Kept::default()));
+        service.send(Request::Find);
+        assert!(matches!(next(&service), Event::Found(_)));
+        service.send(Request::Pair("b1d9e".into()));
+        loop {
+            match next(&service) {
+                Event::Code { .. } if cancel => service.send(Request::CancelPairing),
+                Event::Code { .. } => {}
+                Event::NotPaired { why, .. } => return why,
+                other => panic!("{other:?}"),
+            }
+        }
+    };
+    let refuses = bridge(|| Answer::NotAccepted);
+    assert_eq!(why(refuses.port, false), NotPaired::Refused);
+    let late = bridge(|| Answer::NotInTime);
+    assert_eq!(why(late.port, false), NotPaired::NotInTime);
+    let (hold, held) = std::sync::mpsc::channel::<()>();
+    let held = Mutex::new(held);
+    let waits = bridge(move || {
+        let held = held.lock().expect("one board asks");
+        held.recv().expect_err("nothing is sent");
+        Answer::NotAccepted
+    });
+    assert_eq!(why(waits.port, true), NotPaired::Cancelled);
+    drop(hold);
+
+    let other = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = other.local_addr().expect("address").port();
+    let server = std::thread::spawn(move || {
+        let (mut board, _) = other.accept().expect("the board");
+        board
+            .write_all(b"HTTP/1.1 400 Bad Request\r\n")
+            .expect("sent");
+    });
+    assert_eq!(why(port, false), NotPaired::NotABridge);
+    server.join().expect("the server");
+    // Its port is closed since.
+    assert!(matches!(why(port, false), NotPaired::Failed(_)));
 }

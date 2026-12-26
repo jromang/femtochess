@@ -6,11 +6,11 @@ use femtochess_core::interrupted;
 use femtochess_core::preferences::Preferences;
 use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::Phase;
-use femtochess_core::shakmaty::fen::Fen;
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{Board, CastlingMode, Chess, Color, Position};
+use femtochess_core::shakmaty::{Board, Chess, Color, Position};
 use femtochess_eboard_proto::PieceCode;
 use femtochess_platform::Store;
+use femtochess_test_support::position;
 use femtochess_ui_model::{Command, Language, View};
 use serde_json::json;
 
@@ -40,11 +40,7 @@ fn the_osa_draw_shows_and_saves_the_last_move_of_the_repetition() {
     // The Renaissance position after 50.a4. Maia plays White.
     let start = "8/8/1p6/p1p1k2p/P1P4P/1P2K3/8/8 b - - 0 50";
     let moves = ["e5f5", "e3f3", "f5e5", "f3e3", "e5f5", "e3f3"];
-    let mut position: Chess = start
-        .parse::<Fen>()
-        .expect("FEN")
-        .into_position(CastlingMode::Standard)
-        .expect("a position");
+    let mut position = position(start);
     let mut played = |uci: &str| {
         let uci: UciMove = uci.parse().expect("UCI");
         position.play_unchecked(uci.to_move(&position).expect("legal"));

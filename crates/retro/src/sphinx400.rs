@@ -6,45 +6,40 @@ use crate::{
     follow::{Clocked, Halt, Hands, Shown, target},
     keypad::{self, Keypad},
     leds::Matrix,
-    opponent::{self, Program},
+    opponent::Program,
     pressure::{self, PressureBoard},
+    rom::VerifiedSet,
 };
-use shakmaty::{Chess, Move, Role, Square};
+use shakmaty::{Chess, File, Move, Role, Square};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Model {
-    Junior,
-    Royal,
-    Granada,
-    Supra,
-}
-
-impl Model {
-    pub(crate) fn of_set(set: &str) -> Option<Self> {
-        Some(match set {
-            "sjunior" => Self::Junior,
-            "sroyal" => Self::Royal,
-            "granada" => Self::Granada,
-            "supra" => Self::Supra,
-            _ => return None,
-        })
+models! {
+    pub(crate) enum JuniorModel {
+        Junior = "sjunior",
     }
 }
 
-pub(crate) fn engine(
-    model: Model,
-    set: &str,
-    rom: &[u8],
-) -> Option<Box<dyn femtochess_engines::Engine>> {
-    if model == Model::Junior {
+models! {
+    pub(crate) enum RoyalModel {
+        Royal = "sroyal",
+        Granada = "granada",
+        Supra = "supra",
+    }
+}
+
+impl Machine<Junior> {
+    pub(crate) fn new(_: JuniorModel, set: &VerifiedSet) -> Option<Self> {
         let io = Junior {
             segments: 0,
             common: false,
             key: 0,
             lcd: Matrix::new(30),
         };
-        opponent::engine(set, Machine::new(Part::Hd614140, rom, io, 8_000_000)?)
-    } else {
+        Machine::on(Part::Hd614140, set, io, 8_000_000)
+    }
+}
+
+impl Machine<Royal> {
+    pub(crate) fn new(model: RoyalModel, set: &VerifiedSet) -> Option<Self> {
         let io = Royal {
             mux: 0,
             rows: 0,
@@ -52,26 +47,27 @@ pub(crate) fn engine(
             square: None,
             leds: Matrix::new(8),
             // D12 selects the second clock panel on the Royal.
-            straps: if model == Model::Royal {
+            straps: if model == RoyalModel::Royal {
                 0x140c
             } else {
                 0x040c
             },
         };
-        opponent::engine(set, Machine::new(Part::Hd614042, rom, io, 4_000_000)?)
+        Machine::on(Part::Hd614042, set, io, 4_000_000)
     }
 }
 
 #[derive(Clone)]
-struct Machine<B> {
+pub(crate) struct Machine<B> {
     cpu: Cpu,
     io: B,
     hz: u64,
 }
 
 impl<B: Bus> Machine<B> {
-    fn new(part: Part, rom: &[u8], mut io: B, oscillator: u64) -> Option<Self> {
-        let cpu = Cpu::new(part, rom, &mut io)?;
+    /// The machine on `io`, its program run by `part`; `None` if the part holds another size.
+    fn on(part: Part, set: &VerifiedSet, mut io: B, oscillator: u64) -> Option<Self> {
+        let cpu = Cpu::new(part, set.bytes(), &mut io)?;
         Some(Self {
             cpu,
             io,
@@ -114,11 +110,10 @@ impl<B: Bus> Clocked for Machine<B> {
         self.run(s, stop)
     }
 }
-fn level_square(level: &str) -> Square {
-    match level.as_bytes() {
-        [b'c' | b'd', b'1'..=b'8'] => Square::from_ascii(level.as_bytes()).unwrap_or(Square::C1),
-        _ => Square::C1,
-    }
+/// The levels are squares of the files c and d.
+fn level_square(level: &str) -> Option<Square> {
+    let square: Square = level.trim().parse().ok()?;
+    matches!(square.file(), File::C | File::D).then_some(square)
 }
 fn check_promotion(m: Move) -> Result<(), Halt> {
     // Both programs automatically promote to a queen.
@@ -130,7 +125,7 @@ fn check_promotion(m: Move) -> Result<(), Halt> {
 }
 
 #[derive(Clone)]
-struct Junior {
+pub(crate) struct Junior {
     segments: u32,
     common: bool,
     key: u32,
@@ -180,20 +175,23 @@ impl Machine<Junior> {
 }
 const ENTER: u32 = 0x1000;
 impl Program for Machine<Junior> {
-    fn start(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    type Model = JuniorModel;
+    type Level = Square;
+
+    fn level(&self, text: &str) -> Option<Square> {
+        level_square(text)
+    }
+    fn first_level(&self) -> Square {
+        Square::C1
+    }
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.run(1.0, stop)?;
         self.key(0x10000, stop)?;
-        self.type_square(level_square(level), stop)?;
+        self.type_square(level, stop)?;
         self.key(ENTER, stop)
     }
 }
 impl Keypad for Machine<Junior> {
-    fn seconds(&self) -> f64 {
-        Clocked::seconds(self)
-    }
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
-    }
     fn shown_move(&mut self, p: &Chess) -> Option<Move> {
         // LCD pins for segments a through g of each digit.
         let pins = [
@@ -227,7 +225,7 @@ impl Hands for Machine<Junior> {
 }
 
 #[derive(Clone)]
-struct Royal {
+pub(crate) struct Royal {
     mux: u8,
     rows: u8,
     key: u8,
@@ -276,20 +274,23 @@ impl Machine<Royal> {
     }
 }
 impl Program for Machine<Royal> {
-    fn start(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    type Model = RoyalModel;
+    type Level = Square;
+
+    fn level(&self, text: &str) -> Option<Square> {
+        level_square(text)
+    }
+    fn first_level(&self) -> Square {
+        Square::C1
+    }
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.run(1.0, stop)?;
         self.key(0x20, stop)?;
-        self.press_square(level_square(level), 0.5, stop)?;
+        self.press_square(level, 0.5, stop)?;
         self.key(0x20, stop)
     }
 }
 impl PressureBoard for Machine<Royal> {
-    fn seconds(&self) -> f64 {
-        Clocked::seconds(self)
-    }
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
-    }
     fn press_square(&mut self, sq: Square, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.press(s, stop, |io, down| io.square = down.then_some(sq))
     }

@@ -117,7 +117,7 @@ impl App {
         {
             return None;
         }
-        match staged.commit().ok()? {
+        match staged.commit(&mut self.files).ok()? {
             RecordData::Settings(prefs) => {
                 self.ui.restore_preferences(*prefs);
                 self.apply_preferences();

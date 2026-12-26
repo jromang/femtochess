@@ -7,13 +7,19 @@
 //! Only level 1 is used. It returns a final move without a timed interrupt.
 
 use std::sync::Arc;
-use std::time::Duration;
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{CastlingSide, Chess, Move, Position, Role, Square};
 
 use crate::cpu::m65::{Bus, Cpu, M6502, State};
-use crate::follow::{self, Clocked, Follower, Halt, Hands, Shown};
+use crate::follow::{self, Clocked, Halt, Hands, Shown};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
+
+models! {
+    pub enum Model {
+        Conic7013 = "cncchess3",
+    }
+}
 
 const CLOCK: u64 = 2_000_000;
 const HANDSHAKE: u64 = CLOCK / 10;
@@ -68,18 +74,19 @@ impl Bus for Board {
     }
 }
 
+/// Conic 7013 with its two 4 KiB program images in socket order.
 #[derive(Clone, Debug)]
-struct Machine {
+pub struct Machine {
     cpu: Cpu<M6502>,
     board: Board,
 }
 
 impl Machine {
-    fn boot(rom: Arc<[u8; 8192]>, stop: &dyn Fn() -> bool) -> Result<Self, Halt> {
-        let mut machine = Self {
+    pub fn new(_: Model, set: &VerifiedSet) -> Self {
+        Self {
             cpu: Cpu::new(),
             board: Board {
-                rom,
+                rom: crate::r65c02::image(&[(0, set.bytes())]),
                 ram: vec![0; 1024].into_boxed_slice(),
                 input: 0,
                 irq: false,
@@ -87,13 +94,7 @@ impl Machine {
                 writes: 0,
                 output: None,
             },
-        };
-        machine.cpu.reset(&mut machine.board);
-        if machine.receive(HANDSHAKE, stop)? != 0 {
-            return Err(Halt::Crashed);
         }
-        machine.advance(5000, stop)?;
-        Ok(machine)
     }
 
     fn advance(&mut self, cycles: u64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -277,66 +278,22 @@ impl Hands for Machine {
     }
 }
 
-/// Conic 7013 with its two 4 KiB program images in socket order.
-#[derive(Clone, Debug)]
-pub struct Korchnoi {
-    rom: Arc<[u8; 8192]>,
-    follower: Follower<Machine>,
-}
+impl Program for Machine {
+    type Model = Model;
+    type Level = ();
 
-impl Korchnoi {
-    pub fn new(set: &[u8]) -> Self {
-        Self {
-            rom: crate::r65c02::image(&[(0, set)]),
-            follower: Follower::default(),
+    /// `Level`: `1`, the only one.
+    fn level(&self, text: &str) -> Option<()> {
+        (text.trim() == "1").then_some(())
+    }
+
+    fn first_level(&self) {}
+
+    fn begin(&mut self, (): (), stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.cpu.reset(&mut self.board);
+        if self.receive(HANDSHAKE, stop)? != 0 {
+            return Err(Halt::Crashed);
         }
-    }
-
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.follower.find(
-            || Machine::boot(self.rom.clone(), stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Korchnoi {
-    fn name(&self) -> &'static str {
-        "Computer Chess 7013 (Conic) 1981"
-    }
-    fn set_option(&mut self, name: &str, value: &str) {
-        self.follower.set_option(name, value);
-    }
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let best = self.find_within(
-            position,
-            history,
-            follow::longest(limits, position),
-            &|| limits.stop.is_stopped(),
-        )?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        self.advance(5000, stop)
     }
 }

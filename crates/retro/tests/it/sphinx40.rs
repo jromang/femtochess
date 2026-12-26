@@ -1,33 +1,12 @@
 //! Cyrus 68K on the Sphinx 40.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::sphinx40::{Key, Machine, Model, Sphinx40};
+use femtochess_engines::Engine;
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::sphinx40::{Key, Machine, Model};
 use shakmaty::{Chess, Color, Move, Position};
-
-fn game(machine: &mut Sphinx40, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
 
 #[test]
 #[ignore = "needs the ROMs"]
@@ -35,9 +14,9 @@ fn the_machine_plays_games() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
-        let (_, moves) = game(&mut Sphinx40::new(model, &set, "1"), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, "1"), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Sphinx40::new(model, &set, "1"), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, "1"), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -50,7 +29,7 @@ fn the_machine_plays_games() {
 fn speed() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut m = Machine::new(model, &model.image(&set));
+        let mut m = Machine::new(model, &set);
         m.run(6.0, &NEVER).expect("runs");
         m.press(Key::NewGame, 1.0, &NEVER).expect("runs");
         m.run(1.0, &NEVER).expect("runs");
@@ -79,7 +58,7 @@ fn speed() {
 fn every_level_is_taken() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut fresh = Machine::new(model, &model.image(&set));
+        let mut fresh = Machine::new(model, &set);
         // It starts once its display lights.
         while fresh.digits()[4] == 0 {
             fresh.run(0.5, &NEVER).expect("runs");
@@ -104,21 +83,8 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let model = Model::Sphinx40;
     let set = roms::load(model.set());
-    let mut machine = Sphinx40::new(model, &set, "1");
-    let (history, _) = game(&mut machine, false, 10);
-    let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-    let mut position = back.last().expect("a position").clone();
-    let other = position
-        .legal_moves()
-        .into_iter()
-        .next_back()
-        .expect("a move");
-    position.play_unchecked(other);
-    back.push(position.clone());
-    let m = machine
-        .find(&position, &back, &NEVER)
-        .expect("a move after the takeback");
-    assert!(position.is_legal(m));
+    let mut machine = engine_at(&set, "1");
+    takeback(&mut machine);
 }
 
 /// The player's move when it feeds the machine: a piece put where an enemy pawn takes it, the
@@ -149,7 +115,7 @@ fn feeding_move(position: &Chess, ply: usize) -> Move {
 
 /// Plays `side` against a player who feeds it until it promotes, then two plies more (its
 /// board follows its own promotion); the promotion, or `None` if none came in `plies`.
-fn promotes(machine: &mut Sphinx40, side: Color, plies: usize) -> Option<String> {
+fn promotes(machine: &mut dyn Engine, side: Color, plies: usize) -> Option<String> {
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let mut moves = Vec::new();
@@ -160,7 +126,7 @@ fn promotes(machine: &mut Sphinx40, side: Color, plies: usize) -> Option<String>
         }
         let m = if position.turn() == side {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
             assert!(position.is_legal(m), "{}", uci(m));
             if m.is_promotion() && promoted.is_none() {
@@ -184,8 +150,8 @@ fn promotes(machine: &mut Sphinx40, side: Color, plies: usize) -> Option<String>
 fn the_machines_promotion_is_followed() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let promotion = promotes(&mut Sphinx40::new(model, &set, "1"), Color::Black, 90)
-            .or_else(|| promotes(&mut Sphinx40::new(model, &set, "1"), Color::White, 120));
+        let promotion = promotes(&mut engine_at(&set, "1"), Color::Black, 90)
+            .or_else(|| promotes(&mut engine_at(&set, "1"), Color::White, 120));
         match promotion {
             Some(m) => eprintln!("{model:?} promotes: {m}"),
             None => eprintln!("{model:?} did not promote"),

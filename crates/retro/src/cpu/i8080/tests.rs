@@ -1,0 +1,821 @@
+mod conformance;
+
+use super::*;
+use crate::cpu::tests::measure;
+use std::collections::VecDeque;
+
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// The program counter: while halted, the address of the HLT.
+    fn pc(&self) -> u16 {
+        self.pc
+    }
+
+    /// Sets the program counter.
+    fn set_pc(&mut self, pc: u16) {
+        self.pc = pc;
+    }
+
+    /// The stack pointer.
+    fn sp(&self) -> u16 {
+        self.sp
+    }
+
+    /// Sets the stack pointer.
+    fn set_sp(&mut self, sp: u16) {
+        self.sp = sp;
+    }
+
+    /// The accumulator.
+    fn a(&self) -> u8 {
+        self.regs[A]
+    }
+
+    /// The flags as `PUSH PSW` writes them: [`SIGN`], [`ZERO`], [`AUX_CARRY`], [`PARITY`],
+    /// [`ALWAYS_SET`], [`CARRY`].
+    fn flags(&self) -> u8 {
+        self.regs[F]
+    }
+
+    /// Register B.
+    fn b(&self) -> u8 {
+        self.regs[B]
+    }
+
+    /// Register C.
+    fn c(&self) -> u8 {
+        self.regs[C]
+    }
+
+    /// Register D.
+    fn d(&self) -> u8 {
+        self.regs[D]
+    }
+
+    /// Register E.
+    fn e(&self) -> u8 {
+        self.regs[E]
+    }
+
+    /// Register H.
+    fn h(&self) -> u8 {
+        self.regs[H]
+    }
+
+    /// Register L.
+    fn l(&self) -> u8 {
+        self.regs[L]
+    }
+
+    /// INTE: interrupts are enabled (the 8080's INTE pin).
+    fn inte(&self) -> bool {
+        self.inte
+    }
+}
+
+/// 64 KB of RAM (NOPs), ports that read what the test queues (else their low byte XOR
+/// 0xa5), and logs of the port writes, the acknowledges and the M1 fetches.
+struct TestBus {
+    memory: Vec<u8>,
+    inputs: VecDeque<u8>,
+    input_ports: Vec<u16>,
+    outputs: Vec<(u16, u8)>,
+    vectors: VecDeque<u8>,
+    acks: usize,
+    fetches: usize,
+}
+
+impl TestBus {
+    fn new() -> TestBus {
+        TestBus {
+            memory: vec![0; 0x10000],
+            inputs: VecDeque::new(),
+            input_ports: Vec::new(),
+            outputs: Vec::new(),
+            vectors: VecDeque::new(),
+            acks: 0,
+            fetches: 0,
+        }
+    }
+
+    fn load(&mut self, at: u16, code: &[u8]) {
+        for (i, &byte) in code.iter().enumerate() {
+            self.memory[(usize::from(at) + i) & 0xffff] = byte;
+        }
+    }
+
+    fn word(&self, at: u16) -> u16 {
+        u16::from_le_bytes([
+            self.memory[usize::from(at)],
+            self.memory[usize::from(at.wrapping_add(1))],
+        ])
+    }
+}
+
+impl Bus for TestBus {
+    fn read(&mut self, address: u16) -> u8 {
+        self.memory[usize::from(address)]
+    }
+
+    fn write(&mut self, address: u16, value: u8) {
+        self.memory[usize::from(address)] = value;
+    }
+
+    fn fetch(&mut self, address: u16) -> u8 {
+        self.fetches += 1;
+        self.memory[usize::from(address)]
+    }
+
+    fn input(&mut self, port: u16) -> u8 {
+        self.input_ports.push(port);
+        self.inputs.pop_front().unwrap_or(port as u8 ^ 0xa5)
+    }
+
+    fn output(&mut self, port: u16, value: u8) {
+        self.outputs.push((port, value));
+    }
+
+    fn interrupt_ack(&mut self) -> u8 {
+        self.acks += 1;
+        self.vectors.pop_front().unwrap_or(0xff)
+    }
+}
+
+/// A CPU with `code` at 0 and the stack at 0xf000.
+fn machine(code: &[u8]) -> (Cpu, TestBus) {
+    let mut bus = TestBus::new();
+    bus.load(0, code);
+    let mut cpu = Cpu::new();
+    cpu.set_sp(0xf000);
+    (cpu, bus)
+}
+
+/// Runs `steps` steps; their clock cycles.
+fn run(cpu: &mut Cpu, bus: &mut TestBus, steps: usize) -> u64 {
+    (0..steps).map(|_| u64::from(cpu.step(bus))).sum()
+}
+
+/// Runs until the PC is `pc`; the clock cycles.
+fn run_until(cpu: &mut Cpu, bus: &mut TestBus, pc: u16) -> u64 {
+    let mut clocks = 0;
+    for _ in 0..10_000_000 {
+        if cpu.pc() == pc {
+            return clocks;
+        }
+        clocks += u64::from(cpu.step(bus));
+    }
+    panic!("the PC never reached {pc:#06x}");
+}
+
+/// Every flag set, as `PUSH PSW` would show them.
+const ALL: u8 = SIGN | ZERO | AUX_CARRY | PARITY | ALWAYS_SET | CARRY;
+
+// ---- references: Intel's descriptions, written apart from the core ----
+
+fn szp(r: u8) -> u8 {
+    let mut f = ALWAYS_SET;
+    if r & 0x80 != 0 {
+        f |= SIGN;
+    }
+    if r == 0 {
+        f |= ZERO;
+    }
+    if r.count_ones().is_multiple_of(2) {
+        f |= PARITY;
+    }
+    f
+}
+
+/// The eight ALU operations: the new A and flags. The 8080 subtracts by adding the
+/// complement: its auxiliary carry is that addition's carry out of bit 3; ANA sets it to
+/// bit 3 of the operands ORed.
+fn reference_alu(operation: u8, a: u8, v: u8, carry_in: bool) -> (u8, u8) {
+    let c = u16::from(carry_in);
+    let (r, ac, cy) = match operation {
+        0 | 1 => {
+            let c = if operation == 1 { c } else { 0 };
+            let sum = u16::from(a) + u16::from(v) + c;
+            (
+                sum as u8,
+                u16::from(a & 15) + u16::from(v & 15) + c > 15,
+                sum > 255,
+            )
+        }
+        2 | 3 | 7 => {
+            let c = if operation == 3 { c } else { 0 };
+            let r = a.wrapping_sub(v).wrapping_sub(c as u8);
+            let ac = u16::from(a & 15) + u16::from(!v & 15) + (1 - c) > 15;
+            let borrow = u16::from(a) < u16::from(v) + c;
+            (if operation == 7 { a } else { r }, ac, borrow)
+        }
+        4 => (a & v, (a | v) & 0x08 != 0, false),
+        5 => (a ^ v, false, false),
+        _ => (a | v, false, false),
+    };
+    // CMP's flags are those of the subtraction.
+    let shown = if operation == 7 { a.wrapping_sub(v) } else { r };
+    let mut f = szp(shown);
+    if ac {
+        f |= AUX_CARRY;
+    }
+    if cy {
+        f |= CARRY;
+    }
+    (r, f)
+}
+
+/// DAA as Intel describes it: 6 added if the low nibble is above 9 or AC is set; then 0x60
+/// if the high nibble is now above 9 or CY is set, CY set if that carries out.
+fn reference_daa(a: u8, f: u8) -> (u8, u8) {
+    let low_adjust = a & 15 > 9 || f & AUX_CARRY != 0;
+    let low = (a & 15) + if low_adjust { 6 } else { 0 };
+    let high = (a >> 4) + (low >> 4);
+    let high_adjust = high > 9 || f & CARRY != 0;
+    let mut r = a;
+    if low_adjust {
+        r = r.wrapping_add(6);
+    }
+    if high_adjust {
+        r = r.wrapping_add(0x60);
+    }
+    let mut flags = szp(r);
+    if low > 15 {
+        flags |= AUX_CARRY;
+    }
+    if f & CARRY != 0 || high > 9 {
+        flags |= CARRY;
+    }
+    (r, flags)
+}
+
+/// A step with the PSW and BC set, the instruction at `pc`: the new A and flags.
+fn alu_step(cpu: &mut Cpu, bus: &mut TestBus, pc: u16, psw: u16, bc: u16) -> (u8, u8) {
+    cpu.set_pc(pc);
+    cpu.set_psw(psw);
+    cpu.set_bc(bc);
+    cpu.step(bus);
+    (cpu.a(), cpu.flags())
+}
+
+// ---- registers ----
+
+#[test]
+fn power_on_and_reset() {
+    let cpu = Cpu::new();
+    assert_eq!((cpu.pc(), cpu.sp(), cpu.psw()), (0, 0, 0x0002));
+    assert_eq!((cpu.bc(), cpu.de(), cpu.hl()), (0, 0, 0));
+    assert!(!cpu.inte() && !cpu.halted());
+    assert_eq!(cpu, Cpu::default());
+
+    // MVI A,0x12; LXI B,0x3456; EI; HLT
+    let (mut cpu, mut bus) = machine(&[0x3e, 0x12, 0x01, 0x56, 0x34, 0xfb, 0x76]);
+    run(&mut cpu, &mut bus, 6);
+    assert!(cpu.halted() && cpu.inte());
+    assert_eq!(cpu.pc(), 6, "on the HLT");
+    cpu.reset();
+    assert_eq!((cpu.pc(), cpu.inte(), cpu.halted()), (0, false, false));
+    assert_eq!((cpu.a(), cpu.bc(), cpu.sp()), (0x12, 0x3456, 0xf000));
+}
+
+#[test]
+fn moves_and_loads() {
+    let (mut cpu, mut bus) = machine(&[
+        0x01, 0x02, 0x01, // LXI B,0x0102
+        0x11, 0x04, 0x03, // LXI D,0x0304
+        0x21, 0x00, 0x40, // LXI H,0x4000
+        0x31, 0x00, 0xe0, // LXI SP,0xe000
+        0x3e, 0x5a, // MVI A,0x5a
+        0x36, 0xa5, // MVI M,0xa5
+        0x46, // MOV B,M
+        0x77, // MOV M,A
+        0x4f, // MOV C,A
+        0x02, // STAX B (0xa55a)
+        0x12, // STAX D (0x0304)
+        0x32, 0x10, 0x40, // STA 0x4010
+        0x3a, 0x00, 0x40, // LDA 0x4000
+        0x22, 0x20, 0x40, // SHLD 0x4020
+        0x2a, 0x10, 0x40, // LHLD 0x4010
+        0x0a, // LDAX B
+        0x1a, // LDAX D
+        0x7d, // MOV A,L
+        0xeb, // XCHG
+        0xf9, // SPHL
+    ]);
+    run(&mut cpu, &mut bus, 5);
+    assert_eq!(
+        (cpu.bc(), cpu.de(), cpu.hl(), cpu.sp(), cpu.a()),
+        (0x0102, 0x0304, 0x4000, 0xe000, 0x5a)
+    );
+    assert_eq!(
+        (cpu.b(), cpu.c(), cpu.d(), cpu.e(), cpu.h(), cpu.l()),
+        (1, 2, 3, 4, 0x40, 0)
+    );
+    run(&mut cpu, &mut bus, 6);
+    assert_eq!((cpu.bc(), bus.memory[0x4000]), (0xa55a, 0x5a));
+    assert_eq!((bus.memory[0xa55a], bus.memory[0x0304]), (0x5a, 0x5a));
+    run(&mut cpu, &mut bus, 4);
+    assert_eq!(bus.memory[0x4010], 0x5a);
+    assert_eq!((bus.word(0x4020), cpu.hl()), (0x4000, 0x005a));
+    run(&mut cpu, &mut bus, 3);
+    assert_eq!(cpu.a(), 0x5a);
+    run(&mut cpu, &mut bus, 2);
+    assert_eq!((cpu.de(), cpu.hl(), cpu.sp()), (0x005a, 0x0304, 0x0304));
+}
+
+// ---- arithmetic and logic against the references ----
+
+#[test]
+fn alu_on_registers_matches_the_reference() {
+    let mut bus = TestBus::new();
+    let mut cpu = Cpu::new();
+    for operation in 0..8u8 {
+        // ADD B ... CMP B
+        bus.memory[0] = 0x80 | (operation << 3);
+        for a in 0..=255u8 {
+            for v in 0..=255u8 {
+                for f in [0x00, CARRY, 0xfe, 0xff] {
+                    let psw = u16::from_be_bytes([a, f]);
+                    let got = alu_step(&mut cpu, &mut bus, 0, psw, u16::from(v) << 8);
+                    let want = reference_alu(operation, a, v, f & CARRY != 0);
+                    assert_eq!(got, want, "op {operation} a {a:#04x} v {v:#04x} f {f:#04x}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn alu_on_immediates_memory_and_a() {
+    let mut bus = TestBus::new();
+    let mut cpu = Cpu::new();
+    let mut seed = 3u32;
+    for operation in 0..8u8 {
+        bus.memory[0] = 0xc6 | (operation << 3); // ADI ... CPI
+        bus.memory[2] = 0x86 | (operation << 3); // ADD M ... CMP M
+        bus.memory[3] = 0x87 | (operation << 3); // ADD A ... CMP A
+        for _ in 0..20_000 {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            let [a, v, f, _] = seed.to_be_bytes();
+            let carry = f & CARRY != 0;
+            let psw = u16::from_be_bytes([a, f]);
+            bus.memory[1] = v;
+            let want = reference_alu(operation, a, v, carry);
+            assert_eq!(alu_step(&mut cpu, &mut bus, 0, psw, 0), want);
+            cpu.set_hl(0x8000 | u16::from(v));
+            bus.memory[0x8000 | usize::from(v)] = v;
+            assert_eq!(alu_step(&mut cpu, &mut bus, 2, psw, 0), want);
+            let want = reference_alu(operation, a, a, carry);
+            assert_eq!(alu_step(&mut cpu, &mut bus, 3, psw, 0), want);
+        }
+    }
+}
+
+#[test]
+fn inr_and_dcr_match_the_reference() {
+    let mut bus = TestBus::new();
+    let mut cpu = Cpu::new();
+    bus.load(0, &[0x04, 0x05]); // INR B; DCR B
+    for v in 0..=255u8 {
+        for f in [0x00, 0xff] {
+            let psw = u16::from(f);
+            let bc = u16::from(v) << 8;
+            alu_step(&mut cpu, &mut bus, 0, psw, bc);
+            let r = v.wrapping_add(1);
+            let mut want = szp(r) | (f & CARRY);
+            if (v & 15) + 1 > 15 {
+                want |= AUX_CARRY;
+            }
+            assert_eq!((cpu.b(), cpu.flags()), (r, want), "INR {v:#04x}");
+            alu_step(&mut cpu, &mut bus, 1, psw, bc);
+            let r = v.wrapping_sub(1);
+            // DCR adds 0xff: a carry out of bit 3 unless the low nibble is 0.
+            let mut want = szp(r) | (f & CARRY);
+            if (v & 15) + 15 > 15 {
+                want |= AUX_CARRY;
+            }
+            assert_eq!((cpu.b(), cpu.flags()), (r, want), "DCR {v:#04x}");
+        }
+    }
+    // INR M; DCR M; INR A
+    let (mut cpu, mut bus) = machine(&[0x21, 0x00, 0x40, 0x34, 0x34, 0x35, 0x3c]);
+    bus.memory[0x4000] = 0xff;
+    run(&mut cpu, &mut bus, 5);
+    assert_eq!((bus.memory[0x4000], cpu.a()), (0x00, 0x01));
+}
+
+#[test]
+fn daa_matches_the_reference() {
+    let mut bus = TestBus::new();
+    let mut cpu = Cpu::new();
+    bus.memory[0] = 0x27;
+    for a in 0..=255u8 {
+        for f in [0x00, CARRY, AUX_CARRY, CARRY | AUX_CARRY] {
+            for junk in [0, SIGN | ZERO | PARITY] {
+                let psw = u16::from_be_bytes([a, f | junk]);
+                let got = alu_step(&mut cpu, &mut bus, 0, psw, 0);
+                assert_eq!(got, reference_daa(a, f), "DAA {a:#04x} f {f:#04x}");
+            }
+        }
+    }
+    // Decimal sums with ADD and DAA.
+    bus.load(0, &[0x80, 0x27]);
+    let bcd = |n: u32| (n / 10 * 16 + n % 10) as u8;
+    for x in 0..100 {
+        for y in 0..100 {
+            cpu.set_pc(0);
+            cpu.set_psw(u16::from(bcd(x)) << 8);
+            cpu.set_bc(u16::from(bcd(y)) << 8);
+            run(&mut cpu, &mut bus, 2);
+            assert_eq!(cpu.a(), bcd((x + y) % 100));
+            assert_eq!(cpu.flags() & CARRY != 0, x + y >= 100);
+        }
+    }
+}
+
+#[test]
+fn rotations_and_carry() {
+    let mut bus = TestBus::new();
+    let mut cpu = Cpu::new();
+    // RLC, RRC, RAL, RAR, STC, CMC, CMA
+    bus.load(0, &[0x07, 0x0f, 0x17, 0x1f, 0x37, 0x3f, 0x2f]);
+    for a in 0..=255u8 {
+        for f in [0x00, 0xff] {
+            let psw = u16::from_be_bytes([a, f]);
+            let c = f & CARRY;
+            let kept = (f & !CARRY & !0x28) | ALWAYS_SET;
+            let cases = [
+                (a.rotate_left(1), a >> 7),
+                (a.rotate_right(1), a & 1),
+                ((a << 1) | c, a >> 7),
+                ((a >> 1) | (c << 7), a & 1),
+                (a, 1),
+                (a, c ^ 1),
+            ];
+            for (pc, (r, carry)) in cases.into_iter().enumerate() {
+                let got = alu_step(&mut cpu, &mut bus, pc as u16, psw, 0);
+                assert_eq!(got, (r, kept | carry), "{pc} a {a:#04x} f {f:#04x}");
+            }
+            let got = alu_step(&mut cpu, &mut bus, 6, psw, 0);
+            assert_eq!(got, (!a, kept | c), "CMA leaves the flags");
+        }
+    }
+}
+
+#[test]
+fn dad_sets_the_carry_alone() {
+    let (mut cpu, mut bus) = machine(&[0x09, 0x19, 0x29, 0x39]);
+    cpu.set_hl(0x8000);
+    cpu.set_bc(0x8000);
+    cpu.set_de(0x1234);
+    cpu.set_psw(0x00d6);
+    run(&mut cpu, &mut bus, 1);
+    assert_eq!((cpu.hl(), cpu.flags()), (0x0000, 0xd7));
+    run(&mut cpu, &mut bus, 1);
+    assert_eq!((cpu.hl(), cpu.flags()), (0x1234, 0xd6));
+    run(&mut cpu, &mut bus, 2);
+    // DAD H, then DAD SP: 0x2468 + 0xf000 carries out.
+    assert_eq!((cpu.hl(), cpu.flags()), (0x1468, 0xd7));
+}
+
+#[test]
+fn the_psw_keeps_bits_1_3_and_5() {
+    // POP PSW of 0xffff, PUSH PSW: the 8080's bits 1, 3 and 5 as they are.
+    let (mut cpu, mut bus) = machine(&[0xf1, 0xf5, 0xf1, 0xf5]);
+    bus.load(0xf000, &[0xff, 0xff]);
+    run(&mut cpu, &mut bus, 2);
+    assert_eq!((cpu.psw(), bus.word(0xf000)), (0xffd7, 0xffd7));
+    bus.load(0xf000, &[0x00, 0x00]);
+    run(&mut cpu, &mut bus, 2);
+    assert_eq!(bus.word(0xf000), 0x0002);
+}
+
+// ---- clock cycles ----
+
+/// MAME's 8080 table: the states of each opcode, conditional CALLs and RETs not taken.
+const CYCLES: [u8; 256] = [
+    4, 10, 7, 5, 5, 5, 7, 4, 4, 10, 7, 5, 5, 5, 7, 4, // 0x
+    4, 10, 7, 5, 5, 5, 7, 4, 4, 10, 7, 5, 5, 5, 7, 4, // 1x
+    4, 10, 16, 5, 5, 5, 7, 4, 4, 10, 16, 5, 5, 5, 7, 4, // 2x
+    4, 10, 13, 5, 10, 10, 10, 4, 4, 10, 13, 5, 5, 5, 7, 4, // 3x
+    5, 5, 5, 5, 5, 5, 7, 5, 5, 5, 5, 5, 5, 5, 7, 5, // 4x
+    5, 5, 5, 5, 5, 5, 7, 5, 5, 5, 5, 5, 5, 5, 7, 5, // 5x
+    5, 5, 5, 5, 5, 5, 7, 5, 5, 5, 5, 5, 5, 5, 7, 5, // 6x
+    7, 7, 7, 7, 7, 7, 7, 7, 5, 5, 5, 5, 5, 5, 7, 5, // 7x
+    4, 4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 7, 4, // 8x
+    4, 4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 7, 4, // 9x
+    4, 4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 7, 4, // Ax
+    4, 4, 4, 4, 4, 4, 7, 4, 4, 4, 4, 4, 4, 4, 7, 4, // Bx
+    5, 10, 10, 10, 11, 11, 7, 11, 5, 10, 10, 10, 11, 11, 7, 11, // Cx
+    5, 10, 10, 10, 11, 11, 7, 11, 5, 10, 10, 10, 11, 11, 7, 11, // Dx
+    5, 10, 10, 18, 11, 11, 7, 11, 5, 5, 10, 4, 11, 11, 7, 11, // Ex
+    5, 10, 10, 4, 11, 11, 7, 11, 5, 5, 10, 4, 11, 11, 7, 11, // Fx
+];
+
+/// The states a taken condition adds: 6 for a RET or a CALL (CALL and its copies are
+/// always taken).
+fn taken_extra(op: u8, f: u8) -> u32 {
+    let cc = (op >> 3) & 7;
+    let flag = [ZERO, CARRY, PARITY, SIGN][usize::from(cc >> 1)];
+    let holds = (f & flag != 0) == (cc & 1 != 0);
+    match op & 0xc7 {
+        0xc0 | 0xc4 if holds => 6,
+        _ if matches!(op, 0xcd | 0xdd | 0xed | 0xfd) => 6,
+        _ => 0,
+    }
+}
+
+#[test]
+fn opcode_cycles() {
+    let mut total = 0;
+    for op in 0..=255u8 {
+        for f in [ALWAYS_SET, ALL] {
+            let mut bus = TestBus::new();
+            bus.load(0x1000, &[op, 0x00, 0x20]);
+            let mut cpu = Cpu::new();
+            cpu.set_pc(0x1000);
+            cpu.set_sp(0x8000);
+            cpu.set_psw(u16::from(f));
+            cpu.set_hl(0x4000);
+            let clocks = cpu.step(&mut bus);
+            let want = u32::from(CYCLES[usize::from(op)]) + taken_extra(op, f);
+            assert_eq!(clocks, want, "{op:#04x} f {f:#04x}");
+            total += clocks;
+        }
+    }
+    assert_eq!(total, 3402);
+}
+
+#[test]
+fn undocumented_opcodes() {
+    // 08, 10, 18, 20, 28, 30, 38: NOPs.
+    for op in [0x08, 0x10, 0x18, 0x20, 0x28, 0x30, 0x38] {
+        let (mut cpu, mut bus) = machine(&[op]);
+        let before = cpu.clone();
+        assert_eq!(cpu.step(&mut bus), 4);
+        assert_eq!(cpu.pc(), 1);
+        assert_eq!((cpu.psw(), cpu.hl(), cpu.de()), (before.psw(), 0, 0));
+    }
+    // CB: JMP; DD, ED, FD: CALL; D9: RET.
+    for op in [0xcd, 0xdd, 0xed, 0xfd] {
+        let (mut cpu, mut bus) = machine(&[0xcb, 0x00, 0x10]);
+        bus.load(0x1000, &[op, 0x00, 0x20]);
+        bus.load(0x2000, &[0xd9]);
+        assert_eq!(cpu.step(&mut bus), 10);
+        assert_eq!(cpu.pc(), 0x1000);
+        assert_eq!(cpu.step(&mut bus), 17);
+        assert_eq!((cpu.pc(), bus.word(cpu.sp())), (0x2000, 0x1003));
+        assert_eq!(cpu.step(&mut bus), 10);
+        assert_eq!((cpu.pc(), cpu.sp()), (0x1003, 0xf000));
+    }
+}
+
+// ---- jumps, calls, the stack ----
+
+#[test]
+fn conditions() {
+    // JZ, JNZ, JC, JNC, JPE, JPO, JM, JP after each flag alone.
+    for (cc, flag) in [(0u8, ZERO), (2, CARRY), (4, PARITY), (6, SIGN)] {
+        for set in [false, true] {
+            let f = ALWAYS_SET | if set { flag } else { 0 };
+            for (op, taken) in [(0xc2 | cc << 3, !set), (0xca | cc << 3, set)] {
+                let (mut cpu, mut bus) = machine(&[op, 0x00, 0x20]);
+                cpu.set_psw(u16::from(f));
+                cpu.step(&mut bus);
+                assert_eq!(
+                    cpu.pc(),
+                    if taken { 0x2000 } else { 3 },
+                    "{op:#04x} {f:#04x}"
+                );
+                // The call and the return of the same condition.
+                let (mut cpu, mut bus) = machine(&[op + 2, 0x00, 0x20]);
+                bus.load(0x2000, &[op - 2]);
+                cpu.set_psw(u16::from(f));
+                cpu.step(&mut bus);
+                assert_eq!(cpu.pc(), if taken { 0x2000 } else { 3 });
+                if taken {
+                    assert_eq!(cpu.step(&mut bus), 11);
+                    assert_eq!((cpu.pc(), cpu.sp()), (3, 0xf000));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn stack_and_exchanges() {
+    let (mut cpu, mut bus) = machine(&[
+        0xc5, // PUSH B
+        0xd5, // PUSH D
+        0xe5, // PUSH H
+        0xf5, // PUSH PSW
+        0xe1, // POP H
+        0xc1, // POP B
+        0xd1, // POP D
+        0xe3, // XTHL
+        0xe9, // PCHL
+    ]);
+    cpu.set_bc(0x1122);
+    cpu.set_de(0x3344);
+    cpu.set_hl(0x5566);
+    cpu.set_psw(0x77d7);
+    run(&mut cpu, &mut bus, 4);
+    assert_eq!(cpu.sp(), 0xeff8);
+    run(&mut cpu, &mut bus, 3);
+    assert_eq!((cpu.hl(), cpu.bc(), cpu.de()), (0x77d7, 0x5566, 0x3344));
+    // XTHL: H and L with the word at SP (B's push, 0x1122).
+    assert_eq!(cpu.step(&mut bus), 18);
+    assert_eq!(
+        (cpu.hl(), bus.word(0xeffe), cpu.sp()),
+        (0x1122, 0x77d7, 0xeffe)
+    );
+    assert_eq!(cpu.step(&mut bus), 5);
+    assert_eq!(cpu.pc(), 0x1122);
+    // RST 5; RET
+    let (mut cpu, mut bus) = machine(&[0xef]);
+    bus.load(0x28, &[0xc9]);
+    assert_eq!(cpu.step(&mut bus), 11);
+    assert_eq!((cpu.pc(), bus.word(cpu.sp())), (0x28, 1));
+    assert_eq!(cpu.step(&mut bus), 10);
+    assert_eq!((cpu.pc(), cpu.sp()), (1, 0xf000));
+}
+
+#[test]
+fn io_ports_put_the_number_on_both_halves() {
+    // MVI A,0x12; OUT 0x34; IN 0x56
+    let (mut cpu, mut bus) = machine(&[0x3e, 0x12, 0xd3, 0x34, 0xdb, 0x56]);
+    bus.inputs.push_back(0x9a);
+    assert_eq!(run(&mut cpu, &mut bus, 3), 7 + 10 + 10);
+    assert_eq!(bus.outputs, [(0x3434, 0x12)]);
+    assert_eq!((bus.input_ports[0], cpu.a()), (0x5656, 0x9a));
+}
+
+// ---- interrupts ----
+
+/// `main` at 0x0100 (SP 0xf000), RST 1's routine at 0x0008 (INR D; EI; RET), RST 7's at
+/// 0x0038 (INR E; EI; RET).
+fn interrupt_machine(main: &[u8]) -> (Cpu, TestBus) {
+    let mut bus = TestBus::new();
+    bus.load(0x0008, &[0x14, 0xfb, 0xc9]);
+    bus.load(0x0038, &[0x1c, 0xfb, 0xc9]);
+    bus.load(0x0100, main);
+    let mut cpu = Cpu::new();
+    cpu.set_pc(0x0100);
+    cpu.set_sp(0xf000);
+    (cpu, bus)
+}
+
+#[test]
+fn interrupt_runs_the_rst_on_the_bus_after_the_ei_delay() {
+    // NOP; EI; NOP; NOP
+    let (mut cpu, mut bus) = interrupt_machine(&[0x00, 0xfb, 0x00, 0x00]);
+    cpu.set_irq(true);
+    bus.vectors.push_back(0xcf); // RST 1
+    run(&mut cpu, &mut bus, 2);
+    assert!(cpu.inte());
+    assert_eq!(bus.acks, 0, "not while disabled");
+    assert_eq!(cpu.step(&mut bus), 4, "the instruction after EI runs first");
+    assert_eq!(cpu.pc(), 0x0103);
+    assert_eq!(cpu.step(&mut bus), 11);
+    assert_eq!(
+        (cpu.pc(), bus.word(cpu.sp()), cpu.inte()),
+        (0x0008, 0x0103, false)
+    );
+    assert_eq!(bus.acks, 1);
+    // INR D; EI; RET: the line still asserted, the next interrupt right after RET (RST 7:
+    // nothing on the bus).
+    run(&mut cpu, &mut bus, 3);
+    assert_eq!((cpu.pc(), cpu.d()), (0x0103, 1));
+    assert_eq!(cpu.step(&mut bus), 11);
+    assert_eq!(cpu.pc(), 0x0038);
+    cpu.set_irq(false);
+    run(&mut cpu, &mut bus, 4);
+    assert_eq!((cpu.pc(), cpu.e()), (0x0104, 1));
+}
+
+#[test]
+fn interrupt_runs_a_call_on_the_bus() {
+    let (mut cpu, mut bus) = interrupt_machine(&[0xfb, 0x00, 0x00]);
+    run(&mut cpu, &mut bus, 2);
+    cpu.hold_irq();
+    bus.vectors.extend([0xcd, 0x34, 0x12]);
+    let pc = cpu.pc();
+    assert_eq!(cpu.step(&mut bus), 17);
+    assert_eq!((cpu.pc(), bus.word(cpu.sp()), bus.acks), (0x1234, pc, 3));
+    // The line dropped at the acknowledge; DI blocks the next.
+    cpu.set_pc(0x0100);
+    bus.load(0x0100, &[0xfb, 0xf3, 0x00, 0x00]);
+    run(&mut cpu, &mut bus, 2);
+    cpu.set_irq(true);
+    assert_eq!(run(&mut cpu, &mut bus, 2), 8);
+    assert_eq!((cpu.pc(), bus.acks), (0x0104, 3));
+}
+
+#[test]
+fn halt_until_an_interrupt() {
+    // EI; HLT; INR A
+    let (mut cpu, mut bus) = interrupt_machine(&[0xfb, 0x76, 0x3c]);
+    run(&mut cpu, &mut bus, 2);
+    assert!(cpu.halted());
+    assert_eq!(cpu.pc(), 0x0101);
+    let fetches = bus.fetches;
+    for _ in 0..5 {
+        assert_eq!(cpu.step(&mut bus), 7, "HLT again");
+    }
+    assert_eq!((cpu.pc(), bus.fetches - fetches, cpu.a()), (0x0101, 5, 0));
+    cpu.hold_irq();
+    assert_eq!(cpu.step(&mut bus), 11);
+    assert!(!cpu.halted());
+    assert_eq!((cpu.pc(), bus.word(cpu.sp())), (0x0038, 0x0102));
+    run(&mut cpu, &mut bus, 4);
+    assert_eq!((cpu.pc(), cpu.a()), (0x0103, 1));
+}
+
+// ---- programs ----
+
+#[test]
+fn program_bcd_counter() {
+    // LXI H,0x4000; XRA A; loop: MOV M,A; INX H; ADI 1; DAA; JNC loop; HLT
+    let (mut cpu, mut bus) = machine(&[
+        0x21, 0x00, 0x40, 0xaf, 0x77, 0x23, 0xc6, 0x01, 0x27, 0xd2, 0x04, 0x00, 0x76,
+    ]);
+    run_until(&mut cpu, &mut bus, 0x0c);
+    cpu.step(&mut bus);
+    for n in 0..100usize {
+        assert_eq!(bus.memory[0x4000 + n], (n / 10 * 16 + n % 10) as u8);
+    }
+    assert_eq!((cpu.a(), cpu.hl()), (0x00, 0x4064));
+    assert!(cpu.halted());
+}
+
+#[test]
+fn program_multiply() {
+    // HL = DE × A (8 × 16 → 16 bits): LXI H,0; MVI B,8; loop: DAD H; RAL; JNC skip;
+    // DAD D; skip: DCR B; JNZ loop; HLT
+    let code = [
+        0x21, 0x00, 0x00, 0x06, 0x08, 0x29, 0x17, 0xd2, 0x0c, 0x00, 0x19, 0x00, 0x05, 0xc2, 0x05,
+        0x00, 0x76,
+    ];
+    for (a, de) in [
+        (0u8, 0u16),
+        (1, 1),
+        (13, 17),
+        (255, 255),
+        (200, 300),
+        (7, 9000),
+    ] {
+        let (mut cpu, mut bus) = machine(&code);
+        cpu.set_psw(u16::from(a) << 8);
+        cpu.set_de(de);
+        run_until(&mut cpu, &mut bus, 0x10);
+        assert_eq!(cpu.hl(), u16::from(a).wrapping_mul(de), "{a} × {de}");
+    }
+}
+
+#[test]
+fn program_block_copy() {
+    // LXI H,0x4000; LXI D,0x5000; MVI C,0; loop: MOV A,M; STAX D; INX H; INX D; DCR C;
+    // JNZ loop; HLT
+    let (mut cpu, mut bus) = machine(&[
+        0x21, 0x00, 0x40, 0x11, 0x00, 0x50, 0x0e, 0x00, 0x7e, 0x12, 0x23, 0x13, 0x0d, 0xc2, 0x08,
+        0x00, 0x76,
+    ]);
+    for i in 0..256 {
+        bus.memory[0x4000 + i] = (i * 13) as u8;
+    }
+    let clocks = run_until(&mut cpu, &mut bus, 0x10);
+    assert_eq!(bus.memory[0x4000..0x4100], bus.memory[0x5000..0x5100]);
+    assert_eq!(clocks, 10 + 10 + 7 + 256 * (7 + 7 + 5 + 5 + 5 + 10));
+}
+
+#[test]
+fn snapshots_by_clone() {
+    let code = [
+        0x21, 0x00, 0x40, 0xaf, 0x77, 0x23, 0xc6, 0x01, 0x27, 0xd2, 0x04, 0x00, 0x76,
+    ];
+    let (mut cpu, mut bus) = machine(&code);
+    run(&mut cpu, &mut bus, 100);
+    let snapshot = cpu.clone();
+    let memory = bus.memory.clone();
+    assert_eq!(snapshot, cpu);
+    run(&mut cpu, &mut bus, 300);
+    let mut again = snapshot.clone();
+    let mut bus2 = TestBus::new();
+    bus2.memory = memory;
+    run(&mut again, &mut bus2, 300);
+    assert_eq!(again, cpu);
+    assert_eq!(bus2.memory, bus.memory);
+    assert_ne!(snapshot, cpu);
+}
+
+/// Instructions per second on this machine (`--ignored --nocapture`, in release).
+#[test]
+#[ignore = "a measure, read by hand"]
+fn measure_speed() {
+    // The multiply loop, over and over.
+    let (mut cpu, mut bus) = machine(&[
+        0x21, 0x00, 0x00, 0x06, 0x08, 0x29, 0x17, 0xd2, 0x0c, 0x00, 0x19, 0x00, 0x05, 0xc2, 0x05,
+        0x00, 0x3c, 0xc3, 0x00, 0x00,
+    ]);
+    cpu.set_de(0x1234);
+    measure("8080", &mut cpu, &mut bus);
+}

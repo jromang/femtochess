@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use femtochess_engines::{Engine, Limits};
 use femtochess_retro::follow::{REAL_TIME, Time};
+use femtochess_retro::opponent::Opponent;
 use femtochess_retro::{mephisto, stratos};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
@@ -146,10 +147,10 @@ fn answers_predicted_moves_at_once(name: &str, make: Make) {
 
 fn mm5() -> impl Fn() -> (Box<dyn Engine>, Arc<Fake>) {
     let set = roms::load("mm5");
-    let level = mephisto::Level::parse("le 1").expect("a level");
     move || {
         let wall = Arc::new(Fake::default());
-        let mut machine = mephisto::Mephisto::new(mephisto::Model::Mm5, &set, level);
+        let machine = mephisto::Machine::new(mephisto::Model::Mm5, &set);
+        let mut machine = Opponent::new("MM V", machine);
         machine.set_time(wall.clone());
         (Box::new(machine) as Box<dyn Engine>, wall)
     }
@@ -159,7 +160,9 @@ fn stratos() -> impl Fn() -> (Box<dyn Engine>, Arc<Fake>) {
     let set = roms::load("stratos");
     move || {
         let wall = Arc::new(Fake::default());
-        let mut machine = stratos::Stratos::new(stratos::Model::Stratos, &set, "a3");
+        let machine = stratos::Machine::new(stratos::Model::Stratos, &set);
+        let mut machine = Opponent::new("Stratos", machine);
+        machine.set_option("Level", "a3");
         machine.set_time(wall.clone());
         (Box::new(machine) as Box<dyn Engine>, wall)
     }

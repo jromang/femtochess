@@ -1050,6 +1050,8 @@ updates-failed = { $version } · not updated
 # Home's news of a release found, and after an update.
 updates-notice = FemtoChess { $release } is available: Settings › Updates
 updates-updated = Updated to FemtoChess { $version }
+# Home, at the start: a file of the player's on the card could not be read whole.
+files-damaged = Damaged, a copy is kept: { $files }
 
 # Home's news after a crash, one after the other, on two lines at most. The message is technical, in
 # English in every language; it is cut when it is long.

@@ -43,7 +43,7 @@ precisions:
 # f32, from the checkpoint (tools/maia3)
 uv run python convert.py --model maia3-5m --out ~/.cache/femtochess/maia3-5m.safetensors
 # int8, from the f32 file: 5,363,496 bytes for Maia-3 5M, 23,144,984 for 23M
-cargo run --release -p femtochess-sim --bin femtochess-maia3 -- quantize \
+cargo run --release -p femtochess-tools --bin femtochess-maia3 -- quantize \
     ~/.cache/femtochess/maia3-5m.safetensors maia3-5m-int8.safetensors
 ```
 
@@ -63,7 +63,7 @@ quantized to int8 while it is read`).
 
 ## Accuracy
 
-Measured with `femtochess-maia3 golden` and `femtochess-maia3 humans` (`sim/src/bin/maia3.rs`).
+Measured with `femtochess-maia3 golden` and `femtochess-maia3 humans` (`crates/tools/src/bin/femtochess-maia3.rs`).
 
 **Against PyTorch (f32)**, on the golden positions (`tools/maia3/golden/`, self-play of the reference
 network). KL: the Kullback–Leibler divergence of our policy from PyTorch's, in nats; TV: their total

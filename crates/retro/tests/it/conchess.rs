@@ -1,34 +1,10 @@
 //! The Conchess modules.
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::conchess::{Conchess, Level, Machine, Model};
-use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position};
-
-fn game(machine: &mut Conchess, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
+use femtochess_retro::conchess::{Level, Machine, Model};
+use femtochess_retro::follow::Clocked;
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(model: Model) -> &'static [&'static str] {
@@ -47,9 +23,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Conchess::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Conchess::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -79,21 +55,8 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Standard, Model::Amsterdam8] {
         let set = roms::load(model.set());
-        let mut machine = Conchess::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        let mut machine = engine_at(&set, levels(model)[0]);
+        takeback(&mut machine);
     }
 }
 
@@ -115,48 +78,6 @@ fn measure_speed() {
     }
 }
 
-/// Plays the game `moves` (UCI) with the machine as White, its moves the game's: its next one
-/// is returned, once the game has gone on one more move after it.
-fn replay(machine: &mut Conchess, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let moves: Vec<&str> = moves.split_whitespace().collect();
-    for (ply, &expected) in moves.iter().enumerate() {
-        let m = if ply % 2 == 0 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    let last = machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's last move");
-    // The game goes on (#141), unless the move ended it: a move of the player's, and the
-    // machine's answer.
-    position.play_unchecked(last);
-    history.push(position.clone());
-    if position.is_game_over() {
-        return last;
-    }
-    let ours = player_move(&position, history.len());
-    position.play_unchecked(ours);
-    history.push(position.clone());
-    let next = machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's move after its last one");
-    assert!(position.is_legal(next), "{}", uci(next));
-    last
-}
-
 /// The machine's own promotion, read on its status LEDs.
 #[test]
 #[ignore = "needs the ROMs"]
@@ -174,7 +95,7 @@ fn the_machines_promotion_is_read() {
         ),
     ] {
         let set = roms::load(model.set());
-        let m = replay(&mut Conchess::new(model, &set, levels(model)[0]), game);
+        let m = ends_and_plays_on(&mut engine_at(&set, levels(model)[0]), true, game);
         assert_eq!(uci(m), last, "{model:?}");
     }
 }
@@ -185,11 +106,7 @@ fn the_machines_promotion_is_read() {
 #[ignore = "needs the ROMs"]
 fn the_game_goes_on_after_the_machines_promotion() {
     let set = roms::load(Model::GlasgowPlus.set());
-    let (_, moves) = game(
-        &mut Conchess::new(Model::GlasgowPlus, &set, "L6"),
-        false,
-        20,
-    );
+    let (_, moves) = game(&mut engine_at(&set, "L6"), false, 20);
     assert_eq!(
         moves.join(" "),
         "a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d7d5 c3b1 d5e4 g2g3 f4g3 c2c4 f8d6 f1g2 g3h2 b1c3 \

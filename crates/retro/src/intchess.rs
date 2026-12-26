@@ -18,9 +18,10 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
 pub use crate::follow::Halt;
@@ -31,11 +32,11 @@ use crate::via::{Output, Via};
 /// The CPU clock: the PAL crystal (4.433619 MHz) divided by 4.
 pub const CLOCK: u64 = 1_108_405;
 
-/// The MAME set, the name on the card.
-pub const SET: &str = "intchess";
-
-/// The machine's name for the screens.
-pub const NAME: &str = "Intelligent Chess 1980";
+models! {
+    pub enum Model {
+        IntelligentChess = "intchess",
+    }
+}
 
 /// The keys: (the encoder's X line, its Y bit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -240,21 +241,15 @@ pub struct Machine {
     core: Core<Io>,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROMs in order (`rom::load_set`): the program's
     /// two 4 KB ROMs (the picture's sprites after them left out).
-    pub fn new(set: &[u8]) -> Machine {
+    pub fn new(_: Model, set: &VerifiedSet) -> Machine {
         let mut rom = [0xff; 0x2000];
-        let n = set.len().min(0x2000);
-        rom[..n].copy_from_slice(&set[..n]);
+        let n = set.bytes().len().min(0x2000);
+        rom[..n].copy_from_slice(&set.bytes()[..n]);
         let mut mem = Memory::new(Arc::new(rom), 0x800);
         // 15 address lines: the 32 KB seen twice.
         for base in [0x0000, 0x8000] {
@@ -275,16 +270,6 @@ impl Machine {
         Machine {
             core: Core::new(Chip::Nmos, mem, io),
         }
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.cycles() as f64 / CLOCK as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        m6502::run(&mut self.core, (seconds * CLOCK as f64) as u64, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -338,24 +323,15 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to, target};
+use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
 use crate::keypad::{self, Keypad, LOOK, square_shown};
 
 /// How long a finger stays on a key.
 const FINGER: f64 = 0.5;
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The move the display shows (its two squares); blank while it thinks.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display().digits();
@@ -375,11 +351,11 @@ impl Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        m6502::run(&mut self.core, (seconds * CLOCK as f64) as u64, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.cycles() as f64 / CLOCK as f64
     }
 }
 
@@ -408,119 +384,29 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, reset, New Game pressed and set to `level`.
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(0.5, stop)?;
-    m.reset();
-    m.run(0.5, stop)?;
-    m.press(Key::NewGame, FINGER, stop)?;
-    m.run(0.5, stop)?;
-    if level != 1 {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A level, 1 to 13.
-fn parse_level(level: &str) -> Option<u8> {
-    level
-        .trim()
-        .parse::<u8>()
-        .ok()
-        .filter(|l| (1..=13).contains(l))
-}
-
-/// An Intelligent Chess playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct IntelligentChess {
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-
-impl IntelligentChess {
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level` (1 to 13).
-    pub fn new(set: &[u8], level: &str) -> IntelligentChess {
-        IntelligentChess {
-            fresh: Machine::new(set),
-            level: parse_level(level).unwrap_or(1),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for IntelligentChess {
-    fn name(&self) -> &str {
-        NAME
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
 
     /// `Level`: 1 to 13.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=13)
+    }
+
+    fn first_level(&self) -> u8 {
+        1
+    }
+
+    /// The machine switched on, reset, New Game pressed and set to `level`.
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(0.5, stop)?;
+        self.reset();
+        self.run(0.5, stop)?;
+        self.press(Key::NewGame, FINGER, stop)?;
+        self.run(0.5, stop)?;
+        if level != 1 {
+            self.set_level(level, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = parse_level(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

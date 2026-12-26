@@ -1,35 +1,11 @@
 //! Saitek's Stratos family (Stratos, Turbo King, Simultano, 2150, Corona).
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
-use femtochess_retro::rom;
-use femtochess_retro::stratos::{Key, Machine, Model, Stratos, parse_level};
-use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, Move, Position};
-
-fn game(machine: &mut Stratos, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::stratos::{Key, Machine, Model};
+use femtochess_retro::{machines, rom};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): squares of the board,
 /// quickest first.
@@ -55,7 +31,7 @@ fn dpp_profiles_share_only_the_second_rom_with_the_original() {
         let files: Vec<_> = rom::set_files(set).collect();
         let base: Vec<_> = rom::set_files(original.set()).collect();
         assert_eq!(files.len(), 2);
-        assert_eq!(files[0].name, model.name());
+        assert_eq!(Some(files[0].name), machines::name(set));
         assert_ne!(files[0].sha256, base[0].sha256);
         assert_eq!(files[1].sha256, base[1].sha256);
     }
@@ -69,9 +45,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Stratos::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Stratos::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -89,7 +65,7 @@ fn every_level_is_taken() {
         booted.press(Key::NewGame, 1.0, &NEVER).expect("runs");
         booted.run(1.0, &NEVER).expect("runs");
         for level in levels(model) {
-            let square = parse_level(level).expect("a square");
+            let square = level.parse().expect("a square");
             let mut m = booted.clone();
             assert!(
                 m.set_level(square, &NEVER).expect("runs"),
@@ -104,21 +80,8 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Stratos, Model::Corona2Dpp, Model::TurboKing2Dpp] {
         let set = roms::load(model.set());
-        let mut machine = Stratos::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        let mut machine = engine_at(&set, levels(model)[0]);
+        takeback(&mut machine);
     }
 }
 
@@ -142,39 +105,13 @@ fn measure_speed() {
     }
 }
 
-/// Checks the machine's moves in the supplied UCI game and returns its next move.
-fn replay(machine: &mut Stratos, color: Color, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let moves: Vec<&str> = moves.split_whitespace().collect();
-    for (ply, &expected) in moves.iter().enumerate() {
-        let m = if position.turn() == color {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's last move")
-}
-
 #[test]
 #[ignore = "needs the ROMs"]
 fn turbo_king_dpp_plays_a_different_second_move_at_a1() {
     for (model, expected) in [(Model::TurboKing2, "f8b4"), (Model::TurboKing2Dpp, "b8c6")] {
         let set = roms::load(model.set());
-        let mut machine = Stratos::new(model, &set, "a1");
-        let reply = replay(&mut machine, Color::Black, "b1a3 e7e5 d2d4");
+        let mut machine = engine_at(&set, "a1");
+        let reply = last_move(&mut machine, false, "b1a3 e7e5 d2d4");
         assert_eq!(uci(reply), expected, "{model:?}");
     }
 }
@@ -223,11 +160,7 @@ fn the_machines_promotion_is_read() {
         ),
     ] {
         let set = roms::load(model.set());
-        let m = replay(
-            &mut Stratos::new(model, &set, levels(model)[0]),
-            Color::White,
-            game,
-        );
+        let m = last_move(&mut engine_at(&set, levels(model)[0]), true, game);
         assert_eq!(uci(m), last, "{model:?}");
     }
 }

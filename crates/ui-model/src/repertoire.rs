@@ -100,11 +100,6 @@ fn at_start(session: &Session) -> bool {
 }
 
 impl Ui {
-    /// The player's progress in their openings, as it was kept (its text), if any.
-    pub fn set_repertoires(&mut self, kept: Option<&str>) {
-        self.repertoires = kept.map(Progress::from_toml).unwrap_or_default();
-    }
-
     /// The player's progress in their openings, to keep on the card.
     pub fn repertoires(&self) -> &Progress {
         &self.repertoires
@@ -1014,7 +1009,7 @@ mod tests {
         assert_eq!(table.line().game().ply_count(), 0);
         let kept = table.ui.repertoires().to_toml();
         let mut again = Table::new(Orientation::WhiteBottom);
-        again.ui.set_repertoires(Some(&kept));
+        again.ui.restore_openings(Progress::from_toml(&kept).0);
         assert_eq!(again.ui.repertoires(), table.ui.repertoires());
 
         // Back to what to train, then Home: no game started.

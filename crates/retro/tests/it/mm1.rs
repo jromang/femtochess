@@ -1,9 +1,13 @@
 //! Nitsche and Henne's MM I and Mirage.
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::brikett::{self, Brikett};
-use femtochess_retro::mm1::{Key, Machine, Mm1, Model};
+use femtochess_engines::Engine;
+use femtochess_retro::brikett;
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::mm1::{Key, Machine, Model};
+use femtochess_retro::opponent::Opponent;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position, Role, Square};
 
@@ -18,31 +22,6 @@ fn levels(model: Model) -> &'static [&'static str] {
     }
 }
 
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut Mm1, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
-
 /// Every machine plays both sides, at its quickest level.
 #[test]
 #[ignore = "needs the ROMs"]
@@ -51,9 +30,9 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Mm1::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Mm1::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -64,21 +43,8 @@ fn the_machines_play_both_sides() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Mm1, Model::Mirage] {
         let set = roms::load(model.set());
-        let mut machine = Mm1::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m), "{model:?}");
+        let mut machine = engine_at(&set, levels(model)[0]);
+        takeback(&mut machine);
     }
 }
 
@@ -157,7 +123,7 @@ fn the_player_castles() {
     ];
     for model in [Model::Mm1, Model::Mirage] {
         let set = roms::load(model.set());
-        let mut machine = Mm1::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         let mut moves: Vec<String> = Vec::new();
@@ -169,7 +135,7 @@ fn the_player_castles() {
             }
             let m = if position.turn() == Color::Black {
                 machine
-                    .find(&position, &history, &NEVER)
+                    .find(&position, &history)
                     .unwrap_or_else(|| panic!("{model:?}: the machine's move after {moves:?}"))
             } else {
                 let legal: Vec<Move> = position.legal_moves().into_iter().collect();
@@ -211,7 +177,7 @@ fn the_machines_promotion_is_read() {
         let mut found = false;
         'games: for seed in 0..20 {
             let machine_white = seed % 2 == 0;
-            let mut machine = Mm1::new(model, &set, levels(model)[0]);
+            let mut machine = engine_at(&set, levels(model)[0]);
             let mut dice = Dice(seed * 7919 + 1);
             let mut position = Chess::default();
             let mut history = vec![position.clone()];
@@ -221,7 +187,7 @@ fn the_machines_promotion_is_read() {
                     break;
                 }
                 let m = if (position.turn() == Color::White) == machine_white {
-                    let Some(m) = machine.find(&position, &history, &NEVER) else {
+                    let Some(m) = machine.find(&position, &history) else {
                         break;
                     };
                     assert!(position.is_legal(m), "{model:?}: {}", uci(m));
@@ -253,8 +219,10 @@ fn the_players_promotion_is_told() {
     let set = roms::load(Model::Mm1.set());
     let other_set = roms::load(brikett::Model::Mephisto2.set());
     for (level, other_white) in [("b8 0030", false), ("b8 0030", true), ("b8 0100", true)] {
-        let mut other = Brikett::new(brikett::Model::Mephisto2, &other_set, level);
-        let mut machine = Mm1::new(Model::Mm1, &set, levels(Model::Mm1)[0]);
+        let mut other = engine_at(&other_set, level);
+        let machine = Machine::new(Model::Mm1, &set);
+        let mut machine = Opponent::new("MM I", machine);
+        machine.set_option("Level", levels(Model::Mm1)[0]);
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         for _ in 0..300 {
@@ -262,7 +230,7 @@ fn the_players_promotion_is_told() {
                 break;
             }
             let m = if (position.turn() == Color::White) == other_white {
-                let Some(mut m) = other.find(&position, &history, &NEVER) else {
+                let Some(mut m) = other.find(&position, &history) else {
                     break;
                 };
                 if m.is_promotion() {
@@ -276,7 +244,7 @@ fn the_players_promotion_is_told() {
                         back.push(after.clone());
                         let mut told = machine.clone();
                         let reply = told
-                            .find(&after, &back, &NEVER)
+                            .find(&after, &back)
                             .unwrap_or_else(|| panic!("a reply to {}", uci(m)));
                         assert!(after.is_legal(reply));
                         after.play_unchecked(reply);
@@ -285,7 +253,7 @@ fn the_players_promotion_is_told() {
                         after.play_unchecked(next);
                         back.push(after.clone());
                         let more = told
-                            .find(&after, &back, &NEVER)
+                            .find(&after, &back)
                             .unwrap_or_else(|| panic!("a move after {}", uci(m)));
                         assert!(after.is_legal(more));
                         eprintln!("{}: {} then {}", uci(m), uci(reply), uci(more));
@@ -294,7 +262,7 @@ fn the_players_promotion_is_told() {
                 }
                 m
             } else {
-                let Some(m) = machine.find(&position, &history, &NEVER) else {
+                let Some(m) = machine.find(&position, &history) else {
                     break;
                 };
                 m

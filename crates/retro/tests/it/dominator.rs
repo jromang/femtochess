@@ -1,10 +1,11 @@
 //! CXG's Sphinx Galaxy, Dominator and Commander.
 
-use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::keyed::{NEVER, uci};
+use crate::support::play::{ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::dominator::{Key, Machine, Model, Sphinx};
-use shakmaty::uci::UciMove;
-use shakmaty::{Chess, Color, File, Move, Position, Rank, Square};
+use femtochess_retro::dominator::{Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
+use shakmaty::{File, Rank, Square};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0): the square pressed
 /// after Level, quickest first.
@@ -16,31 +17,6 @@ fn levels(model: Model) -> [&'static str; 10] {
     }
 }
 
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut Sphinx, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
-
 /// Every model plays both sides, at its quickest level (5 s a move, 10 s on the Galaxy 1.03).
 #[test]
 #[ignore = "needs the ROMs"]
@@ -49,9 +25,9 @@ fn every_model_plays() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let quickest = levels(model)[0];
-        let (_, moves) = game(&mut Sphinx::new(model, &set, quickest), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, quickest), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Sphinx::new(model, &set, quickest), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, quickest), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -107,61 +83,9 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Dominator, Model::Galaxy, Model::Commander] {
         let set = roms::load(model.set());
-        let mut machine = Sphinx::new(model, &set, "a2");
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        let mut machine = engine_at(&set, "a2");
+        takeback(&mut machine);
     }
-}
-
-/// Plays the game `moves` (UCI) with the machine as White: its moves must be the game's, and
-/// its last one is returned; then it answers one more move, as the game goes on.
-fn replay(machine: &mut Sphinx, moves: &str) -> Move {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let moves: Vec<&str> = moves.split_whitespace().collect();
-    for (ply, &expected) in moves.iter().enumerate() {
-        let m = if ply % 2 == 0 {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
-            assert_eq!(uci(m), expected, "ply {ply}");
-            m
-        } else {
-            UciMove::from_ascii(expected.as_bytes())
-                .expect("UCI")
-                .to_move(&position)
-                .expect("legal")
-        };
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    let last = machine
-        .find(&position, &history, &NEVER)
-        .expect("the machine's last move");
-    position.play_unchecked(last);
-    history.push(position.clone());
-    if !position.is_game_over() {
-        let reply = player_move(&position, 0);
-        position.play_unchecked(reply);
-        history.push(position.clone());
-        let next = machine
-            .find(&position, &history, &NEVER)
-            .expect("a move after the promotion");
-        assert!(position.is_legal(next));
-    }
-    last
 }
 
 /// The machine's own promotion, its piece read on its status LEDs, the square pressed once
@@ -193,7 +117,7 @@ fn the_machines_promotion_is_read() {
     ];
     for (model, game, promotion) in games {
         let set = roms::load(model.set());
-        let last = replay(&mut Sphinx::new(model, &set, "a1"), game);
+        let last = ends_and_plays_on(&mut engine_at(&set, "a1"), true, game);
         assert_eq!(uci(last), promotion, "{model:?}");
     }
 }

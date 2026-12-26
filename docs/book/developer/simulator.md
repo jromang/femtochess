@@ -18,23 +18,18 @@ cargo run -p femtochess-sim -- --port /dev/ttyUSB0  # auto-detect an FTDI OSA Li
 cargo run -p femtochess-sim -- --board osa          # force OSA at 1200 baud
 cargo run -p femtochess-sim -- --board osa --baud 9600  # match a faster OSA Link
 cargo run -p femtochess-sim -- --board certabo      # the first Certabo plugged in (eboard, certabo, chesslink, chessnut)
+cargo run -p femtochess-sim -- --help               # every option
 cargo run -p femtochess-sim -- --snapshots DIR      # a scripted game, screens saved as PPM
-cargo run -p femtochess-sim -- --vintage-demo DIR   # the vintage opponents' picker, walked through
 cargo run -p femtochess-sim -- --capabilities-demo DIR --without wifi,audio  # a device without them
-cargo run -p femtochess-sim -- --time-demo DIR      # the time: unknown, set by hand, at rest, its settings
-cargo run -p femtochess-sim -- --screens-demo DIR   # the rarer screens: the board's link, the game's buttons, pairing, Lichess's failures
-cargo run -p femtochess-sim -- --tutor-demo DIR     # the tutor: a blunder taken back, a mistake kept, the game's PGN with its comments
-cargo run -p femtochess-sim -- --replay-demo DIR    # the recorded games: listed, stepped through, replayed on the board, taken over
-cargo run -p femtochess-sim -- --puzzle-demo DIR    # the puzzles of the card: set up, hinted, failed, solved one after the other
-cargo run -p femtochess-sim -- --opening-demo DIR   # an opening repertoire of the card: a line with a mistake, the next one, the moves shown, played on
-cargo run -p femtochess-sim -- --switch-demo DIR    # a game against the card's opponent: its menu, the sides switched, "move now"
-cargo run -p femtochess-sim -- --clock-demo DIR     # a time control of one's own, for each kind; a short game at three seconds a move on average
-cargo run -p femtochess-sim -- --update-demo DIR    # an update found, downloaded and installed, from a server on this PC
 ```
 
 `--without wifi,ble,audio,eboard,card` gives the simulator a device that lacks these parts, and
 `--failed …` one that has them but whose drivers did not start: the screens grey what needs them,
 with the reason ("No Wi-Fi on this device", "The radio module did not start"), as on a board.
+
+The two scripted runs draw without a window; `sim/tests/scripts.rs` plays them. Every other screen has its picture in
+[`crates/ui/tests/screens`](https://github.com/jromang/femtochess/tree/main/crates/ui/tests/screens), and what the application does behind them is tested in
+[`crates/app/tests`](https://github.com/jromang/femtochess/tree/main/crates/app/tests).
 
 ## Desktop builds
 

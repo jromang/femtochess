@@ -22,9 +22,10 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use shakmaty::{File, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
@@ -35,23 +36,24 @@ use crate::pcf2112::Pcf2112;
 /// every point of the program's multiplexing.
 const SAMPLE: u64 = 0x7f1;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Mondial,
-    Mondial2,
-    /// Super Mondial, versions A, AB and B.
-    Smondial,
-    SmondialAb,
-    SmondialB,
-    Smondial2,
-    /// Mega IV, sets 1 and 2.
-    Mega4,
-    Mega4a,
-    /// Modena, sets 1 to 3.
-    Modena,
-    ModenaA,
-    ModenaB,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        Mondial = "mondial",
+        Mondial2 = "mondial2",
+        /// Super Mondial, versions A, AB and B.
+        Smondial = "smondial",
+        SmondialAb = "smondialab",
+        SmondialB = "smondialb",
+        Smondial2 = "smondial2",
+        /// Mega IV, sets 1 and 2.
+        Mega4 = "mega4",
+        Mega4a = "mega4a",
+        /// Modena, sets 1 to 3.
+        Modena = "modena",
+        ModenaA = "modenaa",
+        ModenaB = "modenab",
+    }
 }
 
 /// The boards the machines are built on.
@@ -67,58 +69,6 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 11] = [
-        Model::Mondial,
-        Model::Mondial2,
-        Model::Smondial,
-        Model::SmondialAb,
-        Model::SmondialB,
-        Model::Smondial2,
-        Model::Mega4,
-        Model::Mega4a,
-        Model::Modena,
-        Model::ModenaA,
-        Model::ModenaB,
-    ];
-
-    /// The MAME set, the name on the card (`mondial2.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Mondial => "mondial",
-            Model::Mondial2 => "mondial2",
-            Model::Smondial => "smondial",
-            Model::SmondialAb => "smondialab",
-            Model::SmondialB => "smondialb",
-            Model::Smondial2 => "smondial2",
-            Model::Mega4 => "mega4",
-            Model::Mega4a => "mega4a",
-            Model::Modena => "modena",
-            Model::ModenaA => "modenaa",
-            Model::ModenaB => "modenab",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Mondial => "Mondial 1985",
-            Model::Mondial2 => "Mondial II 1987",
-            Model::Smondial => "Super Mondial 1986",
-            Model::SmondialAb => "Super Mondial (AB) 1986",
-            Model::SmondialB => "Super Mondial (B) 1986",
-            Model::Smondial2 => "Super Mondial II 1989",
-            Model::Mega4 => "Mega IV 1988",
-            Model::Mega4a => "Mega IV (set 2) 1988",
-            Model::Modena => "Modena 1992",
-            Model::ModenaA => "Modena (set 2) 1992",
-            Model::ModenaB => "Modena (set 3) 1992",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn board(self) -> Board {
         match self {
             Model::Mondial => Board::Mondial,
@@ -538,26 +488,19 @@ pub struct Machine {
     turned: bool,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), from its set's ROMs in
     /// order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let board = model.board();
         let ram_mask = if matches!(board, Board::Mondial | Board::Mondial2) {
             0x07ff
         } else {
             0x1fff
         };
-        let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set));
+        let rom: Arc<[u8]> = Arc::<[u8; 0x10000]>::from(model.image(set.bytes()));
         let mut mem = Memory::new(rom, 0x2000);
         mem.map.ram(0x0000, ram_mask, usize::from);
         mem.map.rom(0x8000, 0xffff, usize::from);
@@ -594,51 +537,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let tick = self.model.tick();
-        loop {
-            let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.next_tick += tick;
-                let nmi = self.cpu.bus_ref().leds & 0x40 != 0;
-                let pins = &mut self.cpu.mem().pins;
-                match self.model.board() {
-                    Board::Mondial | Board::SmondialA => pins.set_irq(true),
-                    Board::SmondialB => pins.set_nmi(nmi),
-                    Board::Mondial2 | Board::Modena => pins.set_nmi(true),
-                }
-                if stop() {
-                    return Err(Halt::Stopped);
-                }
-            }
-            if now >= self.next_sample {
-                self.next_sample += SAMPLE;
-                self.cpu.bus().sample();
-            }
-            let mut deadline = end.min(self.next_tick).min(self.next_sample);
-            if self.cpu.bus_ref().pressed.is_some() {
-                if now >= self.pressed_until {
-                    self.cpu.bus().pressed = None;
-                } else {
-                    deadline = deadline.min(self.pressed_until);
-                }
-            }
-            if now >= end {
-                return Ok(());
-            }
-            if !self.cpu.run_until(deadline) {
-                return Err(Halt::Crashed);
-            }
-        }
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest (a key the
@@ -760,10 +658,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::pressure::{self, FINGER, PressureBoard};
 
 /// A level: a number (Mondial and Mondial II: 1 to 16), or the square pressed after LEV (the
@@ -941,14 +838,6 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -1002,12 +891,48 @@ impl PressureBoard for Machine {
 }
 
 impl Clocked for Machine {
+    /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
+        let tick = self.model.tick();
+        loop {
+            let now = self.cpu.cycles();
+            if now >= self.next_tick {
+                self.next_tick += tick;
+                let nmi = self.cpu.bus_ref().leds & 0x40 != 0;
+                let pins = &mut self.cpu.mem().pins;
+                match self.model.board() {
+                    Board::Mondial | Board::SmondialA => pins.set_irq(true),
+                    Board::SmondialB => pins.set_nmi(nmi),
+                    Board::Mondial2 | Board::Modena => pins.set_nmi(true),
+                }
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+            if now >= self.next_sample {
+                self.next_sample += SAMPLE;
+                self.cpu.bus().sample();
+            }
+            let mut deadline = end.min(self.next_tick).min(self.next_sample);
+            if self.cpu.bus_ref().pressed.is_some() {
+                if now >= self.pressed_until {
+                    self.cpu.bus().pressed = None;
+                } else {
+                    deadline = deadline.min(self.pressed_until);
+                }
+            }
+            if now >= end {
+                return Ok(());
+            }
+            if !self.cpu.run_until(deadline) {
+                return Err(Halt::Crashed);
+            }
+        }
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 }
 
@@ -1037,114 +962,33 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, a new game started and set to `level`.
-fn switched_on(fresh: &Machine, level: Level, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.start_game(stop)?;
-    if level != m.model.first_level() {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A machine of this family playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Mondial {
-    model: Model,
-    fresh: Machine,
-    level: Level,
-    follower: Follower<Machine>,
-}
-
-impl Mondial {
-    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
-        self.fresh.cpu.mem().cartridge(0x4000, data);
-        self
-    }
-
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level` as Ronco's
-    /// interfaces write it ([`Model::level`]; the level it starts at if it is not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Mondial {
-        Mondial {
-            model,
-            fresh: Machine::new(model, set),
-            level: model.level(level).unwrap_or(model.first_level()),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Mondial {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = Level;
 
     /// `Level`: a number (Mondial, Mondial II) or a square (`a2`…).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<Level> {
+        self.model.level(text)
+    }
+
+    fn first_level(&self) -> Level {
+        self.model.first_level()
+    }
+
+    /// The machine switched on, a new game started and set to `level`.
+    fn begin(&mut self, level: Level, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start_game(stop)?;
+        if level != self.model.first_level() {
+            self.set_level(level, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = self.model.level(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
+        Ok(())
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    /// The College dump has 16 KiB of padding before the mapped half.
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        self.cpu
+            .mem()
+            .cartridge(0x4000, &cartridge.bytes()[0x4000..]);
+        true
     }
 }

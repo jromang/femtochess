@@ -4,13 +4,35 @@
 //! Tensors are row-major slices; a matrix of `rows × cols` is `rows` contiguous rows. Weights
 //! keep PyTorch's layouts (a `Linear` weight is `out × in`). Functions write into buffers the
 //! caller owns: nothing allocates, so a forward pass can run from preallocated memory.
+//!
+//! Every function checks the shapes it is given, once, before its loops, and panics when they do
+//! not fit together: in a release build too, since the firmware is one. Sizes that come from a
+//! file are for its reader to refuse.
 
+mod attention;
 pub mod int8;
+mod matrix;
 
-/// `a · b` with several accumulators (vectorises well and keeps rounding close to BLAS).
+pub use attention::{Attention, attention};
+pub use matrix::Matrix;
+
+use matrix::whole_rows;
+
+/// `a · b`.
+///
+/// # Panics
+///
+/// If they are not as long as each other.
 #[inline]
 pub fn dot(a: &[f32], b: &[f32]) -> f32 {
-    debug_assert_eq!(a.len(), b.len());
+    assert_eq!(a.len(), b.len(), "the vectors of a product");
+    sum_of_products(a, b)
+}
+
+/// `a · b` for vectors of one length, with several accumulators (vectorises well and keeps
+/// rounding close to BLAS).
+#[inline]
+fn sum_of_products(a: &[f32], b: &[f32]) -> f32 {
     let (a8, a_rest) = a.as_chunks::<8>();
     let (b8, b_rest) = b.as_chunks::<8>();
     let mut acc = [0.0f32; 8];
@@ -26,14 +48,36 @@ pub fn dot(a: &[f32], b: &[f32]) -> f32 {
     sum
 }
 
-/// A fully connected layer: `y = x · wᵀ + b`, for `x` of `rows × w_in` and `w` of `out × w_in`.
-pub fn linear(x: &[f32], w: &[f32], b: Option<&[f32]>, out: usize, y: &mut [f32]) {
-    let w_in = w.len() / out;
-    debug_assert_eq!(w.len(), out * w_in);
-    debug_assert_eq!(x.len() % w_in, 0);
-    for (x_row, y_row) in x.chunks_exact(w_in).zip(y.chunks_exact_mut(out)) {
-        for (o, (y_o, w_row)) in y_row.iter_mut().zip(w.chunks_exact(w_in)).enumerate() {
-            *y_o = dot(x_row, w_row) + b.map_or(0.0, |b| b[o]);
+/// `y[i · b.rows() + j] = (a[i] · b[j]) · scale`, for every row `i` of `a` and `j` of `b`.
+///
+/// # Panics
+///
+/// If the rows of `a` and `b`, or `y` and the products, are not as long as each other.
+pub fn row_products(a: Matrix, b: Matrix, scale: f32, y: &mut [f32]) {
+    assert_eq!(a.cols(), b.cols(), "the rows of a product");
+    assert_eq!(y.len(), a.rows() * b.rows(), "the products of the rows");
+    for (i, out) in y.chunks_exact_mut(b.rows().max(1)).enumerate() {
+        let row = a.row(i);
+        for (j, o) in out.iter_mut().enumerate() {
+            *o = sum_of_products(row, b.row(j)) * scale;
+        }
+    }
+}
+
+/// A fully connected layer: `y = x · wᵀ + b`, for `x` of `rows × w_in` and `w` of `out × w_in`:
+/// the plain product, which the packed ones are checked against.
+///
+/// # Panics
+///
+/// If the shapes do not fit together.
+pub fn linear(x: Matrix, w: Matrix, b: Option<&[f32]>, y: &mut [f32]) {
+    if let Some(b) = b {
+        assert_eq!(b.len(), w.rows(), "the biases of a layer's outputs");
+    }
+    row_products(x, w, 1.0, y);
+    for row in y.chunks_exact_mut(w.rows().max(1)) {
+        for (o, y) in row.iter_mut().enumerate() {
+            *y += b.map_or(0.0, |b| b[o]);
         }
     }
 }
@@ -93,28 +137,41 @@ impl<const NR: usize> PackedWith<NR> {
     pub const MR: usize = 4;
 
     /// Packs a weight matrix of `out × inputs` (PyTorch's layout), with an optional bias.
+    ///
+    /// # Panics
+    ///
+    /// If the weights are not as many for each output, or the biases not one an output.
     pub fn new(weights: &[f32], out: usize, bias: Option<Vec<f32>>) -> PackedWith<NR> {
-        let inputs = weights.len() / out;
-        debug_assert_eq!(weights.len(), out * inputs);
-        PackedWith::pack(out, inputs, bias, |i| weights[i])
+        PackedWith::pack(out, weights.len(), bias, |i| weights[i])
     }
 
     /// Packs a weight matrix stored as little-endian `f32` bytes (a weights file's layout),
     /// with no copy of it in between: loading needs only the file's bytes for one tensor.
+    ///
+    /// # Panics
+    ///
+    /// As [`PackedWith::new`], and if `bytes` are not whole `f32`.
     pub fn from_le_bytes(bytes: &[u8], out: usize, bias: Option<Vec<f32>>) -> PackedWith<NR> {
-        let floats = bytes.as_chunks::<4>().0;
-        let inputs = floats.len() / out;
-        debug_assert_eq!(floats.len(), out * inputs);
-        PackedWith::pack(out, inputs, bias, |i| f32::from_le_bytes(floats[i]))
+        let (floats, cut) = bytes.as_chunks::<4>();
+        assert!(cut.is_empty(), "{} bytes are not whole f32", bytes.len());
+        PackedWith::pack(out, floats.len(), bias, |i| f32::from_le_bytes(floats[i]))
     }
 
-    /// `weight(o * inputs + k)` is the weight from input `k` to output `o`.
+    /// `weight(o * inputs + k)` is the weight from input `k` to output `o`, of `weights` in all.
     fn pack(
         out: usize,
-        inputs: usize,
+        weights: usize,
         bias: Option<Vec<f32>>,
         weight: impl Fn(usize) -> f32,
     ) -> PackedWith<NR> {
+        assert!(
+            out > 0 && weights > 0 && weights.is_multiple_of(out),
+            "{weights} weights for {out} outputs"
+        );
+        if let Some(bias) = &bias {
+            assert_eq!(bias.len(), out, "the biases of a layer's outputs");
+        }
+        let inputs = weights / out;
         let n_panels = out.div_ceil(Self::NR);
         let mut panels = vec![0.0; n_panels * inputs * Self::NR];
         for o in 0..out {
@@ -149,21 +206,21 @@ impl<const NR: usize> PackedWith<NR> {
         self.bias.as_deref()
     }
 
-    /// Bytes taken (panels padded to a whole number of outputs, and the bias).
-    pub fn bytes(&self) -> usize {
-        (self.panels.len() + self.bias.as_ref().map_or(0, Vec::len)) * std::mem::size_of::<f32>()
-    }
-
-    /// Bytes the same layer takes in panels of `panel` outputs (another target's).
+    /// Bytes the layer takes in panels of `panel` outputs: this target's ([`PANEL`]) or another's
+    /// (the panels padded to a whole number of outputs, and the bias).
     pub fn bytes_with_panel(&self, panel: usize) -> usize {
         let padded = self.out.div_ceil(panel) * panel;
         (padded * self.inputs + self.bias.as_ref().map_or(0, Vec::len)) * std::mem::size_of::<f32>()
     }
 
     /// `y = x · wᵀ + b`, for `x` of `rows × inputs` and `y` of `rows × out`.
+    ///
+    /// # Panics
+    ///
+    /// If `x` is not whole rows, or `y` not as many.
     pub fn apply(&self, x: &[f32], y: &mut [f32]) {
-        let rows = x.len() / self.inputs;
-        debug_assert_eq!(y.len(), rows * self.out);
+        let rows = whole_rows(x.len(), self.inputs);
+        assert_eq!(y.len(), rows * self.out, "{rows} rows of {}", self.out);
         for (p, panel) in self.panels.chunks_exact(self.inputs * Self::NR).enumerate() {
             let first = p * Self::NR;
             let width = Self::NR.min(self.out - first);
@@ -194,7 +251,8 @@ impl<const NR: usize> PackedWith<NR> {
         let k = self.inputs;
         let rows: [&[f32]; R] = std::array::from_fn(|r| &x[(row + r) * k..][..k]);
         let mut acc = [[0.0f32; NR]; R];
-        for (i, w) in panel.as_chunks::<NR>().0.iter().enumerate() {
+        // As many weights as a row has inputs, said here: the loop then checks no index.
+        for (i, w) in panel.as_chunks::<NR>().0[..k].iter().enumerate() {
             for r in 0..R {
                 let xv = rows[r][i];
                 for c in 0..Self::NR {
@@ -213,8 +271,13 @@ impl<const NR: usize> PackedWith<NR> {
 
 /// RMS normalisation of each row of `x`, in place. `eps` as in PyTorch (`RMSNorm(eps=None)`
 /// uses `f32::EPSILON`).
+///
+/// # Panics
+///
+/// If `x` is not whole rows of as many values as there are weights.
 pub fn rms_norm(x: &mut [f32], weight: &[f32], eps: f32) {
     let dim = weight.len();
+    whole_rows(x.len(), dim);
     for row in x.chunks_exact_mut(dim) {
         let mean_square = row.iter().map(|v| v * v).sum::<f32>() / dim as f32;
         let scale = 1.0 / (mean_square + eps).sqrt();
@@ -225,8 +288,14 @@ pub fn rms_norm(x: &mut [f32], weight: &[f32], eps: f32) {
 }
 
 /// Layer normalisation of each row of `x`, in place (biased variance, as PyTorch).
+///
+/// # Panics
+///
+/// If `x` is not whole rows of as many values as there are weights, or the biases not as many.
 pub fn layer_norm(x: &mut [f32], weight: &[f32], bias: &[f32], eps: f32) {
     let dim = weight.len();
+    whole_rows(x.len(), dim);
+    assert_eq!(bias.len(), dim, "the biases of a normalisation");
     for row in x.chunks_exact_mut(dim) {
         let mean = row.iter().sum::<f32>() / dim as f32;
         let var = row.iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / dim as f32;
@@ -265,18 +334,27 @@ pub fn softmax(x: &mut [f32]) {
 }
 
 /// `x[i] += y[i]`.
+///
+/// # Panics
+///
+/// If they are not as long as each other.
 pub fn add_assign(x: &mut [f32], y: &[f32]) {
+    assert_eq!(x.len(), y.len(), "the terms of a sum");
     for (a, b) in x.iter_mut().zip(y) {
         *a += b;
     }
 }
 
 /// Mean of the rows of `x` (`rows × dim`) into `out` (`dim`).
+///
+/// # Panics
+///
+/// If `x` is not whole rows, or has none.
 pub fn mean_rows(x: &[f32], out: &mut [f32]) {
-    let dim = out.len();
+    let rows = whole_rows(x.len(), out.len());
+    assert!(rows > 0, "the mean of no row");
     out.fill(0.0);
-    let rows = x.len() / dim;
-    for row in x.chunks_exact(dim) {
+    for row in x.chunks_exact(out.len()) {
         add_assign(out, row);
     }
     for v in out.iter_mut() {
@@ -284,48 +362,10 @@ pub fn mean_rows(x: &[f32], out: &mut [f32]) {
     }
 }
 
-/// Multi-head self-attention over `tokens` rows, with an additive bias per head.
-///
-/// `q`, `k`, `v` are `tokens × (heads · head_dim)`; `bias` is `heads × tokens × tokens`
-/// (query rows, key columns); `scores` is scratch of `tokens` floats; the concatenated heads go
-/// to `out` (`tokens × (heads · head_dim)`).
-#[expect(clippy::too_many_arguments, reason = "a matrix type comes with #302")]
-pub fn attention(
-    q: &[f32],
-    k: &[f32],
-    v: &[f32],
-    bias: &[f32],
-    heads: usize,
-    tokens: usize,
-    scores: &mut [f32],
-    out: &mut [f32],
-) {
-    let dim = q.len() / tokens;
-    let head_dim = dim / heads;
-    let scale = 1.0 / (head_dim as f32).sqrt();
-    out.fill(0.0);
-    for h in 0..heads {
-        let cols = h * head_dim..(h + 1) * head_dim;
-        for i in 0..tokens {
-            let qi = &q[i * dim..][cols.clone()];
-            let bias_row = &bias[(h * tokens + i) * tokens..][..tokens];
-            for (j, s) in scores[..tokens].iter_mut().enumerate() {
-                *s = dot(qi, &k[j * dim..][cols.clone()]) * scale + bias_row[j];
-            }
-            softmax(&mut scores[..tokens]);
-            let oi = &mut out[i * dim..][cols.clone()];
-            for (j, &p) in scores[..tokens].iter().enumerate() {
-                for (o, vv) in oi.iter_mut().zip(&v[j * dim..][cols.clone()]) {
-                    *o += p * vv;
-                }
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use femtochess_random::Xorshift32;
 
     fn close(a: &[f32], b: &[f32]) -> bool {
         a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-5)
@@ -337,7 +377,7 @@ mod tests {
         let w = [1.0, 0.0, 0.5, -1.0, 2.0, 2.0]; // 3 outputs of 2 inputs
         let b = [0.0, 1.0, -1.0];
         let mut y = [0.0; 6];
-        linear(&x, &w, Some(&b), 3, &mut y);
+        linear(Matrix::new(&x, 2), Matrix::new(&w, 2), Some(&b), &mut y);
         assert!(close(&y, &[1.0, -0.5, 5.0, 3.0, -1.5, 13.0]));
     }
 
@@ -360,36 +400,22 @@ mod tests {
     }
 
     #[test]
-    fn attention_with_a_strong_bias_copies_the_chosen_value() {
-        // 2 tokens, 1 head of 2: token 0 attends only to token 1 because of the bias.
-        let q = [1.0, 0.0, 1.0, 0.0];
-        let k = [1.0, 0.0, 1.0, 0.0];
-        let v = [1.0, 2.0, 3.0, 4.0];
-        let bias = [-1e9, 0.0, 0.0, 0.0];
-        let mut scores = [0.0; 2];
-        let mut out = [0.0; 4];
-        attention(&q, &k, &v, &bias, 1, 2, &mut scores, &mut out);
-        assert!(close(&out[..2], &[3.0, 4.0]));
-        assert!(close(&out[2..], &[2.0, 3.0]));
-    }
-
-    #[test]
     fn the_packed_product_matches_the_plain_one() {
         // Sizes with remainders on both the rows (not a multiple of 4) and the outputs (of 6).
         for (rows, inputs, out) in [(64, 352, 256), (1, 64, 512), (7, 33, 13), (3, 5, 1)] {
-            let mut seed = 0x1234_5678u32;
-            let mut random = || {
-                seed ^= seed << 13;
-                seed ^= seed >> 17;
-                seed ^= seed << 5;
-                seed as f32 / u32::MAX as f32 - 0.5
-            };
+            let mut chance = Xorshift32::after(0x1234_5678);
+            let mut random = || chance.draw() as f32 / u32::MAX as f32 - 0.5;
             let x: Vec<f32> = (0..rows * inputs).map(|_| random()).collect();
             let w: Vec<f32> = (0..out * inputs).map(|_| random()).collect();
             let b: Vec<f32> = (0..out).map(|_| random()).collect();
             let mut plain = vec![0.0; rows * out];
             let mut packed = vec![0.0; rows * out];
-            linear(&x, &w, Some(&b), out, &mut plain);
+            linear(
+                Matrix::new(&x, inputs),
+                Matrix::new(&w, inputs),
+                Some(&b),
+                &mut plain,
+            );
             let bytes: Vec<u8> = w.iter().flat_map(|v| v.to_le_bytes()).collect();
             let from_bytes = PackedWith::<6>::from_le_bytes(&bytes, out, None);
             assert_eq!(

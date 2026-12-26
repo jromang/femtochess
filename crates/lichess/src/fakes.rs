@@ -1,7 +1,8 @@
 //! What the tests put in place of Lichess and of the time.
 
 use std::collections::VecDeque;
-use std::io::{self, Cursor, Read};
+use std::io::{self, Cursor, Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -222,4 +223,33 @@ impl Read for Quiet {
             }
         }
     }
+}
+
+/// A browser's request; the whole answer.
+pub(crate) fn get(to: SocketAddr, target: &str) -> String {
+    get_in(to, target, "")
+}
+
+/// A page asked for in the languages of a browser (`Accept-Language`, if any).
+pub(crate) fn get_in(to: SocketAddr, target: &str, languages: &str) -> String {
+    let mut stream = TcpStream::connect(to).expect("connect");
+    let accept = if languages.is_empty() {
+        String::new()
+    } else {
+        format!("Accept-Language: {languages}\r\n")
+    };
+    write!(
+        stream,
+        "GET {target} HTTP/1.1\r\nHost: board\r\n{accept}\r\n"
+    )
+    .expect("send");
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).expect("answer");
+    answer
+}
+
+pub(crate) fn header<'a>(answer: &'a str, name: &str) -> Option<&'a str> {
+    answer
+        .lines()
+        .find_map(|l| l.strip_prefix(name)?.strip_prefix(": "))
 }

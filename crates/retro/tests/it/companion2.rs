@@ -1,9 +1,11 @@
 //! LogiChess on the Chess Companion II, the Explorer Chess and the Enterprise "S".
 
 use crate::support::keyed::{NEVER, player_move, uci};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::companion2::{Companion2, Key, Machine, Model};
-use femtochess_retro::follow::Hands;
+use femtochess_engines::Engine;
+use femtochess_retro::companion2::{Key, Machine, Model};
+use femtochess_retro::follow::{Clocked, Hands};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position};
 
@@ -15,31 +17,6 @@ fn levels(model: Model) -> &'static [&'static str] {
     }
 }
 
-/// A game: the machine plays `machine_white`'s side, the player the other; the moves in UCI.
-fn game(machine: &mut Companion2, machine_white: bool, plies: usize) -> (Vec<Chess>, Vec<String>) {
-    let mut position = Chess::default();
-    let mut history = vec![position.clone()];
-    let mut moves = Vec::new();
-    for ply in 0..plies {
-        if position.is_game_over() {
-            break;
-        }
-        let m = if (position.turn() == Color::White) == machine_white {
-            let m = machine
-                .find(&position, &history, &NEVER)
-                .unwrap_or_else(|| panic!("the machine's move after {}", moves.join(" ")));
-            assert!(position.is_legal(m), "{}", uci(m));
-            m
-        } else {
-            player_move(&position, ply)
-        };
-        moves.push(uci(m));
-        position.play_unchecked(m);
-        history.push(position.clone());
-    }
-    (history, moves)
-}
-
 /// Each machine plays both sides, at its quickest level (5 s a move).
 #[test]
 #[ignore = "needs the ROMs"]
@@ -48,9 +25,9 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Companion2::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Companion2::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -87,21 +64,8 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut machine = Companion2::new(model, &set, levels(model)[0]);
-        let (history, _) = game(&mut machine, false, 10);
-        let mut back: Vec<Chess> = history[..history.len() - 4].to_vec();
-        let mut position = back.last().expect("a position").clone();
-        let other = position
-            .legal_moves()
-            .into_iter()
-            .next_back()
-            .expect("a move");
-        position.play_unchecked(other);
-        back.push(position.clone());
-        let m = machine
-            .find(&position, &back, &NEVER)
-            .expect("a move after the takeback");
-        assert!(position.is_legal(m));
+        let mut machine = engine_at(&set, levels(model)[0]);
+        takeback(&mut machine);
     }
 }
 
@@ -111,7 +75,7 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
 #[ignore = "needs the ROMs"]
 fn the_machines_promotion_is_read() {
     let set = roms::load(Model::Companion2.set());
-    let mut machine = Companion2::new(Model::Companion2, &set, "1");
+    let mut machine = engine_at(&set, "1");
     scripted(
         &mut machine,
         true,
@@ -122,13 +86,13 @@ fn the_machines_promotion_is_read() {
 /// Plays `game` (UCI moves, the machine playing White if `machine_white`) and checks the
 /// machine's moves; then the game goes on with the machine's answer (after a player's move if
 /// the game ends on the machine's).
-fn scripted(machine: &mut Companion2, machine_white: bool, game: &str) {
+fn scripted(machine: &mut dyn Engine, machine_white: bool, game: &str) {
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     for (ply, expected) in game.split_whitespace().enumerate() {
         let m = if (position.turn() == Color::White) == machine_white {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("the machine's move at ply {ply}"));
             assert_eq!(uci(m), expected, "ply {ply}");
             m
@@ -147,7 +111,7 @@ fn scripted(machine: &mut Companion2, machine_white: bool, game: &str) {
         history.push(position.clone());
     }
     let next = machine
-        .find(&position, &history, &NEVER)
+        .find(&position, &history)
         .expect("a move after the game");
     assert!(position.is_legal(next));
 }
@@ -159,14 +123,14 @@ fn scripted(machine: &mut Companion2, machine_white: bool, game: &str) {
 #[ignore = "needs the ROMs"]
 fn castlings_are_followed() {
     let set = roms::load(Model::EnterpriseS.set());
-    let mut machine = Companion2::new(Model::EnterpriseS, &set, "2");
+    let mut machine = engine_at(&set, "2");
     scripted(
         &mut machine,
         false,
         "a2a3 e7e5 c2c4 d7d5 d1c2 g8f6 b1c3 d5c4 h2h3 b8c6 g2g4 d8d7 c2e4 f6e4 b2b3 e4c3 e2e3 \
          d7d5 a3a4 d5h1 g4g5 c4b3 c1a3 c3d5 e1c1 f8a3 c1b1 h1g1",
     );
-    let mut machine = Companion2::new(Model::EnterpriseS, &set, "2");
+    let mut machine = engine_at(&set, "2");
     scripted(
         &mut machine,
         true,

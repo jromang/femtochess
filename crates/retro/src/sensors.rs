@@ -5,7 +5,7 @@
 
 use shakmaty::{CastlingSide, Chess, Move, Position, Role, Square};
 
-use crate::follow::{Halt, Shown};
+use crate::follow::{Clocked, Halt, Shown};
 use crate::mephisto::Key;
 
 /// How long a hand stays on a square, a finger on a key (seconds of the machine's time).
@@ -17,9 +17,7 @@ pub(crate) const LOOK: f64 = 0.25;
 const STEADY: u32 = 3;
 
 /// What a machine on the sensor board offers its player.
-pub(crate) trait SensorBoard {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt>;
-    fn seconds(&self) -> f64;
+pub(crate) trait SensorBoard: Clocked {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt>;
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.
     fn set_square(

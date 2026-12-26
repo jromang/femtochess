@@ -648,7 +648,7 @@ impl Leds {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, PressureBoard};
+use crate::player::pressure::{self, FINGER, PressureBoard};
 
 /// How long to wait around a key or a square while a level is set (Ronco's interface).
 const TYPING: f64 = 0.5;

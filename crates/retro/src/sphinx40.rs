@@ -437,7 +437,7 @@ use shakmaty::{Chess, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as MephistoKey;
-use crate::sensors::{self, SensorBoard};
+use crate::player::sensors::{self, SensorBoard};
 
 /// How long a finger stays on a key while a level is set (Ronco's interface).
 const TAP: f64 = 0.25;

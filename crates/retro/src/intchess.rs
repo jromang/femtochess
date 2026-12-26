@@ -24,10 +24,10 @@ use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
+use crate::devices::leds::{Duty, Matrix};
+use crate::devices::via6522::{Output, Via};
 pub use crate::follow::Halt;
-use crate::leds::{Duty, Matrix};
 use crate::m6502::{self, Chip, Core, Every, Hardware};
-use crate::via::{Output, Via};
 
 /// The CPU clock: the PAL crystal (4.433619 MHz) divided by 4.
 pub const CLOCK: u64 = 1_108_405;
@@ -326,7 +326,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad, LOOK, square_shown};
+use crate::player::keypad::{self, Keypad, LOOK, square_shown};
 
 /// How long a finger stays on a key.
 const FINGER: f64 = 0.5;

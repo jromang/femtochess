@@ -847,8 +847,8 @@ use shakmaty::{Chess, Move, Position, Role, Square};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key;
-use crate::pressure::{self, PressureBoard};
-use crate::sensors::{self, SensorBoard};
+use crate::player::pressure::{self, PressureBoard};
+use crate::player::sensors::{self, SensorBoard};
 
 /// How long a finger stays on a key (as Ronco's interface for the Berlins: a key pressed
 /// for less is missed after another; held much longer, it repeats).

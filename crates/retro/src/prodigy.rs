@@ -24,11 +24,11 @@ use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Square};
 
-use crate::board::Buttons;
+use crate::devices::board::Buttons;
+use crate::devices::leds::{Duty, Matrix};
+use crate::devices::via6522::{Output, Via};
 pub use crate::follow::Halt;
-use crate::leds::{Duty, Matrix};
 use crate::m6502::{self, Chip, Core, Hardware};
-use crate::via::{Output, Via};
 
 /// The CPU clock: 2 MHz.
 pub const CLOCK: u64 = 2_000_000;
@@ -363,7 +363,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PressureBoard};
+use crate::player::pressure::{self, FINGER, LOOK, PressureBoard};
 
 impl PressureBoard for Machine {
     fn press_square(

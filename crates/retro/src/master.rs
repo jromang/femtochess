@@ -4,7 +4,7 @@ use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
 use crate::follow::{Clocked, Halt, Hands, Shown};
 use crate::opponent::{Program, number_in};
-use crate::pressure::{self, PressureBoard};
+use crate::player::pressure::{self, PressureBoard};
 use crate::rom::VerifiedSet;
 use crate::run80::{Line, Memories, Sampler, Signal, Timebase};
 use shakmaty::{Chess, Move, Role, Square};

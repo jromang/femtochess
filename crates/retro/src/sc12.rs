@@ -280,7 +280,7 @@ const LEVEL_LEDS: [u8; 12] = [1, 2, 4, 8, 16, 32, 64, 128, 192, 96, 48, 24];
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PressureBoard};
+use crate::player::pressure::{self, FINGER, LOOK, PressureBoard};
 
 /// A short look, for the LEDs that flash.
 const ANNOUNCING: f64 = 0.1;

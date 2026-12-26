@@ -308,7 +308,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, PressureBoard};
+use crate::player::pressure::{self, PressureBoard};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
 const FINGER: f64 = 0.5;

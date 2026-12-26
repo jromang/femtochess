@@ -312,8 +312,8 @@ use shakmaty::{Chess, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as MephistoKey;
-use crate::pressure::{self, FINGER, PressureBoard};
-use crate::sensors::{self, SensorBoard};
+use crate::player::pressure::{self, FINGER, PressureBoard};
+use crate::player::sensors::{self, SensorBoard};
 
 impl Machine {
     fn promotion_key(role: Role) -> Key {

@@ -81,7 +81,7 @@ impl Model {
 
     /// The 64 KB the CPU's addresses read, from the set's two ROMs in order (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x10000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -382,7 +382,7 @@ fn piece_of(code: u8) -> Option<Role> {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, Sensory};
+use crate::player::sensory::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -621,7 +621,7 @@ impl Clocked for Machine {
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// Go: the machine plays the side to move.
@@ -635,7 +635,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

@@ -29,9 +29,9 @@ use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
+use crate::devices::via6522::{Output, Via};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Hardware};
-use crate::via::{Output, Via};
 
 /// The CPU clock: 2 MHz (a 4 MHz crystal halved).
 pub const CLOCK: u64 = 2_000_000;
@@ -401,7 +401,7 @@ const SS4_DIGITS: [[(usize, u8); 7]; 4] = [
 use shakmaty::{Chess, Color, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad, square_shown};
+use crate::player::keypad::{self, Keypad, square_shown};
 
 /// How long a finger stays on a key.
 const FINGER: f64 = 0.5;

@@ -24,8 +24,8 @@
 use std::sync::Arc;
 
 use crate::cpu::avr8::{self, Bus, Port};
+use crate::devices::hd44780::Hd44780;
 pub use crate::follow::Halt;
-use crate::hd44780::Hd44780;
 use crate::opponent::{Program, number_in};
 use crate::r65c02::Lamps;
 use crate::rom::VerifiedSet;
@@ -281,7 +281,7 @@ impl Machine {
 use shakmaty::{Chess, File, Move, Rank, Role, Square};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key, and the pause after it (Ronco's interface).
 const HOLD: f64 = 0.05;

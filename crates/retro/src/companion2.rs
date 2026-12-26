@@ -47,7 +47,7 @@ impl Model {
 
     /// The 4 KB of mask ROM at `$F000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        crate::hitachi::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 
     /// The levels in the order Level steps through them (Ronco's interfaces).
@@ -356,7 +356,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Position};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, PAUSE, Sensory};
+use crate::player::sensory::{self, FINGER, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -539,7 +539,7 @@ impl Hands for Machine {
             return Err(Halt::Stopped);
         }
         self.rook.expect(position);
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// Play (Move on the Enterprise): the machine plays White from the starting position, the
@@ -556,7 +556,7 @@ impl Hands for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
         self.rook.expect(position);
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

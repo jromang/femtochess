@@ -81,7 +81,7 @@ impl Model {
             Model::AdvancedZ8 | Model::OpeningsZ8 => set.get(..0x800).unwrap_or_default(),
             _ => set,
         };
-        crate::r65c02::image(&[(0, program)])
+        crate::image::placed(&[(0, program)])
     }
 
     /// The CPU clock, in Hz.
@@ -474,7 +474,7 @@ impl Machine {
             cart: if matches!(model, Model::AdvancedZ8 | Model::OpeningsZ8) {
                 set.bytes()
                     .get(0x800..0x1800)
-                    .map(|bank| crate::r65c02::image(&[(0, bank)]))
+                    .map(|bank| crate::image::placed(&[(0, bank)]))
             } else {
                 None
             },
@@ -645,7 +645,7 @@ const GLIMPSE: f64 = 0.0625;
 use shakmaty::{Bitboard, Chess, Move, Position};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
+use crate::player::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 /// How many times the piece of a move is pressed before the machine is given up on.
 const TRIES: u32 = 4;

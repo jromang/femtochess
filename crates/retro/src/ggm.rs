@@ -12,13 +12,13 @@ use std::sync::Arc;
 use shakmaty::{Chess, Color, File, Move, Position, Rank, Role, Square};
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::leds::Matrix;
+use crate::devices::via6522::{Output, Via};
 use crate::follow::{Clocked, Halt, Hands, Shown};
-use crate::keypad::{self, KEY, Keypad};
-use crate::leds::Matrix;
 use crate::m6502::{self, Chip, Core, Hardware};
 use crate::opponent::Program;
+use crate::player::keypad::{self, KEY, Keypad};
 use crate::rom::VerifiedSet;
-use crate::via::{Output, Via};
 
 const CLOCK: u64 = 2_000_000;
 

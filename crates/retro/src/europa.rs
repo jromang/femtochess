@@ -42,7 +42,7 @@ pub const CRYSTAL: u64 = 8_000_000;
 impl Model {
     /// The 16 KB of mask ROM at `$C000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
-        crate::hitachi::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 
     /// The level the machine starts at (Ronco's interfaces).
@@ -366,7 +366,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, PAUSE, Sensory};
+use crate::player::sensory::{self, FINGER, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -509,7 +509,7 @@ impl Clocked for Machine {
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// ENT (Europa), Move (Professor), Play (416 XL): the machine plays White; the Europa and
@@ -532,7 +532,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        let Shown { m, at } = r65c02::answer(self, position, longest, stop)?;
+        let Shown { m, at } = sensory::answer(self, position, longest, stop)?;
         if self.model != Model::Yeno416Xl || !m.is_promotion() {
             return Some(Shown { m, at });
         }

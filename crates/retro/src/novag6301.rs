@@ -69,7 +69,7 @@ impl Model {
             0x1000
         };
         let set = &set[..set.len().min(size)];
-        crate::hitachi::image(&[(0x4000 - size, set)])
+        crate::image::placed(&[(0x4000 - size, set)])
     }
 
     /// How long a pressed square reads pressed (MAME's sensor board delay), in seconds.
@@ -460,7 +460,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, PAUSE, PressureBoard};
+use crate::player::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;

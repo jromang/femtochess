@@ -50,7 +50,7 @@ impl Model {
     /// The address space's first 32 KB with the ROM at 0x2000, from the set's ROMs in order
     /// (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
-        crate::r65c02::image(&[(0x2000, set)])
+        crate::image::placed(&[(0x2000, set)])
     }
 
     /// The end of RAM.

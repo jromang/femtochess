@@ -116,7 +116,7 @@ impl<B: Board> Core<B> {
 
 /// The ROM image, `N` bytes (a power of two), from `bytes` placed at `at`; the rest `0xFF`.
 pub(crate) fn image<const N: usize>(parts: &[(usize, &[u8])]) -> Arc<[u8; N]> {
-    crate::r65c02::image(parts)
+    crate::image::placed(parts)
 }
 
 /// The segments lit on each of the first `digits` rows of `leds` (up to 16) over a look: those

@@ -164,11 +164,6 @@ fn run_until(
     }
 }
 
-/// The ROM image, `N` bytes (a power of two), from `bytes` placed at `at`; the rest `0xFF`.
-pub(crate) fn image<const N: usize>(parts: &[(usize, &[u8])]) -> std::sync::Arc<[u8; N]> {
-    crate::r65c02::image(parts)
-}
-
 /// LEDs in a matrix of up to 16 rows of 16: rows chosen by a select mask, columns by a data
 /// word (a row's column lit when both are); their on-times added up as the program drives them.
 #[derive(Clone, Debug)]

@@ -29,8 +29,8 @@ use crate::rom::VerifiedSet;
 use shakmaty::{File, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
+use crate::devices::pcf2112::Pcf2112;
 pub use crate::follow::Halt;
-use crate::pcf2112::Pcf2112;
 
 /// Cycles between two looks at the LEDs: not a divisor of the ticks, so that the looks fall at
 /// every point of the program's multiplexing.
@@ -661,7 +661,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, PressureBoard};
+use crate::player::pressure::{self, FINGER, PressureBoard};
 
 /// A level: a number (Mondial and Mondial II: 1 to 16), or the square pressed after LEV (the
 /// others: `a2`, `c5`…).

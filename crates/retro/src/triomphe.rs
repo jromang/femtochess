@@ -39,7 +39,7 @@ pub const CRYSTAL: u64 = 4_000_000;
 impl Model {
     /// The 4 KB mask ROM at `$F000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        crate::hitachi::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -257,7 +257,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, PressureBoard};
+use crate::player::pressure::{self, PressureBoard};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;

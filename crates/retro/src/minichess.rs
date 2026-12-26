@@ -250,7 +250,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role, Square};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface), and the pause after Enter.
 const FINGER: f64 = 0.6;

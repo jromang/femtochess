@@ -24,11 +24,11 @@ use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
+use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
-use crate::z80pio::Z80Pio;
 
 models! {
     /// The machines of these drivers, by their MAME set.
@@ -53,7 +53,7 @@ impl Model {
 
     /// The ROM from `$0000`, 16 KB, from the set's ROM (`rom::load_set`): its files in a row.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -591,7 +591,7 @@ impl Machine {
 // ---- The machine as an engine ----
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, Sensory};
+use crate::player::sensory::{self, FINGER, Sensory};
 
 /// The Diamond's digits 0 to 9, as Ronco's interface reads its levels.
 const LEVEL_DIGITS: [u32; 10] = [
@@ -738,7 +738,7 @@ impl Clocked for Machine {
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// The machine plays White (Ronco's interfaces): Color on the Chess-Master, Enter on the
@@ -758,7 +758,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

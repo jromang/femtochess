@@ -2,13 +2,13 @@
 //! newcrest/computachess2 and saitek/electrio (BSD-3-Clause, hap).
 //! Key sequences follow Sandro Ronco's chessengine interfaces.
 use crate::{
-    board::Buttons,
     cpu::hmcs40::{Bus, Part},
+    devices::board::Buttons,
+    devices::leds::Matrix,
     follow::{Clocked, Halt, Hands, Shown},
     hmcs::{self, Core},
-    leds::Matrix,
     opponent::{Program, number_in},
-    pressure::{self, PressureBoard},
+    player::pressure::{self, PressureBoard},
     rom::VerifiedSet,
 };
 use shakmaty::{Chess, Move, Role, Square};

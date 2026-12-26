@@ -61,9 +61,9 @@ impl Model {
     /// (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
         if self.mask_rom() {
-            crate::hitachi::image(&[(0x4000, set)])
+            crate::image::placed(&[(0x4000, set)])
         } else {
-            crate::hitachi::image(&[(0, set)])
+            crate::image::placed(&[(0, set)])
         }
     }
 
@@ -380,7 +380,7 @@ const LIT: f32 = 0.03;
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, Sensory};
+use crate::player::sensory::{self, FINGER, Sensory};
 
 /// A segment on for this share of a look is lit (a lit segment is on a sixth of the time).
 pub(crate) const SEGMENT: f32 = 0.08;
@@ -567,7 +567,7 @@ impl Clocked for Machine {
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// Go: the machine plays the side to move.
@@ -581,7 +581,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

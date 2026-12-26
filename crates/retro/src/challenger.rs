@@ -27,10 +27,10 @@ use shakmaty::{Chess, Move, Role, Square};
 
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
+use crate::devices::i8255::I8255;
 pub use crate::follow::Halt;
-use crate::i8255::I8255;
-use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::opponent::Program;
+use crate::player::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::rom::VerifiedSet;
 use crate::run80::{Lit, Memories, Sampler, Timebase};
 
@@ -84,7 +84,7 @@ impl Model {
 
     /// The ROM from `$0000`, 16 KB, from the set's ROM (`rom::load_set`): its files in a row.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 
     /// The highest level the machine takes.

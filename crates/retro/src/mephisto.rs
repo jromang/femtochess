@@ -639,7 +639,7 @@ pub(crate) fn segment_char(pattern: u8) -> char {
 
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// A level as the machine's keys set it: `LEV`, then for the blitz levels of MM IV and MM V
 /// `LEV` again, a digit, `ENT`. The B&P steps LEV through its blitz and tournament levels.

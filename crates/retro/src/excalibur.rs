@@ -2,8 +2,8 @@
 //! hegenerglaser/excalibur.cpp (BSD-3-Clause, hap). Keys and promotion follow
 //! Sandro Ronco's excal.lua.
 use crate::brikett::Lcd;
+use crate::devices::pia6821::{Pia, Written};
 use crate::opponent::{Program, number_in};
-use crate::pia::{Pia, Written};
 use crate::rom::VerifiedSet;
 use crate::run68k::{Leds, ranks_of};
 use std::sync::Arc;
@@ -17,7 +17,7 @@ use crate::mephisto::{Key, segment_char};
 use shakmaty::{Chess, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 // MAME's effective clock, allowing for bus arbitration and wait states.
 const CLOCK: u64 = 5_000_000;
 models! {

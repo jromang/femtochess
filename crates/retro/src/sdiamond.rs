@@ -3,10 +3,10 @@
 //! follow Sandro Ronco's chessengine interface.
 use crate::{
     cpu::h8s::{Board, Cpu},
+    devices::leds::Matrix,
     follow::{Clocked, Halt, Hands, Shown},
-    leds::Matrix,
     opponent::{Program, square_named},
-    pressure::{self, PressureBoard},
+    player::pressure::{self, PressureBoard},
     rom::VerifiedSet,
 };
 use shakmaty::{Chess, File, Move, Rank, Role, Square};

@@ -23,8 +23,8 @@ use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
+use crate::devices::leds::{Duty, Matrix};
 pub use crate::follow::Halt;
-use crate::leds::{Duty, Matrix};
 use crate::m6502::{self, Chip, Core, Hardware};
 
 /// The CPU clock: 1 MHz.
@@ -309,8 +309,8 @@ impl Display {
     pub fn squares(&self) -> Option<(Square, Square)> {
         let d = self.digits();
         Some((
-            crate::keypad::square_shown(d[0], d[1])?,
-            crate::keypad::square_shown(d[2], d[3])?,
+            crate::player::keypad::square_shown(d[0], d[1])?,
+            crate::player::keypad::square_shown(d[2], d[3])?,
         ))
     }
 
@@ -417,7 +417,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad, LOOK};
+use crate::player::keypad::{self, Keypad, LOOK};
 
 /// How long a finger stays on a key.
 const FINGER: f64 = 1.0;

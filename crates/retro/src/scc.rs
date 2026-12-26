@@ -24,13 +24,13 @@ use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
+use crate::devices::i8255::I8255;
+use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
-use crate::i8255::I8255;
 use crate::opponent::Program;
 use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
-use crate::z80pio::Z80Pio;
 
 models! {
     /// The machines of these drivers, by their MAME set.
@@ -48,7 +48,7 @@ pub const CLOCK: u32 = 3_900_000;
 impl Model {
     /// The ROM from `$0000`, 32 KB, from the set's ROM (`rom::load_set`): its files in a row.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 
     /// How long a pressed square reads pressed (MAME's sensor board delay), in cycles.
@@ -455,7 +455,7 @@ impl Machine {
 // ---- The machine as an engine ----
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, Sensory};
+use crate::player::sensory::{self, FINGER, Sensory};
 
 /// A short press, as Ronco's interfaces press keys while setting a level.
 const TAP: f64 = 0.6;
@@ -592,7 +592,7 @@ impl Hands for Machine {
         if m.promotion().is_some_and(|role| role != Role::Queen) {
             return Err(Halt::Stopped);
         }
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// A black piece pressed (the king's e8): the machine plays White (Ronco's interfaces).
@@ -606,7 +606,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

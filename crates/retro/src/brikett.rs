@@ -122,7 +122,7 @@ impl Model {
     /// The 32 KB from `$0000`, from the set's ROM (`rom::load_set`): its files in order, the rest
     /// `0xFF`.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
-        crate::r65c02::image(&[(0, &set[..set.len().min(usize::from(self.rom_end()))])])
+        crate::image::placed(&[(0, &set[..set.len().min(usize::from(self.rom_end()))])])
     }
 }
 
@@ -504,8 +504,8 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad, square_shown};
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::player::keypad::{self, Keypad, square_shown};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a finger stays on a key while a move or a level is typed, as Ronco's interfaces
 /// press them.

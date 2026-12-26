@@ -658,7 +658,7 @@ use shakmaty::{Chess, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as MephistoKey;
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a look at the LEDs lasts.
 const LOOK: f64 = 0.25;

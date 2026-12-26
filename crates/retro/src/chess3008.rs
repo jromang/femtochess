@@ -2,14 +2,14 @@
 //! copyright hap, thanks to Berger). The serial LC7580 drives the clocks.
 //! The move and promotion piece can both be read from the LEDs.
 use crate::{
-    board::Magnets,
     bus8::{Io63, Map},
     cpu::hd6301::Variant,
+    devices::board::Magnets,
+    devices::leds::Matrix,
     follow::{Clocked, Halt, Hands, Shown},
     hitachi::{self, Core, Memories},
-    leds::Matrix,
     opponent::{Program, square_named},
-    r65c02::{self, Sensory},
+    player::sensory::{self, Sensory},
     rom::VerifiedSet,
 };
 use shakmaty::{Bitboard, Chess, Move, Role, Square};
@@ -68,7 +68,7 @@ impl Machine {
                 .window(0xc000..0x1_0000, 0)
                 .ram_read(0x4000..0x8000, 0, 0x7ff)
                 .ram_write(0x4000..0x8000, 0, 0x7ff),
-            rom: hitachi::image::<0x4000>(&[(0, set.bytes())]),
+            rom: crate::image::placed::<0x4000>(&[(0, set.bytes())]),
             ram: 0x800,
         };
         Machine {
@@ -167,13 +167,13 @@ impl Hands for Machine {
             self.press_promotion(role, stop)?;
             return self.set_square(m.to(), true, 0.5, stop);
         }
-        r65c02::play(self, p, m, stop)
+        sensory::play(self, p, m, stop)
     }
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.turned = true;
         self.key(0, 1, stop)
     }
     fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
-        r65c02::answer(self, p, longest, stop)
+        sensory::answer(self, p, longest, stop)
     }
 }

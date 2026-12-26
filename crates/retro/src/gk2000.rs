@@ -2,10 +2,10 @@
 //! follows hap's MAME drivers saitek/gk2000.cpp and tatrain.cpp, and playing
 //! follows Sandro Ronco's mame-chessengine interfaces (both BSD-3-Clause).
 use crate::cpu::h8::{Board, Core, Part};
+use crate::devices::leds::Matrix;
 use crate::follow::{Clocked, Halt, Hands, Shown};
-use crate::leds::Matrix;
 use crate::opponent::{Program, square_named};
-use crate::pressure::{self, PressureBoard};
+use crate::player::pressure::{self, PressureBoard};
 use crate::rom::VerifiedSet;
 use shakmaty::{Chess, Move, Role, Square};
 

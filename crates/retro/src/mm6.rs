@@ -6,9 +6,9 @@ use crate::cpu::h8::{Board, Core, Part};
 use crate::follow::{Clocked, Halt, Hands, Shown, move_from_to};
 use crate::mephisto::Key;
 use crate::opponent::{Program, square_named};
+use crate::player::sensors::{self, SensorBoard};
 use crate::rom::VerifiedSet;
 use crate::run68k::{Leds, ranks_of};
-use crate::sensors::{self, SensorBoard};
 use shakmaty::{Chess, Move, Position, Role, Square};
 
 models! {

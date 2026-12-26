@@ -3,11 +3,11 @@
 //! chessengine interfaces. Only the board LEDs are needed on the Royal family.
 use crate::{
     cpu::hmcs400::{Bus, Cpu, Part},
+    devices::leds::Matrix,
     follow::{Clocked, Halt, Hands, Shown, target},
-    keypad::{self, Keypad},
-    leds::Matrix,
     opponent::Program,
-    pressure::{self, PressureBoard},
+    player::keypad::{self, Keypad},
+    player::pressure::{self, PressureBoard},
     rom::VerifiedSet,
 };
 use shakmaty::{Chess, File, Move, Role, Square};

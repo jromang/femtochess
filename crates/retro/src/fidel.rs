@@ -20,7 +20,7 @@ use crate::bus65::{self, Cpu65, Io65, Memory};
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Square};
 
 use crate::follow::Halt;
-use crate::pressure::{FINGER, LOOK, PAUSE, PressureBoard};
+use crate::player::pressure::{FINGER, LOOK, PAUSE, PressureBoard};
 
 /// How long a finger holds a square of a pressure board down, in ms. MAME's sensor boards read a
 /// click for 100 to 200 ms; a Sensory 9 misses so short a press when it comes while the program

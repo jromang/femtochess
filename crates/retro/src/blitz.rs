@@ -3,12 +3,12 @@
 //! The board comparator is sampled on the falling edge of P36. During
 //! calibration the empty-board threshold applies even with the pieces in place.
 use crate::{
-    board::Magnets,
     cpu::h8::{Board, Core, Part},
+    devices::board::Magnets,
+    devices::leds::Matrix,
     follow::{Clocked, Halt, Hands, Shown},
-    leds::Matrix,
     opponent::{Program, square_named},
-    r65c02::{self, Sensory},
+    player::sensory::{self, Sensory},
     rom::VerifiedSet,
 };
 use shakmaty::{Bitboard, Chess, Move, Role, Square};
@@ -208,7 +208,7 @@ impl Hands for Machine {
             self.press_promotion(r, stop)?;
             return self.set_square(m.to(), true, 0.5, stop);
         }
-        r65c02::play(self, p, m, stop)
+        sensory::play(self, p, m, stop)
     }
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.core.board.mode = 1;
@@ -218,6 +218,6 @@ impl Hands for Machine {
         self.core.run(0.5, stop)
     }
     fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
-        r65c02::answer(self, p, longest, stop)
+        sensory::answer(self, p, longest, stop)
     }
 }

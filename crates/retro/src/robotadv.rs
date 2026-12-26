@@ -51,7 +51,7 @@ impl Model {
     /// orange one of `$A000`, the four 2 KB ones of `$8000`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0xc000]> {
         let part = |from: usize, to: usize| set.get(from..to.min(set.len())).unwrap_or(&[]);
-        crate::r65c02::image(&[
+        crate::image::placed(&[
             (0, part(0, 0x6000)),
             (0xa000, part(0x6000, 0x8000)),
             (0x8000, part(0x8000, 0xa000)),

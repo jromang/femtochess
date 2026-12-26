@@ -3,11 +3,11 @@
 //! and segment order follow Sandro Ronco's chessengine interfaces.
 use crate::{
     cpu::hmcs40::{Bus, Part},
+    devices::leds::Matrix,
     follow::{Clocked, Halt, Hands, Shown, target},
     hmcs::{self, Core},
-    keypad::{self, Keypad},
-    leds::Matrix,
     opponent::{Program, number_in},
+    player::keypad::{self, Keypad},
     rom::VerifiedSet,
 };
 use shakmaty::{Chess, Move, Role};

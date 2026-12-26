@@ -27,10 +27,10 @@ use shakmaty::{CastlingSide, Chess, File, Move, Position, Rank, Role, Square};
 
 use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::i8080;
+use crate::devices::i8255::I8255;
 pub use crate::follow::Halt;
-use crate::i8255::I8255;
-use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::opponent::Program;
+use crate::player::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::rom::VerifiedSet;
 use crate::run80::{Lit, Memories, Sampler, Timebase};
 
@@ -57,7 +57,7 @@ impl Model {
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
         let low = &set[..set.len().min(0x1000)];
         let high = set.get(0x1000..).unwrap_or(&[]);
-        crate::r65c02::image(&[(0, low), (0x2000, high)])
+        crate::image::placed(&[(0, low), (0x2000, high)])
     }
 
     /// The highest level the machine takes.

@@ -26,8 +26,8 @@ use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
+use crate::devices::hd44780::Hd44780;
 pub use crate::follow::Halt;
-use crate::hd44780::Hd44780;
 
 /// Cycles between two NMIs, on every model.
 const TICK: u64 = 0x2000;
@@ -512,8 +512,8 @@ use shakmaty::{Chess, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as ModularKey;
-use crate::pressure::{self, PressureBoard};
-use crate::sensors::{self, SensorBoard};
+use crate::player::pressure::{self, PressureBoard};
+use crate::player::sensors::{self, SensorBoard};
 
 /// How long a finger stays on a key while a level is set (Ronco's interface).
 const TYPING: f64 = 0.25;

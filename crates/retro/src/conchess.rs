@@ -29,9 +29,9 @@ use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Square};
 
-use crate::board::{Click, Magnets};
+use crate::devices::board::{Click, Magnets};
+use crate::devices::leds::{Duty, Matrix};
 pub use crate::follow::Halt;
-use crate::leds::{Duty, Matrix};
 use crate::m6502::{self, Chip, Core, Every, Hardware};
 
 models! {
@@ -450,7 +450,7 @@ impl Level {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, LOOK, PAUSE, PressureBoard};
+use crate::player::pressure::{self, LOOK, PAUSE, PressureBoard};
 
 impl Machine {
     /// Continue, if it waits after a time limit.

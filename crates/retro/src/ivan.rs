@@ -4,11 +4,11 @@
 //! The first Ivan executes code from its speech ROM too. Speech is not played.
 use crate::cpu::h8::{Board, Core, Part};
 use crate::follow::{Clocked, Halt, Hands, Shown, move_from_to};
-use crate::keypad::square_shown;
 use crate::mephisto::{Key, segment_char};
 use crate::opponent::{Program, number_in};
+use crate::player::keypad::square_shown;
+use crate::player::sensors::{self, SensorBoard};
 use crate::rom::VerifiedSet;
-use crate::sensors::{self, SensorBoard};
 use shakmaty::{Chess, Move, Position, Role, Square};
 
 models! {

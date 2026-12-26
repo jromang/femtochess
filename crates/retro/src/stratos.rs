@@ -30,9 +30,9 @@ use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Square};
 
-use crate::board::{Buttons, Click, Magnets};
+use crate::devices::board::{Buttons, Click, Magnets};
+use crate::devices::leds::{Duty, Matrix};
 pub use crate::follow::Halt;
-use crate::leds::{Duty, Matrix};
 use crate::m6502::{self, Chip, Core, Every, Hardware};
 
 models! {
@@ -780,7 +780,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
+use crate::player::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 impl Machine {
     /// The level shown after Level: a square of the board (its LEDs, as the machine sees them).

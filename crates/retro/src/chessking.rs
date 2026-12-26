@@ -46,7 +46,7 @@ const TICK: u64 = 0x10000;
 impl Model {
     /// The 256 KB ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x40000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 

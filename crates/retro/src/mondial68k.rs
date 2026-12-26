@@ -333,7 +333,7 @@ impl Machine {
 use shakmaty::{Chess, File, Move, Rank, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::pressure::{self, FINGER, PressureBoard};
+use crate::player::pressure::{self, FINGER, PressureBoard};
 
 /// How long a finger stays on a key when typing a level or asking the machine.
 const TYPING: f64 = 0.5;

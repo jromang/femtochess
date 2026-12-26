@@ -60,13 +60,13 @@ impl Model {
         let (main, mcu) = set.split_at(z80);
         let low = &main[..main.len().min(0x6000)];
         let high = main.get(0x6000..).unwrap_or(&[]);
-        let mut rom = crate::r65c02::image::<0xc000>(&[(0, low), (0x8000, high)]);
+        let mut rom = crate::image::placed::<0xc000>(&[(0, low), (0x8000, high)]);
         // Where no ROM is, the region reads 0.
         if let Some(rom) = Arc::get_mut(&mut rom) {
             rom[low.len()..0x8000].fill(0);
             rom[0x8000 + high.len()..].fill(0);
         }
-        (rom, crate::r65c02::image(&[(0, mcu)]))
+        (rom, crate::image::placed(&[(0, mcu)]))
     }
 }
 

@@ -25,12 +25,12 @@ use shakmaty::{Chess, Move, Role, Square};
 
 use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::z80;
+use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
-use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::opponent::Program;
+use crate::player::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::rom::VerifiedSet;
 use crate::run80::{Lit, Memories, Sampler, Timebase};
-use crate::z80pio::Z80Pio;
 
 mod trainer;
 use trainer::Trainer;
@@ -68,12 +68,12 @@ impl Model {
     /// at `$0000`, the rest from `$2000`; the first SLC 1 BIOS for the original two-chip archive.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
         match self {
-            Model::Lc80E | Model::Poly880S | Model::Slc1A => crate::r65c02::image(&[(0, set)]),
-            Model::Slc1 => crate::r65c02::image(&[(0, &set[..set.len().min(0x1000)])]),
+            Model::Lc80E | Model::Poly880S | Model::Slc1A => crate::image::placed(&[(0, set)]),
+            Model::Slc1 => crate::image::placed(&[(0, &set[..set.len().min(0x1000)])]),
             _ => {
                 let low = &set[..set.len().min(0x1000)];
                 let high = set.get(0x1000..).unwrap_or(&[]);
-                crate::r65c02::image(&[(0, low), (0x2000, high)])
+                crate::image::placed(&[(0, low), (0x2000, high)])
             }
         }
     }

@@ -122,9 +122,9 @@ impl Model {
     /// (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
         if self.kind() == Kind::Turbo {
-            crate::hitachi::image(&[(0x4000, set)])
+            crate::image::placed(&[(0x4000, set)])
         } else {
-            crate::hitachi::image(&[(0, set)])
+            crate::image::placed(&[(0, set)])
         }
     }
 
@@ -851,7 +851,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, LOOK, PAUSE, Sensory};
+use crate::player::sensory::{self, FINGER, LOOK, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -1143,7 +1143,7 @@ impl Hands for Machine {
     /// putting it down (Ronco's interfaces).
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (Some(role), Some(from)) = (m.promotion(), m.from()) else {
-            return r65c02::play(self, position, m, stop);
+            return sensory::play(self, position, m, stop);
         };
         let to = m.to();
         if self.model.magnets() {
@@ -1174,7 +1174,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

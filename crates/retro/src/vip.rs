@@ -62,7 +62,7 @@ impl Model {
         let mcu = &set[..set.len().min(0x4000)];
         let eprom = set.get(0x4000..).unwrap_or(&[]);
         let (low, high) = eprom.split_at(eprom.len().min(0x4000));
-        crate::hitachi::image(&[(0xc000, mcu), (0x4000, high), (0x8000, low)])
+        crate::image::placed(&[(0xc000, mcu), (0x4000, high), (0x8000, low)])
     }
 
     /// The RAM's window: its first address and its end.

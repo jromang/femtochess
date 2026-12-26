@@ -485,7 +485,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PressureBoard};
+use crate::player::pressure::{self, FINGER, LOOK, PressureBoard};
 
 impl Machine {
     /// Sets the level after New Game: Set Level until as many rank LEDs are lit, then Go.

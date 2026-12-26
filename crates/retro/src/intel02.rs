@@ -10,10 +10,10 @@ use shakmaty::{CastlingSide, Chess, File, Move, Position, Role, Square};
 
 use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::i8080;
+use crate::devices::i8255::I8255;
 pub use crate::follow::Halt;
-use crate::i8255::I8255;
-use crate::keypad::{self, FILES, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::opponent::Program;
+use crate::player::keypad::{self, FILES, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::rom::VerifiedSet;
 use crate::run80::{Lit, Memories, Sampler, Timebase};
 

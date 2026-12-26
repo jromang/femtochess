@@ -327,7 +327,7 @@ use shakmaty::{Chess, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as MephistoKey;
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 impl SensorBoard for Machine {
     /// The shared moves press CL, and a promotion's piece as the Mephistos name them (F6 the

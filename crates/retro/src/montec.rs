@@ -22,8 +22,8 @@ use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
+use crate::devices::pcf2112::Pcf2112;
 pub use crate::follow::Halt;
-use crate::pcf2112::Pcf2112;
 
 /// Cycles between two looks at the LEDs: not a divisor of the ticks.
 const SAMPLE: u64 = 0x7f1;
@@ -371,7 +371,7 @@ use shakmaty::{Chess, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
 use crate::mephisto::Key as ModularKey;
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 impl Model {
     /// The level as Ronco's interfaces write it: the square touched after LEV (`c2`), a file

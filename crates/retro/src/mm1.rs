@@ -60,7 +60,7 @@ impl Model {
 
     /// The 32 KB from `$0000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -305,8 +305,8 @@ use shakmaty::{Chess, Move, Role};
 
 use crate::brikett::{HAND_PAUSE, LIT, TAP, coordinate_key, first_level, lcd_move, level_keys};
 use crate::follow::{Clocked, Hands, Shown, target};
-use crate::keypad::{self, Keypad};
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::player::keypad::{self, Keypad};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 impl Machine {
     /// Sets `level` as Ronco's interfaces do: LEV, the level's keys, ENT. MM I takes a digit,

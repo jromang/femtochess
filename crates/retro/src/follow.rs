@@ -628,11 +628,11 @@ pub(crate) mod tests {
     use shakmaty::{Bitboard, Square};
 
     use super::*;
-    use crate::keypad::{self, Keypad};
     use crate::mephisto::Key;
-    use crate::pressure::{self, PressureBoard};
-    use crate::r65c02::{self, Sensory};
-    use crate::sensors::{self, SensorBoard};
+    use crate::player::keypad::{self, Keypad};
+    use crate::player::pressure::{self, PressureBoard};
+    use crate::player::sensors::{self, SensorBoard};
+    use crate::player::sensory::{self, Sensory};
 
     const NEVER: fn() -> bool = || false;
 
@@ -854,7 +854,7 @@ pub(crate) mod tests {
         assert_eq!(pressure::answer(&mut dark, &position, 75.0, &NEVER), None);
         gave_up_at(dark.now(), 75.0);
         let mut dark = Dark::default();
-        assert_eq!(r65c02::answer(&mut dark, &position, 75.0, &NEVER), None);
+        assert_eq!(sensory::answer(&mut dark, &position, 75.0, &NEVER), None);
         gave_up_at(dark.now(), 75.0);
     }
 

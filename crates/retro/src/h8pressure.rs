@@ -3,12 +3,12 @@
 //! and Sean Riddle). Key sequences follow Sandro Ronco's interfaces.
 //! The Academy is played with speech switched off.
 use crate::{
-    board::Buttons,
     cpu::h8::{Board, Core, Part},
+    devices::board::Buttons,
+    devices::leds::Matrix,
     follow::{Clocked, Halt, Hands, Shown},
-    leds::Matrix,
     opponent::{Program, number_in, square_named},
-    pressure::{self, PAUSE, PressureBoard},
+    player::pressure::{self, PAUSE, PressureBoard},
     rom::VerifiedSet,
 };
 use Kind::{Academy, Legend, Prisma};

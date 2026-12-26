@@ -11,11 +11,11 @@ use shakmaty::{Chess, File, Move, Rank, Role, Square};
 use std::sync::Arc;
 
 use crate::cpu::h8::{Board, Core, Part};
+use crate::devices::leds::Matrix;
 use crate::follow::{self, Clocked, Halt, Hands, Shown};
-use crate::keypad::{self, Keypad};
-use crate::leds::Matrix;
 use crate::opponent::Program;
-use crate::pressure::{self, PressureBoard};
+use crate::player::keypad::{self, Keypad};
+use crate::player::pressure::{self, PressureBoard};
 use crate::rom::VerifiedSet;
 
 models! {

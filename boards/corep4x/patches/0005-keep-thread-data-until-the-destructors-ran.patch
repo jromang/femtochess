@@ -2,14 +2,16 @@ Keep a thread's data readable until its destructors have run
 
 At a thread's end ESP-IDF walks its thread-local values once, freeing each and calling its key's
 destructor if there is one. A value without a destructor can thus be gone when a later destructor
-reads it, where POSIX only sets to NULL the values that have one.
+reads it.
 
 Rust's std keeps the thread's own handle in such a value, on a target without native thread-local
 storage as this one, and drops it in a destructor that runs last: it found nothing, and each thread
 that ended left its handle behind, 184 to 280 bytes of internal RAM. Gaia starts one at each search:
 a game or two took all the memory that the SD card's and the network's DMA need.
 
-Upstream: to be proposed.
+Upstream: Rust no longer relies on it since https://github.com/rust-lang/rust/pull/163799 (merged on
+23 October 2026, Rust 1.101); the same change is proposed to ESP-IDF in
+https://github.com/espressif/esp-idf/pull/19697. To be dropped with either.
 Applied by: components/femtochess_pthread
 
 diff --git a/components/pthread/pthread_local_storage.c b/components/pthread/pthread_local_storage.c

@@ -145,9 +145,9 @@ fn every_change_of_opponent() {
     }
 }
 
-/// The tutor's own Maia, beside Gaia or a vintage machine where both fit, goes for Maia the
-/// opponent and stays for the others; the analysing Gaia that judges is one at a time with the
-/// opponent's.
+/// The tutor's own Maia, beside Gaia or a vintage machine where both fit, becomes the opponent when
+/// Maia plays, and the tutor's again after: it is read once; the analysing Gaia that judges is one
+/// at a time with the opponent's.
 #[test]
 fn the_tutors_engines_follow_the_opponent() {
     let studied = |device: &Device| {
@@ -181,15 +181,11 @@ fn the_tutors_engines_follow_the_opponent() {
         assert_eq!(device.cast.events()[before..], *expected, "{opponent:?}");
         assert_one_of_each(&device);
     };
-    change(
-        Opponent::HumanLike,
-        "e2e4",
-        &["Gaia dropped", "Maia dropped", "Maia built", "Gaia built"],
-    );
-    change(Opponent::Vintage, "d2d4", &["Maia dropped", "Maia built"]);
+    change(Opponent::HumanLike, "e2e4", &["Gaia dropped", "Gaia built"]);
+    change(Opponent::Vintage, "d2d4", &[]);
     change(Opponent::Strong, "c2c4", &["Gaia dropped", "Gaia built"]);
     change(Opponent::Vintage, "g1f3", &["Gaia dropped", "Gaia built"]);
-    change(Opponent::HumanLike, "b2b3", &["Maia dropped", "Maia built"]);
+    change(Opponent::HumanLike, "b2b3", &[]);
 }
 
 /// The game starts while its opponent is still being read: its first search waits for it.
@@ -514,7 +510,7 @@ fn the_provisional_engine_in_maias_place_has_the_preferences_book() {
 }
 
 /// The tutor's own Maia, beside Gaia where both fit, is read once Gaia is built: Gaia's memory
-/// first, at the start and after a change of opponent.
+/// first. A change of opponent reads Gaia again, and Maia no more.
 #[test]
 fn the_tutors_maia_waits_for_gaia_the_opponent_to_be_built() {
     let card = Card::new("tutor-in-turn");
@@ -544,15 +540,14 @@ fn the_tutors_maia_waits_for_gaia_the_opponent_to_be_built() {
     device.until(Device::players_turn);
     device.play("d2d4");
     device.ticks(20);
-    let events = device.cast.events()[before..].to_vec();
-    assert!(!events.contains(&"Maia built".to_string()), "{events:?}");
     device.cast.release_building("Gaia");
     device.until(Device::engine_moved);
     device.play_engines_move();
     device.until(Device::players_turn);
     device.ticks(20);
-    let events = device.cast.events();
-    assert_eq!(events[events.len() - 2..], ["Gaia built", "Maia built"]);
+    let events = device.cast.events()[before..].to_vec();
+    assert!(!events.iter().any(|e| e.starts_with("Maia")), "{events:?}");
+    assert_eq!(events.last().map(String::as_str), Some("Gaia built"));
     assert_one_of_each(&device);
 }
 

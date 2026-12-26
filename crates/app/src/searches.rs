@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use femtochess_core::preferences::Preferences;
+use femtochess_core::preferences::{Preferences, TutorLevel};
 use femtochess_core::session::SearchLimits;
 use femtochess_core::shakmaty::Chess;
 use femtochess_engines::Limits;
@@ -31,7 +31,12 @@ impl App {
         let new_computer = self.follow_computer(prefs);
         let plays = self.roster.engines().plays(prefs.opponent);
         let wanted = OpponentSpec::of(prefs, plays);
-        let unanswered = self.roster.play(wanted, new_computer, prefs.elo);
+        let unanswered = self.roster.play(
+            wanted,
+            new_computer,
+            prefs.elo,
+            prefs.tutor != TutorLevel::Off,
+        );
         self.roster.follow_book(prefs, self.records.files());
         self.roster.set_vintage_speed(prefs.vintage_speed);
         self.apply_maia();

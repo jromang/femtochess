@@ -30,6 +30,8 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
   for good (#304).
 - On the CoreP4X, playing much faster than the voice speaks no longer restarts the board: with the tutor
   and Gaia, the sentences still to be said filled the memory (#303).
+- On the CoreP4X with the tutor, changing from Maia to another opponent no longer restarts the board
+  for want of memory (#285).
 - A game no longer freezes when you move before the hint you asked for has come (#284).
 - A block of the CoreP4X's card that is not read at the first try is read again; an engine or a book
   could be missing until the next start (#304).

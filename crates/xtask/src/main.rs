@@ -133,10 +133,9 @@ fn policy(run: &Runner, update: bool) -> Outcome {
 fn clippy(run: &Runner) -> Outcome {
     let workspace = "clippy --locked --workspace --all-targets -- -D warnings";
     run.cargo(&workspace.split(' ').collect::<Vec<_>>())?;
-    // The emitters were written before the pedantic lints, and are to be rewritten (#299, #300).
     let mut jits = vec!["clippy", "--locked", "--all-targets"];
     jits.extend(JITS);
-    jits.extend(["--", "-D", "warnings", "-A", "clippy::pedantic"]);
+    jits.extend(["--", "-D", "warnings"]);
     run.cargo(&jits)?;
     // In the main workspace's folder: most of what the targets depend on is built already.
     run.cargo_in(
@@ -148,6 +147,9 @@ fn clippy(run: &Runner) -> Outcome {
 /// The vintage machines' JITs, each entry of their code checked. They are features that only the
 /// firmware turns on: the simulator has none of this code, and the workspace's tests neither.
 const JITS: [&str; 4] = ["-p", "femtochess-retro", "--features", "jit-check"];
+
+/// The same as the firmware has them. Their code is not the same: it does not count what it runs.
+const BOARD_JITS: &str = "m68k-jit,h8-jit,avr-jit,sparc-jit,arm-jit";
 
 /// The tests that exist with [`JITS`] alone: the modules of the JITs and what they share.
 const JIT_TESTS: &str = "(test(/(^|::)(jit68k|jit|h8_jit|rv32)::/) | binary(berlin_jit))";
@@ -207,7 +209,15 @@ fn jit(run: &Runner, tests: Tests, measures: &str) -> Outcome {
     if tests == Tests::Full {
         nextest.extend(["--run-ignored", "all"]);
     }
-    run.cargo(&nextest)
+    run.cargo(&nextest)?;
+    // The words that the board's own build emits.
+    let mut words = vec!["nextest", "run", "--locked", "--no-fail-fast", "--lib"];
+    words.extend(["-p", "femtochess-retro", "--features", BOARD_JITS]);
+    words.extend(["-E", "test(rv32::tests::words::)"]);
+    if tests == Tests::Full {
+        words.extend(["--run-ignored", "all"]);
+    }
+    run.cargo(&words)
 }
 
 fn doc(run: &Runner) -> Outcome {

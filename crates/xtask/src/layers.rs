@@ -15,6 +15,7 @@ const LAYERS: [&[&str]; 8] = [
         "m68k",
         "nn",
         "platform",
+        "rv32",
         "sdpack",
     ],
     &[

@@ -153,7 +153,7 @@ The probes compute `(a + (b << 2)) ^ mask` in wrapping 32-bit arithmetic.
 SLJIT's normal function entry and return produced 18 bytes. With the
 same leaf convention as asmkit, SLJIT used an explicit compressed return.
 Both then produced `33 c5 a5 20 31 8d 82 80` for `sh2add`, `c.xor`,
-`c.jr ra`. The [firmware packer test](../../../../crates/retro/src/rv32/compact.rs)
+`c.jr ra`. The [firmware packer test](../../../../crates/rv32/src/compact.rs)
 checks the same bytes. QEMU executed the generated block on 65,536
 input triples. This checks one instruction sequence. It provides no
 estimate of full game speed.

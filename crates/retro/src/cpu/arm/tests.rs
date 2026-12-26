@@ -67,7 +67,7 @@ fn serial_scan_matches_bus_order_flags_and_slice_boundaries() {
         assert_eq!(fast.regs, reference.regs);
         assert_eq!(fast.fiq, reference.fiq);
         assert_eq!(fast.io, reference.io);
-        assert!(fast.ram == reference.ram);
+        assert_eq!(fast.ram, reference.ram);
     }
     c.regs.r[2] += 4;
     assert_eq!(c.scan_loop(1000), 0);
@@ -237,7 +237,7 @@ fn poll_matches_the_interpreter_at_every_budget() {
                 spent += reference.step().expect("the interpreter's");
             }
             assert_eq!((spent, &fast.regs), (clocks, &reference.regs), "{budget}");
-            assert!(fast.ram == reference.ram);
+            assert_eq!(fast.ram, reference.ram);
         }
     }
 }

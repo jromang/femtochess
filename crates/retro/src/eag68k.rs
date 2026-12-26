@@ -29,8 +29,17 @@
 
 mod dual;
 #[cfg(feature = "m68k-jit")]
+mod profile;
+#[cfg(feature = "m68k-jit")]
 pub(crate) use dual::Handoff;
 pub use dual::install_v5_worker;
+#[cfg(any(
+    feature = "m68k-jit-check",
+    all(feature = "m68k-jit", any(test, feature = "board-bench"))
+))]
+pub(crate) use profile::EAG_040;
+#[cfg(feature = "m68k-jit")]
+pub(crate) use profile::{STATUS_PORTS, V5};
 use std::sync::Arc;
 
 use m68k::{IackResponse, Processor, Size};
@@ -815,6 +824,15 @@ impl Io68k for Io {
     fn display_ports(&self) -> Option<(u32, u32)> {
         (self.kind == Kind::Eag040 || (self.kind == Kind::Eag && self.map.fast_base == NONE))
             .then_some((self.map.io_base, self.map.mux_base))
+    }
+
+    #[cfg(feature = "m68k-jit")]
+    fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
+        Some(if self.kind == Kind::Eag040 {
+            &profile::EAG_040
+        } else {
+            &crate::jit68k::FAST_RAM
+        })
     }
 
     #[cfg(feature = "m68k-jit")]

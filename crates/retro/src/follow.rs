@@ -28,6 +28,23 @@
 //! the real hands make the moves on the real board: it never delays the machine's move, and a
 //! live machine's clock keeps up with the wall clock over the game.
 
+#[cfg(feature = "board-bench")]
+mod bench;
+mod probe;
+#[cfg(feature = "key-survey")]
+pub mod survey;
+#[cfg(test)]
+pub(crate) mod tests;
+
+#[cfg(feature = "bench-waits")]
+pub use bench::install_clock;
+#[cfg(feature = "board-bench")]
+pub use bench::install_counters;
+#[cfg(feature = "bench-waits")]
+pub(crate) use bench::{collect_cycles, record_cycles, reset_cycles, stamp};
+#[cfg(feature = "board-bench")]
+pub(crate) use bench::{report_time, start_time};
+
 use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -36,6 +53,28 @@ use femtochess_engines::{Limits, StopFlag};
 use shakmaty::{CastlingSide, Chess, Color, Move, Position, Role, Square};
 
 pub use crate::cpu::Halt;
+use probe::{Phase, Probe, Watch};
+
+#[cfg(any(
+    feature = "m68k-jit",
+    feature = "h8-jit",
+    feature = "avr-jit",
+    feature = "arm-jit",
+    feature = "sparc-jit"
+))]
+use crate::rv32::with_search;
+
+/// Without a translator there is nothing to keep for the search.
+#[cfg(not(any(
+    feature = "m68k-jit",
+    feature = "h8-jit",
+    feature = "avr-jit",
+    feature = "arm-jit",
+    feature = "sparc-jit"
+)))]
+fn with_search<T>(run: impl FnOnce() -> T) -> T {
+    run()
+}
 
 /// The longest a machine may think on a move when no clock bounds it (seconds of its time):
 /// longer is a machine gone astray.
@@ -94,7 +133,6 @@ pub trait Hands: Clocked + Clone {
     fn compact(&mut self) {}
 
     /// Keep a benchmark replay from inheriting the last search's table.
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     fn isolate_search(&mut self) {}
 
     /// Plays `m`, the other side's move in `position`, on the machine's board.
@@ -202,6 +240,15 @@ pub const BACKGROUND: f64 = 1.0 / 16.0;
 /// is a few seconds.
 const LONGEST_IDLE: f64 = 1.0;
 
+/// What the key pressed for "move now" did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    /// The machine showed a move.
+    Taken,
+    /// It showed none in good time.
+    Lost,
+}
+
 /// The machine switched on after the game's last position, running on.
 #[derive(Clone, Debug)]
 struct Live<M> {
@@ -303,16 +350,9 @@ impl<M: Hands> Follower<M> {
     fn remember(&mut self, position: Chess, mut machine: M, waits: bool) {
         // A normal takeback may keep recent transposition entries. Timed
         // replays need the exact original guest RAM, including that cache.
-        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
-        if option_env!("FEMTOCHESS_BENCH_REPLAY") == Some("1") {
-            self.known.push(Known {
-                position,
-                machine,
-                waits,
-            });
-            return;
+        if !Watch::REPLAYS {
+            machine.compact();
         }
-        machine.compact();
         self.known.push(Known {
             position,
             machine,
@@ -352,7 +392,6 @@ impl<M: Hands> Follower<M> {
     /// long after this call as it thought (machine time) once the player's move was entered,
     /// and not before; the wait ends at once if `stop` says so. A live machine takes the
     /// player's move if that is all the game has new for it, and runs on once it has answered.
-    #[expect(clippy::too_many_lines, reason = "to be split by #300")]
     pub fn find(
         &mut self,
         switched_on: impl FnOnce() -> Result<M, Halt>,
@@ -384,100 +423,23 @@ impl<M: Hands> Follower<M> {
         let live = live.filter(|_| same == self.known.len() && positions.len() == same + 1);
         self.known.truncate(same);
         let offset = live.as_ref().map(|live| live.offset);
-        let mut machine = match (live, self.known.last()) {
-            (Some(live), _) => live.machine,
-            (None, Some(known)) => known.machine.clone(),
-            (None, None) => {
-                #[cfg(feature = "rv32-bench")]
-                println!("start boot");
-                #[cfg(feature = "board-bench")]
-                let started = start_time();
-                let m = switched_on().ok()?;
-                #[cfg(feature = "board-bench")]
-                report_time("boot", started, m.seconds());
-                #[cfg(feature = "rv32-bench")]
-                println!("end {}", m.seconds());
-                self.remember(Chess::default(), m.clone(), true);
-                m
-            }
+        let mut machine = match live {
+            Some(live) => live.machine,
+            None => self.rested(switched_on)?,
         };
-        // The rest of the game on the board: the other side's moves by hand; a move of the
-        // machine's side it did not choose cannot be given to it.
-        for pair in positions[self.known.len() - 1..].windows(2) {
-            let m = move_between(pair[0], pair[1])?;
-            if pair[0].turn() == ours {
-                return None;
-            }
-            #[cfg(any(feature = "rv32-bench", feature = "board-bench"))]
-            let mark = machine.seconds();
-            #[cfg(feature = "rv32-bench")]
-            println!("start input");
-            #[cfg(feature = "board-bench")]
-            let started = start_time();
-            machine.play(pair[0], m, stop).ok()?;
-            #[cfg(feature = "board-bench")]
-            report_time("input", started, machine.seconds() - mark);
-            #[cfg(feature = "rv32-bench")]
-            println!("end {}", machine.seconds() - mark);
-            self.remember(pair[1].clone(), machine.clone(), false);
-        }
+        self.enter(&mut machine, &positions, ours, stop)?;
         // White's first move, or the machine takes the side it was waiting for.
         if self.known.last().is_some_and(|known| known.waits) {
             machine.go(stop).ok()?;
         }
-        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
-        if option_env!("FEMTOCHESS_BENCH_REPLAY") == Some("1") {
+        if Watch::REPLAYS {
             machine.isolate_search();
         }
         let entered = machine.seconds();
-        #[cfg(all(
-            feature = "m68k-jit",
-            target_os = "espidf",
-            not(feature = "board-bench")
-        ))]
-        let search_start = self.time.now();
-        #[cfg(feature = "rv32-bench")]
-        println!("start reply");
-        #[cfg(feature = "board-bench")]
-        let started = start_time();
-        #[cfg(any(
-            feature = "m68k-jit",
-            feature = "h8-jit",
-            feature = "avr-jit",
-            feature = "arm-jit",
-            feature = "sparc-jit"
-        ))]
-        let shown =
-            crate::rv32::with_search(|| self.answer(&mut machine, position, longest, stop))?;
-        #[cfg(not(any(
-            feature = "m68k-jit",
-            feature = "h8-jit",
-            feature = "avr-jit",
-            feature = "arm-jit",
-            feature = "sparc-jit"
-        )))]
-        let shown = self.answer(&mut machine, position, longest, stop)?;
-        #[cfg(feature = "board-bench")]
-        report_time("search", started, machine.seconds() - entered);
-        #[cfg(feature = "rv32-bench")]
-        println!("end {}", machine.seconds() - entered);
-        #[cfg(all(
-            feature = "m68k-jit",
-            target_os = "espidf",
-            not(feature = "board-bench")
-        ))]
-        if self.speed == Speed::Fast {
-            let elapsed = self.time.now() - search_start;
-            let guest = machine.seconds() - entered;
-            if elapsed > 0.0 {
-                println!(
-                    "vintage search: {guest:.3} guest s in {elapsed:.3} s, {:.2}x",
-                    guest / elapsed
-                );
-            }
-        }
-        #[cfg(feature = "key-survey")]
-        survey::thought(shown.at - entered);
+        let search = Watch::begin(Phase::Search, self.speed);
+        let shown = with_search(|| self.answer(&mut machine, position, longest, stop))?;
+        search.end(machine.seconds() - entered);
+        Watch::thought(shown.at - entered);
         let ready = begun + shown.at - entered;
         let hurry = || stop() || self.hurry.is_stopped();
         if self.speed != Speed::Fast && !self.time.wait_until(ready, &hurry) && stop() {
@@ -496,6 +458,41 @@ impl<M: Hands> Follower<M> {
         }
         self.remember(after, machine, true);
         Some(shown.m)
+    }
+
+    /// The machine after the last position known, or at the starting position.
+    fn rested(&mut self, switched_on: impl FnOnce() -> Result<M, Halt>) -> Option<M> {
+        if let Some(known) = self.known.last() {
+            return Some(known.machine.clone());
+        }
+        let boot = Watch::begin(Phase::Boot, self.speed);
+        let machine = switched_on().ok()?;
+        boot.end(machine.seconds());
+        self.remember(Chess::default(), machine.clone(), true);
+        Some(machine)
+    }
+
+    /// Makes the rest of the game on the machine's board: the other side's moves by hand. A move
+    /// of the machine's side, `ours`, that it did not choose cannot be given to it.
+    fn enter(
+        &mut self,
+        machine: &mut M,
+        positions: &[&Chess],
+        ours: Color,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<()> {
+        for pair in positions[self.known.len() - 1..].windows(2) {
+            let m = move_between(pair[0], pair[1])?;
+            if pair[0].turn() == ours {
+                return None;
+            }
+            let mark = machine.seconds();
+            let input = Watch::begin(Phase::Input, self.speed);
+            machine.play(pair[0], m, stop).ok()?;
+            input.end(machine.seconds() - mark);
+            self.remember(pair[1].clone(), machine.clone(), false);
+        }
+        Some(())
     }
 
     /// The machine's move, its key pressed again if the player wants it at once. A machine that
@@ -525,59 +522,19 @@ impl<M: Hands> Follower<M> {
         if machine.hurry(stop).is_ok()
             && let Some(shown) = machine.answer_within(position, PROMPT, stop)
         {
-            #[cfg(feature = "key-survey")]
-            survey::note(survey::Press::Taken, machine.seconds() - begun);
+            Watch::hurried(Press::Taken, machine.seconds() - begun);
             return Some(shown);
         }
         if stop() {
             return None;
         }
-        #[cfg(feature = "key-survey")]
-        survey::note(survey::Press::Lost, machine.seconds() - begun);
+        Watch::hurried(Press::Lost, machine.seconds() - begun);
         let known = self.known.last()?;
         *machine = known.machine.clone();
         if known.waits {
             machine.go(stop).ok()?;
         }
         machine.answer_within(position, longest, stop)
-    }
-}
-
-/// What the last key pressed for "move now" did, for `examples/keys.rs`.
-#[cfg(feature = "key-survey")]
-pub mod survey {
-    use std::cell::Cell;
-
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Press {
-        /// The machine showed a move.
-        Taken,
-        /// It showed none in good time.
-        Lost,
-    }
-
-    thread_local! {
-        static LAST: Cell<Option<(Press, f64)>> = const { Cell::new(None) };
-        static THOUGHT: Cell<f64> = const { Cell::new(0.0) };
-    }
-
-    pub(super) fn note(press: Press, seconds: f64) {
-        LAST.set(Some((press, seconds)));
-    }
-
-    pub(super) fn thought(seconds: f64) {
-        THOUGHT.set(seconds);
-    }
-
-    /// What the key did, and how long after the search's start (seconds of the machine's time);
-    /// once.
-    pub fn last() -> Option<(Press, f64)> {
-        LAST.take()
-    }
-
-    /// How long the last move took to be shown (seconds of the machine's time).
-    pub fn seconds() -> f64 {
-        THOUGHT.get()
     }
 }
 
@@ -615,883 +572,4 @@ pub(crate) fn move_from_to(
         .into_iter()
         .filter(|&m| m.from() == Some(from) && target(position, m) == to)
         .find(|m| m.promotion().is_none_or(|role| role == wanted))
-}
-
-#[cfg(test)]
-pub(crate) mod tests {
-    use std::cell::Cell;
-    use std::rc::Rc;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Mutex, MutexGuard, PoisonError};
-
-    use femtochess_engines::Clock;
-    use shakmaty::{Bitboard, Square};
-
-    use super::*;
-    use crate::player::keypad::{self, Keypad};
-    use crate::player::pressure::{self, PressureBoard};
-    use crate::player::sensors::{self, SensorBoard};
-    use crate::player::sensory::{self, Sensory};
-
-    const NEVER: fn() -> bool = || false;
-
-    /// A machine that thinks for ever: its display and its LEDs stay dark. Its copies (the
-    /// follower keeps some) share its clock.
-    #[derive(Clone, Debug, Default)]
-    struct Dark {
-        seconds: Rc<Cell<f64>>,
-    }
-
-    impl Dark {
-        #[expect(clippy::unnecessary_wraps, reason = "what every `run` below ends with")]
-        fn wait(&self, seconds: f64) -> Result<(), Halt> {
-            self.seconds.set(self.seconds.get() + seconds);
-            Ok(())
-        }
-
-        fn now(&self) -> f64 {
-            self.seconds.get()
-        }
-    }
-
-    impl Keypad for Dark {
-        fn shown_move(&mut self, _position: &Chess) -> Option<Move> {
-            None
-        }
-    }
-
-    impl SensorBoard for Dark {
-        fn set_square(
-            &mut self,
-            _square: Square,
-            _occupied: bool,
-            seconds: f64,
-            _stop: &dyn Fn() -> bool,
-        ) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn press_promotion(&mut self, _role: Role, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            Ok(())
-        }
-
-        fn shown_move(&mut self, _position: &Chess) -> Option<Move> {
-            None
-        }
-    }
-
-    impl PressureBoard for Dark {
-        fn press_square(
-            &mut self,
-            _square: Square,
-            seconds: f64,
-            _stop: &dyn Fn() -> bool,
-        ) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn press_promotion(&mut self, _role: Role, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            Ok(())
-        }
-
-        fn look(&mut self) -> (Option<Square>, Option<Role>) {
-            (None, None)
-        }
-    }
-
-    impl Sensory for Dark {
-        fn magnets(&self) -> bool {
-            false
-        }
-
-        fn press_square(
-            &mut self,
-            _square: Square,
-            seconds: f64,
-            _stop: &dyn Fn() -> bool,
-        ) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn set_square(
-            &mut self,
-            _square: Square,
-            _occupied: bool,
-            seconds: f64,
-            _stop: &dyn Fn() -> bool,
-        ) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn press_promotion(&mut self, _role: Role, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            Ok(())
-        }
-
-        fn look(&mut self) -> Bitboard {
-            Bitboard::EMPTY
-        }
-
-        fn promotion(&mut self, _to: Square) -> Option<Role> {
-            None
-        }
-    }
-
-    impl Clocked for Dark {
-        fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.wait(seconds)
-        }
-
-        fn seconds(&self) -> f64 {
-            self.now()
-        }
-    }
-
-    /// Played by its keys.
-    impl Hands for Dark {
-        fn play(
-            &mut self,
-            _position: &Chess,
-            _m: Move,
-            _stop: &dyn Fn() -> bool,
-        ) -> Result<(), Halt> {
-            Ok(())
-        }
-
-        fn go(&mut self, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            Ok(())
-        }
-
-        fn answer_within(
-            &mut self,
-            position: &Chess,
-            longest: f64,
-            stop: &dyn Fn() -> bool,
-        ) -> Option<Shown> {
-            keypad::answer(self, position, longest, stop)
-        }
-    }
-
-    /// The position after 1. e4, and the game to it.
-    fn after_e4() -> (Chess, Vec<Chess>) {
-        let start = Chess::default();
-        let e4 = start
-            .legal_moves()
-            .into_iter()
-            .find(|m| m.to() == Square::E4)
-            .expect("e2e4");
-        let mut position = start.clone();
-        position.play_unchecked(e4);
-        (position.clone(), vec![start, position])
-    }
-
-    fn movetime(seconds: u64) -> Limits {
-        Limits {
-            movetime: Some(Duration::from_secs(seconds)),
-            ..Limits::default()
-        }
-    }
-
-    /// The machine thought until `longest`, give or take a look.
-    fn gave_up_at(thought: f64, longest: f64) {
-        assert!(
-            (longest..=longest + 1.0).contains(&thought),
-            "thought {thought} s for {longest} s"
-        );
-    }
-
-    #[test]
-    fn the_machines_think_as_long_as_the_clocks_allow() {
-        let (black, _) = after_e4();
-        let white = Chess::default();
-        // No clocks: the 4 hours.
-        assert_eq!(longest(&Limits::default(), &white), LONGEST);
-        // A time a move: ten times it and two minutes.
-        assert_eq!(longest(&movetime(5), &white), 170.0);
-        assert_eq!(longest(&movetime(150), &black), 1620.0);
-        // CompuChess's 2 hours a move: the 4 hours, no more.
-        assert_eq!(longest(&movetime(7200), &white), LONGEST);
-        // Clocks: the side to move's time left, its increment and two minutes.
-        let clocks = Limits {
-            clock: Some(Clock {
-                white: Duration::from_secs(600),
-                black: Duration::from_secs(300),
-                increment: Duration::from_secs(2),
-                moves_to_go: Some(20),
-            }),
-            ..Limits::default()
-        };
-        assert_eq!(longest(&clocks, &white), 722.0);
-        assert_eq!(longest(&clocks, &black), 422.0);
-    }
-
-    #[test]
-    fn a_machine_that_shows_no_move_gives_up_at_the_deadline() {
-        let position = Chess::default();
-        let mut dark = Dark::default();
-        assert_eq!(keypad::answer(&mut dark, &position, 75.0, &NEVER), None);
-        gave_up_at(dark.now(), 75.0);
-        let mut dark = Dark::default();
-        assert_eq!(sensors::answer(&mut dark, &position, 75.0, &NEVER), None);
-        gave_up_at(dark.now(), 75.0);
-        let mut dark = Dark::default();
-        assert_eq!(pressure::answer(&mut dark, &position, 75.0, &NEVER), None);
-        gave_up_at(dark.now(), 75.0);
-        let mut dark = Dark::default();
-        assert_eq!(sensory::answer(&mut dark, &position, 75.0, &NEVER), None);
-        gave_up_at(dark.now(), 75.0);
-    }
-
-    #[test]
-    fn a_followed_machine_gives_up_when_the_clocks_say() {
-        let (position, history) = after_e4();
-        for (limits, deadline) in [(movetime(5), 170.0), (Limits::default(), LONGEST)] {
-            let dark = Dark::default();
-            let clock = dark.seconds.clone();
-            let mut follower = Follower::default();
-            let found = follower.find(
-                || Ok(dark),
-                &position,
-                &history,
-                longest(&limits, &position),
-                &NEVER,
-            );
-            assert_eq!(found, None);
-            gave_up_at(clock.get(), deadline);
-        }
-    }
-
-    // ---- Real time and live machines ----
-
-    /// A wall clock that moves only when told: a wait takes no time, the clock jumps to its end.
-    #[derive(Debug, Default)]
-    pub(crate) struct Fake {
-        now: Mutex<f64>,
-    }
-
-    impl Fake {
-        fn advance(&self, seconds: f64) {
-            *self.lock() += seconds;
-        }
-
-        fn lock(&self) -> MutexGuard<'_, f64> {
-            self.now.lock().unwrap_or_else(PoisonError::into_inner)
-        }
-    }
-
-    impl Time for Fake {
-        fn now(&self) -> f64 {
-            *self.lock()
-        }
-
-        fn wait_until(&self, until: f64, stop: &dyn Fn() -> bool) -> bool {
-            if stop() {
-                return false;
-            }
-            let mut now = self.lock();
-            *now = now.max(until);
-            true
-        }
-    }
-
-    /// How long a [`Thinker`]'s player takes to enter a move on its board, and to make its own
-    /// move there (seconds of its time).
-    const ENTRY: f64 = 2.0;
-    const PLACING: f64 = 1.5;
-    /// How often a [`Thinker`] is looked at.
-    const GLANCE: f64 = 0.25;
-
-    /// A machine with a permanent brain: it shows its move (the first legal one) `think` seconds
-    /// of its time after the player's, sooner by what it thought on the player's turn when the
-    /// player played the move it expected (their first legal one). Its host takes `slowness`
-    /// seconds of the fake clock for each second of the machine's.
-    #[derive(Clone, Debug)]
-    struct Thinker {
-        seconds: f64,
-        host: Arc<Fake>,
-        slowness: f64,
-        think: f64,
-        /// The thinking still to do on its move, while it thinks.
-        thinking: Option<f64>,
-        /// What it thought on the player's turn, on the move it expects.
-        pondered: f64,
-        expected: Option<Move>,
-    }
-
-    impl Thinker {
-        fn new(host: &Arc<Fake>, think: f64, slowness: f64) -> Thinker {
-            Thinker {
-                seconds: 0.0,
-                host: host.clone(),
-                slowness,
-                think,
-                thinking: None,
-                pondered: 0.0,
-                expected: None,
-            }
-        }
-    }
-
-    impl Clocked for Thinker {
-        fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.seconds += seconds;
-            self.host.advance(seconds * self.slowness);
-            match self.thinking.as_mut() {
-                Some(left) => *left -= seconds,
-                None => self.pondered += seconds,
-            }
-            Ok(())
-        }
-
-        fn seconds(&self) -> f64 {
-            self.seconds
-        }
-    }
-
-    impl Hands for Thinker {
-        fn play(
-            &mut self,
-            _position: &Chess,
-            m: Move,
-            stop: &dyn Fn() -> bool,
-        ) -> Result<(), Halt> {
-            self.run(ENTRY, stop)?;
-            let head_start = if self.expected == Some(m) {
-                self.pondered
-            } else {
-                0.0
-            };
-            self.thinking = Some((self.think - head_start).max(0.0));
-            self.pondered = 0.0;
-            Ok(())
-        }
-
-        fn go(&mut self, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.thinking = Some(self.think);
-            Ok(())
-        }
-
-        fn answer_within(
-            &mut self,
-            position: &Chess,
-            longest: f64,
-            stop: &dyn Fn() -> bool,
-        ) -> Option<Shown> {
-            let start = self.seconds;
-            while self.thinking.is_some_and(|left| left > 0.0) {
-                if self.seconds - start >= longest || stop() {
-                    return None;
-                }
-                self.run(GLANCE, stop).ok()?;
-            }
-            let at = self.seconds;
-            self.thinking = None;
-            let m = position.legal_moves().first().copied()?;
-            let mut after = position.clone();
-            after.play_unchecked(m);
-            self.expected = after.legal_moves().first().copied();
-            self.run(PLACING, stop).ok()?;
-            Some(Shown { m, at })
-        }
-    }
-
-    /// A follower at `speed` on the fake clock `wall`.
-    fn follower(speed: Speed, wall: &Arc<Fake>) -> Follower<Thinker> {
-        let mut follower = Follower::default();
-        follower.set_speed(speed);
-        follower.set_time(wall.clone());
-        follower
-    }
-
-    /// The machine's move found at once, `think` seconds a move on a host `slowness` times as
-    /// slow; the fake clock's time when it was given.
-    fn answered(speed: Speed, think: f64, slowness: f64) -> (Option<Move>, f64) {
-        let wall = Arc::new(Fake::default());
-        let (position, history) = after_e4();
-        let thinker = Thinker::new(&wall, think, slowness);
-        let mut follower = follower(speed, &wall);
-        let found = follower.find(|| Ok(thinker), &position, &history, LONGEST, &NEVER);
-        (found, wall.now())
-    }
-
-    /// The live machine run on until it has caught the wall clock up.
-    fn idle_until_in_step(follower: &mut Follower<Thinker>) {
-        for _ in 0..100_000 {
-            match follower.idle() {
-                Some(wait) if wait > Duration::ZERO => return,
-                Some(_) => {}
-                None => panic!("no machine is live"),
-            }
-        }
-        panic!("the live machine never caught up");
-    }
-
-    /// The game after 1. e4 and the machine's answer to it, the player's move then played: the
-    /// one the machine expects, or another.
-    fn next_move(position: &Chess, history: &[Chess], ours: Move, expected: bool) -> Vec<Chess> {
-        let mut game = history.to_vec();
-        let mut after = position.clone();
-        after.play_unchecked(ours);
-        game.push(after.clone());
-        let moves = after.legal_moves();
-        let theirs = if expected { moves[0] } else { moves[1] };
-        after.play_unchecked(theirs);
-        game.push(after);
-        game
-    }
-
-    #[test]
-    fn the_options_set_the_speed() {
-        let mut follower = Follower::<Thinker>::default();
-        assert_eq!(follower.speed(), Speed::Fast);
-        assert!(follower.set_option("realtime", "live"));
-        assert_eq!(follower.speed(), Speed::Live);
-        assert!(follower.set_option(REAL_TIME, "real"));
-        assert_eq!(follower.speed(), Speed::Real);
-        assert!(follower.set_option(REAL_TIME, "sometimes"));
-        assert_eq!(follower.speed(), Speed::Real);
-        assert!(follower.set_option(REAL_TIME, "off"));
-        assert_eq!(follower.speed(), Speed::Fast);
-        assert!(!follower.set_option("Level", "a1"));
-        assert_eq!(follower.idle(), None);
-    }
-
-    /// Real time: the move given when the machine showed it, thirty seconds after the player's
-    /// move came; neither the player's move entered on its board nor its own made there delays
-    /// it. As fast as the host allows: at once.
-    #[test]
-    fn a_machine_in_real_time_answers_when_it_shows_its_move() {
-        let (found, given) = answered(Speed::Real, 30.0, 0.0);
-        assert!(found.is_some());
-        assert_eq!(given, 30.0);
-        let (found, given) = answered(Speed::Fast, 30.0, 0.0);
-        assert!(found.is_some());
-        assert_eq!(given, 0.0);
-    }
-
-    /// A host twice as slow as the machine: the move given when the emulation found it (its
-    /// hands' time included), no later.
-    #[test]
-    fn a_machine_slower_than_real_time_is_not_held_back() {
-        let (found, given) = answered(Speed::Real, 30.0, 2.0);
-        assert!(found.is_some());
-        assert_eq!(given, 2.0 * (ENTRY + 30.0 + PLACING));
-    }
-
-    /// The stop flag ends the wait at once, on the host's clock: no move.
-    #[test]
-    fn the_stop_flag_ends_the_wait_at_once() {
-        let (position, history) = after_e4();
-        let thinker = Thinker::new(&Arc::new(Fake::default()), 3600.0, 0.0);
-        let mut follower = Follower::default();
-        follower.set_speed(Speed::Live);
-        let stopped = Arc::new(AtomicBool::new(false));
-        let flag = stopped.clone();
-        let stopper = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(50));
-            flag.store(true, Ordering::Relaxed);
-        });
-        let begun = Instant::now();
-        let stop = || stopped.load(Ordering::Relaxed);
-        let found = follower.find(|| Ok(thinker), &position, &history, LONGEST, &stop);
-        let waited = begun.elapsed();
-        assert!(stopper.join().is_ok());
-        assert_eq!(found, None);
-        assert!(waited < Duration::from_millis(500), "{waited:?}");
-        assert!(!follower.is_live());
-    }
-
-    /// Live: the machine runs on while the player thinks, in step with the wall clock (its
-    /// hands' time on its board waited out first); the player's move is entered on it.
-    #[test]
-    fn a_live_machine_runs_on_the_players_time() {
-        let wall = Arc::new(Fake::default());
-        let (position, history) = after_e4();
-        let mut follower = follower(Speed::Live, &wall);
-        let thinker = Thinker::new(&wall, 30.0, 0.0);
-        let ours = follower
-            .find(|| Ok(thinker), &position, &history, LONGEST, &NEVER)
-            .expect("its move");
-        assert_eq!(wall.now(), 30.0);
-        // Its move showed at 32 s of its time (2 s to enter 1. e4, 30 s to think), was made on
-        // its board by 33.5 s: until the wall clock is there, it waits.
-        assert_eq!(follower.live_seconds(), Some(ENTRY + 30.0 + PLACING));
-        let wait = follower.idle().expect("live");
-        assert!(wait >= Duration::from_secs(1), "{wait:?}");
-        assert_eq!(follower.live_seconds(), Some(ENTRY + 30.0 + PLACING));
-        // The player thinks twenty seconds: so does the machine.
-        wall.advance(20.0);
-        idle_until_in_step(&mut follower);
-        let seconds = follower.live_seconds().expect("live");
-        assert!(
-            (ENTRY + 30.0 + 20.0 - BACKGROUND..=ENTRY + 30.0 + 20.0).contains(&seconds),
-            "{seconds}"
-        );
-        // The player's move, as the machine expected it: it pondered on it, and answers sooner.
-        let game = next_move(&position, &history, ours, true);
-        let now = wall.now();
-        let found = follower.find(
-            || panic!("the live machine"),
-            &game[3],
-            &game,
-            LONGEST,
-            &NEVER,
-        );
-        assert_eq!(found, game[3].legal_moves().first().copied());
-        let thought = wall.now() - now;
-        assert!(thought < 10.0, "{thought}");
-        assert!(follower.is_live());
-    }
-
-    /// Another move than the one it expected: the whole thirty seconds.
-    #[test]
-    fn a_live_machine_that_guessed_wrong_thinks_its_whole_time() {
-        let wall = Arc::new(Fake::default());
-        let (position, history) = after_e4();
-        let mut follower = follower(Speed::Live, &wall);
-        let thinker = Thinker::new(&wall, 30.0, 0.0);
-        let ours = follower
-            .find(|| Ok(thinker), &position, &history, LONGEST, &NEVER)
-            .expect("its move");
-        wall.advance(20.0);
-        idle_until_in_step(&mut follower);
-        let game = next_move(&position, &history, ours, false);
-        let now = wall.now();
-        let found = follower.find(
-            || panic!("the live machine"),
-            &game[3],
-            &game,
-            LONGEST,
-            &NEVER,
-        );
-        assert!(found.is_some());
-        assert_eq!(wall.now() - now, 30.0);
-    }
-
-    /// A takeback: the live machine is switched off, the copy kept at the ply takes over (it
-    /// thinks its thirty seconds again, from where it was); a game that does not start from the
-    /// starting position, a stop, a new game or another speed switch it off too.
-    #[test]
-    fn a_takeback_falls_back_to_the_copies() {
-        let wall = Arc::new(Fake::default());
-        let (position, history) = after_e4();
-        let mut follower = follower(Speed::Live, &wall);
-        let thinker = Thinker::new(&wall, 30.0, 0.0);
-        let ours = follower
-            .find(|| Ok(thinker), &position, &history, LONGEST, &NEVER)
-            .expect("its move");
-        wall.advance(20.0);
-        idle_until_in_step(&mut follower);
-        // Its move taken back: asked again after 1. e4.
-        let now = wall.now();
-        let again = follower.find(
-            || panic!("the copy after 1. e4"),
-            &position,
-            &history,
-            LONGEST,
-            &NEVER,
-        );
-        assert_eq!(again, Some(ours));
-        assert_eq!(wall.now() - now, 30.0);
-        // The copy went on from 2 s of its time, not from the live machine's 52 s.
-        assert_eq!(follower.live_seconds(), Some(ENTRY + 30.0 + PLACING));
-
-        let stopped = follower.find(
-            || panic!("the live machine"),
-            &next_move(&position, &history, ours, true)[3],
-            &next_move(&position, &history, ours, true),
-            LONGEST,
-            &|| true,
-        );
-        assert_eq!(stopped, None);
-        assert!(!follower.is_live());
-
-        follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
-        assert!(follower.is_live());
-        let elsewhere = history[1].clone();
-        assert_eq!(
-            follower.find(
-                || panic!("no machine"),
-                &elsewhere,
-                std::slice::from_ref(&elsewhere),
-                LONGEST,
-                &NEVER,
-            ),
-            None
-        );
-        assert!(!follower.is_live());
-
-        follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
-        assert!(follower.is_live());
-        follower.set_option(REAL_TIME, "real");
-        assert!(!follower.is_live());
-        follower.set_speed(Speed::Live);
-        follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
-        assert!(follower.is_live());
-        follower.clear();
-        assert!(!follower.is_live());
-        assert_eq!(follower.idle(), None);
-    }
-
-    /// A machine that thinks ten seconds and plays its first legal move. Its key makes it play
-    /// the side to move; pressed while it thinks, it plays at once, or (`lost`) stops for good.
-    #[derive(Clone, Debug)]
-    struct Toy {
-        seconds: f64,
-        thinks: Option<f64>,
-        lost: bool,
-        hurried: bool,
-    }
-
-    impl Clocked for Toy {
-        fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            if stop() {
-                return Err(Halt::Stopped);
-            }
-            self.seconds += seconds;
-            Ok(())
-        }
-
-        fn seconds(&self) -> f64 {
-            self.seconds
-        }
-    }
-
-    impl Hands for Toy {
-        fn play(&mut self, _: &Chess, _: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.run(1.0, stop)?;
-            self.thinks = Some(self.seconds + 10.0);
-            Ok(())
-        }
-
-        fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-            self.run(0.5, stop)?;
-            self.hurried = self.thinks.is_some();
-            self.thinks = match self.thinks {
-                Some(_) if self.lost => Some(f64::MAX),
-                Some(_) => Some(self.seconds),
-                None => Some(self.seconds + 10.0),
-            };
-            Ok(())
-        }
-
-        fn answer_within(
-            &mut self,
-            position: &Chess,
-            longest: f64,
-            stop: &dyn Fn() -> bool,
-        ) -> Option<Shown> {
-            let end = self.seconds + longest;
-            while self.thinks.is_none_or(|at| self.seconds < at) {
-                if self.seconds > end {
-                    return None;
-                }
-                self.run(0.25, stop).ok()?;
-            }
-            self.thinks = None;
-            Some(Shown {
-                m: position.legal_moves()[0],
-                at: self.seconds,
-            })
-        }
-    }
-
-    /// The game's next move by the player, then the machine's; or the machine's alone.
-    fn next(
-        follower: &mut Follower<Toy>,
-        lost: bool,
-        game: &mut Vec<Chess>,
-        player: bool,
-    ) -> Option<Move> {
-        let step = |game: &mut Vec<Chess>, m: Move| {
-            let mut after = game.last().cloned().unwrap_or_default();
-            after.play_unchecked(m);
-            game.push(after);
-        };
-        if player {
-            let moves = game.last()?.legal_moves();
-            step(game, moves[moves.len() - 1]);
-        }
-        let toy = Toy {
-            seconds: 0.0,
-            thinks: None,
-            lost,
-            hurried: false,
-        };
-        let position = game.last()?.clone();
-        let m = follower.find(|| Ok(toy), &position, game, 60.0, &NEVER)?;
-        step(game, m);
-        Some(m)
-    }
-
-    fn thought(follower: &Follower<Toy>) -> f64 {
-        let known = &follower.known;
-        let [.., before, after] = known.as_slice() else {
-            panic!("two positions")
-        };
-        after.machine.seconds - before.machine.seconds
-    }
-
-    /// "Move now": its key pressed after a second, the move comes; a machine lost by the key
-    /// thinks again from the start, and plays.
-    #[test]
-    fn hurried() {
-        for lost in [false, true] {
-            let mut follower = Follower::default();
-            let mut game = vec![Chess::default()];
-            next(&mut follower, lost, &mut game, true).expect("a move");
-            assert!((9.9..10.5).contains(&thought(&follower)));
-            let hurry = StopFlag::new();
-            hurry.stop();
-            follower.hurried_by(&hurry);
-            next(&mut follower, lost, &mut game, true).expect("a move");
-            let last = follower.known.last().expect("known");
-            assert_eq!(last.machine.hurried, !lost);
-            let seconds = thought(&follower);
-            assert!(
-                if lost { seconds > 9.9 } else { seconds < 2.5 },
-                "{seconds}"
-            );
-        }
-    }
-
-    /// The machine takes the other side on the player's turn, and gives it back; the copies kept
-    /// at each ply follow a change taken back before its move is made.
-    #[test]
-    fn sides_changed() {
-        let mut follower = Follower::default();
-        let mut game = vec![Chess::default()];
-        // White from the start, then Black on the player's turn, and White again.
-        for player in [false, true, false, true, false, true] {
-            assert!(next(&mut follower, false, &mut game, player).is_some());
-        }
-        assert_eq!(follower.known.len(), game.len());
-        // Its move not made after all: the player's is, and it answers.
-        assert!(next(&mut follower, false, &mut game, false).is_some());
-        game.pop();
-        assert!(next(&mut follower, false, &mut game, true).is_some());
-        assert_eq!(follower.known.len(), game.len());
-    }
-}
-
-#[cfg(feature = "board-bench")]
-static COUNTERS: std::sync::OnceLock<fn(bool) -> [u64; 15]> = std::sync::OnceLock::new();
-
-#[cfg(feature = "bench-waits")]
-static CLOCK: std::sync::OnceLock<fn() -> u32> = std::sync::OnceLock::new();
-
-#[cfg(feature = "bench-waits")]
-pub fn install_clock(read: fn() -> u32) {
-    let _ = CLOCK.set(read);
-}
-
-#[cfg(feature = "bench-waits")]
-pub(crate) fn stamp() -> u32 {
-    CLOCK.get().map_or(0, |read| read())
-}
-
-#[cfg(feature = "bench-waits")]
-thread_local! {
-    static LOCAL: std::cell::Cell<[u64; 4]> = const { std::cell::Cell::new([0; 4]) };
-}
-
-#[cfg(feature = "bench-waits")]
-pub(crate) use crate::cpu::linked::{entry as linked_entry, step as linked_step};
-
-#[cfg(feature = "bench-waits")]
-static WAITS: std::sync::Mutex<[[u64; 4]; 2]> = std::sync::Mutex::new([[0; 4]; 2]);
-
-/// The counts, whole even after a panic: they are only added to.
-#[cfg(feature = "bench-waits")]
-fn waits() -> std::sync::MutexGuard<'static, [[u64; 4]; 2]> {
-    WAITS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-#[cfg(feature = "bench-waits")]
-pub(crate) fn reset_cycles() {
-    LOCAL.set([0; 4]);
-}
-
-#[cfg(feature = "bench-waits")]
-pub(crate) fn record_cycles(index: usize, start: u32, wait: u32) {
-    let elapsed = stamp().wrapping_sub(start);
-    let mut totals = LOCAL.get();
-    totals[index] += u64::from(elapsed.saturating_sub(wait));
-    totals[1] += u64::from(wait);
-    LOCAL.set(totals);
-}
-
-#[cfg(feature = "bench-waits")]
-pub(crate) fn collect_cycles(role: usize) {
-    let sample = LOCAL.replace([0; 4]);
-    for (total, value) in waits()[role].iter_mut().zip(sample) {
-        *total += value;
-    }
-}
-
-/// Engine cycles, both cores' L1 misses and core 1 cache traffic.
-/// The array order matches femto_bench_cache_sample on CoreP4X.
-#[cfg(feature = "board-bench")]
-pub fn install_counters(sample: fn(bool) -> [u64; 15]) {
-    let _ = COUNTERS.set(sample);
-}
-
-#[cfg(feature = "board-bench")]
-pub(crate) fn start_time() -> (Instant, Option<[u64; 15]>) {
-    #[cfg(feature = "bench-waits")]
-    {
-        crate::cpu::linked::reset();
-        *waits() = [[0; 4]; 2];
-    }
-    (Instant::now(), COUNTERS.get().map(|sample| sample(true)))
-}
-
-/// Both clocks in microseconds, sampled before any serial output.
-#[cfg(feature = "board-bench")]
-pub(crate) fn report_time(
-    phase: &str,
-    (started, before): (Instant, Option<[u64; 15]>),
-    guest: f64,
-) {
-    let wall = started.elapsed().as_micros();
-    if let (Some(before), Some(sample)) = (before, COUNTERS.get()) {
-        let now = sample(false);
-        let counts: [u64; 15] = std::array::from_fn(|i| now[i].wrapping_sub(before[i]));
-        let [
-            cycles,
-            i0,
-            i1,
-            d0,
-            d1,
-            ih,
-            ic,
-            ir,
-            lh,
-            lm,
-            lr,
-            dr,
-            dw,
-            er,
-            ew,
-        ] = counts;
-        println!("P4COUNTERS {phase} {cycles} {i0} {i1} {d0} {d1}");
-        println!("P4CACHE {phase} {ih} {ic} {ir} {lh} {lm} {lr} {dr} {dw} {er} {ew}");
-    }
-    #[cfg(feature = "bench-waits")]
-    {
-        let [entries, early, steps] = crate::cpu::linked::counts();
-        if entries != 0 || steps != 0 {
-            println!("P4LINKED {phase} {entries} {early} {steps}");
-        }
-        let samples = *waits();
-        if samples != [[0; 4]; 2] {
-            for (role, [work, native, rust, fallback]) in
-                ["primary", "secondary"].into_iter().zip(samples)
-            {
-                println!("P4WAIT {phase} {role} {work} {native} {rust} {fallback}");
-            }
-        }
-    }
-    println!("BOARDTEST PHASE {phase} {:.0} {wall}", guest * 1e6);
 }

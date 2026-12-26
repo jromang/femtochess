@@ -25,6 +25,10 @@ profiles with the same R30 archives on CoreP4X at both L2 sizes.
 The [V11 LLVM AOT experiment](../../../docs/measurements/vintage-rv32/aot.md) compares five offline builds
 with the current JIT under QEMU and includes a local reproduction script.
 
+The [V11 studies](corep4x/v11-traces.md) compare some fifty variants of the 68k translator, of which
+two were kept. The others are in the source up to
+[6696557](https://github.com/jromang/femtochess/tree/6696557), and their results in these pages.
+
 See [H8S/2000](../h8s.md#performance) for the Star Diamond JIT measurements,
 differential replay and firmware game with takeback. The [Star Sapphire
 references](ssapphire-openings.csv) cover all twenty legal opening moves.

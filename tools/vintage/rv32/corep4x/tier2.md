@@ -92,13 +92,13 @@ loads. This runs inside the firmware with no LLVM runtime.
   no heat. Entry cost is capped at 256 clocks. A scheduler deadline
   contributes a second PC observation with weight 128. Samples stop at
   4,096 calls or at 125,000 sampled clocks after at least 128 samples.
-* [Extraction](../../../../crates/retro/src/rv32/hot.rs) starts with
+* [Extraction](../../../../crates/rv32/src/hot.rs) starts with
   up to six 64-byte guest ranges. It follows direct edges and includes
   recovery code, then retries with fewer ranges if necessary. A hot
   section can occupy at most 14 KiB. H8 far jumps are recognized as
   AUIPC/JALR pairs. Known cold destinations point to retained first-tier
   labels. Unresolved indirect transfers still check the guest PC.
-* [Optimization](../../../../crates/retro/src/rv32/ir.rs) threads
+* [Optimization](../../../../crates/rv32/src/values.rs) threads
   jumps, skips proven invariant reloads on loop back edges, folds
   constants, fuses scaled adds and memory displacements, removes dead
   integer writes and assigns short-lived values to available RV32C

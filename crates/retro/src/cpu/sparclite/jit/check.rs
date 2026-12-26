@@ -2,24 +2,28 @@
 use super::{BASE, START, TEXT};
 use crate::cpu::sparclite::{Core, Port, RAM, ROM, SIZE};
 
-/// Check aliased and spilled operands and all three multiplier timings.
-/// Check fused branches, annulled slots and record window boundaries.
-pub fn check_arithmetic() -> usize {
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    struct Pins;
-    impl Port for Pins {
-        fn input(&self) -> u32 {
-            0
-        }
-        fn output(&mut self, _: u32) {}
-        fn pins(&self) -> (u32, u32) {
-            (0, 0)
-        }
-        fn finish(&mut self, _: u32, _: u32, _: u32) {
-            unreachable!()
-        }
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Pins;
+impl Port for Pins {
+    fn input(&self) -> u32 {
+        0
     }
-    let mut core = Core::new(&vec![0; ROM], Pins);
+    fn output(&mut self, _: u32) {}
+    fn pins(&self) -> (u32, u32) {
+        (0, 0)
+    }
+    fn finish(&mut self, _: u32, _: u32, _: u32) {
+        unreachable!()
+    }
+}
+/// Where each kind of case is in the program.
+struct Places {
+    branches: usize,
+    windows: usize,
+    slot: usize,
+}
+
+fn program() -> (Vec<u32>, Places) {
     let mut words = Vec::new();
     for op in [10, 11, 26, 27, 40, 44, 48] {
         for d in [0, 3, 7, 8, 21, 22] {
@@ -28,7 +32,7 @@ pub fn check_arithmetic() -> usize {
             }
         }
     }
-    let singles = words.len();
+    let branches = words.len();
     for k in [-2048i32, -2047, -1, 0, 1, 2047, 2048] {
         for cond in [1, 3, 5, 7, 9, 11, 13, 15] {
             for (annul, slot) in [
@@ -48,7 +52,7 @@ pub fn check_arithmetic() -> usize {
             }
         }
     }
-    let records = words.len();
+    let windows = words.len();
     // Update %g6 inside the chain, then touch both ends of the window.
     for op in [0, 1, 2, 4, 5, 6, 9, 10] {
         let size = match op & 3 {
@@ -64,18 +68,43 @@ pub fn check_arithmetic() -> usize {
             ]);
         }
     }
-    let jump = words.len();
+    let slot = words.len();
     // The target stays live across the first LDUB. The second LDUB
     // executes at the indirect destination with the RAM tag restored.
     words.extend([0x81c2_0000, 0xd208_6000, 0, 0xd408_6001, 0]);
+    let places = Places {
+        branches,
+        windows,
+        slot,
+    };
+    (words, places)
+}
+
+/// Check aliased and spilled operands and all three multiplier timings.
+/// Check fused branches, annulled slots and record window boundaries.
+pub fn check_arithmetic() -> usize {
+    let (words, places) = program();
+    let mut core = Core::new(&vec![0; ROM], Pins);
     let offset = 0x28000 / 4;
     std::sync::Arc::make_mut(&mut core.rom)[offset..offset + words.len()].copy_from_slice(&words);
     core.ram[START..START + words.len()].copy_from_slice(&words);
+    check_operands(&mut core, &words[..places.branches])
+        + check_branches(&mut core, places.branches..places.windows)
+        + check_windows(&mut core, places.windows..places.slot)
+        + check_slot(&mut core, places.slot)
+}
+
+/// The program's address of a word.
+fn address(word: usize) -> u32 {
+    BASE + word as u32 * 4
+}
+
+fn check_operands(core: &mut Core<Pins>, words: &[u32]) -> usize {
     let mut checked = 0;
-    for (i, word) in words[..singles].iter().enumerate() {
+    for (i, word) in words.iter().enumerate() {
         for value in [0u32, 1, 255, 256, 65535, 65536, 0x80000000, u32::MAX] {
             let c = &mut core.cpu;
-            c.pc = BASE + i as u32 * 4;
+            c.pc = address(i);
             c.npc = c.pc + 4;
             c.psr = 0x02b000c0;
             c.y = !value;
@@ -89,14 +118,19 @@ pub fn check_arithmetic() -> usize {
             checked += 1;
         }
     }
-    for i in (singles..records).step_by(5) {
+    checked
+}
+
+fn check_branches(core: &mut Core<Pins>, places: std::ops::Range<usize>) -> usize {
+    let mut checked = 0;
+    for i in places.step_by(5) {
         for value in [0, 1, 0x7fff_ffff, 0x8000_0000, u32::MAX] {
             // One clock retires the producer. With one more clock the
             // interpreter may need to take over at the branch, since
             // its delay slot would cross the deadline.
             for (start, budget, expected) in [(i, 1, 0), (i, 2, 1), (i, 3, 0), (i + 1, 2, 0)] {
                 let c = &mut core.cpu;
-                c.pc = BASE + start as u32 * 4;
+                c.pc = address(start);
                 c.npc = c.pc + 4;
                 c.psr = 0x02b000c0;
                 c.regs[8] = value;
@@ -104,7 +138,7 @@ pub fn check_arithmetic() -> usize {
                 core.native(&mut left).expect("SPARC branch block");
                 if budget == 2 && start == i && left == 0 {
                     // Untaken, non-annulled Bicc can retire by itself.
-                    assert_eq!(core.cpu.pc, BASE + (i as u32 + 2) * 4);
+                    assert_eq!(core.cpu.pc, address(i + 2));
                 } else if budget == 2 && start == i && left < 0 {
                     // An untaken annulled branch consumes two clocks in
                     // one step, without executing the delay instruction.
@@ -116,7 +150,12 @@ pub fn check_arithmetic() -> usize {
             }
         }
     }
-    for i in (records..jump).step_by(3) {
+    checked
+}
+
+fn check_windows(core: &mut Core<Pins>, places: std::ops::Range<usize>) -> usize {
+    let mut checked = 0;
+    for i in places.step_by(3) {
         for (g, valid) in [
             (RAM + 4092, false),
             (RAM + 4096, true),
@@ -130,7 +169,7 @@ pub fn check_arithmetic() -> usize {
             (0, false),
         ] {
             let c = &mut core.cpu;
-            c.pc = BASE + i as u32 * 4;
+            c.pc = address(i);
             c.npc = c.pc + 4;
             c.regs[6] = g.wrapping_sub(4);
             c.regs[8] = 0x1234_5678;
@@ -140,9 +179,15 @@ pub fn check_arithmetic() -> usize {
             checked += 1;
         }
     }
+    checked
+}
+
+/// A load in the slot of an indirect jump.
+fn check_slot(core: &mut Core<Pins>, jump: usize) -> usize {
+    let mut checked = 0;
     for (addr, budget, expected) in [(RAM, 2, 2), (RAM, 3, -1), (RAM, 6, 0), (RAM - 1, 6, 6)] {
         let c = &mut core.cpu;
-        c.pc = BASE + jump as u32 * 4;
+        c.pc = address(jump);
         c.npc = c.pc + 4;
         c.regs[8] = c.pc + 12;
         c.regs[1] = addr;

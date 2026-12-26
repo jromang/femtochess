@@ -36,6 +36,7 @@ femtochess-puzzles = { path = "crates/puzzles" }
 femtochess-random = { path = "crates/random" }
 femtochess-remote = { path = "crates/remote" }
 femtochess-retro = { path = "crates/retro" }
+femtochess-rv32 = { path = "crates/rv32" }
 femtochess-rv32-sim = { path = "crates/rv32-sim" }
 # Without its software SHA-512: the PC's crates that check signatures ask for it
 # (`software-sha512`), a board installs its own (crates/sdpack/src/hash.rs).
@@ -183,6 +184,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.femtochess-retro]
+opt-level = 3
+
+[profile.dev.package.femtochess-rv32]
 opt-level = 3
 
 # Each instruction that a JIT emits is interpreted in the tests.

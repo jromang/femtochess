@@ -40,6 +40,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 0 | `i18n` | The texts in six languages (Fluent; English is the reference) |
 | 0 | `m68k` | The Motorola 68k cores, from rc-m68k |
 | 0 | `nn` | Neural-network kernels: f32, and int8 bit for bit as the board computes them |
+| 0 | `rv32` | An assembler of the board's instructions, for `retro`'s JITs: typed operands, checked constants |
 | 0 | `sdpack` | The signed manifest of a release |
 | 1 | `core` | Move detection, game, clocks, `Session`, preferences, PGN |
 | 1 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |

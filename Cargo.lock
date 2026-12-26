@@ -2059,6 +2059,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-rv32"
+version = "0.2.9"
+dependencies = [
+ "femtochess-rv32-sim",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "femtochess-rv32-sim"
 version = "0.2.9"
 dependencies = [

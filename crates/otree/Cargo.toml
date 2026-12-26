@@ -13,5 +13,12 @@ femtochess-polyglot.workspace = true
 shakmaty.workspace = true
 thiserror.workspace = true
 
+[dev-dependencies]
+femtochess-otree = { path = ".", features = ["builder"] }
+
+[features]
+# Writing the file (src/builder.rs): for the PC's tools and the tests, never the boards'.
+builder = []
+
 [lints]
 workspace = true

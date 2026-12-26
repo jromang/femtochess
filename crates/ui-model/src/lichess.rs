@@ -10,7 +10,7 @@ use femtochess_lichess::play::Followed;
 use crate::command::{LichessCommand, OnlineCommand};
 use crate::navigation::{Asked, Touch};
 use crate::online::{LichessPage, challenge_clock, lichess_view};
-use crate::{Account, Applied, Failure, OnlineRequest, Ui, View, text};
+use crate::{Account, Applied, Failure, OnlineRequest, Qr, Ui, View, text};
 
 /// A game asked of Lichess that has not started.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +24,11 @@ pub(crate) enum Waiting {
 /// The account, the games looked for and the one followed.
 #[derive(Clone, Debug)]
 pub(crate) struct Lichess {
+    /// As [`Lichess::set_account`] left it.
     pub(crate) account: Account,
+    /// The code that a phone scans to sign in, while that is waited for: made once, not at each
+    /// view.
+    code: Option<Qr>,
     /// The signed-in account's ratings, by pool.
     pub(crate) ratings: Ratings,
     pub(crate) waiting: Option<Waiting>,
@@ -46,6 +50,7 @@ impl Default for Lichess {
     fn default() -> Lichess {
         Lichess {
             account: Account::default(),
+            code: None,
             ratings: Ratings::default(),
             waiting: None,
             label: String::new(),
@@ -59,6 +64,14 @@ impl Default for Lichess {
 }
 
 impl Lichess {
+    pub(crate) fn set_account(&mut self, account: Account) {
+        self.code = match &account {
+            Account::Waiting { qr_text, .. } => Qr::new(qr_text),
+            _ => None,
+        };
+        self.account = account;
+    }
+
     /// Waits for a game to start, described by `label`.
     fn wait(&mut self, waiting: Waiting, label: String) {
         self.waiting = Some(waiting);
@@ -241,9 +254,11 @@ impl Ui {
     /// Lichess's screen on this page; over the lobby, what is waited for or a challenge.
     pub(crate) fn lichess_screen(&self, page: LichessPage) -> View {
         match page {
-            LichessPage::Account => {
-                View::Lichess(lichess_view(self.language(), &self.lichess.account))
-            }
+            LichessPage::Account => View::Lichess(lichess_view(
+                self.language(),
+                &self.lichess.account,
+                self.lichess.code.as_ref(),
+            )),
             LichessPage::Lobby if self.lichess.waiting.is_some() => {
                 View::Seeking(self.seeking_view())
             }

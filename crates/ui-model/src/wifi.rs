@@ -73,7 +73,7 @@ pub(crate) fn wifi_view(lang: Language, ui: &Ui) -> WifiView {
     if !ui.network.has_radio {
         return view(lang, text::ETHERNET, summary(lang, ui), Vec::new());
     }
-    let mut page = station_view(lang, &ui.network.wifi);
+    let mut page = station_view(lang, &ui.network);
     if ui.network.ethernet.is_some() && !matches!(ui.network.wifi, State::SettingUp(_)) {
         page.detail = summary(lang, ui);
     }
@@ -112,9 +112,9 @@ fn web_view(lang: Language, url: Option<&str>, code: Option<&str>, error: bool) 
     page
 }
 
-fn station_view(lang: Language, state: &State) -> WifiView {
+fn station_view(lang: Language, network: &Network) -> WifiView {
     let set_up = Action::new(text::set_up_a_network(lang), Command::WifiSetup);
-    match state {
+    match &network.wifi {
         State::Starting => view(
             lang,
             text::wifi(lang),
@@ -150,18 +150,18 @@ fn station_view(lang: Language, state: &State) -> WifiView {
                 Action::new(text::forget(lang), Command::WifiForget),
             ],
         ),
-        State::SettingUp(setup) => setting_up(lang, setup),
+        State::SettingUp(setup) => setting_up(lang, setup, network.code.as_ref()),
     }
 }
 
-fn setting_up(lang: Language, setup: &Setup) -> WifiView {
+fn setting_up(lang: Language, setup: &Setup, code: Option<&Qr>) -> WifiView {
     let cancel = vec![Action::new(text::cancel(lang), Command::WifiCancel)];
     if let Some(ssid) = &setup.joining {
         return view(lang, ssid, text::connecting(lang), cancel);
     }
     if !setup.phone {
         let mut v = view(lang, text::scan(lang), text::scan_wifi_hint(lang), cancel);
-        v.qr = Qr::new(&setup.qr_text);
+        v.qr = code.cloned();
         v.detail = text::own_network(lang, &setup.network, &setup.password);
         return v;
     }
@@ -188,8 +188,11 @@ fn setting_up(lang: Language, setup: &Setup) -> WifiView {
 pub(crate) struct Network {
     pub(crate) ethernet: Option<std::net::Ipv4Addr>,
     pub(crate) has_radio: bool,
-    /// Where the board stands with Wi-Fi.
+    /// Where the board stands with Wi-Fi ([`Ui::on_wifi`] sets it, with its code).
     pub(crate) wifi: State,
+    /// The code that a phone scans to join the board's own network, while that is offered: made
+    /// once, not at each view.
+    code: Option<Qr>,
     /// FemtoChess Web's page.
     pub(crate) web: Option<WifiView>,
 }
@@ -200,6 +203,7 @@ impl Default for Network {
             ethernet: None,
             has_radio: true,
             wifi: State::default(),
+            code: None,
             web: None,
         }
     }
@@ -213,6 +217,10 @@ impl Ui {
 
     /// News from the Wi-Fi.
     pub(crate) fn on_wifi(&mut self, state: State) {
+        self.network.code = match &state {
+            State::SettingUp(setup) => Qr::new(&setup.qr_text),
+            _ => None,
+        };
         self.network.wifi = state;
     }
 

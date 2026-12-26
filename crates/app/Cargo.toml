@@ -40,6 +40,9 @@ femtochess-wifi.workspace = true
 log.workspace = true
 
 [dev-dependencies]
+# The files that the tests put on their card.
+femtochess-otree = { workspace = true, features = ["builder"] }
+femtochess-puzzles = { workspace = true, features = ["builder"] }
 femtochess-polyglot.workspace = true
 femtochess-test-support.workspace = true
 # Releases signed with the test key, in the tests, checked in software.

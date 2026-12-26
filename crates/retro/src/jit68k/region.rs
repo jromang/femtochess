@@ -496,7 +496,7 @@ mod copy_test {
 #[cfg(any(feature = "board-bench", feature = "m68k-jit-check"))]
 pub fn check_copy() {
     const BASE: u32 = 0x101_8000;
-    let mut bank = crate::eag68k::FastRam::new();
+    let mut bank = crate::bus68k::FastRam::new();
     let ram = bank.bytes();
     ram[..TEXT].fill(0xff);
     ram[..2].copy_from_slice(&[0x74, 3]); // MOVEQ #3,D2
@@ -512,7 +512,7 @@ pub fn check_copy() {
         let bus = Bus68k::new(u32::MAX, &mut pins, &mut io)
             .rom(0, bytemuck::cast_slice(&rom), 0)
             .ram(BASE, ram, 0);
-        Region::compile(&bus, &crate::eag68k::EAG_040, Some(anchor)).expect("copy region")
+        Region::compile(&bus, &crate::jit68k::EAG_040, Some(anchor)).expect("copy region")
     };
     for (src, dst, left) in [
         (0x4400, 0x4600, 796),

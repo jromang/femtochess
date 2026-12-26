@@ -7,7 +7,7 @@
 use super::copy_test::NoIo;
 use super::{BANK, Region, TEXT, check_copy};
 use crate::bus68k::{Bus68k, Pins};
-use crate::eag68k::EAG_040;
+use crate::jit68k::EAG_040;
 use m68k::{Cpu, Model};
 use std::sync::Arc;
 

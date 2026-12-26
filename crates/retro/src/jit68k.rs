@@ -16,10 +16,9 @@ pub use region::classic::check_classic;
 pub(crate) use region::classic::{Classic, Frame};
 mod rv32;
 mod translate;
-pub(crate) use profile::{HashBank, JitProfile, Recorded, Rom};
-
-/// The profile of the machines that have nothing but their fast RAM.
-pub(crate) static FAST_RAM: JitProfile = JitProfile::FAST_RAM;
+pub(crate) use profile::{
+    BERLIN_PRO, EAG_040, FAST_RAM, GENIUS, JitProfile, MODULE, Recorded, Rom, TOURNAMENT,
+};
 
 use crate::bus68k::{self, Bus68k};
 use femtochess_rv32::Binary;

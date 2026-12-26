@@ -199,7 +199,7 @@ impl Native for Mapping {
 /// place of the pointers. The two words behind them are the shared ones themselves.
 mod handoff {
     use super::{Backing, Segment};
-    use crate::eag68k::Handoff;
+    use crate::bus68k::link::Handoff;
     use std::mem::offset_of;
 
     const REQUEST: u32 = 0x1300_0000;

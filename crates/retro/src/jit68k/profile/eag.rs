@@ -1,26 +1,5 @@
 //! What the translator is told of the boards with a 68020, a 68030 or a 68040.
-use crate::jit68k::{HashBank, JitProfile, Recorded};
-
-/// The Elite Avant Garde V5's processors, which wait for one another at their latches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum V5 {
-    Primary,
-    Secondary,
-}
-
-impl V5 {
-    /// The processor that has its RAM of `ram` bytes at `base`, and a ROM of `rom` bytes.
-    pub(crate) fn of(base: u32, ram: u32, rom: u32) -> Option<Self> {
-        match (base, ram, rom) {
-            (0x10_4000, 0x4000, 0x2_0000) => Some(Self::Primary),
-            (0x4_4000, 0x4000, 0x1_0000) => Some(Self::Secondary),
-            _ => None,
-        }
-    }
-}
-
-/// Where each reads the status of its latch.
-pub(crate) const STATUS_PORTS: [u32; 2] = [0x14_0000, 0x50_0002];
+use super::{HashBank, JitProfile, Recorded};
 
 /// The 68040's. The program keeps A5 on its data segment.
 pub(crate) static EAG_040: JitProfile = JitProfile {

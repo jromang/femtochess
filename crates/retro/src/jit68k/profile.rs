@@ -4,7 +4,15 @@
 //! None of it is trusted with more than speed. An address that is not where the profile says goes
 //! to the interpreter, a place that is not what was recorded is translated as any other, and what
 //! a program keeps in a register is checked in the code before it is relied on.
+mod eag;
+mod modules;
+
+pub(crate) use eag::EAG_040;
+pub(crate) use modules::{BERLIN_PRO, GENIUS, MODULE, TOURNAMENT};
 use std::ops::Range;
+
+/// The machines that have nothing but their fast RAM.
+pub(crate) static FAST_RAM: JitProfile = JitProfile::FAST_RAM;
 
 #[derive(Debug)]
 pub(crate) struct JitProfile {

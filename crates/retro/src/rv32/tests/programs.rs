@@ -9,9 +9,9 @@
 use super::host;
 use crate::bus68k::{Bus68k, Io68k, Pins, run_slice};
 use crate::cpu::{arm, avr8, h8, h8s, sparclite};
-use crate::eag68k::EAG_040;
+use crate::jit68k::EAG_040;
 use crate::jit68k::{FAST_RAM, JitProfile, Target};
-use crate::modular::{MODULE, TOURNAMENT};
+use crate::jit68k::{MODULE, TOURNAMENT};
 use m68k::{Model, Processor, Size};
 use std::sync::Arc;
 

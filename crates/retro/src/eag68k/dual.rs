@@ -2,6 +2,9 @@
 //! and port for the whole run. Only two atomic words cross cores per slice.
 //! Snapshots are taken between runs, when the worker has been joined.
 use super::{Halt, Link, Machine, Port, Sub};
+#[cfg(feature = "m68k-jit")]
+use crate::bus68k::link::Handoff;
+use crate::bus68k::link::{self, EPOCH, FINAL, LINK_SLICE, NEXT, STOP, Wait};
 use std::sync::{
     Arc, Mutex, OnceLock,
     atomic::{
@@ -20,16 +23,6 @@ pub fn install_v5_worker(spawn: Spawn) {
     let _ = SPAWN.set(spawn);
 }
 
-// Alternating epochs keep a late reader from consuming the previous reply.
-// A preliminary request lets the sub CPU start immediately. The final one
-// includes any instruction crossing the deadline and the main port's writes.
-const EPOCH: u32 = 1 << 31;
-const FINAL: u32 = 1 << 30;
-const STOP: u32 = u32::MAX;
-// The main CPU guarantees another full slice before its next event.
-// The worker can start it as soon as the current reply is visible.
-const NEXT: u32 = 1 << 27;
-
 #[derive(Default)]
 #[repr(align(64))]
 struct Line(AtomicU32);
@@ -39,13 +32,13 @@ impl Line {
     #[inline]
     fn wait(&self, epoch: u32) -> u32 {
         #[cfg(feature = "bench-waits")]
-        let start = crate::follow::stamp();
+        let start = crate::cpu::waits::stamp();
         loop {
             let msg = self.0.load(Relaxed);
             if msg == STOP || msg & EPOCH == epoch {
                 fence(Acquire);
                 #[cfg(feature = "bench-waits")]
-                crate::follow::record_cycles(2, start, 0);
+                crate::cpu::waits::record(2, start, 0);
                 return msg;
             }
             std::hint::spin_loop();
@@ -58,195 +51,22 @@ pub(super) struct Exchange {
     reply: Line,
 }
 
-/// Either CPU can keep its registers live across complete private slices.
-/// Each call owns its cells. Only the two atomic words cross cores.
-/// `through` counts completed exchanges, `target` includes the current
-/// slice. The secondary predicts the next reply in `response`, while
-/// the primary records the last reply it received.
-#[cfg(feature = "m68k-jit")]
-#[repr(C)]
-#[derive(Debug)]
-pub(crate) struct Handoff<'a> {
-    pub(crate) request: &'a AtomicU32,
-    pub(crate) reply: &'a AtomicU32,
-    pub(crate) limit: u32,
-    pub(crate) response: std::cell::Cell<u32>,
-    pub(crate) through: std::cell::Cell<u32>,
-    pub(crate) target: std::cell::Cell<u32>,
-    #[cfg(feature = "bench-waits")]
-    pub(crate) timing: [std::cell::Cell<u32>; 3],
-}
-
-#[cfg(feature = "m68k-jit")]
-impl Handoff<'_> {
-    // All action flags are in the high byte. The low bytes include
-    // duration or latch data, which differ even for a private slice.
-    pub(crate) const PRIVATE: u32 = (FINAL | NEXT) >> 24;
-    pub(crate) const FLIP: u32 = EPOCH;
-    // Inside a primary call only. Real replies at entry have no quiet bits.
-    pub(crate) const DEFERRED: u32 = FINAL;
-    /// Re-enter the scheduler at a possible polling loop. Only the
-    /// scheduler can prove the RAM bytes still allow a long quiet period.
-    pub(crate) fn poll_range(rom: &[u8]) -> Option<(u32, u32)> {
-        let w = Wait::decode(rom)?;
-        let first = w.pc.min(w.tail);
-        Some((first, (w.pc + 6).max(w.tail) - first + 1))
+/// Whether the second processor goes round in `wait`: it is in the loop, and what the loop tests
+/// lets it go on.
+fn goes_round(wait: Wait, sub: &super::SubRun<'_>) -> bool {
+    let Some((pc, a5)) = sub.cpu.rom_pc_a5(sub.bus.rom) else {
+        return false;
+    };
+    if pc != wait.pc && pc != wait.pc + 6 && pc != wait.tail {
+        return false;
     }
-
-    pub(crate) fn extension(&self) -> u32 {
-        self.target.get() - super::LINK_SLICE
-    }
-
-    #[cfg(feature = "m68k-jit-check")]
-    pub(crate) fn check_primary(mut run: impl FnMut(&Handoff<'_>, u32) -> u32) {
-        // The first slice ends on MOVE.W after 68 or 64 clocks depending
-        // on the entry PC. Seven NOPs remain before the interpreter exit.
-        for epoch in [0, EPOCH] {
-            let last = (epoch ^ EPOCH) | 0x51;
-            let expected = epoch | 0x51;
-            for (pc, limit, prior, reply, through, cost) in [
-                (0x4100, 68, last, expected, 68, 96),
-                (0x4102, 64, last, expected, 64, 92),
-                (0x4100, 67, last, expected, 0, 68),
-                (0x4100, 68, last, expected | (1 << 17), 68, 68),
-                (0x4100, 68, last, expected | (1 << 18), 68, 68),
-                (0x4100, 68, last, STOP, 68, 68),
-                (0x4100, 68, Self::DEFERRED, STOP, 68, 96),
-            ] {
-                let request = AtomicU32::new(0);
-                let peer = AtomicU32::new(reply);
-                let flow = Handoff {
-                    request: &request,
-                    reply: &peer,
-                    limit,
-                    response: prior.into(),
-                    through: 0.into(),
-                    target: super::LINK_SLICE.into(),
-                    #[cfg(feature = "bench-waits")]
-                    timing: Default::default(),
-                };
-                assert_eq!(run(&flow, pc), cost);
-                assert_eq!(flow.extension(), through);
-                assert_eq!(flow.through.get(), through);
-                let sent = through != 0 && prior != Self::DEFERRED;
-                assert_eq!(flow.response.get(), if sent { reply } else { prior });
-                assert_eq!(
-                    request.load(Acquire),
-                    if sent {
-                        epoch | FINAL | NEXT | through
-                    } else {
-                        0
-                    }
-                );
-            }
-        }
-    }
-
-    /// Run a finite ROM fragment with no live peer. Only a complete
-    /// private request may be acknowledged before returning.
-    #[cfg(feature = "m68k-jit-check")]
-    pub(crate) fn check(mut run: impl FnMut(&Handoff<'_>) -> u32) {
-        let next = FINAL | NEXT;
-        for epoch in [0, EPOCH] {
-            for (flags, used, limit, extension, ack) in [
-                (next, 64, 64, 64, true),
-                (next, 70, 70, 70, true),
-                (next, 70, 69, 0, false),
-                // The native fragment ends after 96 clocks. A longer
-                // request must remain pending for interpreter recovery.
-                (next, 98, 98, 34, false),
-                (next | Port::WRITE | (255 << 16), 64, 96, 0, false),
-                (next | Port::RESET, 64, 96, 0, false),
-                (next | Port::READ, 64, 96, 0, false),
-                (FINAL, 64, 96, 0, false),
-                (STOP, 64, 96, 0, false),
-            ] {
-                let request = AtomicU32::new(epoch | flags | used);
-                let reply = AtomicU32::new(epoch ^ EPOCH);
-                let response = epoch | Link::MASK;
-                let flow = Handoff {
-                    request: &request,
-                    reply: &reply,
-                    limit,
-                    response: response.into(),
-                    through: 0.into(),
-                    target: super::LINK_SLICE.into(),
-                    #[cfg(feature = "bench-waits")]
-                    timing: Default::default(),
-                };
-                assert_eq!(run(&flow), if extension > 0 { 96 } else { 64 });
-                assert_eq!(
-                    reply.load(Acquire),
-                    if ack { response } else { epoch ^ EPOCH }
-                );
-                assert_eq!(flow.through.get(), if ack { used } else { 0 });
-                assert_eq!(flow.extension(), extension);
-                assert_eq!(
-                    flow.response.get(),
-                    if ack { response ^ EPOCH } else { response }
-                );
-            }
-        }
-    }
-}
-
-/// A self-contained TST.B/BMI, BTST/BEQ, TST.B/BMI loop. Decode the
-/// branch destinations from the ROM, with no machine-specific PCs. Both
-/// tested bytes must be private RAM and the latch must be empty.
-#[derive(Clone, Copy)]
-pub(super) struct Wait {
-    pc: u32,
-    tail: u32,
-    first: i16,
-    last: i16,
-}
-
-impl Wait {
-    pub(super) fn decode(rom: &[u8]) -> Option<Self> {
-        (0..rom.len()).step_by(2).find_map(|pc| {
-            let code = rom.get(pc..)?.first_chunk::<16>()?;
-            if code[..2] != [0x4a, 0x2d]
-                || code[4] != 0x6b
-                || code[5] == 0
-                || code[6..15] != [8, 0x39, 0, 0, 0, 0x14, 0, 0, 0x67]
-                || code[15] == 0
-            {
-                return None;
-            }
-            let tail = (pc + 16).checked_add_signed(code[15] as i8 as isize)?;
-            let end = rom.get(tail..)?.first_chunk::<6>()?;
-            if tail & 1 != 0
-                || end[..2] != [0x4a, 0x2d]
-                || end[4] != 0x6b
-                || end[5] == 0
-                || (tail + 6).checked_add_signed(end[5] as i8 as isize)? != pc
-            {
-                return None;
-            }
-            Some(Self {
-                pc: pc as u32,
-                tail: tail as u32,
-                first: i16::from_be_bytes([code[2], code[3]]),
-                last: i16::from_be_bytes([end[2], end[3]]),
-            })
-        })
-    }
-
-    fn active(self, sub: &super::SubRun<'_>) -> bool {
-        let Some((pc, a5)) = sub.cpu.rom_pc_a5(sub.bus.rom) else {
-            return false;
-        };
-        if pc != self.pc && pc != self.pc + 6 && pc != self.tail {
-            return false;
-        }
-        let byte = |disp: i16| {
-            sub.bus.ram.get(
-                a5.wrapping_add_signed(i32::from(disp))
-                    .wrapping_sub(sub.bus.ram_base) as usize,
-            )
-        };
-        byte(self.first).is_some_and(|&b| b < 128) && byte(self.last).is_some_and(|&b| b >= 128)
-    }
+    let byte = |disp: i16| {
+        sub.bus.ram.get(
+            a5.wrapping_add_signed(i32::from(disp))
+                .wrapping_sub(sub.bus.ram_base) as usize,
+        )
+    };
+    byte(wait.first).is_some_and(|&b| b < 128) && byte(wait.last).is_some_and(|&b| b >= 128)
 }
 
 /// Keep every main-CPU boundary. Delay only unobservable worker requests
@@ -279,7 +99,6 @@ impl Cursor {
         link: Link,
         available: u64,
     ) -> Option<(u32, u32)> {
-        use super::LINK_SLICE;
         // Leave a full final slice for the scheduler and bound the time
         // between cancellation checks even when no I/O interrupts the run.
         let mut limit = available.saturating_sub(u64::from(LINK_SLICE)).min(1024) as u32;
@@ -350,7 +169,7 @@ impl Cursor {
                 STARTS.set((starts + 1, saved + u32::from(self.promised)));
             }
             if self.promised {
-                debug_assert_eq!(slice, super::LINK_SLICE);
+                debug_assert_eq!(slice, LINK_SLICE);
                 debug_assert_eq!(self.deferred, 0);
             } else {
                 w.request
@@ -394,7 +213,7 @@ impl Exchange {
 
     fn decode(r: u32) -> (Link, u32) {
         assert_ne!(r, STOP, "V5 worker stopped unexpectedly");
-        (Link(r & Link::MASK), ((r >> 18) & 0x1fff) * 4)
+        (Link(r & link::VIEW), ((r >> 18) & 0x1fff) * 4)
     }
     #[cfg(feature = "m68k-jit")]
     #[inline]
@@ -405,7 +224,7 @@ impl Exchange {
         epoch: &mut u32,
         link: Link,
     ) {
-        const SLICE: u64 = super::LINK_SLICE as u64;
+        const SLICE: u64 = LINK_SLICE as u64;
         let until = sub.next_tick.saturating_sub(*now);
         if *sub.cycles < *now + SLICE
             && until >= 2 * SLICE
@@ -420,7 +239,7 @@ impl Exchange {
                 limit: (until - SLICE).min(4096) as u32,
                 response: (*epoch | link.0).into(),
                 through: 0.into(),
-                target: super::LINK_SLICE.into(),
+                target: LINK_SLICE.into(),
                 #[cfg(feature = "bench-waits")]
                 timing: Default::default(),
             };
@@ -452,27 +271,27 @@ impl Exchange {
             if available >= 2 * LAP
                 && *sub.reset_until <= *sub.cycles
                 && sub.bus.pins.ipl == 0
-                && !sub.port().view.full(Link::TO_SUB)
-                && sub.wait.is_some_and(|w| w.active(&sub))
+                && !sub.port().view.full(link::TO_SUB)
+                && sub.wait.is_some_and(|w| goes_round(w, &sub))
             {
                 *sub.cycles += (available / LAP - 1) * LAP;
             }
             sub.run_to(end);
             if msg & FINAL == 0 {
                 #[cfg(feature = "bench-waits")]
-                let start = crate::follow::stamp();
+                let start = crate::cpu::waits::stamp();
                 while self.request.0.load(Relaxed) == msg {
                     std::hint::spin_loop();
                 }
                 #[cfg(feature = "bench-waits")]
-                crate::follow::record_cycles(2, start, 0);
+                crate::cpu::waits::record(2, start, 0);
                 continue;
             }
             let main = Port {
-                actions: msg & Port::ACTIONS,
+                actions: msg & link::ACTIONS,
                 ..Port::default()
             };
-            if msg & Port::RESET != 0 {
+            if msg & link::RESET != 0 {
                 *sub.reset_until = end + 16_000_000 * 52 / 1000;
             }
             let port = sub.port();
@@ -485,9 +304,9 @@ impl Exchange {
             // four clocks. STOP can never be produced by this 16K timer.
             let quiet = if *sub.reset_until > end {
                 (*sub.reset_until - end).min(0x4000)
-            } else if !link.full(Link::TO_SUB)
+            } else if !link.full(link::TO_SUB)
                 && sub.bus.pins.ipl == 0
-                && sub.wait.is_some_and(|w| w.active(&sub))
+                && sub.wait.is_some_and(|w| goes_round(w, &sub))
             {
                 sub.next_tick.saturating_sub(end).min(0x4000)
             } else {
@@ -516,7 +335,7 @@ impl Exchange {
             if msg & NEXT != 0 && quiet < 4 && self.request.0.load(Relaxed) & EPOCH != epoch {
                 #[cfg(feature = "m68k-jit")]
                 self.run_promised(&mut sub, &mut now, &mut epoch, link);
-                sub.run_to(now + u64::from(super::LINK_SLICE));
+                sub.run_to(now + u64::from(LINK_SLICE));
             }
         }
     }
@@ -556,7 +375,7 @@ impl Machine {
                     start,
                 );
                 #[cfg(feature = "bench-waits")]
-                crate::follow::collect_cycles(1);
+                crate::cpu::waits::collect(1);
             };
             #[cfg(feature = "m68k-jit")]
             if searching {
@@ -567,12 +386,12 @@ impl Machine {
         let result = if let Ok(task) = task {
             let wake = Wake(&exchange.request);
             #[cfg(feature = "bench-waits")]
-            crate::follow::reset_cycles();
+            crate::cpu::waits::reset();
             let result = self.run_slices(seconds, stop, Some(&exchange));
             drop(wake);
             task.join().expect("the worker should not panic");
             #[cfg(feature = "bench-waits")]
-            crate::follow::collect_cycles(0);
+            crate::cpu::waits::collect(0);
             Some(result)
         } else {
             None
@@ -726,21 +545,21 @@ mod tests {
             main.write(value);
             sub.write(!value);
             let link = Link::default().merged(&main, &sub);
-            assert_eq!(link.0 & !Link::MASK, 0);
+            assert_eq!(link.0 & !link::VIEW, 0);
             let mut main = Port {
                 view: link,
                 actions: 0,
             };
             let mut sub = main;
             assert_eq!((main.main_status(), sub.status()), (1, 1));
-            main.actions |= Port::RESET;
+            main.actions |= link::RESET;
             main.write(value);
             main.write(!value);
-            assert_eq!(sub.read(Link::TO_SUB), value);
+            assert_eq!(sub.read(link::TO_SUB), value);
             sub.write(value);
-            assert_eq!(main.read(Link::TO_MAIN), !value);
-            assert_eq!(main.actions & Port::RESET, Port::RESET);
-            assert_eq!(main.actions & !Port::ACTIONS, 0);
+            assert_eq!(main.read(link::TO_MAIN), !value);
+            assert_eq!(main.actions & link::RESET, link::RESET);
+            assert_eq!(main.actions & !link::ACTIONS, 0);
             let next = sub.view.merged(&main, &sub);
             assert_eq!(link.merged(&main, &sub), next);
             let mut main = Port {
@@ -749,8 +568,8 @@ mod tests {
             };
             let mut sub = main;
             assert_eq!((main.main_status(), sub.status()), (1, 1));
-            assert_eq!(main.read(Link::TO_MAIN), value);
-            assert_eq!(sub.read(Link::TO_SUB), !value);
+            assert_eq!(main.read(link::TO_MAIN), value);
+            assert_eq!(sub.read(link::TO_SUB), !value);
             let empty = Port {
                 view: next.merged(&main, &sub),
                 actions: 0,
@@ -761,7 +580,7 @@ mod tests {
 
     #[test]
     fn quiet_slices_drain_on_port_activity_or_an_early_stop() {
-        for action in [Port::READ, Port::WRITE | (0x53 << 16), Port::RESET, 0] {
+        for action in [link::READ, link::WRITE | (0x53 << 16), link::RESET, 0] {
             let exchange = Exchange::default();
             let mut cursor = Cursor {
                 quiet: 1024,
@@ -791,12 +610,12 @@ mod tests {
         let w = Exchange::default();
         let mut c = Cursor::default();
         let port = Port::default();
-        c.start(&w, super::super::LINK_SLICE);
+        c.start(&w, LINK_SLICE);
         w.reply.0.store(EPOCH, Release);
         c.finish(&w, 68, &port, false, true);
         let first = EPOCH | FINAL | NEXT | 68;
         assert_eq!(w.request.0.load(Acquire), first);
-        c.start(&w, super::super::LINK_SLICE);
+        c.start(&w, LINK_SLICE);
         assert_eq!(w.request.0.load(Acquire), first);
         w.reply.0.store(0, Release);
         c.finish(&w, 72, &port, false, false);

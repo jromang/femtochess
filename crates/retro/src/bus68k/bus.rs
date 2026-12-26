@@ -45,8 +45,8 @@ pub(crate) trait Io68k: std::any::Any {
     /// Bus address and side-effect-free V5 status. Stable until the
     /// next interpreted bus operation or the end of the current slice.
     #[cfg(feature = "m68k-jit")]
-    fn link_status(&self) -> super::LinkStatus {
-        super::LinkStatus::ABSENT
+    fn link_status(&self) -> super::link::LinkStatus {
+        super::link::LinkStatus::ABSENT
     }
     /// What the translator of the later processors has to know of the machine.
     #[cfg(feature = "m68k-jit")]
@@ -209,7 +209,7 @@ impl<'a> Bus68k<'a> {
         self.io.jit_profile()
     }
     #[cfg(feature = "m68k-jit")]
-    pub(crate) fn link_status(&self) -> super::LinkStatus {
+    pub(crate) fn link_status(&self) -> super::link::LinkStatus {
         self.io.link_status()
     }
     /// Deliver every byte of a decoded shift loop at the same clock as

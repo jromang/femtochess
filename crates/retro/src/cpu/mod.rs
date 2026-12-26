@@ -45,6 +45,8 @@ pub use sparclite::check_arithmetic as check_sparc_arithmetic;
 pub(crate) mod t11;
 #[cfg(test)]
 mod tests;
+#[cfg(feature = "bench-waits")]
+pub(crate) mod waits;
 pub(crate) mod z8;
 pub(crate) mod z80;
 

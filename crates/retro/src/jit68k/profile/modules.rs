@@ -1,6 +1,6 @@
 //! What the translator is told of the boards with a 68020 or a 68030, whose programs copy their
 //! search to the upper part of a large RAM.
-use crate::jit68k::{HashBank, JitProfile, Rom};
+use super::{HashBank, JitProfile, Rom};
 
 /// The 32 bit modules.
 pub(crate) static MODULE: JitProfile = JitProfile {

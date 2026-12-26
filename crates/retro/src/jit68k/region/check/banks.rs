@@ -6,7 +6,7 @@ use crate::bus68k::{Bus68k, Pins};
 use crate::jit68k::JitProfile;
 use crate::jit68k::region::Region;
 use crate::jit68k::region::copy_test::NoIo;
-use crate::modular::{GENIUS, MODULE, TOURNAMENT};
+use crate::jit68k::{GENIUS, MODULE, TOURNAMENT};
 use m68k::{Cpu, Model};
 use std::sync::Arc;
 

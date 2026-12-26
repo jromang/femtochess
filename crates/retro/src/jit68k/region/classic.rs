@@ -185,10 +185,10 @@ impl Classic {
         self.flush(cpu, frame);
         bus.pins.elapsed = clocks;
         #[cfg(feature = "bench-waits")]
-        let start = crate::follow::stamp();
+        let start = crate::cpu::waits::stamp();
         let cost = cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
         #[cfg(feature = "bench-waits")]
-        crate::follow::record_cycles(3, start, 0);
+        crate::cpu::waits::record(3, start, 0);
         cost
     }
 
@@ -284,7 +284,7 @@ impl Classic {
         bus: &mut Bus68k<'_>,
         left: u32,
         frame: &mut Frame,
-        flow: &crate::eag68k::Handoff<'_>,
+        flow: &crate::bus68k::link::Handoff<'_>,
     ) -> Option<u32> {
         if frame.live
             && bus.pins.ipl == 0
@@ -304,7 +304,7 @@ impl Classic {
         bus: &mut Bus68k<'_>,
         left: u32,
         state: &mut Frame,
-        flow: Option<&crate::eag68k::Handoff<'_>>,
+        flow: Option<&crate::bus68k::link::Handoff<'_>>,
     ) -> (u32, u32) {
         #[cfg(feature = "m68k-jit-check")]
         let saved = {
@@ -328,7 +328,7 @@ impl Classic {
         // address may use the snapshot, which expires on every return.
         frame[22] = bus.link_status().0;
         #[cfg(feature = "bench-waits")]
-        let start = crate::follow::stamp();
+        let start = crate::cpu::waits::stamp();
         let left = if let Some(flow) = flow {
             code.enter_v5(frame, bus.ram, bus.rom, flow);
             left + flow.extension()
@@ -337,7 +337,7 @@ impl Classic {
             left
         };
         #[cfg(feature = "bench-waits")]
-        crate::follow::record_cycles(0, start, flow.map_or(0, |f| f.timing[0].get()));
+        crate::cpu::waits::record(0, start, flow.map_or(0, |f| f.timing[0].get()));
         let cost = left.wrapping_sub(frame[17]);
         state.live |= cost != 0;
         #[cfg(feature = "m68k-jit-check")]

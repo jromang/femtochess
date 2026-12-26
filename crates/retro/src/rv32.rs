@@ -94,7 +94,7 @@ pub struct Call<'a> {
 enum Extra<'a> {
     Bank(Option<&'a mut [u8]>),
     #[cfg(feature = "m68k-jit")]
-    V5(&'a crate::eag68k::Handoff<'a>),
+    V5(&'a crate::bus68k::link::Handoff<'a>),
 }
 
 impl<'a> Call<'a> {
@@ -148,7 +148,7 @@ impl Linked {
         frame: &mut [u32; 23],
         ram: &mut [u8],
         rom: &[u8],
-        flow: &crate::eag68k::Handoff<'_>,
+        flow: &crate::bus68k::link::Handoff<'_>,
     ) {
         if self.bounds.cpu == "68000" && self.bounds.window_bytes == 0 {
             self.invoke(frame, ram, rom, Extra::V5(flow));
@@ -180,7 +180,7 @@ impl Linked {
             #[cfg(feature = "m68k-jit")]
             let start = (
                 start.0,
-                start.1 + flow.map_or(0, crate::eag68k::Handoff::extension),
+                start.1 + flow.map_or(0, crate::bus68k::link::Handoff::extension),
             );
             #[cfg(feature = "rv32-bench")]
             if let Some(profile) = &self.profile

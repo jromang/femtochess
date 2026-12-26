@@ -37,11 +37,9 @@ pub mod survey;
 pub(crate) mod tests;
 
 #[cfg(feature = "bench-waits")]
-pub use bench::install_clock;
+pub use crate::cpu::waits::install_clock;
 #[cfg(feature = "board-bench")]
 pub use bench::install_counters;
-#[cfg(feature = "bench-waits")]
-pub(crate) use bench::{collect_cycles, record_cycles, reset_cycles, stamp};
 #[cfg(feature = "board-bench")]
 pub(crate) use bench::{report_time, start_time};
 

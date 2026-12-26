@@ -2,7 +2,7 @@
 //! fourth argument is supplied only by the dual-CPU scheduler. A native
 //! instruction can read the cached status but never mutate a latch.
 use super::{Builder, EA, Emitter, Hole, LEFT, P, Reg, SP, T, Test, V, ZERO};
-use crate::eag68k::{Handoff, LINK_SLICE, V5};
+use crate::bus68k::link::{Handoff, LINK_SLICE, V5};
 use femtochess_rv32::Fence;
 use std::mem::offset_of;
 

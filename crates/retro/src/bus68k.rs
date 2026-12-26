@@ -4,26 +4,12 @@
 use std::sync::{Arc, Mutex};
 
 mod bus;
+pub(crate) mod link;
 
 pub(crate) use bus::{Bus68k, Io68k, Pins};
 
 use m68k::Processor;
 use m68k::m68000::RunState;
-
-/// One RV32 register carries a 24-bit latch address and its status.
-/// Neither V5 status port can match the absent address 0xff_ffff.
-#[cfg(feature = "m68k-jit")]
-#[derive(Clone, Copy)]
-pub(crate) struct LinkStatus(pub(crate) u32);
-#[cfg(feature = "m68k-jit")]
-impl LinkStatus {
-    pub(crate) const ABSENT: Self = Self(u32::MAX);
-
-    pub(crate) fn new(address: u32, byte: u8) -> Self {
-        debug_assert!(address < 0xff_ffff);
-        Self(address << 8 | u32::from(byte))
-    }
-}
 
 /// A zeroed array of `N` bytes on the heap.
 pub(crate) fn zeroed<const N: usize>() -> Box<[u8; N]> {
@@ -36,6 +22,44 @@ pub(crate) fn filled<const N: usize>(value: u8) -> Box<[u8; N]> {
         Ok(array) => array,
         Err(_) => unreachable!("a vector of N bytes"),
     }
+}
+
+// Leave room for a 16-byte aligned window even when the allocator
+// only guarantees byte alignment. A clone can have different padding.
+pub(crate) struct FastRam(Box<[u8; 0x8000 + 15]>);
+
+impl FastRam {
+    pub(crate) fn new() -> Self {
+        Self(zeroed())
+    }
+
+    pub(crate) fn bytes(&mut self) -> &mut [u8] {
+        let start = self.0.as_ptr().align_offset(16);
+        &mut self.0[start..start + 0x8000]
+    }
+}
+
+impl Clone for FastRam {
+    fn clone(&self) -> Self {
+        let mut copy = Self::new();
+        let start = self.0.as_ptr().align_offset(16);
+        copy.bytes().copy_from_slice(&self.0[start..start + 0x8000]);
+        copy
+    }
+}
+
+#[test]
+fn cloned_fast_ram_preserves_the_aligned_guest_window() {
+    let mut ram = FastRam::new();
+    assert!(ram.bytes().as_ptr().addr().is_multiple_of(16));
+    ram.bytes()[0] = 23;
+    ram.bytes()[0x7fff] = 91;
+    let mut snapshot = ram.clone();
+    assert!(snapshot.bytes().as_ptr().addr().is_multiple_of(16));
+    assert_eq!(snapshot.bytes(), ram.bytes());
+    ram.bytes().fill(0);
+    assert_eq!(snapshot.bytes()[0], 23);
+    assert_eq!(snapshot.bytes()[0x7fff], 91);
 }
 
 /// `bytes` at the start of an array of `N` bytes (padded with `pad`), shared.
@@ -100,7 +124,7 @@ impl<'a> Slices<'a> {
         &mut self,
         bus: &mut Bus68k<'_>,
         left: u32,
-        flow: &crate::eag68k::Handoff<'_>,
+        flow: &link::Handoff<'_>,
     ) -> Option<u32> {
         if let (Some(jit), Processor::M68000(cpu)) = (&self.native, &mut *self.cpu) {
             return jit.run_private(cpu, bus, left, &mut self.frame, flow);

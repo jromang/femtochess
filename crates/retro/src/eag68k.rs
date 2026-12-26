@@ -28,24 +28,15 @@
 //! repository.
 
 mod dual;
-#[cfg(feature = "m68k-jit")]
-mod profile;
-#[cfg(feature = "m68k-jit")]
-pub(crate) use dual::Handoff;
 pub use dual::install_v5_worker;
-#[cfg(any(
-    feature = "m68k-jit-check",
-    all(feature = "m68k-jit", any(test, feature = "board-bench"))
-))]
-pub(crate) use profile::EAG_040;
-#[cfg(feature = "m68k-jit")]
-pub(crate) use profile::{STATUS_PORTS, V5};
+
 use std::sync::Arc;
 
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
-use crate::bus68k::{self, Bus68k, Io68k, Pins, Shared};
+pub use crate::bus68k::link::LINK_SLICE;
+use crate::bus68k::{self, Bus68k, FastRam, Io68k, Pins, Shared, link};
 use crate::devices::board::{Buttons, START};
 use crate::devices::leds;
 use crate::devices::periodic::{Periodic, Pulse};
@@ -503,14 +494,8 @@ impl Map {
 struct Link(u32);
 
 impl Link {
-    const TO_SUB: u32 = 0;
-    const TO_MAIN: u32 = 9;
-    const FULL: u32 = 1 << 8;
-    const LATCH: u32 = 2 * Self::FULL - 1;
-    const MASK: u32 = Self::LATCH | (Self::LATCH << Self::TO_MAIN);
-
     fn full(self, shift: u32) -> bool {
-        self.0 & (Self::FULL << shift) != 0
+        self.0 & (link::FULL << shift) != 0
     }
 
     /// The reader saw the old value. A simultaneous write wins and
@@ -520,12 +505,12 @@ impl Link {
             return self;
         }
         let mut bits = self.0;
-        for (shift, sender, receiver) in [(Self::TO_SUB, main, sub), (Self::TO_MAIN, sub, main)] {
-            if sender.actions & Port::WRITE != 0 {
-                let latch = (sender.actions >> 16) & Self::LATCH;
-                bits = (bits & !(Self::LATCH << shift)) | (latch << shift);
-            } else if receiver.actions & Port::READ != 0 {
-                bits &= !(Self::FULL << shift);
+        for (shift, sender, receiver) in [(link::TO_SUB, main, sub), (link::TO_MAIN, sub, main)] {
+            if sender.actions & link::WRITE != 0 {
+                let latch = (sender.actions >> 16) & link::LATCH;
+                bits = (bits & !(link::LATCH << shift)) | (latch << shift);
+            } else if receiver.actions & link::READ != 0 {
+                bits &= !(link::FULL << shift);
             }
         }
         Self(bits)
@@ -541,19 +526,14 @@ struct Port {
 }
 
 impl Port {
-    const WRITE: u32 = Link::FULL << 16;
-    const READ: u32 = 1 << 25;
-    const RESET: u32 = 1 << 26;
-    const ACTIONS: u32 = (Link::LATCH << 16) | Self::READ | Self::RESET;
-
     fn write(&mut self, value: u8) {
         self.actions =
-            (self.actions & (Self::READ | Self::RESET)) | Self::WRITE | (u32::from(value) << 16);
+            (self.actions & (link::READ | link::RESET)) | link::WRITE | (u32::from(value) << 16);
     }
 
     fn read(&mut self, shift: u32) -> u8 {
-        self.actions |= Self::READ;
-        self.view.0 &= !(Link::FULL << shift);
+        self.actions |= link::READ;
+        self.view.0 &= !(link::FULL << shift);
         (self.view.0 >> shift) as u8
     }
 }
@@ -563,7 +543,7 @@ impl Port {
 /// first through [`Link`] between slices (on the board, each CPU on its own core).
 #[derive(Clone)]
 struct Sub {
-    wait: Option<dual::Wait>,
+    wait: Option<link::Wait>,
     cpu: Processor,
     rom: Arc<[u8; 0x1_0000]>,
     ram: Box<[u8; 0x4000]>,
@@ -575,51 +555,6 @@ struct Sub {
     /// The cycles it ran (both CPUs run at 16 MHz).
     cycles: u64,
     next_tick: u64,
-}
-
-/// The cycles the V5's two CPUs run on their own before they exchange their latches: 4 µs.
-/// MAME syncs them every 4 cycles. While they search they exchange a byte every few hundred
-/// cycles (the second asks the first for its hash table's entries): over 24 plies at 5 s a
-/// move, 1.4% fewer at 64 than at 4 (14% fewer at 256), and the same moves at 4, 16, 64 and 256
-/// (`tests/eag68k.rs` checks 16 against 64).
-pub const LINK_SLICE: u32 = 64;
-
-// Leave room for a 16-byte aligned window even when the allocator
-// only guarantees byte alignment. A clone can have different padding.
-pub(crate) struct FastRam(Box<[u8; 0x8000 + 15]>);
-
-impl FastRam {
-    pub(crate) fn new() -> Self {
-        Self(bus68k::zeroed())
-    }
-
-    pub(crate) fn bytes(&mut self) -> &mut [u8] {
-        let start = self.0.as_ptr().align_offset(16);
-        &mut self.0[start..start + 0x8000]
-    }
-}
-
-impl Clone for FastRam {
-    fn clone(&self) -> Self {
-        let mut copy = Self::new();
-        let start = self.0.as_ptr().align_offset(16);
-        copy.bytes().copy_from_slice(&self.0[start..start + 0x8000]);
-        copy
-    }
-}
-
-#[test]
-fn cloned_fast_ram_preserves_the_aligned_guest_window() {
-    let mut ram = FastRam::new();
-    assert!(ram.bytes().as_ptr().addr().is_multiple_of(16));
-    ram.bytes()[0] = 23;
-    ram.bytes()[0x7fff] = 91;
-    let mut snapshot = ram.clone();
-    assert!(snapshot.bytes().as_ptr().addr().is_multiple_of(16));
-    assert_eq!(snapshot.bytes(), ram.bytes());
-    ram.bytes().fill(0);
-    assert_eq!(snapshot.bytes()[0], 23);
-    assert_eq!(snapshot.bytes()[0x7fff], 91);
 }
 
 /// The memories but the hash table.
@@ -707,7 +642,7 @@ impl Io {
 
     /// The interrupt level on the CPU's pins: IPL1 from the timer, IPL0 from the V5's latch.
     fn ipl(&self) -> u8 {
-        u8::from(self.irq) << 1 | u8::from(self.port.view.full(Link::TO_MAIN))
+        u8::from(self.irq) << 1 | u8::from(self.port.view.full(link::TO_MAIN))
     }
 
     /// The 74145's output: a line of the board (0 to 7), the keys (8), the beeper (9).
@@ -784,7 +719,7 @@ impl Io {
         let port = &mut self.port;
         match a {
             _ if !m.v5 => 0,
-            0x50_0000 => port.read(Link::TO_MAIN),
+            0x50_0000 => port.read(link::TO_MAIN),
             // Bit 1: its own latch read; bit 0: the sub CPU's written.
             0x50_0002 => port.main_status(),
             _ => 0,
@@ -814,7 +749,7 @@ impl Io {
         } else if a == 0x50_0000 && self.map.v5 {
             self.port.write(value);
         } else if a == 0x50_0002 && self.map.v5 {
-            self.port.actions |= Port::RESET;
+            self.port.actions |= link::RESET;
         }
     }
 }
@@ -829,18 +764,18 @@ impl Io68k for Io {
     #[cfg(feature = "m68k-jit")]
     fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
         Some(if self.kind == Kind::Eag040 {
-            &profile::EAG_040
+            &crate::jit68k::EAG_040
         } else {
             &crate::jit68k::FAST_RAM
         })
     }
 
     #[cfg(feature = "m68k-jit")]
-    fn link_status(&self) -> bus68k::LinkStatus {
+    fn link_status(&self) -> bus68k::link::LinkStatus {
         if self.map.v5 {
-            bus68k::LinkStatus::new(0x50_0002, self.port.main_status())
+            bus68k::link::LinkStatus::new(0x50_0002, self.port.main_status())
         } else {
-            bus68k::LinkStatus::ABSENT
+            bus68k::link::LinkStatus::ABSENT
         }
     }
 
@@ -1020,7 +955,7 @@ impl Machine {
                 } else if let Some(sub) = &mut other {
                     // The second CPU's slice, on its own; then the two meet.
                     sub.run_to(self.cycles);
-                    if port.actions & Port::RESET != 0 {
+                    if port.actions & link::RESET != 0 {
                         // A 555 holds its reset 52 ms.
                         *sub.reset_until = self.cycles + clock * 52 / 1000;
                     }
@@ -1114,7 +1049,7 @@ impl Sub {
     fn new(image: &[u8]) -> Sub {
         let rom = bus68k::rom(image.get(0x2_0000..).unwrap_or(&[]), 0);
         let mut sub = Sub {
-            wait: dual::Wait::decode(&rom[..]),
+            wait: link::Wait::decode(&rom[..]),
             cpu: Processor::new(m68k::Model::M68000),
             rom,
             ram: bus68k::zeroed(),
@@ -1167,7 +1102,7 @@ impl Sub {
 }
 
 struct SubRun<'a> {
-    wait: Option<dual::Wait>,
+    wait: Option<link::Wait>,
     bus: Bus68k<'a>,
     cpu: bus68k::Slices<'a>,
     cycles: &'a mut u64,
@@ -1206,18 +1141,18 @@ impl SubRun<'_> {
 /// The V5's second CPU's I/O: its side of the latches.
 impl Port {
     fn main_status(&self) -> u8 {
-        let waits = self.view.full(Link::TO_SUB) || self.actions & Self::WRITE != 0;
-        u8::from(!waits) << 1 | u8::from(self.view.full(Link::TO_MAIN))
+        let waits = self.view.full(link::TO_SUB) || self.actions & link::WRITE != 0;
+        u8::from(!waits) << 1 | u8::from(self.view.full(link::TO_MAIN))
     }
     fn status(&self) -> u8 {
-        let waits = self.view.full(Link::TO_MAIN) || self.actions & Self::WRITE != 0;
-        u8::from(!waits) << 1 | u8::from(self.view.full(Link::TO_SUB))
+        let waits = self.view.full(link::TO_MAIN) || self.actions & link::WRITE != 0;
+        u8::from(!waits) << 1 | u8::from(self.view.full(link::TO_SUB))
     }
 }
 impl Io68k for Port {
     #[cfg(feature = "m68k-jit")]
-    fn link_status(&self) -> bus68k::LinkStatus {
-        bus68k::LinkStatus::new(0x14_0000, self.status())
+    fn link_status(&self) -> bus68k::link::LinkStatus {
+        bus68k::link::LinkStatus::new(0x14_0000, self.status())
     }
     fn read(&mut self, _pins: &mut Pins, a: u32, size: Size) -> u32 {
         let mut value = 0;
@@ -1225,7 +1160,7 @@ impl Io68k for Port {
             let byte = match a + k {
                 // Bit 1: its own latch read; bit 0: the main CPU's written.
                 0x14_0000 => self.status(),
-                0x14_0001 => Port::read(self, Link::TO_SUB),
+                0x14_0001 => Port::read(self, link::TO_SUB),
                 _ => 0,
             };
             value = value << 8 | u32::from(byte);

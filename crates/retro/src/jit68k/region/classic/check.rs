@@ -1,8 +1,8 @@
 //! The translated ROMs against the interpreter, to which [`Classic::enter`] compares each entry:
 //! every opcode, both ends of the memories, and what two processors hand over to one another.
 use super::{Classic, Frame, queue};
+use crate::bus68k::link::{Handoff, LINK_SLICE};
 use crate::bus68k::{Bus68k, Io68k, Pins};
-use crate::eag68k::{Handoff, LINK_SLICE};
 use m68k::m68000::Cpu;
 use std::sync::Arc;
 

@@ -3,7 +3,7 @@ use super::{
     Alu, Builder, CV, EA, Emitter, LEFT, NZ, Predicate, Reg, SP, STEPS, Shift, T, Test, V, ZERO,
     address::in_page, lower::Opcode, signed_byte, signed_half,
 };
-use crate::eag68k::STATUS_PORTS;
+use crate::bus68k::link::STATUS_PORTS;
 
 impl Builder<'_> {
     pub(super) fn move_quick(&mut self, i: Opcode) {

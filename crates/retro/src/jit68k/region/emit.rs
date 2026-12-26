@@ -138,7 +138,7 @@ impl Source<'static> {
             rom: true,
             anchor: Some(RAM + 0x4ce0),
             hash_bytes: 0x10_0000,
-            profile: &crate::eag68k::EAG_040,
+            profile: &crate::jit68k::EAG_040,
             classic: None,
         }
     }

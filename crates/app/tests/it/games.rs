@@ -4,7 +4,7 @@ use femtochess_core::board::Orientation;
 use femtochess_core::estimate::{self, Estimate};
 use femtochess_core::exercise::{Exercise, Stage};
 use femtochess_core::interrupted;
-use femtochess_core::reader::BoardRequest;
+use femtochess_core::reader::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::repertoire;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{Board, Color, Position, Role, Square};
@@ -283,4 +283,33 @@ fn the_engines_move_is_lit_on_the_board() {
         device.requests.try_iter().collect::<Vec<_>>(),
         [BoardRequest::Lights(Vec::new())]
     );
+}
+
+/// The board's link comes back while the engine's move waits to be played: the board is asked
+/// for its lights and for the move again, which it lost with the link.
+#[test]
+fn the_engines_move_is_asked_of_a_board_that_comes_back() {
+    let card = Card::new("back");
+    card.add_engines();
+    let mut device = Setup::on(&card).play();
+    device.play("e2e4");
+    device.until(Device::engine_moved);
+    let asked = |device: &Device| {
+        let requests = device.requests.try_iter();
+        requests
+            .filter(|request| matches!(request, BoardRequest::EngineMove { .. }))
+            .count()
+    };
+    assert_eq!(asked(&device), 1);
+    device.send(BoardEvent::Disconnected(Lost::NoLink));
+    device.tick();
+    assert!(device.board_lights().is_empty());
+    assert_eq!(asked(&device), 0);
+    device.send(BoardEvent::Connected {
+        trademark: "again".into(),
+    });
+    device.show(device.session().game().current().board());
+    device.tick();
+    assert_eq!(device.board_lights().len(), 2);
+    assert_eq!(asked(&device), 1);
 }

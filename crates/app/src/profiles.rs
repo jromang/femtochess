@@ -5,18 +5,19 @@
 //! object with its `version`. The browser has them as [`Profile`]: either way in, a profile is
 //! checked by [`valid`].
 use super::kept::Reading;
-use super::{App, Opponent, preferences, ui_model, warn};
+use crate::App;
 use crate::web::words;
 use femtochess_core::{
     clock::Cadence,
     personal::Problem,
-    preferences::{CADENCES, ColorChoice, TutorLevel},
+    preferences::{self, CADENCES, ColorChoice, Opponent, TutorLevel},
 };
+use femtochess_ui_model::{MAX_PROFILES, PlayingProfile};
 use femtochess_web::Outcome;
 use femtochess_web::api::{DeviceProfile, Engine, Profile, Profiles, Reply, WebError};
+use log::warn;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use ui_model::{MAX_PROFILES, PlayingProfile};
 
 const PATH: &str = "config/profiles.json";
 const MAX_BYTES: usize = 16 * 1024;
@@ -237,25 +238,25 @@ fn read(text: &str) -> (Vec<PlayingProfile>, Vec<Problem>) {
 
 impl App {
     pub(super) fn load_profiles(&mut self, reading: &mut Reading) {
-        if self.card && !self.scripted {
+        if self.records.writes() {
             let profiles = reading.read(PATH, read).unwrap_or_default();
             self.ui.set_profiles(profiles);
-            self.profile_revision = Some(0);
         }
     }
 
     /// The list's number: none without a card, and in the scripted runs, which leave the card as
     /// they found it.
     fn revision(&self) -> Result<u64, WebError> {
-        self.profile_revision.ok_or(if self.card {
+        let none = if self.records.has_card() {
             WebError::NotAvailable
         } else {
             WebError::NoCard
-        })
+        };
+        self.records.profiles_revision().ok_or(none)
     }
 
     fn keep_profiles(&mut self, profiles: Vec<PlayingProfile>) -> Result<(), WebError> {
-        let revision = self.revision()?;
+        self.revision()?;
         if profiles.len() > MAX_PROFILES {
             return Err(WebError::TooManyProfiles);
         }
@@ -264,11 +265,11 @@ impl App {
         if read(&text) != (profiles.clone(), Vec::new()) {
             return Err(WebError::NotOffered);
         }
-        if !self.keep(PATH, &text) {
+        if !self.records.keep(PATH, &text) {
             return Err(WebError::CardFailed);
         }
         self.ui.set_profiles(profiles);
-        self.profile_revision = Some(revision.wrapping_add(1));
+        self.records.profiles_changed();
         Ok(())
     }
 
@@ -290,7 +291,7 @@ impl App {
             missing: self.ui.profile_missing(p),
         });
         Profiles {
-            revision: self.profile_revision,
+            revision: self.records.profiles_revision(),
             limit: MAX_PROFILES,
             items: items.collect(),
         }

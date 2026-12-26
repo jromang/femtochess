@@ -8,11 +8,12 @@ use shakmaty::{Chess, Move};
 
 use crate::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
 
-/// A finished search.
+/// A finished search. Whoever asks chooses what identifies a request (`Id`), as for
+/// [`EngineWorker`].
 #[derive(Clone, Debug)]
-pub struct Reply {
+pub struct Reply<Id = u64> {
     /// The id given to [`EngineWorker::search`].
-    pub id: u64,
+    pub id: Id,
     /// `None` when there was no legal move, or when the engine gives up.
     pub result: Result<Option<SearchResult>, EngineError>,
     /// The engine that answered: one of a computer of the network may have been replaced by the
@@ -22,27 +23,27 @@ pub struct Reply {
 
 /// An analysis's news.
 #[derive(Clone, Debug)]
-pub struct Info {
+pub struct Info<Id = u64> {
     /// The id given to [`EngineWorker::analyze`] (or [`EngineWorker::search_reporting`]).
-    pub id: u64,
+    pub id: Id,
     pub analysis: Analysis,
 }
 
 /// A human-like engine's policy ([`Engine::policy`]): the moves players play, with their
 /// probabilities.
 #[derive(Clone, Debug)]
-pub struct Policy {
+pub struct Policy<Id = u64> {
     /// The id given to [`EngineWorker::policy`].
-    pub id: u64,
+    pub id: Id,
     /// `None` from an engine without a policy.
     pub moves: Option<Vec<(Move, f32)>>,
 }
 
-enum Request {
+enum Request<Id> {
     /// A search, telling what it sees to the sender if there is one.
-    Search(Box<Search>, Option<Sender<Info>>),
-    Analyze(Box<Search>, usize, Box<dyn FnMut(Info) + Send>),
-    Policy(Box<Search>, (u32, u32), Sender<Policy>),
+    Search(Box<Search<Id>>, Option<Sender<Info<Id>>>),
+    Analyze(Box<Search<Id>>, usize, Box<dyn FnMut(Info<Id>) + Send>),
+    Policy(Box<Search<Id>>, (u32, u32), Sender<Policy<Id>>),
     NewGame,
     SetOption {
         name: String,
@@ -54,8 +55,8 @@ enum Request {
 const ENDED: &str = "the engine's thread ended";
 
 /// A search to run.
-struct Search {
-    id: u64,
+struct Search<Id> {
+    id: Id,
     position: Chess,
     history: Vec<Chess>,
     limits: Limits,
@@ -68,13 +69,13 @@ struct Search {
 /// construction (Maia between two of its weights' reads) may.
 pub type Make = Box<dyn FnOnce(&StopFlag) -> Result<Box<dyn Engine>, String> + Send>;
 
-/// An engine running on its own thread.
+/// An engine running on its own thread, asked by requests that each have an id.
 #[derive(Debug)]
-pub struct EngineWorker {
-    requests: Sender<Request>,
+pub struct EngineWorker<Id = u64> {
+    requests: Sender<Request<Id>>,
     /// The request in progress or waiting: its id, its stop flag and its "move now", until it
     /// is cancelled.
-    current: Option<(u64, StopFlag, StopFlag)>,
+    current: Option<(Id, StopFlag, StopFlag)>,
     name: String,
     /// The engine's name and the time it took once built on the thread, or why it was not:
     /// until it is read.
@@ -84,9 +85,12 @@ pub struct EngineWorker {
     thread: Option<JoinHandle<()>>,
 }
 
-impl EngineWorker {
+impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
     /// Starts the thread. Replies go to `replies`.
-    pub fn spawn(engine: Box<dyn Engine>, replies: Sender<Reply>) -> std::io::Result<EngineWorker> {
+    pub fn spawn(
+        engine: Box<dyn Engine>,
+        replies: Sender<Reply<Id>>,
+    ) -> std::io::Result<EngineWorker<Id>> {
         EngineWorker::spawn_on(engine, replies, |run| {
             thread::Builder::new().name("engine".into()).spawn(run)
         })
@@ -96,9 +100,9 @@ impl EngineWorker {
     /// and its core.
     pub fn spawn_on(
         mut engine: Box<dyn Engine>,
-        replies: Sender<Reply>,
+        replies: Sender<Reply<Id>>,
         start: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>>,
-    ) -> std::io::Result<EngineWorker> {
+    ) -> std::io::Result<EngineWorker<Id>> {
         let name = engine.name().to_string();
         let (requests, inbox) = mpsc::channel();
         let thread = start(Box::new(move || {
@@ -122,9 +126,9 @@ impl EngineWorker {
     /// its requests go unanswered.
     pub fn build_on(
         make: Make,
-        replies: Sender<Reply>,
+        replies: Sender<Reply<Id>>,
         start: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>>,
-    ) -> std::io::Result<EngineWorker> {
+    ) -> std::io::Result<EngineWorker<Id>> {
         let (requests, inbox) = mpsc::channel();
         let (told, built) = mpsc::channel();
         let building = StopFlag::default();
@@ -176,6 +180,12 @@ impl EngineWorker {
         }))
     }
 
+    /// Whether the engine is still being built on the thread, as far as was read
+    /// ([`EngineWorker::try_built`]).
+    pub fn is_building(&self) -> bool {
+        self.built.is_some()
+    }
+
     /// The engine's name; empty while it is being built ([`EngineWorker::wait_built`]).
     pub fn name(&self) -> &str {
         &self.name
@@ -197,7 +207,7 @@ impl EngineWorker {
 
     /// Starts a search within `limits` (their stop flag is the worker's own), cancelling the
     /// previous one.
-    pub fn search(&mut self, id: u64, position: Chess, history: Vec<Chess>, limits: Limits) {
+    pub fn search(&mut self, id: Id, position: Chess, history: Vec<Chess>, limits: Limits) {
         let search = self.start(id, position, history, limits);
         // A send error means the thread is gone; there is nobody left to reply.
         let _ = self.requests.send(Request::Search(search, None));
@@ -207,11 +217,11 @@ impl EngineWorker {
     /// ([`Engine::go_reporting`]), with the same id: the search is the same, its reply too.
     pub fn search_reporting(
         &mut self,
-        id: u64,
+        id: Id,
         position: Chess,
         history: Vec<Chess>,
         limits: Limits,
-        infos: Sender<Info>,
+        infos: Sender<Info<Id>>,
     ) {
         let search = self.start(id, position, history, limits);
         let _ = self.requests.send(Request::Search(search, Some(infos)));
@@ -222,11 +232,11 @@ impl EngineWorker {
     /// the request is cancelled first. Cancels the previous search or analysis.
     pub fn policy(
         &mut self,
-        id: u64,
+        id: Id,
         position: Chess,
         history: Vec<Chess>,
         ratings: (u32, u32),
-        replies: Sender<Policy>,
+        replies: Sender<Policy<Id>>,
     ) {
         let search = self.start(id, position, history, Limits::default());
         let _ = self
@@ -237,11 +247,11 @@ impl EngineWorker {
     /// The previous request cancelled, the next one's, with a stop flag of its own.
     fn start(
         &mut self,
-        id: u64,
+        id: Id,
         position: Chess,
         history: Vec<Chess>,
         limits: Limits,
-    ) -> Box<Search> {
+    ) -> Box<Search<Id>> {
         self.cancel();
         let limits = Limits {
             stop: StopFlag::default(),
@@ -258,13 +268,6 @@ impl EngineWorker {
         })
     }
 
-    /// Cancels the current search.
-    pub fn cancel(&mut self) {
-        if let Some((_, stop, _)) = self.current.take() {
-            stop.stop();
-        }
-    }
-
     /// The current search is to give its move now: what it found so far, or what the engine makes
     /// of it ([`Engine::hurried_by`]). An engine that found nothing yet searches on, in full: a
     /// move still comes.
@@ -276,7 +279,7 @@ impl EngineWorker {
 
     /// The id of the last search, analysis or policy asked for, until it is cancelled (it may be
     /// over): another request in its place, or a cancel, and it is no longer the worker's.
-    pub fn current_id(&self) -> Option<u64> {
+    pub fn current_id(&self) -> Option<Id> {
         self.current.as_ref().map(|(id, _, _)| *id)
     }
 
@@ -292,12 +295,12 @@ impl EngineWorker {
     /// the news go to `infos`, no reply comes. Cancels the previous search or analysis.
     pub fn analyze(
         &mut self,
-        id: u64,
+        id: Id,
         position: Chess,
         history: Vec<Chess>,
         limits: Limits,
         lines: usize,
-        infos: Sender<Info>,
+        infos: Sender<Info<Id>>,
     ) {
         self.analyze_with(id, position, history, limits, lines, move |info| {
             let _ = infos.send(info);
@@ -308,12 +311,12 @@ impl EngineWorker {
     /// A slow display can replace its last frame instead of queuing every depth.
     pub fn analyze_with(
         &mut self,
-        id: u64,
+        id: Id,
         position: Chess,
         history: Vec<Chess>,
         limits: Limits,
         lines: usize,
-        report: impl FnMut(Info) + Send + 'static,
+        report: impl FnMut(Info<Id>) + Send + 'static,
     ) {
         let search = self.start(id, position, history, limits);
         let _ = self
@@ -328,7 +331,16 @@ impl EngineWorker {
     }
 }
 
-impl Drop for EngineWorker {
+impl<Id> EngineWorker<Id> {
+    /// Cancels the current search.
+    pub fn cancel(&mut self) {
+        if let Some((_, stop, _)) = self.current.take() {
+            stop.stop();
+        }
+    }
+}
+
+impl<Id> Drop for EngineWorker<Id> {
     fn drop(&mut self) {
         self.cancel();
     }
@@ -336,7 +348,11 @@ impl Drop for EngineWorker {
 
 /// Answers the requests until the worker is dropped; between two, the engine works in the
 /// background as long as it wants to ([`Engine::idle`]).
-fn serve(engine: &mut dyn Engine, inbox: &Receiver<Request>, replies: &Sender<Reply>) {
+fn serve<Id: Copy + Send + Sync>(
+    engine: &mut dyn Engine,
+    inbox: &Receiver<Request<Id>>,
+    replies: &Sender<Reply<Id>>,
+) {
     let mut idle = engine.idle();
     loop {
         let request = match idle {
@@ -808,12 +824,12 @@ mod tests {
     fn an_engine_not_built_says_why_or_gives_up() {
         let (tx, _rx) = mpsc::channel();
         let make: Make = Box::new(|_| Err("no weights".to_string()));
-        let mut worker =
+        let mut worker: EngineWorker =
             EngineWorker::build_on(make, tx.clone(), |run| thread::Builder::new().spawn(run))
                 .expect("thread");
         assert_eq!(worker.wait_built(), Err("no weights".to_string()));
         let make: Make = Box::new(|_| Err("no network".to_string()));
-        let mut worker =
+        let mut worker: EngineWorker =
             EngineWorker::build_on(make, tx.clone(), |run| thread::Builder::new().spawn(run))
                 .expect("thread");
         let mut outcome = None;

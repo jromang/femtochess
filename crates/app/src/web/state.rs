@@ -1,9 +1,12 @@
 //! The live game and the player's progress, as a browser is told them.
 
-use femtochess_core::shakmaty::{EnPassantMode, fen::Fen};
+use femtochess_core::pgn;
+use femtochess_core::session::Phase;
+use femtochess_core::shakmaty::san::SanPlus;
+use femtochess_core::shakmaty::{Color, EnPassantMode, fen::Fen};
 use femtochess_web::api::{self, Side, State};
 
-use crate::{App, Color, Phase, SanPlus, pgn};
+use crate::App;
 
 /// How many of the last games' ratings are told.
 const HISTORY: usize = 10;
@@ -41,7 +44,7 @@ impl App {
                 .opening(s)
                 .map(|o| format!("{} · {}", o.eco, o.name)),
             last: g.last_san().map(|san| san.to_string()),
-            opponent: self.opponent.clone(),
+            opponent: self.opponent().to_string(),
             human: side(s.human()),
             online: s.remote(),
             guest: spectator,
@@ -77,8 +80,8 @@ impl App {
         let s = &self.session;
         state.switch_sides = Some(self.ui.switches_sides() && s.can_switch_sides());
         state.move_now = Some(self.ui.moves_now() && s.phase() == Phase::EngineThinking);
-        state.connected = Some(self.occupancy.is_some() || !s.board_lost());
-        if let Some(fields) = &self.occupancy {
+        state.connected = Some(self.board.occupancy().is_some() || !s.board_lost());
+        if let Some(fields) = self.board.occupancy() {
             // Such a board always has White at its bottom, a8 through h1.
             let taken = fields.iter().map(|&taken| if taken { '1' } else { '0' });
             state.occupied = Some(taken.collect());

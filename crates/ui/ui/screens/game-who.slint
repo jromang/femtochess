@@ -1,0 +1,65 @@
+// Who played the game just over (mockup "Oublié ?"), over the game.
+
+import { Theme, TextSize, Space, Radius } from "../theme.slint";
+import { FlatButton } from "../components/buttons.slint";
+import { Sheet } from "../components/sheet.slint";
+
+export struct GameWhoData {
+    title: string,
+    detail: string,
+    me: string,
+    guest: string,
+}
+
+export global GameWhoTouches {
+    callback close();
+    // By a guest, or not.
+    callback played(bool);
+}
+
+export component GameWho inherits Sheet {
+    in property <GameWhoData> who;
+    sheet-height: 248px;
+    close => {
+        GameWhoTouches.close();
+    }
+    VerticalLayout {
+        padding: Space.large;
+        spacing: Space.small;
+        Text {
+            height: 40px;
+            text: root.who.title;
+            font-size: TextSize.lead;
+            font-weight: 600;
+            color: Theme.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            height: 36px;
+            text: root.who.detail;
+            font-size: TextSize.body;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: Space.medium;
+            for label[i] in [root.who.me, root.who.guest]: FlatButton {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                border-radius: Radius.control;
+                base: i == 0 ? Theme.blue : Theme.sheet-surface;
+                ink: i == 0 ? Theme.ground : Theme.text;
+                font-size: TextSize.lead;
+                font-weight: i == 0 ? 700 : 600;
+                text: label;
+                clicked => {
+                    GameWhoTouches.played(i == 1);
+                }
+            }
+        }
+    }
+}

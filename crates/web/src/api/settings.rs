@@ -48,8 +48,8 @@ pub enum Talk {
     Both,
 }
 
-/// How to play: a game to start, or a profile. The card and the browsers keep it in this form: a
-/// change of it must still read what they kept.
+/// How to play: a game to start, or a profile. The browsers keep theirs in this form, and in their
+/// backups: a change of it must still read what they kept.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -69,14 +69,6 @@ pub struct Profile {
     pub tutor: Tutor,
 }
 
-/// A profile and its name, as the card keeps it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NamedProfile {
-    pub name: String,
-    #[serde(flatten)]
-    pub profile: Profile,
-}
-
 /// A profile of the device.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -92,7 +84,7 @@ pub struct DeviceProfile {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Profiles {
-    /// Of the list, for the commands that change it: none when its file cannot be read.
+    /// Of the list, for the commands that change it: none when the device keeps no profile.
     pub revision: Option<u64>,
     /// How many the device keeps.
     pub limit: usize,

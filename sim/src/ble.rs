@@ -2,6 +2,7 @@
 //! service (the Pegasus emulation). BlueZ runs on its own thread with a small async runtime;
 //! the rest of the simulator sees plain channels.
 
+use std::str::FromStr;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::Duration;
@@ -13,18 +14,29 @@ use bluer::gatt::local::{
     characteristic_control,
 };
 use bluer::{Uuid, gatt::CharacteristicWriter};
+use femtochess_eboard_proto::pegasus;
 use femtochess_platform::{BleEvent, BleUart};
 use futures::{FutureExt, StreamExt};
 use tokio::sync::mpsc as async_mpsc;
 
 /// The UUIDs of the service and its two characteristics.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct UartUuids {
-    pub service: Uuid,
+struct UartUuids {
+    service: Uuid,
     /// Written by the central.
-    pub rx: Uuid,
+    rx: Uuid,
     /// Notified by us.
-    pub tx: Uuid,
+    tx: Uuid,
+}
+
+impl UartUuids {
+    fn pegasus() -> Result<UartUuids, <Uuid as FromStr>::Err> {
+        Ok(UartUuids {
+            service: pegasus::SERVICE_UUID.parse()?,
+            rx: pegasus::RX_UUID.parse()?,
+            tx: pegasus::TX_UUID.parse()?,
+        })
+    }
 }
 
 /// A BLE peripheral on the PC's default adapter.
@@ -35,8 +47,9 @@ pub(crate) struct BluezUart {
 }
 
 impl BluezUart {
-    /// Powers the adapter, registers the service and advertises it under `name`.
-    pub(crate) fn start(name: &str, uuids: UartUuids) -> Result<BluezUart, String> {
+    /// Powers the adapter, registers the Pegasus's service and advertises it under `name`.
+    pub(crate) fn start(name: &str) -> Result<BluezUart, String> {
+        let uuids = UartUuids::pegasus().map_err(|e| e.to_string())?;
         let (events_tx, events) = mpsc::channel();
         let (outgoing, outgoing_rx) = async_mpsc::unbounded_channel();
         let (ready_tx, ready_rx) = mpsc::channel();

@@ -564,6 +564,8 @@ impl Cpu {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
 
     #[derive(Default)]

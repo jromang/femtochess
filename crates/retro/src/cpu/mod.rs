@@ -24,5 +24,7 @@ pub(crate) mod sparclite;
 #[cfg(feature = "sparc-jit-check")]
 pub use sparclite::check_arithmetic as check_sparc_arithmetic;
 pub mod t11;
+#[cfg(test)]
+mod tests;
 pub(crate) mod z8;
 pub mod z80;

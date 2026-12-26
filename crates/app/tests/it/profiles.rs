@@ -138,7 +138,7 @@ fn a_profile_is_kept_in_the_same_words() {
 }
 
 #[test]
-fn damaged_profile_file_is_kept() {
+fn a_damaged_profile_file_is_kept_aside() {
     const PROFILES: &str = "config/profiles.json";
     let card = Card::new("broken-profiles");
     card.write(PROFILES, "bad profile");
@@ -146,11 +146,7 @@ fn damaged_profile_file_is_kept() {
     device.touch(Command::OpenSettings);
     device.touch(Command::OpenProfiles);
     device.touch(Command::SaveProfile);
-    assert!(device.ui().profiles().is_empty());
-    let gone = Asked::DeleteProfile {
-        revision: 0,
-        name: "any".into(),
-    };
-    assert_eq!(device.order(gone), Err(WebError::UnreadableProfiles));
-    assert_eq!(card.text(PROFILES), "bad profile");
+    assert_eq!(device.ui().profiles().len(), 1);
+    assert_ne!(card.text(PROFILES), "bad profile");
+    assert_eq!(card.text("config/profiles.json.bad"), "bad profile");
 }

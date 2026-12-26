@@ -104,7 +104,6 @@ profiles = Profielen
 name-already-used = Naam al in gebruik
 invalid-profile-name = Ongeldige profielnaam (max. 24 tekens)
 profiles-changed = De profielen zijn veranderd. Open Nieuwe partij opnieuw.
-profiles-unreadable = De profielen op de kaart zijn onleesbaar
 too-many-profiles = Het apparaat kan geen profielen meer bewaren
 
 ## The library of games

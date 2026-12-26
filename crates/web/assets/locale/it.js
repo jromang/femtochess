@@ -201,7 +201,6 @@ export default {
   "preview": "Anteprima",
   "profiles": "Profili",
   "profiles-changed": "I profili sono cambiati. Riapri Nuova partita.",
-  "profiles-unreadable": "Impossibile leggere i profili della scheda",
   "provisional": "Provvisorio",
   "puzzle-collections": "Raccolte di problemi",
   "puzzles": "Esercizi",

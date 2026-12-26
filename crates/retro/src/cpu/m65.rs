@@ -2689,6 +2689,8 @@ impl<M: Model> Cpu<M> {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
 
     /// A bus access, as the test bus logs it.

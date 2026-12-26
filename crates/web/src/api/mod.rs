@@ -20,8 +20,8 @@ pub use request::{
     PersonalKind, Question, Read, Record, Rom, TrainedSide, Training, Upload, Uploaded,
 };
 pub use settings::{
-    Choice, ColorChoice, DeviceProfile, Engine, NamedProfile, Offer, Profile, Profiles, Program,
-    Settings, Sound, Talk, Tutor, Updates,
+    Choice, ColorChoice, DeviceProfile, Engine, Offer, Profile, Profiles, Program, Settings, Sound,
+    Talk, Tutor, Updates,
 };
 pub use study::{
     Candidate, EloRange, EngineLine, Exploration, Progress, PuzzleProgress, Sample, TreeMove,

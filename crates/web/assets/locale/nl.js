@@ -201,7 +201,6 @@ export default {
   "preview": "Voorbeeld",
   "profiles": "Profielen",
   "profiles-changed": "De profielen zijn veranderd. Open Nieuwe partij opnieuw.",
-  "profiles-unreadable": "De profielen op de kaart zijn onleesbaar",
   "provisional": "Voorlopig",
   "puzzle-collections": "Puzzelverzamelingen",
   "puzzles": "Opgaven",

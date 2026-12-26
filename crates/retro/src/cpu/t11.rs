@@ -1003,6 +1003,8 @@ impl Cpu {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
 
     /// 64 KB of RAM; a write to 0xFFF0 raises a bus error; logs of the acknowledges and RESETs.

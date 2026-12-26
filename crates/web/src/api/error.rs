@@ -64,8 +64,6 @@ pub enum WebError {
     // ---- Profiles ----
     #[error("the profiles have changed since the page was drawn")]
     StaleProfiles,
-    #[error("the profiles' file cannot be read")]
-    UnreadableProfiles,
     #[error("the profile's name cannot be used")]
     InvalidProfileName,
     #[error("another profile has this name")]

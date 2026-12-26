@@ -1,0 +1,82 @@
+// The sounds and what is said.
+
+import { Theme, TextSize, Space } from "../theme.slint";
+import { ChoiceRowData } from "../types.slint";
+import { OpenTitleBar } from "../components/bars.slint";
+import { ChoiceRow } from "../components/choices.slint";
+
+export struct SoundData {
+    title: string,
+    sounds: ChoiceRowData,
+    // Whose moves are said. The voice has its own page, from the settings.
+    speak: ChoiceRowData,
+    // Without a voice to try, none.
+    has-voice: bool,
+    try-voice: string,
+}
+
+export global SoundTouches {
+    callback back();
+    callback try-voice();
+    callback pick-sounds(int);
+    callback pick-speak(int);
+}
+
+export component SoundScreen inherits VerticalLayout {
+    in property <SoundData> sound;
+    OpenTitleBar {
+        title: root.sound.title;
+        back-lights: false;
+        back => {
+            SoundTouches.back();
+        }
+        if root.sound.has-voice: Rectangle {
+            width: 120px;
+            background: try-touch.pressed ? Theme.surface-pressed : transparent;
+            HorizontalLayout {
+                alignment: center;
+                spacing: Space.tight;
+                Text {
+                    text: root.sound.try-voice;
+                    font-size: TextSize.body;
+                    color: Theme.blue;
+                    vertical-alignment: center;
+                }
+                // The play sign is in the symbols' font: the text's has none.
+                Text {
+                    text: "▶";
+                    font-family: Theme.pieces;
+                    font-size: TextSize.sign;
+                    color: Theme.blue;
+                    vertical-alignment: center;
+                }
+            }
+            try-touch := TouchArea {
+                clicked => {
+                    SoundTouches.try-voice();
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.small;
+        spacing: Space.snug;
+        ChoiceRow {
+            choice: root.sound.sounds;
+            picked(i) => {
+                SoundTouches.pick-sounds(i);
+            }
+        }
+        ChoiceRow {
+            choice: root.sound.speak;
+            picked(i) => {
+                SoundTouches.pick-speak(i);
+            }
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+    }
+}

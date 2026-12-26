@@ -459,7 +459,7 @@ impl App {
         if self.scripted {
             return Err(WebError::NotAvailable);
         }
-        match staged.commit()? {
+        match staged.commit(&mut self.files)? {
             RecordData::Settings(prefs) => {
                 self.ui.restore_preferences(*prefs);
                 self.apply_preferences();

@@ -256,6 +256,7 @@ dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
  "pgn-reader",
+ "serde",
  "shakmaty",
  "toml",
 ]
@@ -411,6 +412,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-storage"
+version = "0.2.9"
+dependencies = [
+ "femtochess-bounded",
+ "femtochess-platform",
+ "log",
+]
+
+[[package]]
 name = "femtochess-tablebase"
 version = "0.2.9"
 dependencies = [
@@ -472,7 +482,9 @@ name = "femtochess-web"
 version = "0.2.9"
 dependencies = [
  "femtochess-core",
+ "femtochess-platform",
  "femtochess-retro",
+ "femtochess-storage",
  "flate2",
  "form_urlencoded",
  "getrandom",
@@ -493,6 +505,7 @@ dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
  "getrandom",
+ "log",
  "serde",
  "serde_json",
 ]

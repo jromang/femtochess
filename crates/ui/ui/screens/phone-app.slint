@@ -1,0 +1,81 @@
+// A phone app uses the board: what it asks for, which the board's lights would show.
+
+import { Theme, TextSize, Space, Bar } from "../theme.slint";
+import { BoardData } from "../types.slint";
+import { FootNote, Rule } from "../components/bars.slint";
+import { Board } from "../components/board.slint";
+
+export struct PhoneAppData {
+    title: string,
+    status: string,
+    board: BoardData,
+    asks: string,
+    from: string,
+    to: string,
+    hint: string,
+}
+
+export component PhoneAppScreen inherits VerticalLayout {
+    in property <PhoneAppData> phone;
+    Rectangle {
+        height: Bar.banner;
+        HorizontalLayout {
+            padding-left: Space.large;
+            padding-right: Space.large;
+            spacing: Space.medium;
+            Text {
+                text: root.phone.title;
+                font-size: TextSize.title;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.phone.status;
+                font-size: TextSize.body;
+                color: Theme.blue;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        Rule {
+            y: parent.height - self.height;
+        }
+    }
+    HorizontalLayout {
+        height: 320px;
+        padding: Space.large;
+        spacing: Space.large;
+        Board {
+            size: 288px;
+            board: root.phone.board;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: Space.close;
+            Text {
+                text: root.phone.asks;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.phone.from;
+                font-family: Theme.mono;
+                font-size: TextSize.figure;
+                font-weight: 700;
+                color: Theme.amber;
+            }
+            Text {
+                text: root.phone.to;
+                font-family: Theme.mono;
+                font-size: TextSize.figure;
+                font-weight: 700;
+                color: Theme.amber;
+            }
+        }
+    }
+    FootNote {
+        text: root.phone.hint;
+    }
+}

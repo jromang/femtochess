@@ -34,7 +34,7 @@ png.workspace = true
 # The glyphs are rendered at build time as signed distance fields (see build.rs).
 slint-build = { workspace = true, features = ["sdf-fonts"] }
 # The bundled fonts' characters (MIT OR Apache-2.0; the version slint-build uses).
-skrifa = "0.49"
+skrifa = "0.50"
 
 [lints]
 workspace = true

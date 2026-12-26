@@ -23,4 +23,3 @@ from Maia (its probabilities for your rating against your opponent's). The PC an
 hold Maia and Gaia together (Maia in int8 on the board), so the tutor is whole on both. On a board
 where they would not fit, there is no verdict against Maia (but a computer of the network's), and
 against the others the share comes from the tree only: Settings › Tutor says what is missing.
-`--tutor-demo DIR` plays a game with a blunder taken back and a mistake kept, and writes its PGN.

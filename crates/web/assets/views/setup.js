@@ -94,7 +94,6 @@ class NewGame {
       ...(base.card
         ? [
             node("h3", joined(t("on-device"), `${shared.items.length} / ${shared.limit}`)),
-            ...(shared.revision == null ? [node("small", t("profiles-unreadable"))] : []),
             ...shared.items.map((item) => this.saved("device", item.name, item)),
           ]
         : []),
@@ -355,7 +354,7 @@ class NewGame {
     }
     const profile = this.values();
     if (on === "device") {
-      // Without a revision, the list could not be read, and cannot be changed.
+      // Without a revision, the device keeps no profile.
       if (revision === null) return;
       try {
         await command({ saveProfile: { revision, name, replaces: previous || null, profile } });

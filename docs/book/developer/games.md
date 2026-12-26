@@ -63,7 +63,7 @@ makes: the 1,000 best puzzles of each of 35 themes in every 100 points of rating
 17 MB.
 
     zstdcat lichess_db_puzzle.csv.zst |
-        cargo run --release -p femtochess-sim --bin femtochess-puzzles -- lichess.puzzles
+        cargo run --release -p femtochess-tools --bin femtochess-puzzles -- lichess.puzzles
 
 Setting up a position taken at random takes some 20 pieces. The next puzzle is the closest to the
 board among up to 2,000 within 50 points of the level asked, or as many as 400 KB of the card
@@ -102,3 +102,29 @@ Maia plays its own openings. The other engines play theirs from a Polyglot book 
 an extra black queen on a3 … h3 picks one of the first eight books, on a4 … h4 one of the next
 eight. `--book FILE.bin` forces one until another is chosen.
 `cargo run -p femtochess-engines --example book -- FILE.bin e2e4` lists a book's moves.
+
+## The player's files
+
+| Where | What | Format |
+|---|---|---|
+| `config/settings.toml` | The settings | TOML, a comment for each value |
+| `config/rating.toml` | The rating by the games played | TOML |
+| `config/puzzles.toml` | The puzzles' rating, the last ones done | TOML |
+| `config/repertoires.toml` | The lines known of the openings | TOML |
+| `config/profiles.json` | The playing profiles | JSON |
+| `games/*.pgn`, `repertoires/*.pgn` | Games and openings | PGN |
+| The board's flash, `game` | The game in progress | TOML |
+| The board's flash, `wifi` | The Wi-Fi networks | JSON |
+
+The records are serde types (`femtochess_core::personal`), and are read leniently: a value that is
+not valid, or a line that is not TOML, costs itself alone. The format of 0.2.0 to 0.2.9 is version 1,
+which a file does not say; a later one writes its `version`, and a file of a version not known is not
+read. `crates/core/tests/released/` holds what each release wrote: a change of format adds to it and
+still reads it all.
+
+`femtochess_storage::Storage` writes them. FAT cannot rename over a file, so the new one is written
+to `NAME.part`, the old one becomes `NAME.replaced`, the new one takes its name, and the old one is
+removed; the next reading finishes a replacement that a power cut stopped. A file that lost something
+when it was read is copied to `NAME.bad` (one copy, the last), the log says what was wrong, and Home
+names the copy. The game in progress goes to `config/game.toml.bad`; the Wi-Fi networks, which hold
+passwords, stay in the flash as `wifi.bad`.

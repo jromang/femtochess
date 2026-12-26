@@ -104,7 +104,6 @@ profiles = Profiles
 name-already-used = Name already used
 invalid-profile-name = Invalid profile name
 profiles-changed = The profiles have changed. Open New game again.
-profiles-unreadable = The profiles on the card cannot be read
 too-many-profiles = The device cannot keep any more profiles
 
 ## The library of games

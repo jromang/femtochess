@@ -273,7 +273,8 @@ impl<T: std::io::Read + std::io::Seek + Send> ReadSeek for T {}
 /// Files on the SD card (a folder on the PC). Paths are relative to the card's root and use
 /// `/` (`games/2026-12-12-1830.pgn`); a path that leaves the card is refused.
 pub trait Files: Send {
-    /// Writes a whole file, creating its folders.
+    /// Writes a whole file, creating its folders: on the card once it returns. A power cut
+    /// meanwhile may leave half of it (`femtochess_storage` writes what the player would miss).
     fn write(&mut self, path: &str, data: &[u8]) -> std::io::Result<()>;
 
     /// Reads a whole file, a small one: what may be long is opened.

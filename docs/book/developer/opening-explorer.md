@@ -13,7 +13,7 @@ Lichess's monthly files are also on Hugging Face as parquet (`Lichess/standard-c
 which `tools/otree/parquet_to_pgn.py` turns into small PGN files of the games the tree keeps:
 
     uv run tools/otree/parquet_to_pgn.py games/ data/year=2025/month=09/*.parquet
-    cargo run --release -p femtochess-sim --bin femtochess-otree -- games/*.pgn
+    cargo run --release -p femtochess-tools --bin femtochess-otree -- games/*.pgn
 
 Files (`.pgn`, or `.pgn.zst` through `zstd`) are read twice and every count is exact: the first
 pass sketches how often each move was played in 2 GB (`--sketch-mb`), the second counts in full

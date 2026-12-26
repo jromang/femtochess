@@ -201,7 +201,6 @@ export default {
   "preview": "Aperçu",
   "profiles": "Profils",
   "profiles-changed": "Les profils ont changé. Rouvrez Nouvelle partie.",
-  "profiles-unreadable": "Les profils de la carte sont illisibles",
   "provisional": "Provisoire",
   "puzzle-collections": "Collections de problèmes",
   "puzzles": "Exercices",

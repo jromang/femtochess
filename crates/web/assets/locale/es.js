@@ -201,7 +201,6 @@ export default {
   "preview": "Vista previa",
   "profiles": "Perfiles",
   "profiles-changed": "Los perfiles han cambiado. Vuelve a abrir Nueva partida.",
-  "profiles-unreadable": "No se pueden leer los perfiles de la tarjeta",
   "provisional": "Provisional",
   "puzzle-collections": "Colecciones de problemas",
   "puzzles": "Ejercicios",

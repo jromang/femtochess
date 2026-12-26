@@ -1,6 +1,6 @@
 //! ARM2 and ARM60 in 26-bit mode. R15 combines a pipelined PC with
 //! NZCV, interrupt masks and the current register bank. Keep them separate
-//! between instructions, including at the RV32 entry boundary.
+//! between instructions, including at the RV32 entry boundary. Written from ARM's documentation.
 use std::sync::{Arc, Mutex, Weak};
 #[cfg(feature = "arm-jit")]
 mod jit;
@@ -732,6 +732,8 @@ impl Pages {
 
 #[cfg(test)]
 mod tests {
+    mod conformance;
+
     use super::*;
     #[derive(Clone)]
     struct Pins;

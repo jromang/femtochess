@@ -435,8 +435,7 @@ fn page(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fakes::{Answer, FakeLichess};
-    use std::io::Read;
+    use crate::fakes::{Answer, FakeLichess, get, get_in, header};
     use std::net::SocketAddr;
 
     #[test]
@@ -452,35 +451,6 @@ mod tests {
         assert_eq!(base64url(b"foo"), "Zm9v");
         assert_eq!(base64url(&[0xfb, 0xff]), "-_8");
         assert_eq!(Pkce::random().expect("random").verifier.len(), 43);
-    }
-
-    /// A browser's request; the whole answer.
-    fn get(to: SocketAddr, target: &str) -> String {
-        get_in(to, target, "")
-    }
-
-    /// A page asked for in the languages of a browser (`Accept-Language`, if any).
-    fn get_in(to: SocketAddr, target: &str, languages: &str) -> String {
-        let mut stream = TcpStream::connect(to).expect("connect");
-        let accept = if languages.is_empty() {
-            String::new()
-        } else {
-            format!("Accept-Language: {languages}\r\n")
-        };
-        write!(
-            stream,
-            "GET {target} HTTP/1.1\r\nHost: board\r\n{accept}\r\n"
-        )
-        .expect("send");
-        let mut answer = String::new();
-        stream.read_to_string(&mut answer).expect("answer");
-        answer
-    }
-
-    fn header<'a>(answer: &'a str, name: &str) -> Option<&'a str> {
-        answer
-            .lines()
-            .find_map(|l| l.strip_prefix(name)?.strip_prefix(": "))
     }
 
     #[test]

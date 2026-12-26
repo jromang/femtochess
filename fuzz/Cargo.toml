@@ -5,7 +5,7 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 # It links Maia's port.
-license = "AGPL-3.0-or-later"
+license = "GPL-3.0-or-later"
 autobins = false
 
 [package.metadata]
@@ -92,6 +92,8 @@ sha2 = "0.11"
 shakmaty = "0.30"
 
 [dev-dependencies]
+# The int8 weights' writer, for the seeds.
+femtochess-maia3 = { path = "../crates/maia3", features = ["builder"] }
 femtochess-test-support = { path = "../crates/test-support" }
 opus-pure = "0.2.6"
 

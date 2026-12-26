@@ -1338,6 +1338,21 @@ impl Ui {
         self.estimate = rating;
     }
 
+    /// Says on Home that files of the player's were damaged: `copies` are kept beside them.
+    pub fn kept_aside(&mut self, copies: &[String], now: Duration) {
+        let Some(first) = copies.first() else {
+            return;
+        };
+        // One line for a name: the log has them all, with their folders.
+        let name = first.rsplit('/').next().unwrap_or(first);
+        let shown = match copies.len() {
+            1 => name.to_string(),
+            all => format!("{name} +{}", all - 1),
+        };
+        let notice = text::files_damaged(self.language(), &shown);
+        self.notice = Some((notice, now + updates::NEWS));
+    }
+
     pub fn preferences(&self) -> &Preferences {
         &self.prefs
     }

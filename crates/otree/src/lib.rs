@@ -2,7 +2,7 @@
 //! move's wins, draws and losses for the player who made it, by rating band, and its players'
 //! mean rating: "what 1500 players play here, and how it goes for them".
 //!
-//! Built from PGN games by the simulator's `femtochess-otree` tool ([`Builder`], exact in two
+//! Built from PGN games by the `femtochess-otree` tool ([`Builder`], exact in two
 //! passes with a [`Sketch`]), read on the
 //! card a position at a time ([`Tree`]): with a fence of the index in memory (a key every
 //! [`STRIDE`] positions), a position takes two reads, one in the index and one in the moves.

@@ -201,7 +201,6 @@ export default {
   "preview": "Preview",
   "profiles": "Profiles",
   "profiles-changed": "The profiles have changed. Open New game again.",
-  "profiles-unreadable": "The profiles on the card cannot be read",
   "provisional": "Provisional",
   "puzzle-collections": "Puzzle collections",
   "puzzles": "Puzzles",

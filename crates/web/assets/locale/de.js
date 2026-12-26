@@ -201,7 +201,6 @@ export default {
   "preview": "Vorschau",
   "profiles": "Profile",
   "profiles-changed": "Die Profile haben sich geändert. Öffnen Sie Neue Partie erneut.",
-  "profiles-unreadable": "Die Profile auf der Karte sind nicht lesbar",
   "provisional": "Vorläufig",
   "puzzle-collections": "Aufgabensammlungen",
   "puzzles": "Aufgaben",

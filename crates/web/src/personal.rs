@@ -1,10 +1,15 @@
 //! Optional personal data. Only named records and catalogue-verified chips
-//! cross the network. The HTTP worker does the expensive parsing and staging.
+//! cross the network. The HTTP worker does the expensive parsing; the application, which writes
+//! the same files, puts a record on the card.
 use crate::api::WebError;
-use crate::{key, library};
+use crate::library;
+use femtochess_core::personal::Problem;
 use femtochess_core::{estimate::Estimate, preferences::Preferences, puzzle, repertoire};
+use femtochess_platform::Files;
 use femtochess_retro::rom;
-use std::io::{self, Read, Write};
+use femtochess_storage::Storage as _;
+use std::collections::HashSet;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::{fs, fs::File};
 
@@ -64,33 +69,38 @@ impl RecordData {
         {
             return Err(WebError::InvalidRecord);
         }
+        // A damaged record stays where it is.
+        fn whole<T>((record, problems): (T, Vec<Problem>)) -> Result<T, WebError> {
+            problems
+                .is_empty()
+                .then_some(record)
+                .ok_or(WebError::InvalidRecord)
+        }
         Ok(match name {
             "settings.toml" => {
-                let (mut prefs, problems) = Preferences::from_toml(text);
-                if !problems.is_empty()
-                    || prefs.voice.iter().chain(&prefs.book).any(|s| !safe_name(s))
-                {
+                let mut prefs = whole(Preferences::from_toml(text))?;
+                if prefs.voice.iter().chain(&prefs.book).any(|s| !safe_name(s)) {
                     return Err(WebError::InvalidRecord);
                 }
                 prefs.computer = None;
                 Self::Settings(Box::new(prefs))
             }
             "rating.toml" => {
-                let e = Estimate::from_toml(text);
+                let e = whole(Estimate::from_toml(text))?;
                 if e.games == u32::MAX || e.last.iter().any(|g| !(0.0..=1.0).contains(&g.score)) {
                     return Err(WebError::InvalidRecord);
                 }
                 Self::Rating(e)
             }
             "puzzles.toml" => {
-                let p = puzzle::Progress::from_toml(text, 1500);
+                let p = whole(puzzle::Progress::from_toml(text, 1500))?;
                 if p.streak > p.solved || p.solved.saturating_add(p.failed) == u32::MAX {
                     return Err(WebError::InvalidRecord);
                 }
                 Self::Puzzles(p)
             }
             "repertoires.toml" => {
-                let p = repertoire::Progress::from_toml(text);
+                let p = whole(repertoire::Progress::from_toml(text))?;
                 match &p.source {
                     Some(repertoire::Source::File(name)) if !library::allowed(name) => {
                         return Err(WebError::InvalidRecord);
@@ -182,11 +192,7 @@ pub(super) fn export_record(root: Option<&Path>, name: &str) -> Result<Vec<u8>, 
     }
     let data = read(&dir.join(name), MAX_RECORD)?;
     let text = str::from_utf8(&data).map_err(|_| WebError::InvalidRecord)?;
-    let canonical = RecordData::parse(name, text)?.text();
-    if name != "settings.toml" && text != canonical {
-        return Err(WebError::InvalidRecord);
-    }
-    Ok(canonical.into_bytes())
+    Ok(RecordData::parse(name, text)?.text().into_bytes())
 }
 
 /// A set's chips. Never the archive itself, nor what else it holds.
@@ -199,66 +205,49 @@ pub(super) fn export_rom(root: Option<&Path>, set: &str) -> Result<Vec<u8>, WebE
     rom::load_set(&archive, set).ok_or(WebError::InvalidRom)
 }
 
+/// A record a browser gives back, checked, to put on the card where there is none.
 #[derive(Debug)]
 pub struct StagedRecord {
-    temp: PathBuf,
-    dest: PathBuf,
-    record: Option<RecordData>,
-}
-
-impl Drop for StagedRecord {
-    fn drop(&mut self) {
-        if self.record.is_some() {
-            library::discard(&self.temp);
-        }
-    }
+    /// On the card.
+    path: String,
+    record: RecordData,
 }
 
 impl StagedRecord {
     pub(super) fn prepare(root: Option<&Path>, name: &str, text: &str) -> Result<Self, WebError> {
         let record = RecordData::parse(name, text)?;
-        if text != record.text() {
+        // Nothing but what a device writes. An earlier release's record may lack some of the lines.
+        let written = record.text();
+        let lines: HashSet<&str> = written.lines().collect();
+        if !text.lines().all(|line| lines.contains(line)) {
             return Err(WebError::InvalidRecord);
         }
-        let dir = records_folder(root)?;
-        fs::create_dir_all(&dir)?;
-        let dest = dir.join(name);
+        let dest = records_folder(root)?.join(name);
         if dest.is_symlink() || dest.try_exists()? {
             return Err(WebError::FileExists);
         }
-        let temp = dir.join(format!(".{}.part", key()?));
-        let mut file = fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&temp)?;
-        let staged = Self {
-            temp,
-            dest,
-            record: Some(record),
-        };
-        let result = file.write_all(text.as_bytes()).and_then(|()| file.flush());
-        drop(file);
-        result?;
-        Ok(staged)
+        Ok(Self {
+            path: format!("config/{name}"),
+            record,
+        })
     }
 
     /// The app thread rechecks its idle state before committing. Local progress
-    /// saves run on that same thread, so they cannot race the final rename.
-    pub fn commit(mut self) -> Result<RecordData, WebError> {
-        if self.dest.parent().is_none_or(Path::is_symlink)
-            || self.dest.is_symlink()
-            || self.dest.try_exists()?
-        {
+    /// saves run on that same thread, so they cannot race the check.
+    pub fn commit(self, card: &mut dyn Files) -> Result<RecordData, WebError> {
+        if card.read_kept(&self.path)?.is_some() {
             return Err(WebError::FileExists);
         }
-        fs::rename(&self.temp, &self.dest)?;
-        self.record.take().ok_or(WebError::InvalidRecord)
+        card.write_atomic(&self.path, self.record.text().as_bytes())?;
+        Ok(self.record)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::key;
+    use femtochess_storage::FolderFiles;
     #[test]
     fn only_known_records_are_exported_and_an_interrupted_transfer_leaves_no_files() {
         let root = std::env::temp_dir().join(key().expect("folder"));
@@ -299,16 +288,20 @@ mod tests {
             assert_eq!(refused, WebError::InvalidRecord, "{bad}");
         }
         drop(stage(text).expect("stage"));
-        assert_eq!(fs::read_dir(dst.join("config")).expect("dir").count(), 0);
+        assert!(!dst.exists());
+        let mut card = FolderFiles::new(dst.clone());
         let old = stage(text).expect("pending");
-        let RecordData::Settings(saved) = stage(text).expect("settings").commit().expect("new")
+        let RecordData::Settings(saved) = stage(text)
+            .expect("settings")
+            .commit(&mut card)
+            .expect("new")
         else {
             panic!("type")
         };
         assert_eq!(saved.language, "nl");
         assert_eq!(saved.computer, None);
         assert_eq!(
-            old.commit().expect_err("another came first"),
+            old.commit(&mut card).expect_err("another came first"),
             WebError::FileExists
         );
         assert_eq!(stage(text).expect_err("there is one"), WebError::FileExists);
@@ -352,10 +345,19 @@ mod tests {
         ] {
             StagedRecord::prepare(card, name, &text)
                 .expect("valid")
-                .commit()
+                .commit(&mut FolderFiles::new(root.clone()))
                 .expect("new");
             assert_eq!(export_record(card, name).expect("export"), text.as_bytes());
         }
+        // As 0.2.7 wrote it, without the ratings' history.
+        let earlier = puzzles.to_toml().replace("history = []\n", "");
+        assert_ne!(earlier, puzzles.to_toml());
+        fs::write(root.join("config/puzzles.toml"), &earlier).expect("written");
+        assert_eq!(
+            export_record(card, "puzzles.toml").expect("export"),
+            puzzles.to_toml().as_bytes()
+        );
+        assert!(StagedRecord::prepare(Some(&root.join("other")), "puzzles.toml", &earlier).is_ok());
         let mut bad = repertoire::Progress::default();
         bad.source = Some(repertoire::Source::Book("../other".into()));
         assert!(RecordData::parse("repertoires.toml", &bad.to_toml()).is_err());

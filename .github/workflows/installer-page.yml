@@ -10,6 +10,7 @@ on:
       - tools/installer/vendor/**
       - tools/installer/vintage/**
       - tools/installer/voice/**
+      - docs/**
       - .github/workflows/installer-page.yml
 
 # UI changes reuse the signed stable release without access to the release key.
@@ -58,6 +59,11 @@ jobs:
           cargo run --locked -p femtochess-release-tool -- verify site/updates/latest.json
           hash=$(tail -c +131073 site/firmware/femtochess-corep4x.bin | sha256sum | cut -d' ' -f1)
           jq -e --arg v "${tag#v}" --arg hash "$hash" '.release == $v and .firmware.sha256 == $hash' site/updates/latest.json
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: mdbook@0.5.4
+      - name: Add the book
+        run: mdbook build docs --dest-dir "$PWD/site/docs"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: site

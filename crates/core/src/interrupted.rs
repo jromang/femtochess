@@ -8,8 +8,10 @@
 //! moves it made, and the engine's move still to be made on the board. The engine and its level
 //! are the preferences', kept on the card whenever they change.
 
+use std::fmt;
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
 use shakmaty::{Board, ByColor, CastlingMode, Chess, Color, EnPassantMode, Move, Position};
@@ -18,7 +20,8 @@ use crate::board::Orientation;
 use crate::clock::Cadence;
 use crate::commands::Mode;
 use crate::game::Game;
-use crate::preferences::{SAVED_MODES, mode_name};
+use crate::personal::{by_name, table_of};
+use crate::preferences::file::Time;
 use crate::session::Aids;
 
 /// The key the game in progress is kept under.
@@ -59,115 +62,136 @@ impl Interrupted {
     /// The text kept.
     pub fn to_text(&self) -> String {
         let uci = |m: &Move| UciMove::from_standard(*m).to_string();
-        let mut t = toml::Table::new();
-        t.insert("version".into(), VERSION.into());
-        let start = &self.game.positions()[0];
-        t.insert(
-            "start".into(),
-            Fen::from_position(start, EnPassantMode::Legal)
-                .to_string()
-                .into(),
-        );
+        let start = Fen::from_position(&self.game.positions()[0], EnPassantMode::Legal);
+        // TOML's integers are signed.
+        let most = i64::MAX.unsigned_abs();
+        let ms = |time: Duration| u64::try_from(time.as_millis()).map_or(most, |ms| ms.min(most));
         let moves: Vec<String> = self.game.moves().iter().map(uci).collect();
-        t.insert("moves".into(), moves.join(" ").into());
-        t.insert("human".into(), color_name(self.human).into());
-        let bottom = match self.orientation {
-            Orientation::WhiteBottom => Color::White,
-            Orientation::BlackBottom => Color::Black,
+        let kept = Kept {
+            version: VERSION,
+            start: start.to_string(),
+            moves: moves.join(" "),
+            human: self.human,
+            bottom: match self.orientation {
+                Orientation::WhiteBottom => Color::White,
+                Orientation::BlackBottom => Color::Black,
+            },
+            cadence: Time(self.cadence),
+            mode: self.mode,
+            white_ms: ms(self.time.white),
+            white_moves: self.moves.white,
+            black_ms: ms(self.time.black),
+            black_moves: self.moves.black,
+            engine_move: self.engine_move.as_ref().map(uci),
+            aids: (self.aids != Aids::default()).then(|| self.aids.to_text()),
         };
-        t.insert("bottom".into(), color_name(bottom).into());
-        t.insert("cadence".into(), self.cadence.text().into());
-        t.insert("mode".into(), mode_name(self.mode).into());
-        for color in Color::ALL {
-            let name = color_name(color);
-            let ms = i64::try_from(self.time.get(color).as_millis()).unwrap_or(i64::MAX);
-            t.insert(format!("{name}_ms"), ms.into());
-            t.insert(
-                format!("{name}_moves"),
-                i64::from(*self.moves.get(color)).into(),
-            );
-        }
-        if let Some(m) = &self.engine_move {
-            t.insert("engine_move".into(), uci(m).into());
-        }
-        if self.aids != Aids::default() {
-            t.insert("aids".into(), self.aids.to_text().into());
-        }
-        t.to_string()
+        table_of(&kept).to_string()
     }
 
-    /// Reads [`Interrupted::to_text`]'s text; `None` if it is not one, of another version, or
-    /// its moves are not legal.
-    pub fn parse(text: &str) -> Option<Interrupted> {
-        let t: toml::Table = text.parse().ok()?;
-        if t.get("version")?.as_integer()? != VERSION {
-            return None;
+    /// Reads [`Interrupted::to_text`]'s text. A game is given back whole or not at all.
+    pub fn parse(text: &str) -> Result<Interrupted, Unreadable> {
+        let table: toml::Table = text.parse().map_err(Unreadable::Text)?;
+        // The version first: another's keys are its own.
+        match table.get("version").and_then(toml::Value::as_integer) {
+            Some(VERSION) => {}
+            other => return Err(Unreadable::Version(other)),
         }
-        let string = |key: &str| t.get(key).and_then(toml::Value::as_str);
-        let start: Chess = string("start")?
+        let kept = Kept::deserialize(table).map_err(Unreadable::Text)?;
+        let start: Chess = kept
+            .start
             .parse::<Fen>()
-            .ok()?
-            .into_position(CastlingMode::Standard)
-            .ok()?;
+            .ok()
+            .and_then(|fen| fen.into_position(CastlingMode::Standard).ok())
+            .ok_or(Unreadable::Start(kept.start))?;
         let mut game = Game::from_position(start);
-        for uci in string("moves")?.split_whitespace() {
-            let m = uci.parse::<UciMove>().ok()?.to_move(game.current()).ok()?;
+        let legal = |uci: &str, game: &Game| {
+            let m = uci.parse::<UciMove>().ok();
+            m.and_then(|m| m.to_move(game.current()).ok())
+                .ok_or_else(|| Unreadable::Move(uci.to_string()))
+        };
+        for uci in kept.moves.split_whitespace() {
+            let m = legal(uci, &game)?;
             game.play(m);
         }
-        let engine_move = match string("engine_move") {
-            Some(uci) => Some(uci.parse::<UciMove>().ok()?.to_move(game.current()).ok()?),
+        let engine_move = match &kept.engine_move {
+            Some(uci) => Some(legal(uci, &game)?),
             None => None,
         };
-        let orientation = match color_of(string("bottom")?)? {
-            Color::White => Orientation::WhiteBottom,
-            Color::Black => Orientation::BlackBottom,
-        };
-        let mode = SAVED_MODES
-            .iter()
-            .find(|(_, name)| Some(*name) == string("mode"))
-            .map(|(mode, _)| *mode)?;
-        let number = |key: &str| t.get(key).and_then(toml::Value::as_integer);
-        let time = |color: Color| {
-            number(&format!("{}_ms", color_name(color)))
-                .and_then(|ms| u64::try_from(ms).ok())
-                .map(Duration::from_millis)
-        };
-        let moves = |color: Color| {
-            number(&format!("{}_moves", color_name(color))).and_then(|n| u32::try_from(n).ok())
-        };
-        Some(Interrupted {
+        Ok(Interrupted {
             game,
-            human: color_of(string("human")?)?,
-            orientation,
-            cadence: Cadence::parse(string("cadence")?)?,
-            mode,
+            human: kept.human,
+            orientation: match kept.bottom {
+                Color::White => Orientation::WhiteBottom,
+                Color::Black => Orientation::BlackBottom,
+            },
+            cadence: kept.cadence.0,
+            mode: kept.mode,
             time: ByColor {
-                white: time(Color::White)?,
-                black: time(Color::Black)?,
+                white: Duration::from_millis(kept.white_ms),
+                black: Duration::from_millis(kept.black_ms),
             },
             moves: ByColor {
-                white: moves(Color::White)?,
-                black: moves(Color::Black)?,
+                white: kept.white_moves,
+                black: kept.black_moves,
             },
             engine_move,
-            aids: string("aids").map(Aids::parse).unwrap_or_default(),
+            aids: kept.aids.as_deref().map(Aids::parse).unwrap_or_default(),
         })
     }
 }
 
-fn color_name(color: Color) -> &'static str {
-    match color {
-        Color::White => "white",
-        Color::Black => "black",
+/// Why a text kept gives no game back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unreadable {
+    /// Not TOML, or a value missing or wrong.
+    Text(toml::de::Error),
+    /// Of another version, or without one.
+    Version(Option<i64>),
+    /// The starting position is none.
+    Start(String),
+    /// Not a legal move where it is.
+    Move(String),
+}
+
+impl fmt::Display for Unreadable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Unreadable::Text(e) => write!(f, "{}", e.message()),
+            Unreadable::Version(Some(version)) => write!(f, "of version {version}"),
+            Unreadable::Version(None) => write!(f, "without a version"),
+            Unreadable::Start(fen) => write!(f, "{fen:?} is no position"),
+            Unreadable::Move(uci) => write!(f, "{uci:?} is not legal"),
+        }
     }
 }
 
-fn color_of(name: &str) -> Option<Color> {
-    match name {
-        "white" => Some(Color::White),
-        "black" => Some(Color::Black),
-        _ => None,
-    }
+impl std::error::Error for Unreadable {}
+
+/// The text's values.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    version: i64,
+    /// FEN.
+    start: String,
+    /// UCI, separated by spaces.
+    moves: String,
+    #[serde(with = "by_name")]
+    human: Color,
+    /// The side at the bottom of the board.
+    #[serde(with = "by_name")]
+    bottom: Color,
+    cadence: Time,
+    #[serde(with = "by_name")]
+    mode: Mode,
+    white_ms: u64,
+    white_moves: u32,
+    black_ms: u64,
+    black_moves: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    engine_move: Option<String>,
+    /// The help it had, by name: absent when it had none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    aids: Option<String>,
 }
 
 #[cfg(test)]
@@ -264,8 +288,10 @@ mod tests {
 
     #[test]
     fn another_text_is_not_read() {
-        assert!(Interrupted::parse("").is_none());
-        assert!(Interrupted::parse("version = 2").is_none());
+        let parse = |text: &str| Interrupted::parse(text).map(|_| ());
+        assert_eq!(parse(""), Err(Unreadable::Version(None)));
+        assert_eq!(parse("version = 2"), Err(Unreadable::Version(Some(2))));
+        assert!(matches!(parse("version = 1"), Err(Unreadable::Text(_))));
         let kept = Interrupted {
             aids: Aids::default(),
             game: Game::new(),
@@ -281,6 +307,6 @@ mod tests {
             engine_move: None,
         };
         let text = kept.to_text().replace("moves = \"\"", "moves = \"e2e5\"");
-        assert!(Interrupted::parse(&text).is_none(), "an illegal move");
+        assert_eq!(parse(&text), Err(Unreadable::Move("e2e5".into())));
     }
 }

@@ -1,0 +1,118 @@
+// A value set field by field, with − and +: the time (mockup "Set the time"), the player's own
+// clock (mockup "Custom clock").
+
+import { Theme, TextSize, Space } from "../theme.slint";
+import { ChoiceData } from "../types.slint";
+import { TitleBar } from "../components/bars.slint";
+import { MainButton, StepButton } from "../components/buttons.slint";
+import { Segments } from "../components/choices.slint";
+
+export struct SetValueData {
+    title: string,
+    // What it will be, and the same in words.
+    headline: string,
+    words: string,
+    // None for a value alone.
+    fields: [ChoiceData],
+    value: string,
+    unit: string,
+    save: string,
+}
+
+export global SetValueTouches {
+    callback back();
+    callback pick-field(int);
+    callback down();
+    callback up();
+    callback save();
+}
+
+export component SetValueScreen inherits VerticalLayout {
+    in property <SetValueData> value;
+    TitleBar {
+        title: root.value.title;
+        back => {
+            SetValueTouches.back();
+        }
+    }
+    VerticalLayout {
+        padding-left: Space.large;
+        padding-right: Space.large;
+        padding-top: Space.small;
+        padding-bottom: Space.large;
+        spacing: Space.medium;
+        VerticalLayout {
+            height: 128px;
+            alignment: center;
+            Text {
+                text: root.value.headline;
+                font-family: Theme.mono;
+                font-size: TextSize.set-time;
+                font-weight: 700;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.value.words;
+                font-size: TextSize.body;
+                color: Theme.muted;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        // None for a value alone: their room stays.
+        if root.value.fields.length == 0: Rectangle {
+            height: 64px;
+        }
+        if root.value.fields.length > 0: Segments {
+            height: 64px;
+            choices: root.value.fields;
+            picked(i) => {
+                SetValueTouches.pick-field(i);
+            }
+        }
+        HorizontalLayout {
+            height: 80px;
+            spacing: Space.medium;
+            StepButton {
+                text: "−";
+                clicked => {
+                    SetValueTouches.down();
+                }
+            }
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: Space.snug;
+                Text {
+                    text: root.value.value;
+                    font-family: Theme.mono;
+                    font-size: TextSize.figure;
+                    font-weight: 700;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                if root.value.unit != "": Text {
+                    text: root.value.unit;
+                    font-size: TextSize.body;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+            }
+            StepButton {
+                text: "+";
+                clicked => {
+                    SetValueTouches.up();
+                }
+            }
+        }
+        MainButton {
+            vertical-stretch: 1;
+            min-height: 76px;
+            text: root.value.save;
+            clicked => {
+                SetValueTouches.save();
+            }
+        }
+    }
+}

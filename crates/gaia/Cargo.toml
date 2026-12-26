@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 femtochess-engines.workspace = true
 shakmaty.workspace = true
+thiserror.workspace = true
 # Gaia, by Jean-François Romang and David Rabel (GPL-3.0-or-later): the engine alone, no
 # interface, tablebases or network access, built as for the board (`embedded`: its tables
 # sized for the ESP32-P4, its protocol lines handed to us), with the board's network, GaiaNet

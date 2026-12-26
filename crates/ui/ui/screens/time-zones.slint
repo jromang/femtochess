@@ -1,0 +1,53 @@
+// The time zones (mockup "Time zone"): a region's tab, its cities from the west.
+
+import { ChoiceData, ItemData } from "../types.slint";
+import { TitleBar } from "../components/bars.slint";
+import { TabBar } from "../components/choices.slint";
+import { ItemList } from "../components/lists.slint";
+
+export struct TimeZonesData {
+    title: string,
+    tabs: [ChoiceData],
+    items: [ItemData],
+    // The row to show the list from: the chosen one's.
+    first: int,
+    // The tab's name: another list when it changes.
+    key: string,
+}
+
+export global TimeZonesTouches {
+    callback back();
+    callback pick-region(int);
+    callback pick-row(int);
+}
+
+export component TimeZonesScreen inherits VerticalLayout {
+    in property <TimeZonesData> zones;
+    property <string> list-key: root.zones.key;
+    init => {
+        zones-list.show(root.zones.first);
+    }
+    changed list-key => {
+        zones-list.show(root.zones.first);
+    }
+    TitleBar {
+        title: root.zones.title;
+        back => {
+            TimeZonesTouches.back();
+        }
+    }
+    TabBar {
+        height: 64px;
+        tabs: root.zones.tabs;
+        picked(i) => {
+            TimeZonesTouches.pick-region(i);
+        }
+    }
+    zones-list := ItemList {
+        vertical-stretch: 1;
+        items: root.zones.items;
+        row-clicked(i) => {
+            TimeZonesTouches.pick-row(i);
+        }
+    }
+}

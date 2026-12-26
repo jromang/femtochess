@@ -5,6 +5,7 @@ use crate::key;
 use crate::routes::interrupted;
 use femtochess_core::record::{Record, next_game};
 use femtochess_core::repertoire::{self, Tree};
+use femtochess_storage::{FolderFiles, Storage as _};
 use sha2::{Digest, Sha256};
 use std::io::{self, BufReader, Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -26,14 +27,21 @@ pub(super) fn directory(root: Option<&Path>, folder: &str) -> Result<PathBuf, We
     Ok(dir)
 }
 
+fn name_on_card(folder: Folder) -> &'static str {
+    match folder {
+        Folder::Games => "games",
+        Folder::Repertoires => "repertoires",
+    }
+}
+
 fn directory_of(root: Option<&Path>, folder: Folder) -> Result<PathBuf, WebError> {
-    directory(
-        root,
-        match folder {
-            Folder::Games => "games",
-            Folder::Repertoires => "repertoires",
-        },
-    )
+    directory(root, name_on_card(folder))
+}
+
+/// Puts a file written whole under its name, in the same folder of the card.
+fn put_in_place(root: Option<&Path>, folder: &str, part: &str, name: &str) -> Result<(), WebError> {
+    let mut card = FolderFiles::new(root.ok_or(WebError::NoCard)?.to_path_buf());
+    Ok(card.put_in_place(&format!("{folder}/{part}"), &format!("{folder}/{name}"))?)
 }
 
 /// What a failed read says: that the content is not `expected`, or that the card fails.
@@ -48,7 +56,9 @@ fn unreadable(error: io::Error, expected: WebError) -> WebError {
 
 /// Removes a file that is of no more use.
 pub(super) fn discard(path: &Path) {
-    if let Err(error) = fs::remove_file(path) {
+    if let Err(error) = fs::remove_file(path)
+        && error.kind() != io::ErrorKind::NotFound
+    {
         log::warn!("web: {} stays on the card: {error}", path.display());
     }
 }
@@ -164,27 +174,6 @@ pub(super) fn opening(root: Option<&Path>, name: &str, digest: &str) -> Result<T
     complete_tree(original(&path, digest)?)
 }
 
-fn replace(temp: &Path, dest: &Path) -> io::Result<()> {
-    // FatFs cannot rename over an existing entry. Keep the old PGN
-    // beside the staged file until the new name is in place.
-    #[cfg(target_os = "espidf")]
-    {
-        let backup = dest.with_extension("pgn.bak");
-        if backup.try_exists()? {
-            return Err(io::ErrorKind::AlreadyExists.into());
-        }
-        fs::rename(dest, &backup)?;
-        if let Err(e) = fs::rename(temp, dest) {
-            fs::rename(backup, dest)?;
-            return Err(e);
-        }
-        discard(&backup);
-        Ok(())
-    }
-    #[cfg(not(target_os = "espidf"))]
-    fs::rename(temp, dest)
-}
-
 /// The name of the file that an upload makes.
 fn name_of(upload: &Upload, folder: Folder, id: &str) -> Result<String, WebError> {
     match upload {
@@ -223,7 +212,7 @@ fn receive(
         file.write_all(&block[..n])?;
         left -= n;
     }
-    Ok(file.flush()?)
+    Ok(file.sync_all()?)
 }
 /// How many games a file holds: it must hold nothing else.
 fn count_games(path: &Path, stop: &AtomicBool) -> Result<usize, WebError> {
@@ -268,7 +257,8 @@ pub(crate) fn upload(
     let id = key()?;
     let name = name_of(upload, folder, &id)?;
     fs::create_dir_all(&dir)?;
-    let temp = dir.join(format!(".{id}.part"));
+    let part = format!(".{id}.part");
+    let temp = dir.join(&part);
     let dest = dir.join(&name);
     if replaced.is_some() {
         if dest.is_symlink() || !dest.try_exists()? {
@@ -294,11 +284,7 @@ pub(crate) fn upload(
         if stop.load(Ordering::Acquire) {
             return Err(WebError::TransferFailed);
         }
-        if replaced.is_some() {
-            replace(&temp, &dest)?;
-        } else {
-            fs::rename(&temp, &dest)?;
-        }
+        put_in_place(root, name_on_card(folder), &part, &name)?;
         Ok(Uploaded { name, games })
     };
     let result = install();
@@ -328,7 +314,8 @@ pub(crate) fn install_rom(
     if dest.is_symlink() || dest.try_exists()? {
         return Err(WebError::FileExists);
     }
-    let temp = dir.join(format!(".{}.part", key()?));
+    let part = format!(".{}.part", key()?);
+    let temp = dir.join(&part);
     let mut file = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -336,7 +323,7 @@ pub(crate) fn install_rom(
     let result = (|| {
         rom::stream_set(name, input, &mut file)
             .map_err(|error| unreadable(error, WebError::InvalidRom))?;
-        file.flush()?;
+        file.sync_all()?;
         drop(file);
         if stop.load(Ordering::Acquire) {
             return Err(WebError::TransferFailed);
@@ -344,7 +331,7 @@ pub(crate) fn install_rom(
         if dest.is_symlink() || dest.try_exists()? {
             return Err(WebError::FileExists);
         }
-        Ok(fs::rename(&temp, dest)?)
+        put_in_place(root, "engines/retro", &part, &format!("{name}.zip"))
     })();
     if result.is_err() {
         discard(&temp);

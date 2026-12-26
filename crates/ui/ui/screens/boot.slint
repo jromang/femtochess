@@ -1,0 +1,77 @@
+// The board's start, before the application can draw a view.
+
+import { Theme, TextSize, Radius } from "../theme.slint";
+import { ProgressBar } from "../components/bars.slint";
+
+export struct BootData {
+    // The first stage in progress, and how far it is, 0 to 1.
+    stage: int,
+    progress: float,
+    label: string,
+}
+
+/// The first frame precedes the preferences: the mark, the wordmark and the version alone, until
+/// the language and the work in progress are known.
+export component BootScreen inherits Rectangle {
+    in property <BootData> boot;
+    // The firmware's version, "0.2.3".
+    in property <string> version;
+    Rectangle {
+        x: 184px;
+        y: 92px;
+        width: 112px;
+        height: 112px;
+        border-radius: Radius.mark;
+        background: Theme.amber;
+        Text {
+            y: 14px;
+            width: parent.width;
+            height: parent.height;
+            text: "♞";
+            font-family: Theme.pieces;
+            font-size: TextSize.mark;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.ground;
+        }
+    }
+    Text {
+        y: 224px;
+        width: parent.width;
+        height: 64px;
+        text: "FemtoChess";
+        font-size: TextSize.reading;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: Theme.text;
+    }
+    Text {
+        y: 284px;
+        width: parent.width;
+        height: 32px;
+        text: root.version;
+        font-size: TextSize.boot;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: Theme.muted;
+    }
+    for i in 4: ProgressBar {
+        x: 76px + i * 84px;
+        y: 344px;
+        width: 76px;
+        background: Theme.surface-pressed;
+        fill: Theme.amber;
+        value: i < root.boot.stage ? 1 : (i == root.boot.stage ? root.boot.progress : 0);
+    }
+    Text {
+        y: 368px;
+        width: parent.width;
+        height: 36px;
+        text: root.boot.label;
+        font-size: TextSize.boot;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: Theme.muted;
+    }
+}

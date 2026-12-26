@@ -45,13 +45,15 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 1 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
 | 1 | `remote`, `lichess` | An engine on another computer; Lichess |
 | 1 | `otree`, `puzzles`, `tablebase` | Files read from the card |
+| 1 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
 | 1 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
 | 1 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
 | 2 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
 | 2 | `release-tool` | Makes, signs and checks a release |
+| 2 | `tools` | Tools on the PC for the card's files (weights, opening tree, puzzles, ROMs) and an e-board (by hand, in the emulator) |
 | 3 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
 | 4 | `app` | The application |
-| 5 | `sim` | The simulator, and tools for data files |
+| 5 | `sim` | The simulator |
 | – | `test-support`, `rv32-sim` | For the tests: where their external data is; an interpreter of the board's instructions |
 | – | `xtask` | The repository's checks |
 
@@ -71,6 +73,22 @@ PC: `rv32-sim` interprets it, confined to the memories that the machine lends, a
 feature replays each entry through the processor's own interpreter and compares the two states
 (`src/rv32/tests/`, `src/jit68k/region/check.rs`).
 
+### Inside `ui`
+
+`ui/device.slint` is the window: it says which screen shows and hands each its data. Each file of
+`ui/screens/` is one screen, with the struct it takes and the global its touches go through;
+`ui/components/` holds what they share, `ui/theme.slint` every colour, size of text, space and
+corner. In Rust, `render/` turns each view into its screen's struct and `touches/` each touch into a
+command. The screens are named once, by `ScreenId`.
+
+### Inside `sim`
+
+A library behind a `main` of a few lines. `args` is the command line, `board` the e-board played on
+and the thread that reads it, `host` the PC's parts behind `platform`'s traits, and `run` puts them
+together. `script` plays a list of steps without a window, for the desktop packages' check and for
+pictures of a game; what the application does is tested in `crates/app` and how a screen looks in
+`crates/ui`, not here.
+
 ## Invariants
 
 What is absent matters most, because nothing in the code points at it.
@@ -82,11 +100,14 @@ What is absent matters most, because nothing in the code points at it.
 | `core` does no I/O, but for `core::reader` | review; #286 moves the reader and adds a lint |
 | `ui-model` knows nothing of Slint | `cargo xtask policy` |
 | Hardware is reached only through `platform`'s traits | review; #286 adds a lint |
+| What the player keeps is written by `storage`, and a file of any release is read | review; `crates/core/tests/released.rs` |
 | Protocol parsers do no I/O: bytes and time are arguments | review |
 | No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
 | The session's rules hold whatever happens (one search at a time, clocks, sides) | `crates/core/tests/session.rs` |
 | Every screen looks as it did | `crates/ui/tests/screens.rs`, `crates/ui-model/tests/snapshots.rs` |
 | The Web page and the board say the same things to each other | `crates/web/src/api`, whose test writes the page's types; `cargo xtask scripts` |
+| Every touch does what it did | `crates/ui/tests/touches.rs` |
+| A screen takes its look from the theme | `crates/ui/tests/theme.rs` |
 | Crates depend downwards only | `cargo xtask policy` |
 | No ROM, weights, recording or private key is committed | `.gitignore`, review |
 

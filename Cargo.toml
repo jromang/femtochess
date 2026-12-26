@@ -37,6 +37,7 @@ femtochess-rv32-sim = { path = "crates/rv32-sim" }
 # Without its software SHA-512: the PC's crates that check signatures ask for it
 # (`software-sha512`), a board installs its own (crates/sdpack/src/hash.rs).
 femtochess-sdpack = { path = "crates/sdpack", default-features = false }
+femtochess-storage = { path = "crates/storage" }
 femtochess-test-support = { path = "crates/test-support" }
 femtochess-tablebase = { path = "crates/tablebase" }
 femtochess-ui = { path = "crates/ui" }
@@ -51,6 +52,8 @@ shakmaty = "0.30"
 pgn-reader = "0.29"
 shakmaty-syzygy = "0.28"
 serialport = { version = "4.10", default-features = false }
+# The simulator's command line.
+clap = { version = "4.6", features = ["derive"] }
 cpal = "0.18"
 toml = "1"
 bluer = { version = "0.17", features = ["bluetoothd"] }

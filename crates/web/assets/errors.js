@@ -38,7 +38,6 @@ export const refusals = {
   gameOver: "game-over",
   staleTrial: "analysis-ended",
   staleProfiles: "profiles-changed",
-  unreadableProfiles: "profiles-unreadable",
   invalidProfileName: "invalid-profile-name",
   nameTaken: "name-already-used",
   tooManyProfiles: "too-many-profiles",

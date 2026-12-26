@@ -1,0 +1,685 @@
+home
+    Analyse: 40
+    OpenGames: 36
+    OpenLichess: 40
+    OpenNewGame: 76
+    OpenOpenings: 30
+    OpenPuzzles: 36
+    OpenSettings: 27
+    SetUpPieces: 38
+home-notice
+    Analyse: 40
+    OpenGames: 36
+    OpenLichess: 40
+    OpenNewGame: 114
+    OpenOpenings: 30
+    OpenPuzzles: 36
+    OpenSettings: 27
+home-damaged
+    Analyse: 40
+    OpenGames: 36
+    OpenLichess: 40
+    OpenNewGame: 114
+    OpenOpenings: 30
+    OpenPuzzles: 36
+    OpenSettings: 27
+home-damaged-two
+    Analyse: 40
+    OpenGames: 36
+    OpenLichess: 40
+    OpenNewGame: 114
+    OpenOpenings: 30
+    OpenPuzzles: 36
+    OpenSettings: 27
+set-up
+    Home: 9
+    OpenSetup: 72
+rest
+    Wake: 400
+interrupted
+    ForgetInterrupted: 27
+    ResumeInterrupted: 24
+new-game
+    CloseNewGame: 9
+    Color(Black): 12
+    Color(Random): 16
+    Color(White): 12
+    OpenClock: 28
+    OpenLichess: 15
+    OpenSettings: 9
+    Opponent(HumanLike): 28
+    Opponent(Strong): 24
+    Opponent(Vintage): 20
+    SetElo(1010): 1
+    SetElo(1117): 1
+    SetElo(1225): 1
+    SetElo(1332): 1
+    SetElo(1439): 1
+    SetElo(1546): 1
+    SetElo(1653): 1
+    SetElo(1760): 1
+    SetElo(1867): 1
+    SetElo(1975): 1
+    SetElo(2082): 1
+    SetElo(2189): 1
+    SetElo(2296): 1
+    SetElo(2403): 1
+    SetElo(2510): 1
+    SetElo(689): 1
+    SetElo(796): 1
+    SetElo(903): 1
+    Start: 72
+    Stronger: 9
+    Weaker: 9
+new-game-gaia
+    CloseNewGame: 9
+    Color(Black): 12
+    Color(Random): 16
+    Color(White): 12
+    OpenClock: 28
+    OpenLichess: 15
+    OpenSettings: 9
+    Opponent(HumanLike): 28
+    Opponent(Strong): 20
+    Opponent(Vintage): 20
+    Start: 72
+new-game-vintage
+    CloseNewGame: 9
+    Color(Black): 9
+    Color(Random): 12
+    Color(White): 9
+    OpenLichess: 15
+    OpenSettings: 9
+    OpenVintagePicker: 72
+    Opponent(HumanLike): 28
+    Opponent(Strong): 20
+    Opponent(Vintage): 20
+    Start: 21
+    Stronger: 9
+    Weaker: 9
+vintage-picker
+    CloseVintagePicker: 9
+    PickVintage(103): 68
+    PickVintage(366): 51
+    PickVintage(57): 51
+    ToggleFavourite(103): 12
+    ToggleFavourite(366): 9
+    ToggleFavourite(57): 9
+    VintageTab(Maker): 15
+    VintageTab(Recent): 15
+    VintageTab(Strength): 18
+vintage-makers
+    CloseVintagePicker: 9
+    OpenVintageMaker(0): 60
+    OpenVintageMaker(1): 80
+    OpenVintageMaker(2): 60
+    OpenVintageMaker(3): 80
+    VintageTab(Maker): 15
+    VintageTab(Recent): 15
+    VintageTab(Strength): 18
+clock
+    ClockMode(0): 9
+    ClockMode(1): 12
+    ClockMode(2): 12
+    ClockMode(3): 9
+    ClockMode(4): 9
+    CloseClock: 9
+    OpenCustom: 15
+    PickClock(0): 12
+    PickClock(1): 12
+    PickClock(10): 12
+    PickClock(11): 12
+    PickClock(12): 12
+    PickClock(13): 15
+    PickClock(14): 12
+    PickClock(15): 12
+    PickClock(2): 12
+    PickClock(3): 12
+    PickClock(4): 9
+    PickClock(5): 12
+    PickClock(6): 12
+    PickClock(7): 12
+    PickClock(8): 12
+    PickClock(9): 12
+clock-custom
+    CloseCustom: 9
+    CustomDown: 12
+    CustomField(0): 24
+    CustomField(1): 27
+    CustomUp: 12
+    UseCustom: 54
+game-start
+    Hint: 20
+    Home: 16
+    OpenMore: 16
+    OpenNewGame: 28
+game
+    Hint: 20
+    OpenMore: 16
+    OpenNewGame: 28
+    Undo: 16
+game-thinking
+    MoveNow: 24
+    OpenMore: 12
+    OpenNewGame: 24
+    Undo: 16
+game-engine-lost
+    Hint: 20
+    OpenMore: 16
+    OpenNewGame: 28
+    Undo: 16
+engine-move
+    Undo: 54
+fix-board
+game-over
+    Home: 16
+    OpenNewGame: 24
+    OpenSetup: 20
+    Undo: 20
+board-lost
+    Hint: 20
+    OpenMore: 16
+    OpenNewGame: 28
+    Undo: 16
+tutor-verdict
+    KeepMove: 27
+    Undo: 27
+setup
+    CloseSetup: 9
+    FlipBoard: 27
+    SetupTurn(Black): 8
+    SetupTurn(White): 10
+    StartFromSetup: 24
+    ToggleCastling(0): 6
+    ToggleCastling(1): 8
+    ToggleCastling(2): 6
+    ToggleCastling(3): 8
+setup-wrong
+    CloseSetup: 9
+    FlipBoard: 27
+    SetupTurn(Black): 8
+    SetupTurn(White): 10
+    StartFromSetup: 24
+    ToggleCastling(0): 6
+    ToggleCastling(1): 8
+    ToggleCastling(2): 6
+    ToggleCastling(3): 8
+analysis
+    Home: 24
+    OpenNewGame: 32
+    SetMode(Normal): 24
+analysis-lichess
+    Home: 24
+    OpenNewGame: 32
+    SetMode(Normal): 24
+analysis-cloud
+    Home: 24
+    OpenNewGame: 32
+    SetMode(Normal): 24
+games
+    CloseGames: 9
+    GamesTab(Files): 24
+    GamesTab(Played): 33
+    PickGame(0): 60
+    PickGame(1): 80
+    PickGame(2): 60
+    PickGame(3): 80
+replay
+    AnalyseFromHere: 18
+    CloseGames: 9
+    ReplayOnBoard: 18
+    StepForward: 6
+replay-stepped
+    AnalyseFromHere: 18
+    CloseGames: 9
+    ReplayOnBoard: 18
+    StepBack: 6
+    StepForward: 6
+puzzles
+    ClosePuzzles: 9
+    NextPuzzle: 54
+    OpenThemes: 72
+    PuzzleFew(false): 18
+    PuzzleFew(true): 16
+    PuzzleLevel(0): 10
+    PuzzleLevel(1): 14
+    PuzzleLevel(2): 12
+puzzles-themes
+    ClosePuzzles: 9
+    PickTheme(None): 60
+    PickTheme(Some(0)): 80
+    PickTheme(Some(1)): 60
+    PickTheme(Some(2)): 80
+    PickTheme(Some(3)): 20
+puzzle
+    ClosePuzzles: 9
+    NextPuzzle: 54
+openings
+    ChooseRepertoire: 72
+    CloseOpenings: 9
+    NextLine: 54
+    OpeningShown(false): 20
+    OpeningShown(true): 16
+    OpeningSide(Black): 18
+    OpeningSide(White): 18
+openings-repertoires
+    CloseOpenings: 9
+    PickRepertoire(0): 60
+    PickRepertoire(1): 80
+    RepertoireTab(Books): 30
+    RepertoireTab(Files): 24
+opening-line
+    CloseOpenings: 9
+more
+    CloseMore: 100
+    OpenSetup: 72
+    SwitchSides: 90
+    ToggleGuest: 72
+observe
+    SetMode(Normal): 24
+    ShowAnalysis: 28
+    Undo: 28
+lichess-sign-in
+    CloseLichess: 9
+lichess-account
+    CloseLichess: 9
+    LichessAction: 80
+lichess-lobby
+    CloseLichess: 9
+    OpenAi: 28
+    OpenLichessAccount: 15
+    Seek(0): 20
+    Seek(1): 20
+    Seek(2): 24
+    Seek(3): 20
+    Seek(4): 24
+    ToggleRated: 27
+lichess-ai
+    AiColor(Black): 15
+    AiColor(Random): 21
+    AiColor(White): 15
+    AiLevel(1): 12
+    AiLevel(2): 15
+    AiLevel(3): 15
+    AiLevel(4): 12
+    AiLevel(5): 12
+    AiLevel(6): 15
+    AiLevel(7): 15
+    AiLevel(8): 12
+    CloseLichess: 9
+    NextAiTime: 18
+    StartAi: 33
+lichess-seeking
+    CancelSeek: 89
+lichess-challenge
+    AcceptChallenge: 27
+    CloseLichess: 9
+    DeclineChallenge: 27
+lichess-game
+    Abort: 24
+    OfferDraw: 32
+    Resign: 24
+lichess-draw-offered
+    Abort: 20
+    OfferDraw: 36
+    Resign: 20
+phone-app
+settings
+    CloseSettings: 9
+    OpenBooks: 80
+    OpenLanguages: 60
+    OpenSoundSettings: 60
+    OpenVoices: 80
+    ToggleHumanTime: 60
+languages
+    CloseSettings: 9
+    SetLanguage(De): 60
+    SetLanguage(En): 60
+    SetLanguage(Es): 80
+    SetLanguage(Fr): 80
+    SetLanguage(Nl): 60
+sound
+    CloseSettings: 9
+    SetSound(All): 12
+    SetSound(Essential): 24
+    SetSound(Off): 15
+    SetSpeak(Both): 24
+    SetSpeak(Opponent): 30
+    TryVoice: 15
+books
+    BooksPage(0): 54
+    CloseSettings: 9
+    PickBook(0): 27
+    PickBook(1): 27
+    PickBook(2): 27
+profiles
+    CloseSettings: 9
+    SaveProfile: 60
+tutor
+    CloseSettings: 9
+    SetTutor(Mistakes): 80
+    SetTutor(Off): 60
+    SetTutor(Players): 60
+wifi
+    CloseSettings: 9
+    WifiForget: 32
+    WifiSetup: 48
+wifi-setup
+    CloseSettings: 9
+    WifiCancel: 80
+wifi-failed
+    CloseSettings: 9
+    WifiCancel: 80
+web
+    CloseSettings: 9
+    ToggleWeb: 80
+computers
+    CancelPairing: 100
+    CloseSettings: 9
+    FindComputers: 80
+    UseComputer(None): 60
+    UseComputer(Some(0)): 60
+date-time
+    CloseSettings: 9
+    NextClockAtRest: 60
+    NextTimeFormat: 60
+    OpenSetTime: 80
+    OpenTimeZones: 60
+    ToggleTimeInBar: 80
+time-zones
+    CloseSettings: 9
+    PickTimeZone(29): 60
+    PickTimeZone(30): 80
+    PickTimeZone(31): 60
+    PickTimeZone(32): 80
+    TimeZoneRegion(Americas): 10
+    TimeZoneRegion(Asia): 6
+    TimeZoneRegion(Europe): 10
+    TimeZoneRegion(Other): 8
+set-time
+    CloseSettings: 9
+    SaveTime: 54
+    TimeDown: 12
+    TimeField(Day): 9
+    TimeField(Hour): 9
+    TimeField(Minute): 9
+    TimeField(Month): 15
+    TimeField(Year): 9
+    TimeUp: 12
+rating
+    CloseSettings: 9
+    MaiaFollows(false): 16
+    MaiaFollows(true): 18
+    RatingByHand(false): 18
+    RatingByHand(true): 16
+voice-recorder
+    Voice(Back): 9
+    Voice(Main): 54
+updates
+    CheckUpdates: 80
+    CloseSettings: 9
+updates-available
+    CheckUpdates: 32
+    CloseSettings: 9
+    DownloadUpdate: 48
+updates-downloading
+    CancelUpdate: 80
+    CloseSettings: 9
+updates-ready
+    CloseSettings: 9
+    RestartToUpdate: 80
+home-no-board
+    Analyse: 40
+    OpenGames: 36
+    OpenNewGame: 114
+    OpenOpenings: 30
+    OpenPuzzles: 36
+    OpenSettings: 27
+home-named
+    Analyse: 40
+    OpenGames: 36
+    OpenLichess: 40
+    OpenNewGame: 76
+    OpenOpenings: 30
+    OpenPuzzles: 36
+    OpenSettings: 27
+    SetUpPieces: 38
+rest-12-hours
+    Wake: 400
+rest-unknown
+    OpenSetTime: 20
+    Wake: 380
+rest-unknown-alone
+    OpenSetTime: 20
+    Wake: 380
+game-counted
+    AskWho: 80
+    Home: 16
+    OpenNewGame: 24
+    OpenSetup: 20
+    Undo: 20
+game-not-counted
+    Home: 16
+    OpenNewGame: 24
+    OpenSetup: 20
+    Undo: 20
+game-who
+    CloseWho: 200
+    WhoPlayed(false): 35
+    WhoPlayed(true): 50
+more-guest
+    CloseMore: 100
+    OpenSetup: 72
+    SwitchSides: 90
+    ToggleGuest: 72
+engine-move-news
+    Undo: 54
+engine-move-online
+phone-app-quiet
+new-game-offline
+    CloseNewGame: 9
+    Color(Black): 12
+    Color(Random): 16
+    Color(White): 12
+    OpenClock: 28
+    OpenSettings: 9
+    Opponent(HumanLike): 28
+    Opponent(Strong): 24
+    Opponent(Vintage): 20
+    SetElo(1010): 1
+    SetElo(1117): 1
+    SetElo(1225): 1
+    SetElo(1332): 1
+    SetElo(1439): 1
+    SetElo(1546): 1
+    SetElo(1653): 1
+    SetElo(1760): 1
+    SetElo(1867): 1
+    SetElo(1975): 1
+    SetElo(2082): 1
+    SetElo(2189): 1
+    SetElo(2296): 1
+    SetElo(2403): 1
+    SetElo(2510): 1
+    SetElo(689): 1
+    SetElo(796): 1
+    SetElo(903): 1
+    Stronger: 9
+    Weaker: 9
+new-game-module
+    CloseNewGame: 9
+    Color(Black): 12
+    Color(Random): 16
+    Color(White): 12
+    NextVintageModule: 36
+    OpenLichess: 15
+    OpenSettings: 9
+    OpenVintagePicker: 54
+    Opponent(HumanLike): 28
+    Opponent(Strong): 20
+    Opponent(Vintage): 20
+    Start: 28
+    Stronger: 9
+    Weaker: 9
+new-game-no-rom
+    CloseNewGame: 9
+    Color(Black): 12
+    Color(Random): 16
+    Color(White): 12
+    OpenLichess: 15
+    OpenSettings: 9
+    OpenVintagePicker: 72
+    Opponent(HumanLike): 28
+    Opponent(Strong): 20
+    Opponent(Vintage): 20
+clock-own
+    ClockMode(0): 9
+    ClockMode(1): 12
+    ClockMode(2): 12
+    ClockMode(3): 9
+    ClockMode(4): 9
+    CloseClock: 9
+    OpenCustom: 12
+    PickClock(0): 12
+    PickClock(1): 12
+    PickClock(10): 12
+    PickClock(11): 12
+    PickClock(12): 12
+    PickClock(13): 15
+    PickClock(14): 12
+    PickClock(15): 12
+    PickClock(2): 12
+    PickClock(3): 12
+    PickClock(4): 9
+    PickClock(5): 12
+    PickClock(6): 12
+    PickClock(7): 12
+    PickClock(8): 12
+    PickClock(9): 12
+clock-custom-value
+    CloseCustom: 9
+    CustomDown: 12
+    CustomUp: 12
+    UseCustom: 54
+lichess-lobby-problem
+    CloseLichess: 9
+    OpenAi: 28
+    OpenLichessAccount: 15
+    Seek(0): 20
+    Seek(1): 20
+    Seek(2): 24
+    Seek(3): 20
+    Seek(4): 24
+    ToggleRated: 27
+lichess-challenge-sent
+    CancelSeek: 9
+vintage-strength
+    CloseVintagePicker: 9
+    PickVintage(0): 174
+    ToggleFavourite(0): 6
+    VintageStronger: 9
+    VintageTab(Maker): 15
+    VintageTab(Recent): 15
+    VintageTab(Strength): 21
+    VintageWeaker: 9
+vintage-maker
+    CloseVintagePicker: 9
+    PickVintage(0): 159
+vintage-versions
+    CloseVintagePicker: 9
+    PickVintage(0): 140
+tutor-better
+    KeepMove: 27
+    Undo: 27
+replay-on-the-board
+    AnalyseFromHere: 27
+    CloseGames: 9
+    ReplayOnBoard: 27
+replay-commented
+    AnalyseFromHere: 18
+    CloseGames: 9
+    ReplayOnBoard: 18
+    StepBack: 6
+    StepForward: 6
+puzzle-solved
+    CloseGames: 9
+    Home: 48
+puzzles-none
+    ClosePuzzles: 9
+    OpenThemes: 72
+    PuzzleFew(false): 18
+    PuzzleFew(true): 16
+    PuzzleLevel(0): 10
+    PuzzleLevel(1): 14
+    PuzzleLevel(2): 12
+settings-lacking
+    CloseSettings: 9
+    OpenBooks: 40
+    OpenLanguages: 60
+    OpenSoundSettings: 60
+    ToggleHumanTime: 100
+sound-no-voice
+    CloseSettings: 9
+    SetSound(All): 12
+    SetSound(Essential): 24
+    SetSound(Off): 15
+    SetSpeak(Both): 24
+    SetSpeak(Opponent): 30
+updates-failed
+    CheckUpdates: 32
+    CloseSettings: 9
+    DownloadUpdate: 48
+rating-games
+    CloseSettings: 9
+    MaiaFollows(false): 16
+    MaiaFollows(true): 18
+    RatingByHand(false): 18
+    RatingByHand(true): 16
+    StartRatingOver: 18
+rating-by-hand
+    CloseSettings: 9
+    MaiaFollows(false): 16
+    MaiaFollows(true): 18
+    RatingByHand(false): 18
+    RatingByHand(true): 16
+    RatingDown: 15
+    RatingUp: 15
+voice-questions
+    Voice(Back): 9
+    Voice(Choose(0, 0)): 18
+    Voice(Choose(0, 1)): 18
+    Voice(Choose(1, 0)): 14
+    Voice(Choose(1, 1)): 12
+    Voice(Choose(1, 2)): 10
+    Voice(Main): 54
+voice-agreement
+    Voice(Back): 9
+    Voice(Main): 54
+    Voice(Switch): 72
+voice-line
+    Voice(Bar(0)): 28
+    Voice(Bar(1)): 24
+    Voice(Bar(2)): 28
+voice-talk
+    Voice(Bar(1)): 340
+voice-review
+    Voice(Back): 9
+    Voice(Bar(0)): 24
+    Voice(Bar(1)): 32
+    Voice(Bar(2)): 24
+    Voice(Listen(4)): 40
+    Voice(Listen(5)): 40
+    Voice(Listen(6)): 60
+    Voice(Listen(7)): 40
+    Voice(Listen(8)): 40
+    Voice(Listen(9)): 40
+voice-paused
+    Voice(Bar(0)): 8
+    Voice(Bar(1)): 5
+    Voice(Bar(2)): 7
+    Voice(Listen(0)): 10
+    Voice(Listen(1)): 15
+    Voice(Switch): 54
+voice-thanks
+    Voice(Back): 9
+    Voice(Main): 54

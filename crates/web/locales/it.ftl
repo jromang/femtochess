@@ -104,7 +104,6 @@ profiles = Profili
 name-already-used = Nome già usato
 invalid-profile-name = Nome profilo non valido (max. 24 caratteri)
 profiles-changed = I profili sono cambiati. Riapri Nuova partita.
-profiles-unreadable = Impossibile leggere i profili della scheda
 too-many-profiles = Il dispositivo non può salvare altri profili
 
 ## The library of games

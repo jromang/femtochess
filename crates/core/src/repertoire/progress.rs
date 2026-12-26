@@ -11,7 +11,7 @@ use crate::personal::{Problem, Record, by_name};
 /// What the player trains.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
-    /// A PGN file of [`DIR`], by its name.
+    /// A PGN file of [`DIR`](super::DIR), by its name.
     File(String),
     /// A book of [`crate::books::DIR`], by its file's name.
     Book(String),

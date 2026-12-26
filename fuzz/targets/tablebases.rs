@@ -40,6 +40,7 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
     for position in &*POSITIONS {
-        tables.moves(position);
+        // A damaged table is an error like another: only a crash is a finding.
+        let _ = tables.moves(position);
     }
 });

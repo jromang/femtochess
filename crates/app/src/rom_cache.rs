@@ -43,6 +43,8 @@ fn read_index(path: &Path, max: usize) -> io::Result<BTreeSet<Key>> {
     Ok(data.as_chunks::<32>().0.iter().copied().collect())
 }
 
+/// `None` for an archive whose length and time are not known, whatever the reason: it is verified
+/// at each start.
 fn stamp(path: &Path) -> Option<(u64, u64)> {
     let metadata = path.metadata().ok()?;
     let time = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
@@ -91,7 +93,13 @@ fn scan(
             });
     let old = if cache {
         // Its programs and their cartridges.
-        read_index(&path, 2 * programs.len()).unwrap_or_default()
+        read_index(&path, 2 * programs.len()).unwrap_or_else(|e| {
+            // The first start with this card.
+            if e.kind() != io::ErrorKind::NotFound {
+                warn!("ROM cache not read ({e}): every archive is checked");
+            }
+            BTreeSet::new()
+        })
     } else {
         BTreeSet::new()
     };

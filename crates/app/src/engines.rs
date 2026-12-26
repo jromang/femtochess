@@ -16,7 +16,7 @@ use femtochess_core::preferences::{self, Opponent, Preferences};
 use femtochess_core::session::SearchLimits;
 use femtochess_engines::polyglot::{Book, SharedBook, WithBook};
 use femtochess_engines::provisional::Provisional;
-use femtochess_engines::worker::Make;
+use femtochess_engines::worker::{BuildError, Make};
 use femtochess_engines::{Engine, Limits};
 use femtochess_platform::{ENGINE_THREAD, Files as _, GAIA_THREAD, LocalNetwork, ReadSeek};
 use femtochess_retro::rom::VerifiedSet;
@@ -26,8 +26,6 @@ use femtochess_ui_model::{VintageModule, text};
 use log::{info, warn};
 
 use crate::makers::{MaiaWeights, Makers};
-
-pub(crate) type Error = Box<dyn std::error::Error>;
 
 /// The computers of the network, for Gaia's place: how to reach them, and who the board is to
 /// them.
@@ -120,8 +118,8 @@ impl Engines {
     fn strong(
         computer: Option<&Computer>,
         remote: Option<&Remote>,
-        local: Result<Box<dyn Engine>, String>,
-    ) -> Result<Box<dyn Engine>, String> {
+        local: Result<Box<dyn Engine>, BuildError>,
+    ) -> Result<Box<dyn Engine>, BuildError> {
         match (computer, remote) {
             (Some(Computer { id, token }), Some(remote)) => {
                 let connect = femtochess_remote::service::connector(
@@ -130,6 +128,8 @@ impl Engines {
                     id.clone(),
                     token.clone(),
                 );
+                // Whoever chose a computer may have no Gaia on the card.
+                let local = local.inspect_err(|e| info!("none stands in for the computer: {e}"));
                 Ok(Box::new(femtochess_remote::client::RemoteOrLocal::new(
                     connect,
                     local.ok(),
@@ -356,7 +356,7 @@ impl Engines {
                 thread,
                 make: Box::new(move |stop| {
                     make(stop).or_else(|e| {
-                        if stop.is_stopped() {
+                        if stop.is_stopped() || matches!(e, BuildError::GivenUp) {
                             return Err(e);
                         }
                         warn!("engine: {e}; the provisional engine plays");

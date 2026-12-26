@@ -51,6 +51,7 @@ pub(super) fn diagram(fen: &str) -> Result<Chess, WebError> {
     legal(fen).ok_or(WebError::InvalidPosition)
 }
 
+/// `None` for any text but a legal position's, whatever is wrong with it.
 fn legal(fen: &str) -> Option<Chess> {
     if fen.len() > 128 || fen.split_ascii_whitespace().count() != 6 {
         return None;

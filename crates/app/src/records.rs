@@ -135,7 +135,9 @@ impl Records {
         if self.keeps == Keeps::Nothing {
             return None;
         }
-        String::from_utf8(self.store.get(key)?).ok()
+        String::from_utf8(self.store.get(key)?)
+            .inspect_err(|e| warn!("the store's {key}: {e}"))
+            .ok()
     }
 
     /// Keeps a value of the store.

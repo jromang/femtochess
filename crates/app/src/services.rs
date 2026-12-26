@@ -8,6 +8,7 @@ use femtochess_platform::{LocalNetwork, MemorySecrets, Secrets, Threads};
 use femtochess_remote::service::{self as remote, Service as Computers};
 use femtochess_storage::FolderFiles;
 use femtochess_wifi::service::Service as Wifi;
+use log::warn;
 
 use crate::Network;
 use crate::engines::{Computer, Remote};
@@ -141,11 +142,19 @@ impl Services {
         self.local.as_ref()
     }
 
-    /// How the engines reach the computers of `network`, and who the board is to them.
-    pub(crate) fn remote(&self, network: &Network) -> std::io::Result<Remote> {
-        let board = remote::board((self.secrets)().as_mut())?;
-        let network = network.local.clone();
-        Ok(Remote { network, board })
+    /// How the engines reach the computers of `network`, and who the board is to them: `None` when
+    /// the board has no id for them, and cannot keep one. It then plays without them.
+    pub(crate) fn remote(&self, network: &Network) -> Option<Remote> {
+        match remote::board((self.secrets)().as_mut()) {
+            Ok(board) => Some(Remote {
+                network: network.local.clone(),
+                board,
+            }),
+            Err(e) => {
+                warn!("no computer of the network plays: the board's id for them: {e}");
+                None
+            }
+        }
     }
 
     /// The computer that the preferences chose, when the board was paired with it.

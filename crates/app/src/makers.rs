@@ -4,10 +4,21 @@ use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use femtochess_engines::worker::Make;
+use femtochess_engines::worker::{BuildError, Make};
 use femtochess_engines::{Engine, StopFlag};
-use femtochess_maia3::{Int8, Maia3, Model};
+use femtochess_gaia::{Gaia, GaiaError};
+use femtochess_maia3::{Int8, LoadError, Maia3, Model};
 use log::info;
+
+/// Why the card's files gave no Maia or no Gaia.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum EngineBuildError {
+    #[error("{}: {source}", path.display())]
+    Maia { path: PathBuf, source: LoadError },
+    #[error(transparent)]
+    Gaia(#[from] GaiaError),
+}
 
 /// What reads Maia from its weights, at an Elo, with a seed: called as the application asks for a
 /// Maia, it returns what the engine's thread runs.
@@ -55,13 +66,20 @@ impl Default for Makers {
         Makers {
             maia: Arc::new(|weights, elo, seed| {
                 Box::new(move |stop| {
-                    let maia = read_maia(&weights, elo, seed, stop)?;
+                    let maia = read_maia(&weights, elo, seed, stop).map_err(|e| {
+                        if stop.is_stopped() {
+                            BuildError::GivenUp
+                        } else {
+                            BuildError::engine(e)
+                        }
+                    })?;
                     Ok(Box::new(maia) as Box<dyn Engine>)
                 })
             }),
             gaia: Arc::new(|network| {
                 Box::new(move |_stop| {
-                    let gaia = femtochess_gaia::Gaia::new(&network).map_err(|e| e.to_string())?;
+                    let gaia = Gaia::new(&network)
+                        .map_err(|e| BuildError::engine(EngineBuildError::from(e)))?;
                     Ok(Box::new(gaia) as Box<dyn Engine>)
                 })
             }),
@@ -72,9 +90,18 @@ impl Default for Makers {
 
 /// Maia from its weights, tensor by tensor; `stop` makes it give up between two reads (an
 /// engine put away while it is still being read).
-fn read_maia(weights: &MaiaWeights, elo: u32, seed: u64, stop: &StopFlag) -> Result<Maia3, String> {
+fn read_maia(
+    weights: &MaiaWeights,
+    elo: u32,
+    seed: u64,
+    stop: &StopFlag,
+) -> Result<Maia3, EngineBuildError> {
     let path = &weights.path;
-    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let unread = |source: LoadError| EngineBuildError::Maia {
+        path: path.clone(),
+        source,
+    };
+    let file = std::fs::File::open(path).map_err(|e| unread(LoadError::Read(e.into())))?;
     if weights.quantize {
         info!(
             "Maia: no int8 file, so {} is quantized to int8 while it is read",
@@ -90,7 +117,7 @@ fn read_maia(weights: &MaiaWeights, elo: u32, seed: u64, stop: &StopFlag) -> Res
     } else {
         Model::read_from(&mut source)
     }
-    .map_err(|e| format!("{}: {e}", path.display()))?;
+    .map_err(unread)?;
     if model.int8().any() {
         info!("Maia's network in int8 ({})", model.int8().to_names());
     }

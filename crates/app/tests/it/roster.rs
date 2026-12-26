@@ -13,6 +13,7 @@ use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Chess, Position};
 use femtochess_engines::polyglot::Entry;
 use femtochess_engines::provisional::Provisional;
+use femtochess_engines::worker::BuildError;
 use femtochess_engines::{Engine, Limits, SearchResult};
 use femtochess_platform::{Secrets, Threads};
 use femtochess_ui_model::Command;
@@ -273,7 +274,7 @@ fn an_analysing_gaia_still_being_built_goes_before_gaia_the_opponent() {
 /// Maia whose weights cannot be read.
 fn unreadable_maia(cast: &Cast) -> Makers {
     let mut makers = cast.makers(Human::maia, Plain::gaia);
-    makers.maia = Arc::new(|_, _, _| Box::new(|_| Err("a weight is missing".into())));
+    makers.maia = Arc::new(|_, _, _| Box::new(|_| Err(BuildError::engine("a weight is missing"))));
     makers
 }
 

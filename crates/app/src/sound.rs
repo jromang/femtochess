@@ -136,16 +136,34 @@ impl Sound {
 
 /// The voices of the card's `voices/`, as their indexes describe them.
 pub(crate) fn card_voices(files: &FolderFiles) -> voice::Voices {
-    let Ok(entries) = std::fs::read_dir(files.root().join(voice::DIR)) else {
-        return voice::Voices::default();
+    let entries = match std::fs::read_dir(files.root().join(voice::DIR)) {
+        Ok(entries) => entries,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                warn!("{}: {e}", voice::DIR);
+            }
+            return voice::Voices::default();
+        }
     };
     let packs = entries
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|file| file.strip_suffix(".opus").map(str::to_string))
+        .filter_map(|entry| entry.inspect_err(|e| warn!("{}: {e}", voice::DIR)).ok())
+        // A voice's name is plain text.
+        .filter_map(|entry| {
+            Some(
+                entry
+                    .file_name()
+                    .to_str()?
+                    .strip_suffix(".opus")?
+                    .to_string(),
+            )
+        })
         .filter_map(|name| {
             let (_, index) = voice::paths(&name);
-            let text = files.read(&index).ok()?;
-            match voice::About::read(&String::from_utf8_lossy(&text)) {
+            let about = files
+                .read(&index)
+                .map_err(voice::Error::from)
+                .and_then(|text| voice::About::read(&String::from_utf8_lossy(&text)));
+            match about {
                 Ok(about) => Some((name, about)),
                 Err(e) => {
                     warn!("voice {name}: {e}");

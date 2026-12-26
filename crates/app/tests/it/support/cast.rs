@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use femtochess_app::Makers;
 use femtochess_core::shakmaty::{Chess, Move};
-use femtochess_engines::worker::Make;
+use femtochess_engines::worker::{BuildError, Make};
 use femtochess_engines::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
 use femtochess_platform::{LOAD_THREAD, Threads};
 
@@ -138,7 +138,7 @@ impl Cast {
                 locked(&cast.0.state)
                     .events
                     .push(format!("{name} given up"));
-                return Err("given up".into());
+                return Err(BuildError::GivenUp);
             }
             let engine = build(stop)?;
             {

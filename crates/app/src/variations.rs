@@ -4,7 +4,6 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use femtochess_core::preferences::{ELO_MAX, ELO_MIN};
-use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move, Position};
 use femtochess_engines::{Analysis, Limits, Line, Score};
 use femtochess_platform::LOAD_THREAD;
@@ -15,6 +14,7 @@ use femtochess_web::api::{
     Verdict, WebError,
 };
 
+use crate::activity::Activity;
 use crate::request::{Info, Policy, RequestId};
 use crate::roster::Role;
 use crate::{App, web};
@@ -212,8 +212,7 @@ impl Trial {
             Purpose::Review => app.review_ready(),
         };
         available
-            && !app.session.remote()
-            && !app.ui.phone_mode()
+            && !matches!(app.activity(), Activity::Online | Activity::Phone)
             && self.game == app.session.game_id()
             && self.ply == app.session.game().ply_count()
             && app.now().saturating_sub(self.last_poll) < TIMEOUT
@@ -326,34 +325,19 @@ impl Observation {
 impl App {
     /// Physical exercises reuse setup so the game never consumes a practice move.
     pub(super) fn practice_ready(&self) -> bool {
-        let s = &self.session;
-        self.variations.active.is_none()
-            && !s.remote()
-            && !self.ui.phone_mode()
-            && self.ui.update_idle()
-            && !self.ui.game_in_progress(s)
-            && !s.replaying()
-            && !s.watching()
+        let free = matches!(
+            self.activity(),
+            Activity::Idle | Activity::Begun | Activity::Paused
+        );
+        free && self.variations.active.is_none()
             && self.answers.hint.is_none()
-            && (!s.board_lost() || self.board.occupancy().is_some())
+            && (!self.session.board_lost() || self.board.occupancy().is_some())
     }
 
     /// A replay analysis may borrow the analyst only while live play is idle.
     /// Check again each tick, even if the browser has stopped polling.
     pub(super) fn review_ready(&self) -> bool {
-        let s = &self.session;
-        !s.remote()
-            && !s.suspended()
-            && !s.replaying()
-            && !s.watching()
-            && !self.ui.phone_mode()
-            && self.ui.update_idle()
-            && !self.ui.game_in_progress(s)
-            && s.clock().running().is_none()
-            && !(s.phase() == Phase::HumanToMove
-                && s.mode() == femtochess_core::commands::Mode::Brain)
-            && self.answers.hint.is_none()
-            && self.tutor_idle()
+        self.activity() == Activity::Idle && self.answers.hint.is_none() && self.tutor_idle()
     }
 
     /// The trial that a browser's request takes the place of, by its number. One browser at a

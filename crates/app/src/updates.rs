@@ -11,7 +11,7 @@ use femtochess_update::{Request, Service, Version};
 use log::{info, warn};
 
 use crate::records::Records;
-use crate::{App, CONFIRM_AFTER, Updates};
+use crate::{App, CONFIRM_AFTER, Leaving, Updates};
 
 /// The least time between two checks for a release that the application makes by itself.
 const CHECK_EVERY: Duration = Duration::from_hours(24);
@@ -243,7 +243,10 @@ impl App {
         match done {
             Ok(()) => {
                 info!("updates: the firmware installs as the board restarts");
-                self.power = Some((Power::Restart, now));
+                self.leaving = Some(Leaving {
+                    power: Power::Restart,
+                    since: now,
+                });
             }
             Err(e) => {
                 warn!("updates: the firmware not installed: {e}");

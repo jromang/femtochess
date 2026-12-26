@@ -46,7 +46,11 @@ impl App {
         let books = self.ui.books();
         Settings {
             version: self.version().to_owned(),
-            network: self.web.as_ref().map(|server| server.address.clone()),
+            network: self
+                .web
+                .server
+                .as_ref()
+                .map(|server| server.address.clone()),
             lights: self.board.listens()
                 && !self.session.board_lost()
                 && !self.ui.game_in_progress(&self.session),
@@ -135,7 +139,7 @@ impl App {
                 modules: cartridge::options(program.set)
                     .iter()
                     .copied()
-                    .filter(|module| self.cartridges.contains(module))
+                    .filter(|module| self.web.cartridges.contains(module))
                     .collect(),
             })
             .collect()

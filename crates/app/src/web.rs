@@ -6,6 +6,8 @@ mod state;
 mod updates;
 pub(super) mod words;
 
+use std::collections::BTreeSet;
+
 use femtochess_core::game::Game;
 use femtochess_core::preferences::{self, Opponent};
 use femtochess_core::reader::BoardRequest;
@@ -19,10 +21,30 @@ use femtochess_ui_model::{Command, text};
 use femtochess_web::api::{self, Answer, Confirmation, Question, Reply, WebError};
 use femtochess_web::{Job, Outcome, RecordData, Request, Server, StagedRecord};
 
+use crate::activity::Activity;
 use crate::{App, engines, rom_cache};
 
 /// The longest game that a browser may hand over, in half-moves.
 const LONGEST_LINE: usize = 512;
+
+/// FemtoChess Web on the device: off at each start.
+pub(super) struct Companion {
+    server: Option<Server>,
+    /// Where it listens: 0, any free port.
+    port: u16,
+    /// The cartridges of the card whose archive verified.
+    cartridges: BTreeSet<&'static str>,
+}
+
+impl Companion {
+    pub(super) fn new(port: Option<u16>, cartridges: BTreeSet<&'static str>) -> Companion {
+        Companion {
+            server: None,
+            port: port.unwrap_or(femtochess_web::PORT),
+            cartridges,
+        }
+    }
+}
 
 /// Use the same legality checks for preview, play and analysis.
 pub(super) fn diagram(fen: &str) -> Result<Chess, WebError> {
@@ -66,7 +88,7 @@ fn replayed(fen: &str, moves: &str) -> Result<Game, WebError> {
 impl App {
     pub(super) fn toggle_web(&mut self) {
         self.board.end_test();
-        if self.web.take().is_some() {
+        if self.web.server.take().is_some() {
             self.stop_variation();
             self.ui.web_status(None, None, false);
             return;
@@ -90,7 +112,7 @@ impl App {
         };
         let files = self.records.files();
         let card = self.records.has_card().then(|| files.root().to_path_buf());
-        match Server::start_with(ip, self.web_port, card, |run| {
+        match Server::start_with(ip, self.web.port, card, |run| {
             self.threads
                 .spawn(femtochess_platform::WEB_THREAD, run)
                 .map(drop)
@@ -98,7 +120,7 @@ impl App {
             Ok(server) => {
                 self.ui
                     .web_status(Some(&server.address), server.pairing_code(), false);
-                self.web = Some(server);
+                self.web.server = Some(server);
             }
             Err(error) => {
                 log::warn!("web: start on {ip}: {error}");
@@ -108,7 +130,7 @@ impl App {
     }
 
     pub(super) fn poll_web(&mut self) {
-        let Some(server) = self.web.as_ref() else {
+        let Some(server) = self.web.server.as_ref() else {
             return;
         };
         if cfg!(target_os = "espidf")
@@ -128,7 +150,7 @@ impl App {
 
     /// FemtoChess Web's server, while it is on.
     pub fn web_server(&self) -> Option<&Server> {
-        self.web.as_ref()
+        self.web.server.as_ref()
     }
 
     /// Does what a browser asks, as far as it may, and answers it.
@@ -178,11 +200,11 @@ impl App {
 
     /// The board is this application's: neither an online game nor a phone's app uses it.
     pub(super) fn has_board(&self) -> Result<(), WebError> {
-        self.not_online()?;
-        if self.ui.phone_mode() {
-            return Err(WebError::PhoneInUse);
+        match self.activity() {
+            Activity::Online => Err(WebError::OnlineGame),
+            Activity::Phone => Err(WebError::PhoneInUse),
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     fn no_game_in_progress(&self) -> Result<(), WebError> {
@@ -519,13 +541,13 @@ impl App {
             }
             for &module in cartridge::options(program) {
                 if rom::archive_set(module) == set {
-                    self.cartridges.insert(module);
+                    self.web.cartridges.insert(module);
                 }
             }
         }
         let offered = rom_cache::Offered {
             programs: installed,
-            modules: self.cartridges.clone(),
+            modules: self.web.cartridges.clone(),
         };
         self.ui
             .set_vintage_modules(engines::vintage_modules(&offered));

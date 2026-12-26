@@ -27,6 +27,7 @@
 //!
 //! The simulator calls it from Slint's event loop, a board from its own.
 
+mod activity;
 mod board_io;
 mod clocks;
 mod engines;
@@ -84,6 +85,7 @@ use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui};
 use log::{info, warn};
 
+use activity::Activity;
 use board_io::BoardIo;
 use clocks::Clocks;
 pub use engines::engine_limits;
@@ -278,18 +280,21 @@ pub struct App {
     /// The network's services, off the screen's thread.
     services: Services,
     /// Optional local companion, disabled at boot.
-    web: Option<femtochess_web::Server>,
-    web_port: u16,
+    web: web::Companion,
     variations: variations::Explorer,
-    cartridges: std::collections::BTreeSet<&'static str>,
     /// What the device has, as the application uses it: as the host declares it, less the parts
     /// it did not give.
     capabilities: Capabilities,
-    /// Switched off or restarted from the board, at this time: the host does it a moment later,
-    /// its notice read.
-    power: Option<(Power, Duration)>,
+    leaving: Option<Leaving>,
     timings: Timings,
     updates: UpdateFlow,
+}
+
+/// Switched off or restarted from the board: the host does it a moment later, its notice read.
+#[derive(Clone, Copy, Debug)]
+struct Leaving {
+    power: Power,
+    since: Duration,
 }
 
 impl std::fmt::Debug for App {
@@ -664,12 +669,10 @@ impl App {
             clocks: Clocks::ready(clock, uptime),
             threads,
             services,
-            web: None,
-            web_port: web_port.unwrap_or(femtochess_web::PORT),
+            web: web::Companion::new(web_port, offered.modules),
             variations: variations::Explorer::default(),
-            cartridges: offered.modules,
             capabilities,
-            power: None,
+            leaving: None,
             timings: Timings::default(),
             updates,
         };
@@ -774,6 +777,10 @@ impl App {
         }
     }
 
+    fn activity(&self) -> Activity {
+        Activity::of(&self.session, &self.ui)
+    }
+
     /// The network, for the computers of the network: Wi-Fi, and its services started.
     fn has_network(&self) -> bool {
         self.capabilities.wifi && self.roster.engines().remote.is_some()
@@ -781,15 +788,15 @@ impl App {
 
     /// Switched off or restarted from the board, its notice on the screen or not yet.
     pub fn power(&self) -> Option<Power> {
-        self.power.map(|(power, _)| power)
+        self.leaving.map(|leaving| leaving.power)
     }
 
     /// Switched off or restarted from the board, its notice shown long enough: the host does it
     /// now ([`App::close`] first).
     pub fn power_due(&self) -> Option<Power> {
-        self.power
-            .filter(|&(_, at)| self.now().saturating_sub(at) >= POWER_DELAY)
-            .map(|(power, _)| power)
+        self.leaving
+            .filter(|leaving| self.now().saturating_sub(leaving.since) >= POWER_DELAY)
+            .map(|leaving| leaving.power)
     }
 
     /// Saves the game in progress, as the application closes.
@@ -1074,7 +1081,8 @@ impl App {
             warn!("the voice recorder not asked for: {e}");
         }
         if let Some(power) = applied.power {
-            self.power = Some((power, self.now()));
+            let since = self.now();
+            self.leaving = Some(Leaving { power, since });
         }
         // The time set by hand: the board's clock, and the screens at once.
         if let Some(seconds) = applied.set_clock {

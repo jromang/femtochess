@@ -14,6 +14,7 @@ shakmaty.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+# For its feature: the tests of this crate make trees.
 femtochess-otree = { path = ".", features = ["builder"] }
 
 [features]
@@ -22,3 +23,6 @@ builder = []
 
 [lints]
 workspace = true
+
+[package.metadata.cargo-shear]
+ignored = ["femtochess-otree"]

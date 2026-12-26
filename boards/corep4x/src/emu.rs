@@ -34,6 +34,7 @@ use femtochess_platform::{
 use log::{info, warn};
 
 use crate::ffi::ethernet::station_address;
+use crate::ffi::heap;
 use crate::ffi::uart::{Pins, Uart};
 use crate::tasks::{self, AppThreads, Driver};
 
@@ -47,6 +48,26 @@ const BAUD: i32 = 9600;
 const RECEIVE_BUFFER: i32 = 1024;
 /// How long a write may wait for room (PicoChess's `BOARD_WRITE_TIMEOUT`, as over USB).
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// How many threads [`check_threads`] starts.
+const FINISHED: usize = 40;
+
+/// Starts threads that end at once, and says what they left taken of the internal RAM: nothing, or
+/// each search of Gaia's, which has a thread, would take a little of it for good (the patch 0005 of
+/// `patches/`).
+pub(crate) fn check_threads() {
+    let run = || {
+        AppThreads
+            .spawn(ThreadClass::LichessAnalysis, Box::new(|| ()))
+            .map(JoinHandle::join)
+    };
+    // The first one makes what the others find.
+    let first = run();
+    let before = heap::Memory::Internal.free();
+    let all = first.is_ok() && (0..FINISHED).all(|_| run().is_ok());
+    let left = before.saturating_sub(heap::Memory::Internal.free());
+    info!("threads: {FINISHED} ended ({all}), {left} bytes of internal RAM not given back");
+}
 
 /// The releases' folder under esp-emu (#58): a test server on the PC, in plain HTTP
 /// (`tools/esp-emu/run.py --scenario update`). esp-emu's user-mode network (`--net

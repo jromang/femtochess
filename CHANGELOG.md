@@ -25,6 +25,12 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ### Fixed
 
+- On the CoreP4X, a long session with Gaia or the tutor no longer runs out of memory: the voice went
+  silent, the opening book and the opening tree were no longer read. Each search kept a little memory
+  for good (#304).
+- A game no longer freezes when you move before the hint you asked for has come (#284).
+- A block of the CoreP4X's card that is not read at the first try is read again; an engine or a book
+  could be missing until the next start (#304).
 - A garbled report from a Certabo or Tabutronic board that does not recognise the pieces no longer
   counts as pieces lifted or put down (#308).
 - A CoreP4X whose screen no longer answers restarts by itself after 45 seconds (#278).

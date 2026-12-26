@@ -441,7 +441,8 @@ impl<'a> Compiler<'a> {
             0
         });
         if self.prepaid != 0 {
-            self.prepaid -= prefix_cost(w).expect("fixed-cost prefix");
+            self.prepaid -=
+                prefix_cost(w).expect("a prefix should only hold instructions of a fixed cost");
             if let Some((hole, (test, a, b))) = skip {
                 self.code.branch_here(hole, test, a, b);
             }

@@ -90,7 +90,10 @@ impl super::Linked {
         if let Some(profile) = &self.profile
             && super::tier::searching()
         {
-            profile.lock().expect("JIT exit counters").redirected += 1;
+            profile
+                .lock()
+                .expect("no thread should have panicked with the counters")
+                .redirected += 1;
         }
     }
 }

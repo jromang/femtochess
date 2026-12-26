@@ -270,7 +270,10 @@ impl Classic {
         super::pack(&mut frame.regs, pc + run.advance, 0, run.ccr);
         frame.live = true;
         #[cfg(feature = "rv32-bench")]
-        self.code.as_ref().expect("native return").redirected();
+        self.code
+            .as_ref()
+            .expect("the return should come from translated code")
+            .redirected();
         Some(run)
     }
 

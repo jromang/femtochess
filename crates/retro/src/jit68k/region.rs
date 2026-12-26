@@ -461,7 +461,10 @@ impl Region {
             if let Some((base, shadow)) = shadow {
                 let (_, actual) = bus.banks(base, shadow.len());
                 assert!(
-                    unchanged(&shadow, actual.expect("mapped hash bank")),
+                    unchanged(
+                        &shadow,
+                        actual.expect("the bank should be mapped, as it was before the block")
+                    ),
                     "hash mismatch at {pc:x}"
                 );
             }

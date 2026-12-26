@@ -1,0 +1,42 @@
+# The least part of each crate's lines, in hundredths, that `cargo xtask coverage` may find run by
+# the tests without external data. It may only go up. After raising one:
+#   cargo xtask coverage --update
+app 85
+audio 96
+bench 80
+board-logic 98
+bounded 97
+bridge 46
+core 97
+eboard-proto 96
+engines 93
+gaia 88
+http-server 96
+i18n 82
+lichess 88
+m68k 86
+maia3 71
+nn 92
+otree 94
+platform 88
+polyglot 96
+puzzles 95
+random 88
+release-tool 67
+remote 86
+retro 47
+rv32-sim 93
+sdpack 96
+sim 54
+storage 93
+tablebase 23
+tools 5
+total 68
+tutor 94
+ui 96
+ui-model 94
+update 91
+voice-recorder 93
+web 89
+wifi 92
+xtask 42

@@ -6,6 +6,7 @@
 
 mod bench;
 mod catalogue;
+mod coverage;
 mod data;
 mod fuzz;
 mod layers;
@@ -39,6 +40,9 @@ cargo xtask <command>
   fuzz [TARGET] [--seconds N]
                     feed the readers of outside data with anything, a minute each unless told
                     (needs cargo-fuzz)
+  coverage          how much of each crate the tests that need no external data run, which may not
+                    fall under crates/xtask/coverage.txt (needs cargo-llvm-cov)
+  coverage --update raise the floors to today's figures
   bench [--data | --full] [--record NAME]
                     count the instructions of the processor cores, the network kernels and the views,
                     and with more, of the engines and the vintage machines; keep them in
@@ -77,6 +81,8 @@ fn main() -> ExitCode {
         ["test", "--data"] => test(&run, Tests::Data),
         ["test", "--full"] => test(&run, Tests::Full),
         ["fuzz", rest @ ..] => fuzz::run(&run, rest),
+        ["coverage"] => coverage::run(&run, false),
+        ["coverage", "--update"] => coverage::run(&run, true),
         ["bench", rest @ ..] => bench::run(&run, rest),
         ["doc"] => doc(&run),
         ["features"] => features(&run),

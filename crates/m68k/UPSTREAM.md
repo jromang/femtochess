@@ -63,7 +63,7 @@ them.
 - 2026-12-19, `d4b24eb`: the family engine's table gives the most frequent register and memory forms
   a handler with their addressing mode built in. `fast/ram.rs` is new: `run_ram` runs code from
   zero-wait RAM and `scatter_words` a loop of indirect stores. For the translator in
-  `crates/retro`, `can_batch` is new and `set_ccr` is public.
+  `crates/retro-cpu`, `can_batch` is new and `set_ccr` is public.
 - 2026-12-19, `ac04b75`: `Cpu`, its snapshot and the instruction cache can be compared (`PartialEq`,
   `Eq`).
 - 2026-12-19, `caaa5c4`: `m68000::Cpu::clear_nmi_latch`, for the 68000's translator.

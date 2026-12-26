@@ -107,11 +107,8 @@ debug = "line-tables-only"
 [profile.dev]
 debug = "line-tables-only"
 
-[profile.dev.package.femtochess-retro]
+[profile.dev.package.femtochess-romset]
 opt-level = 3
-
-[profile.dev.package.femtochess-m68k]
-opt-level = 1
 
 [[bin]]
 name = "card_records"

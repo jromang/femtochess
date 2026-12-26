@@ -9,7 +9,7 @@ Each machine is described once, in [`catalogue/`](../../catalogue):
 - [`roms.toml`](../../catalogue/roms.toml): the files of each ROM set, with their hashes.
 
 `cargo xtask generate` writes from them `crates/core/src/vintage/programs.rs`,
-`crates/retro/src/rom/catalogue.rs` and `tools/installer/roms.json`, which nobody edits. `cargo xtask
+`crates/romset/src/catalogue.rs` and `tools/installer/roms.json`, which nobody edits. `cargo xtask
 policy` checks the manifest (each reference leads somewhere, nothing is left over) and compares the
 three files.
 
@@ -41,7 +41,7 @@ Set `FEMTOCHESS_ROMS` to a directory of per-machine ZIPs. Check the count printe
 tests, both colours, castling, en passant and promotion lines, run
 
 ```sh
-cargo test --release -p femtochess-retro --lib --test machines --test gk2000 \
+cargo test --release -p femtochess-retro-cpu -p femtochess-retro --lib --test machines --test gk2000 \
   --test mm6 --test ivan --test novagh8 --test master_excalibur --test ggm --test intel02
 ```
 
@@ -185,7 +185,7 @@ compare revisions 512A and 518.
 ```sh
 cargo test --release -p femtochess-app osa_menu_levels
 cargo test --release -p femtochess-retro --lib --test leonardo --test machines osa
-cargo test --release -p femtochess-retro --all-features --lib --test machines sparclite
+cargo test --release -p femtochess-retro-cpu -p femtochess-retro --all-features --lib --test machines sparclite
 for set in osa_maestroa osa_maestro osa_analyst osa_bforce osa_sparc osa_sparc512a; do
     python3 tools/esp-emu/run.py --scenario game --no-radio --na3 \
         --vintage "$FEMTOCHESS_ROMS/$set.zip" --out "target/esp-emu/$set"

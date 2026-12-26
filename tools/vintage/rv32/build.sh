@@ -83,6 +83,10 @@ if [[ "${BENCH_SIZE_ONLY:-0}" != 1 ]]; then
     cat >> Cargo.toml <<'PROFILE'
 [profile.release.package.femtochess-retro]
 opt-level = 3
+[profile.release.package.femtochess-retro-cpu]
+opt-level = 3
+[profile.release.package.femtochess-retro-devices]
+opt-level = 3
 [profile.release.package.femtochess-m68k]
 opt-level = 3
 [profile.release.package.femtochess-rv32]

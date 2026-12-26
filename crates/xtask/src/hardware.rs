@@ -27,7 +27,7 @@ const AROUND: [(&str, &str); 6] = [
     ),
     ("crates/remote/src/server.rs", "the bridge's side, on a PC"),
     (
-        "crates/retro/src/eag68k/dual.rs",
+        "crates/retro/src/machines/fidelity/eag68k/dual.rs",
         "the comparison of the two ways to run the V5, which the board's measures build",
     ),
     (

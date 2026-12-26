@@ -1,9 +1,9 @@
 # Vectors recorded from MAME
 
-`crates/retro/src/cpu` is checked against oracles that were not written with it. The processors with
+`crates/retro-cpu/src` is checked against oracles that were not written with it. The processors with
 a public suite use it (`crates/xtask/test-data.toml`). For the others, `record.py` runs single
 instructions on MAME's processors and writes the state before and after each to
-`crates/retro/tests/vectors/`, which the tests read (`crates/retro/src/cpu/tests/`).
+`crates/retro-cpu/tests/vectors/`, which the tests read (`crates/retro-cpu/src/tests/`).
 
 ```sh
 python3 tools/vintage/conformance/record.py --roms rom            # every processor

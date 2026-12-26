@@ -3,7 +3,7 @@
 - **The emulation** follows MAME's drivers (BSD-3-Clause) and plays each machine as Sandro
   Ronco's `mame-chessengine` interfaces do (BSD-3-Clause): pieces lifted and put down or squares
   pressed on the emulated board, keys typed, the machine's move read on its LEDs or display, a
-  snapshot of the machine at each ply for takebacks. The CPU cores, in `crates/retro/src/cpu/`,
+  snapshot of the machine at each ply for takebacks. The CPU cores, in `crates/retro-cpu/src/`,
   follow MAME's: 6502 family (NMOS, M6504, G65SC02, R65C02, W65C02S), RCA COSMAC, Fairchild F8,
   Intel MCS-48, 8080 and 8086/V20, Zilog Z8 and Z80, Hitachi HD6301/6303, HMCS40 and HMCS400,
   DEC T-11, Atmel AVR and Fujitsu SPARClite. The 68000 family runs on `rc-m68k`
@@ -19,7 +19,7 @@
   the hardware (`new`), says how it is played (`follow::Hands`), and what its levels are and how
   a game begins on it (`opponent::Program`, with `insert` for a machine that takes cartridges).
   One engine, `opponent::Opponent`, plays them all.
-- **The chips and the hands**: a machine wires the chips of `crates/retro/src/devices/` (LED
+- **The chips and the hands**: a machine wires the chips of `crates/retro-devices/src/` (LED
   matrices, 6821, 6522, 6530, 8255, Z80 PIO, HD44780, PCF2112, boards of buttons or magnets, periodic
   interrupts, 7-segment digits) and holds no model of its own of them. How its moves are played and
   read is one of the four traits of `crates/retro/src/player/`, by the kind of board it has.
@@ -29,7 +29,7 @@
   levels offered to the player. What is said of the machine (its names, year, maker, levels,
   cartridges and ROM files) is written once, in the
   [manifest](https://github.com/jromang/femtochess/blob/main/catalogue/machines.toml) from which
-  `cargo xtask generate` makes the tables of `core`, `retro` and the installer.
+  `cargo xtask generate` makes the tables of `core`, `romset` and the installer.
   [tools/vintage](https://github.com/jromang/femtochess/blob/main/tools/vintage/README.md) gives the
   steps; the last records the machine's games (`tests/it/golden.rs`).
 - **Levels** are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), measured

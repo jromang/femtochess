@@ -41,7 +41,7 @@ From the repository root, with Chromium available to Playwright, run
 
 ```sh
 cargo test -p femtochess-app -p femtochess-core -p femtochess-web -p femtochess-ui-model -p femtochess-update
-cargo test -p femtochess-retro --lib streamed_set_matches
+cargo test -p femtochess-romset streamed_set_matches
 node --test tools/installer/test.mjs tools/web/test.mjs tools/web/page.test.mjs
 cargo xtask web   # the smoke test, tools/web/smoke.py
 ```

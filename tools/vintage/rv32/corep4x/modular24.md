@@ -38,7 +38,7 @@ Polling and book routines in the first 8 KiB frequently call code
 outside this range. The trace dispatcher handles these loops.
 Once the region exists, execution can resume on the second page
 whenever no polling trace is active. Branches from the search can
-still use the full compiled region. The [RV32 checks](../../../../crates/retro/src/jit68k/region.rs)
+still use the full compiled region. The [RV32 checks](../../../../crates/retro-cpu/src/jit68k/region.rs)
 exercise the bank boundaries, both sides of the protected region and
 a low address that would alias RAM with only 24 address bits.
 

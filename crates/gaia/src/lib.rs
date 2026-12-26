@@ -85,14 +85,18 @@ pub fn limit_hash(mib: usize) -> Result<(), GaiaError> {
 }
 
 /// The stack Gaia's work needs on the caller's thread, with a margin: [`Gaia::new`] (its
-/// per-thread data built on the stack) and its searches. Measured on the PC (x86-64) with the
-/// firmware's optimisation (`opt-level = "s"`, fat LTO, gaiachess at 3), whose stack frames are
-/// those of the firmware's RV32 code within a few per cent (the search's 4.9 KB a ply on both):
-/// [`Gaia::new`] 375 KB; a search about 220 KB, then 4.9 KB a ply, 230 to 320 KB at depths 18 to
-/// 22; an analysis 180 to 200 KB at depth 18. The deepest a search may go (128 plies) would take
-/// about 735 KB. The PC's own builds differ: its release build 353 KB for [`Gaia::new`], a debug
-/// build 842 KB, and 1 MB for a search to depth 8.
-pub const STACK: usize = 768 * 1024;
+/// per-thread data built on the stack) and its searches.
+///
+/// **It is the deepest search that counts**, not the usual one: thinking on the player's time has no
+/// end, and a forced line may go to the last ply. In the firmware (gaiachess 4.5.2) a search takes
+/// 279 KB before its first ply, then 4,928 bytes a ply: 128 plies (gaiachess's `MAX_PLY`) make
+/// 910 KB, and the searches within a ply (a singular move's) some frames more. This leaves 26 of
+/// them. With 768 KB, 103 frames, a CoreP4X with the tutor restarted after half an hour, and a run of
+/// the emulator nearly every time.
+///
+/// [`Gaia::new`] takes 375 KB. The PC's own builds differ: its release build 353 KB for
+/// [`Gaia::new`], a debug build 842 KB, and 1 MB for a search to depth 8.
+pub const STACK: usize = 1024 * 1024;
 
 /// The stack of the helper each search starts: it watches FemtoChess's stop, reads Gaia's lines
 /// and reports them. Measured on the PC: 2.2 KB with the firmware's

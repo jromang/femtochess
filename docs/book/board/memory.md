@@ -8,7 +8,7 @@
 | `app`: the screen, the session, the card, the small engines built (a vintage machine's ROM unpacked) | 0 | 5 | 80 KB, internal RAM |
 | `engine`: Maia read from the card and playing (5 KB of stack measured for each, on the PC with the firmware's optimisation), the tutor's own Maia beside Gaia, a vintage machine, the provisional engine | 1 | 1 | 64 KB, PSRAM with 256 KiB L2 |
 | `v5-sub`: secondary 68000 for the Fidelity V5 | 0 | 1 | 16 KB, PSRAM with 256 KiB L2 |
-| `gaia`: Gaia built and searching, the opponent's or the analysing one's, and the endgame tables' probes before its searches | 1 | 1 | 768 KB, PSRAM (`femtochess_gaia::STACK`; below) |
+| `gaia`: Gaia built and searching, the opponent's or the analysing one's, and the endgame tables' probes before its searches | 1 | 1 | 1 MB, PSRAM (`femtochess_gaia::STACK`; below) |
 | `gaia-helper`: the threads started from `gaia`, with its core, priority and memory: each search's helper (it stops the search, and reads an analysis's lines), gaiachess's reporter (idle) | 1 | 1 | theirs, in PSRAM: 32 KB (`femtochess_gaia::HELPER_STACK`, 2 KB measured), 64 KB (gaiachess's) |
 | `voice`: the voice's clips read from the card and decoded, clip by clip, for the loudspeaker (`femtochess_audio::player`); started with the first voice | 1 | 6: above the engines, Gaia's search and the services' threads | 96 KB, PSRAM (`opus-pure` keeps its buffers on the stack: 62 KB deep) |
 | `board-reader`: the e-board's link opened, probed, read with the board's protocol, and opened again (`src/usb.rs`); a Bluetooth board looked for and connected (`src/ble.rs`) | 0 | 6 | 16 KB, internal RAM |
@@ -90,7 +90,7 @@ huge pages, as the board's plain heap allocations are):
   without the int8 file on the card). In f32 it took 20.6 MiB (`crates/maia3/README.md`).
 - **Gaia**, in the earlier tests with an 8 MiB table (2026-12-16): 12.5 MiB for its search (the table 8 MiB,
   its histories and its thread's data 4.5 MiB) and 3.1 MiB of network; with its thread's stack
-  (768 KB, below), about 16.4 MiB. Its first construction reads the network in 4 KB parts straight
+  (768 KB then, 1 MB now: below), about 16.4 MiB. Its first construction reads the network in 4 KB parts straight
   into its weights. The network then stays: gaiachess keeps it for the process (a search on another
   thread could still be reading it), so Gaia's later constructions read nothing from the card.
   Under `embedded`, gaiachess's pool allocates its table once, after its thread's data
@@ -182,10 +182,10 @@ than at 2.
 
 | Work | Thread | Measured | Its stack |
 |---|---|---|---|
-| Gaia's construction (its per-thread data built on the stack) | `gaia` | 375 KB | 768 KB |
+| Gaia's construction (its per-thread data built on the stack) | `gaia` | 375 KB | 1 MB |
 | A Gaia search: about 220 KB, then 4.9 KB a ply; depths 18 to 22 | `gaia` | 230 to 320 KB | |
 | A Gaia analysis, 3 lines, to depth 18 | `gaia` | 180 to 200 KB | |
-| The deepest search Gaia allows (128 plies), computed | `gaia` | about 735 KB | |
+| The deepest search Gaia allows (128 plies), computed from the firmware: 279 KB, then 4,928 bytes a ply | `gaia` | 910 KB | |
 | The endgame tables' probe (a 5-piece ending's best move and lines) | `gaia` | 130 KB | |
 | Each search's helper (its stop; an analysis's lines read and reported) | `gaia-helper` | 2.2 KB (15 KB in a debug build) | 32 KB |
 | Maia's weights read; one move | `engine` | 4.3 KB; 5.1 KB | 64 KB |

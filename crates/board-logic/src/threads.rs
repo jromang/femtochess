@@ -152,9 +152,9 @@ impl Build {
             // the PC with the firmware's optimisation), a vintage machine's emulation and its
             // snapshots, the provisional engine. Above the idle task only.
             ThreadClass::Engine => Settings::new(c"engine", SECOND, 1, 64 * KB, self.engines()),
-            // Its construction (its per-thread data on the stack) and its searches (466 KB and up
-            // to 320 KB measured, 735 KB for the deepest search it allows), and the endgame
-            // tables' probes before them (130 KB, on the PC with the firmware's optimisation).
+            // Its construction (its per-thread data on the stack: 375 KB), its searches (910 KB for the
+            // deepest line that it may follow, and `femtochess_gaia::STACK` says more), and the
+            // endgame tables' probes before them (130 KB).
             ThreadClass::Gaia => Settings {
                 children: Some(c"gaia-helper"),
                 ..Settings::new(c"gaia", SECOND, 1, self.gaia_stack, PSRAM)

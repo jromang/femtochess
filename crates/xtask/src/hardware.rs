@@ -8,7 +8,8 @@ use std::path::Path;
 use crate::sources::{code, is_test_file, production_lines};
 
 /// The traits' implementations, and the programs of the PC, which are hosts themselves.
-const HOSTS: [&str; 8] = [
+const HOSTS: [&str; 9] = [
+    "crates/bench/",
     "crates/platform/",
     "crates/storage/",
     "sim/",

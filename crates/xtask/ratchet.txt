@@ -1,9 +1,9 @@
 # Counts that may only go down (cargo xtask policy). After lowering one:
 #   cargo xtask policy --update
-files_over_1000_lines 15
+files_over_1000_lines 14
 files_over_2000_lines 2
 string_errors 33
-unwraps 56
+unwraps 53
 expects 145
 panics 55
 dropped_errors 242

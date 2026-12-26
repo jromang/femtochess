@@ -25,6 +25,8 @@ pub(crate) struct FakeUpdate {
     version: &'static str,
     asked: Arc<Mutex<Vec<String>>>,
     failed: Option<String>,
+    /// The flash cannot be written.
+    broken: bool,
 }
 
 impl FakeUpdate {
@@ -33,6 +35,15 @@ impl FakeUpdate {
             version,
             asked: Arc::default(),
             failed: None,
+            broken: false,
+        }
+    }
+
+    /// The same, which cannot install anything.
+    pub(crate) fn that_installs_nothing(version: &'static str) -> FakeUpdate {
+        FakeUpdate {
+            broken: true,
+            ..FakeUpdate::of(version)
         }
     }
 
@@ -61,6 +72,9 @@ impl Update for FakeUpdate {
             sha256,
         } = image;
         locked(&self.asked).push(format!("install {path} {version} {sha256}"));
+        if self.broken {
+            return Err(std::io::Error::other("the flash is worn out"));
+        }
         Ok(())
     }
 

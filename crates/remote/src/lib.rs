@@ -55,6 +55,59 @@ pub const BOARD_OPTIONS: [&str; 7] = [
     "Ponder",
 ];
 
+/// Why a bridge refuses a board: what follows `refused` in the protocol.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The computer's owner did not accept the pairing.
+    NotAccepted,
+    /// The owner did not answer in time.
+    NotInTime,
+    /// The board is not paired, or no longer.
+    NotPaired,
+    /// Too many boards are connected, or ask to pair.
+    Busy,
+    /// The bridge does not understand the board.
+    NotUnderstood,
+    /// In the words of another bridge.
+    Other(String),
+}
+
+impl Refusal {
+    /// As the bridge says it.
+    pub fn words(&self) -> &str {
+        match self {
+            Refusal::NotAccepted => "not accepted",
+            Refusal::NotInTime => "not accepted in time",
+            Refusal::NotPaired => "not paired",
+            Refusal::Busy => "busy",
+            Refusal::NotUnderstood => "not understood",
+            Refusal::Other(words) => words,
+        }
+    }
+
+    /// What [`Refusal::words`] says.
+    pub fn read(words: &str) -> Refusal {
+        [
+            Refusal::NotAccepted,
+            Refusal::NotInTime,
+            Refusal::NotPaired,
+            Refusal::Busy,
+            Refusal::NotUnderstood,
+        ]
+        .into_iter()
+        .find(|refusal| refusal.words() == words)
+        .unwrap_or_else(|| Refusal::Other(words.to_string()))
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.words())
+    }
+}
+
+impl std::error::Error for Refusal {}
+
 /// "123 456", to be read aloud or compared.
 pub fn spaced(code: &str) -> String {
     match code.len() {
@@ -137,6 +190,22 @@ mod tests {
         assert_eq!(spaced("123456"), "123 456");
         assert!(is_word("a1b2-c3") && !is_word("two words") && !is_word(""));
         assert!(is_word(&"f".repeat(64)) && !is_word(&"f".repeat(65)));
+    }
+
+    /// The words of the bridges in use.
+    #[test]
+    fn a_refusal_is_read_as_it_is_said() {
+        for (words, refusal) in [
+            ("not accepted", Refusal::NotAccepted),
+            ("not accepted in time", Refusal::NotInTime),
+            ("not paired", Refusal::NotPaired),
+            ("busy", Refusal::Busy),
+            ("not understood", Refusal::NotUnderstood),
+            ("asleep", Refusal::Other("asleep".into())),
+        ] {
+            assert_eq!(Refusal::read(words), refusal);
+            assert_eq!(refusal.words(), words);
+        }
     }
 
     #[test]

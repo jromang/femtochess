@@ -684,10 +684,13 @@ not-paired = Niet gekoppeld: { $why }
 pairing-cancelled = geannuleerd
 pairing-not-in-time = niet op tijd
 pairing-refused = op de pc geweigerd
+pairing-busy = de pc is bezet
 pairing-not-found = niet gevonden
+pairing-no-answer = geen antwoord
 pairing-not-a-bridge = onbekend antwoord
 pairing-old-bridge = werk femtochess-bridge bij
 pairing-old-board = werk FemtoChess bij
+pairing-not-kept = opslaan mislukt
 
 ## Settings › Wi-Fi
 

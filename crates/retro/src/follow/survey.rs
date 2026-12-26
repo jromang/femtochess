@@ -2,25 +2,28 @@
 
 use std::cell::Cell;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Press {
-    /// The machine showed a move.
-    Taken,
-    /// It showed none in good time.
-    Lost,
-}
+pub use super::Press;
+use super::{Speed, probe};
 
 thread_local! {
     static LAST: Cell<Option<(Press, f64)>> = const { Cell::new(None) };
     static THOUGHT: Cell<f64> = const { Cell::new(0.0) };
 }
 
-pub(super) fn note(press: Press, seconds: f64) {
-    LAST.set(Some((press, seconds)));
-}
+pub(super) struct Survey;
 
-pub(super) fn thought(seconds: f64) {
-    THOUGHT.set(seconds);
+impl probe::Probe for Survey {
+    fn begin(_: probe::Phase, _: Speed) -> Self {
+        Self
+    }
+
+    fn thought(seconds: f64) {
+        THOUGHT.set(seconds);
+    }
+
+    fn hurried(press: Press, seconds: f64) {
+        LAST.set(Some((press, seconds)));
+    }
 }
 
 /// What the key did, and how long after the search's start (seconds of the machine's time);

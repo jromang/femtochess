@@ -30,6 +30,7 @@
 
 #[cfg(feature = "board-bench")]
 mod bench;
+mod probe;
 #[cfg(feature = "key-survey")]
 pub mod survey;
 #[cfg(test)]
@@ -52,6 +53,29 @@ use std::time::{Duration, Instant};
 
 use femtochess_engines::{Limits, StopFlag};
 use shakmaty::{CastlingSide, Chess, Color, Move, Position, Role, Square};
+
+use probe::{Phase, Probe, Watch};
+
+#[cfg(any(
+    feature = "m68k-jit",
+    feature = "h8-jit",
+    feature = "avr-jit",
+    feature = "arm-jit",
+    feature = "sparc-jit"
+))]
+use crate::rv32::with_search;
+
+/// Without a translator there is nothing to keep for the search.
+#[cfg(not(any(
+    feature = "m68k-jit",
+    feature = "h8-jit",
+    feature = "avr-jit",
+    feature = "arm-jit",
+    feature = "sparc-jit"
+)))]
+fn with_search<T>(run: impl FnOnce() -> T) -> T {
+    run()
+}
 
 /// The longest a machine may think on a move when no clock bounds it (seconds of its time):
 /// longer is a machine gone astray.
@@ -118,7 +142,6 @@ pub trait Hands: Clocked + Clone {
     fn compact(&mut self) {}
 
     /// Keep a benchmark replay from inheriting the last search's table.
-    #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
     fn isolate_search(&mut self) {}
 
     /// Plays `m`, the other side's move in `position`, on the machine's board.
@@ -226,6 +249,15 @@ pub const BACKGROUND: f64 = 1.0 / 16.0;
 /// is a few seconds.
 const LONGEST_IDLE: f64 = 1.0;
 
+/// What the key pressed for "move now" did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    /// The machine showed a move.
+    Taken,
+    /// It showed none in good time.
+    Lost,
+}
+
 /// The machine switched on after the game's last position, running on.
 #[derive(Clone, Debug)]
 struct Live<M> {
@@ -327,16 +359,9 @@ impl<M: Hands> Follower<M> {
     fn remember(&mut self, position: Chess, mut machine: M, waits: bool) {
         // A normal takeback may keep recent transposition entries. Timed
         // replays need the exact original guest RAM, including that cache.
-        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
-        if option_env!("FEMTOCHESS_BENCH_REPLAY") == Some("1") {
-            self.known.push(Known {
-                position,
-                machine,
-                waits,
-            });
-            return;
+        if !Watch::REPLAYS {
+            machine.compact();
         }
-        machine.compact();
         self.known.push(Known {
             position,
             machine,
@@ -376,7 +401,6 @@ impl<M: Hands> Follower<M> {
     /// long after this call as it thought (machine time) once the player's move was entered,
     /// and not before; the wait ends at once if `stop` says so. A live machine takes the
     /// player's move if that is all the game has new for it, and runs on once it has answered.
-    #[expect(clippy::too_many_lines, reason = "to be split by #300")]
     pub fn find(
         &mut self,
         switched_on: impl FnOnce() -> Result<M, Halt>,
@@ -408,100 +432,23 @@ impl<M: Hands> Follower<M> {
         let live = live.filter(|_| same == self.known.len() && positions.len() == same + 1);
         self.known.truncate(same);
         let offset = live.as_ref().map(|live| live.offset);
-        let mut machine = match (live, self.known.last()) {
-            (Some(live), _) => live.machine,
-            (None, Some(known)) => known.machine.clone(),
-            (None, None) => {
-                #[cfg(feature = "rv32-bench")]
-                println!("start boot");
-                #[cfg(feature = "board-bench")]
-                let started = start_time();
-                let m = switched_on().ok()?;
-                #[cfg(feature = "board-bench")]
-                report_time("boot", started, m.seconds());
-                #[cfg(feature = "rv32-bench")]
-                println!("end {}", m.seconds());
-                self.remember(Chess::default(), m.clone(), true);
-                m
-            }
+        let mut machine = match live {
+            Some(live) => live.machine,
+            None => self.rested(switched_on)?,
         };
-        // The rest of the game on the board: the other side's moves by hand; a move of the
-        // machine's side it did not choose cannot be given to it.
-        for pair in positions[self.known.len() - 1..].windows(2) {
-            let m = move_between(pair[0], pair[1])?;
-            if pair[0].turn() == ours {
-                return None;
-            }
-            #[cfg(any(feature = "rv32-bench", feature = "board-bench"))]
-            let mark = machine.seconds();
-            #[cfg(feature = "rv32-bench")]
-            println!("start input");
-            #[cfg(feature = "board-bench")]
-            let started = start_time();
-            machine.play(pair[0], m, stop).ok()?;
-            #[cfg(feature = "board-bench")]
-            report_time("input", started, machine.seconds() - mark);
-            #[cfg(feature = "rv32-bench")]
-            println!("end {}", machine.seconds() - mark);
-            self.remember(pair[1].clone(), machine.clone(), false);
-        }
+        self.enter(&mut machine, &positions, ours, stop)?;
         // White's first move, or the machine takes the side it was waiting for.
         if self.known.last().is_some_and(|known| known.waits) {
             machine.go(stop).ok()?;
         }
-        #[cfg(any(feature = "board-bench", feature = "rv32-bench"))]
-        if option_env!("FEMTOCHESS_BENCH_REPLAY") == Some("1") {
+        if Watch::REPLAYS {
             machine.isolate_search();
         }
         let entered = machine.seconds();
-        #[cfg(all(
-            feature = "m68k-jit",
-            target_os = "espidf",
-            not(feature = "board-bench")
-        ))]
-        let search_start = self.time.now();
-        #[cfg(feature = "rv32-bench")]
-        println!("start reply");
-        #[cfg(feature = "board-bench")]
-        let started = start_time();
-        #[cfg(any(
-            feature = "m68k-jit",
-            feature = "h8-jit",
-            feature = "avr-jit",
-            feature = "arm-jit",
-            feature = "sparc-jit"
-        ))]
-        let shown =
-            crate::rv32::with_search(|| self.answer(&mut machine, position, longest, stop))?;
-        #[cfg(not(any(
-            feature = "m68k-jit",
-            feature = "h8-jit",
-            feature = "avr-jit",
-            feature = "arm-jit",
-            feature = "sparc-jit"
-        )))]
-        let shown = self.answer(&mut machine, position, longest, stop)?;
-        #[cfg(feature = "board-bench")]
-        report_time("search", started, machine.seconds() - entered);
-        #[cfg(feature = "rv32-bench")]
-        println!("end {}", machine.seconds() - entered);
-        #[cfg(all(
-            feature = "m68k-jit",
-            target_os = "espidf",
-            not(feature = "board-bench")
-        ))]
-        if self.speed == Speed::Fast {
-            let elapsed = self.time.now() - search_start;
-            let guest = machine.seconds() - entered;
-            if elapsed > 0.0 {
-                println!(
-                    "vintage search: {guest:.3} guest s in {elapsed:.3} s, {:.2}x",
-                    guest / elapsed
-                );
-            }
-        }
-        #[cfg(feature = "key-survey")]
-        survey::thought(shown.at - entered);
+        let search = Watch::begin(Phase::Search, self.speed);
+        let shown = with_search(|| self.answer(&mut machine, position, longest, stop))?;
+        search.end(machine.seconds() - entered);
+        Watch::thought(shown.at - entered);
         let ready = begun + shown.at - entered;
         let hurry = || stop() || self.hurry.is_stopped();
         if self.speed != Speed::Fast && !self.time.wait_until(ready, &hurry) && stop() {
@@ -520,6 +467,41 @@ impl<M: Hands> Follower<M> {
         }
         self.remember(after, machine, true);
         Some(shown.m)
+    }
+
+    /// The machine after the last position known, or at the starting position.
+    fn rested(&mut self, switched_on: impl FnOnce() -> Result<M, Halt>) -> Option<M> {
+        if let Some(known) = self.known.last() {
+            return Some(known.machine.clone());
+        }
+        let boot = Watch::begin(Phase::Boot, self.speed);
+        let machine = switched_on().ok()?;
+        boot.end(machine.seconds());
+        self.remember(Chess::default(), machine.clone(), true);
+        Some(machine)
+    }
+
+    /// Makes the rest of the game on the machine's board: the other side's moves by hand. A move
+    /// of the machine's side, `ours`, that it did not choose cannot be given to it.
+    fn enter(
+        &mut self,
+        machine: &mut M,
+        positions: &[&Chess],
+        ours: Color,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<()> {
+        for pair in positions[self.known.len() - 1..].windows(2) {
+            let m = move_between(pair[0], pair[1])?;
+            if pair[0].turn() == ours {
+                return None;
+            }
+            let mark = machine.seconds();
+            let input = Watch::begin(Phase::Input, self.speed);
+            machine.play(pair[0], m, stop).ok()?;
+            input.end(machine.seconds() - mark);
+            self.remember(pair[1].clone(), machine.clone(), false);
+        }
+        Some(())
     }
 
     /// The machine's move, its key pressed again if the player wants it at once. A machine that
@@ -549,15 +531,13 @@ impl<M: Hands> Follower<M> {
         if machine.hurry(stop).is_ok()
             && let Some(shown) = machine.answer_within(position, PROMPT, stop)
         {
-            #[cfg(feature = "key-survey")]
-            survey::note(survey::Press::Taken, machine.seconds() - begun);
+            Watch::hurried(Press::Taken, machine.seconds() - begun);
             return Some(shown);
         }
         if stop() {
             return None;
         }
-        #[cfg(feature = "key-survey")]
-        survey::note(survey::Press::Lost, machine.seconds() - begun);
+        Watch::hurried(Press::Lost, machine.seconds() - begun);
         let known = self.known.last()?;
         *machine = known.machine.clone();
         if known.waits {

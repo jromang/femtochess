@@ -5,6 +5,7 @@ use crate::support::keyed::NEVER;
 use crate::support::roms;
 use femtochess_engines::Limits;
 use femtochess_retro::follow::Clocked;
+use femtochess_retro::rom::KnownMachine;
 use femtochess_retro::{follow::Hands, machines, rom, scisys, sensory48, turbo16k};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
@@ -12,14 +13,8 @@ use shakmaty::{Chess, Position};
 #[test]
 #[ignore = "needs the ROMs"]
 fn every_machine_answers_from_its_set() {
-    let mut sets: Vec<&str> = rom::KNOWN.iter().map(|k| k.set).collect();
-    sets.dedup();
-    sets.extend(rom::SHARED_ARCHIVES.map(|row| row.0));
     let mut played = 0;
-    for set in sets {
-        if !machines::plays(set) {
-            continue;
-        }
+    for &KnownMachine { set, .. } in &rom::MACHINES {
         let rom = roms::load(set);
         let mut engine = machines::engine(&rom).expect("the machine");
         let start = Chess::default();
@@ -42,7 +37,11 @@ fn every_machine_answers_from_its_set() {
 
 #[test]
 fn shared_archives_preserve_machine_identity() {
-    for (set, archive, name) in rom::SHARED_ARCHIVES {
+    let shares = |machine: &&KnownMachine| machine.archive != machine.set;
+    for &KnownMachine {
+        set, archive, name, ..
+    } in rom::MACHINES.iter().filter(shares)
+    {
         assert_eq!(rom::canonical_set(set), set);
         assert_eq!(rom::archive_set(set), archive);
         let chips: Vec<_> = rom::set_files(set).collect();

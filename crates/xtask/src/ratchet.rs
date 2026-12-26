@@ -66,7 +66,9 @@ impl Counts {
 
 pub(crate) fn check(root: &Path, files: &[String], update: bool) -> Result<()> {
     let mut counts = Counts::default();
-    for path in files.iter().filter(|p| crate::has_extension(p, "rs")) {
+    let by_hand =
+        |path: &&String| crate::has_extension(path, "rs") && !crate::catalogue::is_generated(path);
+    for path in files.iter().filter(by_hand) {
         let text = std::fs::read_to_string(root.join(path)).with_context(|| path.clone())?;
         counts.add(path, &text);
     }

@@ -94,8 +94,8 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   [7013 Korchnoi](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/korchnoi.md) (level 1 with a simulated controller), the GDR's
   Chess-Master, SC 2, both SLC 1 programs and the [LC 80 and Poly-Computer 880](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/u880.md),
   the Soviet Elektronika IM-01 to IM-05 and Debut-M, Elektor's AVR-Max,
-  and more. `preferences::VINTAGE` lists them all; `femtochess_core::vintage` gives each one's
-  maker, author, year and Elo (Randy's catalogue for PicoChess).
+  and more. The [manifest](https://github.com/jromang/femtochess/blob/main/catalogue/machines.toml)
+  lists them all, with each one's maker, author, year and Elo (Randy's catalogue for PicoChess).
 - **Your ROMs**: MAME's sets in `engines/retro/` on the card. The web installer and
   `cargo run -p femtochess-tools --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]` put them
   there from whatever you have (a set, a collection, zips within zips); only the files FemtoChess

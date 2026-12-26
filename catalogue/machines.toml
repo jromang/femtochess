@@ -1,0 +1,5378 @@
+# The vintage machines: each program that the New game screen offers, described once. What the
+# firmware, the simulator, the installer and the public catalogue say of a machine is generated from
+# here, from levels.toml and from roms.toml, with
+#
+#   cargo xtask generate
+#
+# The order is the player's: a program appears where the first of its family does, and its versions
+# follow one another in the order they have here.
+#
+#   set             its name in the settings: MAME's set
+#   name            without its year, which is shown after it ("Rebel 5.0 1986") unless dated = false
+#   year
+#   maker           the brand it is grouped under, written alike in every language. Descriptive use:
+#                   FemtoChess is not affiliated with these makers
+#   author          who wrote the program, short; absent if unknown
+#   elo             its strength, absent if not rated: Randy's catalogue for PicoChess
+#                   (RandyR99/mame_for_picochess, GPL-3.0), or as a comment says
+#   family          the program it is a version of, by the parent's set; absent if it is its own
+#   levels          a list of levels.toml; absent if it has none
+#   first_level     the level it starts at, from 1; the first if absent
+#   keys            what its "play the side to move" key does outside the starting position, as
+#                   crates/retro/examples/keys.rs found by playing: "move-now", pressed while it
+#                   thinks, it plays at once; "sides", pressed on the player's turn, it takes the
+#                   player's side. Absent if it does not, or was not seen to
+#   socket          the cartridges it takes: a list of [sockets]
+#   archive         the ROM set it shares with another machine; absent if it has its own
+#   aliases         other emulators' names for the same program
+#   built_in        true if the program is in the firmware, and needs no ROM
+#   engine_name     its name during a game and in its record, where it is not the one shown
+#   installer_name  its name in the installer, where it is not the one shown
+#
+# What a machine is, in a sentence, is `vintage-about-<set>` in crates/i18n/locales/*.ftl.
+
+# The cartridges a socket takes, in the picker's order.
+[sockets]
+sensory = ["cb9", "cb16", "cb16a", "dvc", "eoa", "eob", "eoc", "eod", "eoe"]
+# Several Encyclopedia volumes stop answering after 1.e4 Nf6 2.Nf3 on the Elite family: these books
+# stay on the Sensory machines.
+elite = ["cb9", "cb16", "cb16a", "dvc"]
+mini-sensory = ["cbo"]
+kso = ["kso", "ksoa"]
+# The two EGR I aliases in older collections resolve to `egr` and `egra` by digest at installation.
+egr = ["egr", "egra"]
+egr2 = ["egr2", "egr2a"]
+mm1 = ["hg170"]
+mm2 = ["hg240"]
+mm4 = ["hg440"]
+mm5 = ["hg550"]
+conchess = ["l"]
+conchess-amsterdam = ["l16"]
+egr-egr2 = ["egr", "egra", "egr2", "egr2a"]
+chess-master-diamond = ["pm10", "pm11"]
+super-mondial-2 = ["college"]
+
+# The cartridges. `short_name` leaves room for the label beside it on the 480 px display.
+
+[[cartridge]]
+set = "hg550"
+name = "HG 550 opening library 1990"
+short_name = "HG 550"
+
+[[cartridge]]
+set = "hg440"
+name = "HG 440 opening library 1987"
+short_name = "HG 440"
+
+[[cartridge]]
+set = "hg170"
+name = "HG 170"
+
+[[cartridge]]
+set = "hg240"
+name = "HG 240"
+
+[[cartridge]]
+set = "l"
+name = "Conchess L"
+
+[[cartridge]]
+set = "l16"
+name = "Conchess L16"
+
+[[cartridge]]
+set = "kso"
+name = "Kasparov Selected Openings (1)"
+short_name = "Kasparov KSO (1)"
+
+[[cartridge]]
+set = "ksoa"
+name = "Kasparov Selected Openings (2)"
+short_name = "Kasparov KSO (2)"
+
+[[cartridge]]
+set = "egr"
+name = "Endgame ROM I (1)"
+
+[[cartridge]]
+set = "egra"
+name = "Endgame ROM I (2)"
+
+[[cartridge]]
+set = "egr2"
+name = "Endgame ROM II (1)"
+
+[[cartridge]]
+set = "egr2a"
+name = "Endgame ROM II (2)"
+
+[[cartridge]]
+set = "cb9"
+name = "Book Openings 1 (CB9)"
+
+[[cartridge]]
+set = "cb16"
+name = "Book Openings 2 (CB16, 1)"
+
+[[cartridge]]
+set = "cb16a"
+name = "Book Openings 2 (CB16, 2)"
+
+[[cartridge]]
+set = "dvc"
+name = "Sicilian Variation"
+
+[[cartridge]]
+set = "eoa"
+name = "Chess Encyclopedia A"
+
+[[cartridge]]
+set = "eob"
+name = "Chess Encyclopedia B"
+
+[[cartridge]]
+set = "eoc"
+name = "Chess Encyclopedia C"
+
+[[cartridge]]
+set = "eod"
+name = "Chess Encyclopedia D"
+
+[[cartridge]]
+set = "eoe"
+name = "Chess Encyclopedia E"
+
+[[cartridge]]
+set = "pm10"
+name = "Diamond PM10"
+
+[[cartridge]]
+set = "pm11"
+name = "Diamond PM11"
+
+[[cartridge]]
+set = "college"
+name = "Mephisto College"
+
+[[cartridge]]
+set = "cbo"
+name = "Challenger Book Openings"
+
+# The machines.
+
+[[machine]]
+set = "turochamp"
+name = "Turochamp"
+year = 1948
+author = "A. Turing, D. Champernowne"
+built_in = true
+
+[[machine]]
+set = "microchess"
+name = "MicroChess"
+year = 1976
+author = "P. Jennings"
+levels = "microchess"
+first_level = 3
+built_in = true
+
+[[machine]]
+set = "chmate"
+name = "Chessmate"
+year = 1978
+maker = "Commodore"
+author = "P. Jennings"
+elo = 815
+levels = "chmate"
+
+[[machine]]
+set = "cmpchess"
+name = "CompuChess"
+year = 1977
+maker = "DataCash Systems"
+author = "DataCash Systems"
+elo = 715
+levels = "compuchess"
+
+[[machine]]
+set = "ccmk1"
+name = "MK I"
+year = 1978
+maker = "Novag"
+author = "DataCash Systems"
+elo = 715
+family = "cmpchess"
+levels = "compuchess"
+
+[[machine]]
+set = "cmpchess2"
+name = "CompuChess Second Edition"
+year = 1978
+maker = "DataCash Systems"
+author = "DataCash Systems"
+elo = 765
+levels = "compuchess2"
+
+[[machine]]
+set = "borisa"
+name = "Boris rev. 00"
+year = 1978
+maker = "Applied Concepts"
+author = "Applied Concepts"
+elo = 985
+family = "boris"
+levels = "borisa"
+
+[[machine]]
+set = "boris"
+name = "Boris"
+year = 1978
+maker = "Applied Concepts"
+author = "Applied Concepts"
+elo = 985
+levels = "boris"
+
+[[machine]]
+set = "borisdpl"
+name = "Boris Diplomat"
+year = 1979
+maker = "Applied Concepts"
+author = "Applied Concepts"
+elo = 985
+levels = "boris"
+
+[[machine]]
+set = "cncchess"
+name = "Computer Chess 7011"
+year = 1979
+maker = "Conic"
+author = "DataCash Systems"
+elo = 715
+levels = "cncchess"
+engine_name = "Computer Chess 1979"
+
+[[machine]]
+set = "sc2a"
+name = "SC 2"
+year = 1981
+maker = "VEB Mikroelektronik"
+author = "R. Nelson"
+elo = 700
+family = "sc2"
+levels = "sc2"
+
+[[machine]]
+set = "sc2"
+name = "SC 2 E"
+year = 1981
+maker = "VEB Mikroelektronik"
+author = "R. Nelson"
+elo = 700
+levels = "sc2"
+
+[[machine]]
+set = "regence"
+name = "La Régence"
+year = 1982
+maker = "France Double R"
+author = "R. Lang"
+elo = 1700
+levels = "regence"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "chessmsta"
+name = "Chess-Master G-5003-500"
+year = 1984
+maker = "VEB Mikroelektronik"
+author = "R. Worbs, D. Schultze"
+elo = 1100
+levels = "chessmst"
+keys = ["sides"]
+
+[[machine]]
+set = "chessmst"
+name = "Chess-Master"
+year = 1984
+maker = "VEB Mikroelektronik"
+author = "R. Worbs, D. Schultze"
+elo = 1150
+levels = "chessmst"
+keys = ["sides"]
+
+[[machine]]
+set = "chessmstdm"
+name = "Chess-Master Diamond"
+year = 1987
+maker = "VEB Mikroelektronik"
+author = "R. Worbs, D. Schultze"
+elo = 1190
+levels = "chessmstdm"
+keys = ["move-now", "sides"]
+socket = "chess-master-diamond"
+
+[[machine]]
+set = "slc1"
+name = "SLC 1"
+year = 1989
+maker = "Dieter Scheuschner"
+author = "R. Nelson"
+elo = 700
+levels = "slc1"
+keys = ["sides"]
+
+[[machine]]
+set = "sargon25"
+name = "Sargon 2.5"
+year = 1980
+maker = "AVE Micro Systems"
+author = "D. & K. Spracklen"
+elo = 1370
+levels = "sargon25"
+keys = ["sides"]
+
+[[machine]]
+set = "prodigy"
+name = "Destiny Prodigy"
+year = 1982
+maker = "Applied Concepts"
+author = "Applied Concepts"
+elo = 1465
+levels = "prodigy"
+keys = ["sides"]
+
+[[machine]]
+set = "gms30"
+name = "Sargon 3.0 GMS"
+year = 1981
+maker = "AVE Micro Systems"
+author = "D. & K. Spracklen"
+elo = 1500
+levels = "gms30"
+keys = ["sides"]
+installer_name = "GMS 3"
+
+[[machine]]
+set = "sargon35"
+name = "Sargon 3.5"
+year = 1983
+maker = "AVE Micro Systems"
+author = "D. & K. Spracklen"
+elo = 1500
+levels = "sargon35"
+keys = ["sides"]
+
+[[machine]]
+set = "gms40"
+name = "Sargon 4.0 GMS"
+year = 1984
+maker = "AVE Micro Systems"
+author = "D. & K. Spracklen"
+elo = 1705
+levels = "gms40"
+keys = ["sides"]
+installer_name = "GMS 4.0"
+
+[[machine]]
+set = "arbv2"
+name = "Sargon 4.0"
+year = 2012
+dated = false
+maker = "AVE Micro Systems"
+author = "D. & K. Spracklen"
+elo = 1940
+levels = "sargon40"
+keys = ["sides"]
+
+[[machine]]
+set = "mephisto"
+name = "Nitsche-Henne I"
+year = 1980
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1220
+levels = "meph1"
+keys = ["sides"]
+
+[[machine]]
+set = "mephistoa"
+name = "Nitsche-Henne I (2)"
+year = 1980
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1220
+family = "mephisto"
+levels = "meph1"
+keys = ["sides"]
+
+[[machine]]
+set = "mephisto1x"
+name = "Nitsche-Henne 1X"
+year = 1981
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1300
+levels = "meph1"
+
+[[machine]]
+set = "mephisto2"
+name = "Nitsche-Henne II"
+year = 1981
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1400
+levels = "meph2"
+keys = ["sides"]
+
+[[machine]]
+set = "mephisto2a"
+name = "Nitsche-Henne II (2)"
+year = 1981
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1400
+family = "mephisto2"
+levels = "meph2"
+keys = ["sides"]
+
+[[machine]]
+set = "mephisto2b"
+name = "Nitsche-Henne II (3)"
+year = 1981
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1400
+family = "mephisto2"
+levels = "meph2"
+keys = ["sides"]
+
+[[machine]]
+set = "mephistoe2o"
+name = "ESB II (ESB II board)"
+year = 1981
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+family = "mephistoe2"
+levels = "meph2"
+keys = ["sides"]
+
+[[machine]]
+set = "mephistoe2"
+name = "ESB II"
+year = 1981
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1400
+levels = "meph2"
+keys = ["sides"]
+
+[[machine]]
+set = "mephistoe2a"
+name = "ESB II (2)"
+year = 1981
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1400
+family = "mephistoe2"
+levels = "meph2"
+keys = ["sides"]
+
+[[machine]]
+set = "mephistoj"
+name = "Junior"
+year = 1982
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1275
+levels = "meph1"
+keys = ["sides"]
+
+[[machine]]
+set = "mephisto3"
+name = "Nitsche-Henne III"
+year = 1983
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1505
+levels = "meph3"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mephisto3a"
+name = "Nitsche-Henne III (2)"
+year = 1983
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1505
+family = "mephisto3"
+levels = "meph3"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mephisto3b"
+name = "Nitsche-Henne III (3)"
+year = 1983
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1505
+family = "mephisto3"
+levels = "meph3"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mephisto3c"
+name = "Nitsche-Henne III (4)"
+year = 1983
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1505
+family = "mephisto3"
+levels = "meph3"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mephisto3d"
+name = "Nitsche-Henne III (5)"
+year = 1983
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1505
+family = "mephisto3"
+levels = "meph3"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mm1"
+name = "MM I"
+year = 1983
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1525
+levels = "meph3"
+keys = ["move-now", "sides"]
+socket = "mm1"
+
+[[machine]]
+set = "mm1a"
+name = "MM I (A)"
+year = 1983
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1525
+family = "mm1"
+levels = "meph3"
+keys = ["move-now", "sides"]
+socket = "mm1"
+
+[[machine]]
+set = "mmirage"
+name = "Mirage"
+year = 1984
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1545
+levels = "meph2"
+keys = ["sides"]
+
+[[machine]]
+set = "mondial"
+name = "Mondial"
+year = 1985
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1745
+levels = "mondial"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "bup"
+name = "B&P"
+year = 1985
+maker = "Mephisto"
+author = "U. Rathsman"
+elo = 1810
+levels = "bup"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "bupa"
+name = "B&P (set 2)"
+year = 1985
+maker = "Mephisto"
+author = "U. Rathsman"
+elo = 1810
+family = "bup"
+levels = "bup"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "bupb"
+name = "B&P (set 3)"
+year = 1985
+maker = "Mephisto"
+author = "U. Rathsman"
+elo = 1810
+family = "bup"
+levels = "bup"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "bupp"
+name = "B&P (prototype)"
+year = 1985
+maker = "Mephisto"
+author = "U. Rathsman"
+elo = 1760
+family = "bup"
+levels = "bup"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mm2"
+name = "MM II"
+year = 1985
+maker = "Mephisto"
+author = "U. Rathsman"
+elo = 1840
+levels = "mm2"
+keys = ["move-now", "sides"]
+socket = "mm2"
+
+[[machine]]
+set = "mm2a"
+name = "MM II v3.00"
+year = 1985
+maker = "Mephisto"
+author = "U. Rathsman"
+elo = 1840
+family = "mm2"
+levels = "mm2"
+keys = ["move-now", "sides"]
+socket = "mm2"
+
+[[machine]]
+set = "mm2b"
+name = "MM II v2.00"
+year = 1985
+maker = "Mephisto"
+author = "U. Rathsman"
+elo = 1840
+family = "mm2"
+levels = "mm2"
+keys = ["move-now", "sides"]
+socket = "mm2"
+
+[[machine]]
+set = "mm2c"
+name = "MM II (set 4)"
+year = 1985
+maker = "Mephisto"
+author = "U. Rathsman"
+elo = 1840
+family = "mm2"
+levels = "mm2"
+keys = ["move-now", "sides"]
+socket = "mm2"
+
+[[machine]]
+set = "mm2d"
+name = "MM II (set 5)"
+year = 1985
+maker = "Mephisto"
+author = "U. Rathsman"
+elo = 1840
+family = "mm2"
+levels = "mm2"
+keys = ["move-now", "sides"]
+socket = "mm2"
+
+[[machine]]
+set = "mm2e"
+name = "MM II (set 6)"
+year = 1985
+maker = "Mephisto"
+author = "U. Rathsman"
+elo = 1840
+family = "mm2"
+levels = "mm2"
+keys = ["move-now", "sides"]
+socket = "mm2"
+
+[[machine]]
+set = "mm2f"
+name = "MM II (set 7)"
+year = 1985
+maker = "Mephisto"
+author = "U. Rathsman"
+elo = 1840
+family = "mm2"
+levels = "mm2"
+keys = ["move-now", "sides"]
+socket = "mm2"
+
+[[machine]]
+set = "mm2nona"
+name = "Nona (MM II)"
+year = 1985
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1850
+levels = "nona"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "smondial"
+name = "Super Mondial"
+year = 1986
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1880
+levels = "smondial"
+
+[[machine]]
+set = "smondialab"
+name = "Super Mondial (AB)"
+year = 1986
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1880
+family = "smondial"
+levels = "smondial"
+
+[[machine]]
+set = "smondialb"
+name = "Super Mondial (B)"
+year = 1986
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1880
+family = "smondial"
+levels = "smondial"
+
+[[machine]]
+set = "rebel5"
+name = "Rebel 5.0"
+year = 1986
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1870
+levels = "rebel5"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "rebel5a"
+name = "Rebel 5.0 (set 2)"
+year = 1986
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1870
+family = "rebel5"
+levels = "rebel5v"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "rebel5b"
+name = "Rebel 5.0 (set 3)"
+year = 1986
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1870
+family = "rebel5"
+levels = "rebel5v"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mm4"
+name = "MM IV"
+year = 1987
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1955
+levels = "mm4"
+keys = ["move-now", "sides"]
+socket = "mm4"
+
+[[machine]]
+set = "mm4a"
+name = "MM IV v7.00"
+year = 1987
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1955
+family = "mm4"
+levels = "mm4v"
+keys = ["move-now", "sides"]
+socket = "mm4"
+
+[[machine]]
+set = "mm4b"
+name = "MM IV v6.00"
+year = 1987
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1955
+family = "mm4"
+levels = "mm4v"
+keys = ["move-now", "sides"]
+socket = "mm4"
+
+[[machine]]
+set = "mm4tk"
+name = "MM IV TurboKit"
+year = 1987
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2080
+family = "mm4"
+levels = "mm4v"
+keys = ["move-now", "sides"]
+socket = "mm4"
+
+[[machine]]
+set = "montec"
+name = "Monte Carlo"
+year = 1987
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1880
+levels = "montec"
+
+[[machine]]
+set = "monteca"
+name = "Monte Carlo (MC2)"
+year = 1987
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1880
+family = "montec"
+levels = "montec"
+
+[[machine]]
+set = "mondial2"
+name = "Mondial II"
+year = 1987
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1800
+levels = "mondial2"
+
+[[machine]]
+set = "mega4"
+name = "Mega IV"
+year = 1988
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1955
+levels = "mega4"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mega4a"
+name = "Mega IV (set 2)"
+year = 1988
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1955
+family = "mega4"
+levels = "mega4"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "europa"
+name = "Europa"
+year = 1988
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1730
+levels = "europa"
+
+[[machine]]
+set = "smondial2"
+name = "Super Mondial II"
+year = 1989
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1940
+levels = "smondial2"
+keys = ["move-now", "sides"]
+socket = "super-mondial-2"
+
+[[machine]]
+set = "academy"
+name = "Academy"
+year = 1989
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1980
+levels = "polgar"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "academyg"
+name = "Academy (German)"
+year = 1989
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1980
+family = "academy"
+levels = "polgar"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "academyga"
+name = "Academy (German, set 2)"
+year = 1989
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1980
+family = "academy"
+levels = "polgar"
+keys = ["move-now", "sides"]
+engine_name = "Academy (German, 1988) 1989"
+
+[[machine]]
+set = "academygb"
+name = "Academy (German, set 3)"
+year = 1989
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1980
+family = "academy"
+levels = "polgar"
+keys = ["move-now", "sides"]
+engine_name = "Academy (German, first) 1989"
+
+[[machine]]
+set = "academyd"
+name = "Academy (Dutch)"
+year = 1989
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1980
+family = "academy"
+levels = "polgar"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "academytt"
+name = "Academy T+T"
+year = 1989
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1980
+family = "academy"
+levels = "polgar"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mm4rebel"
+name = "Rebel (MM IV)"
+year = 1989
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2000
+levels = "mm4rebel"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "montec4"
+name = "Monte Carlo IV"
+year = 1989
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1940
+levels = "smondial2"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "polgara"
+name = "Polgar v1.10"
+year = 1989
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1975
+family = "polgar"
+levels = "polgar"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "polgar"
+name = "Polgar"
+year = 1990
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 1975
+levels = "polgar"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "polgar10"
+name = "Polgar 10 MHz"
+year = 1990
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2085
+family = "polgar"
+levels = "polgar"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "polgar101"
+name = "Polgar 10 MHz v10.1"
+year = 1990
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2085
+family = "polgar"
+levels = "polgar"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "montec4le"
+name = "Monte Carlo IV LE"
+year = 1990
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2015
+family = "montec4"
+levels = "smondial2"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mm5"
+name = "MM V"
+year = 1990
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2005
+levels = "mm5"
+keys = ["move-now", "sides"]
+socket = "mm5"
+
+[[machine]]
+set = "mm5a"
+name = "MM V v5.0"
+year = 1990
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2005
+family = "mm5"
+levels = "mm5v"
+keys = ["move-now", "sides"]
+socket = "mm5"
+
+[[machine]]
+set = "milano"
+name = "Milano"
+year = 1991
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2005
+levels = "milano"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "milanoa"
+name = "Milano v1.01"
+year = 1991
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2005
+family = "milano"
+levels = "milano"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "modena"
+name = "Modena"
+year = 1992
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1965
+levels = "modena"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "modenaa"
+name = "Modena (set 2)"
+year = 1992
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1965
+family = "modena"
+levels = "modena"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "modenab"
+name = "Modena (set 3)"
+year = 1992
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1965
+family = "modena"
+levels = "modena"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "nshort"
+name = "Nigel Short"
+year = 1993
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2030
+levels = "milano"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "bup25"
+name = "B&P 25.2"
+year = 2025
+maker = "Mephisto"
+author = "U. Rathsman, L. Hjorth"
+elo = 1810
+family = "bup"
+levels = "bup25"
+keys = ["move-now", "sides"]
+
+# Its paces are taken as the Super Constellation's.
+[[machine]]
+set = "ssensor4"
+name = "Super Sensor IV"
+year = 1981
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1200
+levels = "supercon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "nmicro"
+name = "Micro Chess"
+year = 1981
+maker = "Novag"
+elo = 925
+levels = "nmicro"
+keys = ["move-now"]
+
+[[machine]]
+set = "nmicro2"
+name = "Micro II"
+year = 1982
+maker = "Novag"
+author = "Heuristic Software"
+elo = 965
+levels = "micro2"
+keys = ["sides"]
+
+[[machine]]
+set = "savant"
+name = "Savant"
+year = 1981
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1365
+levels = "savant"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "savant2"
+name = "Savant II"
+year = 1982
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1460
+family = "savant"
+levels = "savant"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "robotadv"
+name = "Chess Robot Adversary"
+year = 1982
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1460
+levels = "robotadv"
+keys = ["move-now", "sides"]
+
+# Its paces are taken as the Super Constellation's.
+[[machine]]
+set = "const"
+name = "Constellation"
+year = 1983
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1695
+levels = "supercon"
+keys = ["move-now", "sides"]
+
+# Its paces are taken as the Super Constellation's.
+[[machine]]
+set = "const36"
+name = "Constellation 3.6"
+year = 1984
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1750
+family = "const"
+levels = "supercon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "const36a"
+name = "Constellation 3.6"
+year = 1986
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1750
+family = "const"
+levels = "quattro36"
+keys = ["move-now", "sides"]
+
+# Its paces are taken as the Super Constellation's.
+[[machine]]
+set = "constq"
+name = "Constellation Quattro"
+year = 1986
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1685
+family = "const"
+levels = "supercon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "supercon"
+name = "Super Constellation"
+year = 1984
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1810
+levels = "supercon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "constjr"
+name = "Constellation Junior"
+year = 1985
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1230
+levels = "constjr"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "cexpert"
+name = "Constellation Expert"
+year = 1985
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1890
+levels = "cexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "cfortea"
+name = "Constellation Forte A"
+year = 1986
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1930
+family = "cforteb"
+levels = "cforte"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "cfortea1"
+name = "Constellation Forte A2"
+year = 1986
+maker = "Novag"
+author = "D. Kittinger"
+family = "cforteb"
+levels = "cforte"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "cforteb"
+name = "Constellation Forte B"
+year = 1987
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1885
+levels = "cforte"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "cforteb1"
+name = "Constellation Forte B2"
+year = 1987
+maker = "Novag"
+author = "D. Kittinger"
+family = "cforteb"
+levels = "cforte"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "nvip"
+name = "VIP"
+year = 1987
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1735
+levels = "vip"
+keys = ["sides"]
+
+[[machine]]
+set = "nprimo"
+name = "Primo"
+year = 1987
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1730
+levels = "primo"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "accord"
+name = "Accord"
+year = 1987
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1280
+levels = "accord"
+keys = ["sides"]
+
+[[machine]]
+set = "supremo"
+name = "Supremo"
+year = 1988
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1695
+levels = "primo"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "nsvipc"
+name = "Super VIP 1.01"
+year = 1989
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1755
+family = "nsvip"
+levels = "vip"
+keys = ["sides"]
+
+[[machine]]
+set = "nsvipb"
+name = "Super VIP 1.03"
+year = 1989
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1755
+family = "nsvip"
+levels = "vip"
+keys = ["sides"]
+
+[[machine]]
+set = "nsvipa"
+name = "Super VIP 3.6"
+year = 1989
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1755
+family = "nsvip"
+levels = "vip"
+keys = ["sides"]
+
+[[machine]]
+set = "nsvip"
+name = "Super VIP 3.7"
+year = 1989
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1755
+levels = "vip"
+keys = ["sides"]
+
+[[machine]]
+set = "mentor16"
+name = "Mentor 16"
+year = 1989
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1530
+levels = "mentor16"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "beluga"
+name = "Beluga"
+year = 1990
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1770
+levels = "primo"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "nsnova"
+name = "Super Nova"
+year = 1990
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1885
+levels = "primo"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "nsnovaa"
+name = "Super Nova (2)"
+year = 1990
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1885
+family = "nsnova"
+levels = "primo"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sexperta"
+name = "Super Expert A"
+year = 1988
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2010
+family = "sexpertc"
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sexperta1"
+name = "Super Expert A2"
+year = 1987
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1865
+family = "sexpertc"
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sexperta2"
+name = "Super Expert A3"
+year = 1987
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1865
+family = "sexpertc"
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sexpertb"
+name = "Super Expert B"
+year = 1988
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2010
+family = "sexpertc"
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sexpertc"
+name = "Super Expert C 3.6"
+year = 1990
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2040
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sexpertc1"
+name = "Super Expert C 3.0"
+year = 1990
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2040
+family = "sexpertc"
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sexpertc2"
+name = "Super Expert C 1.2"
+year = 1990
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2040
+family = "sexpertc"
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sfortea"
+name = "Super Forte A"
+year = 1987
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1865
+family = "sfortec"
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sfortea1"
+name = "Super Forte A2"
+year = 1987
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1865
+family = "sfortec"
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sfortea2"
+name = "Super Forte A3"
+year = 1987
+maker = "Novag"
+author = "D. Kittinger"
+elo = 1865
+family = "sfortec"
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sforteb"
+name = "Super Forte B"
+year = 1988
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2010
+family = "sfortec"
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sfortec"
+name = "Super Forte C 3.6"
+year = 1990
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2040
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sfortec1"
+name = "Super Forte C 1.2"
+year = 1990
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2040
+family = "sfortec"
+levels = "sexpert"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "diablo68"
+name = "Diablo 68000"
+year = 1991
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2040
+levels = "diablo"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "diablo68a"
+name = "Diablo 68000 (2)"
+year = 1991
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2040
+family = "diablo68"
+levels = "diablo"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "diablo68b"
+name = "Diablo 68000 (3)"
+year = 1991
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2040
+family = "diablo68"
+levels = "diablo"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "diablo68c"
+name = "Diablo 68000 (4)"
+year = 1991
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2040
+family = "diablo68"
+levels = "diablo"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "scorpio68"
+name = "Scorpio 68000"
+year = 1991
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2040
+levels = "diablo"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "enterp"
+name = "Enterprise S"
+year = 1984
+maker = "CXG"
+author = "K. Danielsen"
+elo = 1310
+levels = "enterp"
+
+[[machine]]
+set = "ch2001"
+name = "Chess 2001"
+year = 1984
+maker = "CXG"
+author = "R. Lang"
+elo = 1660
+levels = "ch2001"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "senterp"
+name = "Super Enterprise"
+year = 1986
+maker = "CXG"
+author = "K. Danielsen"
+elo = 1660
+levels = "senterp"
+
+[[machine]]
+set = "senterpc"
+name = "Super Enterprise 210.C"
+year = 1986
+maker = "CXG"
+author = "K. Danielsen"
+elo = 1660
+family = "senterp"
+levels = "senterp"
+
+[[machine]]
+set = "sgalaxyb"
+name = "Galaxy 1.03"
+year = 1988
+maker = "CXG"
+author = "F. Morsch"
+elo = 1940
+family = "sgalaxy"
+levels = "galaxy103"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sphinx40"
+name = "Sphinx 40"
+year = 1987
+maker = "CXG"
+author = "M. Taylor"
+elo = 1720
+levels = "sphinx40"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sgalaxya"
+name = "Galaxy 2.00"
+year = 1988
+maker = "CXG"
+author = "F. Morsch"
+elo = 1940
+family = "sgalaxy"
+levels = "sphinx"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sgalaxy"
+name = "Galaxy 2.03"
+year = 1988
+maker = "CXG"
+author = "F. Morsch"
+elo = 1940
+levels = "sphinx"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sdtora"
+name = "Dominator 2.04"
+year = 1989
+maker = "CXG"
+author = "F. Morsch"
+elo = 1940
+family = "sdtor"
+levels = "sphinx"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sdtor"
+name = "Dominator 2.05"
+year = 1989
+maker = "CXG"
+author = "F. Morsch"
+elo = 1940
+levels = "sphinx"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "scmder"
+name = "Commander 2.00"
+year = 1989
+maker = "CXG"
+author = "F. Morsch"
+elo = 1880
+levels = "sphinx"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "scprof"
+name = "Chess Professor"
+year = 1989
+maker = "CXG"
+author = "F. Morsch"
+elo = 1695
+levels = "scprof"
+
+[[machine]]
+set = "y301xl"
+name = "301 XL"
+year = 1988
+maker = "Yeno"
+author = "Intelligent Chess Software"
+elo = 1370
+levels = "y301xl"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "y416xl"
+name = "416 XL"
+year = 1989
+maker = "Yeno"
+author = "F. Morsch"
+elo = 1695
+levels = "y416xl"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "y532xl"
+name = "532 XL"
+year = 1989
+maker = "Yeno"
+author = "U. Rathsman"
+elo = 1750
+levels = "y532xl"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "ssystem3"
+name = "Super System III"
+year = 1979
+maker = "Novag"
+author = "M. Johnson"
+elo = 1110
+levels = "ssystem3"
+keys = ["sides"]
+
+[[machine]]
+set = "ssystem4"
+name = "Super System IV"
+year = 1980
+maker = "Saitek & SciSys"
+author = "M. Johnson"
+elo = 1300
+levels = "ssystem3"
+keys = ["sides"]
+
+[[machine]]
+set = "chesstrv"
+name = "Chess Traveler"
+year = 1980
+maker = "Saitek & SciSys"
+author = "Philidor Software"
+elo = 1035
+levels = "traveler"
+keys = ["sides"]
+
+[[machine]]
+set = "ccdelta1"
+name = "Delta-1"
+year = 1980
+maker = "Saitek & SciSys"
+author = "Applied Concepts"
+elo = 685
+levels = "borisd1"
+
+[[machine]]
+set = "cp2000"
+name = "Chess Partner 2000"
+year = 1980
+maker = "Saitek & SciSys"
+author = "Philidor Software"
+elo = 1000
+levels = "cp2000"
+keys = ["sides"]
+
+[[machine]]
+set = "mchess"
+name = "Computer Chess (Teletape)"
+year = 1980
+maker = "Mattel"
+author = "J. Kaplan"
+elo = 1150
+levels = "mchess"
+keys = ["sides"]
+engine_name = "Computer Chess 1980"
+
+[[machine]]
+set = "exechess"
+name = "Executive Chess"
+year = 1981
+maker = "Saitek & SciSys"
+author = "Philidor Software"
+elo = 1185
+levels = "cp2000"
+
+[[machine]]
+set = "smchess"
+name = "Mini Chess"
+year = 1981
+maker = "Saitek & SciSys"
+author = "M. Taylor"
+elo = 730
+levels = "smchess"
+keys = ["sides"]
+
+[[machine]]
+set = "tschess"
+name = "Travel Sensor Chess"
+year = 1982
+maker = "Saitek & SciSys"
+author = "M. Taylor"
+elo = 845
+levels = "tschess"
+keys = ["sides"]
+
+[[machine]]
+set = "strong"
+name = "Strong Play"
+year = 1981
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1310
+levels = "schess"
+keys = ["sides"]
+
+# Elo: Randy's `schess` entry, which loads this cartridge. The set `schess` has none.
+[[machine]]
+set = "csss"
+name = "Classical Super Strong"
+year = 1982
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1325
+levels = "schess"
+keys = ["sides"]
+
+[[machine]]
+set = "hmss"
+name = "Hyper Modern Super Strong"
+year = 1982
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1335
+levels = "schess"
+keys = ["sides"]
+
+[[machine]]
+set = "fscc6"
+name = "Sensory Chess Challenger 6"
+year = 1982
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1150
+levels = "sc6"
+keys = ["sides"]
+
+[[machine]]
+set = "cac"
+name = "Challenger Advanced Chess"
+year = 1982
+maker = "Fidelity"
+author = "R. Nelson"
+levels = "cac"
+keys = ["sides"]
+
+[[machine]]
+set = "compan3"
+name = "Companion III"
+year = 1986
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1535
+levels = "turbo16k"
+
+[[machine]]
+set = "tmate"
+name = "Team-Mate"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1535
+levels = "conquist"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "scpchess"
+name = "Sensor Computachess"
+year = 1985
+maker = "CXG"
+author = "M. Taylor"
+elo = 840
+levels = "scpchess"
+keys = ["sides"]
+
+[[machine]]
+set = "scpchessa"
+name = "Sensor Computachess"
+year = 1981
+maker = "CXG"
+author = "M. Taylor"
+elo = 840
+family = "scpchess"
+levels = "scpchessa"
+keys = ["sides"]
+
+[[machine]]
+set = "cpchess2"
+name = "Computachess II"
+year = 1982
+maker = "CXG"
+author = "Intelligent Software"
+elo = 1090
+levels = "cpchess2"
+keys = ["sides"]
+
+[[machine]]
+set = "pchess"
+name = "Pocketchess"
+year = 1986
+maker = "CXG"
+author = "Intelligent Chess Software"
+elo = 1085
+levels = "pchess"
+keys = ["sides"]
+
+[[machine]]
+set = "electrio"
+name = "Electronic Trio"
+year = 1985
+maker = "Saitek & SciSys"
+author = "Heuristic Software"
+elo = 930
+levels = "electrio"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mk12"
+name = "Kasparov Mk 12"
+year = 1986
+maker = "Saitek & SciSys"
+author = "Heuristic Software"
+elo = 930
+levels = "mk12"
+keys = ["sides"]
+
+[[machine]]
+set = "pmicrodx"
+name = "Pocket Micro De-Luxe"
+year = 1984
+maker = "Chess King"
+author = "Intelligent Software"
+elo = 965
+levels = "pmicrodx"
+keys = ["sides"]
+
+[[machine]]
+set = "ch3008"
+name = "Chess 3008"
+year = 1987
+maker = "CXG"
+author = "K. Danielsen"
+elo = 1650
+levels = "ch3008"
+
+[[machine]]
+set = "master"
+name = "Master"
+year = 1983
+maker = "Chess King"
+author = "R. Lang"
+elo = 1345
+levels = "master"
+keys = ["move-now", "sides"]
+engine_name = "Chess King Master 1983"
+
+[[machine]]
+set = "excal"
+name = "Excalibur"
+year = 1983
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1700
+levels = "excal"
+keys = ["move-now", "sides"]
+engine_name = "Mephisto Excalibur 1983"
+
+[[machine]]
+set = "excaltm"
+name = "Excalibur WCCC"
+year = 1983
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1700
+family = "excal"
+levels = "excal"
+keys = ["move-now", "sides"]
+engine_name = "Mephisto Excalibur WCCC 1983"
+
+[[machine]]
+set = "boris25"
+name = "Boris 2.5"
+year = 1980
+maker = "Applied Concepts"
+author = "Applied Concepts"
+elo = 1370
+levels = "boris25"
+keys = ["sides"]
+
+[[machine]]
+set = "morphy"
+name = "Morphy"
+year = 1981
+maker = "Applied Concepts"
+author = "Applied Concepts"
+elo = 1450
+levels = "morphy"
+keys = ["sides"]
+
+[[machine]]
+set = "sandy"
+name = "Sandy"
+year = 1981
+maker = "Applied Concepts"
+author = "Applied Concepts"
+elo = 1450
+levels = "sandy"
+keys = ["sides"]
+
+[[machine]]
+set = "steinitz"
+name = "Steinitz"
+year = 1982
+maker = "Applied Concepts"
+author = "Applied Concepts"
+elo = 1575
+levels = "steinitz"
+
+[[machine]]
+set = "chess"
+name = "Intellect-02 (3 levels)"
+year = 1986
+maker = "BREA"
+elo = 895
+levels = "chess"
+
+[[machine]]
+set = "chess2"
+name = "Intellect-02 (4 levels)"
+year = 1989
+maker = "BREA"
+elo = 700
+levels = "chess2"
+keys = ["sides"]
+
+[[machine]]
+set = "kblitz"
+name = "Kasparov Blitz"
+year = 1990
+maker = "Saitek & SciSys"
+author = "Heuristic Software"
+elo = 1770
+levels = "kblitz"
+keys = ["move-now"]
+
+[[machine]]
+set = "kblitza"
+name = "Kasparov Blitz (early)"
+year = 1990
+maker = "Saitek & SciSys"
+author = "Heuristic Software"
+elo = 1770
+family = "kblitz"
+levels = "kblitz"
+keys = ["move-now"]
+
+[[machine]]
+set = "kblitzx"
+name = "Kasparov Blitz X"
+year = 1990
+maker = "Saitek & SciSys"
+author = "Heuristic Software"
+elo = 1770
+family = "kblitz"
+levels = "kblitz"
+keys = ["move-now"]
+
+[[machine]]
+set = "kblitzxa"
+name = "Kasparov Blitz X (early)"
+year = 1990
+maker = "Saitek & SciSys"
+author = "Heuristic Software"
+elo = 1770
+family = "kblitz"
+levels = "kblitz"
+keys = ["move-now"]
+
+[[machine]]
+set = "prisma"
+name = "Kasparov Prisma"
+year = 1990
+maker = "Saitek & SciSys"
+author = "Heuristic Software"
+elo = 1770
+levels = "prisma"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "gk2000a"
+name = "Kasparov GK 2000"
+year = 1992
+maker = "Saitek & SciSys"
+author = "F. Morsch"
+elo = 1965
+family = "gk2000"
+levels = "gk2000a"
+keys = ["move-now", "sides"]
+engine_name = "Saitek Kasparov GK 2000 (1992)"
+
+[[machine]]
+set = "gk2100"
+name = "Kasparov GK 2100"
+year = 1994
+maker = "Saitek & SciSys"
+author = "F. Morsch"
+elo = 2020
+levels = "gk2100"
+keys = ["move-now", "sides"]
+engine_name = "Saitek Kasparov GK 2100"
+
+[[machine]]
+set = "gk2000"
+name = "Kasparov GK 2000"
+year = 1997
+maker = "Saitek & SciSys"
+author = "F. Morsch"
+elo = 1965
+levels = "gk2000a"
+keys = ["move-now", "sides"]
+engine_name = "Saitek Kasparov GK 2000 (1997)"
+
+[[machine]]
+set = "centurion"
+name = "Kasparov Centurion"
+year = 1998
+maker = "Saitek & SciSys"
+author = "F. Morsch"
+elo = 2020
+levels = "gk2100"
+engine_name = "Saitek Kasparov Centurion"
+
+[[machine]]
+set = "cougar"
+name = "Kasparov Cougar"
+year = 1998
+maker = "Saitek & SciSys"
+author = "F. Morsch"
+elo = 2055
+family = "centurion"
+levels = "gk2100"
+engine_name = "Saitek Kasparov Cougar"
+
+[[machine]]
+set = "tatraina"
+name = "Turbo Advanced Trainer"
+year = 1992
+maker = "Saitek & SciSys"
+author = "F. Morsch"
+elo = 1970
+family = "tatrain"
+levels = "gk2100"
+keys = ["move-now", "sides"]
+engine_name = "Saitek Kasparov Turbo Advanced Trainer (1992)"
+
+[[machine]]
+set = "tatrain"
+name = "Turbo Advanced Trainer"
+year = 1997
+maker = "Saitek & SciSys"
+author = "F. Morsch"
+elo = 1970
+levels = "gk2100"
+keys = ["move-now", "sides"]
+engine_name = "Saitek Kasparov Turbo Advanced Trainer (1997)"
+
+[[machine]]
+set = "chessac"
+name = "Kasparov Chess Academy"
+year = 1997
+maker = "Saitek & SciSys"
+author = "F. Morsch"
+elo = 1960
+levels = "chessac"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "schachak"
+name = "Schachakademie"
+year = 1997
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 1960
+family = "chessac"
+levels = "chessac"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mm6"
+name = "MM VI"
+year = 1996
+maker = "Mephisto"
+author = "F. Morsch"
+elo = 2020
+levels = "gk2100"
+engine_name = "Mephisto MM VI 1996"
+
+[[machine]]
+set = "sapphire"
+name = "Sapphire"
+year = 1994
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2145
+levels = "sapphire"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sapphire2"
+name = "Sapphire II"
+year = 1997
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2150
+levels = "sapphire"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "diamond"
+name = "Diamond"
+year = 1994
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2145
+levels = "diamond"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "diamond2"
+name = "Diamond II"
+year = 1997
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2150
+levels = "diamond"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sdiamond"
+name = "Star Diamond"
+year = 2003
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2185
+levels = "sdiamond"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sjunior"
+name = "Sphinx Junior"
+year = 1988
+maker = "CXG"
+author = "Intelligent Chess Software"
+elo = 1085
+levels = "sjunior"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "sroyal"
+name = "Sphinx Royal"
+year = 1988
+maker = "CXG"
+author = "Intelligent Chess Software"
+elo = 980
+levels = "sroyal"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "granada"
+name = "Sphinx Granada"
+year = 1988
+maker = "CXG"
+author = "Intelligent Chess Software"
+elo = 980
+family = "sroyal"
+levels = "sroyal"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "supra"
+name = "Sphinx Supra"
+year = 1988
+maker = "CXG"
+author = "Intelligent Chess Software"
+elo = 980
+family = "sroyal"
+levels = "sroyal"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "zircon2"
+name = "Zircon II"
+year = 1995
+maker = "Novag"
+elo = 2030
+levels = "diamond"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "emerclp"
+name = "Emerald Classic Plus"
+year = 1997
+maker = "Novag"
+author = "D. Kittinger"
+elo = 2005
+levels = "emerclp"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "obsidian"
+name = "Obsidian"
+year = 2003
+maker = "Novag"
+elo = 2005
+levels = "emerclp"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "ivanto"
+name = "Ivan the Terrible"
+year = 1996
+maker = "Excalibur"
+author = "R. Nelson"
+elo = 1845
+family = "ivant"
+levels = "ivanto"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "ivant"
+name = "Ivan the Terrible"
+year = 1997
+maker = "Excalibur"
+author = "R. Nelson"
+elo = 1845
+levels = "ivanto"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "igor"
+name = "Igor"
+year = 1997
+maker = "Excalibur"
+author = "R. Nelson"
+elo = 1830
+levels = "ivanto"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "egrandmas"
+name = "Grandmaster"
+year = 1997
+maker = "Excalibur"
+levels = "egrandmas"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "slegend"
+name = "Sphinx Legend"
+year = 1992
+maker = "CXG"
+author = "G. Horváth"
+elo = 1775
+levels = "slegend"
+
+[[machine]]
+set = "kchala"
+name = "Challenge"
+year = 1994
+maker = "Krypton"
+author = "G. Horváth"
+elo = 1775
+family = "kchal"
+levels = "slegend"
+
+[[machine]]
+set = "kchal"
+name = "Challenge"
+year = 1996
+maker = "Krypton"
+author = "G. Horváth"
+elo = 1775
+levels = "slegend"
+
+[[machine]]
+set = "regency"
+name = "Regency"
+year = 1996
+maker = "Krypton"
+author = "G. Horváth"
+elo = 1775
+family = "kchal"
+levels = "slegend"
+
+[[machine]]
+set = "tchess"
+name = "Electronic Chess"
+year = 1981
+maker = "Tryom"
+elo = 832
+levels = "tryom"
+
+[[machine]]
+set = "chesstrvi"
+name = "Intercontinental Traveler"
+year = 1982
+maker = "Saitek & SciSys"
+author = "Philidor Software"
+elo = 1010
+levels = "traveleri"
+keys = ["sides"]
+
+[[machine]]
+set = "intchess"
+name = "Intelligent Chess"
+year = 1980
+maker = "Saitek & SciSys"
+author = "Intelligent Games"
+elo = 1180
+levels = "intchess"
+keys = ["sides"]
+
+[[machine]]
+set = "cncchess2"
+name = "Computer Chess (Conic)"
+year = 1980
+maker = "Conic"
+author = "Stephen Chen"
+elo = 1070
+levels = "conic"
+
+[[machine]]
+set = "schess"
+name = "Sensor Chess"
+year = 1981
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+levels = "schess"
+
+[[machine]]
+set = "ccmk5"
+name = "Mark V"
+year = 1981
+maker = "Saitek & SciSys"
+author = "D. Broughton, M. Taylor"
+elo = 1465
+levels = "mark5"
+keys = ["sides"]
+
+[[machine]]
+set = "prschess"
+name = "President Chess"
+year = 1982
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1500
+levels = "prschess"
+keys = ["sides"]
+
+[[machine]]
+set = "compan"
+name = "Chess Companion"
+year = 1982
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1250
+levels = "compan"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "ccmk6"
+name = "Mark VI/Philidor"
+year = 1982
+maker = "Saitek & SciSys"
+author = "D. Broughton, M. Taylor"
+elo = 1385
+family = "ccmk5"
+levels = "mark5"
+keys = ["sides"]
+
+[[machine]]
+set = "conc"
+name = "Conchess"
+year = 1982
+maker = "Conchess"
+author = "U. Rathsman"
+elo = 1540
+levels = "conc"
+keys = ["sides"]
+socket = "conchess"
+
+[[machine]]
+set = "conca"
+name = "Conchess (2)"
+year = 1982
+maker = "Conchess"
+author = "U. Rathsman"
+elo = 1540
+family = "conc"
+levels = "conc"
+keys = ["sides"]
+socket = "conchess"
+
+[[machine]]
+set = "sstar28k"
+name = "Superstar 28K"
+year = 1983
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1570
+levels = "sstar28k"
+
+[[machine]]
+set = "compan2"
+name = "Chess Companion II"
+year = 1983
+maker = "Saitek & SciSys"
+author = "K. Danielsen"
+elo = 1265
+levels = "compan2"
+
+[[machine]]
+set = "expchess"
+name = "Explorer Chess"
+year = 1983
+maker = "Saitek & SciSys"
+author = "K. Danielsen"
+elo = 1265
+family = "compan2"
+levels = "compan2"
+
+[[machine]]
+set = "concgla"
+name = "Princhess Glasgow"
+year = 1984
+maker = "Conchess"
+author = "U. Rathsman"
+elo = 1880
+levels = "concgla"
+keys = ["sides"]
+
+[[machine]]
+set = "concglap"
+name = "Plymate Glasgow Plus"
+year = 1984
+maker = "Conchess"
+author = "U. Rathsman"
+elo = 1880
+levels = "plymate"
+keys = ["sides"]
+
+[[machine]]
+set = "concglapa"
+name = "Plymate Glasgow Plus (2)"
+year = 1984
+maker = "Conchess"
+author = "U. Rathsman"
+elo = 1880
+family = "concglap"
+levels = "plymate"
+keys = ["sides"]
+
+[[machine]]
+set = "tstar432"
+name = "Turbostar 432"
+year = 1985
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1770
+levels = "tstar432"
+socket = "kso"
+
+[[machine]]
+set = "tstar432a"
+name = "Turbostar 432 (2)"
+year = 1985
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1770
+family = "tstar432"
+levels = "tstar432"
+socket = "kso"
+
+[[machine]]
+set = "tstar432b"
+name = "Turbostar 432 (3)"
+year = 1985
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "tstar432"
+levels = "tstar432"
+socket = "kso"
+
+[[machine]]
+set = "turbo16k"
+name = "Turbo 16K"
+year = 1986
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1615
+levels = "turbo16k"
+
+[[machine]]
+set = "t1850"
+name = "1850 Table Chess"
+year = 1986
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1535
+levels = "turbo16k"
+
+[[machine]]
+set = "leonardob"
+name = "Leonardo 1.0"
+year = 1986
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1600
+family = "leonardo"
+levels = "leonardo"
+
+[[machine]]
+set = "leonardoa"
+name = "Leonardo 1.2"
+year = 1986
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1600
+family = "leonardo"
+levels = "leonardo"
+
+[[machine]]
+set = "leonardo"
+name = "Leonardo 1.4"
+year = 1986
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1600
+levels = "leonardo"
+
+[[machine]]
+set = "turbos24k"
+name = "Turbo S-24K"
+year = 1986
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1600
+levels = "leonardo"
+
+[[machine]]
+set = "concams"
+name = "Plymate Amsterdam"
+year = 1985
+maker = "Conchess"
+author = "U. Rathsman"
+elo = 1880
+levels = "plymate"
+keys = ["sides"]
+socket = "conchess-amsterdam"
+
+[[machine]]
+set = "concams5"
+name = "Plymate Amsterdam 5.5 MHz"
+year = 1985
+maker = "Conchess"
+author = "U. Rathsman"
+elo = 1900
+family = "concams"
+levels = "plymate"
+keys = ["sides"]
+socket = "conchess-amsterdam"
+
+[[machine]]
+set = "triomphe"
+name = "Triomphe"
+year = 1985
+maker = "Intelligent Games"
+author = "Intelligent Chess Software"
+elo = 1300
+levels = "triomphe"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "stratos"
+name = "Stratos"
+year = 1987
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1820
+levels = "stratos"
+socket = "egr-egr2"
+
+[[machine]]
+set = "stratosa"
+name = "Stratos (2)"
+year = 1987
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1820
+family = "stratos"
+levels = "stratos"
+socket = "egr-egr2"
+
+[[machine]]
+set = "tkinga"
+name = "Turbo King"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1885
+family = "stratos"
+levels = "stratos"
+socket = "egr-egr2"
+
+[[machine]]
+set = "tkingb"
+name = "Turbo King (2)"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1885
+family = "stratos"
+levels = "stratos"
+socket = "egr-egr2"
+
+[[machine]]
+set = "cc2150"
+name = "Chess Champion 2150"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1750
+family = "simultano"
+levels = "cc2150"
+
+[[machine]]
+set = "coronaa"
+name = "Corona"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1930
+family = "corona"
+levels = "corona"
+socket = "egr2"
+
+[[machine]]
+set = "coronab"
+name = "Corona (2)"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1930
+family = "corona"
+levels = "corona"
+socket = "egr2"
+
+[[machine]]
+set = "galileo"
+name = "Galileo"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1600
+family = "leonardo"
+levels = "galileo"
+
+[[machine]]
+set = "osa_maestroa"
+name = "Maestro A1"
+year = 1986
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1800
+levels = "osa_maestroa"
+socket = "kso"
+
+[[machine]]
+set = "osa_maestro"
+name = "Maestro D1"
+year = 1989
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+levels = "osa_maestroa"
+socket = "egr2"
+
+[[machine]]
+set = "osa_analyst"
+name = "Analyst D2"
+year = 1989
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+levels = "osa_maestroa"
+socket = "egr2"
+
+[[machine]]
+set = "osa_bforce"
+name = "Brute Force"
+year = 1992
+maker = "Saitek & SciSys"
+author = "F. Morsch"
+levels = "osa_bforce"
+
+[[machine]]
+set = "osa_sparc"
+name = "Kasparov SPARC 518"
+year = 1993
+maker = "Saitek & SciSys"
+author = "D. & K. Spracklen"
+elo = 2200
+levels = "osa_sparc"
+
+[[machine]]
+set = "conquist"
+name = "Conquistador"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1615
+levels = "conquist"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "simultanoa"
+name = "Simultano B"
+year = 1989
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1830
+family = "simultano"
+levels = "stratos"
+socket = "egr2"
+
+[[machine]]
+set = "simultano"
+name = "Simultano"
+year = 1989
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1830
+levels = "stratos"
+socket = "egr2"
+
+[[machine]]
+set = "renaissa"
+name = "Renaissance"
+year = 1989
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1600
+levels = "renaissance"
+
+[[machine]]
+set = "renaissaa"
+name = "Renaissance (2)"
+year = 1989
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1600
+family = "renaissa"
+levels = "renaissance2"
+
+[[machine]]
+set = "renaissab"
+name = "Renaissance (3)"
+year = 1989
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1600
+family = "renaissa"
+levels = "renaissance"
+
+[[machine]]
+set = "tking"
+name = "Turbo King II"
+year = 1990
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1890
+family = "stratos"
+levels = "stratos"
+socket = "egr-egr2"
+
+[[machine]]
+set = "corona"
+name = "Corona II"
+year = 1990
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1930
+levels = "corona"
+socket = "egr2"
+
+[[machine]]
+set = "concvicp"
+name = "Plymate Victoria"
+year = 1990
+maker = "Conchess"
+author = "U. Rathsman"
+elo = 1980
+levels = "plymate"
+keys = ["sides"]
+
+[[machine]]
+set = "cc1"
+name = "Chess Challenger"
+year = 1977
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 810
+levels = "cc1"
+
+[[machine]]
+set = "cc3"
+name = "Chess Challenger 3"
+year = 1977
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 895
+levels = "cc3"
+
+[[machine]]
+set = "cc10a"
+name = "Chess Challenger 10 A"
+year = 1978
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1205
+family = "cc10"
+levels = "cc10"
+
+[[machine]]
+set = "cc10"
+name = "Chess Challenger 10 B"
+year = 1978
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1205
+levels = "cc10"
+
+[[machine]]
+set = "cc10c"
+name = "Chess Challenger 10 C"
+year = 1979
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1125
+levels = "cc10c"
+
+[[machine]]
+set = "cc7a"
+name = "Chess Challenger 7"
+year = 1979
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1100
+family = "cc7"
+levels = "cc7"
+
+[[machine]]
+set = "vcca"
+name = "Voice Chess Challenger A"
+year = 1979
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1165
+family = "vcc"
+levels = "vcc"
+keys = ["sides"]
+
+[[machine]]
+set = "vcc"
+name = "Voice Chess Challenger"
+year = 1979
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1165
+levels = "vcc"
+keys = ["sides"]
+
+[[machine]]
+set = "cc7"
+name = "Chess Challenger 7"
+year = 1980
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1100
+levels = "cc7"
+
+[[machine]]
+set = "avcc"
+name = "Advanced Voice Chess Challenger"
+year = 1980
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1165
+family = "vcc"
+levels = "vcc"
+keys = ["sides"]
+
+[[machine]]
+set = "fscc8"
+name = "Sensory Chess Challenger 8"
+year = 1980
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1115
+levels = "scc8"
+
+[[machine]]
+set = "vsc"
+name = "Voice Sensory Chess Challenger"
+year = 1980
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1190
+levels = "vcc"
+
+[[machine]]
+set = "csc"
+name = "Champion Sensory Challenger"
+year = 1981
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1510
+levels = "csc"
+keys = ["sides"]
+
+[[machine]]
+set = "csce"
+name = "Elite Champion Challenger"
+year = 1981
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1600
+family = "csc"
+levels = "csc"
+keys = ["sides"]
+
+[[machine]]
+set = "cscet"
+name = "Elite Champion Travemünde"
+year = 1981
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1815
+family = "csc"
+levels = "csc"
+keys = ["sides"]
+
+[[machine]]
+set = "fpres"
+name = "Prestige"
+year = 1982
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1760
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "fpresa"
+name = "Prestige (set 2)"
+year = 1982
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1760
+family = "fpres"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "fpresb"
+name = "Prestige (set 3)"
+year = 1982
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1760
+family = "fpres"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "fpresc"
+name = "Prestige (set 4)"
+year = 1982
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1760
+family = "fpres"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "fpresd"
+name = "Prestige (set 5)"
+year = 1982
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1760
+family = "fpres"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "fprese"
+name = "Prestige (set 6)"
+year = 1982
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1760
+family = "fpres"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "fscc9b"
+name = "Sensory 9 (rev. B)"
+year = 1982
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1590
+family = "fscc9"
+levels = "sensory9"
+keys = ["move-now", "sides"]
+socket = "sensory"
+
+[[machine]]
+set = "fscc9c"
+name = "Sensory 9 (rev. C)"
+year = 1982
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1590
+family = "fscc9"
+levels = "sensory9"
+keys = ["move-now", "sides"]
+socket = "sensory"
+
+[[machine]]
+set = "fscc9"
+name = "Sensory 9"
+year = 1982
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1610
+levels = "sensory9"
+keys = ["move-now", "sides"]
+socket = "sensory"
+
+[[machine]]
+set = "super9cc"
+name = "Super 9 Sensory Challenger"
+year = 1983
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1675
+levels = "super9"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "feas"
+name = "Elite A/S"
+year = 1983
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1750
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "fpresbu"
+name = "Prestige Budapest"
+year = 1983
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1775
+family = "fpres"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "feasbu"
+name = "Elite A/S Budapest"
+year = 1983
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1755
+family = "feas"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "feasbua"
+name = "Elite A/S Budapest EWC"
+year = 1983
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1760
+family = "feas"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "fscc9ps"
+name = "Sensory 9 Playmatic S"
+year = 1983
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1705
+family = "fscc9"
+levels = "sensory9"
+keys = ["move-now", "sides"]
+socket = "sensory"
+
+[[machine]]
+set = "fpresgla"
+name = "Prestige Glasgow"
+year = 1984
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1880
+family = "fpres"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "feasgla"
+name = "Elite A/S Glasgow"
+year = 1984
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1860
+family = "feas"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "feasglaa"
+name = "Elite A/S Glasgow (set 2)"
+year = 1984
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1860
+family = "feas"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "feasglab"
+name = "Elite A/S Glasgow (set 3)"
+year = 1984
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1860
+family = "feas"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "fscc12a"
+name = "Sensory 12"
+year = 1984
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1745
+family = "fscc12"
+levels = "sensory12"
+keys = ["move-now", "sides"]
+socket = "sensory"
+
+[[machine]]
+set = "felega"
+name = "Elegance AS12"
+year = 1984
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1810
+family = "feleg"
+levels = "sensory12"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "felega1"
+name = "Elegance AS12 (set 2)"
+year = 1984
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1810
+family = "feleg"
+levels = "sensory12"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "felega2"
+name = "Elegance AS12 (set 3)"
+year = 1984
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1810
+family = "feleg"
+levels = "sensory12"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "felega3"
+name = "Elegance AS12 (set 4)"
+year = 1984
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1810
+family = "feleg"
+levels = "sensory12"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "miniscc"
+name = "Mini Sensory II"
+year = 1982
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1000
+levels = "miniscc"
+keys = ["sides"]
+socket = "mini-sensory"
+
+[[machine]]
+set = "classica"
+name = "Classic CC8"
+year = 1985
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1085
+family = "classic"
+levels = "classic"
+
+[[machine]]
+set = "classic"
+name = "Classic"
+year = 1986
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1085
+levels = "classic"
+
+[[machine]]
+set = "gambitv"
+name = "Gambit Voice"
+year = 1987
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1085
+levels = "classic"
+
+[[machine]]
+set = "feldo"
+name = "Eldorado"
+year = 1990
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 1025
+levels = "feldo"
+keys = ["sides"]
+
+[[machine]]
+set = "feasx"
+name = "Elite A/S Experimental"
+year = 1985
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1890
+family = "feas"
+levels = "elite"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "fexcel12a"
+name = "Excellence EP12"
+year = 1985
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1840
+family = "fexcel"
+levels = "fexcel12"
+keys = ["move-now", "sides"]
+engine_name = "Excellence EP12a 1985"
+installer_name = "Excellence EP12a"
+
+[[machine]]
+set = "fexcel12"
+name = "Excellence EP12 4 MHz"
+year = 1985
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1840
+family = "fexcel"
+levels = "fexcel12"
+keys = ["move-now", "sides"]
+engine_name = "Excellence EP12 1985"
+installer_name = "Excellence EP12"
+
+[[machine]]
+set = "fexcela"
+name = "Excellence"
+year = 1985
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1785
+family = "fexcel"
+levels = "fexcela"
+keys = ["move-now", "sides"]
+
+# Its levels are the Par Excellence's, measured alike.
+[[machine]]
+set = "fexcel"
+name = "Excellence"
+year = 1987
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1785
+levels = "fexcelp"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fexceld"
+name = "Excel Display"
+year = 1987
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1785
+family = "fexcel"
+levels = "exceld"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fexcelv"
+name = "Voice Excellence"
+year = 1987
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1785
+family = "fexcel"
+levels = "exceld"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fexcelp"
+name = "Par Excellence"
+year = 1986
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1875
+levels = "fexcelp"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fexcelpa"
+name = "Par Excellence (set 2)"
+year = 1986
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1875
+family = "fexcelp"
+levels = "parexc2"
+keys = ["move-now", "sides"]
+
+# Its levels are the Par Excellence's.
+[[machine]]
+set = "granits"
+name = "Granit S"
+year = 1986
+maker = "Remote Control Systems"
+author = "D. & K. Spracklen"
+elo = 1915
+levels = "fexcelp"
+keys = ["move-now", "sides"]
+installer_name = "Granit S"
+
+[[machine]]
+set = "feag"
+name = "Elite Avant Garde"
+year = 1986
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1835
+levels = "eliteag"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "feagpriv"
+name = "Elite Private Line"
+year = 1986
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1835
+family = "feag"
+levels = "eliteag"
+keys = ["move-now", "sides"]
+socket = "elite"
+
+[[machine]]
+set = "feag2100"
+name = "Elite Avant Garde 2100"
+year = 1986
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1875
+family = "feag"
+levels = "eliteag"
+keys = ["sides"]
+socket = "elite"
+
+[[machine]]
+set = "feag2100a"
+name = "Elite Avant Garde 2100 (set 2)"
+year = 1986
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1875
+family = "feag"
+levels = "eliteag"
+keys = ["sides"]
+socket = "elite"
+
+[[machine]]
+set = "feleg"
+name = "Elegance"
+year = 1986
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1820
+levels = "sensory12b"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fscc12"
+name = "Sensory 12 B"
+year = 1986
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1770
+levels = "sensory12b"
+keys = ["move-now", "sides"]
+socket = "sensory"
+
+[[machine]]
+set = "fex68k"
+name = "Excel 68000"
+year = 1987
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1915
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fex68ka"
+name = "Excel 68000 (2)"
+year = 1987
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1915
+family = "fex68k"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fex68kb"
+name = "Excel 68000 (3)"
+year = 1987
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1915
+family = "fex68k"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fdes2000d"
+name = "Designer 2000 Display"
+year = 1988
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1810
+family = "fdes2100d"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fdes2100d"
+name = "Designer 2100 Display"
+year = 1988
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1900
+levels = "fid68k"
+keys = ["sides"]
+
+[[machine]]
+set = "fdes2100da"
+name = "Designer 2100 Display (2)"
+year = 1988
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1900
+family = "fdes2100d"
+levels = "fid68k"
+keys = ["sides"]
+
+[[machine]]
+set = "fex68km2"
+name = "Excel Mach II"
+year = 1988
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1965
+family = "fex68k"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fex68km2a"
+name = "Excel Mach II (2)"
+year = 1988
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1965
+family = "fex68k"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fex68km3"
+name = "Excel Mach III"
+year = 1988
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2045
+family = "fex68k"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fex68km3a"
+name = "Excel Mach III (2)"
+year = 1988
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2045
+family = "fex68k"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fex68km3b"
+name = "Excel Mach III (3)"
+year = 1988
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2045
+family = "fex68k"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "feagv4"
+name = "Elite Avant Garde 2265"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2055
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "feagv4a"
+name = "Elite Avant Garde 2265 (2)"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2055
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "feagv4b"
+name = "Elite Avant Garde 2265 (3)"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2055
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "feagv5"
+name = "Elite Avant Garde V5"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2050
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "feagv7"
+name = "Elite Avant Garde 2325"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2125
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "feagv7a"
+name = "Elite Avant Garde 2325 (2)"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2125
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "feagv7b"
+name = "Elite Avant Garde 2325 (3)"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2125
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "feagv7c"
+name = "Elite Avant Garde 2325 (4)"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2125
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fdes2265"
+name = "Designer Mach III"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2045
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fdes2265a"
+name = "Designer Mach III (2)"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2045
+family = "fdes2265"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fex68km4"
+name = "Excel Mach IV"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2125
+family = "fex68k"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fex68km4a"
+name = "Excel Mach IV (2)"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2125
+family = "fex68k"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "feagv10"
+name = "Elite Avant Garde V10"
+year = 1990
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2165
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "chesstera"
+name = "Chesster"
+year = 1990
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1900
+family = "chesster"
+levels = "chesster"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "chesster"
+name = "Chesster 1.3"
+year = 1990
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1900
+levels = "chesster"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "kishona"
+name = "Kishon Chesster 2.2"
+year = 1991
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1875
+family = "chesster"
+levels = "chesster"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "kishon"
+name = "Kishon Chesster 2.3"
+year = 1991
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 1875
+family = "chesster"
+levels = "chesster"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "fdes2325"
+name = "Designer Mach IV"
+year = 1991
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2125
+family = "fdes2265"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "premiere"
+name = "Elite Premiere"
+year = 1992
+maker = "Fidelity"
+author = "R. Lang"
+elo = 2180
+levels = "premiere"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "feagv11"
+name = "Elite Avant Garde V11"
+year = 2001
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2335
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "glasgow"
+name = "Glasgow"
+year = 1984
+maker = "Mephisto"
+author = "T. Nitsche, E. Henne"
+elo = 1775
+levels = "glasgow"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "amsterd"
+name = "Amsterdam"
+year = 1985
+maker = "Mephisto"
+author = "R. Lang"
+elo = 1935
+levels = "lang"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "amsterdg"
+name = "Amsterdam (Glasgow)"
+year = 1985
+maker = "Mephisto"
+author = "R. Lang"
+elo = 1935
+family = "amsterd"
+levels = "lang"
+keys = ["move-now", "sides"]
+installer_name = "Amsterdam (Glasgow)"
+
+[[machine]]
+set = "dallas16"
+name = "Dallas"
+year = 1986
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2005
+family = "dallas32"
+levels = "lang"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "dallas16g"
+name = "Dallas (Glasgow)"
+year = 1986
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2005
+family = "dallas32"
+levels = "lang"
+keys = ["move-now", "sides"]
+installer_name = "Dallas (Glasgow)"
+
+[[machine]]
+set = "roma16"
+name = "Roma"
+year = 1987
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2005
+family = "roma32"
+levels = "roma"
+keys = ["sides"]
+
+[[machine]]
+set = "roma16g"
+name = "Roma (Glasgow)"
+year = 1987
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2005
+family = "roma32"
+levels = "roma"
+keys = ["sides"]
+installer_name = "Roma (Glasgow)"
+
+[[machine]]
+set = "dallas32"
+name = "Dallas 68020"
+year = 1986
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2095
+levels = "lang"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "dallas32a"
+name = "Dallas 68020 (2)"
+year = 1986
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2095
+family = "dallas32"
+levels = "lang"
+keys = ["move-now", "sides"]
+installer_name = "Dallas 68020 (2)"
+
+[[machine]]
+set = "roma32"
+name = "Roma 68020"
+year = 1987
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2075
+levels = "roma"
+keys = ["sides"]
+
+[[machine]]
+set = "mondl68k"
+name = "Mondial 68000XL"
+year = 1988
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2005
+levels = "mondl68k"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "alm16"
+name = "Almeria 16 Bit"
+year = 1988
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2100
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "roma2"
+name = "Roma II"
+year = 1989
+maker = "Mephisto"
+author = "R. Lang"
+elo = 1970
+levels = "roma2"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "port16"
+name = "Portorose 16 Bit"
+year = 1989
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2145
+family = "port32"
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "port32"
+name = "Portorose 32 Bit"
+year = 1989
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2145
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "port32a"
+name = "Portorose 32 Bit (v1.03)"
+year = 1989
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2145
+family = "port32"
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "port32b"
+name = "Portorose 32 Bit (v1.01)"
+year = 1989
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2145
+family = "port32"
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "port32t"
+name = "Portorose 68030"
+year = 1989
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2270
+family = "port32"
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "lyon16"
+name = "Lyon 16 Bit"
+year = 1990
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2160
+family = "lyon32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "lyon16a"
+name = "Lyon 16 Bit (v2.07)"
+year = 1990
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2160
+family = "lyon32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "lyon32"
+name = "Lyon 32 Bit"
+year = 1990
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2160
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "lyon32t"
+name = "Lyon 68030"
+year = 1990
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2295
+family = "lyon32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "lyon32t8"
+name = "TM Lyon"
+year = 1990
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2345
+family = "lyon32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "van16"
+name = "Vancouver 16 Bit"
+year = 1991
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2180
+family = "van32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "van32"
+name = "Vancouver 32 Bit"
+year = 1991
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2220
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "van32t"
+name = "Vancouver 68030"
+year = 1991
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2335
+family = "van32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "van32t8"
+name = "TM Vancouver"
+year = 1991
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2385
+family = "van32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "berl32t8p"
+name = "TM Berlin (prototype)"
+year = 1991
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2385
+family = "berlinp"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "berl16"
+name = "Berlin 68000"
+year = 1992
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2190
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "berl16a"
+name = "Berlin 68000 (v0.02)"
+year = 1992
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2190
+family = "berl16"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "gen32"
+name = "Genius 68030"
+year = 1993
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2340
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "gen32a"
+name = "Genius 68030 (v4.00)"
+year = 1993
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2340
+family = "gen32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "montreal"
+name = "Montreal"
+year = 1993
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2005
+levels = "montreal"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "berlinp"
+name = "Berlin Professional"
+year = 1994
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2275
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "lond16"
+name = "London 16 Bit"
+year = 1996
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2180
+family = "lond32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "lond32"
+name = "London 32 Bit"
+year = 1996
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2220
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "lond32t"
+name = "London 68030"
+year = 1996
+maker = "Saitek & SciSys"
+author = "R. Lang"
+elo = 2335
+family = "lond32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "lond32t8"
+name = "TM London"
+year = 1996
+maker = "Saitek & SciSys"
+author = "R. Lang"
+elo = 2385
+family = "lond32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "gen32l"
+name = "Genius 68030 (London)"
+year = 1996
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2335
+family = "gen32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "berl16l"
+name = "Berlin 68000 (London)"
+year = 1996
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2180
+family = "berl16"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "berlinpl"
+name = "Berlin Professional (London)"
+year = 1996
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2280
+family = "berlinp"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "im01"
+name = "IM-01"
+year = 1986
+maker = "Elektronika"
+elo = 1300
+levels = "im01"
+keys = ["sides"]
+
+[[machine]]
+set = "im01t"
+name = "IM-01T"
+year = 1991
+maker = "Elektronika"
+elo = 1300
+family = "im01"
+levels = "im01t"
+keys = ["sides"]
+
+[[machine]]
+set = "im05"
+name = "IM-05"
+year = 1993
+maker = "Elektronika"
+elo = 1400
+levels = "im05"
+keys = ["sides"]
+
+[[machine]]
+set = "debutm"
+name = "Mirage (Debut-M)"
+year = 1994
+maker = "Energopribor"
+author = "V. Rybinkin"
+elo = 1795
+levels = "debutm"
+keys = ["move-now", "sides"]
+engine_name = "Mirage 1994"
+
+[[machine]]
+set = "chesskng"
+name = "Chess King"
+year = 1994
+maker = "I-Star"
+elo = 500
+levels = "chesskng"
+
+[[machine]]
+set = "avrmax"
+name = "AVR-Max"
+year = 2009
+maker = "Elektor"
+author = "H.G. Muller"
+elo = 1290
+levels = "avrmax"
+keys = ["sides"]
+
+[[machine]]
+set = "avrmaxg"
+name = "AVR-Max-Schachzwerg"
+year = 2009
+maker = "Elektor"
+author = "H.G. Muller"
+elo = 1290
+family = "avrmax"
+levels = "avrmax"
+keys = ["sides"]
+
+[[machine]]
+set = "atm18mcc"
+name = "ATM18 Mini Chess"
+year = 2009
+maker = "Elektor"
+author = "H.G. Muller"
+elo = 1350
+levels = "avrmax"
+keys = ["sides"]
+
+[[machine]]
+set = "cc2schach"
+name = "CC2-Schachzwerg"
+year = 2009
+maker = "Elektor"
+author = "H.G. Muller"
+elo = 1350
+family = "atm18mcc"
+levels = "avrmax"
+keys = ["sides"]
+
+[[machine]]
+set = "risc2500"
+name = "RISC 2500 1.04"
+year = 1992
+maker = "Saitek & SciSys"
+author = "J. de Koning"
+levels = "saitek_default"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "risc2500a"
+name = "RISC 2500 1.03"
+year = 1992
+maker = "Saitek & SciSys"
+author = "J. de Koning"
+family = "risc2500"
+levels = "saitek_default"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "montreux"
+name = "Montreux"
+year = 1994
+maker = "Mephisto"
+author = "J. de Koning"
+levels = "saitek_default"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "tascr30"
+name = "Tasc R30 King 2.50"
+year = 1995
+maker = "Tasc"
+author = "J. de Koning"
+levels = "arm_default"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "tascr30a"
+name = "Tasc R30 King 2.20"
+year = 1993
+maker = "Tasc"
+author = "J. de Koning"
+family = "tascr30"
+levels = "arm_default"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "tascr30b"
+name = "Tasc R30 King 2.23"
+year = 1993
+maker = "Tasc"
+author = "J. de Koning"
+family = "tascr30"
+levels = "arm_default"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "tascr30g"
+name = "Tasc R30 Gideon"
+year = 1993
+maker = "Tasc"
+author = "E. Schröder"
+family = "tascr30"
+levels = "arm_default"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mrisc"
+name = "Mephisto RISC 1.2"
+year = 1992
+maker = "Mephisto"
+author = "E. Schröder"
+levels = "arm_default"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mrisca"
+name = "Mephisto RISC 1.0"
+year = 1992
+maker = "Mephisto"
+author = "E. Schröder"
+family = "mrisc"
+levels = "arm_default"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "mrisc2"
+name = "Mephisto RISC II"
+year = 1994
+maker = "Mephisto"
+author = "E. Schröder"
+levels = "arm_default"
+keys = ["move-now", "sides"]
+
+[[machine]]
+set = "miniscco"
+name = "Mini Sensory Z8"
+year = 1981
+maker = "Fidelity"
+author = "R. Nelson"
+family = "miniscc"
+levels = "miniscco"
+keys = ["sides"]
+
+[[machine]]
+set = "cac_z8"
+name = "Challenger Advanced Chess Z8"
+year = 1982
+maker = "Fidelity"
+author = "R. Nelson"
+family = "cac"
+levels = "cac_z8"
+keys = ["sides"]
+
+[[machine]]
+set = "cbo_z8"
+name = "Challenger Book Openings Z8"
+year = 1982
+maker = "Fidelity"
+author = "R. Nelson"
+levels = "cbo_z8"
+keys = ["sides"]
+
+[[machine]]
+set = "lc80e"
+name = "LC 80 Export · SC-80"
+year = 1984
+dated = false
+maker = "VEB Mikroelektronik"
+levels = "lc80e"
+aliases = ["sc80"]
+
+[[machine]]
+set = "poly880s"
+name = "Poly-Computer 880 · SC 1"
+year = 1983
+dated = false
+maker = "VEB Polytechnik"
+author = "R. Nelson"
+levels = "poly880s"
+keys = ["sides"]
+aliases = ["sc880", "slc10"]
+
+[[machine]]
+set = "slc1a"
+name = "SLC 1 · SC 1 v2"
+year = 1989
+dated = false
+maker = "Dieter Scheuschner"
+author = "R. Nelson"
+family = "slc1"
+levels = "slc1"
+keys = ["sides"]
+
+[[machine]]
+set = "cncchess3"
+name = "Computer Chess 7013 (Conic)"
+year = 1981
+maker = "Conic"
+levels = "korchnoi"
+
+[[machine]]
+set = "tascr40"
+name = "Tasc R40 King 2.50"
+year = 1994
+maker = "Tasc"
+author = "J. de Koning"
+levels = "arm_default"
+keys = ["move-now", "sides"]
+archive = "tascr30"
+
+[[machine]]
+set = "tascr40a"
+name = "Tasc R40 King 2.20"
+year = 1994
+maker = "Tasc"
+author = "J. de Koning"
+family = "tascr40"
+levels = "arm_default"
+keys = ["move-now", "sides"]
+archive = "tascr30a"
+
+[[machine]]
+set = "tascr40b"
+name = "Tasc R40 King 2.23"
+year = 1994
+maker = "Tasc"
+author = "J. de Koning"
+family = "tascr40"
+levels = "arm_default"
+keys = ["move-now", "sides"]
+archive = "tascr30b"
+
+[[machine]]
+set = "tascr40g"
+name = "Tasc R40 Gideon"
+year = 1994
+maker = "Tasc"
+author = "E. Schröder"
+family = "tascr40"
+levels = "arm_default"
+keys = ["move-now", "sides"]
+archive = "tascr30g"
+
+[[machine]]
+set = "osa_maestroa2"
+name = "Maestro A2"
+year = 1986
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_maestroa"
+levels = "osa_maestroa"
+socket = "kso"
+
+[[machine]]
+set = "osa_maestrob1"
+name = "Maestro B1"
+year = 1987
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+levels = "osa_maestroa"
+socket = "egr"
+
+[[machine]]
+set = "osa_maestrob2"
+name = "Maestro B2"
+year = 1987
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_maestrob1"
+levels = "osa_maestroa"
+socket = "egr"
+
+[[machine]]
+set = "osa_maestrob3"
+name = "Maestro B3"
+year = 1987
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_maestrob1"
+levels = "osa_maestroa"
+socket = "egr"
+
+[[machine]]
+set = "osa_maestroc1"
+name = "Maestro C1"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+levels = "osa_maestroa"
+socket = "egr2"
+
+[[machine]]
+set = "osa_maestroc2"
+name = "Maestro C2"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_maestroc1"
+levels = "osa_maestroa"
+socket = "egr2"
+
+[[machine]]
+set = "osa_maestroc3"
+name = "Maestro C3"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_maestroc1"
+levels = "osa_maestroa"
+socket = "egr2"
+
+[[machine]]
+set = "osa_maestrod2"
+name = "Maestro D2"
+year = 1989
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_maestro"
+levels = "osa_maestroa"
+socket = "egr2"
+archive = "osa_analyst"
+
+[[machine]]
+set = "osa_maestrodp"
+name = "Maestro D+"
+year = 1990
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_maestro"
+levels = "osa_maestroa"
+socket = "egr2"
+
+[[machine]]
+set = "osa_maestrodpp"
+name = "Maestro D++"
+year = 1990
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_maestro"
+levels = "osa_maestroa"
+socket = "egr2"
+
+[[machine]]
+set = "osa_analystb"
+name = "Analyst B"
+year = 1987
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+levels = "osa_maestroa"
+socket = "egr"
+
+[[machine]]
+set = "osa_analystc1"
+name = "Analyst C1"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+levels = "osa_maestroa"
+socket = "egr2"
+archive = "osa_maestroc1"
+
+[[machine]]
+set = "osa_analystc2"
+name = "Analyst C2"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_analystc1"
+levels = "osa_maestroa"
+socket = "egr2"
+archive = "osa_maestroc2"
+
+[[machine]]
+set = "osa_analystc3"
+name = "Analyst C3"
+year = 1988
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_analystc1"
+levels = "osa_maestroa"
+socket = "egr2"
+archive = "osa_maestroc3"
+
+[[machine]]
+set = "osa_analystd1"
+name = "Analyst D1"
+year = 1989
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_analyst"
+levels = "osa_maestroa"
+socket = "egr2"
+archive = "osa_maestro"
+
+[[machine]]
+set = "osa_analystdp"
+name = "Analyst D+"
+year = 1990
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_analyst"
+levels = "osa_maestroa"
+socket = "egr2"
+archive = "osa_maestrodp"
+
+[[machine]]
+set = "osa_analystdpp"
+name = "Analyst D++"
+year = 1990
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+family = "osa_analyst"
+levels = "osa_maestroa"
+socket = "egr2"
+archive = "osa_maestrodpp"
+
+[[machine]]
+set = "osa_sparc512a"
+name = "Kasparov SPARC 512A"
+year = 1993
+maker = "Saitek & SciSys"
+author = "D. & K. Spracklen"
+elo = 2200
+family = "osa_sparc"
+levels = "osa_sparc"
+
+# Dropped from MAME after 0.254. Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "concams8"
+name = "Plymate Amsterdam A2/8"
+year = 1985
+maker = "Conchess"
+author = "U. Rathsman"
+elo = 1940
+family = "concams"
+levels = "plymate"
+keys = ["sides"]
+socket = "conchess-amsterdam"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "milano10"
+name = "Milano v1.02 10 MHz"
+year = 1991
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2065
+family = "milano"
+levels = "milano"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "milanoa10"
+name = "Milano v1.01 10 MHz"
+year = 1991
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2065
+family = "milano"
+levels = "milano"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "nshort10"
+name = "Nigel Short 10 MHz"
+year = 1993
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2090
+family = "nshort"
+levels = "milano"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "nshort20"
+name = "Nigel Short 20 MHz"
+year = 1993
+maker = "Mephisto"
+author = "E. Schröder"
+elo = 2150
+family = "nshort"
+levels = "milano"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "coronax"
+name = "Corona II D++"
+year = 1990
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1930
+family = "corona"
+levels = "corona"
+socket = "egr2"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "tkingx"
+name = "Turbo King II D++"
+year = 1990
+maker = "Saitek & SciSys"
+author = "J. Kaplan, C. Barnes"
+elo = 1890
+family = "stratos"
+levels = "stratos"
+socket = "egr-egr2"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "cncchess2x"
+name = "Computer Chess (Conic, modified)"
+year = 1980
+maker = "Conic"
+author = "Stephen Chen"
+elo = 1070
+family = "cncchess2"
+levels = "conic"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "cc1x"
+name = "Chess Challenger 1 (modified)"
+year = 1977
+maker = "Fidelity"
+author = "R. Nelson"
+elo = 810
+family = "cc1"
+levels = "cc1"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "berl16_oc"
+name = "Berlin 68000 (v0.03, 24 MHz)"
+year = 1992
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2230
+family = "berl16"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "berl16a_oc"
+name = "Berlin 68000 (v0.02, 24 MHz)"
+year = 1992
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2230
+family = "berl16"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "berl16l_oc"
+name = "Berlin 68000 (London, 24 MHz)"
+year = 1996
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2220
+family = "berl16"
+levels = "lyon"
+keys = ["move-now", "sides"]
+archive = "berl16l"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "port32_oc"
+name = "Portorose 32 Bit (v1.04, 24 MHz)"
+year = 1989
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2240
+family = "port32"
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "port32a_oc"
+name = "Portorose 32 Bit (v1.03, 24 MHz)"
+year = 1989
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2240
+family = "port32"
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "port32b_oc"
+name = "Portorose 32 Bit (v1.01, 24 MHz)"
+year = 1989
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2240
+family = "port32"
+levels = "portorose"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "lyon32_oc"
+name = "Lyon 32 Bit (24 MHz)"
+year = 1990
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2270
+family = "lyon32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "van32_oc"
+name = "Vancouver 32 Bit (24 MHz)"
+year = 1991
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2260
+family = "van32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "lond32_oc"
+name = "London 32 Bit (24 MHz)"
+year = 1996
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2280
+family = "lond32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+
+# The program of the 33 MHz Genius, at 66 MHz.
+[[machine]]
+set = "gen32_oc"
+name = "Genius 68030 (v4.01, 66 MHz)"
+year = 1993
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2400
+family = "gen32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+archive = "gen32"
+
+# The program of the 33 MHz Genius, at 66 MHz.
+[[machine]]
+set = "gen32a_oc"
+name = "Genius 68030 (v4.00, 66 MHz)"
+year = 1993
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2400
+family = "gen32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+archive = "gen32a"
+
+# The program of the 33 MHz Genius, at 66 MHz.
+[[machine]]
+set = "gen32l_oc"
+name = "Genius 68030 (London, 66 MHz)"
+year = 1996
+maker = "Mephisto"
+author = "R. Lang"
+elo = 2395
+family = "gen32"
+levels = "lyon"
+keys = ["move-now", "sides"]
+archive = "gen32l"
+
+# CB-Emu pairs the Elite programs with other RAM sizes and clock rates.
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv2"
+name = "Elite Avant Garde V2"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2045
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv4b"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv3"
+name = "Elite Avant Garde V3"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2050
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv4a"
+
+[[machine]]
+set = "ssapphire"
+name = "Star Sapphire"
+year = 2003
+maker = "Novag"
+author = "D. Kittinger"
+levels = "sdiamond"
+keys = ["move-now", "sides"]
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv6"
+name = "Elite Avant Garde V6 20 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2125
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7b"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv6_oc"
+name = "Elite Avant Garde V6 25 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2145
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7b"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv7a_oc"
+name = "Elite Avant Garde V7 (2) 28 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2155
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7a"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv7c_oc"
+name = "Elite Avant Garde V7 (4) 28 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2155
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7c"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv9"
+name = "Elite Avant Garde V9 (1) 32 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2160
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv9_oc"
+name = "Elite Avant Garde V9 (1) 40 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2180
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv9a"
+name = "Elite Avant Garde V9 (2) 32 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2160
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7a"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv9a_oc"
+name = "Elite Avant Garde V9 (2) 40 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2180
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7a"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv9b"
+name = "Elite Avant Garde V9 (3) 32 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2160
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7b"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv9b_oc"
+name = "Elite Avant Garde V9 (3) 40 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2180
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7b"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv9c"
+name = "Elite Avant Garde V9 (4) 32 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2160
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7c"
+
+# Elo: CB-Emu's Programs.txt.
+[[machine]]
+set = "feagv9c_oc"
+name = "Elite Avant Garde V9 (4) 40 MHz"
+year = 1989
+maker = "Fidelity"
+author = "D. & K. Spracklen"
+elo = 2180
+family = "feagv4"
+levels = "fid68k"
+keys = ["move-now", "sides"]
+archive = "feagv7c"
+
+[[machine]]
+set = "fcc20"
+name = "The Final ChessCard 2.0"
+year = 1989
+maker = "Tasc"
+author = "M. Derksen"
+levels = "chesscard"
+keys = ["sides"]
+engine_name = "The Final ChessCard 2.0"
+
+[[machine]]
+set = "fcc36"
+name = "The Final ChessCard 3.6"
+year = 1990
+maker = "Tasc"
+author = "M. Derksen"
+family = "fcc20"
+levels = "chesscard"
+keys = ["move-now", "sides"]
+engine_name = "The Final ChessCard 3.6"
+
+[[machine]]
+set = "fcc10"
+name = "The Final ChessCard 1.0"
+year = 1989
+maker = "Tasc"
+author = "M. Derksen"
+family = "fcc20"
+levels = "chesscard"
+keys = ["sides"]
+engine_name = "The Final ChessCard 1.0"
+
+[[machine]]
+set = "fcc15"
+name = "The Final ChessCard 1.5"
+year = 1990
+maker = "Tasc"
+author = "M. Derksen"
+family = "fcc20"
+levels = "chesscard"
+keys = ["move-now", "sides"]
+engine_name = "The Final ChessCard 1.5"

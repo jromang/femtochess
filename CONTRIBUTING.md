@@ -20,6 +20,7 @@ sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev   # on De
 ```sh
 cargo xtask ci            # all that the workflow checks
 cargo xtask clippy        # or one part: fmt, policy, clippy, test, doc, features, scripts, deps
+cargo xtask generate      # the vintage machines' tables, after a change to catalogue/
 cargo xtask data          # fetches the free data that some tests need (weights, tablebases, vectors)
 cargo xtask test --data   # those tests
 cargo xtask test --full   # every test, the vintage machines' included: needs their ROMs

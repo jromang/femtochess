@@ -1,5 +1,6 @@
 //! Exercise the real slot through the engine API when local ROMs are installed.
 use crate::support::roms;
+use femtochess_retro::rom::KnownMachine;
 use femtochess_retro::{cartridge, machines, rom};
 use shakmaty::{Chess, Position, uci::UciMove};
 
@@ -28,13 +29,8 @@ fn installed_cartridges_play_legal_replies() {
             .expect("legal"),
     );
     let history = [start, position.clone()];
-    let mut hosts: Vec<_> = rom::KNOWN.iter().map(|r| r.set).collect();
-    hosts.dedup();
-    hosts.extend(rom::SHARED_ARCHIVES.map(|r| r.0));
-    for host in hosts {
-        if cartridge::options(host).is_empty() {
-            continue;
-        }
+    let takes_some = |machine: &&KnownMachine| !machine.cartridges.is_empty();
+    for &KnownMachine { set: host, .. } in rom::MACHINES.iter().filter(takes_some) {
         let program = roms::load(host);
         assert!(machines::plays(host));
         for &set in cartridge::options(host) {

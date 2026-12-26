@@ -4,7 +4,7 @@ use std::fmt;
 
 use sha2::{Digest, Sha256};
 
-use super::{KNOWN, SHARED_ARCHIVES, canonical_set, set_files};
+use super::{CARTRIDGES, machine, set_files};
 use crate::zip::{entries, extract};
 
 /// The files of a machine's or a cartridge's set, one after the other in the order the machine
@@ -56,11 +56,10 @@ impl fmt::Debug for VerifiedSet {
 
 /// The catalogue's own name for `set`.
 fn identity(set: &str) -> Option<&'static str> {
-    let shared = SHARED_ARCHIVES.iter().map(|row| row.0);
-    let canonical = canonical_set(set);
-    shared
-        .chain(KNOWN.iter().map(|file| file.set))
-        .find(|&known| known == canonical)
+    let cartridge = || CARTRIDGES.iter().find(|cartridge| cartridge.set == set);
+    machine(set)
+        .map(|machine| machine.set)
+        .or_else(|| cartridge().map(|cartridge| cartridge.set))
 }
 
 /// A machine's program in chip order, checked against the catalogue.

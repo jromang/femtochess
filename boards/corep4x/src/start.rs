@@ -461,6 +461,7 @@ impl Devices {
     /// The voice recorder in the application's place (#104), which starts again after it.
     fn record(mut self, start: &Start) -> ! {
         let touches = self.touch.and_then(touches);
+        let mut power = Power::Restart;
         if let (Some(codec), Some(touches)) = (self.codec, &touches) {
             let language = sdcard::language();
             let recorded = start.watchdog.paused(|| {
@@ -473,11 +474,12 @@ impl Devices {
                     language,
                 )
             });
-            if let Err(e) = recorded {
-                error!("the voice recorder: {e}");
+            match recorded {
+                Ok(asked) => power = asked,
+                Err(e) => error!("the voice recorder: {e}"),
             }
         }
-        power_off(Power::Restart, &start.board)
+        power_off(power, &start.board)
     }
 }
 

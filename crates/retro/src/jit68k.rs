@@ -468,7 +468,7 @@ pub(super) fn eligible(cpu: &Cpu, bus: &Bus68k<'_>) -> bool {
 
 #[cfg(feature = "m68k-jit-check")]
 mod check {
-    use super::*;
+    use super::{Bus68k, Cpu, Ram};
     use crate::bus68k::{Io68k, Pins};
     use m68k::Size;
 

@@ -16,7 +16,7 @@ impl Cache {
     pub(super) fn new(flash: Arc<[u16; FLASH_WORDS]>) -> Self {
         Self {
             flash,
-            linked: Default::default(),
+            linked: RomCache::default(),
         }
     }
     fn get(&self, decoded: &[Decoded; FLASH_WORDS]) -> Option<&Linked> {
@@ -90,7 +90,8 @@ impl Cpu {
                 (self.pc, self.sp, self.sreg, cycles),
                 (before.pc, before.sp, before.sreg, used)
             );
-            assert!(self.mem == before.mem);
+            let is_same = self.mem == before.mem;
+            assert!(is_same, "another memory");
             assert_eq!(self.attention, before.attention);
         }
         if self.timer.event <= 0 {

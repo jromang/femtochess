@@ -187,9 +187,9 @@ impl<const ADV: bool> Builder<'_, ADV> {
     }
     fn zx(&mut self, d: Reg, s: Reg, word: bool) {
         if word {
-            self.zext_h(d, s)
+            self.zext_h(d, s);
         } else {
-            self.andi(d, s, 255)
+            self.andi(d, s, 255);
         }
     }
     /// Extends a byte or a word with its sign.
@@ -206,10 +206,10 @@ impl<const ADV: bool> Builder<'_, ADV> {
         if r & 8 == 0 {
             self.srli(d, s, 8);
             if ADV {
-                self.zx(d, d, false)
+                self.zx(d, d, false);
             }
         } else {
-            self.zx(d, s, false)
+            self.zx(d, s, false);
         }
     }
     // R contains a zero-extended byte.
@@ -237,24 +237,24 @@ impl<const ADV: bool> Builder<'_, ADV> {
     fn math(&mut self, word: bool, sub: bool, extend: bool) {
         let bits = if word { 16 } else { 8 };
         if sub {
-            self.sub(R, X, Y)
+            self.sub(R, X, Y);
         } else {
-            self.add(R, X, Y)
+            self.add(R, X, Y);
         }
         if extend {
             if sub {
-                self.sub(R, R, C)
+                self.sub(R, R, C);
             } else {
-                self.add(R, R, C)
+                self.add(R, R, C);
             }
         }
         self.bexti(C, R, bits);
         self.zx(R, R, word);
         self.sx(N, R, word);
         if extend {
-            self.or(Z, Z, R)
+            self.or(Z, Z, R);
         } else {
-            self.mov(Z, R)
+            self.mov(Z, R);
         }
         self.xor(T, X, Y);
         self.xor(U, T, R);
@@ -321,9 +321,9 @@ impl<const ADV: bool> Builder<'_, ADV> {
             self.slli(R, X, 1);
             if op == 0x12 {
                 if h == 0 {
-                    self.mov(T, C)
+                    self.mov(T, C);
                 } else {
-                    self.bexti(T, X, 7)
+                    self.bexti(T, X, 7);
                 }
                 self.or(R, R, T);
             }
@@ -333,9 +333,9 @@ impl<const ADV: bool> Builder<'_, ADV> {
             self.srli(R, X, 1);
             if op == 0x13 {
                 if h == 0 {
-                    self.mov(T, C)
+                    self.mov(T, C);
                 } else {
-                    self.bexti(T, X, 0)
+                    self.bexti(T, X, 0);
                 }
                 self.slli(T, T, 7);
                 self.or(R, R, T);
@@ -374,7 +374,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
             0x74..=0x77 => {
                 self.bext(T, R, X);
                 if h & 8 != 0 {
-                    self.xori(T, T, 1)
+                    self.xori(T, T, 1);
                 }
                 match op {
                     0x74 => self.or(C, C, T),

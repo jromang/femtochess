@@ -98,7 +98,7 @@ impl SideExits for Compiler<'_> {
     }
     fn recover(&mut self, (pc, refund): Self::Recovery) {
         if refund != 0 {
-            self.addi(LEFT, LEFT, refund)
+            self.addi(LEFT, LEFT, refund);
         }
         self.finish(pc);
     }
@@ -400,11 +400,11 @@ impl<'a> Compiler<'a> {
             self.charge(1);
             return;
         }
-        let skip = if cond != 14 {
+        let skip = if cond == 14 {
+            None
+        } else {
             let branch = self.condition(cond);
             Some((self.code.hole(), branch))
-        } else {
-            None
         };
 
         let start = self.code.len();
@@ -416,18 +416,18 @@ impl<'a> Compiler<'a> {
             4 => self.multiple(w),
             5 => {
                 if w & 0x1000000 != 0 {
-                    self.link()
+                    self.link();
                 }
                 self.charge(3);
                 let dest = (self.pc + 8).wrapping_add(w << 2) & PC;
                 let offset = dest.wrapping_sub(self.base);
                 if offset < self.size {
                     if !matches!(self.pages[page_of(offset)], 1 | 2) {
-                        self.li(A, offset)
+                        self.li(A, offset);
                     }
                     self.edge(dest);
                 } else {
-                    self.finish(dest)
+                    self.finish(dest);
                 }
                 Some(0)
             }
@@ -450,7 +450,7 @@ impl<'a> Compiler<'a> {
         if cost != 0 {
             let n = cost - u32::from(skip.is_some());
             if n != 0 {
-                self.charge(n)
+                self.charge(n);
             }
         }
         if let Some((hole, (test, a, b))) = skip {
@@ -468,7 +468,7 @@ impl<'a> Compiler<'a> {
         self.srli(T, NZ, 31);
         self.seqz(B, NZ);
         for r in [B, CY, OV] {
-            self.sh1add(T, T, r)
+            self.sh1add(T, T, r);
         }
         self.slli(T, T, 28);
         self.or(d, d, T);
@@ -480,9 +480,9 @@ impl<'a> Compiler<'a> {
         self.slli(A, A, 2);
         if self.base != 0 {
             self.li(B, self.base);
-            self.sub(D, A, B)
+            self.sub(D, A, B);
         } else {
-            self.mov(D, A)
+            self.mov(D, A);
         }
         self.li(B, self.size);
         self.skip(Test::Ltu, D, B, 1);
@@ -505,7 +505,7 @@ impl<'a> Compiler<'a> {
             (_, 0) => {
                 self.srli(d, x, 1);
                 self.slli(T, CY, 31);
-                self.or(d, d, T)
+                self.or(d, d, T);
             }
             _ => self.rori(d, x, n),
         }
@@ -524,16 +524,16 @@ impl<'a> Compiler<'a> {
         self.minu(A, A, B);
         if self.scale > 1 {
             self.li(B, self.scale);
-            self.mul(A, A, B)
+            self.mul(A, A, B);
         }
         self.add(LEFT, LEFT, A);
         self.mul(D, GUEST.at(w), rs);
         if w & 0x200000 != 0 {
-            self.add(D, D, GUEST.at(w >> 12))
+            self.add(D, D, GUEST.at(w >> 12));
         }
         self.mov(GUEST.at(rd), D);
         if w & 0x100000 != 0 {
-            self.mov(NZ, D)
+            self.mov(NZ, D);
         }
         Some(17)
     }
@@ -610,7 +610,7 @@ impl<'a> Compiler<'a> {
         if s {
             self.mov(NZ, d);
             if !(8..=11).contains(&op) {
-                self.mov(GUEST.at(rd), d)
+                self.mov(GUEST.at(rd), d);
             }
         }
         let cost = 1 + u32::from(w & 0x2000010 == 16);
@@ -716,23 +716,23 @@ impl<'a> Compiler<'a> {
         self.srli(T, address, PAGE);
         self.add(T, T, MAP);
         self.lbu(T, T, 0);
-        self.guard(Test::Eq, T, ZERO)
+        self.guard(Test::Eq, T, ZERO);
     }
     fn address(&mut self, byte: bool, load: bool, bytes: u32) {
         // Fold word alignment into the range test with RORI. Unaligned
         // ARM word loads rotate on the reference path.
         self.in_ram(A, if byte { 0 } else { 2 });
         if !load {
-            self.allowed_store(A)
+            self.allowed_store(A);
         }
         if bytes > 4 {
             self.addi(B, A, bytes - 4);
             self.in_ram(B, 0);
             if !load {
-                self.allowed_store(B)
+                self.allowed_store(B);
             }
         }
-        self.add(A, A, RAM)
+        self.add(A, A, RAM);
     }
     fn transfer(&mut self, w: u32) -> Option<u32> {
         let rn = w >> 16 & 15;
@@ -769,7 +769,7 @@ impl<'a> Compiler<'a> {
         self.address(byte, load, 4);
         if load {
             if writeback {
-                self.mov(GUEST.at(rn), D)
+                self.mov(GUEST.at(rn), D);
             }
             let width = if byte { Load::Lbu } else { Load::Lw };
             self.op_load(width, if rd == 15 { D } else { GUEST.at(rd) }, A, 0);
@@ -783,7 +783,7 @@ impl<'a> Compiler<'a> {
             let width = if byte { Store::Sb } else { Store::Sw };
             self.op_store(width, GUEST.at(rd), A, 0);
             if writeback {
-                self.mov(GUEST.at(rn), D)
+                self.mov(GUEST.at(rn), D);
             }
             Some(2)
         }
@@ -890,7 +890,7 @@ impl<'a> Compiler<'a> {
         let writeback = w & 0x200000 != 0;
         let status = w & 0x400000 != 0;
         if status && load && list & 0x8000 != 0 {
-            self.user()
+            self.user();
         } else if status {
             return None;
         }
@@ -913,7 +913,7 @@ impl<'a> Compiler<'a> {
             self.valid_status(D);
         }
         if writeback {
-            self.addi(GUEST.at(rn), GUEST.at(rn), delta)
+            self.addi(GUEST.at(rn), GUEST.at(rn), delta);
         }
         let cost = count + 1 + u32::from(load);
         let mut pos = 0;
@@ -928,15 +928,15 @@ impl<'a> Compiler<'a> {
             if i == 15 {
                 self.lw(D, A, pos);
                 if status {
-                    self.restore()
+                    self.restore();
                 }
                 self.indirect(D, cost + 2);
                 return Some(0);
             }
             if load {
-                self.lw(GUEST.at(i), A, pos)
+                self.lw(GUEST.at(i), A, pos);
             } else {
-                self.sw(GUEST.at(i), A, pos)
+                self.sw(GUEST.at(i), A, pos);
             }
             pos += 4;
         }

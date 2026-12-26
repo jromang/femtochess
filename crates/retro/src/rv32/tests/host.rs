@@ -30,7 +30,7 @@ const PER_CLOCK: u64 = 64;
 /// Makes this process's JITs run on the interpreter. A second call changes nothing.
 pub(crate) fn install() {
     crate::rv32::install_regions(publish);
-    crate::jit68k::install(trace::execute);
+    crate::jit68k::install(|program, d, ram, rounds| Some(trace::execute(program, d, ram, rounds)));
 }
 
 /// How often this thread entered the images of each tier, and the short programs.
@@ -253,7 +253,7 @@ mod trace {
         d: &mut [u32; 8],
         ram: &mut Ram,
         rounds: u32,
-    ) -> Option<u32> {
+    ) -> u32 {
         let code = Section::new(IMAGES, program.words().to_vec());
         let ram = writable("ram", RAM, ram);
         let arguments = [FRAME, ram.base, rounds, 0];
@@ -268,7 +268,7 @@ mod trace {
         entries.loops += 1;
         ENTRIES.set(entries);
         match call(&code, IMAGES, arguments, Memory::new(vec![ram, d]), limit) {
-            Ok(extend) => Some(extend),
+            Ok(extend) => extend,
             Err(trap) => panic!("68k loop, {trap}"),
         }
     }

@@ -129,15 +129,15 @@ impl Builder {
     }
     fn math(&mut self, sub: bool, carry: bool, bits: u32) {
         if sub {
-            self.sub(R, X, Y)
+            self.sub(R, X, Y);
         } else {
-            self.add(R, X, Y)
+            self.add(R, X, Y);
         }
         if carry {
             if sub {
-                self.sub(R, R, C)
+                self.sub(R, R, C);
             } else {
-                self.add(R, R, C)
+                self.add(R, R, C);
             }
         }
         self.bexti(C, R, bits);

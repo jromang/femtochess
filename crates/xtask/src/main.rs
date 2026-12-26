@@ -124,10 +124,9 @@ fn policy(run: &Runner, update: bool) -> Outcome {
 fn clippy(run: &Runner) -> Outcome {
     let workspace = "clippy --locked --workspace --all-targets -- -D warnings";
     run.cargo(&workspace.split(' ').collect::<Vec<_>>())?;
-    // The emitters were written before the pedantic lints, and are to be rewritten (#299, #300).
     let mut jits = vec!["clippy", "--locked", "--all-targets"];
     jits.extend(JITS);
-    jits.extend(["--", "-D", "warnings", "-A", "clippy::pedantic"]);
+    jits.extend(["--", "-D", "warnings"]);
     run.cargo(&jits)?;
     // In the main workspace's folder: most of what the targets depend on is built already.
     run.cargo_in(

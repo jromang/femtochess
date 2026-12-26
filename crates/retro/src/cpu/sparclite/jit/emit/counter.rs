@@ -61,7 +61,7 @@ fn paths(code: &[u32]) -> Option<(i32, Vec<Path>)> {
             } else if w & 0xc1ff_e000 == 0x8010_2000 && w >> 25 & 31 == reg {
                 // MOV imm, counter register. It cannot change a subsequent test.
                 if value.is_some_and(|(rd, _)| rd == reg) {
-                    value = None
+                    value = None;
                 }
                 path.clocks += 1;
             } else {

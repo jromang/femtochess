@@ -203,9 +203,9 @@ impl<const ADV: bool> Builder<'_, ADV> {
         }
         self.charge(ticks);
         if let Some(to) = target {
-            self.link(to)
+            self.link(to);
         } else {
-            self.jump(self.dispatch)
+            self.jump(self.dispatch);
         }
         Some(())
     }

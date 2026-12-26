@@ -77,7 +77,7 @@ pub(super) fn enter(
     #[cfg(feature = "h8-jit-check")]
     let before = cpu.clone();
     #[cfg(feature = "h8-jit-check")]
-    let shadow = window.as_deref().map(|w| w.to_vec());
+    let shadow = window.as_deref().map(<[u8]>::to_vec);
     #[cfg(feature = "h8-jit-check")]
     let mut window = window;
     native.enter(

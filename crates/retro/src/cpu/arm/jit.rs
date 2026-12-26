@@ -1,7 +1,7 @@
 //! Linked ARM26 regions. A page becomes a candidate only after execution.
 //! All native stores check the page map. A write to translated text exits
 //! before modifying any register and the slow bus invalidates that image.
-use super::*;
+use super::{Arc, Board, Core, N, Port, ROM, Z};
 use crate::rv32::Linked;
 use emit::Compiler;
 
@@ -113,7 +113,7 @@ impl<P: Port> Core<P> {
                 if *p == 1 || *p == 2 {
                     *p = 2;
                     if !rom {
-                        cache.protected[i] = 1
+                        cache.protected[i] = 1;
                     }
                 }
             }

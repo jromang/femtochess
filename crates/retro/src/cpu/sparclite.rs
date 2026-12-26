@@ -188,16 +188,16 @@ impl<P: Port> Core<P> {
             history: History::default(),
             control,
             #[cfg(feature = "sparc-jit")]
-            jit: Default::default(),
+            jit: jit::Cache::default(),
             #[cfg(feature = "sparc-jit-check")]
-            check: Default::default(),
+            check: jit::Check::default(),
         }
     }
     pub(crate) fn compact(&mut self) {
         self.history.save(&mut self.ram);
         #[cfg(feature = "sparc-jit-check")]
         {
-            self.check = Default::default();
+            self.check = jit::Check::default();
         }
     }
     pub(crate) fn run_until(&mut self, end: u64) -> Result<(), Halt> {

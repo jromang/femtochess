@@ -29,7 +29,7 @@ impl arm::Port for Link {
     }
     #[cfg(feature = "arm-jit")]
     fn set_latch(&mut self, value: u8) {
-        self.output = value >> 1 & 1
+        self.output = value >> 1 & 1;
     }
     fn read(&mut self, a: u32) -> u32 {
         if (0x400000..0x800000).contains(&a) {

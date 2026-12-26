@@ -119,7 +119,7 @@ impl Cpu {
             exr: 0x7f,
             rom,
             #[cfg(feature = "h8-jit")]
-            native: Default::default(),
+            native: crate::rv32::RomCache::default(),
             external: vec![0; 0x40000].into_boxed_slice(),
             internal: vec![0; 8192].into_boxed_slice(),
             devices: Devices::new(),

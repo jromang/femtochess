@@ -14,7 +14,7 @@ mod counter;
 mod operations;
 mod transfers;
 
-use super::{BASE, TEXT, WORDS};
+use super::{BASE, TEXT};
 use crate::cpu::sparclite::{RAM, ROM, SIZE};
 use crate::rv32::{self, Bounds, Compiled, Image, Seed, slots};
 use femtochess_rv32::{
@@ -55,6 +55,10 @@ const G6: Reg = Reg::new(19);
 const CALLER: Reg = Reg::new(17);
 
 const HEADER: Header = Header::Address(X);
+
+/// The size of the RAM, as a constant of the code.
+const RAM_BYTES: u32 = 0x10_0000;
+const _: () = assert!(RAM_BYTES as usize == SIZE);
 
 /// The entry of a place of the text in the table.
 const fn index(offset: u32) -> usize {
@@ -174,15 +178,10 @@ pub(super) fn compile(text: &[u32]) -> Option<Image> {
 }
 
 /// `None` for a text with an instruction that has no translation where it must have one.
-fn translate(text: &[u32]) -> Result<Option<Compiled>, Error> {
-    let mut b = Builder {
-        map: allocation(text),
-        code: Code::with_capacity(text.len(), 0)?,
-        ..Builder::default()
-    };
-    b.entry();
-    // A branch or a call may enter a straight line in its middle.
-    // Keep its destinations hot and independently dispatchable.
+/// The instructions that something jumps to, or comes back to. A branch or
+/// a call may enter a straight line in its middle. Keep its destinations hot
+/// and independently dispatchable.
+fn destinations(text: &[u32]) -> Vec<bool> {
     let mut targets = vec![false; text.len()];
     for (i, (at, &w)) in (0u32..).step_by(4).zip(text).enumerate() {
         let distance = if w >> 30 == 1 {
@@ -199,127 +198,183 @@ fn translate(text: &[u32]) -> Result<Option<Compiled>, Error> {
             *slot = true;
         }
     }
-    let mut next = 0;
-    for (i, (pc, &w)) in (0..).step_by(4).zip(text).enumerate() {
-        if i < next {
-            continue;
-        }
-        b.exits(false);
-        b.pc = pc;
-        let start = b.code.len();
-        b.code.set_entry(i, Some(start));
-        let links = b.links.len();
-        let guards = b.guards.len();
-        // Pure integer instructions have a fixed cost and no side exit.
-        // A single subtract and signed branch cover the whole group.
-        // On a short budget the cold copy runs up to the exact deadline.
-        let n = text[i..]
+    targets
+}
+
+/// A group of instructions that cost a clock each and have no side exit.
+struct Group {
+    len: usize,
+    clocks: u32,
+    /// The conditional branch after them, with where it goes and what
+    /// comes after its slot.
+    tail: Option<(u32, u32, u32)>,
+}
+
+impl Group {
+    fn at(text: &[u32], targets: &[bool], i: usize, pc: u32) -> Self {
+        let len = text[i..]
             .iter()
             .take(8)
             .enumerate()
             .take_while(|&(k, &op)| (k == 0 || !targets[i + k]) && single_cycle(op))
             .count();
-        let after = (pc..).step_by(4).nth(n).unwrap_or(TEXT);
+        let after = (pc..).step_by(4).nth(len).unwrap_or(TEXT);
         // A conditional branch with a one-cycle slot costs the same
         // on both paths. Fold its deadline and debit into the producer.
-        let tail = if n != 0 && i + n + 2 < text.len() && !targets[i + n] {
-            let op = text[i + n];
+        let tail = if len != 0 && i + len + 2 < text.len() && !targets[i + len] {
+            let (op, slot) = (text[i + len], text[i + len + 1]);
             let dest = after.wrapping_add(branch_distance(op));
             (op >> 30 == 0
                 && op >> 22 & 7 == 2
                 && op >> 25 & 15 != 8
-                && (text[i + n + 1] == 0x01000000
-                    || !targets[i + n + 1]
+                && (slot == 0x01000000
+                    || !targets[i + len + 1]
                         && if op & (1 << 29) != 0 {
-                            single_cycle(text[i + n + 1])
+                            single_cycle(slot)
                         } else {
-                            movable_slot(text[i + n + 1])
+                            movable_slot(slot)
                         })
                 && dest < TEXT)
                 .then_some((op, dest, after + 8))
         } else {
             None
         };
-        if n >= 3 || tail.is_some() {
-            let clocks = (after - pc) / 4 + if tail.is_some() { 2 } else { 0 };
-            b.addi(LEFT, LEFT, clocks.wrapping_neg());
-            b.exit_if(Test::Lt, LEFT, ZERO, Recovery::Short { pc, clocks });
-            #[cfg(feature = "sparc-jit-check")]
-            b.addi(COUNT, COUNT, clocks);
-            for &op in &text[i..i + n] {
-                if b.simple(op) != Some(1) {
-                    return Ok(None);
+        let clocks = (after - pc) / 4 + if tail.is_some() { 2 } else { 0 };
+        Self { len, clocks, tail }
+    }
+}
+
+/// Calls, JMPL and annulled conditional transfers have no fallthrough into
+/// an independent copy of their delay slot.
+fn skips_slot(w: u32) -> bool {
+    w >> 30 == 1
+        || w >> 30 == 2 && w >> 19 & 63 == 56
+        || w >> 30 == 0 && w >> 22 & 7 == 2 && w >> 25 & 15 != 8 && w & (1 << 29) != 0
+}
+
+impl Builder {
+    /// A single subtract and signed branch cover the whole group.
+    /// On a short budget the cold copy runs up to the exact deadline.
+    /// Whether it is all translated.
+    fn group(&mut self, text: &[u32], group: &Group) -> bool {
+        let (pc, clocks) = (self.pc, group.clocks);
+        self.addi(LEFT, LEFT, clocks.wrapping_neg());
+        self.exit_if(Test::Lt, LEFT, ZERO, Recovery::Short { pc, clocks });
+        #[cfg(feature = "sparc-jit-check")]
+        self.addi(COUNT, COUNT, clocks);
+        for &op in &text[..group.len] {
+            if self.simple(op) != Some(1) {
+                return false;
+            }
+        }
+        if let Some((op, dest, after)) = group.tail {
+            self.fixed_branch(op, dest, after, text[group.len + 1]);
+        }
+        true
+    }
+
+    /// Every instruction, or as many as follow one another. Whether they are
+    /// all translated.
+    fn hot_pass(&mut self, text: &[u32]) -> bool {
+        let targets = destinations(text);
+        let mut next = 0;
+        for (i, (pc, &w)) in (0..).step_by(4).zip(text).enumerate() {
+            if i < next {
+                continue;
+            }
+            self.exits(false);
+            self.pc = pc;
+            let start = self.code.len();
+            self.code.set_entry(i, Some(start));
+            let links = self.links.len();
+            let guards = self.guards.len();
+            let group = Group::at(text, &targets, i, pc);
+            if group.len >= 3 || group.tail.is_some() {
+                if !self.group(&text[i..], &group) {
+                    return false;
                 }
+                next = i + index(4 * group.clocks);
+                continue;
             }
-            if let Some((op, dest, after)) = tail {
-                b.fixed_branch(op, dest, after, text[i + n + 1]);
+            if self.poll(&text[i..]) {
+                continue;
             }
-            next = i + index(4 * clocks);
-            continue;
-        }
-        if b.poll(&text[i..]) {
-            continue;
-        }
-        // CALL and JMPL check the slot deadline before their first
-        // architectural write. Their stronger check covers entry too.
-        if !(w >> 30 == 1 || w >> 30 == 2 && w >> 19 & 63 == 56 && w >> 25 & 31 == 0) {
-            b.guard(Test::Lt, ZERO, LEFT);
-            b.counter(&text[i..]);
-        }
-        if !b.translate(w, text.get(i + 1).copied()) {
-            b.code.truncate(start);
-            b.links.truncate(links);
-            b.guards.truncate(guards);
-            b.bail();
-        } else if i + 1 < text.len() && !targets[i + 1] {
-            // Calls, JMPL and annulled conditional transfers have no
-            // fallthrough into an independent copy of their delay slot.
-            // Keep that copy dispatchable outside the hot instruction stream.
-            let transfer = w >> 30 == 1
-                || w >> 30 == 2 && w >> 19 & 63 == 56
-                || w >> 30 == 0 && w >> 22 & 7 == 2 && w >> 25 & 15 != 8 && w & (1 << 29) != 0;
-            if transfer && (single_cycle(text[i + 1]) || text[i + 1] >> 30 == 3) {
+            // CALL and JMPL check the slot deadline before their first
+            // architectural write. Their stronger check covers entry too.
+            if !(w >> 30 == 1 || w >> 30 == 2 && w >> 19 & 63 == 56 && w >> 25 & 31 == 0) {
+                self.guard(Test::Lt, ZERO, LEFT);
+                self.counter(&text[i..]);
+            }
+            let slot = text.get(i + 1).copied();
+            if !self.translate(w, slot) {
+                self.code.truncate(start);
+                self.links.truncate(links);
+                self.guards.truncate(guards);
+                self.bail();
+            } else if let Some(slot) = slot.filter(|_| !targets[i + 1])
+                && skips_slot(w)
+                && (single_cycle(slot) || slot >> 30 == 3)
+            {
+                // Keep that copy dispatchable outside the hot instruction stream.
                 next = i + 2;
             }
         }
+        self.pc = TEXT;
+        self.bail();
+        true
     }
-    b.pc = TEXT;
-    b.bail();
-    // An indirect jump, a trap return or a one-instruction deadline
-    // can still arrive at any word. Resume at the next hot label.
-    b.exits(true);
-    let mut short = std::mem::take(&mut b.short).into_iter().peekable();
-    for (i, pc) in (0..TEXT).step_by(4).enumerate() {
-        let start = short.next_if(|&(word, _)| word == i);
-        if start.is_none() && b.code.entry(i).is_some() {
-            continue;
+
+    /// An indirect jump, a trap return or a one-instruction deadline
+    /// can still arrive at any word. Resume at the next hot label.
+    /// Whether every word has its place.
+    fn cold_pass(&mut self, text: &[u32]) -> bool {
+        let mut short = std::mem::take(&mut self.short).into_iter().peekable();
+        for (i, pc) in (0..TEXT).step_by(4).enumerate() {
+            let start = short.next_if(|&(word, _)| word == i);
+            if start.is_none() && self.code.entry(i).is_some() {
+                continue;
+            }
+            self.exits(false);
+            self.pc = pc;
+            if let Some((_, careful)) = start {
+                // Keep the table pointing at the fast group for normal entry.
+                self.code.jump_here(careful);
+            } else {
+                self.code.set_entry(i, Some(self.code.len()));
+            }
+            self.guard(Test::Lt, ZERO, LEFT);
+            if !self.translate(text[i], text.get(i + 1).copied()) {
+                return false;
+            }
+            if !single_cycle(text[i]) && text[i] >> 30 != 3 {
+                continue;
+            }
+            if i + 1 == text.len() {
+                self.pc = TEXT;
+                self.bail();
+            } else if self.code.entry(i + 1).is_some() {
+                self.link(pc + 4);
+            }
         }
-        b.exits(false);
-        b.pc = pc;
-        if let Some((_, careful)) = start {
-            // Keep the table pointing at the fast group for normal entry.
-            b.code.jump_here(careful);
-        } else {
-            b.code.set_entry(i, Some(b.code.len()));
-        }
-        b.guard(Test::Lt, ZERO, LEFT);
-        if !b.translate(text[i], text.get(i + 1).copied()) {
-            return Ok(None);
-        }
-        if !single_cycle(text[i]) && text[i] >> 30 != 3 {
-            continue;
-        }
-        if i + 1 == text.len() {
-            b.pc = TEXT;
-            b.bail();
-        } else if b.code.entry(i + 1).is_some() {
-            b.link(pc + 4);
-        }
+        short.next().is_none()
     }
-    b.exits(true);
-    if short.next().is_some() {
+}
+
+fn translate(text: &[u32]) -> Result<Option<Compiled>, Error> {
+    let mut b = Builder {
+        map: allocation(text),
+        code: Code::with_capacity(text.len(), 0)?,
+        ..Builder::default()
+    };
+    b.entry();
+    if !b.hot_pass(text) {
         return Ok(None);
     }
+    b.exits(true);
+    if !b.cold_pass(text) {
+        return Ok(None);
+    }
+    b.exits(true);
     let size = b.code.image_words(HEADER);
     if size >= 0x40000 {
         return Err(Error::TooLong(size));
@@ -505,10 +560,9 @@ impl Builder {
     // Bias its host pointer so every displacement in [-4096, -1]
     // fits in a single RV32 load/store. Revalidate on each change.
     fn data(&mut self) {
-        const END: u32 = RAM + (SIZE - 1) as u32;
         self.li(DATA, RAM + 4096);
         self.sub(T, G6, DATA);
-        self.li(DATA, END + 1 - RAM - 4096);
+        self.li(DATA, RAM_BYTES - 4096);
         self.sltu(T, DATA, T);
         self.andi(DATA, G6, 3);
         self.or(T, T, DATA);
@@ -560,6 +614,7 @@ impl Builder {
 
 #[cfg(test)]
 mod tests {
+    use super::super::WORDS;
     use super::*;
 
     #[test]
@@ -568,9 +623,8 @@ mod tests {
         let map = allocation(&[0x80000000 | 29 << 25 | 31 << 14 | 30; 8]);
         let own = [None, Some(G3), Some(CALLER), Some(G6)];
         assert_eq!([map[0], map[3], map[15], map[6]], own);
-        for guest in 29..32 {
-            assert!(map[guest].is_some_and(|r| RESIDENT.contains(&r)));
-        }
+        let is_resident = |host: &Option<Reg>| host.is_some_and(|r| RESIDENT.contains(&r));
+        assert!(map[29..].iter().all(is_resident));
         for (i, r) in map.iter().enumerate() {
             if let Some(host) = r {
                 assert!(!map[..i].contains(r));
@@ -594,7 +648,7 @@ mod tests {
     #[test]
     fn an_address_between_two_instructions_leaves_the_code_at_once() {
         crate::rv32::tests::host::install();
-        let image = compile(&[0x0100_0000; WORDS]).expect("a translation of nops");
+        let image = compile(&vec![0x0100_0000; WORDS]).expect("a translation of nops");
         let code = image.publish().expect("a mapping");
         let mut frame = [0; 23];
         frame[16] = 2;

@@ -57,7 +57,7 @@ impl Builder<'_> {
             return;
         }
         self.zx(T, s, size);
-        self.merge_clean(d, T, size)
+        self.merge_clean(d, T, size);
     }
 
     pub(super) fn merge_clean(&mut self, d: Reg, s: Reg, size: u32) {
@@ -66,10 +66,10 @@ impl Builder<'_> {
             return;
         }
         if size == 0 {
-            self.andi(d, d, !255)
+            self.andi(d, d, !255);
         } else {
             self.srli(d, d, 16);
-            self.slli(d, d, 16)
+            self.slli(d, d, 16);
         }
         self.or(d, d, s);
     }
@@ -85,11 +85,11 @@ impl Builder<'_> {
             self.sltu(carry, T, P);
             self.sub(V, T, P);
         } else {
-            self.add(V, T, P)
+            self.add(V, T, P);
         }
         self.sx(NZ, V, size);
         if !sub {
-            self.sltu(carry, NZ, T)
+            self.sltu(carry, NZ, T);
         }
         if !cmp && size < 2 {
             self.narrow_flags();
@@ -238,10 +238,10 @@ impl Builder<'_> {
 
     pub(super) fn offset(&mut self, d: Reg, s: Reg, off: u32) {
         if Imm::fits(off) {
-            self.addi(d, s, off)
+            self.addi(d, s, off);
         } else {
             self.li(T, off);
-            self.add(d, s, T)
+            self.add(d, s, T);
         }
     }
 

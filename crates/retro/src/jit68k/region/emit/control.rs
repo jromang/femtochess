@@ -41,12 +41,12 @@ impl Builder<'_> {
         }
     }
 
-    pub(super) fn branch(&mut self, cc: u32, target: u32) -> Option<()> {
+    fn branch(&mut self, cc: u32, target: u32) -> Option<()> {
         if target & 1 != 0 || target >= self.end {
             return None;
         }
         if self.classic.is_some() {
-            self.cost = 10
+            self.cost = 10;
         }
         if cc == 1 {
             self.push_address(self.base + self.next)?;
@@ -131,9 +131,9 @@ impl Builder<'_> {
         }
         self.mul(V, P, src);
         if op >> 12 == 9 {
-            self.sub(V, dst, V)
+            self.sub(V, dst, V);
         } else {
-            self.add(V, dst, V)
+            self.add(V, dst, V);
         }
         self.merge(dst, V, 1);
     }

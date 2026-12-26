@@ -210,7 +210,7 @@ impl Cpu {
             pc: u16::from_be_bytes([rom[0], rom[1]]),
             r: [0; 8],
             #[cfg(feature = "h8-jit")]
-            native: Default::default(),
+            native: jit::Cache::default(),
             ccr: I,
             rom: rom
                 .as_chunks::<2>()

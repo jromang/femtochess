@@ -3,7 +3,9 @@
 //! followed by writable RAM, read-only ROM and a nullable pointer to a
 //! borrowed secondary bank or V5 worker handoff. Only the compilers create images. The platform
 //! publishes them. Linked validates every call before platform dispatch.
-use femtochess_rv32::{Binary, Code, Error, Header, Inst, Stats};
+use femtochess_rv32::{Binary, Stats};
+#[cfg(any(feature = "arm-jit", feature = "h8-jit", feature = "sparc-jit"))]
+use femtochess_rv32::{Code, Error, Header, Inst};
 use std::sync::{Arc, OnceLock};
 
 #[cfg(feature = "rv32-bench")]
@@ -52,6 +54,12 @@ pub(crate) fn compacted(code: Code, header: Header) -> Result<Binary, Error> {
 }
 
 /// The offsets of consecutive words, from `first` on.
+#[cfg(any(
+    feature = "arm-jit",
+    feature = "h8-jit",
+    feature = "m68k-jit",
+    feature = "sparc-jit"
+))]
 pub(crate) fn slots(first: u32) -> impl Iterator<Item = u32> {
     (first..).step_by(4)
 }
@@ -102,7 +110,7 @@ impl<'a> Call<'a> {
             self.ram.as_mut_ptr(),
             self.rom.as_ptr(),
             match self.extra {
-                Extra::Bank(bank) => bank.map_or(std::ptr::null_mut(), |w| w.as_mut_ptr()),
+                Extra::Bank(bank) => bank.map_or(std::ptr::null_mut(), <[u8]>::as_mut_ptr),
                 #[cfg(feature = "m68k-jit")]
                 Extra::V5(flow) => std::ptr::from_ref(flow).cast_mut().cast(),
             },
@@ -171,7 +179,10 @@ impl Linked {
                 extra,
             });
             #[cfg(feature = "m68k-jit")]
-            let start = (start.0, start.1 + flow.map_or(0, |f| f.extension()));
+            let start = (
+                start.0,
+                start.1 + flow.map_or(0, crate::eag68k::Handoff::extension),
+            );
             #[cfg(feature = "rv32-bench")]
             if let Some(profile) = &self.profile
                 && tier::searching()

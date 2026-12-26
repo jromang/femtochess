@@ -580,7 +580,7 @@ pub(super) fn unchanged(original: &[u8], current: &[u8]) -> bool {
     saved.iter().zip(current).all(|(a, b)| {
         let mut diff = 0;
         for k in 0..8 {
-            diff |= a[k] ^ b[k]
+            diff |= a[k] ^ b[k];
         }
         diff == 0
     })

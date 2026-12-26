@@ -8,7 +8,7 @@ use super::{
 impl Builder<'_> {
     // Fold the scale into Zba SH1ADD/SH2ADD/SH3ADD. A long index
     // can be read directly out of the resident guest register.
-    pub(super) fn indexed(&mut self, ext: u32, base: Reg) -> Option<()> {
+    fn indexed(&mut self, ext: u32, base: Reg) -> Option<()> {
         if ext & 0x100 != 0 {
             return None;
         }
@@ -47,9 +47,9 @@ impl Builder<'_> {
                 if reg == PAGE
                     && let Some(anchor) = self.anchor
                 {
-                    self.li(EA, anchor.wrapping_add(off))
+                    self.li(EA, anchor.wrapping_add(off));
                 } else {
-                    self.offset(EA, reg, off)
+                    self.offset(EA, reg, off);
                 }
             }
             48..=55 | 59 => {
@@ -64,9 +64,9 @@ impl Builder<'_> {
                 }
                 if ea & 63 == 59 {
                     self.li(EA, pc);
-                    self.indexed(ext, EA)?
+                    self.indexed(ext, EA)?;
                 } else {
-                    self.indexed(ext, reg)?
+                    self.indexed(ext, reg)?;
                 }
                 if ext & 255 != 0 {
                     self.addi(EA, EA, signed_byte(ext));
@@ -78,7 +78,7 @@ impl Builder<'_> {
             }
             57 => {
                 let v = self.constant(2)?;
-                self.li(EA, v)
+                self.li(EA, v);
             }
             58 => {
                 let pc = self.base + self.next;
@@ -105,7 +105,7 @@ impl Builder<'_> {
     // A displacement from a guarded data base can be resolved at
     // translation time. Only naturally aligned, in-bank operands qualify.
     // Whether this one does, and is at hand.
-    pub(super) fn fixed(&mut self, ea: u32, size: u32) -> bool {
+    fn fixed(&mut self, ea: u32, size: u32) -> bool {
         let Some(disp) = self.peek(self.next).map(signed_half) else {
             return false;
         };
@@ -200,7 +200,7 @@ impl Builder<'_> {
         Some(())
     }
 
-    pub(super) fn address_for_memory(&mut self, ea: u32, size: u32, write: bool) -> Option<()> {
+    fn address_for_memory(&mut self, ea: u32, size: u32, write: bool) -> Option<()> {
         if self.is_high()
             && (16..32).contains(&ea)
             && ea & 7 != 2
@@ -268,7 +268,7 @@ impl Builder<'_> {
         Some(())
     }
 
-    pub(super) fn data_pointer(&mut self, ea: u32, size: u32, write: bool) {
+    fn data_pointer(&mut self, ea: u32, size: u32, write: bool) {
         // Select the hash table only when the bus supplies the entire linear
         // mapping. An unexpected address still falls back through the normal
         // bus guard.
@@ -307,14 +307,14 @@ impl Builder<'_> {
         self.require_in(address, Extent::Aligned { align, scratch });
     }
 
-    pub(super) fn high_aligned(&mut self, addr: Reg, size: u32, write: bool) {
+    fn high_aligned(&mut self, addr: Reg, size: u32, write: bool) {
         self.binvi(EA, addr, 31);
         self.require_in(EA, in_page(if write { 17 } else { 18 }, size, 0));
         self.add(EA, EA, RAM);
         self.point(0, true);
     }
 
-    pub(super) fn primary_pointer(&mut self, size: u32, write: bool) {
+    fn primary_pointer(&mut self, size: u32, write: bool) {
         if self.is_high() && write {
             // Stack and data stores in the lower half need just one
             // range/alignment check. All translated code is above it.
@@ -356,7 +356,7 @@ impl Builder<'_> {
 
     /// The address EA is not in the `count` pages of `1 << shift` bytes of
     /// translated code.
-    pub(super) fn require_outside_text(&mut self, shift: u32, count: u32) {
+    fn require_outside_text(&mut self, shift: u32, count: u32) {
         let outside = Extent::Outside {
             shift,
             first: (self.base - self.ram_base) >> shift,
@@ -366,7 +366,7 @@ impl Builder<'_> {
         self.require_in(EA, outside);
     }
 
-    pub(super) fn checked_offset(&mut self, size: u32, write: bool) {
+    fn checked_offset(&mut self, size: u32, write: bool) {
         self.point(if self.anchor.is_some() { BIASED } else { 0 }, false);
         if write && size != 0 && self.anchor.is_some() {
             // Rotate the low alignment bits into the page number. Only
@@ -413,10 +413,10 @@ impl Builder<'_> {
     pub(super) fn load(&mut self, size: u32) {
         self.load_raw(size);
         if size != 0 {
-            self.rev8(V, V)
+            self.rev8(V, V);
         }
         if size == 1 {
-            self.srli(V, V, 16)
+            self.srli(V, V, 16);
         }
     }
 
@@ -441,14 +441,14 @@ impl Builder<'_> {
     }
 
     pub(super) fn write(&mut self, size: u32) {
-        self.write_from(size, V)
+        self.write_from(size, V);
     }
 
     pub(super) fn write_from(&mut self, size: u32, mut src: Reg) {
         if size != 0 {
             self.rev8(T, src);
             if size == 1 {
-                self.srli(T, T, 16)
+                self.srli(T, T, 16);
             }
             src = T;
         }
@@ -483,11 +483,11 @@ impl Builder<'_> {
             8..=15 if size != 0 => self.mov(V, A.at(ea)),
             60 => {
                 let v = self.constant(size)?;
-                self.li(V, v)
+                self.li(V, v);
             }
             _ => {
                 self.read_memory(ea, size)?;
-                self.load(size)
+                self.load(size);
             }
         }
         Some(())

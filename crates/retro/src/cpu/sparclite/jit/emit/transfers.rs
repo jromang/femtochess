@@ -210,15 +210,15 @@ impl Builder {
         if jump {
             self.jump_to(self.dispatch);
         } else {
-            self.link(dest)
+            self.link(dest);
         }
         if let Some(over) = over {
             self.code.branch_here(over, untaken, r, ZERO);
             if annul {
                 self.charge(2, 1);
-                self.link(self.pc + 8)
+                self.link(self.pc + 8);
             } else {
-                self.charge(1, 1)
+                self.charge(1, 1);
             }
         }
         true

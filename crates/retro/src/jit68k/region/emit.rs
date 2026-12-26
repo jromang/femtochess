@@ -694,7 +694,7 @@ impl Builder<'_> {
                     }
                     3
                 }
-                _ => return result,
+                Flags::Logical(..) => return result,
             };
             // Materialize the old flags only on failed guards.
             self.code.copy_within(at.., at - remove);
@@ -746,78 +746,138 @@ fn reads_value(word: Word, reg: Reg) -> bool {
     }
 }
 
-pub(super) fn compile(source: Source<'_>) -> Result<Compiled, Error> {
-    let Source {
-        text,
-        base,
-        ram_base,
-        ram_size,
-        rom,
-        anchor,
-        hash_bytes,
-        profile,
-        classic,
-    } = source;
-    let end = u32::try_from(text.len()).map_err(|_| Error::TooLong(text.len()))?;
-    let entries = index(end);
-    let words = match end {
-        4096 => 48 * 1024,
-        0x4000 => 192 * 1024,
-        _ => MAX_WORDS,
-    };
-    // A program may load a data segment base using LEA absolute.l,A5.
-    // Use this only as a prediction. Never trust an instruction pattern
-    // for a guest memory address without checking the register at runtime.
-    let classic_a5 = if classic.is_some() && base == 0 {
-        text.windows(6).step_by(2).find_map(|op| {
-            let (&[0x4b, 0xf9], &addr) = (op.first_chunk()?, op.last_chunk()?) else {
-                return None;
-            };
-            let addr = u32::from_be_bytes(addr);
-            (addr.wrapping_sub(ram_base) < 0x2000).then_some(addr)
+/// The value of A5 that a program loads with LEA absolute.l,A5.
+/// Use this only as a prediction. Never trust an instruction pattern
+/// for a guest memory address without checking the register at runtime.
+fn data_segment(text: &[u8], ram_base: u32) -> Option<u32> {
+    text.windows(6).step_by(2).find_map(|op| {
+        let (&[0x4b, 0xf9], &addr) = (op.first_chunk()?, op.last_chunk()?) else {
+            return None;
+        };
+        let addr = u32::from_be_bytes(addr);
+        (addr.wrapping_sub(ram_base) < 0x2000).then_some(addr)
+    })
+}
+
+impl<'a> Builder<'a> {
+    fn new(source: Source<'a>) -> Result<Self, Error> {
+        let Source {
+            text,
+            base,
+            ram_base,
+            ram_size,
+            rom,
+            anchor,
+            hash_bytes,
+            profile,
+            classic,
+        } = source;
+        let end = u32::try_from(text.len()).map_err(|_| Error::TooLong(text.len()))?;
+        let entries = index(end);
+        let words = match end {
+            4096 => 48 * 1024,
+            0x4000 => 192 * 1024,
+            _ => MAX_WORDS,
+        };
+        let classic_a5 = if classic.is_some() && base == 0 {
+            data_segment(text, ram_base)
+        } else {
+            None
+        };
+        Ok(Self {
+            target: Target::current(),
+            profile,
+            classic,
+            classic_a5,
+            text,
+            end,
+            base,
+            ram_base,
+            ram_size,
+            rom,
+            anchor,
+            hash_bytes,
+            frame_checked: false,
+            memory: EA,
+            prepay: false,
+            predicate: None,
+            displacement: 0,
+            aligned: false,
+            code: Code::with_capacity(entries, words - entries)?,
+            wanted: vec![false; entries],
+            links: Vec::new(),
+            cold: Vec::new(),
+            guards: Vec::new(),
+            flags: None,
+            overwrites: false,
+            pending: 0,
+            prior: 0,
+            straight: false,
+            pc: 0,
+            next: 0,
+            cost: 0,
+            exit: 0,
+            dispatch: 0,
+            predictions: &[],
+            outline: false,
+            deferred: Vec::new(),
+            replay_words: Vec::new(),
         })
-    } else {
-        None
-    };
-    let mut b = Builder {
-        target: Target::current(),
-        profile,
-        classic,
-        classic_a5,
-        text,
-        end,
-        base,
-        ram_base,
-        ram_size,
-        rom,
-        anchor,
-        hash_bytes,
-        frame_checked: false,
-        memory: EA,
-        prepay: false,
-        predicate: None,
-        displacement: 0,
-        aligned: false,
-        code: Code::with_capacity(entries, words - entries)?,
-        wanted: vec![false; entries],
-        links: Vec::new(),
-        cold: Vec::new(),
-        guards: Vec::new(),
-        flags: None,
-        overwrites: false,
-        pending: 0,
-        prior: 0,
-        straight: false,
-        pc: 0,
-        next: 0,
-        cost: 0,
-        exit: 0,
-        dispatch: 0,
-        predictions: &[],
-        outline: false,
-        deferred: Vec::new(),
-        replay_words: Vec::new(),
-    };
+    }
+
+    // Data intermixed with instructions can cause the linear pass to
+    // miss a target. Where the program is known to have some, compiling
+    // every extension word as well as all the resumable instructions
+    // would overflow the code buffer.
+    fn missed_places(&mut self) -> Result<(), Error> {
+        for pc in (0..self.end).step_by(2) {
+            let entry = index(pc);
+            if self.code.entry(entry).is_none() && (!self.profile.mixed || self.wanted[entry]) {
+                let next = self.translate(pc, &[])?;
+                self.continue_at(next);
+            }
+        }
+        Ok(())
+    }
+
+    // Compile missed branch destinations. Indirect jumps to extension
+    // words leave via dispatch with their original P still live.
+    fn missed_destinations(&mut self) -> Result<(), Error> {
+        let mut i = 0;
+        while let Some(&(_, target, _)) = self.links.get(i) {
+            i += 1;
+            let mut pc = target;
+            while pc < self.end && self.code.entry(index(pc)).is_none() {
+                pc = self.translate(pc, &[])?;
+            }
+            if pc != target || pc >= self.end {
+                self.continue_at(pc);
+            }
+        }
+        for entry in 0..self.code.entries() {
+            if self.code.entry(entry).is_none() {
+                self.code.set_entry(entry, Some(self.exit));
+            }
+        }
+        Ok(())
+    }
+
+    fn resolve_links(&mut self) -> Result<(), Error> {
+        for (site, pc, conditional) in std::mem::take(&mut self.links) {
+            let entry = index(pc);
+            let to = self.code.entry(entry).ok_or(Error::Entry(entry))?;
+            if conditional {
+                self.code.set_skipped_jump(site, to);
+            } else {
+                self.code.set_jump(site, to);
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn compile(source: Source<'_>) -> Result<Compiled, Error> {
+    let mut b = Builder::new(source)?;
     let frame = b.entry();
     let body_start = b.code.len();
     let targets = b.targets();
@@ -828,49 +888,15 @@ pub(super) fn compile(source: Source<'_>) -> Result<Compiled, Error> {
         b.linear_pass(&targets)?;
         body_start
     };
-
-    // Data intermixed with instructions can cause the linear pass to
-    // miss a target. Where data is mixed with the code, compiling every extension word as well
-    // as all the resumable instructions would overflow the code buffer.
-    if classic.is_none() {
-        for pc in (0..end).step_by(2) {
-            if b.code.entry(index(pc)).is_none() && (!profile.mixed || b.wanted[index(pc)]) {
-                let next = b.translate(pc, &[])?;
-                b.continue_at(next);
-            }
-        }
+    if b.classic.is_none() {
+        b.missed_places()?;
     }
-    if classic.is_some() || profile.mixed {
-        // Compile missed branch destinations. Indirect jumps to extension
-        // words leave via dispatch with their original P still live.
-        let mut i = 0;
-        while let Some(&(_, target, _)) = b.links.get(i) {
-            i += 1;
-            let mut pc = target;
-            while pc < end && b.code.entry(index(pc)).is_none() {
-                pc = b.translate(pc, &[])?;
-            }
-            if pc != target || pc >= end {
-                b.continue_at(pc);
-            }
-        }
-        for entry in 0..entries {
-            if b.code.entry(entry).is_none() {
-                b.code.set_entry(entry, Some(b.exit));
-            }
-        }
+    if b.classic.is_some() || b.profile.mixed {
+        b.missed_destinations()?;
     }
     b.exits(true);
     b.room(0)?;
-    for (site, pc, conditional) in std::mem::take(&mut b.links) {
-        let entry = index(pc);
-        let to = b.code.entry(entry).ok_or(Error::Entry(entry))?;
-        if conditional {
-            b.code.set_skipped_jump(site, to);
-        } else {
-            b.code.set_jump(site, to);
-        }
-    }
+    b.resolve_links()?;
     if recorded.is_some() {
         locality::dense(&mut b.code[frame])?;
         locality::dense(&mut b.code[body_start..])?;
@@ -883,15 +909,15 @@ pub(super) fn compile(source: Source<'_>) -> Result<Compiled, Error> {
         dispatch: b.dispatch,
         exit: b.exit,
     };
-    let seed = if profile.second {
+    let seed = if b.profile.second {
         Seed::new(&b.code, layout)
     } else {
         None
     };
-    let target = b.target;
+    let is_scheduled = recorded.is_some() && b.target == Target::P4;
     let binary = if crate::rv32::COMPRESSED {
         b.code.finish_compact(HEADER, |words, labels| {
-            if recorded.is_some() && target == Target::P4 {
+            if is_scheduled {
                 let range = body_start..ordered_end;
                 schedule::run(&mut words[range.clone()], &labels[range]);
             }

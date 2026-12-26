@@ -182,7 +182,7 @@ impl<P: Port> Core<P> {
         self.prefetched = None;
         #[cfg(feature = "arm-jit")]
         {
-            self.cache = Default::default();
+            self.cache = jit::Cache::default();
         }
         #[cfg(feature = "arm-jit-check")]
         {
@@ -217,7 +217,7 @@ impl<P: Port> Core<P> {
             prefetched: None,
             wait,
             #[cfg(feature = "arm-jit")]
-            cache: Default::default(),
+            cache: jit::Cache::default(),
             #[cfg(feature = "arm-jit-check")]
             reference: None,
             #[cfg(feature = "arm-jit")]
@@ -260,7 +260,7 @@ impl<P: Port> Core<P> {
         let a = a & 0x03ff_ffff;
         #[cfg(feature = "arm-jit")]
         if let Some(j) = &mut self.journal {
-            j.record(&self.ram, a & !3)
+            j.record(&self.ram, a & !3);
         }
         if a < self.ram.len() as u32 {
             if self.mapped(a) {
@@ -287,7 +287,7 @@ impl<P: Port> Core<P> {
         self.cache.park();
         #[cfg(feature = "arm-jit-check")]
         {
-            self.reference = None
+            self.reference = None;
         }
     }
     pub(crate) fn run(&mut self, clocks: u32) -> Result<u32, crate::follow::Halt> {
@@ -336,7 +336,7 @@ impl<P: Port> Core<P> {
                     let start = reference.regs.pc;
                     let mut spent = 0;
                     while spent < n {
-                        spent += reference.step()?
+                        spent += reference.step()?;
                     }
                     assert_eq!(spent, n, "ARM clocks at {start:#x}");
                     assert_eq!(self.regs, reference.regs, "ARM registers at {start:#x}");
@@ -676,7 +676,7 @@ struct Journal {
 impl Journal {
     fn record(&mut self, ram: &[u8], address: u32) {
         if address as usize >= ram.len() || self.len == self.words.len() {
-            self.changed = true
+            self.changed = true;
         } else if !self.words[..self.len].iter().any(|&(a, _)| a == address) {
             self.words[self.len] = (address, word(ram, address));
             self.len += 1;
@@ -799,7 +799,8 @@ mod tests {
             assert_eq!(fast.regs, reference.regs);
             assert_eq!(fast.fiq, reference.fiq);
             assert_eq!(fast.io, reference.io);
-            assert!(fast.ram == reference.ram);
+            let is_same = fast.ram == reference.ram;
+            assert!(is_same, "another RAM");
         }
         c.regs.r[2] += 4;
         assert_eq!(c.scan_loop(1000), 0);

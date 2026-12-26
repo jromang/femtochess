@@ -479,7 +479,7 @@ mod tests {
                         while tier.selected.get().is_none() {
                             tier.sample(bounds, (0, 0), &[0; 23]);
                         }
-                    })
+                    });
                 });
             }
         });

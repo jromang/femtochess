@@ -4,7 +4,7 @@ use super::{
     A, Alu, Builder, C, Constant, Emitter, Extent, H, Hole, Imm, LEFT, Load, N, PC, Page, R, RAM,
     REG, ROM, Reg, SideExits, T, Test, U, V, W, X, Y, Z, ZERO, index,
 };
-use crate::cpu::h8s::Width::{self, *};
+use crate::cpu::h8s::Width::{self, Byte, Long, Word};
 use crate::rv32::{signed_byte, signed_half};
 
 impl<const ADV: bool> Builder<'_, ADV> {
@@ -41,7 +41,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
             self.mov(Z, R);
             self.mov(V, ZERO);
         } else {
-            self.nz(R, w == Word)
+            self.nz(R, w == Word);
         }
     }
     fn mask_pc(&mut self, src: Reg) {
@@ -50,10 +50,10 @@ impl<const ADV: bool> Builder<'_, ADV> {
     }
     fn offset(&mut self, d: Reg, s: Reg, k: impl Constant) {
         if Imm::fits(k) {
-            self.addi(d, s, k)
+            self.addi(d, s, k);
         } else {
             self.li(T, k);
-            self.add(d, s, T)
+            self.add(d, s, T);
         }
     }
     // A longword is only two-byte aligned on this bus.
@@ -79,7 +79,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
     fn bus(&mut self, base: Reg, disp: impl Constant, w: Width, store: bool) {
         self.offset(A, base, disp);
         if w != Byte {
-            self.andi(A, A, !1)
+            self.andi(A, A, !1);
         }
         self.slli(A, A, 8);
         self.srli(A, A, 8);
@@ -147,10 +147,10 @@ impl<const ADV: bool> Builder<'_, ADV> {
             return None;
         }
         if off <= 2045 {
-            self.ram_er(RAM, off, w, store)
+            self.ram_er(RAM, off, w, store);
         } else {
             self.offset(U, RAM, off);
-            self.ram_er(U, 0, w, store)
+            self.ram_er(U, 0, w, store);
         }
         Some(())
     }
@@ -182,7 +182,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
         };
         let store = n >= 128;
         if store {
-            self.get_er(R, w, n)
+            self.get_er(R, w, n);
         }
         match op {
             0x68 | 0x69 => self.bus(base, 0, w, store),
@@ -210,14 +210,14 @@ impl<const ADV: bool> Builder<'_, ADV> {
                     self.absolute_er(addr, Byte, false)?;
                     self.bits_er(op, ins >> 4 & 15)?;
                     if modify {
-                        self.absolute_er(addr, Byte, true)?
+                        self.absolute_er(addr, Byte, true)?;
                     }
                     return Some(len + 3 + u32::from(modify));
                 }
                 if indexed {
-                    self.bus(base, addr, w, store)
+                    self.bus(base, addr, w, store);
                 } else {
-                    self.absolute_er(addr, w, store)?
+                    self.absolute_er(addr, w, store)?;
                 }
                 clocks += len;
             }
@@ -237,7 +237,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
         }
         self.set_nz(w);
         if !store {
-            self.put_er(w, n)
+            self.put_er(w, n);
         }
         Some(clocks)
     }
@@ -281,9 +281,9 @@ impl<const ADV: bool> Builder<'_, ADV> {
         }
         self.charge(clocks);
         if let Some(target) = dest {
-            self.link(target & 0xffffff)
+            self.link(target & 0xffffff);
         } else {
-            self.jump(self.dispatch)
+            self.jump(self.dispatch);
         }
         Some(())
     }
@@ -320,7 +320,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
         self.get_er(X, w, n);
         self.addi(R, X, if sub { step.wrapping_neg() } else { step });
         if w != Long {
-            self.zx(R, R, w == Word)
+            self.zx(R, R, w == Word);
         }
         self.set_nz(w);
         self.andn(T, if sub { X } else { R }, if sub { R } else { X });
@@ -329,7 +329,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
     }
     fn logical_er(&mut self, w: Width, n: u32, op: u32) {
         if op == 0 {
-            self.mov(R, Y)
+            self.mov(R, Y);
         } else {
             self.get_er(X, w, n);
             let logic = match op {
@@ -340,7 +340,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
             self.op(logic, R, X, Y);
         }
         self.set_nz(w);
-        self.put_er(w, n)
+        self.put_er(w, n);
     }
     fn shift_er(&mut self, op: u32, n: u32) -> Option<()> {
         let h = n >> 4;
@@ -356,7 +356,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
                 0 => {
                     self.not(R, X);
                     if w != Long {
-                        self.zx(R, R, w == Word)
+                        self.zx(R, R, w == Word);
                     }
                 }
                 1 if w != Byte => self.zx(R, X, w == Long),
@@ -370,7 +370,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
                 3 if w != Byte => {
                     self.sx(R, X, w == Long);
                     if w == Word {
-                        self.zx(R, R, true)
+                        self.zx(R, R, true);
                     }
                 }
                 _ => return None,
@@ -391,7 +391,7 @@ impl<const ADV: bool> Builder<'_, ADV> {
         if op == 0x10 {
             self.slli(R, X, shift);
             if w != Long {
-                self.zx(R, R, w == Word)
+                self.zx(R, R, w == Word);
             }
             self.bexti(C, X, w.bits() - shift);
         } else {

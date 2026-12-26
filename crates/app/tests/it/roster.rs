@@ -14,7 +14,7 @@ use femtochess_core::shakmaty::{Board, Chess, Position};
 use femtochess_engines::polyglot::Entry;
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::{Engine, Limits, SearchResult};
-use femtochess_platform::{Secrets, Threads};
+use femtochess_platform::{Secrets, ThreadClass, Threads};
 use femtochess_ui_model::Command;
 
 use crate::support::{Card, Cast, Device, Human, Plain, Policied, Seer, Setup, capabilities};
@@ -368,11 +368,15 @@ struct Room {
 }
 
 impl Threads for Room {
-    fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
+    fn spawn(
+        &self,
+        class: ThreadClass,
+        run: Box<dyn FnOnce() + Send>,
+    ) -> std::io::Result<JoinHandle<()>> {
         if self.full.load(Ordering::Relaxed) {
             return Err(std::io::ErrorKind::OutOfMemory.into());
         }
-        self.cast.spawn(name, run)
+        self.cast.spawn(class, run)
     }
 }
 

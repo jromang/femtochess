@@ -114,7 +114,7 @@ impl App {
         let card = self.records.has_card().then(|| files.root().to_path_buf());
         match Server::start_with(ip, self.web.port, card, |run| {
             self.threads
-                .spawn(femtochess_platform::WEB_THREAD, run)
+                .spawn(femtochess_platform::ThreadClass::Web, run)
                 .map(drop)
         }) {
             Ok(server) => {

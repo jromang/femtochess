@@ -4,7 +4,7 @@
 //!
 //! Maia and Gaia are the big engines (Maia some 21 MiB in f32, 6 in int8; Gaia some 16; a board's
 //! PSRAM is 32): they are built on their own threads ([`Ready::Make`]), Gaia on a thread of its
-//! own name ([`femtochess_platform::GAIA_THREAD`]) whose stack the board sizes for its
+//! own name ([`femtochess_platform::ThreadClass::Gaia`]) whose stack the board sizes for its
 //! construction and its searches; the small ones by the caller ([`Ready::Built`]).
 
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ use femtochess_engines::polyglot::{Book, SharedBook, WithBook};
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::Make;
 use femtochess_engines::{Engine, Limits};
-use femtochess_platform::{ENGINE_THREAD, Files as _, GAIA_THREAD, LocalNetwork, ReadSeek};
+use femtochess_platform::{Files as _, LocalNetwork, ReadSeek, ThreadClass};
 use femtochess_retro::rom::VerifiedSet;
 use femtochess_retro::{cartridge, machines, rom};
 use femtochess_storage::FolderFiles;
@@ -97,10 +97,10 @@ pub(crate) enum Ready {
     /// A small engine, built by the caller (a vintage machine, its ROM unpacked; the provisional
     /// engine).
     Built(Box<dyn Engine>),
-    /// A big one, built on its thread (`thread`, its name for the board) once the engine before
+    /// A big one, built on its thread (`thread`, its class) once the engine before
     /// it is gone: Maia, its weights read there; Gaia, its per-thread data built on that
     /// thread's stack.
-    Make { thread: &'static str, make: Make },
+    Make { thread: ThreadClass, make: Make },
 }
 
 /// An opponent ready to start: who it is, before it is built; its book if it takes one.
@@ -185,7 +185,7 @@ impl Engines {
             })
         });
         Ready::Make {
-            thread: GAIA_THREAD,
+            thread: ThreadClass::Gaia,
             make,
         }
     }
@@ -222,7 +222,7 @@ impl Engines {
     pub(crate) fn tutor_maia(&self, elo: u32) -> Option<Ready> {
         let weights = self.maia_file()?;
         Some(Ready::Make {
-            thread: ENGINE_THREAD,
+            thread: ThreadClass::Engine,
             make: (self.makers.maia)(weights, elo, self.seed),
         })
     }
@@ -306,7 +306,7 @@ impl Engines {
         if let Some(weights) = self.maia_file() {
             let mut book = book_slot(self.book.as_deref());
             let maia = Ready::Make {
-                thread: ENGINE_THREAD,
+                thread: ThreadClass::Engine,
                 make: (self.makers.maia)(weights, elo, self.seed),
             };
             let ready = self.or_provisional(maia, &book);

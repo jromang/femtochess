@@ -6,7 +6,7 @@ use std::{path::Path, sync::mpsc, time::Instant};
 use femtochess_core::preferences::VINTAGE;
 use femtochess_engines::Engine;
 use femtochess_gaia::{Gaia, NETWORK};
-use femtochess_platform::{ENGINE_THREAD, GAIA_THREAD, Threads};
+use femtochess_platform::{ThreadClass, Threads};
 use femtochess_retro as retro;
 use femtochess_retro::rom::VerifiedSet;
 use femtochess_ui::{BootData, DeviceWindow, slint::ComponentHandle};
@@ -183,7 +183,7 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
     if filter.is_none() || option_env!("FEMTOCHESS_BENCH_GAIA") == Some("1") {
         show("Benchmark · GaiaChess".into(), 0.0);
         AppThreads
-            .spawn(GAIA_THREAD, Box::new(gaia))?
+            .spawn(ThreadClass::Gaia, Box::new(gaia))?
             .join()
             .map_err(|_| "Gaia failed")?;
     }
@@ -195,7 +195,7 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
     let count = sets.len();
     let (tx, rx) = mpsc::channel();
     let thread = AppThreads.spawn(
-        ENGINE_THREAD,
+        ThreadClass::Engine,
         Box::new(move || {
             for (index, set) in sets.into_iter().enumerate() {
                 let _ = tx.send((index, set));

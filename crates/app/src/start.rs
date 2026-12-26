@@ -13,7 +13,7 @@ use femtochess_core::openings::{self, Openings};
 use femtochess_core::preferences::{self, Opponent, Preferences};
 use femtochess_core::session::{Session, Settings};
 use femtochess_core::{puzzle, repertoire};
-use femtochess_platform::{Capabilities, Content, Files as _, LOAD_THREAD, Recovery, Threads};
+use femtochess_platform::{Capabilities, Content, Files as _, Recovery, ThreadClass, Threads};
 use femtochess_storage::FolderFiles;
 use femtochess_tablebase::Tablebases;
 use femtochess_ui::BootStage;
@@ -421,7 +421,7 @@ impl OpeningNames {
             // The start gave up: nobody waits for them.
             let _ = named.send(card_openings(&files));
         });
-        if let Err(e) = threads.spawn(LOAD_THREAD, naming) {
+        if let Err(e) = threads.spawn(ThreadClass::Load, naming) {
             warn!("no thread for the opening names: {e}");
         }
         OpeningNames(names)

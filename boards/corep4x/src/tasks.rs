@@ -45,7 +45,7 @@ use esp_idf_svc::sys::{
     heap_caps_get_largest_free_block, heap_caps_get_minimum_free_size, uxTaskGetNumberOfTasks,
     uxTaskGetStackHighWaterMark, uxTaskGetSystemState, xTaskGetCurrentTaskHandle,
 };
-use femtochess_platform::{GAIA_THREAD, LOAD_THREAD, Threads, UPDATE_THREAD, VOICE_THREAD};
+use femtochess_platform::{ThreadClass, Threads};
 use log::info;
 
 /// The application's stack: Slint's drawing, the session, the small engines built (a machine's
@@ -191,7 +191,7 @@ fn spawn_in(
 /// it only has to be one ESP-IDF accepts.
 const CHILD_STACK: usize = 16 * 1024;
 
-/// The application's threads, by their name: the voice's on the second core above the engines,
+/// The application's threads, by their class: the voice's on the second core above the engines,
 /// its stack in PSRAM; Gaia's on the second core, under everything else, its stack and its
 /// threads' in PSRAM; the updates' on the first core, with the network's services, its stack in
 /// PSRAM; another
@@ -200,15 +200,19 @@ const CHILD_STACK: usize = 16 * 1024;
 pub(crate) struct AppThreads;
 
 impl Threads for AppThreads {
-    fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
-        match name {
-            VOICE_THREAD => spawn_in_psram(c"voice", Core::Core1, VOICE_PRIORITY, VOICE_STACK, run),
-            LOAD_THREAD => spawn_in_psram(c"load", Core::Core1, 2, LOAD_STACK, run),
-            femtochess_platform::WEB_THREAD => {
-                spawn_in_psram(c"web", Core::Core0, 5, 48 * 1024, run)
+    fn spawn(
+        &self,
+        class: ThreadClass,
+        run: Box<dyn FnOnce() + Send>,
+    ) -> std::io::Result<JoinHandle<()>> {
+        match class {
+            ThreadClass::Voice => {
+                spawn_in_psram(c"voice", Core::Core1, VOICE_PRIORITY, VOICE_STACK, run)
             }
-            UPDATE_THREAD => spawn_in_psram(c"update", Core::Core0, 5, UPDATE_STACK, run),
-            GAIA_THREAD => spawn_in(
+            ThreadClass::Load => spawn_in_psram(c"load", Core::Core1, 2, LOAD_STACK, run),
+            ThreadClass::Web => spawn_in_psram(c"web", Core::Core0, 5, 48 * 1024, run),
+            ThreadClass::Update => spawn_in_psram(c"update", Core::Core0, 5, UPDATE_STACK, run),
+            ThreadClass::Gaia => spawn_in(
                 c"gaia",
                 Core::Core1,
                 1,
@@ -218,10 +222,20 @@ impl Threads for AppThreads {
                 run,
             ),
             #[cfg(esp_idf_cache_l2_cache_256kb)]
-            femtochess_platform::ENGINE_THREAD => {
-                spawn_in_psram(c"engine", Core::Core1, 1, ENGINE_STACK, run)
-            }
-            _ => spawn(c"engine", Core::Core1, 1, ENGINE_STACK, run),
+            ThreadClass::Engine => spawn_in_psram(c"engine", Core::Core1, 1, ENGINE_STACK, run),
+            #[cfg(not(esp_idf_cache_l2_cache_256kb))]
+            ThreadClass::Engine => spawn(c"engine", Core::Core1, 1, ENGINE_STACK, run),
+            // ESP-IDF's settings for threads: 16 KB of internal RAM, for TLS.
+            ThreadClass::Wifi
+            | ThreadClass::Computers
+            | ThreadClass::Pairing
+            | ThreadClass::Lichess
+            | ThreadClass::LichessStream
+            | ThreadClass::LichessAnalysis => std::thread::Builder::new()
+                .name(class.name().into())
+                .spawn(run),
+            // Its link has its own settings (`usb.rs`, `emu.rs`).
+            ThreadClass::EboardReader => Err(std::io::ErrorKind::Unsupported.into()),
         }
     }
 }

@@ -14,7 +14,7 @@ use femtochess_app::Makers;
 use femtochess_core::shakmaty::{Chess, Move};
 use femtochess_engines::worker::Make;
 use femtochess_engines::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
-use femtochess_platform::{LOAD_THREAD, Threads};
+use femtochess_platform::{ThreadClass, Threads};
 
 use super::engines::FIRST_SIGHT;
 use super::{HANG, locked};
@@ -253,10 +253,14 @@ enum Told {
 
 /// The threads the application asks for: std's, its jobs on the card waited for.
 impl Threads for Cast {
-    fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
-        let job = (name == LOAD_THREAD).then(|| self.place());
+    fn spawn(
+        &self,
+        class: ThreadClass,
+        run: Box<dyn FnOnce() + Send>,
+    ) -> std::io::Result<JoinHandle<()>> {
+        let job = (class == ThreadClass::Load).then(|| self.place());
         std::thread::Builder::new()
-            .name(name.into())
+            .name(class.name().into())
             .spawn(move || {
                 run();
                 drop(job);

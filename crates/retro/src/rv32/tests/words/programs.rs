@@ -5,7 +5,9 @@
 use super::{check, install};
 use crate::bus68k::{Bus68k, Io68k, Pins, run_slice};
 use crate::cpu::{arm, avr8, h8, h8s, sparclite};
-use crate::jit68k::Target;
+use crate::eag68k::EAG_040;
+use crate::jit68k::{FAST_RAM, JitProfile, Target};
+use crate::modular::{BERLIN_PRO, GENIUS, MODULE, TOURNAMENT};
 use m68k::{Model, Processor, Size};
 use std::sync::Arc;
 
@@ -34,8 +36,11 @@ impl h8::Board for Unconnected {}
 impl h8s::Board for Unconnected {}
 impl avr8::Bus for Unconnected {}
 
-struct NoIo;
-impl Io68k for NoIo {
+struct Unwired(Option<&'static JitProfile>);
+impl Io68k for Unwired {
+    fn jit_profile(&self) -> Option<&'static JitProfile> {
+        self.0
+    }
     fn read(&mut self, _: &mut Pins, _: u32, _: Size) -> u32 {
         0
     }
@@ -138,15 +143,13 @@ fn m68k_opcodes(len: usize) -> impl Iterator<Item = Vec<u8>> {
     })
 }
 
-/// A later 68k board: its processor, its RAM and the place of the search in it, its other bank
+/// A later 68k board: its processor, what the translator is told of it, its RAM, its other bank
 /// of RAM and the wait states of its ROM.
 #[derive(Clone, Copy)]
 struct Later {
     model: Model,
+    profile: &'static JitProfile,
     base: u32,
-    size: usize,
-    start: usize,
-    text: usize,
     a5: u32,
     bank: Option<(u32, usize)>,
     rom: Option<(usize, u32)>,
@@ -154,10 +157,8 @@ struct Later {
 
 const FIDELITY: Later = Later {
     model: Model::M68040,
+    profile: &EAG_040,
     base: 0x0101_8000,
-    size: 0x8000,
-    start: 0,
-    text: 0x4000,
     a5: 0x0101_8000 + 0x4ce0,
     bank: Some((0x28_0000, 0x10_0000)),
     rom: Some((0x2_0000, 0)),
@@ -165,19 +166,21 @@ const FIDELITY: Later = Later {
 
 impl Later {
     fn translate(self, text: &[u8]) {
-        let mut ram = vec![0; self.size];
-        ram[self.start..self.start + self.text].copy_from_slice(&text[..self.text]);
+        let window = self.profile.window.clone();
+        let start = window.start;
+        let mut ram = vec![0; self.profile.ram];
+        ram[window.clone()].copy_from_slice(&text[..window.len()]);
         // The loops that wait for a key are at the start of the larger texts, and are not
         // translated with the search: the processor waits further on.
-        let wait = if self.text == 0x4000 { 0 } else { 0x2400 };
-        ram[self.start + wait..][..2].copy_from_slice(&[0x60, 0xfe]);
+        let wait = if window.len() == 0x4000 { 0 } else { 0x2400 };
+        ram[start + wait..][..2].copy_from_slice(&[0x60, 0xfe]);
         let mut bank = self.bank.map(|(_, size)| vec![0u32; size / 4]);
         let mut rom = vec![0u32; self.rom.map_or(0, |(size, _)| size) / 4];
         // A second page to translate, in the ROM.
-        if self.start == 0 && !rom.is_empty() {
+        if start == 0 && !rom.is_empty() {
             bytemuck::cast_slice_mut(&mut rom)[0x1000..0x2000].copy_from_slice(&text[..0x1000]);
         }
-        let (mut pins, mut io) = (Pins::default(), NoIo);
+        let (mut pins, mut io) = (Pins::default(), Unwired(Some(self.profile)));
         let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io).ram(self.base, &mut ram, 0);
         if let (Some((base, _)), Some(bank)) = (self.bank, &mut bank) {
             bus = bus.ram(base, bytemuck::cast_slice_mut(bank), 0);
@@ -186,11 +189,11 @@ impl Later {
             bus = bus.rom(0, bytemuck::cast_slice(&rom), wait);
         }
         let mut cpu = m68k::Cpu::new(self.model);
-        cpu.pc = self.base + (self.start + wait) as u32;
+        cpu.pc = self.base + (start + wait) as u32;
         cpu.a[5] = self.a5;
         let mut cpu = Processor::M68k(Box::new(cpu));
         run_slice(&mut cpu, &mut bus, 500);
-        if self.start == 0
+        if start == 0
             && self.rom.is_some()
             && let Processor::M68k(cpu) = &mut cpu
         {
@@ -202,13 +205,14 @@ impl Later {
     /// The group `name`: every opcode, then random programs.
     fn check(self, name: &str, streams: usize) {
         install();
-        for text in m68k_opcodes(self.text) {
+        let len = self.profile.window.len();
+        for text in m68k_opcodes(len) {
             self.translate(&text);
         }
         check(&format!("{name} opcodes"));
         let mut random = Random(1);
         for _ in 0..streams {
-            self.translate(&m68k_stream(&mut random, self.text));
+            self.translate(&m68k_stream(&mut random, len));
         }
         check(&format!("{name} streams"));
     }
@@ -218,6 +222,7 @@ impl Later {
 fn m68020() {
     Later {
         model: Model::M68020,
+        profile: &FAST_RAM,
         base: 0x0080_0000,
         a5: 0,
         bank: None,
@@ -230,11 +235,11 @@ fn m68020() {
 fn m68020_without_a_rom() {
     Later {
         model: Model::M68020,
+        profile: &FAST_RAM,
         base: 0x8000_0000,
         a5: 0,
         bank: None,
         rom: None,
-        ..FIDELITY
     }
     .check("68020 without a ROM", 8);
 }
@@ -265,13 +270,14 @@ fn m68040_elsewhere() {
 
 #[test]
 fn m68020_with_a_megabyte() {
-    for (name, base) in [("low", 0x0040_0000), ("high", 0x4000_0000)] {
+    for (name, base, profile) in [
+        ("low", 0x0040_0000, &BERLIN_PRO),
+        ("high", 0x4000_0000, &MODULE),
+    ] {
         Later {
             model: Model::M68020,
+            profile,
             base,
-            size: 0x10_0000,
-            start: 0xe4000,
-            text: 0x8000,
             a5: 0,
             bank: None,
             rom: None,
@@ -285,10 +291,8 @@ fn m68030_at_zero() {
     for bank in [0x20_0000, 0x80_0000] {
         Later {
             model: Model::M68030,
+            profile: &TOURNAMENT,
             base: 0,
-            size: 0x4_0000,
-            start: 0x4000,
-            text: 0x8000,
             a5: 0,
             bank: Some((0x8000_0000, bank)),
             rom: None,
@@ -301,10 +305,8 @@ fn m68030_at_zero() {
 fn m68030_genius() {
     Later {
         model: Model::M68030,
+        profile: &GENIUS,
         base: 0x8000_0000,
-        size: 0x4_0000,
-        start: 0x25000,
-        text: 0x8000,
         a5: 0,
         bank: Some((0x4000_0000, 0x8_0000)),
         rom: Some((0x4_0000, 20)),
@@ -329,7 +331,7 @@ fn classic<const N: usize>(
         rom[0x102..0x106].copy_from_slice(&(ram_base + 0x1000).to_be_bytes());
         let rom: Arc<[u8; N]> = rom.into();
         let mut ram = vec![0; ram_size];
-        let (mut pins, mut io) = (Pins::default(), NoIo);
+        let (mut pins, mut io) = (Pins::default(), Unwired(None));
         let mut bus = Bus68k::new(0xff_ffff, &mut pins, &mut io)
             .rom(0, &rom[..], 0)
             .ram(ram_base, &mut ram, 0);
@@ -386,14 +388,14 @@ fn m68k_loops() {
     let mut random = Random(3);
     for _ in 0..200 {
         let mut words = Vec::new();
-        for _ in 0..1 + random.below(9) {
+        for _ in 0..=random.below(9) {
             words.extend_from_slice(random.one(&BODIES));
         }
         words.extend([0x4a28, 0x0020]); // tst.b 32(a0)
         words.push(0x6700 | (0u16.wrapping_sub(words.len() as u16 * 2 + 2) & 0xff)); // beq.s
         let rom: Vec<u8> = words.iter().flat_map(|word| word.to_be_bytes()).collect();
         let mut ram = vec![0; 0x2000];
-        let (mut pins, mut io) = (Pins::default(), NoIo);
+        let (mut pins, mut io) = (Pins::default(), Unwired(None));
         let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io)
             .rom(0, &rom, 0)
             .ram(RAM, &mut ram, 0);
@@ -489,6 +491,28 @@ fn avr() {
     check("AVR");
 }
 
+/// The SPARClite's boot code: copies the whole program to where the board runs it.
+#[rustfmt::skip]
+const SPARC_START: [u32; 17] = [
+    0x0300ac00, // sethi 0xac00, %g1
+    0x821060c0, // or %g1, 0xc0, %g1
+    0x81886000, // wr %g1, 0x0, %psr
+    0x01000000, // nop
+    0x01000000, // nop
+    0x01000000, // nop
+    0x81902002, // wr %g0, 0x2, %wim
+    0x030000a0, // sethi 0xa0, %g1
+    0x05004040, // sethi 0x4040, %g2
+    0x09000034, // sethi 0x34, %g4
+    0x88112128, // or %g4, 0x128, %g4
+    0x88a12004, // subcc %g4, 0x4, %g4
+    0xca004004, // ld [%g1+%g4], %g5
+    0x12bffffe, // bne, to subcc
+    0xca208004, // st %g5, [%g2+%g4]
+    0x81c08000, // jmp %g2
+    0x01000000, // nop
+];
+
 #[test]
 fn sparclite() {
     #[derive(Clone, Debug, PartialEq, Eq)]
@@ -503,27 +527,6 @@ fn sparclite() {
         }
         fn finish(&mut self, _: u32, _: u32, _: u32) {}
     }
-    /// Copies the whole program to where the board runs it.
-    #[rustfmt::skip]
-    const START: [u32; 17] = [
-        0x0300ac00, // sethi 0xac00, %g1
-        0x821060c0, // or %g1, 0xc0, %g1
-        0x81886000, // wr %g1, 0x0, %psr
-        0x01000000, // nop
-        0x01000000, // nop
-        0x01000000, // nop
-        0x81902002, // wr %g0, 0x2, %wim
-        0x030000a0, // sethi 0xa0, %g1
-        0x05004040, // sethi 0x4040, %g2
-        0x09000034, // sethi 0x34, %g4
-        0x88112128, // or %g4, 0x128, %g4
-        0x88a12004, // subcc %g4, 0x4, %g4
-        0xca004004, // ld [%g1+%g4], %g5
-        0x12bffffe, // bne, to subcc
-        0xca208004, // st %g5, [%g2+%g4]
-        0x81c08000, // jmp %g2
-        0x01000000, // nop
-    ];
     const TEXT: usize = 0xd128 / 4;
     install();
     let mut random = Random(7);
@@ -590,7 +593,7 @@ fn sparclite() {
             }
         }
         let mut rom = vec![0; 0x10000];
-        rom[..START.len()].copy_from_slice(&START);
+        rom[..SPARC_START.len()].copy_from_slice(&SPARC_START);
         rom[0x28000 / 4..][..TEXT].copy_from_slice(&words);
         // Four chips, each with one byte of every word.
         let chips: Vec<u8> = (0..4)

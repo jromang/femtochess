@@ -1,11 +1,9 @@
 //! The guest's addresses: how each addressing mode makes one, and what makes sure that it is in
 //! a memory before the access.
 use super::{
-    A, Alu, BASE, BIASED, Builder, D, EA, Emitter, Extent, FRAME, GUEST, HASH_BASE, LIMIT, Load, P,
-    PAGE, PAGE_OFFSET, Page, RAM, Reg, SP, Store, T, TM_HASH_BASE, Test, V, ZERO, signed_byte,
-    signed_half,
+    A, Alu, BASE, BIASED, Builder, D, EA, Emitter, Extent, FRAME, GUEST, LIMIT, Load, P, PAGE,
+    Page, RAM, Reg, SP, Store, T, Test, V, ZERO, signed_byte, signed_half,
 };
-use crate::jit68k::region::{GENIUS_HASH, GENIUS_RAM};
 
 impl Builder<'_> {
     // Fold the scale into Zba SH1ADD/SH2ADD/SH3ADD. A long index
@@ -104,91 +102,94 @@ impl Builder<'_> {
 
     // A displacement from a guarded data base can be resolved at
     // translation time. Only naturally aligned, in-bank operands qualify.
+    // A displacement from a guarded data base can be resolved at
+    // translation time. Only naturally aligned, in-bank operands qualify.
+    // Whether this one does, and is at hand.
     pub(super) fn fixed(&mut self, ea: u32, size: u32) -> bool {
-        let genius_frame = self.genius() && ea == 43;
-        if !genius_frame && self.anchor.is_none() && (self.classic_a5.is_none() || ea != 45) {
-            return false;
-        }
         let Some(disp) = self.peek(self.next).map(signed_half) else {
             return false;
         };
-        if genius_frame {
-            // Genius uses A3 as a frame pointer. Fold the displacement
-            // only after checking the live register and the entire field.
-            let frame = 0x7f00u32;
-            let off = frame.wrapping_add_signed(disp);
-            if off >= 0x20000 || off & ((1 << size) - 1) != 0 {
-                return false;
-            }
-            self.li(T, GENIUS_RAM + frame);
-            self.require(Test::Eq, A.at(3), T);
-            let page = (off + 2048) & !4095;
-            self.memory = if page == 0 {
-                RAM
-            } else {
-                self.li(EA, page);
-                self.add(EA, EA, RAM);
-                EA
-            };
-            self.displacement = off.wrapping_sub(page);
-            self.aligned = true;
-            self.cost += 4;
+        let is_fixed = match ea {
+            43 if let Some(frame) = self.profile.frame => self.in_frame(frame, disp, size),
+            45 if let Some(expected) = self.classic_a5 => self.near_a5(expected, disp, size),
+            45 if let Some(anchor) = self.anchor => self.in_data(anchor, disp, size),
+            46 if self.anchor.is_some() => self.in_local_frame(disp, size),
+            _ => false,
+        };
+        if is_fixed {
             self.next += 2;
-            return true;
-        }
-        if let Some(expected) = self.classic_a5 {
-            let off = expected
-                .wrapping_add_signed(disp)
-                .wrapping_sub(self.ram_base);
-            if !(0x1800..0x2800).contains(&off) || off & ((1 << size) - 1) != 0 {
-                return false;
-            }
-            // Test the live register even when a previous instruction set A5.
-            self.require(Test::Eq, PAGE, LIMIT);
             self.cost += 4;
-            self.next += 2;
-            self.memory = BASE;
-            self.displacement = off.wrapping_sub(0x2000);
             self.aligned = true;
-            return true;
         }
-        let Some(anchor) = self.anchor else {
+        is_fixed
+    }
+
+    /// A3 is a frame pointer. Fold the displacement only after checking the
+    /// live register and the entire field.
+    fn in_frame(&mut self, frame: u32, disp: i32, size: u32) -> bool {
+        let off = frame.wrapping_add_signed(disp);
+        if off >= self.ram_size / 2 || !is_aligned(off, size) {
             return false;
+        }
+        self.li(T, self.ram_base + frame);
+        self.require(Test::Eq, A.at(3), T);
+        let page = (off + 2048) & !4095;
+        self.memory = if page == 0 {
+            RAM
+        } else {
+            self.li(EA, page);
+            self.add(EA, EA, RAM);
+            EA
         };
-        let off = match ea {
-            45 => {
-                let off = anchor.wrapping_add_signed(disp).wrapping_sub(self.ram_base);
-                if !(0x4000..0x8000).contains(&off) || off & ((1 << size) - 1) != 0 {
-                    return false;
-                }
-                if off & !4095 != PAGE_OFFSET {
-                    self.li(EA, off & !4095);
-                }
-                off
-            }
-            46 if (0..4096).contains(&disp) && disp & ((1 << size) - 1) == 0 => {
-                // A frame anywhere in the first 8 KiB of data can
-                // address a further 4 KiB without touching guest code.
-                if !self.frame_checked {
-                    self.require(Test::Ne, FRAME, ZERO);
-                    self.frame_checked = true;
-                }
-                disp.cast_unsigned()
-            }
-            _ => return false,
-        };
-        self.next += 2;
-        self.cost += 4;
-        self.memory = if ea == 46 {
-            FRAME
-        } else if off & !4095 == PAGE_OFFSET {
+        self.displacement = off.wrapping_sub(page);
+        true
+    }
+
+    /// The middle of the MC68000's data, to which BASE points.
+    fn near_a5(&mut self, expected: u32, disp: i32, size: u32) -> bool {
+        let off = expected
+            .wrapping_add_signed(disp)
+            .wrapping_sub(self.ram_base);
+        if !(0x1800..0x2800).contains(&off) || !is_aligned(off, size) {
+            return false;
+        }
+        // Test the live register even when a previous instruction set A5.
+        self.require(Test::Eq, PAGE, LIMIT);
+        self.memory = BASE;
+        self.displacement = off.wrapping_sub(0x2000);
+        true
+    }
+
+    fn in_data(&mut self, anchor: u32, disp: i32, size: u32) -> bool {
+        let off = anchor.wrapping_add_signed(disp).wrapping_sub(self.ram_base);
+        if !(0x4000..0x8000).contains(&off) || !is_aligned(off, size) {
+            return false;
+        }
+        let page = off & !4095;
+        self.memory = if Some(page) == self.profile.data_page {
             PAGE
         } else {
+            self.li(EA, page);
             self.add(EA, EA, RAM);
             EA
         };
         self.displacement = (off & 4095).wrapping_sub(2048);
-        self.aligned = true;
+        true
+    }
+
+    // A frame anywhere in the first 8 KiB of data can
+    // address a further 4 KiB without touching guest code.
+    fn in_local_frame(&mut self, disp: i32, size: u32) -> bool {
+        let off = disp.cast_unsigned();
+        if off >= 4096 || !is_aligned(off, size) {
+            return false;
+        }
+        if !self.frame_checked {
+            self.require(Test::Ne, FRAME, ZERO);
+            self.frame_checked = true;
+        }
+        self.memory = FRAME;
+        self.displacement = off.wrapping_sub(2048);
         true
     }
 
@@ -200,12 +201,15 @@ impl Builder<'_> {
     }
 
     pub(super) fn address_for_memory(&mut self, ea: u32, size: u32, write: bool) -> Option<()> {
-        if self.genius() && (16..32).contains(&ea) && ea & 7 != 2 && (write || size < 2 || ea == 29)
+        if self.is_high()
+            && (16..32).contains(&ea)
+            && ea & 7 != 2
+            && (write || size < 2 || ea == 29)
         {
             // Fold (An) and (An)+ into the bank check. A2 also
             // addresses the hash bank. Only (A5)+ routinely reads
             // aligned long pointers, so keep split loads elsewhere.
-            self.genius_aligned(A.at(ea), size, write);
+            self.high_aligned(A.at(ea), size, write);
             return Some(());
         }
         // d8(A5,Xn) has a constant base. Fold the bank subtraction
@@ -224,17 +228,17 @@ impl Builder<'_> {
                         .wrapping_add_signed(signed_byte(ext)),
                 );
                 self.indexed(ext, EA)?;
-                self.checked_offset(size, write, false, false);
+                self.checked_offset(size, write);
                 return Some(());
             }
         }
         let rom = !write
             && self.rom
-            && !self.genius()
+            && !self.is_high()
             && (self.classic.is_some() || self.text.len() == 4096 || matches!(ea, 48..=55));
         if self.anchor.is_some() && (16..32).contains(&ea) && (ea != 16 || size == 2) {
             self.sub(EA, A.at(ea), BASE);
-            self.checked_offset(size, write, false, false);
+            self.checked_offset(size, write);
             return Some(());
         }
         self.addr(ea, size)?;
@@ -265,24 +269,15 @@ impl Builder<'_> {
     }
 
     pub(super) fn data_pointer(&mut self, ea: u32, size: u32, write: bool) {
-        // Genius walks word fields in main RAM via d16(A2). Avoid
-        // probing the hash bank on every iteration. An unexpected
-        // address still falls back through the normal bus guard.
-        if self.genius() && ea == 42 && size == 1 && !write {
-            return self.pointer(size, false);
-        }
-        // The 040 probes the table via A0, the 030 engines via A2.
-        // Select it only when the bus supplies the entire linear mapping.
-        let base = match self.anchor {
-            Some(_) if matches!(ea, 16 | 40) && size <= 1 => HASH_BASE,
-            None if self.hash_bytes != 0 && matches!(ea, 18 | 26 | 34 | 42 | 50) => {
-                if self.ram_base == GENIUS_RAM {
-                    GENIUS_HASH
-                } else {
-                    TM_HASH_BASE
-                }
-            }
-            _ => return self.primary_pointer(size, write),
+        // Select the hash table only when the bus supplies the entire linear
+        // mapping. An unexpected address still falls back through the normal
+        // bus guard.
+        let bank = self.profile.hash_bank.as_ref();
+        let Some(base) = bank
+            .filter(|bank| self.hash_bytes != 0 && (bank.holds)(ea, size, write))
+            .map(|bank| bank.base)
+        else {
+            return self.primary_pointer(size, write);
         };
         self.li(T, base);
         self.sub(T, EA, T);
@@ -312,7 +307,7 @@ impl Builder<'_> {
         self.require_in(address, Extent::Aligned { align, scratch });
     }
 
-    pub(super) fn genius_aligned(&mut self, addr: Reg, size: u32, write: bool) {
+    pub(super) fn high_aligned(&mut self, addr: Reg, size: u32, write: bool) {
         self.binvi(EA, addr, 31);
         self.require_in(EA, in_page(if write { 17 } else { 18 }, size, 0));
         self.add(EA, EA, RAM);
@@ -320,17 +315,17 @@ impl Builder<'_> {
     }
 
     pub(super) fn primary_pointer(&mut self, size: u32, write: bool) {
-        if self.genius() && write {
+        if self.is_high() && write {
             // Stack and data stores in the lower half need just one
             // range/alignment check. All translated code is above it.
-            self.genius_aligned(EA, size, true);
+            self.high_aligned(EA, size, true);
         } else {
             self.pointer(size, write);
         }
     }
 
     pub(super) fn pointer(&mut self, size: u32, write: bool) {
-        if self.genius() {
+        if self.is_high() {
             // Subtracting 0x80000000 modulo 2^32 just flips the top bit.
             self.binvi(EA, EA, 31);
             if !write && size == 2 {
@@ -349,15 +344,14 @@ impl Builder<'_> {
             self.point(0, false);
             return;
         }
-        let large = self.classic.is_none() && self.text.len() == 0x8000;
-        let relocated = large && self.ram_base != 0;
-        if relocated || (self.ram_base != self.base && !large) {
+        let large = self.is_large();
+        if large && self.ram_base != 0 || self.ram_base != self.base && !large {
             self.li(T, self.ram_base);
             self.sub(EA, EA, T);
         } else if !large {
             self.sub(EA, EA, BASE);
         }
-        self.checked_offset(size, write, large, relocated);
+        self.checked_offset(size, write);
     }
 
     /// The address EA is not in the `count` pages of `1 << shift` bytes of
@@ -372,7 +366,7 @@ impl Builder<'_> {
         self.require_in(EA, outside);
     }
 
-    pub(super) fn checked_offset(&mut self, size: u32, write: bool, large: bool, megabyte: bool) {
+    pub(super) fn checked_offset(&mut self, size: u32, write: bool) {
         self.point(if self.anchor.is_some() { BIASED } else { 0 }, false);
         if write && size != 0 && self.anchor.is_some() {
             // Rotate the low alignment bits into the page number. Only
@@ -384,13 +378,7 @@ impl Builder<'_> {
         if size != 0 {
             self.require_aligned(EA, if write { size } else { 1 }, T);
         }
-        let ram = if megabyte {
-            0x100000
-        } else if large {
-            0x40000
-        } else {
-            self.ram_bytes()
-        };
+        let (large, ram) = (self.is_large(), self.ram_size);
         if !write && size == 2 {
             let last = Extent::AtMost {
                 last: ram - 4,
@@ -411,10 +399,15 @@ impl Builder<'_> {
         self.add(EA, EA, RAM);
     }
 
-    /// The size of the primary bank, but for the machines whose code runs
-    /// from the middle of it.
-    pub(super) fn ram_bytes(&self) -> u32 {
-        self.classic.map_or(0x8000, |map| map.ram)
+    /// Whether the text is in the middle of a larger RAM.
+    pub(super) fn is_large(&self) -> bool {
+        self.classic.is_none() && self.end == 0x8000
+    }
+
+    /// Whether that RAM is at the start of the upper half of the address
+    /// space, where a bit tells an address from an offset.
+    pub(super) fn is_high(&self) -> bool {
+        self.is_large() && self.ram_base == 1 << 31
     }
 
     pub(super) fn load(&mut self, size: u32) {
@@ -541,4 +534,8 @@ pub(super) fn in_page(shift: u32, size: u32, number: u32) -> Extent {
         page: Page::Number(number),
         scratch: T,
     }
+}
+
+fn is_aligned(offset: u32, size: u32) -> bool {
+    offset & ((1 << size) - 1) == 0
 }

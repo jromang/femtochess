@@ -24,16 +24,11 @@ mod live;
 mod locality;
 mod lower;
 mod moves;
-mod order;
 mod returns;
 mod scan;
 mod schedule;
 mod trace;
 
-// Secondary bank used by 68040 chess engines.
-pub(super) const HASH_BASE: u32 = 0x28_0000;
-pub(super) const HASH_BYTES: usize = 0x10_0000;
-pub(super) const TM_HASH_BASE: u32 = 0x8000_0000;
 // All JAL displacements must fit signed 21 bits, including backward exits.
 const MAX_WORDS: usize = 255 * 1024;
 const HEADER: Header = Header::Jump;
@@ -52,7 +47,6 @@ const FRAME: Reg = STEPS;
 // After the entry check A5 is constant. Use its host register for
 // the most frequently addressed data page until the next side exit.
 const PAGE: Reg = A.at(5);
-const PAGE_OFFSET: u32 = 0x5000;
 const NZ: Reg = Reg::new(10);
 const RAM: Reg = Reg::new(11);
 const LEFT: Reg = Reg::new(12);
@@ -70,7 +64,7 @@ const BANK_BYTES: Reg = Reg::new(13);
 const SAVED: [Reg; 13] = Reg::all([1, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
 const FIELDS: [Reg; 6] = [P, LEFT, STEPS, X, CV, NZ];
 
-use crate::jit68k::Target;
+use crate::jit68k::{JitProfile, Recorded, Target};
 use crate::rv32::{Compiled, Seed, signed_byte, signed_half, slots};
 use femtochess_rv32::{
     Alu, AluImm, Bank, Code, Emitter, Error, Extent, Guard, Header, Hole, Imm, Inst, Layout, Load,
@@ -113,8 +107,46 @@ enum Predicate {
     MoveQuick(Reg, i32),
 }
 
+/// What to translate, and where it is.
+#[derive(Clone, Copy)]
+pub(super) struct Source<'a> {
+    pub(super) text: &'a [u8],
+    /// The guest's address of the text.
+    pub(super) base: u32,
+    pub(super) ram_base: u32,
+    pub(super) ram_size: u32,
+    /// Whether there is a ROM at zero to read.
+    pub(super) rom: bool,
+    /// The value of A5, if it is to stay the same.
+    pub(super) anchor: Option<u32>,
+    /// The size of the hash table's bank, or 0.
+    pub(super) hash_bytes: usize,
+    pub(super) profile: &'static JitProfile,
+    pub(super) classic: Option<super::classic::Map>,
+}
+
+#[cfg(test)]
+impl Source<'static> {
+    /// The 68040's search as it is in the machine, without its text.
+    fn fidelity() -> Self {
+        const RAM: u32 = 0x101_8000;
+        Self {
+            text: &[],
+            base: RAM,
+            ram_base: RAM,
+            ram_size: 0x8000,
+            rom: true,
+            anchor: Some(RAM + 0x4ce0),
+            hash_bytes: 0x10_0000,
+            profile: &crate::eag68k::EAG_040,
+            classic: None,
+        }
+    }
+}
+
 struct Builder<'a> {
     target: Target,
+    profile: &'static JitProfile,
     predicate: Option<(u32, Predicate)>,
     classic: Option<super::classic::Map>,
     classic_a5: Option<u32>,
@@ -123,6 +155,7 @@ struct Builder<'a> {
     end: u32,
     base: u32,
     ram_base: u32,
+    ram_size: u32,
     rom: bool,
     anchor: Option<u32>,
     hash_bytes: usize,
@@ -311,7 +344,7 @@ impl Builder<'_> {
     /// blocks. Empty where every word does.
     fn targets(&mut self) -> Vec<bool> {
         let mut targets = Vec::new();
-        if !(self.rom && self.end == 0x4000 || self.genius()) {
+        if !(self.rom && self.end == 0x4000 || self.profile.mixed) {
             return targets;
         }
         targets.resize(self.text.len() / 2, false);
@@ -322,10 +355,10 @@ impl Builder<'_> {
         };
         for pc in (0..self.end).step_by(2) {
             let op = self.word(pc);
-            // Genius interleaves a word of data before routines reached
+            // Some programs have a word of data before routines reached
             // by indirect jump. After an RTS or BRA, allow re-entry past
             // that word even if the linear scan decoded it as an opcode.
-            if self.genius() && (op == 0x4e75 || op >> 8 == 0x60) {
+            if self.profile.mixed && (op == 0x4e75 || op >> 8 == 0x60) {
                 let entry = pc + 4 + if op == 0x6000 { 2 } else { 0 };
                 if let Some(wanted) = self.wanted.get_mut(index(entry)) {
                     *wanted = true;
@@ -354,13 +387,15 @@ impl Builder<'_> {
         targets
     }
 
-    // The order and return hints refer to offsets in this 16 KiB
-    // executable bank. Other maps retain their original linear layout.
-    fn has_recorded_order(&self) -> bool {
-        self.rom
-            && self.base == 0x101_8000
-            && self.anchor == Some(0x101_cce0)
-            && self.text.len() == 0x4000
+    /// What was recorded of the text, if it is the one: the order and the
+    /// return hints refer to offsets in it.
+    fn recorded(&self) -> Option<&'static Recorded> {
+        self.profile.recorded.filter(|recorded| {
+            self.rom
+                && self.end == 0x4000
+                && self.base == self.ram_base
+                && self.anchor == self.ram_base.checked_add(recorded.anchor)
+        })
     }
 
     fn linear_pass(&mut self, targets: &[bool]) -> Result<(), Error> {
@@ -462,7 +497,7 @@ impl Builder<'_> {
                 self.charge();
                 break;
             }
-            if self.genius() && self.code.entry(index(at)).is_none() {
+            if self.profile.mixed && self.code.entry(index(at)).is_none() {
                 self.wanted[index(at)] = true;
             }
             // The final instruction may be the one crossing the deadline.
@@ -574,10 +609,6 @@ impl Builder<'_> {
             1 => hi,
             _ => hi << 16 | self.fetch()?,
         })
-    }
-
-    fn genius(&self) -> bool {
-        self.classic.is_none() && self.text.len() == 0x8000 && self.ram_base == super::GENIUS_RAM
     }
 
     // Classic ROMs run to a clock deadline. Use x9 for the read-only
@@ -715,15 +746,18 @@ fn reads_value(word: Word, reg: Reg) -> bool {
     }
 }
 
-pub(super) fn compile(
-    text: &[u8],
-    base: u32,
-    ram_base: u32,
-    rom: bool,
-    anchor: Option<u32>,
-    hash_bytes: usize,
-    classic: Option<super::classic::Map>,
-) -> Result<Compiled, Error> {
+pub(super) fn compile(source: Source<'_>) -> Result<Compiled, Error> {
+    let Source {
+        text,
+        base,
+        ram_base,
+        ram_size,
+        rom,
+        anchor,
+        hash_bytes,
+        profile,
+        classic,
+    } = source;
     let end = u32::try_from(text.len()).map_err(|_| Error::TooLong(text.len()))?;
     let entries = index(end);
     let words = match end {
@@ -747,12 +781,14 @@ pub(super) fn compile(
     };
     let mut b = Builder {
         target: Target::current(),
+        profile,
         classic,
         classic_a5,
         text,
         end,
         base,
         ram_base,
+        ram_size,
         rom,
         anchor,
         hash_bytes,
@@ -785,26 +821,26 @@ pub(super) fn compile(
     let frame = b.entry();
     let body_start = b.code.len();
     let targets = b.targets();
-    let is_ordered = b.has_recorded_order();
-    let ordered_end = if is_ordered {
-        b.ordered_pass(&targets)?
+    let recorded = b.recorded();
+    let ordered_end = if let Some(recorded) = recorded {
+        b.ordered_pass(recorded, &targets)?
     } else {
         b.linear_pass(&targets)?;
         body_start
     };
 
     // Data intermixed with instructions can cause the linear pass to
-    // miss a target. On Genius, compiling every extension word as well
+    // miss a target. Where data is mixed with the code, compiling every extension word as well
     // as all the resumable instructions would overflow the code buffer.
     if classic.is_none() {
         for pc in (0..end).step_by(2) {
-            if b.code.entry(index(pc)).is_none() && (!b.genius() || b.wanted[index(pc)]) {
+            if b.code.entry(index(pc)).is_none() && (!profile.mixed || b.wanted[index(pc)]) {
                 let next = b.translate(pc, &[])?;
                 b.continue_at(next);
             }
         }
     }
-    if classic.is_some() || b.genius() {
+    if classic.is_some() || profile.mixed {
         // Compile missed branch destinations. Indirect jumps to extension
         // words leave via dispatch with their original P still live.
         let mut i = 0;
@@ -835,7 +871,7 @@ pub(super) fn compile(
             b.code.set_jump(site, to);
         }
     }
-    if is_ordered {
+    if recorded.is_some() {
         locality::dense(&mut b.code[frame])?;
         locality::dense(&mut b.code[body_start..])?;
     }
@@ -847,17 +883,15 @@ pub(super) fn compile(
         dispatch: b.dispatch,
         exit: b.exit,
     };
-    // Genius warms up in the book reader. Promoting those routines
-    // during the first move costs more than they save in the search.
-    let seed = if b.genius() {
-        None
-    } else {
+    let seed = if profile.second {
         Seed::new(&b.code, layout)
+    } else {
+        None
     };
     let target = b.target;
     let binary = if crate::rv32::COMPRESSED {
         b.code.finish_compact(HEADER, |words, labels| {
-            if is_ordered && target == Target::P4 {
+            if recorded.is_some() && target == Target::P4 {
                 let range = body_start..ordered_end;
                 schedule::run(&mut words[range.clone()], &labels[range]);
             }

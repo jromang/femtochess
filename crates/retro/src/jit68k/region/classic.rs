@@ -91,15 +91,17 @@ impl Classic {
                 rom: bus.rom.len() as u32,
                 count_steps,
             };
-            let code = emit::compile(
-                &bus.rom[base as usize..base as usize + len],
+            let code = emit::compile(emit::Source {
+                text: &bus.rom[base as usize..base as usize + len],
                 base,
-                bus.ram_base,
-                true,
-                None,
-                0,
-                Some(map),
-            )
+                ram_base: bus.ram_base,
+                ram_size: map.ram,
+                rom: true,
+                anchor: None,
+                hash_bytes: 0,
+                profile: &crate::jit68k::FAST_RAM,
+                classic: Some(map),
+            })
             // The interpreter goes on alone with what cannot be translated.
             .ok()
             .and_then(|compiled| {

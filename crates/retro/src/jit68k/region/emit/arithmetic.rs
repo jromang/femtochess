@@ -1,7 +1,7 @@
 //! Sums, logic and shifts, with the flags that they set.
 use super::{
-    Alu, AluImm, Builder, CV, D, EA, Emitter, Flags, GUEST, Imm, NZ, P, PAGE, PAGE_OFFSET,
-    Predicate, Reg, T, Test, V, X, ZERO, lower::Opcode, signed_byte, signed_half,
+    Alu, AluImm, Builder, CV, D, EA, Emitter, Flags, GUEST, Imm, NZ, P, PAGE, Predicate, Reg, T,
+    Test, V, X, ZERO, lower::Opcode, signed_byte, signed_half,
 };
 
 impl Builder<'_> {
@@ -193,7 +193,7 @@ impl Builder<'_> {
     // No intermediate result can escape through an I/O or alignment
     // guard. Only the final arithmetic sets the visible flags, including X.
     pub(super) fn word_sum(&mut self, anchor: u32, dn: Reg) {
-        let page = self.ram_base.wrapping_add(PAGE_OFFSET);
+        let page = self.ram_base + self.profile.data_page.unwrap_or(0);
         let mut terms = self.text[self.next as usize..]
             .as_chunks::<4>()
             .0

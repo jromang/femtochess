@@ -2,14 +2,14 @@
 //! counter, and the end, which puts them back.
 use super::{
     A, BANK_BYTES, BASE, Builder, EA, Emitter, FIELDS, FRAME, FRAME_BYTES, GUEST, LIMIT, P, PAGE,
-    PAGE_OFFSET, RAM, ROM_BYTES, SAVED, SP, STEPS, T, Test, V, ZERO, slots,
+    RAM, ROM_BYTES, SAVED, SP, STEPS, T, Test, V, ZERO, slots,
 };
 
 impl Builder<'_> {
     pub(super) fn entry(&mut self) -> std::ops::Range<usize> {
         // Only checked even offsets can reach the indirect jump.
         self.table_address(EA);
-        let role = self.v5_role();
+        let role = self.role();
         let stack = if self.hash_bytes != 0 || role.is_some() {
             80
         } else {
@@ -46,13 +46,7 @@ impl Builder<'_> {
             self.li(LIMIT, expected);
         } else {
             self.li(BASE, self.base);
-            let limit = if self.genius() {
-                // First word that cannot start a 32-bit read.
-                0x1ffff
-            } else {
-                self.ram_bytes()
-            };
-            self.li(LIMIT, limit);
+            self.li(LIMIT, self.limit());
         }
         for (i, r) in GUEST.iter() {
             self.lw(r, FRAME_BYTES, 4 * i);
@@ -76,7 +70,7 @@ impl Builder<'_> {
             self.li(T, anchor);
             self.skip(Test::Eq, T, PAGE, 1);
             mismatch = Some(self.code.hole());
-            self.li(T, PAGE_OFFSET);
+            self.li(T, self.profile.data_page.unwrap_or(0));
             self.add(PAGE, RAM, T);
         }
         self.dispatch = self.code.len();
@@ -127,5 +121,18 @@ impl Builder<'_> {
         self.add(FRAME, FRAME, RAM);
         self.skip(Test::Eq, T, P, 1);
         self.mov(FRAME, ZERO);
+    }
+
+    /// What an offset in the RAM is compared with.
+    fn limit(&self) -> u32 {
+        if self.is_high() {
+            // First word that cannot start a 32-bit read.
+            self.ram_size / 2 - 1
+        } else if self.is_large() {
+            // Not looked at: an access to such a RAM compares its page.
+            self.end
+        } else {
+            self.ram_size
+        }
     }
 }

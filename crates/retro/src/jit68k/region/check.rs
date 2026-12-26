@@ -7,6 +7,7 @@
 use super::copy_test::NoIo;
 use super::{BANK, Region, TEXT, check_copy};
 use crate::bus68k::{Bus68k, Pins};
+use crate::eag68k::EAG_040;
 use m68k::{Cpu, Model};
 use std::sync::Arc;
 
@@ -136,7 +137,7 @@ impl Board {
 }
 
 fn compile(bus: &Bus68k<'_>, anchor: Option<u32>) -> Arc<Region> {
-    Region::compile(bus, 0..TEXT, anchor).expect("a region")
+    Region::compile(bus, &EAG_040, anchor).expect("a region")
 }
 
 /// A 68040 at `pc` in the region, with the A5 that it was compiled for.

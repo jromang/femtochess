@@ -2,7 +2,7 @@
 //! fourth argument is supplied only by the dual-CPU scheduler. A native
 //! instruction can read the cached status but never mutate a latch.
 use super::{Builder, EA, Emitter, Hole, LEFT, P, Reg, SP, T, Test, V, ZERO};
-use crate::eag68k::{Handoff, LINK_SLICE};
+use crate::eag68k::{Handoff, LINK_SLICE, V5};
 use femtochess_rv32::Fence;
 use std::mem::offset_of;
 
@@ -27,19 +27,12 @@ struct Forward {
     b: Reg,
 }
 
-pub(super) enum Role {
-    Primary,
-    Secondary,
-}
-
 impl Builder<'_> {
-    pub(super) fn v5_role(&self) -> Option<Role> {
-        let map = self.classic?;
-        match (self.base, map.ram, self.ram_base, map.rom) {
-            (0, 0x4000, 0x104000, 0x20000) => Some(Role::Primary),
-            (0, 0x4000, 0x44000, 0x10000) => Some(Role::Secondary),
-            _ => None,
-        }
+    /// Which of two processors that hand over to one another the text is
+    /// for, if it is one of these.
+    pub(super) fn role(&self) -> Option<V5> {
+        let map = self.classic.filter(|_| self.base == 0)?;
+        V5::of(self.ram_base, map.ram, map.rom)
     }
 
     fn forward(&mut self, test: Test, a: Reg, b: Reg) -> Forward {
@@ -52,7 +45,7 @@ impl Builder<'_> {
         self.code.branch_here(from.hole, from.test, from.a, from.b);
     }
 
-    pub(super) fn handoff(&mut self, role: Role) {
+    pub(super) fn handoff(&mut self, role: V5) {
         self.lw(EA, SP, 64);
         let ordinary = self.forward(Test::Eq, EA, ZERO);
         let guard = self.forward(Test::Lt, ZERO, LEFT);
@@ -63,8 +56,8 @@ impl Builder<'_> {
         let outside = self.forward(Test::Geu, T, V);
         self.sw(P, SP, 68);
         match role {
-            Role::Primary => self.primary(),
-            Role::Secondary => self.secondary(),
+            V5::Primary => self.primary(),
+            V5::Secondary => self.secondary(),
         }
         self.lw(P, SP, 68);
         for at in [ordinary, guard, outside] {

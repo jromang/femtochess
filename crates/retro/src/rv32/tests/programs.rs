@@ -9,7 +9,9 @@
 use super::host;
 use crate::bus68k::{Bus68k, Io68k, Pins, run_slice};
 use crate::cpu::{arm, avr8, h8, h8s, sparclite};
-use crate::jit68k::Target;
+use crate::eag68k::EAG_040;
+use crate::jit68k::{FAST_RAM, JitProfile, Target};
+use crate::modular::{MODULE, TOURNAMENT};
 use m68k::{Model, Processor, Size};
 use std::sync::Arc;
 
@@ -440,8 +442,12 @@ const M68K: [u16; 44] = [
     0x4e75, // rts
 ];
 
-struct NoIo;
+/// No device, and what the machine tells the translator.
+struct NoIo(Option<&'static JitProfile>);
 impl Io68k for NoIo {
+    fn jit_profile(&self) -> Option<&'static JitProfile> {
+        self.0
+    }
     fn read(&mut self, _: &mut Pins, address: u32, _: Size) -> u32 {
         panic!("a read outside the memories, at {address:#x}")
     }
@@ -456,13 +462,13 @@ fn m68k_bytes() -> Vec<u8> {
 
 /// A later processor with the program in its RAM, `at` that offset, and its data outside what
 /// is translated.
-fn in_ram(model: Model, base: u32, size: usize, at: usize, a5: u32) {
+fn in_ram(model: Model, profile: &'static JitProfile, base: u32, at: usize, a5: u32) {
     let table = base + if at < 0x4000 { 0x5000 } else { 0x1_0000 };
     let program = m68k_bytes();
-    let mut ram = vec![0xff; size];
+    let mut ram = vec![0xff; profile.ram];
     ram[at..at + program.len()].copy_from_slice(&program);
     let rom = vec![0u32; 0x40000 / 4];
-    let (mut pins, mut io) = (Pins::default(), NoIo);
+    let (mut pins, mut io) = (Pins::default(), NoIo(Some(profile)));
     let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io).ram(base, &mut ram, 0);
     // The machine at zero has its ROM elsewhere.
     if base != 0 {
@@ -482,32 +488,32 @@ fn in_ram(model: Model, base: u32, size: usize, at: usize, a5: u32) {
 
 #[test]
 fn m68020() {
-    in_ram(Model::M68020, 0x0080_0000, 0x8000, 0x200, 0);
+    in_ram(Model::M68020, &FAST_RAM, 0x0080_0000, 0x200, 0);
 }
 
 /// The Fidelity's layout, which goes by addresses and by A5, on a PC and on the board.
 #[test]
 fn m68040() {
     const BASE: u32 = 0x0101_8000;
-    in_ram(Model::M68040, BASE, 0x8000, 0x200, BASE + 0x4ce0);
+    in_ram(Model::M68040, &EAG_040, BASE, 0x200, BASE + 0x4ce0);
 }
 
 #[test]
 fn m68040_in_the_layout_of_the_board() {
     const BASE: u32 = 0x0101_8000;
     Target::P4.select();
-    in_ram(Model::M68040, BASE, 0x8000, 0x200, BASE + 0x4ce0);
+    in_ram(Model::M68040, &EAG_040, BASE, 0x200, BASE + 0x4ce0);
 }
 
 /// Mephisto's 68020 modules and tournament machines, whose search runs in the middle of the RAM.
 #[test]
 fn m68020_with_a_megabyte() {
-    in_ram(Model::M68020, 0x4000_0000, 0x10_0000, 0xe6000, 0);
+    in_ram(Model::M68020, &MODULE, 0x4000_0000, 0xe6000, 0);
 }
 
 #[test]
 fn m68030_at_zero() {
-    in_ram(Model::M68030, 0, 0x40000, 0x6000, 0);
+    in_ram(Model::M68030, &TOURNAMENT, 0, 0x6000, 0);
 }
 
 /// An MC68000 with the program in a ROM of `N` bytes.
@@ -522,7 +528,7 @@ fn in_rom<const N: usize>(
     rom[AT as usize..][..program.len()].copy_from_slice(&program);
     let rom: Arc<[u8; N]> = rom.into();
     let mut ram = vec![0; ram_size];
-    let (mut pins, mut io) = (Pins::default(), NoIo);
+    let (mut pins, mut io) = (Pins::default(), NoIo(None));
     let mut bus = Bus68k::new(0xff_ffff, &mut pins, &mut io)
         .rom(0, &rom[..], 0)
         .ram(ram_base, &mut ram, 0);
@@ -582,7 +588,7 @@ fn m68030_polling_loop() {
     host::install();
     let rom: Vec<u8> = LOOP.iter().flat_map(|word| word.to_be_bytes()).collect();
     let mut ram = vec![0; 0x1000];
-    let (mut pins, mut io) = (Pins::default(), NoIo);
+    let (mut pins, mut io) = (Pins::default(), NoIo(None));
     let mut bus = Bus68k::new(u32::MAX, &mut pins, &mut io)
         .rom(0, &rom, 0)
         .ram(RAM, &mut ram, 0);

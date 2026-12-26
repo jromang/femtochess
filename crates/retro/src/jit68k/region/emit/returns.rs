@@ -1,33 +1,8 @@
 //! Guarded links for frequent indirect branches on top of Pairs.
 use super::{A, Builder, Emitter, Imm, P, Reg, Resume, T, Test, V};
 
-// Relative entry and destination offsets from V11 1.Na3. These hints
-// only affect the ordered copy. The loaded instruction decides whether
-// a comparison is legal, and a miss keeps the original dispatch.
-pub(super) fn targets(entry: u16) -> &'static [u16] {
-    match entry {
-        0x174c => &[0x0292],
-        0x0692 => &[0x02c6],
-        0x0d6a | 0x0cce => &[0x02ca],
-        0x0c80 | 0x0c70 => &[0x029a],
-        0x0ef0 => &[0x03f4],
-        0x1246 => &[0x04a2],
-        0x2de4 => &[0x0454],
-        0x3b8a => &[0x2d00],
-        0x30ee => &[0x2ce4],
-        0x08b4 => &[0x0368],
-        0x0bec => &[0x04ac],
-        0x08e8 => &[0x039c],
-        0x1ec6 => &[0x1a14],
-        0x108c => &[0x0e90, 0x0ea0, 0x100e],
-        0x1642 | 0x12da | 0x12ec | 0x15a0 => &[0x0ede, 0x0e8a, 0x0eac],
-        0x12ae => &[0x0e8a, 0x0ede, 0x0eac],
-        0x08cc => &[0x07b4, 0x07d4],
-        0x13be => &[0x0eac, 0x0e8a, 0x0ede],
-        _ => &[],
-    }
-}
-
+// The hints only affect the ordered copy. The loaded instruction decides
+// whether a comparison is legal, and a miss keeps the original dispatch.
 impl Builder<'_> {
     fn candidates(&self) -> impl Iterator<Item = u32> + use<> {
         let len = self.end;
@@ -96,22 +71,32 @@ impl Builder<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::targets;
-    use crate::jit68k::region::{TEXT, emit};
+    use crate::jit68k::region::TEXT;
+    use crate::jit68k::region::emit::Source;
 
     #[test]
     fn only_eligible_transfers_gain_links() {
-        let base = 0x101_8000;
+        let source = Source::fidelity();
+        let recorded = source.profile.recorded.expect("a game");
         let compile = |entry: u16, op: u16| {
             let mut text = vec![0xff; TEXT];
             let at = usize::from(entry);
             text[at..at + 2].copy_from_slice(&op.to_be_bytes());
-            let image = emit::compile(&text, base, base, true, Some(base + 0x4ce0), 0, None);
+            let image = super::super::compile(Source {
+                text: &text,
+                ..source
+            });
             image.expect("an image").binary.words().len()
         };
         // Two blocks of the order, one of which is known to go to three places.
         let (known, unknown) = (0x108c, 0x1088);
-        assert_eq!((targets(known).len(), targets(unknown).len()), (3, 0));
+        assert_eq!(
+            (
+                recorded.targets(known).len(),
+                recorded.targets(unknown).len(),
+            ),
+            (3, 0)
+        );
         assert!(compile(known, 0x4e75) > compile(unknown, 0x4e75));
         // Even at a predicted site, a call must still push its return PC.
         assert_eq!(compile(known, 0x4e91), compile(unknown, 0x4e91));

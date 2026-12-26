@@ -43,7 +43,7 @@ impl Builder<'_> {
         self.copy_bounds(src, dst, 4 * n * count, clocks - 8);
         // Only the copy of 256 bytes is worth the vector unit.
         let vector =
-            self.has_recorded_order() && self.target == Target::P4 && (n, count) == (16, 4);
+            self.recorded().is_some() && self.target == Target::P4 && (n, count) == (16, 4);
         let done = vector.then(|| self.vector_copy(counter));
         // Without it, or for spans that it cannot copy, a word at a time. The
         // guest registers and clocks below use the original trip count.

@@ -4,6 +4,7 @@
 
 pub(super) mod counted;
 mod idle;
+mod profile;
 mod region;
 pub use crate::rv32::{Bounds, Image, Native, install_regions};
 #[cfg(any(feature = "board-bench", feature = "m68k-jit-check"))]
@@ -15,6 +16,10 @@ pub use region::classic::check_classic;
 pub(crate) use region::classic::{Classic, Frame};
 mod rv32;
 mod translate;
+pub(crate) use profile::{HashBank, JitProfile, Recorded, Rom};
+
+/// The profile of the machines that have nothing but their fast RAM.
+pub(crate) static FAST_RAM: JitProfile = JitProfile::FAST_RAM;
 
 use crate::bus68k::{self, Bus68k};
 use femtochess_rv32::Binary;
@@ -200,6 +205,9 @@ impl Cache {
         }))
     }
 
+    /// Runs the guest for at least `cycles` clocks: by the translation of its
+    /// search, by that of the loop that it waits in, and by the interpreter
+    /// between them. Returns its clocks and its instructions.
     pub(crate) fn run(
         &mut self,
         processor: &mut Processor,
@@ -221,56 +229,9 @@ impl Cache {
         {
             return bus68k::interpret(processor, bus, cycles, 0, bus68k::NO_LOOP);
         }
-        let mut used = 0;
-        let mut steps = 0;
-        let offset = cpu.pc.wrapping_sub(bus.ram_base) as usize;
-        if !self.region_failed
-            && cycles >= 32
-            && let Some(window) = region::Region::window(cpu, bus)
-            // Polling extends into the second page, especially on the
-            // 32 Bit modules. Let traces handle those loops on entry.
-            // Search routines share the page, so resume an existing
-            // region there when no polling trace is active.
-            && (window.start == 0
-                || offset >= window.start + match bus.ram_base {
-                    region::GENIUS_RAM => 0x1000,
-                    0x4000_0000 => 0x2000,
-                    _ => 0x1400,
-                }
-                || (bus.ram_base == region::GENIUS_RAM || offset >= window.start + 0x1000)
-                    && self.region.is_some() && self.trace.is_none())
-            && (window.contains(&offset)
-                || bus.ram_base != 0 && self.region.is_some() && self.trace.is_none())
-        {
-            if !checked && self.region.as_ref().is_some_and(|r| !r.valid(bus)) {
-                self.region = None;
-            }
-            if self.region.is_none() && window.contains(&offset) {
-                let anchor = (!count_steps
-                    && cpu.model == m68k::Model::M68040
-                    && (0x4000..0x8000).contains(&cpu.a[5].wrapping_sub(bus.ram_base)))
-                .then_some(cpu.a[5]);
-                self.region = region::Region::compile(bus, window, anchor);
-                // Don't keep recompiling an oversized image or retrying a
-                // failed PSRAM allocation on every slice of this machine.
-                self.region_failed = self.region.is_none();
-            }
-            if let Some(region) = &self.region
-                && (!count_steps || !region.cycles_only)
-            {
-                (used, steps) = region.run(
-                    cpu,
-                    bus,
-                    0,
-                    cycles,
-                    self.trace.as_ref().map(|t| t.pc),
-                    &mut self.rom_page,
-                );
-                bus.text_checked = !bus.text_written;
-                if used >= cycles {
-                    return (used, steps);
-                }
-            }
+        let (mut used, mut steps) = self.search(cpu, bus, cycles, count_steps, checked);
+        if used >= cycles {
+            return (used, steps);
         }
         // A short fallback through the normal bus keeps the text write
         // barrier. Direct RAM execution would force a full comparison
@@ -280,118 +241,14 @@ impl Cache {
             && self.trace.is_none()
             && !(bus.text_checked && cycles - used < 256)
         {
-            let mut misses = 0;
-            let mut covered = 0;
-            while used < cycles && misses < 4 {
-                bus.pins.elapsed = used;
-                cpu.ipl = bus.pins.ipl;
-                if !eligible(cpu, bus)
-                    || cpu.pc.wrapping_sub(bus.ram_base) as usize >= bus.ram.len()
-                {
-                    break;
-                }
-                #[cfg(feature = "m68k-jit-check")]
-                let saved = (cpu.clone(), bus.ram.to_vec());
-                let (cost, n) =
-                    cpu.run_ram(bus.ram, bus.ram_base, bus.rom, bus.rom_wait, cycles - used);
-                #[cfg(feature = "m68k-jit-check")]
-                if n > 0 {
-                    check::compare(check::replay(*saved.0, saved.1, bus, n, cost), cpu, bus.ram);
-                }
-                // run_ram stores directly, outside the bus write barrier.
-                bus.text_checked &= n == 0;
-                if n < 8 {
-                    misses += 1;
-                } else {
-                    misses = 0;
-                }
-                covered += n;
-                steps += n;
-                used += cost;
-                if used < cycles {
-                    bus.pins.elapsed = used;
-                    used += cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
-                    steps += 1;
-                }
-            }
-            self.ram_hot = covered >= 48;
+            self.run_ram(cpu, bus, cycles, (&mut used, &mut steps));
         }
         if self.cooldown > 0 {
             self.cooldown -= 1;
             let (end, more) = bus68k::interpret(processor, bus, cycles, used, self.counted);
             return (end, steps + more);
         }
-        let mut candidate = None;
-        let mut hits = 0;
-        // A bounded probe avoids taxing every instruction in untranslatable
-        // code. An interrupt handler can run first, so keep a warm trace
-        // through a slice that starts with a pending interrupt.
-        let interrupted = bus.pins.ipl != 0;
-        let probe = if cycles > 8192 { 640 } else { 160 };
-        let mut scanned = 0;
-        while used < cycles && scanned < probe {
-            bus.pins.elapsed = used;
-            cpu.ipl = bus.pins.ipl;
-            let pc = cpu.pc;
-            if let Some(t) = &self.trace
-                && pc == t.pc
-            {
-                let n = (cycles - used) / t.clocks;
-                if n == 0 || !eligible(cpu, bus) {
-                    break;
-                }
-
-                if t.valid(cpu, &Map::new(bus)) && t.execute(cpu, bus, n, self.execute).is_some() {
-                    bus.text_checked = false;
-                    used += n * t.clocks;
-                    steps += n * t.steps;
-                    break;
-                }
-                self.trace = None;
-            }
-            used += cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
-            steps += 1;
-            scanned += 1;
-            // A backward BSR in a polling loop alternates with the loop's
-            // own back edge. Start the trace at the caller so the compiler
-            // can match its RTS and validate the saved return address.
-            if self.trace.is_none()
-                && cpu.pc <= pc
-                && pc - cpu.pc <= 128
-                && bus.rom.get(pc as usize) != Some(&0x61)
-            {
-                if candidate != Some(cpu.pc) {
-                    candidate = Some(cpu.pc);
-                    hits = 0;
-                }
-                hits += 1;
-                if hits == 3 && eligible(cpu, bus) {
-                    let entry = cpu.pc;
-                    if let Some((cost, count)) =
-                        counted::run(cpu, bus, pc, cycles.saturating_sub(used))
-                    {
-                        self.counted = (entry, pc);
-                        used += cost;
-                        steps += count;
-                        hits = 0;
-                        if count >= 16 {
-                            scanned = 0;
-                        }
-                    } else {
-                        self.trace = translate::compile(cpu, &Map::new(bus));
-                        if self.trace.is_none() && scanned > probe / 2 {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        if scanned == probe && !interrupted && used < cycles {
-            self.trace = None;
-        }
-        if self.trace.is_none() && !interrupted && cycles >= 1024 && steps == scanned {
-            self.cooldown = 7;
-        }
+        self.find_loop(cpu, bus, cycles, (&mut used, &mut steps));
         // A ROM excursion can exhaust the region miss limit. If the
         // bounded probe brought us back to unchanged RAM, resume once
         // with the original device clock and deadline.
@@ -416,6 +273,186 @@ impl Cache {
             steps += more;
         }
         (used, steps)
+    }
+
+    /// Runs the translation of the search, made now if the guest arrives in it.
+    /// `checked` says that its text is as it was in the last slice.
+    fn search(
+        &mut self,
+        cpu: &mut Cpu,
+        bus: &mut Bus68k<'_>,
+        cycles: u32,
+        count_steps: bool,
+        checked: bool,
+    ) -> (u32, u32) {
+        if self.region_failed || cycles < 32 {
+            return (0, 0);
+        }
+        let Some(profile) = region::Region::profile(bus) else {
+            return (0, 0);
+        };
+        let offset = cpu.pc.wrapping_sub(bus.ram_base) as usize;
+        let start = profile.window.start;
+        // Polling extends into the second page, especially on the
+        // 32 Bit modules. Let traces handle those loops on entry.
+        // Search routines share the page, so resume an existing
+        // region there when no polling trace is active.
+        let resumes = self.region.is_some() && self.trace.is_none();
+        let is_past = |from: usize| offset >= start + from;
+        let is_inside = profile.window.contains(&offset);
+        if !(is_past(profile.search) || resumes && profile.resume.is_none_or(is_past))
+            || !(is_inside || resumes && bus.ram_base != 0)
+        {
+            return (0, 0);
+        }
+        if !checked && self.region.as_ref().is_some_and(|r| !r.valid(bus)) {
+            self.region = None;
+        }
+        if self.region.is_none() && is_inside {
+            let anchor = (!count_steps
+                && profile.data_page.is_some()
+                && (0x4000..0x8000).contains(&cpu.a[5].wrapping_sub(bus.ram_base)))
+            .then_some(cpu.a[5]);
+            self.region = region::Region::compile(bus, profile, anchor);
+            // Don't keep recompiling an oversized image or retrying a
+            // failed PSRAM allocation on every slice of this machine.
+            self.region_failed = self.region.is_none();
+        }
+        let Some(region) = self
+            .region
+            .as_ref()
+            .filter(|region| !count_steps || !region.cycles_only)
+        else {
+            return (0, 0);
+        };
+        let trace = self.trace.as_ref().map(|t| t.pc);
+        let run = region.run(cpu, bus, 0, cycles, trace, &mut self.rom_page);
+        bus.text_checked = !bus.text_written;
+        run
+    }
+
+    /// Runs code in the RAM by the processor's own fast loop, as long as it gets far.
+    fn run_ram(
+        &mut self,
+        cpu: &mut Cpu,
+        bus: &mut Bus68k<'_>,
+        cycles: u32,
+        (used, steps): (&mut u32, &mut u32),
+    ) {
+        let mut misses = 0;
+        let mut covered = 0;
+        while *used < cycles && misses < 4 {
+            bus.pins.elapsed = *used;
+            cpu.ipl = bus.pins.ipl;
+            if !eligible(cpu, bus) || cpu.pc.wrapping_sub(bus.ram_base) as usize >= bus.ram.len() {
+                break;
+            }
+            #[cfg(feature = "m68k-jit-check")]
+            let saved = (cpu.clone(), bus.ram.to_vec());
+            let (cost, n) =
+                cpu.run_ram(bus.ram, bus.ram_base, bus.rom, bus.rom_wait, cycles - *used);
+            #[cfg(feature = "m68k-jit-check")]
+            if n > 0 {
+                check::compare(check::replay(saved.0, saved.1, bus, n, cost), cpu, bus.ram);
+            }
+            // run_ram stores directly, outside the bus write barrier.
+            bus.text_checked &= n == 0;
+            if n < 8 {
+                misses += 1;
+            } else {
+                misses = 0;
+            }
+            covered += n;
+            *steps += n;
+            *used += cost;
+            if *used < cycles {
+                bus.pins.elapsed = *used;
+                *used += cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
+                *steps += 1;
+            }
+        }
+        self.ram_hot = covered >= 48;
+    }
+
+    /// Runs the translation of the loop that the guest waits in, and looks for
+    /// one while it interprets. A bounded probe avoids taxing every instruction
+    /// in untranslatable code. An interrupt handler can run first, so keep a
+    /// warm trace through a slice that starts with a pending interrupt.
+    fn find_loop(
+        &mut self,
+        cpu: &mut Cpu,
+        bus: &mut Bus68k<'_>,
+        cycles: u32,
+        (used, steps): (&mut u32, &mut u32),
+    ) {
+        let mut candidate = None;
+        let mut hits = 0;
+        let interrupted = bus.pins.ipl != 0;
+        let probe = if cycles > 8192 { 640 } else { 160 };
+        let mut scanned = 0;
+        while *used < cycles && scanned < probe {
+            bus.pins.elapsed = *used;
+            cpu.ipl = bus.pins.ipl;
+            let pc = cpu.pc;
+            if let Some(t) = &self.trace
+                && pc == t.pc
+            {
+                let n = (cycles - *used) / t.clocks;
+                if n == 0 || !eligible(cpu, bus) {
+                    break;
+                }
+
+                if t.valid(cpu, &Map::new(bus)) && t.execute(cpu, bus, n, self.execute).is_some() {
+                    bus.text_checked = false;
+                    *used += n * t.clocks;
+                    *steps += n * t.steps;
+                    break;
+                }
+                self.trace = None;
+            }
+            *used += cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
+            *steps += 1;
+            scanned += 1;
+            // A backward BSR in a polling loop alternates with the loop's
+            // own back edge. Start the trace at the caller so the compiler
+            // can match its RTS and validate the saved return address.
+            if self.trace.is_some()
+                || cpu.pc > pc
+                || pc - cpu.pc > 128
+                || bus.rom.get(pc as usize) == Some(&0x61)
+            {
+                continue;
+            }
+            if candidate != Some(cpu.pc) {
+                candidate = Some(cpu.pc);
+                hits = 0;
+            }
+            hits += 1;
+            if hits != 3 || !eligible(cpu, bus) {
+                continue;
+            }
+            let entry = cpu.pc;
+            if let Some((cost, count)) = counted::run(cpu, bus, pc, cycles.saturating_sub(*used)) {
+                self.counted = (entry, pc);
+                *used += cost;
+                *steps += count;
+                hits = 0;
+                if count >= 16 {
+                    scanned = 0;
+                }
+            } else {
+                self.trace = translate::compile(cpu, &Map::new(bus));
+                if self.trace.is_none() && scanned > probe / 2 {
+                    break;
+                }
+            }
+        }
+        if scanned == probe && !interrupted && *used < cycles {
+            self.trace = None;
+        }
+        if self.trace.is_none() && !interrupted && cycles >= 1024 && *steps == scanned {
+            self.cooldown = 7;
+        }
     }
 }
 

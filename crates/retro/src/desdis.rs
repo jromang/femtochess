@@ -413,6 +413,12 @@ impl Io16 {
 }
 
 impl Io68k for Io16 {
+    #[cfg(feature = "m68k-jit")]
+    fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
+        // The Mach IV's 68020. The others have a 68000.
+        self.mach4.then_some(&crate::jit68k::FAST_RAM)
+    }
+
     fn read(&mut self, pins: &mut Pins68k, a: u32, size: Size) -> u32 {
         self.panel.elapsed = pins.elapsed;
         let mut value = 0;

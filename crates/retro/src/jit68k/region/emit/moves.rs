@@ -3,7 +3,7 @@ use super::{
     Alu, Builder, CV, EA, Emitter, LEFT, NZ, Predicate, Reg, SP, STEPS, Shift, T, Test, V, ZERO,
     address::in_page, lower::Opcode, signed_byte, signed_half,
 };
-use crate::jit68k::region::{GENIUS_RAM, GENIUS_ROM_WAIT};
+use crate::eag68k::STATUS_PORTS;
 
 impl Builder<'_> {
     pub(super) fn move_quick(&mut self, i: Opcode) {
@@ -33,7 +33,7 @@ impl Builder<'_> {
         // A memory-to-memory MOVE copies bytes unchanged. Convert
         // only the flags, after both address checks have succeeded.
         let raw = size != 0 && (16..60).contains(&ea) && (16..=57).contains(&dest);
-        let source = if self.genius() && self.rom && self.book_read(i.op) {
+        let source = if self.profile.mixed && self.rom && self.book_read(i.op) {
             // The opening book is in low ROM. Check the live
             // address for each load, including direct entry at
             // the second MOVE. RAM and odd words use the bus.
@@ -42,7 +42,7 @@ impl Builder<'_> {
             self.add(EA, EA, i.ar);
             self.point(0, false);
             self.load(size);
-            self.cost += GENIUS_ROM_WAIT;
+            self.cost += self.profile.rom.wait;
             V
         } else if raw {
             self.read_memory(ea, size)?;
@@ -181,10 +181,10 @@ impl Builder<'_> {
     /// Whether the BTST at hand is of the status byte of one of the V5's
     /// latches.
     pub(super) fn reads_status(&self) -> bool {
-        matches!(
-            (self.peek(self.next + 2), self.peek(self.next + 4)),
-            (Some(0x14), Some(0)) | (Some(0x50), Some(2))
-        )
+        let (Some(high), Some(low)) = (self.peek(self.next + 2), self.peek(self.next + 4)) else {
+            return false;
+        };
+        STATUS_PORTS.contains(&(high << 16 | low))
     }
 
     // The status byte of a latch is immutable during native
@@ -276,17 +276,12 @@ impl Builder<'_> {
         Some(())
     }
 
-    /// Whether the machine is a Genius or one for tournaments.
-    pub(super) fn is_030(&self) -> bool {
-        matches!(self.ram_base, 0 | GENIUS_RAM)
-    }
-
     // EOR.L Dn,d16(An) on word-aligned 68030 data. The long
     // read guard checks both halfwords. Keep both stores below
-    // translated code on Genius, above it on tournament boards.
+    // translated code if the RAM is high, above it if it is at zero.
     pub(super) fn exclusive_or_long(&mut self, i: Opcode) -> Option<()> {
         self.addr(i.ea, 2)?;
-        if self.ram_base == GENIUS_RAM {
+        if self.is_high() {
             self.li(T, self.base - 4);
             self.require(Test::Geu, T, EA);
         } else {

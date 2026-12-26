@@ -180,7 +180,10 @@ impl Builder<'_> {
             {
                 self.bit(i)?;
             }
-            _ if op & 0xf1f8 == 0xb1a8 && self.end == 0x8000 && self.is_030() => {
+            _ if op & 0xf1f8 == 0xb1a8
+                && self.is_large()
+                && (self.ram_base == 0 || self.is_high()) =>
+            {
                 self.exclusive_or_long(i)?;
             }
             _ if (16..=57).contains(&ea)

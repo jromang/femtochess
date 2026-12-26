@@ -1,6 +1,6 @@
 //! Linked native code for zero-wait primary RAM. Every branch lands on a compiler label or returns to the CPU.
 //! Data addresses are checked before any guest state is committed.
-use super::{Bus68k, Cpu, eligible};
+use super::{Bus68k, Cpu, JitProfile, Rom, eligible};
 use crate::rv32::{Bounds, INSTALL, Linked};
 use std::sync::Arc;
 #[cfg(feature = "m68k-jit-check")]
@@ -11,11 +11,13 @@ mod emit;
 #[cfg(feature = "m68k-jit-check")]
 pub use check::check_regions;
 
+/// Of the machines with 32 KiB of fast RAM, whose busy ROM pages can be
+/// translated too.
 pub(super) const TEXT: usize = 0x4000;
 const BANK: usize = 2 * TEXT;
-pub(super) const GENIUS_RAM: u32 = 0x8000_0000;
-const GENIUS_HASH: u32 = 0x4000_0000;
-const GENIUS_ROM_WAIT: u32 = 20;
+/// How many pages of the ROM.
+const PAGES: usize = 4;
+const PAGE: usize = 4096;
 
 #[derive(Debug)]
 pub(super) struct Region {
@@ -25,7 +27,53 @@ pub(super) struct Region {
     ram_base: u32,
     rom: bool,
     hash: Option<(u32, usize)>,
+    profile: &'static JitProfile,
+    /// Whether it was compiled for a value of A5, and does not count the
+    /// guest's instructions.
     pub(super) cycles_only: bool,
+}
+
+/// How far a run of the guest is.
+#[derive(Default)]
+struct Progress {
+    clocks: u32,
+    steps: u32,
+    /// Instructions in a row that no translation ran.
+    misses: u32,
+    /// Where the last short runs ended, and how many of them ended at one of
+    /// these places again.
+    recent: [Option<u32>; 4],
+    index: usize,
+    repeats: u32,
+}
+
+impl Progress {
+    fn add(&mut self, (clocks, steps): (u32, u32)) {
+        self.clocks += clocks;
+        self.steps += steps;
+    }
+
+    /// Notes where a run that was entered ended. Whether the guest goes round
+    /// a loop that is better left to its own translation.
+    fn is_waiting(&mut self, pc: u32, was_short: bool) -> bool {
+        if was_short && self.recent.contains(&Some(pc)) {
+            self.repeats += 1;
+        } else {
+            self.repeats = 0;
+        }
+        self.recent[self.index] = Some(pc);
+        self.index = (self.index + 1) % self.recent.len();
+        self.repeats >= 8
+    }
+}
+
+/// What to do after an attempt.
+enum Next {
+    /// Go on from the translations.
+    Again,
+    /// Let the interpreter run an instruction.
+    Interpret,
+    Stop,
 }
 
 fn pack(frame: &mut [u32; 23], pc: u32, left: u32, ccr: u16) {
@@ -40,71 +88,72 @@ fn flags(frame: &[u32; 23]) -> u16 {
         | if frame[21] == 0 { 4 } else { 0 }) as u16
 }
 impl Region {
-    // The V9 copies the same search routines as the V7 to the first
-    // 16 KiB of fast RAM. It also calls the same hot ROM pages.
-    fn elite_v9(cpu: &Cpu, bus: &Bus68k<'_>) -> bool {
-        cpu.model == m68k::Model::M68030
-            && bus.ram_base == 0x0080_0000
-            && bus.ram.len() == BANK
-            && bus.rom.len() == 0x20000
-    }
-
-    pub(super) fn window(cpu: &Cpu, bus: &Bus68k<'_>) -> Option<std::ops::Range<usize>> {
+    /// What the machine says of itself, if a part of its RAM can be
+    /// translated.
+    pub(super) fn profile(bus: &Bus68k<'_>) -> Option<&'static JitProfile> {
         if bus.ram_wait != 0 || INSTALL.get().is_none() {
             return None;
         }
         bus.ram_base.checked_add(bus.ram.len() as u32)?;
-        match (cpu.model, bus.ram.len()) {
-            (m68k::Model::M68020 | m68k::Model::M68040, BANK) => Some(0..TEXT),
-            _ if Self::elite_v9(cpu, bus) => Some(0..TEXT),
-            // The 32-bit modules and Berlin Professional copy the search
-            // routines to the same offset in their respective 1 MiB banks.
-            // Keep the low work area and stack writable.
-            (m68k::Model::M68020, 0x100000)
-                if matches!(bus.ram_base, 0x0040_0000 | 0x4000_0000) =>
-            {
-                Some(0xe4000..0xec000)
-            }
-            (m68k::Model::M68030, 0x40000) if bus.ram_base == 0 => Some(0x4000..0xc000),
-            // Genius copies the program into the upper half of the
-            // 256 KiB primary bank. Start one page later than on the
-            // tournament boards to include London's evaluation routine.
-            // The low ROM retains its wait states.
-            (m68k::Model::M68030, 0x40000) if bus.ram_base == GENIUS_RAM => Some(0x25000..0x2d000),
-            _ => None,
-        }
+        bus.jit_profile()
+            .filter(|profile| profile.ram == bus.ram.len())
     }
 
     pub(super) fn compile(
         bus: &Bus68k<'_>,
-        window: std::ops::Range<usize>,
+        profile: &'static JitProfile,
         anchor: Option<u32>,
     ) -> Option<Arc<Self>> {
-        let base = bus.ram_base + window.start as u32;
-        let text = &bus.ram[window];
-        Self::publish(text, base, bus, anchor)
+        let base = bus.ram_base + profile.window.start as u32;
+        let hash = profile.hash_bank.as_ref().and_then(|bank| {
+            // The code checks at each entry that the bank is there.
+            let first = *bank.sizes.first()?;
+            if anchor.is_some() {
+                return Some((bank.base, first));
+            }
+            let (bytes, wait) = bus.span(bank.base)?;
+            let known = wait == 0 && bank.sizes.contains(&bytes.len());
+            // Without an anchor, only a larger RAM's search uses the bank.
+            (known && profile.window.len() == BANK).then_some((bank.base, bytes.len()))
+        });
+        let text = &bus.ram[profile.window.clone()];
+        Self::publish(text, base, bus, profile, anchor, hash)
     }
 
-    fn publish(text: &[u8], base: u32, bus: &Bus68k<'_>, anchor: Option<u32>) -> Option<Arc<Self>> {
-        let rom_bytes = Self::rom_bytes(bus);
+    /// A page of the ROM.
+    fn compile_page(
+        text: &[u8],
+        base: u32,
+        bus: &Bus68k<'_>,
+        profile: &'static JitProfile,
+    ) -> Option<Arc<Self>> {
+        Self::publish(text, base, bus, profile, None, None)
+    }
+
+    fn publish(
+        text: &[u8],
+        base: u32,
+        bus: &Bus68k<'_>,
+        profile: &'static JitProfile,
+        anchor: Option<u32>,
+        hash: Option<(u32, usize)>,
+    ) -> Option<Arc<Self>> {
+        let rom_bytes = Self::rom_bytes(bus, profile);
         let rom = rom_bytes != 0;
-        let hash = if anchor.is_some() {
-            Some((emit::HASH_BASE, emit::HASH_BYTES))
-        } else if bus.ram_base == GENIUS_RAM && text.len() == BANK {
-            bus.span(GENIUS_HASH)
-                .filter(|(bank, wait)| bank.len() == 0x80000 && *wait == 0)
-                .map(|(bank, _)| (GENIUS_HASH, bank.len()))
-        } else if bus.ram_base == 0 && text.len() == BANK {
-            bus.span(emit::TM_HASH_BASE)
-                .filter(|(bank, _)| matches!(bank.len(), 0x20_0000 | 0x80_0000))
-                .map(|(bank, _)| (emit::TM_HASH_BASE, bank.len()))
-        } else {
-            None
-        };
         let window_bytes = hash.map_or(0, |(_, len)| len);
         // The interpreter goes on alone with what cannot be translated.
-        let compiled =
-            emit::compile(text, base, bus.ram_base, rom, anchor, window_bytes, None).ok()?;
+        let compiled = emit::compile(emit::Source {
+            text,
+            base,
+            ram_base: bus.ram_base,
+            ram_size: bus.ram.len() as u32,
+            rom,
+            anchor,
+            hash_bytes: window_bytes,
+            profile,
+            classic: None,
+        })
+        .ok()?;
         let native = compiled.image(Bounds {
             text: text.len() as u32,
             bank: bus.ram.len(),
@@ -120,34 +169,27 @@ impl Region {
             text: text.into(),
             native,
             hash,
+            profile,
             cycles_only: anchor.is_some(),
             ram_base: bus.ram_base,
             rom,
         }))
     }
 
-    fn direct_rom(bus: &Bus68k<'_>) -> bool {
-        bus.rom_wait == 0 && bus.rom.len() >= 0x20000 && bus.rom.as_ptr().addr() & 3 == 0
-    }
-
-    fn rom_bytes(bus: &Bus68k<'_>) -> usize {
-        if bus.ram_base == GENIUS_RAM && bus.ram.len() == 0x40000 {
-            if bus.rom_wait == GENIUS_ROM_WAIT
-                && bus.rom.len() == 0x40000
-                && bus.rom.as_ptr().addr() & 3 == 0
-            {
-                return 0x40000;
-            }
-        } else if Self::direct_rom(bus) {
-            return 0x20000;
+    /// How much of the ROM the code can read, or 0.
+    fn rom_bytes(bus: &Bus68k<'_>, profile: &JitProfile) -> usize {
+        let Rom { bytes, wait } = profile.rom;
+        if bus.rom_wait == wait && bus.rom.len() >= bytes && bus.rom.as_ptr().addr() & 3 == 0 {
+            bytes
+        } else {
+            0
         }
-        0
     }
 
     pub(super) fn valid(&self, bus: &Bus68k<'_>) -> bool {
         // The RV32 libc byte comparison dominates short slices. Check
         // eight aligned words per iteration, with no hash collisions.
-        if self.ram_base != bus.ram_base || self.rom && Self::rom_bytes(bus) == 0 {
+        if self.ram_base != bus.ram_base || self.rom && Self::rom_bytes(bus, self.profile) == 0 {
             return false;
         }
         let offset = self.base.wrapping_sub(bus.ram_base) as usize;
@@ -157,181 +199,223 @@ impl Region {
         unchanged(&self.text, current)
     }
 
+    /// Runs the guest, from `clocks` on, until `budget` clocks have passed, it
+    /// arrives at `trace`, or the translations are of no more use.
     pub(super) fn run(
         &self,
         cpu: &mut Cpu,
         bus: &mut Bus68k<'_>,
-        mut clocks: u32,
+        clocks: u32,
         budget: u32,
         trace: Option<u32>,
         rom: &mut Vec<Arc<Self>>,
     ) -> (u32, u32) {
-        let mut steps = 0;
-        let mut misses = 0;
-        let mut recent = [u32::MAX; 4];
-        let mut repeat = 0;
-        let mut index = 0;
+        let mut now = Progress {
+            clocks,
+            ..Progress::default()
+        };
         bus.text_written = false;
-        let mut rom_checked = 0u32;
+        let mut checked = 0;
         let mut probed = false;
-        let link_rom = bus.ram.len() == BANK
-            && (cpu.model == m68k::Model::M68020 || self.cycles_only || Self::elite_v9(cpu, bus))
-            && Self::direct_rom(bus);
-        while clocks < budget && misses < 1024 && Some(cpu.pc) != trace {
-            bus.pins.elapsed = clocks;
+        let link_rom = self.profile.rom_pages
+            && (cpu.model != m68k::Model::M68040 || self.cycles_only)
+            && Self::rom_bytes(bus, self.profile) != 0;
+        while now.clocks < budget && now.misses < 1024 && Some(cpu.pc) != trace {
+            bus.pins.elapsed = now.clocks;
             cpu.ipl = bus.pins.ipl;
             let mut active = self;
-            if link_rom && (cpu.pc as usize) < bus.rom.len() {
-                // Compile busy ROM pages alongside the RAM region. Keep
-                // the same guarded data window, with a different code base.
-                let page = cpu.pc & !4095;
-                let start = page as usize;
-                if let Some(text) = bus.rom.get(start..start + 4096) {
-                    // Long ROM scans on the 040 return to RAM before
-                    // reaching the 020's fallback threshold.
-                    let threshold = if self.cycles_only { 128 } else { 1023 };
-                    if misses == threshold
-                        && page != 0
-                        && trace.is_none()
-                        && rom.len() < 4
-                        && !rom.iter().any(|r| r.base == page)
-                        && let Some(r) = Self::publish(text, page, bus, None)
-                    {
-                        rom_checked |= 1 << rom.len();
-                        rom.push(r);
-                    }
-                    if let Some((i, r)) = rom
-                        .iter()
-                        .enumerate()
-                        .find(|(_, r)| r.base == page && r.ram_base == bus.ram_base)
-                        && (rom_checked & (1 << i) != 0 || *r.text == *text)
-                    {
-                        active = r;
-                        rom_checked |= 1 << i;
-                    }
-                }
-            }
-            let pc = cpu.pc.wrapping_sub(active.base);
-            let entered = pc < active.text.len() as u32 && eligible(cpu, bus);
-            if entered {
-                let left = (budget - clocks).min(0x4000_0000);
-                let (cost, n) = active.enter(cpu, bus, pc, left);
-                #[cfg(feature = "bench-waits")]
-                crate::follow::linked_entry(cost < left);
-                steps += n;
-                clocks += cost;
-                if clocks >= budget {
-                    break;
-                }
-                // A rejected store may start a display scan or a counted
-                // loop targeting a second RAM bank. Both paths validate
-                // the instructions and range before the first write.
-                let at = cpu.pc.wrapping_sub(self.base) as usize;
-                if let Some(code) = self.text.get(at..)
-                    && let Some(run) = display::flat(code, cpu, bus, clocks, budget)
-                {
-                    #[cfg(feature = "rv32-bench")]
-                    active.native.redirected();
-                    cpu.pc += run.advance;
-                    cpu.set_ccr(run.ccr);
-                    clocks += run.cost;
-                    steps += run.steps;
-                    continue;
-                }
-                if self.text.len() > TEXT
-                    && self
-                        .text
-                        .get(at..at.saturating_add(2))
-                        .is_some_and(|b| b[0] & 0xf1 == 0x10 && b[1] & 0xf8 == 0x80)
-                    && let Some((cost, n)) =
-                        super::counted::run(cpu, bus, cpu.pc.wrapping_add(16), budget - clocks)
-                {
-                    #[cfg(feature = "rv32-bench")]
-                    active.native.redirected();
-                    clocks += cost;
-                    steps += n;
-                    if bus.text_written && !self.valid(bus) {
-                        break;
-                    }
-                    continue;
-                }
-                // Yield repeated short exits to trace discovery, which
-                // also handles calls to polling routines outside this bank.
-                if (if active.cycles_only {
-                    cost < 128
-                } else if self.ram_base == GENIUS_RAM {
-                    // The Genius idle loop calls two routines outside
-                    // the image and has a longer in-region path.
-                    n < 24
-                } else {
-                    n < 16
-                }) && recent.contains(&cpu.pc)
-                {
-                    repeat += 1;
-                    if repeat >= 8 {
-                        #[cfg(feature = "rv32-bench")]
-                        active.native.redirected();
-                        break;
-                    }
-                } else {
-                    repeat = 0;
-                }
-                recent[index] = cpu.pc;
-                index = (index + 1) & 3;
-                if cost > 0 {
-                    misses = 0
-                }
-            }
-            bus.pins.elapsed = clocks;
-            if !probed
-                && misses >= 32
-                && bus.ram.len() == BANK
-                && bus
-                    .rom
-                    .get(cpu.pc as usize..)
-                    .is_some_and(|b| matches!(b, [0x4e, 0x40..=0x4f, ..]))
+            if link_rom
+                && (cpu.pc as usize) < bus.rom.len()
+                && let Some(page) = self.rom_page(cpu.pc, bus, &now, trace, rom, &mut checked)
             {
-                probed = true;
-                if let Some((cost, n)) = super::idle::fold(cpu, bus, budget - clocks) {
-                    #[cfg(feature = "rv32-bench")]
-                    if entered {
-                        active.native.redirected();
-                    }
-                    clocks += cost;
-                    steps += n;
-                    continue;
-                }
+                active = &rom[page];
             }
-            let branch = cpu.pc;
-            clocks += cpu.step(bus) + std::mem::take(&mut bus.pins.waits);
-            #[cfg(feature = "bench-waits")]
-            crate::follow::linked_step();
-            steps += 1;
-            if bus.text_written {
+            match self.attempt(active, cpu, bus, budget, &mut now, &mut probed) {
+                Next::Again => continue,
+                Next::Stop => break,
+                Next::Interpret => {}
+            }
+            if !self.interpret(cpu, bus, budget, &mut now) {
                 break;
             }
-            // The boot ROM clears large memory banks between RAM calls.
-            // Revalidate the bank before reentering any linked code after
-            // a bulk operation, which bypasses the normal bus write path.
-            if clocks < budget
-                && cpu.pc < bus.ram_base
-                && branch.wrapping_sub(cpu.pc) <= 64
-                && eligible(cpu, bus)
-                && let Some((cost, n)) = super::counted::run(cpu, bus, branch, budget - clocks)
-            {
-                clocks += cost;
-                steps += n;
-                if bus.text_written {
-                    if !self.valid(bus) {
-                        break;
-                    }
-                    bus.text_written = false;
-                }
-                misses = 0;
-            }
-            misses += 1;
         }
-        (clocks, steps)
+        (now.clocks, now.steps)
+    }
+
+    /// The translation of the page of the ROM that `pc` is in, made if it is
+    /// busy. It has the same guarded data window, with a different code base.
+    /// `checked` has a bit for each one whose text was compared in this run.
+    fn rom_page(
+        &self,
+        pc: u32,
+        bus: &Bus68k<'_>,
+        now: &Progress,
+        trace: Option<u32>,
+        rom: &mut Vec<Arc<Self>>,
+        checked: &mut u32,
+    ) -> Option<usize> {
+        let page = pc & !(PAGE as u32 - 1);
+        let text = bus.rom.get(page as usize..)?.get(..PAGE)?;
+        // Long ROM scans on the 040 return to RAM before
+        // reaching the 020's fallback threshold.
+        let threshold = if self.cycles_only { 128 } else { 1023 };
+        if now.misses == threshold
+            && page != 0
+            && trace.is_none()
+            && rom.len() < PAGES
+            && !rom.iter().any(|r| r.base == page)
+            && let Some(r) = Self::compile_page(text, page, bus, self.profile)
+        {
+            *checked |= 1 << rom.len();
+            rom.push(r);
+        }
+        let index = rom
+            .iter()
+            .position(|r| r.base == page && r.ram_base == bus.ram_base)?;
+        if *checked & (1 << index) == 0 && *rom[index].text != *text {
+            return None;
+        }
+        *checked |= 1 << index;
+        Some(index)
+    }
+
+    /// Enters `active`, if the guest is in its text, then the shortcuts for
+    /// what it returns at.
+    fn attempt(
+        &self,
+        active: &Self,
+        cpu: &mut Cpu,
+        bus: &mut Bus68k<'_>,
+        budget: u32,
+        now: &mut Progress,
+        probed: &mut bool,
+    ) -> Next {
+        let pc = cpu.pc.wrapping_sub(active.base);
+        let entered = pc < active.text.len() as u32 && eligible(cpu, bus);
+        if entered {
+            let left = (budget - now.clocks).min(0x4000_0000);
+            let (cost, n) = active.enter(cpu, bus, pc, left);
+            #[cfg(feature = "bench-waits")]
+            crate::follow::linked_entry(cost < left);
+            now.add((cost, n));
+            if now.clocks >= budget {
+                return Next::Stop;
+            }
+            if let Some(next) = self.shortcut(cpu, bus, budget, now) {
+                active.redirected();
+                return next;
+            }
+            // Yield repeated short exits to trace discovery, which
+            // also handles calls to polling routines outside this bank.
+            let was_short = if active.cycles_only {
+                cost < 128
+            } else {
+                n < self.profile.idle_steps
+            };
+            if now.is_waiting(cpu.pc, was_short) {
+                active.redirected();
+                return Next::Stop;
+            }
+            if cost > 0 {
+                now.misses = 0;
+            }
+        }
+        bus.pins.elapsed = now.clocks;
+        if !*probed
+            && now.misses >= 32
+            && bus.ram.len() == BANK
+            && bus
+                .rom
+                .get(cpu.pc as usize..)
+                .is_some_and(|b| matches!(b, [0x4e, 0x40..=0x4f, ..]))
+        {
+            *probed = true;
+            if let Some(run) = super::idle::fold(cpu, bus, budget - now.clocks) {
+                if entered {
+                    active.redirected();
+                }
+                now.add(run);
+                return Next::Again;
+            }
+        }
+        Next::Interpret
+    }
+
+    // A rejected store may start a display scan or a counted
+    // loop targeting a second RAM bank. Both paths validate
+    // the instructions and range before the first write.
+    fn shortcut(
+        &self,
+        cpu: &mut Cpu,
+        bus: &mut Bus68k<'_>,
+        budget: u32,
+        now: &mut Progress,
+    ) -> Option<Next> {
+        let at = cpu.pc.wrapping_sub(self.base) as usize;
+        let code = self.text.get(at..)?;
+        if let Some(run) = display::flat(code, cpu, bus, now.clocks, budget) {
+            cpu.pc += run.advance;
+            cpu.set_ccr(run.ccr);
+            now.add((run.cost, run.steps));
+            return Some(Next::Again);
+        }
+        let is_scatter = matches!(code, [a, b, ..] if a & 0xf1 == 0x10 && b & 0xf8 == 0x80);
+        if self.text.len() <= TEXT || !is_scatter {
+            return None;
+        }
+        let branch = cpu.pc.wrapping_add(16);
+        let run = super::counted::run(cpu, bus, branch, budget - now.clocks)?;
+        now.add(run);
+        Some(if bus.text_written && !self.valid(bus) {
+            Next::Stop
+        } else {
+            Next::Again
+        })
+    }
+
+    /// Runs one instruction outside of the translations. Whether they are
+    /// still good.
+    fn interpret(
+        &self,
+        cpu: &mut Cpu,
+        bus: &mut Bus68k<'_>,
+        budget: u32,
+        now: &mut Progress,
+    ) -> bool {
+        let branch = cpu.pc;
+        now.add((cpu.step(bus) + std::mem::take(&mut bus.pins.waits), 1));
+        #[cfg(feature = "bench-waits")]
+        crate::follow::linked_step();
+        if bus.text_written {
+            return false;
+        }
+        // The boot ROM clears large memory banks between RAM calls.
+        // Revalidate the bank before reentering any linked code after
+        // a bulk operation, which bypasses the normal bus write path.
+        if now.clocks < budget
+            && cpu.pc < bus.ram_base
+            && branch.wrapping_sub(cpu.pc) <= 64
+            && eligible(cpu, bus)
+            && let Some(run) = super::counted::run(cpu, bus, branch, budget - now.clocks)
+        {
+            now.add(run);
+            if bus.text_written {
+                if !self.valid(bus) {
+                    return false;
+                }
+                bus.text_written = false;
+            }
+            now.misses = 0;
+        }
+        now.misses += 1;
+        true
+    }
+
+    /// Tells the diagnostic counters that no instruction is interpreted after
+    /// the last run.
+    fn redirected(&self) {
+        #[cfg(feature = "rv32-bench")]
+        self.native.redirected();
     }
 
     fn enter(&self, cpu: &mut Cpu, bus: &mut Bus68k<'_>, pc: u32, left: u32) -> (u32, u32) {
@@ -425,7 +509,7 @@ pub fn check_copy() {
         let bus = Bus68k::new(u32::MAX, &mut pins, &mut io)
             .rom(0, bytemuck::cast_slice(&rom), 0)
             .ram(BASE, ram, 0);
-        Region::compile(&bus, 0..TEXT, Some(anchor)).expect("copy region")
+        Region::compile(&bus, &crate::eag68k::EAG_040, Some(anchor)).expect("copy region")
     };
     for (src, dst, left) in [
         (0x4400, 0x4600, 796),
@@ -514,6 +598,9 @@ mod tests {
         fn enter(&self, _: crate::rv32::Call<'_>) {}
     }
     impl Io68k for Decline {
+        fn jit_profile(&self) -> Option<&'static JitProfile> {
+            Some(&crate::jit68k::FAST_RAM)
+        }
         fn read(&mut self, _: &mut Pins, _: u32, _: Size) -> u32 {
             unreachable!()
         }
@@ -523,22 +610,19 @@ mod tests {
     }
 
     #[test]
-    fn elite_v9_recognizes_only_the_matching_68030_bank() {
-        let cpu = Cpu::new(Model::M68030);
+    fn a_profile_is_of_a_bank_without_waits_of_its_size() {
         let mut pins = Pins::default();
         let mut io = Decline;
         let mut ram = vec![0; BANK];
-        let rom = vec![0; 0x20000];
-        let mut bus = Bus68k::new(0xff_ffff, &mut pins, &mut io)
-            .rom(0, &rom, 0)
-            .ram(0x0080_0000, &mut ram, 0);
-        assert!(Region::elite_v9(&cpu, &bus));
-        assert!(!Region::elite_v9(&Cpu::new(Model::M68040), &bus));
-        bus.ram_base = GENIUS_RAM;
-        assert!(!Region::elite_v9(&cpu, &bus));
-        bus.ram_base = 0x0080_0000;
-        bus.rom = &rom[..0x10000];
-        assert!(!Region::elite_v9(&cpu, &bus));
+        let mut bus = Bus68k::new(0xff_ffff, &mut pins, &mut io).ram(0x0080_0000, &mut ram, 0);
+        bus.ram_wait = 1;
+        assert!(Region::profile(&bus).is_none());
+        bus.ram_wait = 0;
+        let is_known = INSTALL.get().is_some();
+        assert_eq!(Region::profile(&bus).is_some(), is_known);
+        let half = std::mem::take(&mut bus.ram);
+        bus.ram = &mut half[..TEXT];
+        assert!(Region::profile(&bus).is_none());
     }
 
     #[test]
@@ -566,6 +650,7 @@ mod tests {
             rom: false,
             cycles_only: false,
             hash: None,
+            profile: &crate::jit68k::FAST_RAM,
         };
         bus.ram[TEXT] = 1;
         assert!(region.valid(&bus));
@@ -586,6 +671,17 @@ mod tests {
     #[test]
     fn oversized_unrolled_image_falls_back() {
         let copies = 0x22d8u16.to_be_bytes().repeat(TEXT / 2);
-        assert!(emit::compile(&copies, 0x8000_0000, 0x8000_0000, false, None, 0, None).is_err());
+        let source = emit::Source {
+            text: &copies,
+            base: 0x8000_0000,
+            ram_base: 0x8000_0000,
+            ram_size: BANK as u32,
+            rom: false,
+            anchor: None,
+            hash_bytes: 0,
+            profile: &crate::jit68k::FAST_RAM,
+            classic: None,
+        };
+        assert!(emit::compile(source).is_err());
     }
 }

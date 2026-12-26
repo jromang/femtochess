@@ -1,8 +1,8 @@
 //! Fuse frequent byte scans only when the complete operand and branch
 //! patterns match. Keep the ordinary entry for short remaining budgets.
 use super::{
-    A, BASE, BIASED, Builder, CV, D, EA, Emitter, Error, Extent, Flags, LEFT, LIMIT, NZ, PAGE,
-    PAGE_OFFSET, RAM, Recovery, Resume, SideExits, T, Test, V, X, ZERO, index,
+    A, BASE, BIASED, Builder, CV, D, EA, Emitter, Error, Extent, Flags, LEFT, LIMIT, NZ, PAGE, RAM,
+    Recovery, Resume, SideExits, T, Test, V, X, ZERO, index,
 };
 
 pub(super) enum Sequence {
@@ -50,9 +50,6 @@ impl Builder<'_> {
     }
 
     pub(super) fn sequence(&self, pc: u32) -> Option<Sequence> {
-        if self.anchor != self.ram_base.checked_add(0x4ce0) {
-            return None;
-        }
         decode(self.text, pc)
     }
 
@@ -99,7 +96,9 @@ impl Builder<'_> {
 
                 // (D3.W & 0xff88) == 0 proves D3.W == T <= 0x77.
                 // The checked A5 anchor therefore keeps this byte in RAM.
-                self.addi(EA, PAGE, 0x4ce0u32.wrapping_sub(PAGE_OFFSET));
+                let page = self.ram_base + self.profile.data_page.unwrap_or(0);
+                let a5 = self.anchor.unwrap_or(page);
+                self.addi(EA, PAGE, a5.wrapping_sub(page));
                 self.add(EA, EA, T);
                 self.lbu(V, EA, BIASED);
                 self.andi(D.at(5), V, u32::from(mask));

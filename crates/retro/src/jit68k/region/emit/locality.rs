@@ -1,8 +1,7 @@
 //! Place hot blocks together, optionally sharing their deadline checks.
-use super::{
-    Builder, Error, Inst, Reg, SideExits, Word, index,
-    order::{ORDER, SHARE},
-};
+use crate::jit68k::Recorded;
+
+use super::{Builder, Error, Inst, Reg, SideExits, Word, index};
 
 /// Of a hundred times that a block ran, how many times the next one in the
 /// order must have come before or after it for the two to be paid for at once.
@@ -11,7 +10,12 @@ const SHARED: u8 = 75;
 impl Builder<'_> {
     /// Translates the blocks that were recorded, in their order, then the
     /// rest. Returns where the first part ends.
-    pub(super) fn ordered_pass(&mut self, targets: &[bool]) -> Result<usize, Error> {
+    pub(super) fn ordered_pass(
+        &mut self,
+        recorded: &Recorded,
+        targets: &[bool],
+    ) -> Result<usize, Error> {
+        let order = recorded.block_order;
         // Where what follows each block placed here starts, as decoded from
         // this image, never from the profile.
         let mut ends: Vec<Option<u32>> = Vec::new();
@@ -20,7 +24,7 @@ impl Builder<'_> {
         self.outline = true;
         let mut previous = None;
         let mut covered = 0..0;
-        for (i, &offset) in ORDER.iter().enumerate() {
+        for (i, &offset) in order.iter().enumerate() {
             let pc = u32::from(offset);
             if covered.contains(&pc) {
                 continue;
@@ -29,7 +33,7 @@ impl Builder<'_> {
             if let Some((counter, target)) = super::budget::counted(self.text, pc) {
                 self.counted_branch(pc, counter, target, previous.take())?;
                 ends[index(pc)] = Some(pc + 4);
-                if ORDER.get(i + 1).copied() != Some(offset + 4) {
+                if order.get(i + 1).copied() != Some(offset + 4) {
                     self.continue_at(pc + 4);
                 }
                 continue;
@@ -46,13 +50,13 @@ impl Builder<'_> {
                 continue;
             }
             let start = self.code.len();
-            self.predictions = super::returns::targets(offset);
+            self.predictions = recorded.targets(offset);
             let next = self.translate(pc, targets)?;
             self.predictions = &[];
             ends[index(pc)] = Some(next);
-            let following = ORDER.get(i + 1).copied().map(u32::from);
+            let following = order.get(i + 1).copied().map(u32::from);
             let current = self.extend_budget(previous.take(), pc);
-            if SHARE[i] >= SHARED
+            if recorded.shares[i] >= SHARED
                 && current.is_some()
                 && let Some(dest) = following
                 && self.follow(dest)
@@ -153,6 +157,7 @@ fn compact(reg: Reg) -> Reg {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Source;
     use super::*;
     use crate::jit68k::Target;
     use crate::rv32::Compiled;
@@ -164,43 +169,41 @@ mod tests {
     }
 
     #[test]
-    fn default_layout_only_reorders_the_fidelity_search_window() {
+    fn only_the_search_that_was_recorded_is_reordered() {
         let text = vec![0xff; 0x4000];
-        let entry = |base, anchor, rom| {
-            first_entry(
-                &super::super::compile(&text, base, base, rom, anchor, 0, None)
-                    .expect("synthetic 68040 window"),
-            )
+        let source = Source {
+            text: &text,
+            ..Source::fidelity()
         };
-        let base = 0x101_8000;
-        let anchor = Some(base + 0x4ce0);
-        // The prologue itself depends on the map. Compare the PC zero
-        // offset with a linear translation of exactly the same window.
-        let offsets = || {
-            [
-                entry(base, anchor, true),
-                entry(base, None, true),
-                entry(base - 0x4000, anchor, true),
-                entry(base, anchor, false),
-            ]
+        let entry = |source: Source<'_>| {
+            let compiled = super::super::compile(source).expect("a synthetic window");
+            // In bytes from the table, which has a word for each place of the text.
+            first_entry(&compiled) - 2 * 0x4000
         };
-        // The first block of the text comes first in a linear translation.
-        let [ordered, linear @ ..] = offsets();
-        assert!(!ORDER.contains(&0));
-        assert!(linear.iter().all(|&entry| ordered > 4 * entry));
-    }
-
-    #[test]
-    fn hints_are_unique_even_labels_in_the_ram_window() {
-        assert_eq!(SHARE.len(), ORDER.len());
-        assert_eq!(SHARE.last(), Some(&0));
-        assert!(SHARE.iter().all(|&share| share <= 100));
-        let mut seen = [false; 8192];
-        for &offset in ORDER {
-            assert_eq!(offset % 2, 0);
-            let slot = &mut seen[usize::from(offset) / 2];
-            assert!(!*slot);
-            *slot = true;
+        let base = source.base - 0x4000;
+        // The first word of the text comes first in a linear translation.
+        let ordered = entry(source);
+        for other in [
+            Source {
+                anchor: None,
+                ..source
+            },
+            Source {
+                base,
+                ram_base: base,
+                ..source
+            },
+            Source {
+                rom: false,
+                ..source
+            },
+            Source {
+                profile: &crate::jit68k::FAST_RAM,
+                anchor: None,
+                ..source
+            },
+        ] {
+            assert!(ordered > 4 * entry(other));
         }
     }
 
@@ -210,20 +213,13 @@ mod tests {
         text[..2].copy_from_slice(&[0x74, 3]);
         text[2..34].as_chunks_mut::<2>().0.fill([0x22, 0xd8]);
         text[34..38].copy_from_slice(&[0x51, 0xca, 0xff, 0xde]);
-        let base = 0x101_8000;
+        let source = Source {
+            text: &text,
+            ..Source::fidelity()
+        };
         let transfers = |target: Target| {
             target.select();
-            let anchor = Some(base + 0x4ce0);
-            let compiled = super::super::compile(
-                &text,
-                base,
-                base,
-                true,
-                anchor,
-                super::super::HASH_BYTES,
-                None,
-            )
-            .expect("an image");
+            let compiled = super::super::compile(source).expect("an image");
             let words = compiled.binary.words();
             let halves = bytemuck::cast_slice::<u32, u16>(words);
             halves

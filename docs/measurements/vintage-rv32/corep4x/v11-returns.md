@@ -55,7 +55,7 @@ prediction misses out of the frequently executed blocks.
 All three variants use the [Pairs](v11-bytes.md) layout, byte checks and
 cycle budgets. Only the diagnostic builds expose these choices. During
 translation, the ordered copy of a block can acquire a short list of
-[relative destination offsets](../../../../crates/retro/src/jit68k/region/emit/returns.rs).
+[relative destination offsets](../../../../crates/retro/src/eag68k/profile.rs).
 The translator still decodes the instruction from the current image.
 
 * For RTS, check the guest stack and load the complete return address.

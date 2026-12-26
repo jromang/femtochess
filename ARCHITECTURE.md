@@ -46,11 +46,12 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 1 | `sdpack` | The signed manifest of a release |
 | 2 | `core` | Move detection, game, clocks, `Session`, preferences, PGN |
 | 2 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
-| 2 | `remote`, `lichess` | An engine on another computer; Lichess |
+| 2 | `remote` | An engine on another computer |
 | 2 | `otree`, `puzzles`, `tablebase` | Files read from the card |
 | 2 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
 | 2 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
 | 2 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
+| 3 | `lichess` | Lichess: signing in, the Board API, a game played there |
 | 3 | `tutor` | The player's moves judged; what players of their rating play |
 | 4 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
 | 4 | `release-tool` | Makes, signs and checks a release |

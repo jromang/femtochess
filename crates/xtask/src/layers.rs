@@ -21,7 +21,6 @@ const LAYERS: [&[&str]; 8] = [
         "board-logic",
         "core",
         "gaia",
-        "lichess",
         "maia3",
         "otree",
         "puzzles",
@@ -32,7 +31,7 @@ const LAYERS: [&[&str]; 8] = [
         "update",
         "wifi",
     ],
-    &["tutor"],
+    &["lichess", "tutor"],
     &[
         "audio",
         "bridge",
@@ -121,7 +120,7 @@ mod tests {
         assert!(problems("ui-model", down).is_empty());
         let up = "[dependencies]\nfemtochess-app.workspace = true";
         assert_eq!(problems("core", up).len(), 1);
-        let same = "[dependencies]\nfemtochess-lichess.workspace = true";
+        let same = "[dependencies]\nfemtochess-gaia.workspace = true";
         assert_eq!(problems("core", same).len(), 1);
     }
 

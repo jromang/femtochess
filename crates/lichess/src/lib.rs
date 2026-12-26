@@ -3,6 +3,7 @@
 //! - [`signin`]: signing in from a phone through a QR code (OAuth 2 with PKCE), so that the
 //!   board needs no keyboard.
 //! - [`board`]: the Board API, for games played on the physical board.
+//! - [`play`]: a game's messages turned into the session's moves, clocks and end.
 //! - [`service`]: all of it on background threads, for the screen.
 //! - [`client`]: the one way to Lichess's servers, over the board's
 //!   [`Http`](femtochess_platform::Http); [`pace`]: when to ask them again.
@@ -16,6 +17,7 @@ pub mod clock;
 #[cfg(test)]
 mod fakes;
 pub mod pace;
+pub mod play;
 pub mod service;
 pub mod signin;
 

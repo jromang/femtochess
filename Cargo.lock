@@ -2056,6 +2056,7 @@ name = "femtochess-lichess"
 version = "0.2.9"
 dependencies = [
  "data-encoding",
+ "femtochess-core",
  "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",

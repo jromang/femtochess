@@ -260,6 +260,7 @@ dependencies = [
  "pgn-reader",
  "serde",
  "shakmaty",
+ "thiserror",
  "toml",
 ]
 
@@ -273,6 +274,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-polyglot",
  "femtochess-random",
+ "log",
  "shakmaty",
  "thiserror",
 ]
@@ -418,9 +420,11 @@ dependencies = [
  "hex",
  "hkdf",
  "hmac",
+ "log",
  "sha2",
  "shakmaty",
  "subtle",
+ "thiserror",
  "x25519-dalek",
 ]
 
@@ -433,8 +437,10 @@ dependencies = [
  "femtochess-engines",
  "femtochess-m68k",
  "flate2",
+ "log",
  "sha2",
  "shakmaty",
+ "thiserror",
 ]
 
 [[package]]
@@ -463,8 +469,10 @@ name = "femtochess-tablebase"
 version = "0.2.9"
 dependencies = [
  "femtochess-engines",
+ "log",
  "shakmaty",
  "shakmaty-syzygy",
+ "thiserror",
 ]
 
 [[package]]
@@ -472,6 +480,7 @@ name = "femtochess-test-support"
 version = "0.2.9"
 dependencies = [
  "femtochess-platform",
+ "log",
  "serde_json",
  "sha2",
  "shakmaty",

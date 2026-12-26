@@ -6,7 +6,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use femtochess_ui::platform::{self, Rgb565Pixel, SoftwarePlatform};
+use femtochess_sim::picture;
+use femtochess_ui::platform::{self, SoftwarePlatform};
 use femtochess_ui::slint::ComponentHandle;
 use femtochess_ui::{DeviceWindow, HEIGHT, Screen, WIDTH};
 use femtochess_ui_model::{Language, View, VoiceTouch};
@@ -28,18 +29,9 @@ impl Demo {
     fn save(&mut self, name: &str) -> Result<(), Error> {
         self.screen
             .show(View::Voice(Box::new(self.recorder.view())));
-        let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
-        platform::render(self.screen.window().window(), &mut frame);
-        let mut image = format!("P6 {WIDTH} {HEIGHT} 255\n").into_bytes();
-        for Rgb565Pixel(p) in frame {
-            image.extend([(p >> 11 << 3) as u8, (p >> 5 << 2) as u8, (p << 3) as u8]);
-        }
         self.saved += 1;
-        std::fs::write(
-            self.out.join(format!("{:02}-{name}.ppm", self.saved)),
-            image,
-        )?;
-        Ok(())
+        let path = self.out.join(format!("{:02}-{name}.ppm", self.saved));
+        Ok(picture::save(self.screen.window(), &path)?)
     }
 
     fn touch(&mut self, touch: VoiceTouch) {

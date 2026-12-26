@@ -3,23 +3,16 @@
 //! are kept, each checked by its SHA-256 (`tools/installer/roms.json`), and written as MAME's set
 //! in `engines/retro/` (`rebel5.zip`…), where the machines read them. Nothing else is copied.
 //!
-//!     cargo run -p femtochess-sim --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]
+//!     cargo run -p femtochess-tools --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]
 
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use femtochess_retro::rom::{self, KNOWN, KnownRom};
+use femtochess_tools::default_card;
 
 /// The largest download read (a collection of MAME sets is a few hundred megabytes).
 const LARGEST: u64 = 2 << 30;
-
-fn default_card() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_default()
-        .join("femtochess/sd")
-}
 
 /// The file, or the link's content.
 fn fetch(source: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {

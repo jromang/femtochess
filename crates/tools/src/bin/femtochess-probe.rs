@@ -1,7 +1,7 @@
 //! Tries a real e-board by hand: asks for its identity and a board dump, then prints every
 //! field update for a while.
 //!
-//! Usage: `cargo run -p femtochess-sim --bin femtochess-probe -- /dev/ttyACM0 [seconds]`
+//! Usage: `cargo run -p femtochess-tools --bin femtochess-probe -- /dev/ttyACM0 [seconds]`
 
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};

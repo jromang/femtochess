@@ -50,9 +50,10 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 1 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
 | 2 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
 | 2 | `release-tool` | Makes, signs and checks a release |
+| 2 | `tools` | Tools on the PC for the card's files (weights, opening tree, puzzles, ROMs) and an e-board (by hand, in the emulator) |
 | 3 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
 | 4 | `app` | The application |
-| 5 | `sim` | The simulator, and tools for data files |
+| 5 | `sim` | The simulator |
 | – | `test-support`, `rv32-sim` | For the tests: where their external data is; an interpreter of the board's instructions |
 | – | `xtask` | The repository's checks |
 
@@ -79,6 +80,14 @@ feature replays each entry through the processor's own interpreter and compares 
 `ui/components/` holds what they share, `ui/theme.slint` every colour, size of text, space and
 corner. In Rust, `render/` turns each view into its screen's struct and `touches/` each touch into a
 command. The screens are named once, by `ScreenId`.
+
+### Inside `sim`
+
+A library behind a `main` of a few lines. `args` is the command line, `board` the e-board played on
+and the thread that reads it, `host` the PC's parts behind `platform`'s traits, and `run` puts them
+together. `script` plays a list of steps without a window, for the desktop packages' check and for
+pictures of a game; what the application does is tested in `crates/app` and how a screen looks in
+`crates/ui`, not here.
 
 ## Invariants
 

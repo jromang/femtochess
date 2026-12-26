@@ -8,7 +8,7 @@ from harness.processes import Process
 from harness.user import Player
 
 # The tutor's run: the screens' buttons (as PLAY and START, from the PC's drawing of the screens,
-# `cargo run -p femtochess-sim -- --snapshots DIR` and `--tutor-demo DIR`).
+# `crates/ui/tests/screens/en/`).
 HOME_SET_UP = (241, 171)  # Home: the Play card's lower part, "or set up the pieces"
 SET_UP_POSITION = (241, 341)  # Set up the pieces: "Set up a position"
 SETUP_START = (366, 426)  # Set up a position: Start
@@ -16,7 +16,7 @@ BAR_HINT = (54, 438)  # a game's bar: Hint, its first button
 BAR_NEW_GAME = (291, 438)  # and New game, its third
 STRONG = (266, 122)  # New game: Strong
 TUTOR_TAKE_BACK = (119, 422)  # the tutor's screen: Take back (its "Undo")
-# The tutor's mock-up's Ruy Lopez (`sim/src/tutor_demo.rs`), White to play its fifth move.
+# The tutor's mock-up's Ruy Lopez, White to play its fifth move.
 RUY = "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 5"
 BLUNDER, CASTLE = "a4b5", "e1g1"  # 5. Bb5?? (the bishop given to a6xb5), then 5. O-O
 # Against Gaia: 1. e3, then the king out and back, legal whatever Gaia answers, out of the opening

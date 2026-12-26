@@ -1,0 +1,20 @@
+---
+source: crates/core/src/reader/tests/traces.rs
+---
+each read waits {20ms}
+      0  open
+      0  > 21 01 00
+     10  connected: Chessnut board
+     10  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+    210  > 43 20 00×32
+    500  -- asked: lights e4
+    500  > 43 20 00×17 30 00×14
+   1000  -- unplugged
+   1000  lost: board disconnected
+   1000  close
+   1500  -- plugged in
+   2000  open
+   2000  > 21 01 00
+   2010  connected: Chessnut board
+   2010  pieces: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+   2210  > 0a 08 00×4 08 00 00 00

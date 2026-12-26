@@ -233,6 +233,7 @@ pub(crate) fn spawn_reader(
             };
             let mut next_look = Instant::now();
             reader::read_reconnecting(
+                &femtochess_platform::SystemClock::new(),
                 first,
                 move || {
                     let why = match UsbLink::find(Duration::ZERO, voltmeter) {

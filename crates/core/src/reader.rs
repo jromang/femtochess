@@ -11,22 +11,18 @@
 //! protocol) has its game followed from the occupied fields ([`crate::sentio`]).
 
 use std::sync::mpsc::{Receiver, Sender};
-use std::thread::JoinHandle;
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
-#[cfg(not(test))]
-use std::{thread, time::Instant};
 
 use femtochess_eboard_proto::certabo::{Certabo, is_start};
 use femtochess_eboard_proto::chesslink::ChessLink;
 use femtochess_eboard_proto::chessnut::Chessnut;
 use femtochess_eboard_proto::{EBoardHost, Field, PieceCode, Protocol, Reading};
-use femtochess_platform::{BoardKind, BoardLink, LinkError};
+use femtochess_platform::{BoardKind, BoardLink, Clock, LinkError, SystemClock};
 use shakmaty::{CastlingMode, Move};
 
 use crate::debounce::Debouncer;
 use crate::sentio::Sentio;
-#[cfg(test)]
-use tests::time::{Instant, thread};
 
 pub use femtochess_eboard_proto::host::DEBOUNCE;
 
@@ -48,9 +44,8 @@ pub enum BoardEvent {
     /// Something about the board worth the log: its battery, a calibration done, a probe's
     /// answer.
     Note(String),
-    /// The link failed, and why. A reader started with [`spawn`] stops; one started with
-    /// [`spawn_reconnecting`] opens the link again, and the board's first snapshot then is a
-    /// full one.
+    /// The link failed, and why. The reader opens it again, and the board's first snapshot then is
+    /// a full one.
     Disconnected(Lost),
 }
 
@@ -133,23 +128,6 @@ pub fn protocol_for(kind: BoardKind) -> Option<Box<dyn Protocol>> {
     }
 }
 
-/// Starts reading the board on its own thread. The thread ends when the link fails or the
-/// receiver is dropped.
-pub fn spawn(
-    mut link: Box<dyn BoardLink>,
-    events: Sender<BoardEvent>,
-    requests: Receiver<BoardRequest>,
-) -> std::io::Result<JoinHandle<()>> {
-    thread::Builder::new()
-        .name("board-reader".into())
-        .spawn(move || {
-            let mut reader = Reader::new(&events, &requests);
-            if let Err(e) = reader.run(link.as_mut()) {
-                let _ = events.send(BoardEvent::Disconnected(e.into()));
-            }
-        })
-}
-
 /// Starts reading the board on its own thread, from `link` and, whenever the link fails (a
 /// board unplugged, its cable or its radio gone), from the link `reopen` gives once it can: every
 /// [`RETRY`] until then. Each failure is reported once, as [`BoardEvent::Disconnected`]. The
@@ -162,18 +140,20 @@ pub fn spawn_reconnecting(
 ) -> std::io::Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("board-reader".into())
-        .spawn(move || read_reconnecting(link, reopen, &events, &requests))
+        .spawn(move || read_reconnecting(&SystemClock::new(), link, reopen, &events, &requests))
 }
 
 /// [`spawn_reconnecting`]'s work, on the calling thread: for a host that starts the reader's
-/// thread itself (its stack, its core, its priority). Returns when the receiver is dropped.
+/// thread itself (its stack, its core, its priority), on that host's clock. Returns when the
+/// receiver is dropped.
 pub fn read_reconnecting(
+    clock: &dyn Clock,
     mut link: Box<dyn BoardLink>,
     mut reopen: impl FnMut() -> Result<Box<dyn BoardLink>, LinkError>,
     events: &Sender<BoardEvent>,
     requests: &Receiver<BoardRequest>,
 ) {
-    let mut reader = Reader::new(events, requests);
+    let mut reader = Reader::new(clock, events, requests);
     loop {
         match reader.run(link.as_mut()) {
             Ok(()) => return,
@@ -187,7 +167,7 @@ pub fn read_reconnecting(
         // Release the exclusive handle before asking the host to open it again.
         drop(link);
         link = loop {
-            thread::sleep(RETRY);
+            clock.sleep(RETRY);
             reader.take_requests();
             if let Ok(link) = reopen() {
                 break link;
@@ -208,9 +188,9 @@ struct Followed {
 
 /// What the reader keeps across links.
 struct Reader<'a> {
+    clock: &'a dyn Clock,
     events: &'a Sender<BoardEvent>,
     requests: &'a Receiver<BoardRequest>,
-    origin: Instant,
     /// What the application asked to light.
     lights: Vec<Field>,
     engine_move: Option<(Move, Box<[PieceCode; Field::COUNT]>, bool)>,
@@ -224,11 +204,15 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    fn new(events: &'a Sender<BoardEvent>, requests: &'a Receiver<BoardRequest>) -> Reader<'a> {
+    fn new(
+        clock: &'a dyn Clock,
+        events: &'a Sender<BoardEvent>,
+        requests: &'a Receiver<BoardRequest>,
+    ) -> Reader<'a> {
         Reader {
+            clock,
             events,
             requests,
-            origin: Instant::now(),
             lights: Vec::new(),
             engine_move: None,
             protocol: None,
@@ -239,7 +223,7 @@ impl<'a> Reader<'a> {
     }
 
     fn now(&self) -> Duration {
-        self.origin.elapsed()
+        self.clock.now()
     }
 
     /// Sends an event; false once the receiver is gone.

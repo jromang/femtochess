@@ -230,6 +230,7 @@ pub(crate) fn spawn_reader(
             };
             // A UART is never unplugged: the reader asks the board again on the same link.
             reader::read_reconnecting(
+                &femtochess_platform::SystemClock::new(),
                 link,
                 || Ok(Box::new(UartLink) as Box<dyn BoardLink>),
                 &events,

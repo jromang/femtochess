@@ -2,7 +2,6 @@
 //! the reader waits. [`Desk::run`] has the reader read it, and writes down all that the reader does
 //! and says, with the time of each.
 
-use std::cell::RefCell;
 use std::collections::{BTreeSet, VecDeque};
 use std::fmt::Write as _;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -10,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use femtochess_eboard_proto::{Field, PieceCode, chesslink};
-use femtochess_platform::{BoardKind, BoardLink, LinkError};
+use femtochess_platform::{BoardKind, BoardLink, Clock, LinkError};
 
 use super::super::{BoardEvent, BoardRequest, read_reconnecting};
 use crate::board::{Orientation, board_from_codes};
@@ -113,30 +112,25 @@ struct World {
     trace: String,
 }
 
-thread_local! {
-    static DESK: RefCell<Option<Arc<Mutex<World>>>> = const { RefCell::new(None) };
-}
-
 fn lock(world: &Mutex<World>) -> MutexGuard<'_, World> {
     world.lock().expect("the desk")
 }
 
-/// The time on this thread's desk.
-pub(crate) fn now() -> Option<Duration> {
-    DESK.with_borrow(|desk| desk.as_ref().map(|world| lock(world).now))
-}
+/// The clock on the desk: the time passes while the reader waits.
+struct DeskClock(Arc<Mutex<World>>);
 
-/// Lets the time pass on this thread's desk, if it has one.
-pub(crate) fn sleep(wait: Duration) -> bool {
-    DESK.with_borrow(|desk| {
-        let Some(world) = desk else { return false };
-        let mut world = lock(world);
+impl Clock for DeskClock {
+    fn now(&self) -> Duration {
+        lock(&self.0).now
+    }
+
+    fn sleep(&self, wait: Duration) {
+        let mut world = lock(&self.0);
         let until = world.now + wait;
         while world.now < until && !world.ended {
             world.pass(until);
         }
-        true
-    })
+    }
 }
 
 fn placement(codes: &[PieceCode; Field::COUNT]) -> String {
@@ -490,10 +484,9 @@ impl Desk {
             waits: BTreeSet::new(),
             trace: String::new(),
         }));
-        DESK.set(Some(world.clone()));
+        let clock = DeskClock(world.clone());
         let link = DeskLink::open(&world).expect("a board on the desk");
-        read_reconnecting(link, || DeskLink::open(&world), &events, &asked);
-        DESK.set(None);
+        read_reconnecting(&clock, link, || DeskLink::open(&world), &events, &asked);
         let world = lock(&world);
         format!("each read waits {:?}\n{}", world.waits, world.trace)
     }

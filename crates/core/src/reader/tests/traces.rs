@@ -432,6 +432,19 @@ fn chessnut_move_over_usb() {
     kept("chessnut_without_lights_over_usb", trace);
 }
 
+/// A Move, then an Air on the same port: the next board is asked in its own way, and shows the
+/// lights asked for.
+#[test]
+fn chessnut_move_then_air_over_usb() {
+    let answers = |_: &[u8]| vec![chessnut(START, 0x24)];
+    let trace = Desk::with(chessnut_usb(&[0x21, 0x41, 0x43], answers))
+        .lights(500, &["e4"])
+        .unplugged(1000)
+        .plugged(1500, &chessnut_usb(&[0x21, 0x0A, 0x29, 0x31], answers))
+        .run(3000);
+    kept("chessnut_move_then_air_over_usb", trace);
+}
+
 /// Over Bluetooth its model is asked for, and its lights wait for the answer. The next board on the
 /// same radio or on a cable is asked again, and keeps the lights.
 #[test]

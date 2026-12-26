@@ -7,7 +7,7 @@ use femtochess_core::preferences::{Opponent, Preferences, VINTAGE};
 use femtochess_core::session::Session;
 use femtochess_platform::Part;
 
-use crate::{CardVoice, SharedPuzzles, SharedTree, Ui, VintageModule, settings, text};
+use crate::{CardVoice, Ui, VintageModule, settings, text};
 
 /// What there is to choose from.
 #[derive(Clone, Debug)]
@@ -26,9 +26,8 @@ pub(crate) struct Card {
     pub(crate) books: Books,
     /// The openings' names.
     pub(crate) openings: Openings,
-    /// The opening tree, and what it holds.
-    pub(crate) tree: Option<(SharedTree, femtochess_otree::Header)>,
-    pub(crate) puzzles: Option<SharedPuzzles>,
+    /// What the opening tree holds, when there is one.
+    pub(crate) tree: Option<femtochess_otree::Header>,
 }
 
 impl Card {
@@ -43,7 +42,6 @@ impl Card {
             books: Books::default(),
             openings: Openings::default(),
             tree: None,
-            puzzles: None,
         }
     }
 }

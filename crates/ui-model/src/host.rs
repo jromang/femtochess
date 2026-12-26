@@ -16,11 +16,13 @@ use femtochess_core::shakmaty::{Color, Move, Square};
 use femtochess_core::{puzzle, session};
 use femtochess_engines::Analysis;
 use femtochess_platform::{Capabilities, TimeSource};
+use femtochess_puzzles::Puzzle;
 
 use crate::{
     Applied, CardVoice, Command, ComputerEvent, ComputerRequest, GamesNews, GamesRequest, Language,
-    LichessEvent, OnlineRequest, PlayingProfile, Power, RepertoireNews, RepertoireRequest, Ui,
-    UpdateRequest, UpdateState, VintageModule, WifiRequest, WifiState, tutor,
+    LichessEvent, OnlineRequest, PlayingProfile, Power, RepertoireNews, RepertoireRequest,
+    TreeNews, TreeRequest, Ui, UpdateRequest, UpdateState, VintageModule, WifiRequest, WifiState,
+    tutor,
 };
 
 /// What happened, for the screens.
@@ -65,6 +67,10 @@ pub enum HostEvent {
     Games(GamesNews),
     /// The answer to [`HostEffect::Repertoire`].
     Repertoire(RepertoireNews),
+    /// The answer to [`HostEffect::ReadTree`].
+    Tree(TreeNews),
+    /// The answer to [`HostEffect::PickPuzzle`]: none when no puzzle is as asked.
+    Puzzle(Option<Puzzle>),
 }
 
 /// What the card and the build give the screens to choose from.
@@ -82,6 +88,10 @@ pub enum Found {
     VintageModules(Vec<VintageModule>),
     /// The openings' names.
     Openings(Openings),
+    /// The opening tree, and what it holds.
+    Tree(femtochess_otree::Header),
+    /// The puzzles, and how the player does in them ([`Ui::first_guess`] before the first one).
+    Puzzles(puzzle::Progress),
     /// Whether Maia's weights are there: the human-like opponent is Maia (else the provisional
     /// engine).
     Maia(bool),
@@ -215,6 +225,11 @@ pub enum HostEffect {
     Install,
     /// Say a sample move with the voice.
     TryVoice,
+    /// Read a position in the card's opening tree: the answer is [`HostEvent::Tree`], without
+    /// moves when it cannot be read.
+    ReadTree(TreeRequest),
+    /// Pick one of the card's puzzles: the answer is [`HostEvent::Puzzle`].
+    PickPuzzle(femtochess_puzzles::Request),
     /// Keep the player's progress in the puzzles ([`Ui::puzzle_progress`]).
     KeepPuzzles,
     /// For the card: its answer is [`HostEvent::Games`].
@@ -240,6 +255,8 @@ impl From<Applied> for Vec<HostEffect> {
         effects.extend(applied.set_clock.map(HostEffect::SetClock));
         effects.extend(flag(applied.preferences_changed, HostEffect::Preferences));
         effects.extend(applied.effects.into_iter().map(HostEffect::Session));
+        effects.extend(applied.tree.map(HostEffect::ReadTree));
+        effects.extend(applied.puzzle.map(HostEffect::PickPuzzle));
         effects.extend(applied.online.into_iter().map(HostEffect::Online));
         effects.extend(applied.wifi.into_iter().map(HostEffect::Wifi));
         effects.extend(applied.computers.into_iter().map(HostEffect::Computers));
@@ -299,10 +316,10 @@ impl Ui {
                 estimate_changed: self.game_over(session, &finished),
                 ..Applied::default()
             },
-            HostEvent::Saving => {
-                self.tutor_follow(session, now);
-                Applied::default()
-            }
+            HostEvent::Saving => Applied {
+                tree: self.tutor_follow(session, now),
+                ..Applied::default()
+            },
             HostEvent::Found(found) => {
                 self.found(found);
                 Applied::default()
@@ -345,6 +362,11 @@ impl Ui {
                 repertoire: self.on_repertoire(news),
                 ..Applied::default()
             },
+            HostEvent::Tree(news) => self.on_tree(session, news, now),
+            HostEvent::Puzzle(puzzle) => Applied {
+                effects: self.on_puzzle(session, puzzle, now),
+                ..Applied::default()
+            },
         };
         applied.into()
     }
@@ -364,9 +386,9 @@ impl Ui {
             effects,
             puzzles_changed,
             repertoires_changed,
+            tree: self.tutor_follow(session, now),
             ..Applied::default()
         };
-        self.tutor_follow(session, now);
         let mut effects: Vec<HostEffect> = applied.into();
         effects.extend(self.take_tutor_said().into_iter().map(HostEffect::Say));
         self.rest(session, now);
@@ -380,6 +402,8 @@ impl Ui {
             Found::Vintages(vintages) => self.card.vintages = vintages,
             Found::VintageModules(modules) => self.card.vintage_modules = modules,
             Found::Openings(openings) => self.card.openings = openings,
+            Found::Tree(header) => self.card.tree = Some(header),
+            Found::Puzzles(progress) => self.progress = Some(progress),
             Found::Maia(there) => self.card.maia = there,
             Found::Firmware(version) => self.updates.version = version,
             Found::Language(language) => {
@@ -394,7 +418,7 @@ impl Ui {
             Restored::Preferences(prefs) => self.prefs = *prefs,
             Restored::Rating(rating) => self.rating.estimate = rating,
             // Without the card's puzzles, nothing says how the player does in them.
-            Restored::Puzzles(progress) if self.card.puzzles.is_some() => {
+            Restored::Puzzles(progress) if self.progress.is_some() => {
                 self.progress = Some(progress);
             }
             Restored::Puzzles(_) => {}
@@ -403,14 +427,13 @@ impl Ui {
     }
 
     fn on_engine(&mut self, session: &Session, news: EngineNews) -> Applied {
-        let mut applied = Applied::default();
         match news {
-            EngineNews::Analysing { id } => applied.online.extend(self.on_analyze(session, id)),
+            EngineNews::Analysing { id } => return self.on_analyze(session, id),
             EngineNews::Analysis { id, analysis } => self.on_analysis(session, id, analysis),
             EngineNews::Hint { id, best } => self.on_hint(session, id, best),
             EngineNews::Tutor(news) => self.on_tutor(news),
         }
-        applied
+        Applied::default()
     }
 
     fn on_network(&mut self, session: &mut Session, news: NetworkNews, now: Duration) -> Applied {

@@ -2,22 +2,44 @@
 //! Gaia's news, the card's opening tree, Lichess's help. Each is kept with the number of what it
 //! answers, and shown only while the session still waits for that one.
 
+use std::time::Duration;
+
 use femtochess_core::commands::Mode;
 use femtochess_core::session::{Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
-use femtochess_core::shakmaty::{Move, Position};
+use femtochess_core::shakmaty::{Chess, Move, Position};
 use femtochess_engines::{Analysis, Score};
+use femtochess_otree::{Header, TreeMove};
 use femtochess_platform::Part;
 
 use crate::game::watch_actions;
 use crate::home::with_home;
 use crate::navigation::GamePage;
-use crate::{Action, AnalysisView, Command, OnlineRequest, Ui, analysis, figurine, text, tutor};
+use crate::{
+    Action, AnalysisView, Applied, Command, OnlineRequest, Ui, analysis, figurine, text, tutor,
+};
 
-/// The card's opening tree, read a position at a time.
-pub type SharedTree = std::sync::Arc<
-    std::sync::Mutex<femtochess_otree::Tree<Box<dyn femtochess_platform::ReadSeek>>>,
->;
+/// A position to look up in the card's opening tree.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TreeRequest {
+    pub asked_for: TreeFor,
+    pub position: Chess,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreeFor {
+    /// Gaia's analysis, by its number.
+    Analysis(u64),
+    /// The tutor: the position's place in the game.
+    Tutor { ply: usize },
+}
+
+/// What the opening tree knows of it: nothing when it is not there.
+#[derive(Clone, Debug)]
+pub struct TreeNews {
+    pub request: TreeRequest,
+    pub moves: Vec<TreeMove>,
+}
 
 /// What is known of the position on the board, each with the number of what it answers.
 #[derive(Clone, Debug, Default)]
@@ -29,7 +51,7 @@ pub(crate) struct Watched {
     /// Lichess's help to the analysis.
     pub(crate) help: Option<(u64, femtochess_lichess::analysis::Help)>,
     /// What the card's opening tree knows.
-    pub(crate) tree_moves: Option<(u64, Vec<femtochess_otree::TreeMove>)>,
+    pub(crate) tree_moves: Option<(u64, Vec<TreeMove>)>,
 }
 
 impl Ui {
@@ -99,51 +121,64 @@ impl Ui {
         }
     }
 
-    /// Gaia analyses a new position (`id`): what the card's opening tree knows of it, and what
-    /// to ask Lichess (never online: the session asks no analysis there; nothing without the
-    /// network). Lichess's explorer is not asked about a position the tree knows.
-    pub(crate) fn on_analyze(&mut self, session: &Session, id: u64) -> Option<OnlineRequest> {
+    /// Gaia analyses a new position (`id`): what the card's opening tree knows of it is asked
+    /// first, then Lichess ([`Ui::ask_lichess`]).
+    pub(crate) fn on_analyze(&mut self, session: &Session, id: u64) -> Applied {
+        let mut applied = Applied::default();
         if session.analysis_id() != Some(id) || !session.watching() {
-            return None;
+            return applied;
         }
-        let position = session.game().current();
-        let known = self
-            .card
-            .tree
-            .as_ref()
-            .and_then(|(tree, _)| tree.lock().ok()?.moves(position).ok())
-            .unwrap_or_default();
-        let mut ask = analysis::ask(position, self.signed_in(), self.player_rating().elo);
-        if !known.is_empty() {
-            ask.explorer = None;
+        if self.card.tree.is_some() {
+            applied.tree = Some(TreeRequest {
+                asked_for: TreeFor::Analysis(id),
+                position: session.game().current().clone(),
+            });
+        } else {
+            applied.online.extend(self.ask_lichess(session, id));
         }
-        self.gaia.tree_moves = Some((id, known));
-        self.missing(Part::Wifi)
-            .is_none()
-            .then_some(OnlineRequest::Analyse { id, ask })
+        applied
     }
 
-    /// A handle for read-only position lookups off the screen thread.
-    pub fn opening_tree(&self) -> Option<SharedTree> {
-        self.card.tree.as_ref().map(|(tree, _)| tree.clone())
+    /// The card's answer to a [`TreeRequest`].
+    pub(crate) fn on_tree(&mut self, session: &Session, news: TreeNews, now: Duration) -> Applied {
+        let mut applied = Applied::default();
+        let TreeRequest {
+            asked_for,
+            position,
+        } = news.request;
+        match asked_for {
+            TreeFor::Analysis(id) if session.analysis_id() == Some(id) => {
+                self.gaia.tree_moves = Some((id, news.moves));
+                applied.online.extend(self.ask_lichess(session, id));
+            }
+            // The board has left it.
+            TreeFor::Analysis(_) => {}
+            TreeFor::Tutor { ply } => {
+                self.tutor.tree_read(ply, &position, news.moves);
+                applied.tree = self.tutor_follow(session, now);
+            }
+        }
+        applied
     }
 
-    /// The card's opening tree, for the analysis.
-    pub fn set_tree(
-        &mut self,
-        tree: femtochess_otree::Tree<Box<dyn femtochess_platform::ReadSeek>>,
-    ) {
-        let header = tree.header().clone();
-        self.card.tree = Some((std::sync::Arc::new(std::sync::Mutex::new(tree)), header));
+    /// What to ask Lichess of the position Gaia analyses (never online: the session asks no
+    /// analysis there; nothing without the network). Its explorer is not asked about a position
+    /// the card's tree knows.
+    fn ask_lichess(&self, session: &Session, id: u64) -> Option<OnlineRequest> {
+        self.missing(Part::Wifi).is_none().then(|| {
+            let position = session.game().current();
+            let mut ask = analysis::ask(position, self.signed_in(), self.player_rating().elo);
+            if self.current_tree(session).is_some() {
+                ask.explorer = None;
+            }
+            OnlineRequest::Analyse { id, ask }
+        })
     }
 
     /// What the opening tree knows of the position on the board, with what the tree holds.
-    pub(crate) fn current_tree(
-        &self,
-        session: &Session,
-    ) -> Option<(&[femtochess_otree::TreeMove], &femtochess_otree::Header)> {
+    pub(crate) fn current_tree(&self, session: &Session) -> Option<(&[TreeMove], &Header)> {
         let (id, moves) = self.gaia.tree_moves.as_ref()?;
-        let (_, header) = self.card.tree.as_ref()?;
+        let header = self.card.tree.as_ref()?;
         (session.analysis_id() == Some(*id) && !moves.is_empty())
             .then_some((moves.as_slice(), header))
     }

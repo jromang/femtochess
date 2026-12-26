@@ -12,6 +12,7 @@ use femtochess_core::books::Books;
 use femtochess_core::commands::Mode;
 use femtochess_core::openings::Openings;
 use femtochess_core::preferences::{ColorChoice, Opponent, Preferences, TutorLevel};
+use femtochess_core::puzzle::Progress;
 use femtochess_core::record::Record;
 use femtochess_core::repertoire::{Source, Tree};
 use femtochess_core::session::{Effect, Session, Settings};
@@ -21,7 +22,7 @@ use femtochess_engines::{Analysis, Line, Score};
 use femtochess_i18n::Language;
 use femtochess_lichess::analysis::Help;
 use femtochess_lichess::service::{Account, Event};
-use femtochess_platform::{ReadSeek, TimeSource};
+use femtochess_platform::TimeSource;
 use femtochess_puzzles::{Builder, Puzzles};
 use femtochess_remote::service::{Computer, Event as ComputerEvent, Pairing};
 use femtochess_update::{Available, NewFile, NewFirmware, Offer, State as UpdateState, Version};
@@ -95,7 +96,7 @@ impl Table {
                      C50\tItalian Game\t1. e4 e5 2. Nf3 Nc6 3. Bc4\n\
                      C70\tRuy Lopez: Morphy Defense\t1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4\n";
         ui.found(Found::Openings(Openings::from_tsv(names).0));
-        ui.set_puzzles(puzzles(), |_| None);
+        ui.found(Found::Puzzles(Progress::new(ui.first_guess())));
         ui.found(Found::Maia(true));
         ui.set_time(Some(CHRISTMAS), Some(TimeSource::Network));
         ui.found(Found::Firmware("0.2.8".into()));
@@ -188,34 +189,31 @@ impl Table {
         }
     }
 
-    /// A command touched, the card's lists answered: what it changed.
+    /// A command touched, the card answering: what is asked of the host, the session's part once
+    /// the card has answered too.
     pub fn run(&mut self, command: Command) -> Vec<HostEffect> {
         self.step();
-        let effects = self.tell(HostEvent::Command(command));
-        self.answer_for_the_card(&effects);
+        let mut effects = self.tell(HostEvent::Command(command));
+        let mut answers: Vec<HostEvent> = effects.iter().filter_map(card_answer).collect();
+        while let Some(answer) = answers.pop() {
+            for effect in self.tell(answer) {
+                answers.extend(card_answer(&effect));
+                if let HostEffect::Session(_) = effect {
+                    effects.push(effect);
+                }
+            }
+        }
+        for effect in &effects {
+            if let HostEffect::Session(effect) = effect {
+                self.ask(std::slice::from_ref(effect));
+            }
+        }
         effects
     }
 
     /// The host tells the screens what happened.
     pub fn tell(&mut self, event: HostEvent) -> Vec<HostEffect> {
         self.ui.on(&mut self.session, event, self.now)
-    }
-
-    /// The host's part: the card's answers, and the search that the engine works on.
-    fn answer_for_the_card(&mut self, effects: &[HostEffect]) {
-        for effect in effects {
-            let answer = match effect.clone() {
-                HostEffect::Games(request) => HostEvent::Games(card_games(request)),
-                HostEffect::Repertoire(request) => HostEvent::Repertoire(card_repertoire(request)),
-                HostEffect::Session(effect) => {
-                    self.ask(&[effect]);
-                    continue;
-                }
-                _ => continue,
-            };
-            let more = self.tell(answer);
-            self.answer_for_the_card(&more);
-        }
     }
 
     fn touch(&mut self, commands: impl IntoIterator<Item = Command>) {
@@ -266,7 +264,7 @@ fn analysis(position: &Chess, depth: u32, lines: &[(i32, &str)]) -> Analysis {
 }
 
 /// Two of Lichess's puzzles.
-fn puzzles() -> Puzzles<Box<dyn ReadSeek>> {
+fn puzzles() -> Puzzles<Cursor<Vec<u8>>> {
     let mut builder = Builder::new();
     for (id, fen, moves, rating, themes) in [
         (
@@ -289,8 +287,19 @@ fn puzzles() -> Puzzles<Box<dyn ReadSeek>> {
     }
     let mut bytes = Vec::new();
     builder.write("samples", &mut bytes).expect("written");
-    let file: Box<dyn ReadSeek> = Box::new(Cursor::new(bytes));
-    Puzzles::open(file).expect("opened")
+    Puzzles::open(Cursor::new(bytes)).expect("opened")
+}
+
+/// The card's answer, when this asks for one.
+fn card_answer(effect: &HostEffect) -> Option<HostEvent> {
+    Some(match effect.clone() {
+        HostEffect::Games(request) => HostEvent::Games(card_games(request)),
+        HostEffect::Repertoire(request) => HostEvent::Repertoire(card_repertoire(request)),
+        HostEffect::PickPuzzle(request) => {
+            HostEvent::Puzzle(puzzles().answer(request).expect("read"))
+        }
+        _ => return None,
+    })
 }
 
 fn card_games(request: GamesRequest) -> GamesNews {

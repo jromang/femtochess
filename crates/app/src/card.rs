@@ -1,0 +1,77 @@
+//! What the screens ask of the card: a position of the opening tree, a puzzle.
+
+use std::sync::{Arc, Mutex, PoisonError};
+
+use femtochess_core::shakmaty::Chess;
+use femtochess_otree::{Tree, TreeMove};
+use femtochess_platform::{Files, ReadSeek};
+use femtochess_puzzles::{Puzzle, Puzzles, Request};
+use log::{info, warn};
+
+type CardFile = Box<dyn ReadSeek>;
+
+/// The opening tree, which the comparison of moves reads from a thread of its own.
+pub(crate) type SharedTree = Arc<Mutex<Tree<CardFile>>>;
+
+/// The card's opening tree, if it has one that can be read.
+pub(crate) fn opening_tree(files: &impl Files) -> Option<Tree<CardFile>> {
+    let tree = files.open(femtochess_otree::PATH);
+    match tree.map_err(Into::into).and_then(Tree::open) {
+        Ok(tree) => {
+            let header = tree.header();
+            info!(
+                "opening tree: {} positions from {} games ({})",
+                header.positions, header.games, header.source
+            );
+            Some(tree)
+        }
+        Err(e) => {
+            if !e.is_missing() {
+                warn!("{e}");
+            }
+            None
+        }
+    }
+}
+
+/// The card's puzzles, if it has some that can be read.
+pub(crate) fn puzzles(files: &impl Files) -> Option<Puzzles<CardFile>> {
+    let puzzles = files.open(femtochess_puzzles::PATH);
+    match puzzles.map_err(Into::into).and_then(Puzzles::open) {
+        Ok(puzzles) => {
+            info!("puzzles: {} ({})", puzzles.len(), puzzles.source());
+            Some(puzzles)
+        }
+        Err(e) => {
+            if !e.is_missing() {
+                warn!("{e}");
+            }
+            None
+        }
+    }
+}
+
+/// The moves the tree has in a position: none when it cannot be read, as when it does not know
+/// the position.
+pub(crate) fn moves_in_tree(tree: Option<&SharedTree>, position: &Chess) -> Vec<TreeMove> {
+    let Some(tree) = tree else {
+        return Vec::new();
+    };
+    // A reader that panicked leaves the tree as it was: each lookup starts from the header.
+    let mut tree = tree.lock().unwrap_or_else(PoisonError::into_inner);
+    tree.moves(position).unwrap_or_else(|e| {
+        warn!("{e}");
+        Vec::new()
+    })
+}
+
+/// The puzzle asked for: none when none is as asked, or the file cannot be read.
+pub(crate) fn pick_puzzle(
+    puzzles: Option<&mut Puzzles<CardFile>>,
+    request: Request,
+) -> Option<Puzzle> {
+    puzzles?.answer(request).unwrap_or_else(|e| {
+        warn!("{e}");
+        None
+    })
+}

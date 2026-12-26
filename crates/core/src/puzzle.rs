@@ -140,8 +140,9 @@ impl Progress {
         (self.rating.rating + self.level.points()).clamp(0.0, 3500.0) as u16
     }
 
-    pub fn done(&self, id: &[u8]) -> bool {
-        self.recent.iter().any(|r| r.as_bytes() == id)
+    /// The ids of the last ones, the latest last.
+    pub fn recent(&self) -> &[String] {
+        &self.recent
     }
 
     /// The puzzle `id`, rated `rating`, was solved or failed.
@@ -296,6 +297,10 @@ mod tests {
         names(&s.follow(board, t(at)))
     }
 
+    fn done(progress: &Progress, id: &str) -> bool {
+        progress.recent().iter().any(|recent| recent == id)
+    }
+
     #[test]
     fn solved_at_once() {
         let mut s = fork();
@@ -417,7 +422,7 @@ mod tests {
         p.level = Level::Harder;
         p.few = true;
         assert_eq!(p.wanted(), (p.rating.rating + 300.0) as u16);
-        assert!(p.done(b"00008") && p.done(b"0000D") && !p.done(b"0000H"));
+        assert!(done(&p, "00008") && done(&p, "0000D") && !done(&p, "0000H"));
         assert_eq!(
             Progress::from_toml(&p.to_toml(), 900),
             (p.clone(), Vec::new())
@@ -426,7 +431,7 @@ mod tests {
         for i in 0..1200 {
             p.score(&format!("{i:05}"), 1500, i % 2 == 0);
         }
-        assert!(!p.done(b"00100") && p.done(b"00200") && p.done(b"01199"));
+        assert!(!done(&p, "00100") && done(&p, "00200") && done(&p, "01199"));
         assert_eq!(p.history.len(), HISTORY);
         assert_eq!(p.history.last(), Some(&(p.rating.rating.round() as u16)));
         assert_eq!(

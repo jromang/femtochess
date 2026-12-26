@@ -38,6 +38,7 @@ use femtochess_core::preferences::TutorLevel;
 use femtochess_core::session::{NOTE_DURATION, Phase, Session};
 use femtochess_core::shakmaty::{Chess, Move, Position};
 use femtochess_engines::{Analysis, Score};
+use femtochess_otree::TreeMove;
 
 pub use engines::{
     Have, Judge, JudgeWork, Missing, ShareFrom, ShareWork, Sources, TutorWork, sources,
@@ -45,7 +46,7 @@ pub use engines::{
 pub use judge::{Mark, Reason};
 pub use shown::{TutorView, pawns, players_news, players_text};
 
-use crate::{Ui, text};
+use crate::{TreeFor, TreeRequest, Ui, text};
 use judge::{Evidence, LINES, LOW_DEPTH, MIN_DEPTH, Shallow};
 
 /// Games of the player's rating band the opening tree must hold in a position for its share.
@@ -134,8 +135,16 @@ struct Seen {
     /// The judge's one-line search of it is over (its score deep enough, or none came: a
     /// computer that did not answer): it is not asked again.
     searched: bool,
-    /// The opening tree's moves there, once read (none: not read yet).
-    tree: Option<Vec<femtochess_otree::TreeMove>>,
+    tree: InTree,
+}
+
+/// What the card's opening tree knows of a position.
+#[derive(Clone, Debug)]
+enum InTree {
+    NotAsked,
+    /// The card has not answered yet.
+    Asked,
+    Read(Vec<TreeMove>),
 }
 
 impl Seen {
@@ -147,7 +156,7 @@ impl Seen {
             single: None,
             policy: None,
             searched: false,
-            tree: None,
+            tree: InTree::NotAsked,
         }
     }
 
@@ -230,6 +239,14 @@ impl Tutor {
             .get(ply)?
             .as_ref()
             .filter(|s| &s.position == position)
+    }
+
+    /// The card's answer, unless the position has left the game meanwhile.
+    pub(crate) fn tree_read(&mut self, ply: usize, position: &Chess, moves: Vec<TreeMove>) {
+        let seen = self.seen.get_mut(ply).and_then(Option::as_mut);
+        if let Some(seen) = seen.filter(|s| &s.position == position) {
+            seen.tree = InTree::Read(moves);
+        }
     }
 
     fn judged(&self, ply: usize) -> Option<&Judged> {
@@ -368,32 +385,34 @@ impl Ui {
         })
     }
 
-    /// Reads the opening tree's moves in the position at `ply` once: the card is read once a
-    /// position, not at every tick.
-    fn read_tree(&mut self, ply: usize, position: &Chess) {
-        let Some((tree, _)) = self.card.tree.as_ref() else {
-            return;
-        };
-        if self
-            .tutor
-            .seen(ply, position)
-            .is_some_and(|s| s.tree.is_some())
-        {
-            return;
+    /// Whether what the opening tree knows of the position at `ply` is there, or there is no tree.
+    fn tree_known(&self, ply: usize, position: &Chess) -> bool {
+        let seen = self.tutor.seen(ply, position);
+        self.card.tree.is_none() || seen.is_some_and(|seen| matches!(seen.tree, InTree::Read(_)))
+    }
+
+    /// Asks the card for it, once a position.
+    fn ask_tree(&mut self, ply: usize, position: &Chess) -> Option<TreeRequest> {
+        let tree = &mut self.tutor.seen_at(ply, position).tree;
+        match tree {
+            InTree::Read(_) | InTree::Asked => None,
+            InTree::NotAsked => {
+                *tree = InTree::Asked;
+                Some(TreeRequest {
+                    asked_for: TreeFor::Tutor { ply },
+                    position: position.clone(),
+                })
+            }
         }
-        let moves = tree
-            .lock()
-            .ok()
-            .and_then(|mut t| t.moves(position).ok())
-            .unwrap_or_default();
-        self.tutor.seen_at(ply, position).tree = Some(moves);
     }
 
     /// The games of `rating`'s band the tree has of each of its moves in the position at `ply`
     /// (read before), with the band; none when they are too few.
     fn tree_band(&self, ply: usize, position: &Chess, rating: u32) -> Option<Band> {
-        let (_, header) = self.card.tree.as_ref()?;
-        let moves = self.tutor.seen(ply, position)?.tree.as_ref()?;
+        let header = self.card.tree.as_ref()?;
+        let InTree::Read(moves) = &self.tutor.seen(ply, position)?.tree else {
+            return None;
+        };
         let band = header.band(rating);
         let games: Vec<(Move, u64)> = moves
             .iter()
@@ -421,15 +440,17 @@ impl Ui {
     ) -> Option<(f32, u16, Option<u16>, bool)> {
         let (games, total, band) = self.tree_band(ply, position, rating)?;
         let played = games.iter().find(|g| g.0 == m);
-        let (low, high) = self.card.tree.as_ref()?.1.band_range(band);
+        let (low, high) = self.card.tree.as_ref()?.band_range(band);
         let share = played.map_or(0, |g| g.1) as f32 / total as f32;
         Some((share, low, high, played.is_some()))
     }
 
     /// Follows the session's game: its new moves judged (at once among the judge's lines, else
     /// waiting for the score after them), the waiting ones given their verdict, the moves taken
-    /// back forgotten; the tutor's screen, its news and its voice.
-    pub(crate) fn tutor_follow(&mut self, session: &Session, now: Duration) {
+    /// back forgotten; the tutor's screen, its news and its voice. A move is judged once the
+    /// opening tree's answer for its position is there: it is asked for as the player's turn
+    /// comes.
+    pub(crate) fn tutor_follow(&mut self, session: &Session, now: Duration) -> Option<TreeRequest> {
         let game = session.game();
         if self.tutor.game != session.game_id() {
             // A new game: what the engines saw of its positions stays (each kept with its
@@ -458,16 +479,18 @@ impl Ui {
         if level == TutorLevel::Off || session.remote() || self.phone_mode() {
             self.tutor.plies = plies;
             self.tutor.screen = None;
-            return;
+            return None;
         }
         for i in self.tutor.plies..plies {
             let (before, m) = (game.positions()[i].clone(), game.moves()[i]);
-            if !on || !Ui::judges(session, &before) {
-                continue;
+            if on && Ui::judges(session, &before) {
+                if !self.tree_known(i, &before) {
+                    return self.ask_tree(i, &before);
+                }
+                self.judge_move(session, i, before, m, now);
             }
-            self.judge_move(session, i, before, m, now);
+            self.tutor.plies = i + 1;
         }
-        self.tutor.plies = plies;
         // The waiting moves: their verdict once the score after them is there; else, once a
         // later move of the same side is played or the game is over, the bound's.
         let over = matches!(session.phase(), Phase::Over(_));
@@ -481,12 +504,11 @@ impl Ui {
             let later = (i + 1..plies).any(|j| self.tutor.judged(j).is_some());
             self.resolve(session, i, later || over);
         }
-        // The tree read once for the position the player moves from next.
-        if self.tutor_on(session)
-            && let Some((ply, position, _)) = Ui::next_position(session)
-        {
-            self.read_tree(ply, &position);
-        }
+        // The tree asked once about the position the player moves from next.
+        let next = Ui::next_position(session).filter(|(ply, position, _)| {
+            self.tutor_on(session) && !self.tree_known(*ply, position)
+        });
+        let request = next.and_then(|(ply, position, _)| self.ask_tree(ply, &position));
         // The screen only for the latest move judged.
         if let Some(shown) = self.tutor.screen {
             let latest = (shown + 1..plies).any(|j| self.tutor.judged(j).is_some());
@@ -494,11 +516,11 @@ impl Ui {
                 self.tutor.screen = None;
             }
         }
+        request
     }
 
     /// The player's move `m`, the `ply`th of the game, from `before`.
     fn judge_move(&mut self, session: &Session, ply: usize, before: Chess, m: Move, now: Duration) {
-        self.read_tree(ply, &before);
         let share = self.players_share(ply, &before, m);
         let legal = before.legal_moves().len();
         let history = self.tutor.history(ply);

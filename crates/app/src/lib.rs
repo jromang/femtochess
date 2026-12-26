@@ -27,6 +27,7 @@
 //!
 //! The simulator calls it from Slint's event loop, a board from its own.
 
+mod card;
 mod engines;
 mod games;
 mod journal;
@@ -49,8 +50,8 @@ use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use femtochess_audio::player::{Player, Voice};
@@ -86,7 +87,7 @@ use femtochess_platform::{
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
     self as ui_model, CardVoice, Command, EngineNews, Found, HostEffect, HostEvent, LinkStatus,
-    NetworkNews, PhoneNews, Power, Restored, Ui, UpdateFailure, UpdateNews, UpdateState,
+    NetworkNews, PhoneNews, Power, Restored, TreeNews, Ui, UpdateFailure, UpdateNews, UpdateState,
 };
 use log::{info, warn};
 
@@ -291,6 +292,9 @@ pub struct App {
     opponent: String,
     opponent_elo: Option<u32>,
     files: FolderFiles,
+    /// The card's opening tree and puzzles, when it has them.
+    tree: Option<card::SharedTree>,
+    puzzles: Option<femtochess_puzzles::Puzzles<Box<dyn femtochess_platform::ReadSeek>>>,
     /// What a power cut must not lose (the game in progress): the board's NVS.
     store: Box<dyn Store>,
     /// The wall clock, for the time shown and the games' dates.
@@ -723,42 +727,26 @@ impl App {
             },
         );
         // The opening tree, for the analysis: what players do in each position.
-        match files
-            .open(femtochess_otree::PATH)
-            .map_err(femtochess_otree::Error::from)
-            .and_then(femtochess_otree::Tree::open)
-        {
-            Ok(tree) => {
-                let header = tree.header();
-                info!(
-                    "opening tree: {} positions from {} games ({})",
-                    header.positions, header.games, header.source
-                );
-                ui.set_tree(tree);
-            }
-            Err(e) if e.is_missing() => {}
-            Err(e) => warn!("{e}"),
+        let tree = card::opening_tree(&files);
+        if let Some(tree) = &tree {
+            tell(
+                &mut ui,
+                HostEvent::Found(Found::Tree(tree.header().clone())),
+            );
         }
         // The player's rating by their games.
         if let Some(rating) = player_files.read(estimate::PATH, Estimate::from_toml) {
             tell(&mut ui, HostEvent::Restored(Restored::Rating(rating)));
         }
         // The puzzles, and the player's progress in them.
-        match files
-            .open(femtochess_puzzles::PATH)
-            .map_err(femtochess_puzzles::Error::from)
-            .and_then(femtochess_puzzles::Puzzles::open)
-        {
-            Ok(puzzles) => {
-                info!("puzzles: {} ({})", puzzles.len(), puzzles.source());
-                ui.set_puzzles(puzzles, |guess| {
-                    player_files.read(puzzle::PATH, |text| {
-                        puzzle::Progress::from_toml(text, guess)
-                    })
-                });
-            }
-            Err(e) if e.is_missing() => {}
-            Err(e) => warn!("{e}"),
+        let puzzles = card::puzzles(&files);
+        if puzzles.is_some() {
+            let guess = ui.first_guess();
+            let kept = player_files.read(puzzle::PATH, |text| {
+                puzzle::Progress::from_toml(text, guess)
+            });
+            let progress = kept.unwrap_or_else(|| puzzle::Progress::new(guess));
+            tell(&mut ui, HostEvent::Found(Found::Puzzles(progress)));
         }
         // What the player knows of their openings.
         if let Some(openings) = player_files.read(repertoire::PATH, repertoire::Progress::from_toml)
@@ -879,6 +867,8 @@ impl App {
             opponent,
             opponent_elo,
             files,
+            tree: tree.map(|tree| Arc::new(Mutex::new(tree))),
+            puzzles,
             store,
             clock,
             started: uptime.elapsed(),
@@ -1576,6 +1566,14 @@ impl App {
                 return Some(HostEvent::Repertoire(news));
             }
             HostEffect::Games(_) | HostEffect::Repertoire(_) => {}
+            HostEffect::ReadTree(request) => {
+                let moves = card::moves_in_tree(self.tree.as_ref(), &request.position);
+                return Some(HostEvent::Tree(TreeNews { request, moves }));
+            }
+            HostEffect::PickPuzzle(request) => {
+                let puzzle = card::pick_puzzle(self.puzzles.as_mut(), request);
+                return Some(HostEvent::Puzzle(puzzle));
+            }
             HostEffect::KeepOpenings => self.save_repertoires(),
             HostEffect::KeepRating => {
                 self.save_estimate();

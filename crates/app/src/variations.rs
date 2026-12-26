@@ -431,7 +431,7 @@ impl App {
             let tree = if t.purpose == Purpose::Review {
                 None
             } else {
-                self.ui.opening_tree()
+                self.tree.clone()
             };
             let tables = self
                 .engines

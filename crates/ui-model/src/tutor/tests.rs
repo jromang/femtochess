@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Command, Language, View, view};
+use crate::{Command, Found, Language, TreeNews, View, view};
 use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::preferences::{Opponent, Preferences};
 use femtochess_core::session::{Effect, FinishedGame, Settings};
@@ -592,13 +592,16 @@ fn the_opening_tree_goes_first() {
     }
     let mut file = Vec::new();
     builder.write(&mut file, 1, "tests").expect("written");
-    let source: Box<dyn femtochess_platform::ReadSeek> = Box::new(std::io::Cursor::new(file));
+    let mut tree = Tree::open(std::io::Cursor::new(file)).expect("a tree");
     let (mut s, mut ui) = game(
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
         TutorLevel::Players,
     );
-    ui.set_tree(Tree::open(source).expect("a tree"));
-    ui.tutor_follow(&s, T);
+    ui.found(Found::Tree(tree.header().clone()));
+    let request = ui.tutor_follow(&s, T).expect("the position to read");
+    assert_eq!(ui.tutor_follow(&s, T), None, "asked once");
+    let moves = tree.moves(&request.position).expect("read");
+    ui.on_tree(&s, TreeNews { request, moves }, T);
     policy(
         &mut ui,
         0,
@@ -611,6 +614,18 @@ fn the_opening_tree_goes_first() {
     // The news on one line, at the player's own rating; the band on the tutor's screen.
     assert_eq!(ui.notice(T), Some(players(25.0, 0, "1500").as_str()));
     assert_eq!(players_text(EN, share), players(25.0, 0, "1400–1599"));
+    // A move played before the card's answer waits for it.
+    let (mut s, mut ui) = game(
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        TutorLevel::Players,
+    );
+    ui.found(Found::Tree(tree.header().clone()));
+    let request = ui.tutor_follow(&s, T).expect("the position to read");
+    play(&mut s, &mut ui, "d2d4", T);
+    assert!(!ui.tutor_judging(0));
+    let moves = tree.moves(&request.position).expect("read");
+    ui.on_tree(&s, TreeNews { request, moves }, T);
+    assert_eq!(ui.tutor_share(0).map(|share| share.share), Some(0.25));
     // A move the tree leaves out: Maia's share.
     let (mut s, mut ui) = game(
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -622,9 +637,12 @@ fn the_opening_tree_goes_first() {
     }
     let mut file = Vec::new();
     builder.write(&mut file, 1, "tests").expect("written");
-    let source: Box<dyn femtochess_platform::ReadSeek> = Box::new(std::io::Cursor::new(file));
-    ui.set_tree(Tree::open(source).expect("a tree"));
-    ui.tutor_follow(&s, T);
+    let mut tree = Tree::open(std::io::Cursor::new(file)).expect("a tree");
+    ui.found(Found::Tree(tree.header().clone()));
+    let request = ui.tutor_follow(&s, T).expect("the position to read");
+    assert_eq!(ui.tutor_follow(&s, T), None, "asked once");
+    let moves = tree.moves(&request.position).expect("read");
+    ui.on_tree(&s, TreeNews { request, moves }, T);
     policy(
         &mut ui,
         0,

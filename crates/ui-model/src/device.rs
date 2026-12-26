@@ -304,11 +304,9 @@ mod tests {
         assert_eq!(s.human(), Color::White);
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
         let id = s.analysis_id().expect("an analysis");
-        assert!(matches!(
-            ui.on_analyze(&s, id),
-            Some(OnlineRequest::Analyse { .. })
-        ));
+        let asked = ui.on_analyze(&s, id).online;
+        assert!(matches!(asked.as_slice(), [OnlineRequest::Analyse { .. }]));
         ui.set_capabilities(without(&[Part::Wifi], false));
-        assert_eq!(ui.on_analyze(&s, id), None);
+        assert!(ui.on_analyze(&s, id).online.is_empty());
     }
 }

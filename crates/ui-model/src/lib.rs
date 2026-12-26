@@ -70,7 +70,7 @@ pub use femtochess_update::{
     Available, Failure as UpdateFailure, Request as UpdateRequest, State as UpdateState,
 };
 pub use femtochess_wifi::service::{Request as WifiRequest, State as WifiState};
-pub use gaia::SharedTree;
+pub use gaia::{TreeFor, TreeNews, TreeRequest};
 pub use game::{
     EngineMoveView, FixView, GameView, InterruptedView, MORE, MenuIcon, MenuRow, PlayerLine,
     format_clock,
@@ -85,7 +85,6 @@ pub use new_game::NewGameView;
 pub use online::{AiView, ChallengeView, LichessView, LobbyView, OnlineTags, SeekingView, Tile};
 pub use phone::PhoneView;
 pub use profiles::{MAX_PROFILES, PlayingProfile};
-pub use puzzles::SharedPuzzles;
 pub use rating::{PlayerRating, RatingSource, RatingView, Told, WhoView, lichess_pool};
 pub use repertoire::{Opened, RepertoireNews, RepertoireRequest, RepertoireTab};
 pub use settings::{CardVoice, SettingsRow, SettingsView, SoundView};
@@ -134,6 +133,10 @@ pub(crate) struct Applied {
     pub(crate) voice_recorder: bool,
     /// The time set by hand, for the wall clock: seconds since 1970, UTC.
     pub(crate) set_clock: Option<u64>,
+    /// For the card: its answer is [`HostEvent::Tree`].
+    pub(crate) tree: Option<TreeRequest>,
+    /// For the card: its answer is [`HostEvent::Puzzle`].
+    pub(crate) puzzle: Option<femtochess_puzzles::Request>,
     /// For the updates' service.
     pub(crate) update: Vec<UpdateRequest>,
     /// The player said yes to the firmware downloaded: install it, then restart.

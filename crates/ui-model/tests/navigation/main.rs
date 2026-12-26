@@ -248,9 +248,11 @@ fn screen(view: &View) -> String {
 }
 
 /// What a command asked of the host, with its place in the list.
-fn asked_of_the_host(effect: &HostEffect) -> (u8, String) {
-    match effect {
+fn asked_of_the_host(effect: &HostEffect) -> Option<(u8, String)> {
+    Some(match effect {
         HostEffect::Session(effect) => (0, name(effect)),
+        // What answers it is seen, not that it was asked.
+        HostEffect::ReadTree(_) | HostEffect::PickPuzzle(_) => return None,
         HostEffect::Online(request) => (1, name(request)),
         HostEffect::Wifi(request) => (2, format!("Wifi{}", name(request))),
         HostEffect::Computers(request) => (3, format!("Computers{}", name(request))),
@@ -268,11 +270,11 @@ fn asked_of_the_host(effect: &HostEffect) -> (u8, String) {
         HostEffect::Install => (15, "install".into()),
         HostEffect::SetClock(_) => (16, "set clock".into()),
         HostEffect::Say(_) => (17, "say".into()),
-    }
+    })
 }
 
 fn asked(effects: &[HostEffect]) -> String {
-    let mut asked: Vec<_> = effects.iter().map(asked_of_the_host).collect();
+    let mut asked: Vec<_> = effects.iter().filter_map(asked_of_the_host).collect();
     asked.sort_by_key(|(place, _)| *place);
     let asked: Vec<String> = asked.into_iter().map(|(_, what)| what).collect();
     asked.join(", ")

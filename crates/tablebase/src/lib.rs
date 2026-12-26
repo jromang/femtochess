@@ -10,15 +10,64 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use femtochess_engines::{Analysis, Engine, EngineError, Limits, Line, Score, SearchResult};
+use log::warn;
 use shakmaty::{Chess, Move, Position};
 use shakmaty_syzygy::filesystem::{Filesystem, OsFilesystem, RandomAccessFile};
-use shakmaty_syzygy::{AmbiguousWdl, Dtz, MaybeRounded, Tablebase};
+use shakmaty_syzygy::{
+    AmbiguousWdl, Dtz, Material, MaybeRounded, Metric, ProbeError, SyzygyError, Tablebase,
+};
 
 /// Where the tables are on the card.
 pub const DIR: &str = "tablebases/syzygy";
+
+/// A table of the card that does not answer for a position it covers.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum TableError {
+    /// Its bytes are not a table's: another file, or one cut short. (The probe's own words are left
+    /// out: they may hold a backtrace.)
+    #[error("the {metric} table {material} is damaged")]
+    Damaged {
+        metric: Metric,
+        material: Material,
+        source: Box<ProbeError>,
+    },
+    #[error("the {metric} table {material} is not read: {source}")]
+    Unread {
+        metric: Metric,
+        material: Material,
+        source: io::Error,
+    },
+}
+
+/// What a probe found; `None` for a position that the tables of the card do not cover.
+fn covered<T>(found: Result<T, SyzygyError>) -> Result<Option<T>, TableError> {
+    match found {
+        Ok(found) => Ok(Some(found)),
+        Err(SyzygyError::ProbeFailed {
+            metric,
+            material,
+            error,
+        }) => Err(match *error {
+            ProbeError::Read { error: source } => TableError::Unread {
+                metric,
+                material,
+                source,
+            },
+            damaged => TableError::Damaged {
+                metric,
+                material,
+                source: Box::new(damaged),
+            },
+        }),
+        Err(
+            SyzygyError::Castling | SyzygyError::TooManyPieces | SyzygyError::MissingTable { .. },
+        ) => Ok(None),
+    }
+}
 
 /// What a folder holds, in one walk: `None` when it cannot be read this way.
 pub type ListFolder = fn(&Path) -> Option<Vec<Listed>>;
@@ -40,13 +89,16 @@ struct ListedFiles {
     files: OsFilesystem,
 }
 
+impl ListedFiles {
+    /// Whole even after a panic: each size is put in at once.
+    fn sizes(&self) -> MutexGuard<'_, HashMap<PathBuf, u64>> {
+        self.sizes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 impl Filesystem for ListedFiles {
     fn regular_file_size(&self, path: &Path) -> io::Result<u64> {
-        let known = self
-            .sizes
-            .lock()
-            .ok()
-            .and_then(|sizes| sizes.get(path).copied());
+        let known = self.sizes().get(path).copied();
         known.map_or_else(|| self.files.regular_file_size(path), Ok)
     }
 
@@ -59,9 +111,7 @@ impl Filesystem for ListedFiles {
             .filter(|entry| !entry.folder)
             .map(|entry| (path.join(entry.name), entry.size))
             .collect();
-        if let Ok(mut sizes) = self.sizes.lock() {
-            sizes.extend(files.iter().cloned());
-        }
+        self.sizes().extend(files.iter().cloned());
         Ok(files.into_iter().map(|(path, _)| path).collect())
     }
 
@@ -120,16 +170,17 @@ fn dtz_value(dtz: MaybeRounded<Dtz>) -> Option<u32> {
 }
 
 impl Tablebases {
-    /// The tables of `dir` and of its folders (`wdl/`, `dtz/`…); `None` without any. `list`:
-    /// a board's quicker way to walk a folder.
+    /// The tables of `dir` and of its folders (`wdl/`, `dtz/`…); `None` without any. A file that
+    /// cannot be one of them, by its size, is logged and left out. `list`: a board's quicker way
+    /// to walk a folder.
     pub fn open(dir: &Path, list: Option<ListFolder>) -> Option<Tablebases> {
-        let mut tables = match list {
-            Some(list) => Tablebase::with_filesystem(Arc::new(ListedFiles {
+        let files: Arc<dyn Filesystem> = match list {
+            Some(list) => Arc::new(ListedFiles {
                 list,
                 sizes: Mutex::default(),
                 files: OsFilesystem::new(),
-            })),
-            None => Tablebase::new(),
+            }),
+            None => Arc::new(OsFilesystem::new()),
         };
         let folders: Vec<PathBuf> = match list.and_then(|list| list(dir)) {
             Some(entries) => entries
@@ -137,6 +188,7 @@ impl Tablebases {
                 .filter(|entry| entry.folder)
                 .map(|entry| dir.join(entry.name))
                 .collect(),
+            // What else is wrong with `dir` shows as its files are read.
             None => std::fs::read_dir(dir)
                 .map(|entries| {
                     let folder = |e: &std::fs::DirEntry| e.path().is_dir();
@@ -144,9 +196,27 @@ impl Tablebases {
                 })
                 .unwrap_or_default(),
         };
-        let mut count = tables.add_directory(dir).unwrap_or(0);
-        for folder in folders {
-            count += tables.add_directory(folder).unwrap_or(0);
+        let mut tables = Tablebase::with_filesystem(files.clone());
+        let mut count = 0;
+        for folder in std::iter::once(dir.to_path_buf()).chain(folders) {
+            let entries = match files.read_dir(&folder) {
+                Ok(entries) => entries,
+                Err(e) => {
+                    // Most cards have no tables.
+                    if e.kind() != io::ErrorKind::NotFound {
+                        warn!("endgame tables: {}: {e}", folder.display());
+                    }
+                    continue;
+                }
+            };
+            for file in entries {
+                match tables.add_file(&file) {
+                    Ok(()) => count += 1,
+                    // By its name, not a table.
+                    Err(e) if e.kind() == io::ErrorKind::InvalidInput => {}
+                    Err(e) => warn!("endgame tables: {} left out: {e}", file.display()),
+                }
+            }
         }
         (count > 0).then_some(Tablebases { tables, count })
     }
@@ -166,57 +236,64 @@ impl Tablebases {
             && position.castles().castling_rights().is_empty()
     }
 
-    /// The verdict of `position`, for its side to move.
-    pub fn verdict(&self, position: &Chess) -> Option<Verdict> {
+    /// The verdict of `position`, for its side to move; `None` when the tables do not cover it.
+    pub fn verdict(&self, position: &Chess) -> Result<Option<Verdict>, TableError> {
         if !self.covers(position) {
-            return None;
+            return Ok(None);
         }
-        let wdl = wdl_value(self.tables.probe_wdl(position).ok()?);
-        let dtz = self.tables.probe_dtz(position).ok().and_then(dtz_value);
-        Some(Verdict {
+        let Some(wdl) = covered(self.tables.probe_wdl(position))?.map(wdl_value) else {
+            return Ok(None);
+        };
+        let dtz = covered(self.tables.probe_dtz(position))?.and_then(dtz_value);
+        Ok(Some(Verdict {
             wdl,
             dtz: if wdl == 0 { None } else { dtz },
-        })
+        }))
     }
 
-    /// The tables' move, keeping the best result under the fifty-move rule, and the verdict.
-    pub fn best(&self, position: &Chess) -> Option<(Move, Verdict)> {
+    /// The tables' move, keeping the best result under the fifty-move rule, and the verdict;
+    /// `None` when the tables do not cover the position, or it has no move.
+    pub fn best(&self, position: &Chess) -> Result<Option<(Move, Verdict)>, TableError> {
         if !self.covers(position) {
-            return None;
+            return Ok(None);
         }
-        let (m, _) = self.tables.best_move(position).ok()??;
-        Some((m, self.verdict(position)?))
+        let Some((m, _)) = covered(self.tables.best_move(position))?.flatten() else {
+            return Ok(None);
+        };
+        Ok(self.verdict(position)?.map(|verdict| (m, verdict)))
     }
 
-    /// Every legal move with its verdict for the player who makes it, the tables' move first,
-    /// then the best results, the quickest wins and slowest losses first.
-    pub fn moves(&self, position: &Chess) -> Option<Vec<(Move, Verdict)>> {
-        let (best, _) = self.best(position)?;
-        let mut moves: Vec<(Move, Verdict)> = position
-            .legal_moves()
-            .into_iter()
-            .filter_map(|m| {
-                let after = position.clone().play(m).ok()?;
-                // Mated: a win at once.
-                if after.is_checkmate() {
-                    return Some((
-                        m,
-                        Verdict {
-                            wdl: 2,
-                            dtz: Some(1),
-                        },
-                    ));
-                }
-                let theirs = self.verdict(&after)?;
-                Some((
-                    m,
-                    Verdict {
-                        wdl: -theirs.wdl,
-                        dtz: theirs.dtz.map(|d| d + 1),
-                    },
-                ))
-            })
-            .collect();
+    /// The verdict of `m`, a legal move of `position`, for the player who makes it.
+    fn after(&self, position: &Chess, m: Move) -> Result<Option<Verdict>, TableError> {
+        let mut after = position.clone();
+        after.play_unchecked(m);
+        // Mated: a win at once.
+        if after.is_checkmate() {
+            return Ok(Some(Verdict {
+                wdl: 2,
+                dtz: Some(1),
+            }));
+        }
+        let theirs = self.verdict(&after)?;
+        Ok(theirs.map(|theirs| Verdict {
+            wdl: -theirs.wdl,
+            dtz: theirs.dtz.map(|d| d + 1),
+        }))
+    }
+
+    /// Every legal move that the tables cover with its verdict for the player who makes it, the
+    /// tables' move first, then the best results, the quickest wins and slowest losses first;
+    /// `None` as [`Tablebases::best`].
+    pub fn moves(&self, position: &Chess) -> Result<Option<Vec<(Move, Verdict)>>, TableError> {
+        let Some((best, _)) = self.best(position)? else {
+            return Ok(None);
+        };
+        let mut moves: Vec<(Move, Verdict)> = Vec::new();
+        for m in position.legal_moves() {
+            if let Some(verdict) = self.after(position, m)? {
+                moves.push((m, verdict));
+            }
+        }
         let rank = |(m, v): &(Move, Verdict)| {
             let speed = match (v.wdl, v.dtz) {
                 (w, Some(d)) if w > 0 => i64::from(d),
@@ -226,15 +303,17 @@ impl Tablebases {
             (*m != best, -i64::from(v.wdl), speed)
         };
         moves.sort_by_key(rank);
-        Some(moves)
+        Ok(Some(moves))
     }
 }
 
 /// An engine that plays the tables' move as soon as the position is in them, and whose analysis
-/// is theirs; elsewhere, `E`.
+/// is theirs; elsewhere, and when a table fails, `E`.
 pub struct WithTablebases<E> {
     engine: E,
     tables: Arc<Tablebases>,
+    /// The last table's failure, logged once: an ending asks the same ones at each move.
+    failed: Option<String>,
 }
 
 impl<E> std::fmt::Debug for WithTablebases<E> {
@@ -247,7 +326,23 @@ impl<E> std::fmt::Debug for WithTablebases<E> {
 
 impl<E> WithTablebases<E> {
     pub fn new(engine: E, tables: Arc<Tablebases>) -> WithTablebases<E> {
-        WithTablebases { engine, tables }
+        WithTablebases {
+            engine,
+            tables,
+            failed: None,
+        }
+    }
+
+    /// What the tables found; `None` when the engine is to search.
+    fn told<T>(&mut self, found: Result<Option<T>, TableError>) -> Option<T> {
+        found.unwrap_or_else(|e| {
+            let e = e.to_string();
+            if self.failed.as_ref() != Some(&e) {
+                warn!("endgame tables: {e}: the engine searches");
+                self.failed = Some(e);
+            }
+            None
+        })
     }
 }
 
@@ -277,7 +372,8 @@ impl<E: Engine> Engine for WithTablebases<E> {
     }
 
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        match self.tables.best(position) {
+        let best = self.tables.best(position);
+        match self.told(best) {
             Some((best, verdict)) => Some(SearchResult {
                 best,
                 ponder: None,
@@ -295,7 +391,8 @@ impl<E: Engine> Engine for WithTablebases<E> {
         limits: &Limits,
         report: &mut (dyn FnMut(Analysis) + Send),
     ) -> Option<SearchResult> {
-        match self.tables.best(position) {
+        let best = self.tables.best(position);
+        match self.told(best) {
             Some((best, verdict)) => {
                 report(Analysis {
                     depth: 0,
@@ -323,7 +420,8 @@ impl<E: Engine> Engine for WithTablebases<E> {
         lines: usize,
         report: &mut (dyn FnMut(Analysis) + Send),
     ) -> Option<SearchResult> {
-        let Some(moves) = self.tables.moves(position) else {
+        let moves = self.tables.moves(position);
+        let Some(moves) = self.told(moves) else {
             return self
                 .engine
                 .analyze(position, history, limits, lines, report);
@@ -396,14 +494,15 @@ mod tests {
         assert!(tables.max_pieces() >= 3, "{tables:?}");
         // King and rook against king: a win for White, a draw without the rook.
         let krk = position("8/8/8/4k3/8/8/8/R3K3 w - - 0 1");
-        let verdict = tables.verdict(&krk).expect("in the tables");
+        let verdict = tables.verdict(&krk).expect("read").expect("covered");
         assert_eq!(verdict.wdl, 2);
         assert!(verdict.dtz.is_some());
         let kk = position("8/8/8/4k3/8/8/8/4K3 w - - 0 1");
-        assert_eq!(tables.verdict(&kk).map(|v| v.wdl), Some(0));
+        let verdict = tables.verdict(&kk).expect("read");
+        assert_eq!(verdict.map(|v| v.wdl), Some(0));
         // A black rook left alone next to the white king: taking it draws, all else loses.
         let hanging = position("7k/8/8/8/8/8/3r4/4K3 w - - 0 1");
-        let moves = tables.moves(&hanging).expect("in the tables");
+        let moves = tables.moves(&hanging).expect("read").expect("covered");
         assert_eq!(
             (uci(moves[0].0).as_str(), moves[0].1.wdl),
             ("e1d2", 0),
@@ -412,10 +511,84 @@ mod tests {
         assert!(moves[1..].iter().all(|(_, v)| v.wdl == -2));
         // A mate in one comes first, as a win.
         let mate = position("6k1/8/6K1/8/8/8/8/R7 w - - 0 1");
-        let moves = tables.moves(&mate).expect("in the tables");
+        let moves = tables.moves(&mate).expect("read").expect("covered");
         assert_eq!((uci(moves[0].0).as_str(), moves[0].1.wdl), ("a1a8", 2));
         // Too many pieces, or castling rights: not in the tables.
-        assert!(tables.verdict(&Chess::default()).is_none());
+        assert!(matches!(tables.verdict(&Chess::default()), Ok(None)));
+    }
+
+    /// A folder of the build's own, empty.
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("femtochess-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        folder
+    }
+
+    /// A file of a table's size that is no table: the position it covers is an error, not one that
+    /// the tables do not cover. The engine plays, and the log says it once.
+    #[test]
+    fn a_damaged_table_is_an_error_and_the_engine_plays() {
+        let folder = folder("damaged-tables");
+        for file in ["KRvK.rtbw", "KRvK.rtbz"] {
+            std::fs::write(folder.join(file), [0; 80]).expect("written");
+        }
+        let tables = Tablebases::open(&folder, None).expect("two files");
+        let krk = position("8/8/8/4k3/8/8/8/R3K3 w - - 0 1");
+        for error in [
+            tables.verdict(&krk).map(drop),
+            tables.best(&krk).map(drop),
+            tables.moves(&krk).map(drop),
+        ] {
+            let error = error.expect_err("damaged");
+            assert!(matches!(error, TableError::Damaged { .. }), "{error}");
+            assert!(std::error::Error::source(&error).is_some());
+        }
+        // Of a table that is not on the card, nothing is wrong.
+        let kqk = position("8/4k3/8/8/8/8/8/Q3K3 w - - 0 1");
+        assert!(matches!(tables.verdict(&kqk), Ok(None)));
+
+        let mut engine = WithTablebases::new(First, Arc::new(tables));
+        let history = std::slice::from_ref(&krk);
+        let ((), logged) = femtochess_test_support::warnings(|| {
+            for _ in 0..2 {
+                assert!(engine.go(&krk, history, &Limits::default()).is_some());
+            }
+            engine.analyze(&krk, history, &Limits::default(), 3, &mut |_| {});
+        });
+        assert_eq!(logged.len(), 1, "{logged:?}");
+        std::fs::remove_dir_all(folder).expect("removed");
+    }
+
+    /// A file cut short is left out, and logged; the tables beside it stay.
+    #[test]
+    fn a_table_cut_short_leaves_the_others() {
+        let folder = folder("cut-tables");
+        for (file, size) in [("KBvK.rtbw", 80), ("KQvK.rtbw", 79), ("KRvK.rtbw", 80)] {
+            std::fs::write(folder.join(file), vec![0; size]).expect("written");
+        }
+        let (tables, logged) =
+            femtochess_test_support::warnings(|| Tablebases::open(&folder, None));
+        assert_eq!(tables.expect("the others").count(), 2);
+        assert_eq!(logged.len(), 1, "{logged:?}");
+        assert!(logged[0].contains("KQvK.rtbw"), "{logged:?}");
+        std::fs::remove_dir_all(folder).expect("removed");
+    }
+
+    /// An engine that plays its first move.
+    struct First;
+
+    impl Engine for First {
+        fn name(&self) -> &'static str {
+            "First"
+        }
+
+        fn go(&mut self, position: &Chess, _: &[Chess], _: &Limits) -> Option<SearchResult> {
+            position.legal_moves().first().map(|&best| SearchResult {
+                best,
+                ponder: None,
+                score: None,
+            })
+        }
     }
 
     /// The engine wrapped: the tables' move, and their analysis.
@@ -423,16 +596,7 @@ mod tests {
     #[ignore = "needs the fetched data"]
     fn the_engine_plays_the_tables() {
         let tables = tables();
-        struct Nothing;
-        impl Engine for Nothing {
-            fn name(&self) -> &'static str {
-                "Nothing"
-            }
-            fn go(&mut self, _: &Chess, _: &[Chess], _: &Limits) -> Option<SearchResult> {
-                None
-            }
-        }
-        let mut engine = WithTablebases::new(Nothing, Arc::new(tables));
+        let mut engine = WithTablebases::new(First, Arc::new(tables));
         let mate = position("6k1/8/6K1/8/8/8/8/R7 w - - 0 1");
         let result = engine
             .go(&mate, std::slice::from_ref(&mate), &Limits::default())
@@ -456,10 +620,9 @@ mod tests {
             })
         );
         // Outside the tables, the engine.
-        assert!(
-            engine
-                .go(&Chess::default(), &[Chess::default()], &Limits::default())
-                .is_none()
-        );
+        let outside = engine
+            .go(&Chess::default(), &[Chess::default()], &Limits::default())
+            .expect("its move");
+        assert_eq!(outside.score, None);
     }
 }

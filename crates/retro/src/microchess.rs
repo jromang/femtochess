@@ -20,8 +20,8 @@ use std::sync::Arc;
 
 use crate::bus65::{self, Io65, Mem, Memory};
 use crate::cpu::m65::{Cpu, M6502};
-use crate::follow::{REAL_TIME, Speed, Time, Wall};
-use femtochess_engines::{Engine, Limits, SearchResult, StopFlag};
+use crate::follow::{FollowError, Halt, REAL_TIME, Speed, Time, Wall};
+use femtochess_engines::{Engine, EngineError, Limits, SearchResult, StopFlag};
 use shakmaty::{Board, CastlingSide, Chess, Color, File, Move, Position, Rank, Role, Square};
 
 /// The program's name, for the screens and the PGN.
@@ -117,15 +117,6 @@ impl Io65 for Monitor {
     }
 }
 
-/// Why the emulated program stopped before waiting for a key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Halt {
-    /// The stop flag was raised.
-    Stopped,
-    /// It ran too long, or the CPU stopped.
-    Lost,
-}
-
 /// A KIM-1 running MicroChess, its keypad fed from a queue.
 pub struct Kim1 {
     cpu: Cpu<M6502>,
@@ -178,6 +169,7 @@ impl Kim1 {
             mem,
             keys: VecDeque::new(),
         };
+        // A program that does not come to its first key does not come to the next either.
         let _ = kim.run(&StopFlag::new());
         kim
     }
@@ -210,7 +202,7 @@ impl Kim1 {
     }
 
     /// Runs until the program waits for a key that has not been pressed.
-    pub fn run(&mut self, stop: &StopFlag) -> Result<(), Halt> {
+    pub fn run(&mut self, stop: &StopFlag) -> Result<(), FollowError> {
         let mut count = 0u64;
         loop {
             match self.cpu.pc {
@@ -236,14 +228,14 @@ impl Kim1 {
                         self.mem.pins.instructions -= 1;
                     }
                     if !running {
-                        return Err(Halt::Lost);
+                        return Err(Halt::Crashed.into());
                     }
                     count += self.mem.pins.instructions - before;
                     if stop.is_stopped() {
-                        return Err(Halt::Stopped);
+                        return Err(Halt::Stopped.into());
                     }
                     if count >= MAX_INSTRUCTIONS {
-                        return Err(Halt::Lost);
+                        return Err(FollowError::Silent);
                     }
                 }
             }
@@ -475,6 +467,8 @@ pub struct MicroChess {
     /// time: on the player's turn the KIM-1 only waits for a key.
     speed: Speed,
     time: Arc<dyn Time>,
+    /// Why the last search gave no move, when the machine failed.
+    failed: Option<FollowError>,
 }
 
 impl Default for MicroChess {
@@ -490,6 +484,7 @@ impl MicroChess {
             level,
             speed: Speed::Fast,
             time: Arc::new(Wall::default()),
+            failed: None,
         }
     }
 
@@ -499,8 +494,13 @@ impl MicroChess {
     }
 
     /// The move the program makes in `position` after the game `history`, or `None` if it
-    /// resigns (`FF FF FF`), proposes a move the rules forbid, or was stopped.
-    pub fn find(&mut self, position: &Chess, history: &[Chess], stop: &StopFlag) -> Option<Move> {
+    /// resigns (`FF FF FF`) or proposes a move the rules forbid.
+    pub fn find(
+        &mut self,
+        position: &Chess,
+        history: &[Chess],
+        stop: &StopFlag,
+    ) -> Result<Option<Move>, FollowError> {
         let computer = position.turn();
         let men = men_after(history, position);
         let (here, there) = (computer.fold_wb(0, 1), computer.fold_wb(1, 0));
@@ -517,14 +517,17 @@ impl MicroChess {
         self.kim.poke(0x02F2, strategy);
         self.kim.poke(0x018B, depth);
         self.kim.press(&[KEY_PC]);
-        self.kim.run(stop).ok()?;
+        self.kim.run(stop)?;
         let [slot, from, to] = self.kim.display();
         if [slot, from, to] == [0xFF; 3] {
-            return None;
+            return Ok(None);
         }
-        let (from, to) = (from_micro(from, computer)?, from_micro(to, computer)?);
+        let squares = from_micro(from, computer).zip(from_micro(to, computer));
+        let Some((from, to)) = squares else {
+            return Ok(None);
+        };
         let ours = &men[here];
-        position
+        let found = position
             .legal_moves()
             .into_iter()
             .filter(|m| {
@@ -544,7 +547,8 @@ impl MicroChess {
                     Some(slot) if slots_of(role).contains(&slot) => role_rank(role),
                     _ => 10 + role_rank(role),
                 },
-            })
+            });
+        Ok(found)
     }
 }
 
@@ -655,13 +659,19 @@ impl Engine for MicroChess {
         }
     }
 
+    fn failure(&self) -> Option<EngineError> {
+        self.failed.map(EngineError::no_search)
+    }
+
     /// In real time, its move given when the KIM-1 at 1 MHz would have shown it.
     fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
         let begun = self.time.now();
         let cycles = self.kim.cycles();
         #[cfg(feature = "board-bench")]
         let started = crate::follow::start_time();
-        let best = self.find(position, history, &limits.stop)?;
+        let found = self.find(position, history, &limits.stop);
+        self.failed = found.as_ref().err().copied().filter(|e| e.is_failure());
+        let best = found.unwrap_or_default()?;
         let thought = self.kim.cycles().saturating_sub(cycles) as f64 / CLOCK as f64;
         #[cfg(feature = "board-bench")]
         crate::follow::report_time("search", started, thought);
@@ -753,6 +763,7 @@ mod tests {
         let start = Chess::default();
         let m = micro
             .find(&start, std::slice::from_ref(&start), &StopFlag::new())
+            .expect("no failure")
             .expect("a move");
         assert_eq!(UciMove::from_standard(m).to_string(), "e2e4");
     }

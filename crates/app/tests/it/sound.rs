@@ -9,7 +9,7 @@ use femtochess_audio::{Cue, synth};
 use femtochess_core::board::Orientation;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::Board;
-use femtochess_platform::{AudioOut, AudioSource, Threads, VOICE_THREAD};
+use femtochess_platform::{AudioOut, AudioSource, ThreadClass, Threads};
 
 use crate::support::{Card, Cast, Device, HANG, Setup, locked};
 
@@ -50,14 +50,18 @@ struct LateVoice {
 }
 
 impl Threads for LateVoice {
-    fn spawn(&self, name: &str, run: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
-        if name != VOICE_THREAD {
-            return self.cast.spawn(name, run);
+    fn spawn(
+        &self,
+        class: ThreadClass,
+        run: Box<dyn FnOnce() + Send>,
+    ) -> std::io::Result<JoinHandle<()>> {
+        if class != ThreadClass::Voice {
+            return self.cast.spawn(class, run);
         }
         let start = locked(&self.start).take().expect("one voice's thread");
         let ended = self.ended.clone();
         self.cast.spawn(
-            name,
+            class,
             Box::new(move || {
                 start.recv().expect("the test starts the voice");
                 run();

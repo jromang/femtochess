@@ -5,7 +5,7 @@
 //!
 //! The machine's thinking is bounded by the game's clocks ([`longest`]): a machine that shows no
 //! move by then (it claims a draw, shows its mate, played an illegal move, its program crashed)
-//! gives up, as one gone astray.
+//! has failed ([`FollowError`]), as one gone astray.
 //!
 //! How the machine's time goes with the wall clock's is the engines' [`REAL_TIME`] option
 //! ([`Speed`]): as fast as the host allows (the tests' way, and the default); in real time, its
@@ -50,6 +50,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use femtochess_engines::{Limits, StopFlag};
+use log::warn;
 use shakmaty::{CastlingSide, Chess, Color, Move, Position, Role, Square};
 
 pub use crate::cpu::Halt;
@@ -108,6 +109,39 @@ pub fn longest(limits: &Limits, position: &Chess) -> f64 {
         .map_or(LONGEST, |seconds| seconds.min(LONGEST))
 }
 
+/// Why a machine gave no move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum FollowError {
+    #[error(transparent)]
+    Halted(#[from] Halt),
+    #[error("it showed no move in time")]
+    Silent,
+    #[error("what it showed is no move of the position")]
+    Misread,
+    /// Its program played a move that the rules forbid.
+    #[error("it played a move that the rules forbid")]
+    Illegal,
+    #[error("the game did not start from the starting position")]
+    OtherStart,
+    /// A move of its side in the game, which it did not choose, cannot be given to it.
+    #[error("the game has a move of its side that it did not choose")]
+    OtherMove,
+    #[error("no legal move leads from a position of the game to the next")]
+    Gap,
+}
+
+impl FollowError {
+    /// Whether the machine failed: not when it was stopped, nor when its own program ends the
+    /// game.
+    pub fn is_failure(self) -> bool {
+        !matches!(
+            self,
+            FollowError::Halted(Halt::Stopped) | FollowError::Illegal
+        )
+    }
+}
+
 /// What every machine shares, whatever its board: it runs for some of its time, and tells its
 /// time. Its thinking is paced, and a live machine run in the background, by these two alone.
 pub trait Clocked {
@@ -124,6 +158,19 @@ pub struct Shown {
     /// The machine's time when it began to show the move as its own (seconds): before the hands
     /// made it on its board, when the original's player would have seen it.
     pub at: f64,
+}
+
+impl Shown {
+    /// This move, promoting to `role` (a queen if the machine did not tell).
+    pub(crate) fn promoting(
+        self,
+        position: &Chess,
+        role: Option<Role>,
+    ) -> Result<Shown, FollowError> {
+        let from = self.m.from().ok_or(FollowError::Misread)?;
+        let m = move_from_to(position, from, self.m.to(), role).ok_or(FollowError::Misread)?;
+        Ok(Shown { m, ..self })
+    }
 }
 
 /// A machine played by hand.
@@ -145,15 +192,15 @@ pub trait Hands: Clocked + Clone {
         self.go(stop)
     }
     /// Lets the machine think until it shows its move in `position`, and completes the move on
-    /// its board; `None` if it shows none within `longest` seconds of its time, or was stopped.
+    /// its board. [`FollowError::Silent`] if it shows none within `longest` seconds of its time.
     fn answer_within(
         &mut self,
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown>;
+    ) -> Result<Shown, FollowError>;
     /// [`Hands::answer_within`]'s move, the machine given [`LONGEST`].
-    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Option<Move> {
+    fn answer(&mut self, position: &Chess, stop: &dyn Fn() -> bool) -> Result<Move, FollowError> {
         self.answer_within(position, LONGEST, stop)
             .map(|shown| shown.m)
     }
@@ -322,14 +369,15 @@ impl<M> Follower<M> {
         }
     }
 
-    /// Takes the follower's own option, [`REAL_TIME`] (a value it does not know is ignored);
-    /// whether `name` was it.
+    /// Takes the follower's own option, [`REAL_TIME`] (a value it does not know changes
+    /// nothing); whether `name` was it.
     pub fn set_option(&mut self, name: &str, value: &str) -> bool {
         if !name.eq_ignore_ascii_case(REAL_TIME) {
             return false;
         }
-        if let Some(speed) = Speed::parse(value) {
-            self.set_speed(speed);
+        match Speed::parse(value) {
+            Some(speed) => self.set_speed(speed),
+            None => warn!("{REAL_TIME}: no speed is named {value:?}"),
         }
         true
     }
@@ -376,17 +424,16 @@ impl<M: Hands> Follower<M> {
             let wait = (BACKGROUND - behind).min(LONGEST_IDLE);
             return Some(Duration::try_from_secs_f64(wait).unwrap_or(Duration::ZERO));
         }
-        if live.machine.run(BACKGROUND, &|| false).is_err() {
+        if let Err(e) = live.machine.run(BACKGROUND, &|| false) {
+            warn!("the live machine is switched off: {e}");
             self.live = None;
             return None;
         }
         Some(Duration::ZERO)
     }
 
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game (it did not start from the starting position, or its own move was replaced),
-    /// shows no move within `longest` seconds of its time ([`longest`]), or was stopped.
-    /// `switched_on` gives the machine at the starting position, at its level.
+    /// The machine's move in `position` after the game `history`, given `longest` seconds of its
+    /// time ([`longest`]). `switched_on` gives the machine at the starting position, at its level.
     ///
     /// At [`Speed::Real`] or [`Speed::Live`], the move is given when the machine showed it, as
     /// long after this call as it thought (machine time) once the player's move was entered,
@@ -399,7 +446,7 @@ impl<M: Hands> Follower<M> {
         history: &[Chess],
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
+    ) -> Result<Move, FollowError> {
         let begun = self.time.now();
         let live = self.live.take();
         let positions: Vec<&Chess> = if history.last().is_some_and(|last| last == position) {
@@ -408,7 +455,7 @@ impl<M: Hands> Follower<M> {
             history.iter().chain([position]).collect()
         };
         if *positions[0] != Chess::default() {
-            return None;
+            return Err(FollowError::OtherStart);
         }
         let ours = position.turn();
         // The longest stretch of the game the machine already knows.
@@ -430,7 +477,7 @@ impl<M: Hands> Follower<M> {
         self.enter(&mut machine, &positions, ours, stop)?;
         // White's first move, or the machine takes the side it was waiting for.
         if self.known.last().is_some_and(|known| known.waits) {
-            machine.go(stop).ok()?;
+            machine.go(stop)?;
         }
         if Watch::REPLAYS {
             machine.isolate_search();
@@ -443,7 +490,7 @@ impl<M: Hands> Follower<M> {
         let ready = begun + shown.at - entered;
         let hurry = || stop() || self.hurry.is_stopped();
         if self.speed != Speed::Fast && !self.time.wait_until(ready, &hurry) && stop() {
-            return None;
+            return Err(Halt::Stopped.into());
         }
         let mut after = position.clone();
         after.play_unchecked(shown.m);
@@ -457,19 +504,19 @@ impl<M: Hands> Follower<M> {
             });
         }
         self.remember(after, machine, true);
-        Some(shown.m)
+        Ok(shown.m)
     }
 
     /// The machine after the last position known, or at the starting position.
-    fn rested(&mut self, switched_on: impl FnOnce() -> Result<M, Halt>) -> Option<M> {
+    fn rested(&mut self, switched_on: impl FnOnce() -> Result<M, Halt>) -> Result<M, Halt> {
         if let Some(known) = self.known.last() {
-            return Some(known.machine.clone());
+            return Ok(known.machine.clone());
         }
         let boot = Watch::begin(Phase::Boot, self.speed);
-        let machine = switched_on().ok()?;
+        let machine = switched_on()?;
         boot.end(machine.seconds());
         self.remember(Chess::default(), machine.clone(), true);
-        Some(machine)
+        Ok(machine)
     }
 
     /// Makes the rest of the game on the machine's board: the other side's moves by hand. A move
@@ -480,19 +527,19 @@ impl<M: Hands> Follower<M> {
         positions: &[&Chess],
         ours: Color,
         stop: &dyn Fn() -> bool,
-    ) -> Option<()> {
+    ) -> Result<(), FollowError> {
         for pair in positions[self.known.len() - 1..].windows(2) {
-            let m = move_between(pair[0], pair[1])?;
+            let m = move_between(pair[0], pair[1]).ok_or(FollowError::Gap)?;
             if pair[0].turn() == ours {
-                return None;
+                return Err(FollowError::OtherMove);
             }
             let mark = machine.seconds();
             let input = Watch::begin(Phase::Input, self.speed);
-            machine.play(pair[0], m, stop).ok()?;
+            machine.play(pair[0], m, stop)?;
             input.end(machine.seconds() - mark);
             self.remember(pair[1].clone(), machine.clone(), false);
         }
-        Some(())
+        Ok(())
     }
 
     /// The machine's move, its key pressed again if the player wants it at once. A machine that
@@ -504,35 +551,35 @@ impl<M: Hands> Follower<M> {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let begun = machine.seconds();
         let hurry = || stop() || self.hurry.is_stopped();
-        if let Some(shown) = machine.answer_within(position, longest, &hurry) {
-            return Some(shown);
-        }
-        if stop() || !self.hurry.is_stopped() {
-            return None;
+        let shown = machine.answer_within(position, longest, &hurry);
+        if shown.is_ok() || stop() || !self.hurry.is_stopped() {
+            return shown;
         }
         let left = LEAST - (machine.seconds() - begun);
         if left > 0.0
-            && let Some(shown) = machine.answer_within(position, left, stop)
+            && let Ok(shown) = machine.answer_within(position, left, stop)
         {
-            return Some(shown);
+            return Ok(shown);
         }
         if machine.hurry(stop).is_ok()
-            && let Some(shown) = machine.answer_within(position, PROMPT, stop)
+            && let Ok(shown) = machine.answer_within(position, PROMPT, stop)
         {
             Watch::hurried(Press::Taken, machine.seconds() - begun);
-            return Some(shown);
+            return Ok(shown);
         }
         if stop() {
-            return None;
+            return Err(Halt::Stopped.into());
         }
         Watch::hurried(Press::Lost, machine.seconds() - begun);
-        let known = self.known.last()?;
+        let Some(known) = self.known.last() else {
+            return shown;
+        };
         *machine = known.machine.clone();
         if known.waits {
-            machine.go(stop).ok()?;
+            machine.go(stop)?;
         }
         machine.answer_within(position, longest, stop)
     }

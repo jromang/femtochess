@@ -3,7 +3,7 @@
 //! (BSD-3-Clause, Sandro Ronco and hap). All engines run from user ROMs.
 use crate::{
     cpu::arm::{Board, Core, Port},
-    follow::{Clocked, Halt, Hands, Shown},
+    follow::{Clocked, FollowError, Halt, Hands, Shown},
     opponent::Program,
     player::pressure::{self, PressureBoard},
     rom::VerifiedSet,
@@ -252,7 +252,7 @@ impl PressureBoard for Machine {
             Role::Rook => 3,
             Role::Bishop => 2,
             Role::Knight => 1,
-            _ => return Err(Halt::Stopped),
+            _ => return Err(Halt::Refused),
         };
         if self.core.io.smart.is_some() {
             for _ in key..4 {
@@ -305,16 +305,24 @@ impl Hands for Machine {
             self.press(5, 0x80000000, 1., stop)
         }
     }
-    fn answer_within(&mut self, p: &Chess, t: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
+    fn answer_within(
+        &mut self,
+        p: &Chess,
+        t: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
         if self.core.io.smart.is_none() {
             return pressure::answer(self, p, t, stop);
         }
         // The SB30 alternates source and destination every quarter second.
         let start = Clocked::seconds(self);
         while Clocked::seconds(self) - start < t {
-            self.core.io.smart.as_mut()?.lit = 0;
-            self.advance(0.55, stop).ok()?;
-            let lit = shakmaty::Bitboard(self.core.io.smart.as_ref()?.lit);
+            if let Some(smart) = &mut self.core.io.smart {
+                smart.lit = 0;
+            }
+            self.advance(0.55, stop)?;
+            let lit = self.core.io.smart.as_ref().map_or(0, |smart| smart.lit);
+            let lit = shakmaty::Bitboard(lit);
             if lit.count() != 2 {
                 continue;
             }
@@ -325,10 +333,10 @@ impl Hands for Machine {
                 continue;
             };
             let at = Clocked::seconds(self);
-            self.play(p, m, stop).ok()?;
-            return Some(Shown { m, at });
+            self.play(p, m, stop)?;
+            return Ok(Shown { m, at });
         }
-        None
+        Err(FollowError::Silent)
     }
 }
 impl std::fmt::Debug for Machine {

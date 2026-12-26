@@ -7,7 +7,7 @@
 //!   USB link (bring-up step 16) cannot run. `--uart1-tcp` bridges UART1 to a TCP socket on the PC,
 //!   where `femtochess-eboard` is the board (its pieces moved by a script), or
 //!   passes the bytes on to a real e-board. The same 9600 8N1 bytes as over USB, read by the same
-//!   reader with the same protocols (`femtochess_core::reader`): only the link differs. The USB
+//!   reader with the same protocols (`femtochess_eboard_reader`): only the link differs. The USB
 //!   host is still brought up (step 16), to see that it starts.
 //! - **A request to a neutral site** and **an mDNS query** once either uplink has an address
 //!   ([`spawn_network_check`]): the board makes HTTPS requests only to Lichess, which the emulated
@@ -31,7 +31,7 @@ use esp_idf_svc::sys::{
     uart_parity_t_UART_PARITY_DISABLE, uart_port_t, uart_stop_bits_t_UART_STOP_BITS_1,
     uart_word_length_t_UART_DATA_8_BITS,
 };
-use femtochess_core::reader::{self, BoardEvent, BoardRequest};
+use femtochess_eboard_reader::{self as reader, BoardEvent, BoardRequest};
 use femtochess_platform::{
     BoardLink, Http, HttpRequest, HttpResponse, LinkError, LocalNetwork, Method,
 };
@@ -230,6 +230,7 @@ pub(crate) fn spawn_reader(
             };
             // A UART is never unplugged: the reader asks the board again on the same link.
             reader::read_reconnecting(
+                &femtochess_platform::SystemClock::new(),
                 link,
                 || Ok(Box::new(UartLink) as Box<dyn BoardLink>),
                 &events,

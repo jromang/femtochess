@@ -353,7 +353,7 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
 
 /// A segment on for this share of a look is lit.
 const LIT: f32 = 0.02;
@@ -544,18 +544,18 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let start = self.seconds();
         let mut steady = Steady::new(STEADY, start);
         self.display();
         while self.seconds() - start < longest {
-            self.run(LOOK, stop).ok()?;
+            self.run(LOOK, stop)?;
             let shown = shown_move(position, self.display());
             if let Some((m, at)) = steady.look(shown, self.seconds()) {
-                return Some(Shown { m, at });
+                return Ok(Shown { m, at });
             }
         }
-        None
+        Err(FollowError::Silent)
     }
 }
 

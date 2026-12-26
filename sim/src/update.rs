@@ -30,7 +30,7 @@ impl SimUpdate {
         crate::storage::default_root().with_file_name("firmware-version")
     }
 
-    /// The version installed over the simulator's own, if any.
+    /// The version installed over the simulator's own, if any: without its file, none was.
     fn installed(&self) -> Option<String> {
         let text = std::fs::read_to_string(self.memory.as_ref()?).ok()?;
         let (own, installed) = text.trim().split_once(' ')?;

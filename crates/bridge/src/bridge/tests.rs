@@ -8,7 +8,6 @@ use std::sync::mpsc::Receiver;
 use femtochess_engines::StopFlag;
 use femtochess_remote::client::{Board, Paired, RemoteEngine, RemoteError, pair};
 use femtochess_remote::secret::Token;
-use femtochess_remote::server::NOT_PAIRED;
 
 use super::*;
 use crate::config::load;
@@ -178,7 +177,7 @@ fn the_owner_refuses_one_board_and_accepts_another() {
     stage.bridge.answer(refused, false);
     assert!(matches!(
         first.join().expect("ended"),
-        Err(RemoteError::Refused(why)) if why == server::NOT_ACCEPTED
+        Err(RemoteError::Refused(Refusal::NotAccepted))
     ));
     second.join().expect("ended").expect("accepted");
     assert_eq!(kept(&stage.path(), "a1"), None);
@@ -199,7 +198,7 @@ fn one_question_too_many_is_refused() {
     let (_, extra) = stage.asks(board("extra"));
     assert!(matches!(
         extra.join().expect("ended"),
-        Err(RemoteError::Refused(why)) if why == BUSY
+        Err(RemoteError::Refused(Refusal::Busy))
     ));
     for (id, _) in stage.questions(QUESTIONS) {
         stage.bridge.answer(id, false);
@@ -229,12 +228,12 @@ fn connections_beyond_the_cap_are_refused() {
     };
     assert_eq!(refused.trim(), "refused busy");
     let full = RemoteEngine::connect(Box::new(stage.visit()), &board("a1"), &token());
-    assert!(matches!(full, Err(RemoteError::Refused(why)) if why == BUSY));
+    assert!(matches!(full, Err(RemoteError::Refused(Refusal::Busy))));
     let leaving = silent.pop().expect("a stranger").into_inner();
     leaving.shutdown(Shutdown::Both).expect("gone");
     let engine = stage.until(|_| {
         match RemoteEngine::connect(Box::new(stage.visit()), &board("a1"), &token()) {
-            Err(RemoteError::Refused(why)) if why == BUSY => None,
+            Err(RemoteError::Refused(Refusal::Busy)) => None,
             other => Some(other),
         }
     });
@@ -247,7 +246,10 @@ fn a_board_without_the_token_is_refused() {
     let other = Token::from_text(&"00".repeat(32)).expect("a token");
     for (id, token) in [("a1", &other), ("a2", &token())] {
         let visit = RemoteEngine::connect(Box::new(stage.visit()), &board(id), token);
-        assert!(matches!(visit, Err(RemoteError::Refused(why)) if why == NOT_PAIRED));
+        assert!(matches!(
+            visit,
+            Err(RemoteError::Refused(Refusal::NotPaired))
+        ));
     }
 }
 
@@ -290,7 +292,10 @@ fn the_first_version_must_pair_again() {
     let stage = Stage::new("old", &[("a1", old)]);
     assert_eq!(stage.bridge.outdated(), [("a1".into(), "Mine".into())]);
     let visit = RemoteEngine::connect(Box::new(stage.visit()), &board("a1"), &token());
-    assert!(matches!(visit, Err(RemoteError::Refused(why)) if why == NOT_PAIRED));
+    assert!(matches!(
+        visit,
+        Err(RemoteError::Refused(Refusal::NotPaired))
+    ));
 
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
     let address = listener.local_addr().expect("an address");

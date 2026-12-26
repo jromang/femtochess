@@ -25,6 +25,29 @@ const MAX_BYTES: usize = 16 * 1024;
 /// costs stack.
 const DEPTH: usize = 3;
 
+/// Why a profile is not one that the device takes.
+#[derive(Debug, thiserror::Error)]
+enum ProfileError {
+    #[error(transparent)]
+    Unreadable(#[from] serde_json::Error),
+    #[error("{0:?} is no profile's name")]
+    Name(String),
+    #[error("{0:?} is no time control")]
+    Clock(String),
+    #[error("{0:?} is no level of the tutor")]
+    Tutor(String),
+    #[error("{0} is no Elo of the opponent")]
+    Elo(u32),
+    #[error("{0:?} is no file's name")]
+    File(String),
+    #[error("{vintage} has no level {level}")]
+    Level { vintage: String, level: u8 },
+    #[error("another has the name {0:?}")]
+    Twice(String),
+    #[error("there are {MAX_PROFILES} already")]
+    TooMany,
+}
+
 fn name(v: &str) -> Option<String> {
     let n = v.trim();
     (!n.is_empty() && n.chars().count() <= 24 && !n.chars().any(char::is_control))
@@ -45,26 +68,40 @@ fn chosen(file: String) -> Option<String> {
     (!file.is_empty()).then_some(file)
 }
 
-fn cadence(clock: &str) -> Option<Cadence> {
+fn cadence(clock: &str) -> Result<Cadence, ProfileError> {
     // Bound numeric fields before the minutes-to-seconds conversion.
     let bounded = clock.len() <= 48
         && clock
             .split(|c: char| !c.is_ascii_digit())
             .all(|n| n.len() <= 9);
-    Cadence::parse(clock).filter(|c| bounded && c.text() == clock)
+    Cadence::parse(clock)
+        .filter(|c| bounded && c.text() == clock)
+        .ok_or_else(|| ProfileError::Clock(clock.to_owned()))
 }
 
 /// The profile, when each value is one the device takes.
-fn valid(mut p: PlayingProfile) -> Option<PlayingProfile> {
-    p.name = name(&p.name)?;
+fn valid(mut p: PlayingProfile) -> Result<PlayingProfile, ProfileError> {
+    p.name = name(&p.name).ok_or(ProfileError::Name(p.name))?;
+    if !(preferences::ELO_MIN..=preferences::ELO_MAX).contains(&p.elo) {
+        return Err(ProfileError::Elo(p.elo));
+    }
+    let assets = [&p.vintage, &p.module];
+    let odd = assets
+        .into_iter()
+        .chain(&p.voice)
+        .chain(&p.book)
+        .find(|file| !asset(file));
+    if let Some(file) = odd {
+        return Err(ProfileError::File(file.clone()));
+    }
     let levels = preferences::vintage_levels(&p.vintage).len().max(1);
-    let good = (preferences::ELO_MIN..=preferences::ELO_MAX).contains(&p.elo)
-        && asset(&p.vintage)
-        && asset(&p.module)
-        && p.voice.iter().chain(&p.book).all(|file| asset(file))
-        && p.level > 0
-        && (p.opponent != Opponent::Vintage || usize::from(p.level) <= levels);
-    good.then_some(p)
+    if p.level == 0 || p.opponent == Opponent::Vintage && usize::from(p.level) > levels {
+        return Err(ProfileError::Level {
+            vintage: p.vintage,
+            level: p.level,
+        });
+    }
+    Ok(p)
 }
 
 /// The engines' names in the file.
@@ -125,12 +162,13 @@ impl From<&PlayingProfile> for Kept {
 }
 
 impl Kept {
-    fn profile(self) -> Option<PlayingProfile> {
+    fn profile(self) -> Result<PlayingProfile, ProfileError> {
         valid(PlayingProfile {
             cadence: cadence(&self.clock)?,
             tutor: TutorLevel::ALL
                 .into_iter()
-                .find(|t| t.name() == self.tutor)?,
+                .find(|t| t.name() == self.tutor)
+                .ok_or(ProfileError::Tutor(self.tutor))?,
             name: self.name,
             opponent: self.engine,
             color: self.color,
@@ -145,7 +183,7 @@ impl Kept {
 }
 
 /// A browser's profile, under this name.
-fn from_browser(p: Profile, name: &str) -> Option<PlayingProfile> {
+fn from_browser(p: Profile, name: &str) -> Result<PlayingProfile, ProfileError> {
     valid(PlayingProfile {
         name: name.to_owned(),
         opponent: words::opponent(p.engine),
@@ -176,8 +214,16 @@ fn for_browser(p: &PlayingProfile) -> Profile {
     }
 }
 
-fn decode(data: Value) -> Option<PlayingProfile> {
-    serde_json::from_value::<Kept>(data).ok()?.profile()
+/// The next of the file's profiles, after these.
+fn decode(data: Value, before: &[PlayingProfile]) -> Result<PlayingProfile, ProfileError> {
+    let profile = serde_json::from_value::<Kept>(data)?.profile()?;
+    if before.iter().any(|p| p.name == profile.name) {
+        return Err(ProfileError::Twice(profile.name));
+    }
+    if before.len() >= MAX_PROFILES {
+        return Err(ProfileError::TooMany);
+    }
+    Ok(profile)
 }
 
 fn encode(profiles: &[PlayingProfile]) -> serde_json::Result<String> {
@@ -223,14 +269,12 @@ fn read(text: &str) -> (Vec<PlayingProfile>, Vec<Problem>) {
     let mut profiles: Vec<PlayingProfile> = Vec::new();
     let mut problems = Vec::new();
     for (i, entry) in entries.into_iter().enumerate() {
-        let shown = entry.to_string();
-        match decode(entry) {
-            Some(p)
-                if profiles.len() < MAX_PROFILES && profiles.iter().all(|o| o.name != p.name) =>
-            {
-                profiles.push(p);
-            }
-            _ => problems.push(Problem::value(format!("[{i}]"), shown)),
+        match decode(entry, &profiles) {
+            Ok(profile) => profiles.push(profile),
+            Err(e) => problems.push(Problem::Entry {
+                key: format!("[{i}]"),
+                why: e.to_string(),
+            }),
         }
     }
     (profiles, problems)
@@ -311,7 +355,10 @@ impl App {
             profile.module.clone_from(&base.vintage_module);
             profile.level = base.vintage_level;
         }
-        let p = from_browser(profile, name).ok_or(WebError::NotOffered)?;
+        let p = from_browser(profile, name).map_err(|e| {
+            warn!("a browser's profile: {e}");
+            WebError::NotOffered
+        })?;
         let offered = p.cadence == base.cadence
             || CADENCES.iter().any(|group| group.contains(&p.cadence))
             || base.custom_times.contains(&Some(p.cadence))

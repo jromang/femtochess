@@ -1,18 +1,20 @@
 //! A browser explores one diagram at a time. Only the browser keeps trial moves.
 //! Neither engine news nor card lookups enter the game's reply or tutor queues.
+use std::sync::PoisonError;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use femtochess_core::preferences::{ELO_MAX, ELO_MIN};
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move, Position};
 use femtochess_engines::{Analysis, Limits, Line, Score};
-use femtochess_platform::LOAD_THREAD;
+use femtochess_platform::ThreadClass;
 use femtochess_ui_model::{self as ui_model, Command};
 use femtochess_web::Outcome;
 use femtochess_web::api::{
     self, Answer, Candidate, Confirmation, EloRange, EngineLine, Exploration, Reply, TreeMove,
     Verdict, WebError,
 };
+use log::warn;
 
 use crate::activity::Activity;
 use crate::request::{Info, Policy, RequestId};
@@ -46,6 +48,7 @@ impl Explorer {
         };
         let policy = match news.try_recv() {
             Err(mpsc::TryRecvError::Empty) => return,
+            // Without an answer, its engine was put away.
             news => news.ok(),
         };
         self.policy = None;
@@ -69,6 +72,7 @@ impl Explorer {
         };
         let card = match news.try_recv() {
             Err(mpsc::TryRecvError::Empty) => return true,
+            // Without an answer, its thread panicked: the trial goes on without the card.
             card => card.ok(),
         };
         self.reading = None;
@@ -524,12 +528,17 @@ impl App {
             let (tx, rx) = mpsc::sync_channel(1);
             let job = move || {
                 let sample = tree.and_then(|tree| {
-                    let mut tree = tree.lock().ok()?;
-                    let moves = tree.moves(&position).ok()?;
+                    let mut tree = tree.lock().unwrap_or_else(PoisonError::into_inner);
+                    let moves = tree.moves(&position).inspect_err(|e| warn!("{e}")).ok()?;
                     Some(Sample::select(tree.header(), moves, comparison))
                 });
                 let table = tables
-                    .and_then(|t| t.moves(&position))
+                    .and_then(|t| {
+                        t.moves(&position).unwrap_or_else(|e| {
+                            warn!("endgame tables: {e}");
+                            None
+                        })
+                    })
                     .map(|moves| Analysis {
                         depth: 0,
                         lines: moves
@@ -541,14 +550,16 @@ impl App {
                             })
                             .collect(),
                     });
+                // Another trial may have taken its place.
                 let _ = tx.send(Card {
                     revision,
                     sample,
                     table,
                 });
             };
-            if self.threads.spawn(LOAD_THREAD, Box::new(job)).is_ok() {
-                explorer.reading = Some(rx);
+            match self.threads.spawn(ThreadClass::Load, Box::new(job)) {
+                Ok(_) => explorer.reading = Some(rx),
+                Err(e) => warn!("no thread to read the card for a trial: {e}"),
             }
         }
         if let Some(c) = t.comparison

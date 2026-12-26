@@ -11,7 +11,7 @@ use femtochess_audio::Cue;
 use femtochess_audio::player::Player;
 use femtochess_audio::synth::render;
 use femtochess_platform::{AudioOut, ReadSeek};
-use femtochess_sim::speaker::Speaker;
+use femtochess_sim::speaker::{Speaker, SpeakerError};
 use femtochess_sim::threads::StdThreads;
 
 /// Waits until the player has played everything, then a moment more.
@@ -23,7 +23,7 @@ fn played(player: &mut Player, then: Duration) {
 }
 
 /// The sound card, through the application's player.
-fn player() -> Result<Player, String> {
+fn player() -> Result<Player, SpeakerError> {
     let speaker = Speaker::open()?;
     Ok(Player::start(Box::new(speaker), Arc::new(StdThreads)))
 }

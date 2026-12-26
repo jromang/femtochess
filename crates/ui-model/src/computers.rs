@@ -129,7 +129,7 @@ impl Ui {
         }
         rows.push(settings::SettingsRow {
             label: text::search_again(lang),
-            value: match (&self.computers.problem, self.computers.found.is_empty()) {
+            value: match (self.computers.problem, self.computers.found.is_empty()) {
                 (Some(why), _) => text::not_paired(lang, why),
                 (None, true) => text::no_computer(lang),
                 (None, false) => String::new(),
@@ -271,7 +271,7 @@ mod tests {
         });
         assert_eq!(
             rows(&ui, &s).last().map(|r| r.1.as_str()),
-            Some(text::not_paired(EN, &NotPaired::Refused).as_str())
+            Some(text::not_paired(EN, NotPaired::Refused).as_str())
         );
         ui.apply(&mut s, Command::UseComputer(Some(0)), t(5));
         let applied = ui.apply(&mut s, Command::CloseSettings, t(6));

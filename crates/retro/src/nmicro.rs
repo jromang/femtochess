@@ -287,7 +287,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, PressureBoard};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
@@ -329,7 +329,7 @@ impl PressureBoard for Machine {
         if role == Role::Queen {
             Ok(())
         } else {
-            Err(Halt::Crashed)
+            Err(Halt::Refused)
         }
     }
 
@@ -368,7 +368,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         pressure::answer(self, position, longest, stop)
     }
 }

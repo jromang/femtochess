@@ -255,7 +255,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -370,8 +370,8 @@ impl Sensory for Machine {
     }
 
     /// The piece's status LED at the last look (Ronco's interface).
-    fn promotion(&mut self, _to: Square) -> Option<Role> {
-        self.shown_promotion()
+    fn promotion(&mut self, _to: Square) -> Result<Option<Role>, Halt> {
+        Ok(self.shown_promotion())
     }
 }
 
@@ -410,7 +410,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, position, longest, stop)
     }
 }

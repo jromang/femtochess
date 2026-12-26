@@ -1,0 +1,35 @@
+---
+source: crates/eboard-reader/tests/it/traces.rs
+---
+each read waits {20ms}
+      0  open at 9600, DTR false
+      0  > "o\r"
+     15  connected: - Saitek OSA (9600 baud), Version 1.5 -
+     20  > "BOARD ON\r"
+     30  > "ANALYSIS\r"
+     40  > "POSITION\r"
+     90  > "GAME\r"
+    105  > "NEW\r"
+    120  > "ANALYSIS\r"
+    130  > "BOARD ON\r"
+    140  > "POSITION\r"
+    190  diagram: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
+   2000  -- asked: play e2-e4
+   2010  > "NEW\r"
+   2025  > "BOARD OFF\r"
+   2035  > "PLAY\r"
+   2045  > "ANALYSIS\r"
+   2055  > "MOVE E2-E4\r"
+   2070  > "BOARD ON\r"
+   2080  > "ANALYSIS\r"
+   2090  diagram: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR
+   4000  diagram: rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR
+   5000  > "BOARD ON\r"
+   5010  > "ANALYSIS\r"
+   5020  > "POSITION\r"
+   5070  > "GAME\r"
+   5085  > "NEW\r"
+   5100  > "ANALYSIS\r"
+   5110  > "BOARD ON\r"
+   5120  > "POSITION\r"
+   5170  diagram: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR

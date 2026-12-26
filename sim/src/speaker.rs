@@ -15,6 +15,18 @@ const SOURCES: usize = 4;
 /// The callback's own buffer, in samples.
 const CHUNK: usize = 1024;
 
+/// Why the PC plays nothing.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum SpeakerError {
+    #[error("no sound output")]
+    NoOutput,
+    #[error("unsupported sample format {0:?}")]
+    Format(SampleFormat),
+    #[error(transparent)]
+    System(#[from] cpal::Error),
+}
+
 /// The default output, playing a mono source on every channel.
 pub struct Speaker {
     _stream: cpal::Stream,
@@ -73,11 +85,11 @@ impl Playing {
 }
 
 impl Speaker {
-    pub fn open() -> Result<Speaker, String> {
+    pub fn open() -> Result<Speaker, SpeakerError> {
         let device = cpal::default_host()
             .default_output_device()
-            .ok_or("no sound output")?;
-        let supported = device.default_output_config().map_err(|e| e.to_string())?;
+            .ok_or(SpeakerError::NoOutput)?;
+        let supported = device.default_output_config()?;
         let config = supported.config();
         let rate = config.sample_rate;
         let (sources, to_play) = RingBuffer::new(SOURCES);
@@ -102,10 +114,9 @@ impl Speaker {
                 report,
                 None,
             ),
-            other => return Err(format!("unsupported sample format {other:?}")),
-        }
-        .map_err(|e| e.to_string())?;
-        stream.play().map_err(|e| e.to_string())?;
+            other => return Err(SpeakerError::Format(other)),
+        }?;
+        stream.play()?;
         Ok(Speaker {
             _stream: stream,
             sources,

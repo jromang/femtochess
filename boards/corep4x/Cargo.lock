@@ -1555,6 +1555,7 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1600,6 +1601,7 @@ dependencies = [
  "pgn-reader",
  "serde",
  "shakmaty",
+ "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
 ]
 
@@ -1615,6 +1617,7 @@ dependencies = [
  "femtochess-board-logic",
  "femtochess-core",
  "femtochess-eboard-proto",
+ "femtochess-eboard-reader",
  "femtochess-engines",
  "femtochess-gaia",
  "femtochess-maia3",
@@ -1642,11 +1645,22 @@ name = "femtochess-eboard-proto"
 version = "0.2.9"
 
 [[package]]
+name = "femtochess-eboard-reader"
+version = "0.2.9"
+dependencies = [
+ "femtochess-core",
+ "femtochess-eboard-proto",
+ "femtochess-platform",
+ "shakmaty",
+]
+
+[[package]]
 name = "femtochess-engines"
 version = "0.2.9"
 dependencies = [
  "femtochess-polyglot",
  "femtochess-random",
+ "log",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -1657,6 +1671,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "gaiachess",
+ "log",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -1770,9 +1785,11 @@ dependencies = [
  "hex",
  "hkdf",
  "hmac",
+ "log",
  "sha2",
  "shakmaty",
  "subtle",
+ "thiserror 2.0.21",
  "x25519-dalek",
 ]
 
@@ -1786,8 +1803,10 @@ dependencies = [
  "femtochess-m68k",
  "femtochess-rv32",
  "flate2",
+ "log",
  "sha2",
  "shakmaty",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1823,8 +1842,10 @@ name = "femtochess-tablebase"
 version = "0.2.9"
 dependencies = [
  "femtochess-engines",
+ "log",
  "shakmaty",
  "shakmaty-syzygy",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

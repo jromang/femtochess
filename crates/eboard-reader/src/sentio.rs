@@ -10,9 +10,9 @@
 
 use femtochess_eboard_proto::{Field, PieceCode};
 use shakmaty::uci::UciMove;
-use shakmaty::{Bitboard, Board, Chess, Color, Move, Piece, Position, Role, Square};
+use shakmaty::{Bitboard, Board, Chess, Move, Piece, Position, Role, Square};
 
-use crate::board::{Orientation, codes_from_board};
+use femtochess_core::board::{Orientation, codes_from_board};
 
 /// The fields as a set of squares, White on the board's ranks 1 and 2 (`_occupied_to_squares`).
 fn squares(occupied: &[bool; Field::COUNT]) -> Bitboard {
@@ -32,17 +32,17 @@ struct CapturePiece {
 
 /// What the board's occupancy meant.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Followed {
+pub(crate) struct Followed {
     /// The positions to report, in turn (`board_update`).
-    pub positions: Vec<[PieceCode; Field::COUNT]>,
+    pub(crate) positions: Vec<[PieceCode; Field::COUNT]>,
     /// Differences from the tracked position. An empty list clears the lights.
     /// `None` leaves them unchanged.
-    pub lights: Option<Vec<Field>>,
+    pub(crate) lights: Option<Vec<Field>>,
 }
 
 /// A game followed from the occupied fields (`Sentio`).
 #[derive(Clone, Debug, Default)]
-pub struct Sentio {
+pub(crate) struct Sentio {
     last: Option<[bool; Field::COUNT]>,
     board: Chess,
     /// Do not interpret partial placement of a diagram as legal moves.
@@ -53,13 +53,8 @@ pub struct Sentio {
 }
 
 impl Sentio {
-    /// A game from the starting position.
-    pub fn new() -> Sentio {
-        Sentio::default()
-    }
-
     /// A game from this position (PicoChess's tests set `sentio.board`).
-    pub fn from_position(board: Chess) -> Sentio {
+    pub(crate) fn from_position(board: Chess) -> Sentio {
         Sentio {
             board,
             ..Sentio::default()
@@ -76,7 +71,7 @@ impl Sentio {
     }
 
     /// The occupied fields changed (`occupied_squares`).
-    pub fn occupied(&mut self, occupied: &[bool; Field::COUNT]) -> Followed {
+    pub(crate) fn occupied(&mut self, occupied: &[bool; Field::COUNT]) -> Followed {
         let mut out = Followed::default();
         if self.last.as_ref() == Some(occupied) {
             return out;
@@ -249,8 +244,9 @@ impl Sentio {
         }
     }
 
-    /// The side to move, for the tests.
-    pub fn turn(&self) -> Color {
+    /// The side to move.
+    #[cfg(test)]
+    pub(crate) fn turn(&self) -> shakmaty::Color {
         self.board.turn()
     }
 }
@@ -269,15 +265,8 @@ fn legal(position: &Chess, from: Square, to: Square, promotion: Option<Role>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::CastlingMode;
-    use shakmaty::fen::Fen;
-
-    fn position(fen: &str) -> Chess {
-        fen.parse::<Fen>()
-            .expect("a FEN")
-            .into_position(CastlingMode::Standard)
-            .expect("a legal position")
-    }
+    use femtochess_test_support::position;
+    use shakmaty::Color;
 
     /// The occupancy a board shows for a placement (`_fen_to_occupied`).
     fn occupied(placement: &str) -> [bool; Field::COUNT] {
@@ -292,7 +281,7 @@ mod tests {
         out.positions
             .iter()
             .map(|codes| {
-                crate::board::board_from_codes(codes, Orientation::WhiteBottom)
+                femtochess_core::board::board_from_codes(codes, Orientation::WhiteBottom)
                     .board_fen()
                     .to_string()
             })
@@ -342,7 +331,7 @@ mod tests {
     #[test]
     fn returning_to_start_can_abandon_an_unfinished_diagram() {
         let start = occupied("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR");
-        let mut board = Sentio::new();
+        let mut board = Sentio::default();
         board.occupied(&start);
         let placement = board.setup(position("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"));
         assert!(placement.positions.is_empty());
@@ -357,7 +346,7 @@ mod tests {
 
     #[test]
     fn leds_missing_all_pieces() {
-        let (_, lights) = feed(&mut Sentio::new(), &["8/8/8/8/8/8/8/8"]);
+        let (_, lights) = feed(&mut Sentio::default(), &["8/8/8/8/8/8/8/8"]);
         let all: Vec<Field> = (0..16).chain(48..64).filter_map(Field::new).collect();
         assert_eq!(lights.map(sorted), Some(all));
     }
@@ -365,12 +354,12 @@ mod tests {
     #[test]
     fn leds_missing_rook_a1_and_pawn_h2() {
         let (_, lights) = feed(
-            &mut Sentio::new(),
+            &mut Sentio::default(),
             &["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR"],
         );
         assert_eq!(lights, Some(fields(&["a1"])));
         let (_, lights) = feed(
-            &mut Sentio::new(),
+            &mut Sentio::default(),
             &["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPP1/RNBQKBNR"],
         );
         assert_eq!(lights, Some(fields(&["h2"])));
@@ -379,7 +368,7 @@ mod tests {
     /// The lifted pawn lit (the reader adds the engine's move to it); put back, nothing differs.
     #[test]
     fn leds_for_a_piece_lifted_and_put_back() {
-        let mut sentio = Sentio::new();
+        let mut sentio = Sentio::default();
         let (_, lights) = feed(
             &mut sentio,
             &[START, "rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR"],
@@ -392,7 +381,7 @@ mod tests {
     #[test]
     fn non_capture_move() {
         let (positions, lights) = feed(
-            &mut Sentio::new(),
+            &mut Sentio::default(),
             &[
                 START,
                 "rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR",
@@ -501,7 +490,7 @@ mod tests {
     #[test]
     fn sliding_piece() {
         let (positions, _) = feed(
-            &mut Sentio::new(),
+            &mut Sentio::default(),
             &[
                 START,
                 "rnbqkbnr/pppppppp/8/8/8/4P3/PPPP1PPP/RNBQKBNR",
@@ -558,7 +547,7 @@ mod tests {
             "e2e4", "c7c5", "g1f3", "d7d6", "f1b5", "c8d7", "b5d7", "b8d7",
         ];
         let mut board = Chess::default();
-        let mut sentio = Sentio::new();
+        let mut sentio = Sentio::default();
         for uci in moves {
             let m = uci
                 .parse::<UciMove>()

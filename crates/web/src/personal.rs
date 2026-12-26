@@ -7,11 +7,9 @@ use femtochess_core::personal::Problem;
 use femtochess_core::{estimate::Estimate, preferences::Preferences, puzzle, repertoire};
 use femtochess_platform::Files;
 use femtochess_retro::rom;
-use femtochess_storage::Storage as _;
+use femtochess_storage::{Folder, FolderFiles, Storage as _};
 use std::collections::HashSet;
-use std::io::{self, Read};
-use std::path::{Path, PathBuf};
-use std::{fs, fs::File};
+use std::io::Read as _;
 
 pub(super) const MAX_RECORD: usize = 64 * 1024;
 /// A set of chips, or the archive that holds them.
@@ -126,12 +124,12 @@ impl RecordData {
     }
 }
 
-fn records_folder(root: Option<&Path>) -> Result<PathBuf, WebError> {
-    library::directory(root, "config")
+fn records_folder(card: Option<&FolderFiles>) -> Result<Folder, WebError> {
+    library::directory(card, "config")
 }
 
-fn roms_folder(root: Option<&Path>) -> Result<PathBuf, WebError> {
-    library::directory(Some(&library::directory(root, "engines")?), "retro")
+fn roms_folder(card: Option<&FolderFiles>) -> Result<Folder, WebError> {
+    library::directory(card, library::ROMS)
 }
 
 fn known(set: &str) -> bool {
@@ -139,44 +137,35 @@ fn known(set: &str) -> bool {
 }
 
 /// What `wanted` makes of the names of a folder's files.
-fn names(dir: PathBuf, wanted: impl Fn(String) -> Option<String>) -> Result<Vec<String>, WebError> {
+fn names(
+    folder: &Folder,
+    wanted: impl Fn(String) -> Option<String>,
+) -> Result<Vec<String>, WebError> {
     let mut names = Vec::new();
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(names),
-        Err(e) => return Err(e.into()),
-    };
-    for entry in entries {
-        let entry = entry?;
-        if !entry.file_type()?.is_file() {
-            continue;
-        }
-        names.extend(entry.file_name().into_string().ok().and_then(&wanted));
+    for name in folder.names()? {
+        names.extend(wanted(name?));
     }
     Ok(names)
 }
 
-pub(super) fn records(root: Option<&Path>) -> Result<Vec<String>, WebError> {
-    names(records_folder(root)?, |name| {
+pub(super) fn records(card: Option<&FolderFiles>) -> Result<Vec<String>, WebError> {
+    names(&records_folder(card)?, |name| {
         RECORDS.contains(&name.as_str()).then_some(name)
     })
 }
 
 /// The sets on the card, as `<set>.rom`.
-pub(super) fn roms(root: Option<&Path>) -> Result<Vec<String>, WebError> {
-    names(roms_folder(root)?, |name| {
+pub(super) fn roms(card: Option<&FolderFiles>) -> Result<Vec<String>, WebError> {
+    names(&roms_folder(card)?, |name| {
         let set = name.strip_suffix(".zip").filter(|set| known(set))?;
         Some(format!("{set}.rom"))
     })
 }
 
 /// A whole file of at most `limit` bytes.
-fn read(path: &Path, limit: usize) -> Result<Vec<u8>, WebError> {
-    if path.is_symlink() || !path.is_file() {
-        return Err(WebError::FileNotFound);
-    }
+fn read(folder: &Folder, name: &str, limit: usize) -> Result<Vec<u8>, WebError> {
     let mut data = Vec::new();
-    File::open(path)?
+    library::opened(folder, name)?
         .take(limit as u64 + 1)
         .read_to_end(&mut data)?;
     if data.len() > limit {
@@ -185,23 +174,23 @@ fn read(path: &Path, limit: usize) -> Result<Vec<u8>, WebError> {
     Ok(data)
 }
 
-pub(super) fn export_record(root: Option<&Path>, name: &str) -> Result<Vec<u8>, WebError> {
-    let dir = records_folder(root)?;
+pub(super) fn export_record(card: Option<&FolderFiles>, name: &str) -> Result<Vec<u8>, WebError> {
+    let dir = records_folder(card)?;
     if !RECORDS.contains(&name) {
         return Err(WebError::FileNotFound);
     }
-    let data = read(&dir.join(name), MAX_RECORD)?;
+    let data = read(&dir, name, MAX_RECORD)?;
     let text = str::from_utf8(&data).map_err(|_| WebError::InvalidRecord)?;
     Ok(RecordData::parse(name, text)?.text().into_bytes())
 }
 
 /// A set's chips. Never the archive itself, nor what else it holds.
-pub(super) fn export_rom(root: Option<&Path>, set: &str) -> Result<Vec<u8>, WebError> {
-    let dir = roms_folder(root)?;
+pub(super) fn export_rom(card: Option<&FolderFiles>, set: &str) -> Result<Vec<u8>, WebError> {
+    let dir = roms_folder(card)?;
     if !known(set) {
         return Err(WebError::FileNotFound);
     }
-    let archive = read(&dir.join(format!("{set}.zip")), MAX_ROM)?;
+    let archive = read(&dir, &format!("{set}.zip"), MAX_ROM)?;
     rom::load_set(&archive, set)
         .map(rom::VerifiedSet::into_bytes)
         .ok_or(WebError::InvalidRom)
@@ -216,7 +205,11 @@ pub struct StagedRecord {
 }
 
 impl StagedRecord {
-    pub(super) fn prepare(root: Option<&Path>, name: &str, text: &str) -> Result<Self, WebError> {
+    pub(super) fn prepare(
+        card: Option<&FolderFiles>,
+        name: &str,
+        text: &str,
+    ) -> Result<Self, WebError> {
         let record = RecordData::parse(name, text)?;
         // Nothing but what a device writes. An earlier release's record may lack some of the lines.
         let written = record.text();
@@ -224,8 +217,7 @@ impl StagedRecord {
         if !text.lines().all(|line| lines.contains(line)) {
             return Err(WebError::InvalidRecord);
         }
-        let dest = records_folder(root)?.join(name);
-        if dest.is_symlink() || dest.try_exists()? {
+        if !records_folder(card)?.is_free(name)? {
             return Err(WebError::FileExists);
         }
         Ok(Self {
@@ -249,13 +241,16 @@ impl StagedRecord {
 mod tests {
     use super::*;
     use crate::key;
-    use femtochess_storage::FolderFiles;
+    use std::fs;
+
     #[test]
     fn only_known_records_are_exported_and_an_interrupted_transfer_leaves_no_files() {
         let root = std::env::temp_dir().join(key().expect("folder"));
         let src = root.join("source");
         let dst = root.join("target");
         fs::create_dir_all(src.join("config")).expect("folder");
+        let source = FolderFiles::new(src.clone());
+        let target = FolderFiles::new(dst.clone());
         let p = Preferences {
             computer: Some(("private-id".into(), "my computer".into())),
             language: "nl".into(),
@@ -268,18 +263,21 @@ mod tests {
         )
         .expect("settings");
         fs::write(src.join("config/wifi.toml"), "private").expect("secret");
-        assert_eq!(records(Some(&src)), Ok(vec!["settings.toml".into()]));
+        assert_eq!(records(Some(&source)), Ok(vec!["settings.toml".into()]));
         for name in ["wifi.toml", "../config/settings.toml", "/settings.toml"] {
-            assert_eq!(export_record(Some(&src), name), Err(WebError::FileNotFound));
+            assert_eq!(
+                export_record(Some(&source), name),
+                Err(WebError::FileNotFound)
+            );
         }
-        let bytes = export_record(Some(&src), "settings.toml").expect("settings");
+        let bytes = export_record(Some(&source), "settings.toml").expect("settings");
         let text = std::str::from_utf8(&bytes).expect("utf8");
         assert!(
             !text.contains("private-id")
                 && !text.contains("my computer")
                 && !text.contains("not in export")
         );
-        let stage = |text: &str| StagedRecord::prepare(Some(&dst), "settings.toml", text);
+        let stage = |text: &str| StagedRecord::prepare(Some(&target), "settings.toml", text);
         for bad in [
             original.as_str(),
             "bad toml",
@@ -325,7 +323,8 @@ mod tests {
     #[test]
     fn validate_progress_and_never_serve_a_raw_zip() {
         let root = std::env::temp_dir().join(key().expect("folder"));
-        let card = Some(root.as_path());
+        let files = FolderFiles::new(root.clone());
+        let card = Some(&files);
         let mut puzzles = puzzle::Progress::new(1550);
         puzzles.solved = 19;
         let rating = Estimate {
@@ -359,7 +358,8 @@ mod tests {
             export_record(card, "puzzles.toml").expect("export"),
             puzzles.to_toml().as_bytes()
         );
-        assert!(StagedRecord::prepare(Some(&root.join("other")), "puzzles.toml", &earlier).is_ok());
+        let other = FolderFiles::new(root.join("other"));
+        assert!(StagedRecord::prepare(Some(&other), "puzzles.toml", &earlier).is_ok());
         let mut bad = repertoire::Progress::default();
         bad.source = Some(repertoire::Source::Book("../other".into()));
         assert!(RecordData::parse("repertoires.toml", &bad.to_toml()).is_err());

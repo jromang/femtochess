@@ -14,9 +14,11 @@ use shakmaty::fen::Fen;
 use shakmaty::{CastlingMode, Chess};
 
 pub mod esp_image;
+pub use logs::warnings;
 pub use maia::maia_weights;
-pub use threads::StdThreads;
+pub use threads::{NoRoomFor, StdThreads};
 
+mod logs;
 mod maia;
 mod threads;
 

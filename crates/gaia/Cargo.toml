@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 femtochess-engines.workspace = true
+log.workspace = true
 shakmaty.workspace = true
 thiserror.workspace = true
 # Gaia, by Jean-François Romang and David Rabel (GPL-3.0-or-later): the engine alone, no

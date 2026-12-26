@@ -1,10 +1,10 @@
 //! A board that knows its own game (Saitek's OSA): logical diagrams, its declared draw.
 
 use femtochess_core::board::{Orientation, codes_from_board};
+use femtochess_core::eboard::{BoardEvent, BoardRequest};
 use femtochess_core::game::GameEnd;
 use femtochess_core::interrupted;
 use femtochess_core::preferences::Preferences;
-use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Chess, Color, Position};

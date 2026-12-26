@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use femtochess_core::interrupted::{self, Interrupted};
-use femtochess_platform::{DateTime, Store};
+use femtochess_platform::{DateTime, Files as _, Store};
 use femtochess_storage::{FolderFiles, Storage as _};
 use log::{info, warn};
 
@@ -119,8 +119,8 @@ impl Records {
         if let Some(path) = self.games.get(&id) {
             return path.clone();
         }
-        let root = self.files.root();
-        let path = games::new_path(date, self.store.as_mut(), |p| root.join(p).exists());
+        let files = &self.files;
+        let path = games::new_path(date, self.store.as_mut(), |p| files.exists(p));
         self.games.insert(id, path.clone());
         path
     }
@@ -135,7 +135,9 @@ impl Records {
         if self.keeps == Keeps::Nothing {
             return None;
         }
-        String::from_utf8(self.store.get(key)?).ok()
+        String::from_utf8(self.store.get(key)?)
+            .inspect_err(|e| warn!("the store's {key}: {e}"))
+            .ok()
     }
 
     /// Keeps a value of the store.

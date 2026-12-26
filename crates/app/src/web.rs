@@ -8,9 +8,9 @@ pub(super) mod words;
 
 use std::collections::BTreeSet;
 
+use femtochess_core::eboard::BoardRequest;
 use femtochess_core::game::Game;
 use femtochess_core::preferences::{self, Opponent};
-use femtochess_core::reader::BoardRequest;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::fen::Fen;
 use femtochess_core::shakmaty::uci::UciMove;
@@ -51,6 +51,7 @@ pub(super) fn diagram(fen: &str) -> Result<Chess, WebError> {
     legal(fen).ok_or(WebError::InvalidPosition)
 }
 
+/// `None` for any text but a legal position's, whatever is wrong with it.
 fn legal(fen: &str) -> Option<Chess> {
     if fen.len() > 128 || fen.split_ascii_whitespace().count() != 6 {
         return None;
@@ -111,12 +112,8 @@ impl App {
             return;
         };
         let files = self.records.files();
-        let card = self.records.has_card().then(|| files.root().to_path_buf());
-        match Server::start_with(ip, self.web.port, card, |run| {
-            self.threads
-                .spawn(femtochess_platform::WEB_THREAD, run)
-                .map(drop)
-        }) {
+        let card = self.records.has_card().then(|| files.clone());
+        match Server::start(self.threads.as_ref(), ip, self.web.port, card) {
             Ok(server) => {
                 let news = WebNews::Open {
                     url: server.address.clone(),

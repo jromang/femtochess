@@ -5,7 +5,7 @@
 use crate::cpu::h8::{Board, Core, Part};
 use crate::devices::board::START;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
-use crate::follow::{Clocked, Halt, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown, move_from_to};
 use crate::mephisto::Key;
 use crate::opponent::{Program, square_named};
 use crate::player::sensors::{self, SensorBoard};
@@ -349,7 +349,12 @@ impl Hands for Machine {
     fn play(&mut self, p: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         sensors::play(self, p, m, stop)
     }
-    fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
+    fn answer_within(
+        &mut self,
+        p: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
         sensors::answer(self, p, longest, stop)
     }
 }

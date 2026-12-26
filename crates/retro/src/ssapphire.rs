@@ -4,7 +4,7 @@
 
 use crate::{
     cpu::h8s::{Board, Cpu},
-    follow::{Clocked, Halt, Hands, Shown, move_from_to, target},
+    follow::{Clocked, FollowError, Halt, Hands, Shown, move_from_to, target},
     opponent::{Program, square_named},
     rom::VerifiedSet,
 };
@@ -189,7 +189,7 @@ impl Hands for Machine {
     }
 
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.tap(code(m.from().ok_or(Halt::Crashed)?), stop)?;
+        self.tap(code(m.from().ok_or(Halt::Refused)?), stop)?;
         self.tap(code(target(position, m)), stop)?;
         if let Some(role) = m.promotion() {
             self.tap(
@@ -198,13 +198,13 @@ impl Hands for Machine {
                     Role::Bishop => 0x82,
                     Role::Rook => 0x83,
                     Role::Queen => 0x84,
-                    _ => return Err(Halt::Crashed),
+                    _ => return Err(Halt::Refused),
                 },
                 stop,
             )?;
         }
         if self.shown(position) != Some(m) {
-            return Err(Halt::Crashed);
+            return Err(Halt::Refused);
         }
         Ok(())
     }
@@ -214,18 +214,18 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let end = self.seconds() + longest;
         while self.panel.shown.is_none() {
             if self.seconds() >= end {
-                return None;
+                return Err(FollowError::Silent);
             }
-            self.run(0.05, stop).ok()?;
+            self.run(0.05, stop)?;
         }
-        let m = self.shown(position)?;
+        let m = self.shown(position).ok_or(FollowError::Misread)?;
         let at = self.seconds();
-        self.run(0.25, stop).ok()?;
-        Some(Shown { m, at })
+        self.run(0.25, stop)?;
+        Ok(Shown { m, at })
     }
 }
 

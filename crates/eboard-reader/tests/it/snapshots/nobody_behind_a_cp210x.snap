@@ -1,0 +1,8 @@
+---
+source: crates/eboard-reader/tests/it/traces.rs
+---
+each read waits {20ms}
+      0  open at 38400, DTR false
+   4000  > d6 b5 b6
+   9000  lost: no answer as Certabo board or Millennium ChessLink yet
+  13000  > d6 b5 b6

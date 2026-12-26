@@ -10,10 +10,8 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use femtochess_remote::server::{
-    self, Admission, Answer, BUSY, Program, admit, prepare, serve_program,
-};
-use femtochess_remote::{LineReader, PORT, SERVICE, VERSION, spaced};
+use femtochess_remote::server::{self, Admission, Answer, Program, admit, prepare, serve_program};
+use femtochess_remote::{LineReader, PORT, Refusal, SERVICE, VERSION, spaced};
 
 use crate::Error;
 use crate::config::{Config, EngineConfig, PairedBoard, save};
@@ -48,9 +46,10 @@ pub(crate) fn engine_name(program: &Program) -> Result<String, Error> {
         return Err("the engine's pipes".into());
     };
     let name = prepare(&mut input, &mut BufReader::new(output), &program.options);
+    // Checked or not, it leaves: at `quit`, or as its input closes.
     let _ = writeln!(input, "quit");
     drop(input);
-    let _ = child.wait();
+    child.wait()?;
     Ok(name.map_err(|e| format!("{}: not a UCI engine? {e}", program.command))?)
 }
 
@@ -338,16 +337,19 @@ impl Bridge {
             .announced
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(old) = announced.take() {
-            let _ = mdns.unregister(&old);
+        if let Some(old) = announced.take()
+            && let Err(e) = mdns.unregister(&old)
+        {
+            eprintln!("mDNS: {old} stays announced: {e}");
         }
-        match service.map(mdns_sd::ServiceInfo::enable_addr_auto) {
-            Ok(service) => {
+        let registered = service
+            .map(mdns_sd::ServiceInfo::enable_addr_auto)
+            .and_then(|service| {
                 let name = service.get_fullname().to_string();
-                if mdns.register(service).is_ok() {
-                    *announced = Some(name);
-                }
-            }
+                mdns.register(service).map(|()| name)
+            });
+        match registered {
+            Ok(name) => *announced = Some(name),
             Err(e) => {
                 drop(announced);
                 self.state().problem = Some(format!("mDNS: {e}"));
@@ -455,7 +457,7 @@ impl Bridge {
                 }
                 Ok(None) => {
                     // A visitor that does not hear why is refused all the same.
-                    let _ = writeln!(stream, "refused {BUSY}");
+                    let _ = server::refuse(&mut stream, &Refusal::Busy);
                 }
                 Err(e) => self.note(format!("A connection failed: {e}")),
             }

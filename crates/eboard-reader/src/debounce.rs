@@ -13,13 +13,13 @@ use shakmaty::{
     Board, CastlingMode, Chess, Color, FromSetup, Move, Position, PositionError, Role, Setup,
 };
 
-use crate::board::{Orientation, board_from_codes};
+use femtochess_core::board::{Orientation, board_from_codes};
 
 type Codes = [PieceCode; Field::COUNT];
 
 /// Holds back the positions as the board's protocol asks ([`Debounce`]).
 #[derive(Clone, Debug)]
-pub struct Debouncer {
+pub(crate) struct Debouncer {
     how: Debounce,
     /// The position held back, and when it is due.
     pending: Option<(Codes, Duration)>,
@@ -28,7 +28,7 @@ pub struct Debouncer {
 }
 
 impl Debouncer {
-    pub fn new(how: Debounce) -> Debouncer {
+    pub(crate) fn new(how: Debounce) -> Debouncer {
         Debouncer {
             how,
             pending: None,
@@ -38,7 +38,7 @@ impl Debouncer {
 
     /// A position the board shows at `now`: returned if it is to be reported at once; else it
     /// waits for [`Debouncer::due`], unless a newer one replaces it first (`update`).
-    pub fn update(&mut self, codes: Codes, now: Duration) -> Option<Codes> {
+    pub(crate) fn update(&mut self, codes: Codes, now: Duration) -> Option<Codes> {
         match self.how {
             Debounce::None => Some(codes),
             Debounce::Settle(wait) => {
@@ -64,7 +64,7 @@ impl Debouncer {
     }
 
     /// The position held back, once its time has come.
-    pub fn due(&mut self, now: Duration) -> Option<Codes> {
+    pub(crate) fn due(&mut self, now: Duration) -> Option<Codes> {
         match self.pending {
             Some((codes, at)) if now >= at => {
                 self.pending = None;
@@ -122,7 +122,7 @@ fn extendable_move(before: &Board, turn: Color, after: &Board) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::codes_from_board;
+    use femtochess_core::board::codes_from_board;
 
     fn codes(placement: &str) -> Codes {
         let board: Board = placement.parse().expect("a placement");

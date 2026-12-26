@@ -110,8 +110,8 @@ impl Sensory for Dark {
         Bitboard::EMPTY
     }
 
-    fn promotion(&mut self, _to: Square) -> Option<Role> {
-        None
+    fn promotion(&mut self, _to: Square) -> Result<Option<Role>, Halt> {
+        Ok(None)
     }
 }
 
@@ -140,7 +140,7 @@ impl Hands for Dark {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         keypad::answer(self, position, longest, stop)
     }
 }
@@ -202,16 +202,20 @@ fn the_machines_think_as_long_as_the_clocks_allow() {
 fn a_machine_that_shows_no_move_gives_up_at_the_deadline() {
     let position = Chess::default();
     let mut dark = Dark::default();
-    assert_eq!(keypad::answer(&mut dark, &position, 75.0, &NEVER), None);
+    let answer = keypad::answer(&mut dark, &position, 75.0, &NEVER);
+    assert_eq!(answer, Err(FollowError::Silent));
     gave_up_at(dark.now(), 75.0);
     let mut dark = Dark::default();
-    assert_eq!(sensors::answer(&mut dark, &position, 75.0, &NEVER), None);
+    let answer = sensors::answer(&mut dark, &position, 75.0, &NEVER);
+    assert_eq!(answer, Err(FollowError::Silent));
     gave_up_at(dark.now(), 75.0);
     let mut dark = Dark::default();
-    assert_eq!(pressure::answer(&mut dark, &position, 75.0, &NEVER), None);
+    let answer = pressure::answer(&mut dark, &position, 75.0, &NEVER);
+    assert_eq!(answer, Err(FollowError::Silent));
     gave_up_at(dark.now(), 75.0);
     let mut dark = Dark::default();
-    assert_eq!(sensory::answer(&mut dark, &position, 75.0, &NEVER), None);
+    let answer = sensory::answer(&mut dark, &position, 75.0, &NEVER);
+    assert_eq!(answer, Err(FollowError::Silent));
     gave_up_at(dark.now(), 75.0);
 }
 
@@ -229,7 +233,7 @@ fn a_followed_machine_gives_up_when_the_clocks_say() {
             longest(&limits, &position),
             &NEVER,
         );
-        assert_eq!(found, None);
+        assert_eq!(found, Err(FollowError::Silent));
         gave_up_at(clock.get(), deadline);
     }
 }
@@ -344,22 +348,26 @@ impl Hands for Thinker {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let start = self.seconds;
         while self.thinking.is_some_and(|left| left > 0.0) {
-            if self.seconds - start >= longest || stop() {
-                return None;
+            if stop() {
+                return Err(Halt::Stopped.into());
             }
-            self.run(GLANCE, stop).ok()?;
+            if self.seconds - start >= longest {
+                return Err(FollowError::Silent);
+            }
+            self.run(GLANCE, stop)?;
         }
         let at = self.seconds;
         self.thinking = None;
-        let m = position.legal_moves().first().copied()?;
+        let moves = position.legal_moves();
+        let m = *moves.first().ok_or(FollowError::Silent)?;
         let mut after = position.clone();
         after.play_unchecked(m);
         self.expected = after.legal_moves().first().copied();
-        self.run(PLACING, stop).ok()?;
-        Some(Shown { m, at })
+        self.run(PLACING, stop)?;
+        Ok(Shown { m, at })
     }
 }
 
@@ -373,7 +381,7 @@ fn follower(speed: Speed, wall: &Arc<Fake>) -> Follower<Thinker> {
 
 /// The machine's move found at once, `think` seconds a move on a host `slowness` times as
 /// slow; the fake clock's time when it was given.
-fn answered(speed: Speed, think: f64, slowness: f64) -> (Option<Move>, f64) {
+fn answered(speed: Speed, think: f64, slowness: f64) -> (Result<Move, FollowError>, f64) {
     let wall = Arc::new(Fake::default());
     let (position, history) = after_e4();
     let thinker = Thinker::new(&wall, think, slowness);
@@ -430,10 +438,10 @@ fn the_options_set_the_speed() {
 #[test]
 fn a_machine_in_real_time_answers_when_it_shows_its_move() {
     let (found, given) = answered(Speed::Real, 30.0, 0.0);
-    assert!(found.is_some());
+    assert!(found.is_ok());
     assert_eq!(given, 30.0);
     let (found, given) = answered(Speed::Fast, 30.0, 0.0);
-    assert!(found.is_some());
+    assert!(found.is_ok());
     assert_eq!(given, 0.0);
 }
 
@@ -442,7 +450,7 @@ fn a_machine_in_real_time_answers_when_it_shows_its_move() {
 #[test]
 fn a_machine_slower_than_real_time_is_not_held_back() {
     let (found, given) = answered(Speed::Real, 30.0, 2.0);
-    assert!(found.is_some());
+    assert!(found.is_ok());
     assert_eq!(given, 2.0 * (ENTRY + 30.0 + PLACING));
 }
 
@@ -464,7 +472,7 @@ fn the_stop_flag_ends_the_wait_at_once() {
     let found = follower.find(|| Ok(thinker), &position, &history, LONGEST, &stop);
     let waited = begun.elapsed();
     assert!(stopper.join().is_ok());
-    assert_eq!(found, None);
+    assert_eq!(found, Err(Halt::Stopped.into()));
     assert!(waited < Duration::from_millis(500), "{waited:?}");
     assert!(!follower.is_live());
 }
@@ -505,7 +513,7 @@ fn a_live_machine_runs_on_the_players_time() {
         LONGEST,
         &NEVER,
     );
-    assert_eq!(found, game[3].legal_moves().first().copied());
+    assert_eq!(found, Ok(game[3].legal_moves()[0]));
     let thought = wall.now() - now;
     assert!(thought < 10.0, "{thought}");
     assert!(follower.is_live());
@@ -532,7 +540,7 @@ fn a_live_machine_that_guessed_wrong_thinks_its_whole_time() {
         LONGEST,
         &NEVER,
     );
-    assert!(found.is_some());
+    assert!(found.is_ok());
     assert_eq!(wall.now() - now, 30.0);
 }
 
@@ -559,7 +567,7 @@ fn a_takeback_falls_back_to_the_copies() {
         LONGEST,
         &NEVER,
     );
-    assert_eq!(again, Some(ours));
+    assert_eq!(again, Ok(ours));
     assert_eq!(wall.now() - now, 30.0);
     // The copy went on from 2 s of its time, not from the live machine's 52 s.
     assert_eq!(follower.live_seconds(), Some(ENTRY + 30.0 + PLACING));
@@ -571,10 +579,11 @@ fn a_takeback_falls_back_to_the_copies() {
         LONGEST,
         &|| true,
     );
-    assert_eq!(stopped, None);
+    assert_eq!(stopped, Err(Halt::Stopped.into()));
     assert!(!follower.is_live());
 
-    follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+    let found = follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+    assert_eq!(found, Ok(ours));
     assert!(follower.is_live());
     let elsewhere = history[1].clone();
     assert_eq!(
@@ -585,16 +594,18 @@ fn a_takeback_falls_back_to_the_copies() {
             LONGEST,
             &NEVER,
         ),
-        None
+        Err(FollowError::OtherStart)
     );
     assert!(!follower.is_live());
 
-    follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+    let found = follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+    assert_eq!(found, Ok(ours));
     assert!(follower.is_live());
     follower.set_option(REAL_TIME, "real");
     assert!(!follower.is_live());
     follower.set_speed(Speed::Live);
-    follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+    let found = follower.find(|| panic!("the copy"), &position, &history, LONGEST, &NEVER);
+    assert_eq!(found, Ok(ours));
     assert!(follower.is_live());
     follower.clear();
     assert!(!follower.is_live());
@@ -648,16 +659,16 @@ impl Hands for Toy {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let end = self.seconds + longest;
         while self.thinks.is_none_or(|at| self.seconds < at) {
             if self.seconds > end {
-                return None;
+                return Err(FollowError::Silent);
             }
-            self.run(0.25, stop).ok()?;
+            self.run(0.25, stop)?;
         }
         self.thinks = None;
-        Some(Shown {
+        Ok(Shown {
             m: position.legal_moves()[0],
             at: self.seconds,
         })
@@ -687,7 +698,9 @@ fn next(
         hurried: false,
     };
     let position = game.last()?.clone();
-    let m = follower.find(|| Ok(toy), &position, game, 60.0, &NEVER)?;
+    let m = follower
+        .find(|| Ok(toy), &position, game, 60.0, &NEVER)
+        .ok()?;
     step(game, m);
     Some(m)
 }

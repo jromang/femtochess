@@ -449,7 +449,7 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, Sensory};
 
 /// A short press, as Ronco's interfaces press keys while setting a level.
@@ -458,13 +458,8 @@ const TAP: f64 = 0.6;
 /// A level of the table: its number, 1 to the model's highest (`H` for 10 on the Voice
 /// Sensory).
 fn level_number(model: Model, level: &str) -> Option<u8> {
-    let level = level.trim();
-    let n = if level.eq_ignore_ascii_case("h") {
-        10
-    } else {
-        level.parse().ok()?
-    };
-    (1..=model.levels()).contains(&n).then_some(n)
+    let h = level.trim().eq_ignore_ascii_case("h");
+    crate::opponent::number_in(if h { "10" } else { level }, 1..=model.levels())
 }
 
 impl Machine {
@@ -544,7 +539,7 @@ impl Sensory for Machine {
         if role == Role::Queen {
             Ok(())
         } else {
-            Err(Halt::Stopped)
+            Err(Halt::Refused)
         }
     }
 
@@ -553,8 +548,8 @@ impl Sensory for Machine {
     }
 
     /// The machines promote to a queen.
-    fn promotion(&mut self, _to: Square) -> Option<Role> {
-        Some(Role::Queen)
+    fn promotion(&mut self, _to: Square) -> Result<Option<Role>, Halt> {
+        Ok(Some(Role::Queen))
     }
 
     /// A pawn taken en passant leaves the board unseen (Ronco's interfaces).
@@ -581,7 +576,7 @@ impl Clocked for Machine {
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.promotion().is_some_and(|role| role != Role::Queen) {
-            return Err(Halt::Stopped);
+            return Err(Halt::Refused);
         }
         sensory::play(self, position, m, stop)
     }
@@ -596,7 +591,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, position, longest, stop)
     }
 }

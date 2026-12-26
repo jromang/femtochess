@@ -290,7 +290,7 @@ impl Machine {
 
 use shakmaty::{Chess, File, Move, Rank, Role};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, PressureBoard};
 
 /// How long a finger stays on a key when typing a level or asking the machine.
@@ -421,13 +421,13 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
         if !m.is_promotion() {
-            return Some(Shown { m, at });
+            return Ok(Shown { m, at });
         }
-        let piece = self.asked_promotion(stop).ok()?;
-        move_from_to(position, m.from()?, m.to(), piece.or(m.promotion())).map(|m| Shown { m, at })
+        let piece = self.asked_promotion(stop)?;
+        Shown { m, at }.promoting(position, piece.or(m.promotion()))
     }
 }
 

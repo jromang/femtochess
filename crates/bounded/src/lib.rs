@@ -67,3 +67,16 @@ fn within(what: &'static str, size: u64, most: usize) -> Result<usize, Error> {
             most: most as u64,
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Error as Failure, ErrorKind};
+
+    #[test]
+    fn only_a_file_that_is_not_there_is_missing() {
+        assert!(Error::from(Failure::from(ErrorKind::NotFound)).is_missing());
+        assert!(!Error::from(Failure::from(ErrorKind::PermissionDenied)).is_missing());
+        assert!(!Error::CutShort.is_missing());
+    }
+}

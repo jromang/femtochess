@@ -64,7 +64,7 @@ pub fn printable(name: &str) -> String {
 /// its id), or pairs with it if `accept` says so. What the board sent beyond its request is left in
 /// the reader.
 pub fn admit(
-    stream: &mut TcpStream,
+    mut stream: &TcpStream,
     reader: &mut LineReader,
     bridge: Bridge<'_>,
     token_of: &dyn Fn(&str) -> Option<Token>,
@@ -74,7 +74,7 @@ pub fn admit(
     stream.set_read_timeout(Some(Duration::from_millis(200)))?;
     stream.set_write_timeout(Some(ANSWER))?;
     writeln!(stream, "{GREETING} {VERSION} {} {nonce}", bridge.id)?;
-    let line = reader.wait_line(stream, ANSWER)?;
+    let line = reader.wait_line(&mut stream, ANSWER)?;
     match line.splitn(3, ' ').collect::<Vec<_>>().as_slice() {
         ["auth", board, rest] if is_word(board) => {
             let (board_nonce, given) = rest.split_once(' ').unwrap_or_default();
@@ -106,13 +106,13 @@ pub fn admit(
 }
 
 /// Tells the board why it is not let in.
-pub fn refuse(stream: &mut TcpStream, why: &Refusal) -> io::Result<Admission> {
+pub fn refuse(mut stream: &TcpStream, why: &Refusal) -> io::Result<Admission> {
     writeln!(stream, "refused {}", why.words())?;
     Ok(Admission::Refused)
 }
 
 fn pair(
-    stream: &mut TcpStream,
+    mut stream: &TcpStream,
     reader: &mut LineReader,
     meeting: Meeting<'_>,
     name: &str,
@@ -120,7 +120,7 @@ fn pair(
 ) -> io::Result<Admission> {
     let offer = BridgeOffer::new()?;
     writeln!(stream, "commit {}", offer.commitment())?;
-    let line = reader.wait_line(stream, ANSWER)?;
+    let line = reader.wait_line(&mut stream, ANSWER)?;
     let agreement = line
         .strip_prefix("key ")
         .and_then(|key| offer.agree(meeting, key));
@@ -222,29 +222,26 @@ pub fn prepare(
 /// Passes the board's lines on to the engine, filtered, and the engine's back to the board, as
 /// they come, until either side leaves.
 pub fn relay(
-    stream: TcpStream,
+    mut stream: &TcpStream,
     mut reader: LineReader,
     engine_in: &mut impl Write,
     engine_out: impl BufRead + Send,
 ) -> io::Result<()> {
-    let mut to_board = stream.try_clone()?;
-    let closer = stream.try_clone()?;
-    let mut from_board = stream;
-    from_board.set_read_timeout(None)?;
-    from_board.set_write_timeout(None)?;
+    stream.set_read_timeout(None)?;
+    stream.set_write_timeout(None)?;
     std::thread::scope(|scope| {
         scope.spawn(move || {
             for line in engine_out.lines() {
                 let Ok(line) = line else { break };
-                if writeln!(to_board, "{line}").is_err() {
+                if writeln!(stream, "{line}").is_err() {
                     break;
                 }
             }
             // The engine is gone: the board's side ends too, unless it has already.
-            let _ = closer.shutdown(Shutdown::Both);
+            let _ = stream.shutdown(Shutdown::Both);
         });
         loop {
-            let line = match reader.read_line(&mut from_board) {
+            let line = match reader.read_line(&mut stream) {
                 Ok(Some(line)) => line,
                 Ok(None) => continue,
                 Err(_) => break,
@@ -265,14 +262,14 @@ pub fn relay(
         let _ = writeln!(engine_in, "stop");
         let _ = writeln!(engine_in, "quit");
         let _ = engine_in.flush();
-        let _ = from_board.shutdown(Shutdown::Both);
+        let _ = stream.shutdown(Shutdown::Both);
     });
     Ok(())
 }
 
 /// Serves `program` to the admitted board on `stream`: a process of its own, readied with its
 /// owner's options, stopped when the board leaves.
-pub fn serve_program(program: &Program, stream: TcpStream, reader: LineReader) -> io::Result<()> {
+pub fn serve_program(program: &Program, stream: &TcpStream, reader: LineReader) -> io::Result<()> {
     let mut child = Command::new(&program.command)
         .args(&program.args)
         .stdin(Stdio::piped())

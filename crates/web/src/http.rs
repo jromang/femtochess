@@ -54,28 +54,28 @@ pub(crate) fn head(status: &str, mime: &str, length: u64, more: &[(&str, &str)])
     femtochess_http_server::head(status, &headers, length).into_bytes()
 }
 
-fn reply(stream: &mut TcpStream, status: &str, mime: &str, data: &[u8]) -> io::Result<()> {
+fn reply(mut stream: &TcpStream, status: &str, mime: &str, data: &[u8]) -> io::Result<()> {
     stream.write_all(&head(status, mime, data.len() as u64, PRIVATE))?;
     stream.write_all(data)
 }
 
 /// Turns away what is not a request of our page.
-pub(crate) fn deny(stream: &mut TcpStream) -> io::Result<()> {
+pub(crate) fn deny(stream: &TcpStream) -> io::Result<()> {
     reply(stream, "403 Forbidden", "text/plain", b"Access denied")
 }
 
-pub(crate) fn not_found(stream: &mut TcpStream) -> io::Result<()> {
+pub(crate) fn not_found(stream: &TcpStream) -> io::Result<()> {
     reply(stream, "404 Not Found", "text/plain", b"Not found")
 }
 
-pub(crate) fn answer(stream: &mut TcpStream, outcome: Result<Content, WebError>) -> io::Result<()> {
+pub(crate) fn answer(mut stream: &TcpStream, outcome: Result<Content, WebError>) -> io::Result<()> {
     match outcome {
         Ok(Content::Json(data)) => reply(stream, "200 OK", "application/json", &data),
         Ok(Content::Bytes(data)) => reply(stream, "200 OK", "application/octet-stream", &data),
         Ok(Content::Games(mut file)) => {
             let head = head("200 OK", "application/x-chess-pgn", file.length(), PRIVATE);
             stream.write_all(&head)?;
-            io::copy(&mut file, stream).map(drop)
+            io::copy(&mut file, &mut stream).map(drop)
         }
         Err(code) => {
             let body = serde_json::to_vec(&ErrorBody { code })?;

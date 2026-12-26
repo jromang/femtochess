@@ -91,26 +91,25 @@ impl Connections {
     pub(crate) fn advance(&mut self) -> Option<Asked> {
         self.sending
             .retain_mut(|sending| matches!(sending.advance(), Ok(Step::Wait)));
-        let mut asked = None;
-        self.waiting.retain_mut(|waiting| {
-            if asked.is_some() {
-                return true;
-            }
+        let mut at = 0;
+        while let Some(waiting) = self.waiting.get_mut(at) {
             match waiting.advance() {
-                Ok(None) => true,
-                Ok(Some(whole)) => {
-                    asked = Some(whole);
-                    false
+                Ok(None) => at += 1,
+                Ok(Some(received)) => {
+                    let stream = self.waiting.remove(at).stream;
+                    return Some(Asked { stream, received });
                 }
-                Err(_) => false,
+                Err(_) => {
+                    self.waiting.remove(at);
+                }
             }
-        });
-        asked
+        }
+        None
     }
 }
 
 impl Waiting {
-    fn advance(&mut self) -> io::Result<Option<Asked>> {
+    fn advance(&mut self) -> io::Result<Option<Received>> {
         if self.since.elapsed() > TIMEOUT {
             return Err(io::ErrorKind::TimedOut.into());
         }
@@ -120,10 +119,7 @@ impl Waiting {
         self.stream.set_nonblocking(false)?;
         self.stream.set_read_timeout(Some(TIMEOUT))?;
         self.stream.set_write_timeout(Some(TIMEOUT))?;
-        Ok(Some(Asked {
-            stream: self.stream.try_clone()?,
-            received,
-        }))
+        Ok(Some(received))
     }
 }
 

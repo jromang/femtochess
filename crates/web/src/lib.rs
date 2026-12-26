@@ -295,13 +295,13 @@ impl Worker {
     }
     fn handle(&mut self, asked: Asked) -> io::Result<()> {
         let Asked {
-            stream: mut s,
+            stream: s,
             received,
         } = asked;
         let (h, began) = (received.head()?, received.began());
         let length = h.body_length().filter(|_| is_ours(&h, s.local_addr()));
         let Some(length) = length else {
-            return http::deny(&mut s);
+            return http::deny(&s);
         };
         if h.method == "GET"
             && let Some(asset) = assets::find(h.path)
@@ -317,11 +317,10 @@ impl Worker {
         let (path, query) = h.path.split_once('?').unwrap_or((h.path, ""));
         let route = routes::find(h.method, path);
         let unread = if !is_owner && !route.is_some_and(|route| route.open) {
-            http::answer(&mut s, Err(WebError::AccessEnded))?;
+            http::answer(&s, Err(WebError::AccessEnded))?;
             length > began.len()
         } else if let Some(route) = route {
             let stop = self.stop.clone();
-            let stream = s.try_clone()?;
             if !is_owner {
                 // Not paired yet: no more patience than the few bytes of a code need.
                 s.set_read_timeout(Some(Duration::from_millis(300)))?;
@@ -329,17 +328,17 @@ impl Worker {
             let mut call = Call {
                 head: &h,
                 query,
-                body: Body::new(began, &stream, length, &stop),
+                body: Body::new(began, &s, length, &stop),
             };
             let outcome = if length > route.longest {
                 Err(WebError::FileTooLarge)
             } else {
                 (route.answer)(self, &mut call)
             };
-            http::answer(&mut s, outcome)?;
+            http::answer(&s, outcome)?;
             call.body.is_pending()
         } else {
-            http::not_found(&mut s)?;
+            http::not_found(&s)?;
             length > began.len()
         };
         if unread {
@@ -360,7 +359,7 @@ impl Worker {
             || key.len() != 24
             || h.get("sec-websocket-version") != "13"
         {
-            return http::deny(&mut s);
+            return http::deny(&s);
         }
         write!(
             s,
@@ -595,14 +594,14 @@ mod tests {
             s.read_to_string(&mut answer).expect("answer");
             answer
         });
-        let (mut s, _) = listener.accept().expect("connection");
+        let (s, _) = listener.accept().expect("connection");
         let file = library::open(
             Some(&FolderFiles::new(root.clone())),
             Folder::Games,
             "a.pgn",
         )
         .map(Content::Games);
-        http::answer(&mut s, file).expect("sent");
+        http::answer(&s, file).expect("sent");
         drop(s);
         let answer = reader.join().expect("reader");
         for wanted in ["nosniff", "Content-Security-Policy", "Content-Length: 7"] {

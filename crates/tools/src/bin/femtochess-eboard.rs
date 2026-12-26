@@ -82,7 +82,7 @@ fn lock(board: &Mutex<BoardEmulator>) -> MutexGuard<'_, BoardEmulator> {
 }
 
 /// Sends what the board has to say, and prints it.
-fn flush(board: &mut BoardEmulator, stream: &mut TcpStream) -> std::io::Result<()> {
+fn flush(board: &mut BoardEmulator, mut stream: &TcpStream) -> std::io::Result<()> {
     let out = board.take_output();
     if out.is_empty() {
         return Ok(());
@@ -151,14 +151,14 @@ fn emulate(stream: TcpStream) -> Result<(), Error> {
     let board = Arc::new(Mutex::new(BoardEmulator::new()));
     // The board before each `move`, for `back`.
     let mut history: Vec<[PieceCode; Field::COUNT]> = Vec::new();
-    let mut reading = stream.try_clone()?;
-    let mut writing = stream.try_clone()?;
+    let stream = Arc::new(stream);
     {
+        let stream = Arc::clone(&stream);
         let board = Arc::clone(&board);
         std::thread::spawn(move || {
             let mut buf = [0u8; 256];
             loop {
-                let n = match reading.read(&mut buf) {
+                let n = match stream.as_ref().read(&mut buf) {
                     Ok(0) | Err(_) => {
                         println!("the emulator closed UART1");
                         #[expect(clippy::exit, reason = "nothing is left to play with")]
@@ -171,13 +171,12 @@ fn emulate(stream: TcpStream) -> Result<(), Error> {
                 }
                 let mut board = lock(&board);
                 board.receive(&buf[..n]);
-                if let Err(e) = flush(&mut board, &mut writing) {
+                if let Err(e) = flush(&mut board, &stream) {
                     println!("UART1: {e}");
                 }
             }
         });
     }
-    let mut writing = stream;
     for line in std::io::stdin().lock().lines() {
         let line = line?;
         let line = line.trim();
@@ -185,7 +184,7 @@ fn emulate(stream: TcpStream) -> Result<(), Error> {
             continue;
         }
         println!("> {line}");
-        if let Err(e) = play(line, &board, &mut history, &mut writing) {
+        if let Err(e) = play(line, &board, &mut history, &stream) {
             println!("! {line}: {e}");
         }
     }
@@ -197,10 +196,10 @@ fn play(
     line: &str,
     board: &Mutex<BoardEmulator>,
     history: &mut Vec<[PieceCode; Field::COUNT]>,
-    stream: &mut TcpStream,
+    stream: &TcpStream,
 ) -> Result<(), Error> {
     let words: Vec<&str> = line.split_whitespace().collect();
-    let set = |changes: &[(Field, PieceCode)], stream: &mut TcpStream| -> Result<(), Error> {
+    let set = |changes: &[(Field, PieceCode)], stream: &TcpStream| -> Result<(), Error> {
         for (i, &(field, piece)) in changes.iter().enumerate() {
             if i > 0 {
                 std::thread::sleep(HAND);
@@ -282,7 +281,7 @@ fn setup(
     position: &Board,
     orientation: Orientation,
     board: &Mutex<BoardEmulator>,
-    stream: &mut TcpStream,
+    stream: &TcpStream,
 ) -> Result<(), Error> {
     let mut board = lock(board);
     board.set_all(&codes_from_board(position, orientation));
@@ -351,8 +350,8 @@ fn bridge(stream: TcpStream, device: &str) -> Result<(), Error> {
     println!("{device} opened at 9600 8N1: the real board answers the firmware");
     let mut from_board = port.try_clone()?;
     let mut to_board = port;
-    let mut from_firmware = stream.try_clone()?;
-    let mut to_firmware = stream;
+    let from_firmware = Arc::new(stream);
+    let to_firmware = Arc::clone(&from_firmware);
     let up = std::thread::spawn(move || -> std::io::Result<()> {
         let mut buf = [0u8; 256];
         let mut decoder = Decoder::new();
@@ -363,7 +362,7 @@ fn bridge(stream: TcpStream, device: &str) -> Result<(), Error> {
                     for message in decoder.feed(&buf[..n]) {
                         println!("board → firmware: {}", describe(&message));
                     }
-                    to_firmware.write_all(&buf[..n])?;
+                    to_firmware.as_ref().write_all(&buf[..n])?;
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {}
                 Err(e) => return Err(e),
@@ -372,7 +371,7 @@ fn bridge(stream: TcpStream, device: &str) -> Result<(), Error> {
     });
     let mut buf = [0u8; 256];
     loop {
-        let n = from_firmware.read(&mut buf)?;
+        let n = from_firmware.as_ref().read(&mut buf)?;
         if n == 0 {
             println!("the emulator closed UART1");
             break;

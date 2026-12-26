@@ -1,5 +1,5 @@
 //! The engines' kernels on the ESP32-P4's PIE, in assembly (`components/femtochess_pie/`), each
-//! installed at every boot (`main.rs`):
+//! installed at every boot (`start.rs`):
 //! - **Maia's int8 kernels** (#155), for `femtochess_nn::int8`'s hook ([`KERNELS`]): the panel
 //!   product on the PIE (`int8_panel.S`), a row's quantization and a panel's dequantization on
 //!   the FPU (`int8_scale.S`);

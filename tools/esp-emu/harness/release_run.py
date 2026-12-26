@@ -37,7 +37,7 @@ class ReleaseRun(UpdateRun):
             if self.reads and self.reads[-1].what.startswith("point of no return"):
                 self.read_flash(f"first line of {m.group(1)}")
                 self.read_factory("install", self.image.stat().st_size)
-        if "femtochess: the application started" in text:
+        if ": the application started in" in text:
             self.started += 1
             if not self.joined:
                 self.joined = True

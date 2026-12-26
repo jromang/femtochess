@@ -89,7 +89,7 @@ In the log:
   ("Rust's heap in PSRAM first", in [The engines: memory, stacks and load times](memory.md#the-engines-memory-stacks-and-load-times)), with Rust's allocations in the PSRAM.
 
 **The switch is made** (decided on 2026-12-17, before the board arrived, and proved under esp-emu
-only): the kernels installed at every boot (`src/main.rs`), `maia3-5m-int8` Maia's default on the
+only): the kernels installed at every boot (`src/start.rs`), `maia3-5m-int8` Maia's default on the
 board (`femtochess_app::Config::maia_int8`), `maia_and_gaia: true` in `capabilities()`, and the
 int8 file in `tools/installer/sd-pack.json`, on by default. What only the board can tell: the
 `pie-check` run above (the kernels bit for bit on the real chip, and their cycles, #52); Maia's

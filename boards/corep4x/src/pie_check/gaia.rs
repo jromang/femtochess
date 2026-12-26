@@ -32,7 +32,7 @@
 //!   reference's kernels then the board's, every one compared, and their cycles an evaluation;
 //!   then searches to depth [`DEPTH`] of four of them, their nodes and best moves compared, and
 //!   their cycles a node. The board's kernels stay installed whatever the check says
-//!   (`main.rs`).
+//!   (`start.rs`).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -545,7 +545,7 @@ fn on_gaia_thread<T: Send + 'static>(check: impl FnOnce() -> T + Send + 'static)
 
 /// Gaia's evaluations and searches, Rust's kernels then the board's, after the bring-up (the
 /// card mounted), and the check's verdict with [`check_kernels`]'s (`kernels_equal`). The
-/// board's kernels stay installed either way (`main.rs`).
+/// board's kernels stay installed either way (`start.rs`).
 pub(super) fn run(card: &Path, kernels_equal: bool) {
     let path = card.join(NETWORK);
     let equal = if path.exists() {

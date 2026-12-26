@@ -17,7 +17,7 @@ HTTPS, the local network with mDNS, the network's time), Bluetooth LE through th
 (ESP-IDF's NimBLE over ESP-Hosted's HCI: the Pegasus emulation for phone apps, Chessnut boards),
 Improv Serial on the USB console. The firmware has been used to play chess on a physical CoreP4X.
 Testing of individual drivers and board combinations is still in progress. What the firmware has no driver for yet is declared absent in its
-`Capabilities` (`src/main.rs`), what did not start is declared failed (`Capabilities::failed`),
+`Capabilities` (`src/start.rs`), what did not start is declared failed (`Capabilities::failed`),
 and the application does without; its screens grey what needs it, with the reason, and keep the
 preferences that need it for the next start:
 

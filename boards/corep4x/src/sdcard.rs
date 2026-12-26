@@ -20,9 +20,14 @@
 //! back under the file system's lock), so std's `FileExt::read_at`, which the endgame tables use,
 //! works.
 
+use std::path::Path;
+
 use esp_idf_svc::sys::{self, EspError, FILINFO, SDMMC_FREQ_DEFAULT, SDMMC_FREQ_HIGHSPEED};
 
 pub(crate) use crate::ffi::sdcard::MOUNT;
+use femtochess_core::preferences::{self, Preferences};
+use femtochess_ui_model::Language;
+
 use crate::ffi::sdcard::{self as driver, Identity, Mounted, walk};
 
 /// What is read of the card at its high speed before it is trusted: some 0.2 s.
@@ -44,7 +49,7 @@ fn is_folder(entry: &FILINFO) -> bool {
 }
 
 /// The endgame tables' folders, with their files' sizes.
-pub(crate) fn list_folder(path: &std::path::Path) -> Option<Vec<femtochess_app::Listed>> {
+pub(crate) fn list_folder(path: &Path) -> Option<Vec<femtochess_app::Listed>> {
     let mut entries = Vec::new();
     walk(path, |name, entry| {
         entries.push(femtochess_app::Listed {
@@ -59,20 +64,17 @@ pub(crate) fn list_folder(path: &std::path::Path) -> Option<Vec<femtochess_app::
 /// The ROMs' archives: their size and FAT modification time.
 pub(crate) fn rom_directory() -> Option<femtochess_app::RomDirectory> {
     let mut entries = femtochess_app::RomDirectory::new();
-    walk(
-        std::path::Path::new("/sdcard/engines/retro"),
-        |name, entry| {
-            let Some((set, extension)) = name.rsplit_once('.') else {
-                return;
-            };
-            if is_folder(entry) || !extension.eq_ignore_ascii_case("zip") {
-                return;
-            }
-            let modified = (u64::from(entry.fdate) << 16) | u64::from(entry.ftime);
-            let set = set.to_ascii_lowercase();
-            entries.insert(set, (entry.fsize, modified));
-        },
-    )?;
+    walk(Path::new("/sdcard/engines/retro"), |name, entry| {
+        let Some((set, extension)) = name.rsplit_once('.') else {
+            return;
+        };
+        if is_folder(entry) || !extension.eq_ignore_ascii_case("zip") {
+            return;
+        }
+        let modified = (u64::from(entry.fdate) << 16) | u64::from(entry.ftime);
+        let set = set.to_ascii_lowercase();
+        entries.insert(set, (entry.fsize, modified));
+    })?;
     Some(entries)
 }
 
@@ -144,4 +146,11 @@ fn mount_once(khz: u32) -> Result<Card, EspError> {
 pub(crate) fn free_space() -> std::io::Result<u64> {
     let space = driver::space().map_err(std::io::Error::other)?;
     Ok(space.free)
+}
+
+/// The language of the card's preferences: English without them.
+pub(crate) fn language() -> Language {
+    let path = Path::new(crate::SD).join(preferences::PATH);
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    femtochess_ui_model::language_of(&Preferences::from_toml(&text).0)
 }

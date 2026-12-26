@@ -62,7 +62,7 @@ MOVE = "game: the engine plays {} ({}), to be played on the board"
 def test_the_short_run_ends_with_the_engines_answer(clock: Clock) -> None:
     player, board = play(ShortGame)
     player.line("emu: the e-board on UART1 (GPIO 20 out)")
-    player.line("femtochess: the first screen drawn in 5ms")
+    player.line("femtochess::start: the first screen drawn in 5ms")
     wait(player, clock, 2)
     assert board.sent == ["start\n"], "the game's screen is not there yet"
     wait(player, clock, 2)
@@ -95,7 +95,7 @@ def test_a_step_that_never_comes_ends_the_run_as_failed(clock: Clock) -> None:
     player, _ = play(TutorGame)
     wait(player, clock, 5000)
     assert not player.done, "the boot is bounded by the run's own limit"
-    player.line("femtochess: the first screen drawn in 5ms")
+    player.line("femtochess::start: the first screen drawn in 5ms")
     wait(player, clock, 10)
     wait(player, clock, user.STEP_WAIT)
     assert player.done

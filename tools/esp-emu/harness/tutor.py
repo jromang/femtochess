@@ -49,10 +49,10 @@ class TutorGame(Player):
             # The Ruy Lopez on the board from the start (the pieces at their start would start a
             # game at once): Home offers to set it up.
             self.board(f"setup {RUY}")
-        elif "femtochess: the application started" in text:
+        elif ": the application started in" in text:
             if self.radio:
                 self.join()
-        elif "femtochess: the first screen drawn" in text and self.step == "boot":
+        elif ": the first screen drawn in" in text and self.step == "boot":
             if self.radio:
                 # Wi-Fi's checks first, then the engines' work.
                 self.to("network")

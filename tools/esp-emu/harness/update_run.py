@@ -162,7 +162,7 @@ class UpdateRun(User):
                     if version.number == m.group(1):
                         size = (self.out / f"{version.name}.bin").stat().st_size
                         self.read_factory(f"install-{self.installs}", size)
-        if "femtochess: the application started" in text:
+        if ": the application started in" in text:
             self.started += 1
             if not self.joined:
                 self.joined = True

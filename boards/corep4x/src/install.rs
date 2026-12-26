@@ -47,7 +47,7 @@ use crate::ffi::flash::{self, Access, Factory};
 use crate::ffi::watchdog::Watchdog;
 use crate::nvs::NvsStore;
 use crate::update::{self, VERSION};
-use crate::{SD, display, tasks};
+use crate::{SD, display, sdcard, tasks};
 
 /// The previous image on the card, and its record.
 const PREVIOUS_IMAGE: &str = "update/previous.bin";
@@ -252,8 +252,8 @@ fn install(
          bootloader takes"
     );
     // 5. The screen.
-    let language = language();
-    let screen = display::install_screen(board.take_lcd(), board, &language, &version, fonts);
+    let language = sdcard::language().code();
+    let screen = display::install_screen(board.take_lcd(), board, language, &version, fonts);
     // The install is forgotten from here: the flasher either writes it, or restarts as before
     // with it refused. Its starts are counted from naught.
     store
@@ -560,16 +560,4 @@ fn check_manifest(image: &[u8], sha256: &[u8; 32], asked: &Image) -> Result<Stri
         firmware.version, firmware.board, firmware.size
     );
     Ok(firmware.version.to_string())
-}
-
-/// The screens' language, from the card's preferences (English without them).
-fn language() -> String {
-    fs::read_to_string(card(femtochess_core::preferences::PATH)).map_or_else(
-        |_| "en".into(),
-        |text| {
-            femtochess_core::preferences::Preferences::from_toml(&text)
-                .0
-                .language
-        },
-    )
 }

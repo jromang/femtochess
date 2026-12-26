@@ -1,7 +1,7 @@
 //! The screen: the device's UI (`femtochess-ui`) drawn by Slint's software renderer straight into
 //! the LCD's frame buffers ([`crate::ffi::lcd`]); without an LCD (its set-up failed), into a frame of
 //! RGB565 pixels in PSRAM, as the simulator's scripted runs draw. The touches go to the window from
-//! the application's loop (`main.rs`, [`crate::touch`]).
+//! the application's loop (`start.rs`, [`crate::touch`]).
 //!
 //! # Feeding the panel (#153)
 //!

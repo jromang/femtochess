@@ -13,7 +13,7 @@ use crate::tasks::{self, Class};
 /// Their unpacking, under way.
 pub(crate) struct Unpacking {
     #[cfg(packed_assets)]
-    thread: JoinHandle<()>,
+    thread: Option<JoinHandle<()>>,
 }
 
 impl Unpacking {
@@ -25,16 +25,18 @@ impl Unpacking {
         )?;
         Ok(Unpacking {
             #[cfg(packed_assets)]
-            thread,
+            thread: Some(thread),
         })
     }
 
-    /// Waits for its end.
-    pub(crate) fn finish(self) -> Result<Unpacked, Error> {
+    /// Waits for its end, unless it was waited for.
+    pub(crate) fn wait(&mut self) -> Result<Unpacked, Error> {
         #[cfg(packed_assets)]
-        self.thread
-            .join()
-            .map_err(|_| "the fonts and tables not unpacked")?;
+        if let Some(thread) = self.thread.take() {
+            thread
+                .join()
+                .map_err(|_| "the fonts and tables not unpacked")?;
+        }
         Ok(unpacked().ok_or("the fonts and tables not unpacked")?)
     }
 }

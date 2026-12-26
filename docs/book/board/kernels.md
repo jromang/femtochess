@@ -5,7 +5,7 @@
 `crates/nn`'s `int8` takes a board's kernels at start-up (`int8::install`, a `Kernels` of three
 function pointers); every product then runs them, and without them its pure-Rust references run,
 as on the PC. The firmware installs ours at the start of the application's thread, at every boot,
-before the application builds its engine (`src/main.rs`; the log says `Maia's int8 kernels on the
+before the application builds its engine (`src/start.rs`; the log says `Maia's int8 kernels on the
 PIE installed`), without a check (decided on 2026-12-17): the `pie-check` feature is the board's
 diagnostic (the bring-up checklist, at its end). Ours are in assembly, built by ESP-IDF's GCC 15.2
 with the PIE and the hardware loops (`-march=…_xesploop_xespv`, as for every component on this
@@ -42,7 +42,7 @@ own under `embedded` (its #502, merged as `555306b2`): **a hook** (`nnue_p4::hoo
 `femtochess_gaia::kernels`), where the host installs function pointers for the kernels it has
 (`hook::install`, a `Kernels` of five `Option`s); every kernel left out, and all before the
 install, is gaiachess's reference. The firmware installs ours at the start of the application's
-thread, at every boot, right after Maia's (`src/main.rs`; the log says `Gaia's P4-B kernels on the
+thread, at every boot, right after Maia's (`src/start.rs`; the log says `Gaia's P4-B kernels on the
 PIE installed (#83)`): every Gaia the application builds evaluates with them. Under `embedded`
 gaiachess lays out the arrays the kernels take 16-byte aligned (`repr(C, align(16))`: the weights
 in the order of their file, the accumulators of every ply, the Finny table's), as the PIE's 128-bit

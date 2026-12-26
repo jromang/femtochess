@@ -6,6 +6,7 @@ use std::{path::Path, sync::mpsc, time::Instant};
 use femtochess_core::preferences::VINTAGE;
 use femtochess_engines::Engine;
 use femtochess_gaia::{Gaia, NETWORK};
+use femtochess_nn::Packed;
 use femtochess_platform::{ENGINE_THREAD, GAIA_THREAD, Threads};
 use femtochess_retro as retro;
 use femtochess_retro::rom::VerifiedSet;
@@ -239,4 +240,25 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
     thread.join().map_err(|_| "vintage failed")?;
     println!("BOARDTEST FINISHED {count}");
     Ok(())
+}
+
+/// The blocked product of the network's layers: 64 tokens × 256 inputs × 256 outputs (#52).
+/// It takes 1.3 s: not at a normal start.
+pub(crate) fn time_matrix_product() {
+    let (rows, inputs, out) = (64, 256, 256);
+    let weights: Vec<f32> = (0..out * inputs).map(|i| (i % 7) as f32 * 0.01).collect();
+    let layer = Packed::new(&weights, out, None);
+    let x: Vec<f32> = (0..rows * inputs).map(|i| (i % 5) as f32 * 0.1).collect();
+    let mut y = vec![0.0; rows * out];
+    let start = Instant::now();
+    let runs = 10;
+    for _ in 0..runs {
+        layer.apply(&x, &mut y);
+    }
+    let each = start.elapsed() / runs;
+    let macs = (rows * inputs * out) as f64;
+    log::info!(
+        "GEMM {rows}×{inputs}×{out}: {each:?} ({:.2} multiply-adds per cycle at 400 MHz)",
+        macs / (each.as_secs_f64() * 400e6)
+    );
 }

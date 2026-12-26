@@ -25,7 +25,7 @@
 //!   part (the segments between the network's products, `Model::forward_until`'s stops), and the
 //!   kernels' share of each. Then the check's verdict, all equal or not.
 //!
-//! The board's kernels are installed at every boot whatever the check says (`main.rs`, decided on
+//! The board's kernels are installed at every boot whatever the check says (`start.rs`, decided on
 //! 2026-12-17): it runs first, against the Rust references, and puts them back after Maia's
 //! passes. A difference is a bug to report (#155), not a switch.
 //!
@@ -108,7 +108,7 @@ pub fn kernels() -> Verdicts {
 
 /// Gaia's evaluations and searches, Rust's kernels then the board's, after the bring-up (the
 /// card mounted), and the check's verdict with [`kernels`]'s (`kernels_equal`). The board's
-/// kernels stay installed either way (`main.rs`).
+/// kernels stay installed either way (`start.rs`).
 pub fn gaia(card: &Path, kernels_equal: bool) {
     gaia::run(card, kernels_equal);
 }
@@ -814,7 +814,7 @@ fn timed_pass(model: &Model, tokens: &[f32], ws: &mut Workspace, kernels: Kernel
 
 /// Maia's forward passes, Rust's then the board's, after the bring-up (the card mounted), and
 /// the check's verdict with [`kernels`]'s (`kernels_equal`). The board's kernels stay installed
-/// either way (`main.rs`).
+/// either way (`start.rs`).
 pub fn maia(card: &Path, kernels_equal: bool) {
     let path = card.join(WEIGHTS);
     let equal = if path.exists() {

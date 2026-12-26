@@ -193,7 +193,7 @@ pub struct Parts {
     pub capabilities: Capabilities,
     /// The SD card's root in the file system (`/sdcard` on a board, a folder on the PC). Gaia's
     /// network, the endgame tables and the ROM sets are opened by path; the rest goes through
-    /// [`Files`].
+    /// [`Files`](femtochess_platform::Files).
     pub card: PathBuf,
     /// The game in progress, across a power cut (the NVS).
     pub store: Box<dyn Store>,

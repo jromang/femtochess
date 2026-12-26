@@ -11,7 +11,7 @@ use femtochess_retro::rom::{self, VerifiedSet};
 fn set_bytes(set: &str) -> Option<VerifiedSet> {
     let dir = std::path::PathBuf::from(std::env::var_os("HOME")?)
         .join(".local/share/femtochess/sd/engines/retro");
-    rom::load_set(&std::fs::read(dir.join(format!("{set}.zip"))).ok()?, set)
+    rom::load_set(&std::fs::read(dir.join(format!("{set}.zip"))).ok()?, set).ok()
 }
 
 const NEVER: fn() -> bool = || false;

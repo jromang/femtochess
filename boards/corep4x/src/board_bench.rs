@@ -59,14 +59,16 @@ fn vintage(set: &str) {
         _ => {
             let archive = retro::rom::archive_set(set);
             let path = Path::new(SD).join(format!("engines/retro/{archive}.zip"));
-            let Some(rom) = std::fs::read(path)
-                .ok()
-                .and_then(|b| retro::rom::load_set(&b, set))
-            else {
-                println!("BOARDTEST ERROR ROM {set}");
-                return;
-            };
-            Some(rom)
+            let rom = std::fs::read(path)
+                .map_err(Error::from)
+                .and_then(|zip| Ok(retro::rom::load_set(&zip, set)?));
+            match rom {
+                Ok(rom) => Some(rom),
+                Err(e) => {
+                    println!("BOARDTEST ERROR ROM {set}: {e}");
+                    return;
+                }
+            }
         }
     };
     let openings = option_env!("FEMTOCHESS_BENCH_OPENINGS").unwrap_or("b1a3 g2g4");

@@ -48,7 +48,8 @@ use femtochess_random::Xorshift32;
 use log::{error, info};
 
 use super::{HZ, Random, Tally, first_difference, log_table};
-use crate::{pie, tasks};
+use crate::ffi::pie;
+use crate::tasks;
 
 /// The searches' depth: some thousands of nodes a position.
 const DEPTH: u32 = 8;

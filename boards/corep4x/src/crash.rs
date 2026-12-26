@@ -9,14 +9,12 @@
 //!
 //! What the memory holds, and what a start does after a crash, is `femtochess_board_logic`'s.
 
-use std::ffi::{CStr, c_char};
+use std::ffi::CStr;
 use std::fmt::Display;
 use std::io;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicPtr, Ordering};
 use std::time::SystemTime;
 
-use esp_idf_svc::sys::{esp_timer_get_time, pcTaskGetName};
 use femtochess_app::{FolderFiles, Storage};
 use femtochess_board_logic::crash::{self, Fault, Report, Run, Slot};
 use femtochess_board_logic::start::{Crash, LastReset};
@@ -24,16 +22,12 @@ use femtochess_platform::{CRASH_REPORT, Content, DateTime, KNOWN_FROM, Recovery}
 use log::{error, info, warn};
 
 use crate::SD;
+use crate::ffi::crash::{self as memory, Handover, OnFault};
+use crate::ffi::system::{uptime_us, with_task_name};
 use crate::update::{self, VERSION};
 
-unsafe extern "C" {
-    fn fc_crash_memory(size: usize) -> *mut u8;
-    fn fc_crash_on_fault(handler: extern "C" fn(*const c_char, u32, *const c_char));
-}
-
-/// Where this start's crash is written: null before [`open`], and once it is written. Whoever
-/// takes the pointer has the slot to itself.
-static FAULT: AtomicPtr<Slot> = AtomicPtr::new(std::ptr::null_mut());
+/// Where this start's crash is written: empty before [`open`], and once it is written.
+static FAULT: Handover = Handover::empty();
 
 /// The start before this one crashed: what it left.
 #[derive(Debug)]
@@ -53,20 +47,15 @@ pub(crate) struct Progress {
 /// Reads what the last start left, and watches this one. Called once, before anything that may
 /// fail.
 pub(crate) fn open() -> (Option<LastCrash>, Progress) {
-    // SAFETY: the component's memory, of the size asked or null.
-    let memory = unsafe { fc_crash_memory(size_of::<[Slot; 2]>()) }.cast::<Slot>();
     let mut progress = Progress {
         slot: None,
         language: "",
     };
-    if memory.is_null() {
+    // The first slot is for `Progress`, the second for [`FAULT`].
+    let Some((run, fault)) = memory::memory() else {
         error!("crash: no memory for the reports");
         return (None, progress);
-    }
-    // SAFETY: the two slots of that memory, which lives as long as the firmware and which only
-    // this function takes, once: the first for `Progress`, the second for [`FAULT`]. Any bytes are
-    // a slot.
-    let (run, fault) = unsafe { (&mut *memory, &mut *memory.add(1)) };
+    };
     let last = match update::last_reset() {
         LastReset::Crash(crash) => Some(LastCrash {
             crash,
@@ -77,33 +66,28 @@ pub(crate) fn open() -> (Option<LastCrash>, Progress) {
     };
     // Said once: the next crash may leave nothing.
     fault.fill(0);
-    FAULT.store(fault, Ordering::Release);
+    FAULT.give(fault);
     progress.slot = Some(run);
     progress.stage("starting");
     let print = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
         let message = panic.payload_as_str().unwrap_or("a panic");
-        match panic.location() {
-            Some(place) => keep(task_name(), place, &message),
-            None => keep(task_name(), &"?", &message),
-        }
+        with_task_name(|task| match panic.location() {
+            Some(place) => keep(task, place, &message),
+            None => keep(task, &"?", &message),
+        });
         print(panic);
     }));
-    // SAFETY: the handler is a function, which only reads what it is given.
-    unsafe { fc_crash_on_fault(on_fault) };
+    memory::on_fault::<EspPanic>();
     (last, progress)
 }
 
 /// Writes this start's crash, the first of them: a panic ends in ESP-IDF's handler too.
 fn keep(thread: &CStr, place: &dyn Display, message: &dyn Display) {
-    let slot = FAULT.swap(std::ptr::null_mut(), Ordering::AcqRel);
-    // SAFETY: null, or the slot that `open` left there; the swap gives it to one caller only.
-    let Some(slot) = (unsafe { slot.as_mut() }) else {
+    let Some(slot) = FAULT.take() else {
         return;
     };
-    // SAFETY: a read of the system's timer, allowed anywhere.
-    let us = unsafe { esp_timer_get_time() };
-    let ms = u32::try_from(us / 1000).unwrap_or(u32::MAX);
+    let ms = u32::try_from(uptime_us() / 1000).unwrap_or(u32::MAX);
     let thread = thread.to_str().unwrap_or("?");
     Fault::store(slot, ms, &thread, place, message);
 }
@@ -111,29 +95,18 @@ fn keep(thread: &CStr, place: &dyn Display, message: &dyn Display) {
 /// Ends the firmware on `error`, as a panic would.
 pub(crate) fn stop(error: &dyn Display) -> ! {
     error!("the application stopped: {error}");
-    keep(task_name(), &"the application's start", error);
+    with_task_name(|task| keep(task, &"the application's start", error));
     std::process::abort()
 }
 
-/// The running task's name.
-fn task_name() -> &'static CStr {
-    // SAFETY: the calling task's name, a string that lives as long as the task, which ends with
-    // the firmware: the caller is crashing.
-    unsafe { CStr::from_ptr(pcTaskGetName(std::ptr::null_mut())) }
-}
+/// ESP-IDF's panic handler: interrupts off, the other core stopped.
+struct EspPanic;
 
-/// ESP-IDF's panic handler, once: interrupts off, the other core stopped.
-extern "C" fn on_fault(task: *const c_char, address: u32, reason: *const c_char) {
-    let text = |text: *const c_char| {
-        if text.is_null() {
-            c""
-        } else {
-            // SAFETY: the task's name or ESP-IDF's reason, zero-ended strings.
-            unsafe { CStr::from_ptr(text) }
-        }
-    };
-    let reason = text(reason).to_str().unwrap_or("?");
-    keep(text(task), &format_args!("0x{address:08x}"), &reason);
+impl OnFault for EspPanic {
+    fn fault(task: &CStr, address: u32, reason: &CStr) {
+        let reason = reason.to_str().unwrap_or("?");
+        keep(task, &format_args!("0x{address:08x}"), &reason);
+    }
 }
 
 impl Progress {

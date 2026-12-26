@@ -16,7 +16,7 @@ use std::time::Duration;
 use esp_idf_svc::sys::EspError;
 use femtochess_ui::platform::Rgb565Pixel;
 
-mod ffi {
+mod raw {
     use std::ffi::{c_int, c_void};
 
     use esp_idf_svc::sys::esp_err_t;
@@ -94,10 +94,20 @@ impl std::fmt::Display for LcdError {
 
 impl std::error::Error for LcdError {}
 
+/// One of the frame buffers, which the driver never frees.
+#[derive(Debug)]
+pub(crate) struct Frame(*mut Rgb565Pixel);
+
+impl Frame {
+    pub(super) fn pixels(&self) -> *mut Rgb565Pixel {
+        self.0
+    }
+}
+
 /// The LCD, set up, and its two frame buffers.
 #[derive(Debug)]
 pub(crate) struct Lcd {
-    info: ffi::Info,
+    info: raw::Info,
 }
 
 impl Lcd {
@@ -108,7 +118,7 @@ impl Lcd {
     /// after (`display.rs`). Call it once.
     pub(crate) fn start() -> Result<Lcd, LcdError> {
         let mut step: c_int = 0;
-        let mut info = ffi::Info {
+        let mut info = raw::Info {
             width: 0,
             height: 0,
             lanes: 0,
@@ -122,7 +132,7 @@ impl Lcd {
         };
         // SAFETY: the shim writes `step` and `info`, both valid for the call; it is called once
         // (a second call returns ESP_ERR_INVALID_STATE).
-        let code = unsafe { ffi::fc_lcd_start(&raw mut step, &raw mut info) };
+        let code = unsafe { raw::fc_lcd_start(&raw mut step, &raw mut info) };
         let failed = |error| LcdError {
             step: usize::try_from(step).unwrap_or(0),
             error,
@@ -181,6 +191,11 @@ impl Lcd {
         unsafe { std::slice::from_raw_parts_mut(fb.cast::<Rgb565Pixel>(), pixels) }
     }
 
+    /// Frame buffer `n`, for what draws on it once the rest of the firmware has stopped.
+    pub(crate) fn frame(&self, n: usize) -> Frame {
+        Frame(self.info.frame_buffers[n % 2].cast())
+    }
+
     /// Shows frame buffer `n` from the end of the frame being sent: the CPU's cache written back
     /// to it, the DMA pointed at it. The frames sent so far: the other buffer is free once two
     /// more are ([`Lcd::wait_frames`]).
@@ -189,14 +204,14 @@ impl Lcd {
         let fb = self.info.frame_buffers[n % 2];
         // SAFETY: `fb` is one of the driver's own frame buffers (so nothing is copied), and
         // `frames` is valid for the call.
-        EspError::convert(unsafe { ffi::fc_lcd_show(fb.cast_const(), &raw mut frames) })?;
+        EspError::convert(unsafe { raw::fc_lcd_show(fb.cast_const(), &raw mut frames) })?;
         Ok(frames)
     }
 
     /// The frames sent to the panel so far.
     pub(crate) fn frames(&self) -> u32 {
         // SAFETY: an atomic read of the shim's counter.
-        unsafe { ffi::fc_lcd_frames() }
+        unsafe { raw::fc_lcd_frames() }
     }
 
     /// Waits until more than `frames` frames have been sent, `timeout` at most: whether they
@@ -208,6 +223,6 @@ impl Lcd {
     pub(crate) fn wait_frames(&self, frames: u32, timeout: Duration) -> bool {
         let ms = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
         // SAFETY: waits on the shim's semaphore, from a task.
-        unsafe { ffi::fc_lcd_wait_frames(frames, ms) }
+        unsafe { raw::fc_lcd_wait_frames(frames, ms) }
     }
 }

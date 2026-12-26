@@ -24,10 +24,44 @@ use std::ffi::{c_char, c_void};
 use esp_idf_svc::sys::{
     MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM, esp_rom_printf,
     heap_caps_aligned_alloc, heap_caps_free, heap_caps_get_free_size,
-    heap_caps_get_largest_free_block, heap_caps_malloc, heap_caps_realloc,
-    heap_caps_register_failed_alloc_callback,
+    heap_caps_get_largest_free_block, heap_caps_get_minimum_free_size, heap_caps_malloc,
+    heap_caps_realloc, heap_caps_register_failed_alloc_callback,
 };
 use femtochess_board_logic::heap::{HEAP_ALIGN, aligned_offset, is_roomy, plain_size};
+
+/// Where a block of ESP-IDF's heap is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Memory {
+    Internal,
+    Psram,
+}
+
+impl Memory {
+    fn caps(self) -> u32 {
+        match self {
+            Memory::Internal => MALLOC_CAP_INTERNAL,
+            Memory::Psram => MALLOC_CAP_SPIRAM,
+        }
+    }
+
+    /// The bytes free now.
+    pub(crate) fn free(self) -> usize {
+        // SAFETY: a read-only query of ESP-IDF's heap, callable from any task at any time.
+        unsafe { heap_caps_get_free_size(self.caps()) }
+    }
+
+    /// The fewest bytes free since the boot.
+    pub(crate) fn lowest(self) -> usize {
+        // SAFETY: as above.
+        unsafe { heap_caps_get_minimum_free_size(self.caps()) }
+    }
+
+    /// The largest free block's bytes.
+    pub(crate) fn largest(self) -> usize {
+        // SAFETY: as above.
+        unsafe { heap_caps_get_largest_free_block(self.caps()) }
+    }
+}
 
 /// The smallest failed allocation [`log_failures`] tells of: an engine's tables, a network, a
 /// stack; not the small ones a driver tries and copes without.

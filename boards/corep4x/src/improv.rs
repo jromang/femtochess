@@ -17,13 +17,13 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use esp_idf_svc::hal::cpu::Core;
-use esp_idf_svc::sys::{self, esp};
 use femtochess_app::App;
 use femtochess_platform::WifiNetwork;
 use femtochess_wifi::improv::{Action, DeviceInfo, Improv};
 use femtochess_wifi::service::{Request, State};
 use log::{info, warn};
 
+use crate::ffi::console::Console as UsbConsole;
 use crate::tasks;
 
 /// The driver's buffers: received (a packet is 266 bytes at most), sent (a list of networks).
@@ -52,17 +52,13 @@ pub(crate) struct Console {
 /// Installs the console's driver and starts reading it on a thread of its own; `None` (logged)
 /// when either fails: the board then has no Improv, the rest works.
 pub(crate) fn start() -> Option<Console> {
-    let mut config = sys::usb_serial_jtag_driver_config_t {
-        tx_buffer_size: SEND_BUFFER,
-        rx_buffer_size: RECEIVE_BUFFER,
+    let usb = match UsbConsole::install(SEND_BUFFER, RECEIVE_BUFFER) {
+        Ok(usb) => usb,
+        Err(e) => {
+            warn!("improv: no USB-Serial-JTAG driver ({e}): no Wi-Fi set-up from the installer");
+            return None;
+        }
     };
-    // SAFETY: installed once, at the start, before any other task reads the console.
-    if let Err(e) = esp!(unsafe { sys::usb_serial_jtag_driver_install(&raw mut config) }) {
-        warn!("improv: no USB-Serial-JTAG driver ({e}): no Wi-Fi set-up from the installer");
-        return None;
-    }
-    // SAFETY: switches the console's USB-Serial-JTAG output to the driver just installed.
-    unsafe { sys::usb_serial_jtag_vfs_use_driver() };
     let (actions_tx, actions) = mpsc::channel();
     let (news, news_rx) = mpsc::channel();
     let spawned = tasks::spawn(
@@ -70,7 +66,7 @@ pub(crate) fn start() -> Option<Console> {
         Core::Core0,
         4,
         IMPROV_STACK,
-        Box::new(move || serve(&actions_tx, &news_rx)),
+        Box::new(move || serve(usb, &actions_tx, &news_rx)),
     );
     match spawned {
         Ok(_) => {
@@ -89,7 +85,7 @@ pub(crate) fn start() -> Option<Console> {
 }
 
 /// The console's thread: what the installer sends, answered or passed on; the news written.
-fn serve(actions: &Sender<Action>, news: &Receiver<News>) {
+fn serve(usb: UsbConsole, actions: &Sender<Action>, news: &Receiver<News>) {
     let info = DeviceInfo {
         firmware: "FemtoChess".into(),
         // The version the board says it runs (under esp-emu, the one given at build time).
@@ -98,16 +94,12 @@ fn serve(actions: &Sender<Action>, news: &Receiver<News>) {
         name: "FemtoChess".into(),
     };
     let mut improv = Improv::new(info, &State::Starting);
-    let wait = ticks(READ_WAIT);
     let mut buf = [0u8; 64];
     loop {
-        // SAFETY: the driver is installed; it writes at most `buf.len()` bytes.
-        let n = unsafe {
-            sys::usb_serial_jtag_read_bytes(buf.as_mut_ptr().cast(), buf.len() as u32, wait)
-        };
+        let n = usb.read(&mut buf, READ_WAIT);
         if n > 0 {
-            let out = improv.receive(&buf[..n as usize]);
-            write(&out.reply);
+            let out = improv.receive(&buf[..n]);
+            write(usb, &out.reply);
             for action in out.actions {
                 let _ = actions.send(action);
             }
@@ -117,29 +109,20 @@ fn serve(actions: &Sender<Action>, news: &Receiver<News>) {
                 News::Wifi(state) => improv.on_wifi(&state),
                 News::Networks(networks) => improv.on_networks(&networks),
             };
-            write(&reply);
+            write(usb, &reply);
         }
     }
 }
 
 /// Writes packets to the console, whole, after a newline.
-fn write(packets: &[u8]) {
+fn write(usb: UsbConsole, packets: &[u8]) {
     if packets.is_empty() {
         return;
     }
     let mut bytes = Vec::with_capacity(packets.len() + 1);
     bytes.push(b'\n');
     bytes.extend_from_slice(packets);
-    // SAFETY: the driver is installed; it copies `bytes` into its buffer whole, or not at all
-    // within the wait.
-    unsafe {
-        sys::usb_serial_jtag_write_bytes(bytes.as_ptr().cast(), bytes.len(), ticks(WRITE_WAIT))
-    };
-}
-
-/// `duration` in FreeRTOS ticks (at least one).
-fn ticks(duration: Duration) -> u32 {
-    (duration.as_millis() as u32 * sys::configTICK_RATE_HZ / 1000).max(1)
+    usb.write(&bytes, WRITE_WAIT);
 }
 
 impl Console {

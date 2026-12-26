@@ -1,6 +1,6 @@
 /*
  * FemtoChess's thin C interface to NimBLE, ESP-IDF's Bluetooth LE host, for the firmware's Rust
- * (boards/corep4x/src/ble.rs).
+ * (boards/corep4x/src/ffi/ble.rs).
  *
  * The ESP32-P4 has no radio: the controller is the C6 module's (M5Stack's Stamp-AddOn C6, running
  * ESP-Hosted's firmware), reached through ESP-Hosted's HCI transport over the same SDIO link as
@@ -97,7 +97,7 @@ int ble_hs_hci_cmd_tx(uint16_t opcode, const void *cmd, uint8_t cmd_len, void *r
 
 #define FC_BLE_NONE BLE_HS_CONN_HANDLE_NONE
 
-/* What the Rust side reads of the controller (`ble.rs`'s `ffi::Info`). */
+/* What the Rust side reads of the controller (`ffi/ble.rs`'s `Info`). */
 typedef struct {
     uint8_t address[6]; /* the most significant byte first */
     uint8_t address_type; /* 0 public, 1 random */

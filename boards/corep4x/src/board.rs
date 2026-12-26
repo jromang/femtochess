@@ -475,21 +475,22 @@ pub(crate) fn bring_up(rails_up: impl FnOnce()) -> Board {
             };
             match sdcard::mount() {
                 Ok(card) => {
+                    let identity = &card.identity;
                     step(
                         11,
                         "SD card",
                         format!(
                             "{detect}, \"{}\" {:.1} GB at {} kHz{}, {} mounted at \
                              {}: {:.1} GB free of {:.1} GB",
-                            card.name,
-                            gigabytes(card.capacity),
-                            card.khz,
+                            identity.name,
+                            gigabytes(identity.capacity),
+                            identity.khz,
                             card.read_kbs
                                 .map_or_default(|kbs| format!(", read at {kbs} KB/s")),
-                            card.filesystem,
+                            identity.filesystem,
                             sdcard::MOUNT.to_string_lossy(),
-                            gigabytes(card.free),
-                            gigabytes(card.total),
+                            gigabytes(identity.space.free),
+                            gigabytes(identity.space.total),
                         ),
                     );
                     board.card = Some(card);

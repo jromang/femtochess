@@ -129,8 +129,7 @@ impl Planned {
             Fault::Panic => fail("a panic asked for"),
             Fault::Illegal => {
                 info!("fault: an illegal instruction");
-                // SAFETY: the instruction only raises the exception that ends the firmware.
-                unsafe { std::arch::asm!("unimp") }
+                crate::ffi::system::illegal_instruction();
             }
             Fault::Freeze => {
                 info!("fault: the interface's thread stops here");

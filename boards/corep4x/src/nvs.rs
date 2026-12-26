@@ -8,11 +8,12 @@
 use std::ffi::CString;
 use std::io;
 
-use esp_idf_svc::handle::RawHandle;
 use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
-use esp_idf_svc::sys::{EspError, esp, nvs_commit, nvs_set_blob};
+use esp_idf_svc::sys::EspError;
 use femtochess_board_logic::nvs::nvs_key;
 use femtochess_platform as platform;
+
+use crate::ffi::flash;
 
 /// The game store's namespace.
 const STORE: &str = "femtochess";
@@ -42,17 +43,10 @@ impl Namespace {
         Some(value)
     }
 
-    /// Writes `value` whole or not at all: the NVS keeps the old value until the new one is
-    /// written (`EspNvs::set_blob` erases it first, which a power cut must not catch).
+    /// Writes `value` whole or not at all.
     fn set(&mut self, key: &str, value: &[u8]) -> io::Result<()> {
         let key = CString::new(nvs_key(key)).map_err(io::Error::other)?;
-        let handle = self.0.handle();
-        // SAFETY: `handle` is the namespace's, open as long as `self.0`; `key` is a zero-ended
-        // string and `value` a slice, both alive across the call, which only reads them.
-        esp!(unsafe { nvs_set_blob(handle, key.as_ptr(), value.as_ptr().cast(), value.len()) })
-            .map_err(io_error)?;
-        // SAFETY: as above; the commit only uses the handle.
-        esp!(unsafe { nvs_commit(handle) }).map_err(io_error)
+        flash::set_value(&self.0, &key, value).map_err(io_error)
     }
 
     fn remove(&mut self, key: &str) -> io::Result<()> {

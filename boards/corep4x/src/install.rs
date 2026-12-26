@@ -33,11 +33,6 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use esp_idf_svc::sys::{
-    esp_partition_find_first, esp_partition_read,
-    esp_partition_subtype_t_ESP_PARTITION_SUBTYPE_APP_FACTORY,
-    esp_partition_type_t_ESP_PARTITION_TYPE_APP,
-};
 use femtochess_board_logic::install::{self, Image};
 use femtochess_board_logic::start::{self, LastReset, Previous, Start};
 use femtochess_platform::{Content, Store};
@@ -47,6 +42,8 @@ use femtochess_update::image;
 use log::{error, info, warn};
 
 use crate::board::Board;
+use crate::ffi::assets::Unpacked;
+use crate::ffi::flash::{self, Factory};
 use crate::ffi::watchdog::Watchdog;
 use crate::nvs::NvsStore;
 use crate::update::{self, VERSION};
@@ -57,33 +54,6 @@ const PREVIOUS_IMAGE: &str = "update/previous.bin";
 const PREVIOUS_RECORD: &str = "update/previous.json";
 /// What the card's files are read and written in.
 const CHUNK: usize = 64 * 1024;
-
-/// The flasher's job (`components/femtochess_flasher/flasher.h`, `fc_flasher_job_t`).
-#[repr(C)]
-struct Job {
-    image: *const u8,
-    size: u32,
-    sha256: [u8; 32],
-    offset: u32,
-    partition_size: u32,
-    frame: *mut u16,
-    full: *const u16,
-    width: u32,
-    height: u32,
-    bar_x0: u32,
-    bar_x1: u32,
-    bar_y0: u32,
-    bar_y1: u32,
-    bar_reversed: bool,
-}
-
-unsafe extern "C" {
-    /// Returns only when it refused the job, before writing anything.
-    fn fc_flasher_install(job: *const Job) -> esp_idf_svc::sys::esp_err_t;
-    /// Whether the bootloader would start the image on this chip (its chip id, the chip and
-    /// eFuse block revisions it accepts): ESP-IDF's own checks.
-    fn fc_flasher_check_image(image: *const u8, size: u32) -> esp_idf_svc::sys::esp_err_t;
-}
 
 /// What installs at this start.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,7 +141,13 @@ fn forget(store: &mut NvsStore, why: &str) {
 /// The install mode, once the card is mounted: returns only when nothing installs at this start
 /// (none asked, or no previous image for the rescue). Otherwise the flasher restarts the chip with
 /// the new firmware; or, when something is wrong before it writes, the board restarts as it was.
-pub(crate) fn run(early: &Early, board: &mut Board, store: &mut NvsStore, watchdog: &Watchdog) {
+pub(crate) fn run(
+    early: &Early,
+    board: &mut Board,
+    store: &mut NvsStore,
+    watchdog: &Watchdog,
+    fonts: Unpacked,
+) {
     let source = match &early.asked {
         Some(image) => Source::Update(image.clone()),
         None => match rescue(early.failed_starts, store) {
@@ -181,7 +157,7 @@ pub(crate) fn run(early: &Early, board: &mut Board, store: &mut NvsStore, watchd
     };
     let started = Instant::now();
     tasks::report("install");
-    let why = match install(&source, early.failed_starts, board, store, watchdog) {
+    let why = match install(&source, early.failed_starts, board, store, watchdog, fonts) {
         Ok(never) => match never {},
         Err(why) => why,
     };
@@ -217,11 +193,12 @@ fn install(
     board: &mut Board,
     store: &mut NvsStore,
     watchdog: &Watchdog,
+    fonts: Unpacked,
 ) -> Result<Never, String> {
     if !board.card() {
         return Err("no card".into());
     }
-    let factory = factory()?;
+    let factory = Factory::find().ok_or("no factory partition")?;
     let started = Instant::now();
     // 1. The image that runs, kept on the card (but for the rescue, which puts it back).
     if matches!(source, Source::Update(_)) {
@@ -235,7 +212,7 @@ fn install(
         Source::Previous(_) => PREVIOUS_IMAGE,
     };
     let (image, sha256, hashing) =
-        read_image(&card(path), factory.size, watchdog).map_err(|e| format!("{path}: {e}"))?;
+        read_image(&card(path), factory.size(), watchdog).map_err(|e| format!("{path}: {e}"))?;
     info!(
         "install: {path} read into PSRAM, {} bytes, in {:?} (its SHA-256 in {hashing:?}); SHA-256 \
          {}",
@@ -263,12 +240,11 @@ fn install(
     };
     // 4. An application image for this chip.
     let len = image::check(&image).map_err(|e| e.to_string())?;
-    // SAFETY: the image, whole, alive across the call, which only reads it.
-    let code = unsafe { fc_flasher_check_image(image.as_ptr(), image.len() as u32) };
-    if code != 0 {
+    if let Err(e) = flash::check_image(&image) {
         return Err(format!(
             "the bootloader would not start this image on this chip (its chip revisions, error \
-             {code}): refused"
+             {}): refused",
+            e.code()
         ));
     }
     info!(
@@ -277,7 +253,7 @@ fn install(
     );
     // 5. The screen.
     let language = language();
-    let screen = display::install_screen(board.take_lcd(), board, &language, &version);
+    let screen = display::install_screen(board.take_lcd(), board, &language, &version, fonts);
     // The install is forgotten from here: the flasher either writes it, or restarts as before
     // with it refused. Its starts are counted from naught.
     store
@@ -299,35 +275,9 @@ fn install(
     );
     tasks::report("install: point of no return");
     // 6. The flasher.
-    let job = Job {
-        image: image.as_ptr(),
-        size: image.len() as u32,
-        sha256,
-        offset: factory.address,
-        partition_size: factory.size,
-        frame: screen
-            .as_ref()
-            .map_or(std::ptr::null_mut(), |s| s.frame.cast()),
-        full: screen
-            .as_ref()
-            .map_or(std::ptr::null(), |s| s.full.as_ptr().cast()),
-        width: screen.as_ref().map_or(0, |s| s.width),
-        height: screen.as_ref().map_or(0, |s| s.height),
-        bar_x0: screen.as_ref().map_or(0, |s| s.bar.columns.start),
-        bar_x1: screen.as_ref().map_or(0, |s| s.bar.columns.end),
-        bar_y0: screen.as_ref().map_or(0, |s| s.bar.rows.start),
-        bar_y1: screen.as_ref().map_or(0, |s| s.bar.rows.end),
-        bar_reversed: display::UPSIDE_DOWN,
-    };
     // The console's last lines out before the interrupts go.
     std::thread::sleep(Duration::from_millis(100));
-    // SAFETY: the job's image and frames are alive until the chip restarts (this function does
-    // not return when the flasher writes: `image` and `screen` are never dropped then); the
-    // flasher reads them, and writes only the frame shown and the factory partition, which it
-    // checks against the partition table. It runs on this thread, whose stack is in internal RAM
-    // (`tasks::spawn`).
-    let code = unsafe { fc_flasher_install(&raw const job) };
-    drop(screen);
+    let code = flash::install(factory, &image, sha256, screen.as_ref());
     Err(format!("the flasher refused the image (error {code})"))
 }
 
@@ -336,47 +286,11 @@ fn card(path: &str) -> PathBuf {
     Path::new(SD).join(path)
 }
 
-/// The application's partition.
-struct Factory {
-    partition: *const esp_idf_svc::sys::esp_partition_t,
-    address: u32,
-    size: u32,
-}
-
-fn factory() -> Result<Factory, String> {
-    // SAFETY: a look-up in the partition table, which ESP-IDF keeps for the firmware's life.
-    let partition = unsafe {
-        esp_partition_find_first(
-            esp_partition_type_t_ESP_PARTITION_TYPE_APP,
-            esp_partition_subtype_t_ESP_PARTITION_SUBTYPE_APP_FACTORY,
-            std::ptr::null(),
-        )
-    };
-    if partition.is_null() {
-        return Err("no factory partition".into());
-    }
-    // SAFETY: a partition of the table, alive for the firmware's life.
-    let (address, size) = unsafe { ((*partition).address, (*partition).size) };
-    Ok(Factory {
-        partition,
-        address,
-        size,
-    })
-}
-
-impl Factory {
-    /// Reads `buf.len()` bytes at `at` in the partition.
-    fn read(&self, at: usize, buf: &mut [u8]) -> Result<(), String> {
-        // SAFETY: a read of the partition into `buf`, valid for its length, by ESP-IDF's flash
-        // driver (which checks the range against the partition).
-        let code =
-            unsafe { esp_partition_read(self.partition, at, buf.as_mut_ptr().cast(), buf.len()) };
-        if code == 0 {
-            Ok(())
-        } else {
-            Err(format!("the partition not read at {at} (error {code})"))
-        }
-    }
+/// Reads `buf.len()` bytes at `at` in the application's partition.
+fn read(factory: &Factory, at: usize, buf: &mut [u8]) -> Result<(), String> {
+    factory
+        .read(at, buf)
+        .map_err(|e| format!("the partition not read at {at} (error {})", e.code()))
 }
 
 /// The previous image's record: what ran before the last install.
@@ -494,7 +408,7 @@ fn keep_running_image(
     watchdog: &Watchdog,
 ) -> Result<(), String> {
     let version = running().map_err(|e| e.to_string())?;
-    let len = image::length(|at, buf| Ok(factory.read(at, buf)?))
+    let len = image::length(|at, buf| Ok(read(factory, at, buf)?))
         .map_err(|e| format!("the running image: {e}"))?;
     let sha256 = read_running_image(factory, len, watchdog, |_| Ok(()))
         .map_err(|e| format!("the running image: {e}"))?;
@@ -526,7 +440,7 @@ fn read_running_image(
     let mut at = 0;
     while at < len {
         let part = &mut buf[..CHUNK.min(len - at)];
-        factory.read(at, part).map_err(io::Error::other)?;
+        read(factory, at, part).map_err(io::Error::other)?;
         hash.update(part);
         take(part)?;
         watchdog.feed();

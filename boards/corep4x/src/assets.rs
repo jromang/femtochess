@@ -1,19 +1,46 @@
-//! Restore the linker-selected read-only data before any of its consumers run.
-//! Only the bytes of glyphs and integer lookup tables move. Slint's references
-//! and the code addressing those tables are relocated by the normal linker.
-fn micros() -> i64 {
-    // SAFETY: the IDF timer is available as soon as the scheduler starts.
-    unsafe { esp_idf_svc::sys::esp_timer_get_time() }
+//! Restores the linker-selected read-only data before any of its consumers run
+//! ([`crate::ffi::assets`]): the fonts and the engines' tables, unpacked on the other core while
+//! the drivers start.
+
+#[cfg(packed_assets)]
+use std::thread::JoinHandle;
+
+use crate::Error;
+use crate::ffi::assets::{Unpacked, unpacked};
+
+/// Their unpacking, under way.
+pub(crate) struct Unpacking {
+    #[cfg(packed_assets)]
+    thread: JoinHandle<()>,
 }
 
-unsafe extern "C" {
-    static __packed_start: u8;
-    static __packed_end: u8;
-    static mut __assets_start: u8;
-    static __assets_end: u8;
+impl Unpacking {
+    pub(crate) fn start() -> std::io::Result<Unpacking> {
+        #[cfg(packed_assets)]
+        let thread = crate::tasks::spawn(
+            c"assets",
+            esp_idf_svc::hal::cpu::Core::Core1,
+            5,
+            32 * 1024,
+            Box::new(|| crate::ffi::assets::unpack_with(restore)),
+        )?;
+        Ok(Unpacking {
+            #[cfg(packed_assets)]
+            thread,
+        })
+    }
+
+    /// Waits for its end.
+    pub(crate) fn finish(self) -> Result<Unpacked, Error> {
+        #[cfg(packed_assets)]
+        self.thread
+            .join()
+            .map_err(|_| "the fonts and tables not unpacked")?;
+        Ok(unpacked().ok_or("the fonts and tables not unpacked")?)
+    }
 }
 
-#[cfg(not(feature = "assets-zstd"))]
+#[cfg(all(packed_assets, not(feature = "assets-zstd")))]
 fn unpack(input: &[u8], output: &mut [u8]) {
     let n = miniz_oxide::inflate::decompress_slice_iter_to_slice(
         output,
@@ -25,7 +52,7 @@ fn unpack(input: &[u8], output: &mut [u8]) {
     assert_eq!(n, output.len());
 }
 
-#[cfg(feature = "assets-zstd")]
+#[cfg(all(packed_assets, feature = "assets-zstd"))]
 fn unpack(input: &[u8], output: &mut [u8]) {
     use std::io::Read;
     let mut decoder = ruzstd::decoding::StreamingDecoder::new(input).expect("Zstd frame");
@@ -33,35 +60,22 @@ fn unpack(input: &[u8], output: &mut [u8]) {
     assert_eq!(decoder.read(&mut [0]).expect("Zstd trailer"), 0);
 }
 
+#[cfg(packed_assets)]
 fn word(bytes: &[u8]) -> u32 {
     u32::from_le_bytes(bytes[..4].try_into().expect("asset header"))
 }
 
-/// # Safety
-/// Call exactly once, and let it end before the UI and chess engines start.
-pub(super) unsafe fn restore() {
-    let start = micros();
-    // SAFETY: pack.py reserves two disjoint ranges via the IDF linker
-    // script. The destination is exclusively owned by this startup step.
-    // No application code that references the data has run yet.
-    let (packed, data) = unsafe {
-        let p = &raw const __packed_start;
-        let d = &raw mut __assets_start;
-        let len = (&raw const __assets_end).addr() - d.addr();
-        d.write_bytes(0, len);
-        (
-            std::slice::from_raw_parts(p, (&raw const __packed_end).addr() - p.addr()),
-            std::slice::from_raw_parts_mut(d, len),
-        )
-    };
+#[cfg(packed_assets)]
+fn restore(packed: &[u8], data: &mut [u8]) {
+    let start = std::time::Instant::now();
     let (header, bytes) = packed.split_at(8);
     let (rows, stream) = bytes.split_at(word(&header[4..]) as usize);
     unpack(stream, data);
     // Each SDF glyph has one extra byte after its raster. Leave it intact.
     let mut rest = &mut data[..];
-    for pair in rows.chunks_exact(2) {
-        let width = usize::from(pair[0]);
-        let area = width * usize::from(pair[1]);
+    for [width, height] in rows.as_chunks::<2>().0 {
+        let width = usize::from(*width);
+        let area = width * usize::from(*height);
         let (glyph, next) = rest.split_at_mut(area + 1);
         for i in width..area {
             glyph[i] = glyph[i].wrapping_add(glyph[i - width]);
@@ -78,7 +92,7 @@ pub(super) unsafe fn restore() {
         },
         packed.len(),
         data.len(),
-        (micros() - start) / 1000,
-        super::tasks::free_psram() / 1024
+        start.elapsed().as_millis(),
+        crate::tasks::free_psram() / 1024
     );
 }

@@ -9,9 +9,9 @@ use std::ffi::c_int;
 use std::fmt;
 use std::sync::Mutex;
 
-use crate::ffi::i2c::Bus;
+use super::i2c::Bus;
 
-mod ffi {
+mod raw {
     use std::ffi::c_int;
 
     use esp_idf_svc::sys::i2c_master_bus_handle_t;
@@ -156,7 +156,7 @@ impl Pmic {
         let handle = bus.handle();
         // SAFETY: the bus's handle is valid for the program's life.
         let code = locked(&PM1, || unsafe {
-            ffi::fc_pm1_begin(handle, pm1::ADDRESS, pm1::HZ)
+            raw::fc_pm1_begin(handle, pm1::ADDRESS, pm1::HZ)
         });
         check("M5PM1", code).map(|()| Pmic(()))
     }
@@ -168,76 +168,76 @@ impl Pmic {
     pub(crate) fn identity(&self) -> Result<Identity, ChipError> {
         let mut out = [0; 4];
         // SAFETY: the shim writes the four bytes of `out`.
-        self.call(|| unsafe { ffi::fc_pm1_info(out.as_mut_ptr()) })?;
+        self.call(|| unsafe { raw::fc_pm1_info(out.as_mut_ptr()) })?;
         Ok(out)
     }
 
     pub(crate) fn set_watchdog(&self, seconds: u8) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
-        self.call(|| unsafe { ffi::fc_pm1_wdt_set(seconds) })
+        self.call(|| unsafe { raw::fc_pm1_wdt_set(seconds) })
     }
 
     pub(crate) fn set_power_config(&self, mask: u8, value: u8) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
-        self.call(|| unsafe { ffi::fc_pm1_set_power_config(mask, value) })
+        self.call(|| unsafe { raw::fc_pm1_set_power_config(mask, value) })
     }
 
     pub(crate) fn set_charging(&self, on: bool) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
-        self.call(|| unsafe { ffi::fc_pm1_set_charge_enable(on) })
+        self.call(|| unsafe { raw::fc_pm1_set_charge_enable(on) })
     }
 
     pub(crate) fn set_single_reset_disabled(&self, disabled: bool) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
-        self.call(|| unsafe { ffi::fc_pm1_set_single_reset_disable(disabled) })
+        self.call(|| unsafe { raw::fc_pm1_set_single_reset_disable(disabled) })
     }
 
     pub(crate) fn mask_gpio_interrupts(&self, masked: bool) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
-        self.call(|| unsafe { ffi::fc_pm1_irq_set_gpio_mask_all(masked) })
+        self.call(|| unsafe { raw::fc_pm1_irq_set_gpio_mask_all(masked) })
     }
 
     pub(crate) fn mask_gpio_interrupt(&self, gpio: u8, masked: bool) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
-        self.call(|| unsafe { ffi::fc_pm1_irq_set_gpio_mask(gpio, masked) })
+        self.call(|| unsafe { raw::fc_pm1_irq_set_gpio_mask(gpio, masked) })
     }
 
     pub(crate) fn mask_system_interrupts(&self, masked: bool) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
-        self.call(|| unsafe { ffi::fc_pm1_irq_set_sys_mask_all(masked) })
+        self.call(|| unsafe { raw::fc_pm1_irq_set_sys_mask_all(masked) })
     }
 
     /// Clears the GPIOs' and the system's interrupt flags.
     pub(crate) fn clear_interrupts(&self) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
-        self.call(|| unsafe { ffi::fc_pm1_irq_clear_all() })
+        self.call(|| unsafe { raw::fc_pm1_irq_clear_all() })
     }
 
     pub(crate) fn gpio_set_function(&self, pin: u8, function: u8) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver, which checks its arguments.
-        self.call(|| unsafe { ffi::fc_pm1_gpio_set_func(pin, function) })
+        self.call(|| unsafe { raw::fc_pm1_gpio_set_func(pin, function) })
     }
 
     pub(crate) fn gpio_set_pull(&self, pin: u8, pull: u8) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver, which checks its arguments.
-        self.call(|| unsafe { ffi::fc_pm1_gpio_set_pull(pin, pull) })
+        self.call(|| unsafe { raw::fc_pm1_gpio_set_pull(pin, pull) })
     }
 
     pub(crate) fn gpio_set_drive(&self, pin: u8, drive: u8) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver, which checks its arguments.
-        self.call(|| unsafe { ffi::fc_pm1_gpio_set_drive(pin, drive) })
+        self.call(|| unsafe { raw::fc_pm1_gpio_set_drive(pin, drive) })
     }
 
     pub(crate) fn gpio_set_mode(&self, pin: u8, mode: u8) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver, which checks its arguments.
-        self.call(|| unsafe { ffi::fc_pm1_gpio_set_mode(pin, mode) })
+        self.call(|| unsafe { raw::fc_pm1_gpio_set_mode(pin, mode) })
     }
 
     /// What woke the chip ([`pm1::WAKE_SOURCES`], a bit each), its flags then cleared.
     pub(crate) fn take_wake_sources(&self) -> Result<u8, ChipError> {
         let mut sources = 0;
         // SAFETY: the shim writes `sources`.
-        self.call(|| unsafe { ffi::fc_pm1_take_wake_source(&raw mut sources) })?;
+        self.call(|| unsafe { raw::fc_pm1_take_wake_source(&raw mut sources) })?;
         Ok(sources)
     }
 
@@ -245,7 +245,7 @@ impl Pmic {
     pub(crate) fn power_source(&self) -> Result<u8, ChipError> {
         let mut source = 0;
         // SAFETY: the shim writes `source`.
-        self.call(|| unsafe { ffi::fc_pm1_get_power_source(&raw mut source) })?;
+        self.call(|| unsafe { raw::fc_pm1_get_power_source(&raw mut source) })?;
         Ok(source)
     }
 
@@ -263,7 +263,7 @@ impl Pmic {
     /// Cuts the power (the driver's `shutdown()`: 120 ms, then the command).
     pub(crate) fn shutdown(&self) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
-        self.call(|| unsafe { ffi::fc_pm1_shutdown() })
+        self.call(|| unsafe { raw::fc_pm1_shutdown() })
     }
 }
 
@@ -278,7 +278,7 @@ impl Voltmeter {
         // SAFETY: the shim writes the three values of `out`; the driver was begun (a voltmeter
         // comes from a begun `Pmic`), and its lock is taken.
         let code = locked(&PM1, || unsafe {
-            ffi::fc_pm1_read_voltages(out.as_mut_ptr())
+            raw::fc_pm1_read_voltages(out.as_mut_ptr())
         });
         check("M5PM1", code)?;
         Ok(out)
@@ -298,7 +298,7 @@ impl Expander {
         let handle = bus.handle();
         // SAFETY: the bus's handle is valid for the program's life.
         let code = locked(&IOE1, || unsafe {
-            ffi::fc_ioe1_begin(handle, ioe1::AUTODETECT, ioe1::HZ)
+            raw::fc_ioe1_begin(handle, ioe1::AUTODETECT, ioe1::HZ)
         });
         check("M5IOE1", code).map(|()| Expander(()))
     }
@@ -311,31 +311,31 @@ impl Expander {
     pub(crate) fn identity(&self) -> Result<(u16, u8), ChipError> {
         let (mut uid, mut version) = (0, 0);
         // SAFETY: the shim writes `uid` and `version`.
-        self.call(|| unsafe { ffi::fc_ioe1_info(&raw mut uid, &raw mut version) })?;
+        self.call(|| unsafe { raw::fc_ioe1_info(&raw mut uid, &raw mut version) })?;
         Ok((uid, version))
     }
 
     /// The driver's `pinMode()`, read back.
     pub(crate) fn pin_mode(&self, pin: u8, mode: u8) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver, which checks its arguments.
-        self.call(|| unsafe { ffi::fc_ioe1_pin_mode(pin, mode) })
+        self.call(|| unsafe { raw::fc_ioe1_pin_mode(pin, mode) })
     }
 
     pub(crate) fn set_drive_mode(&self, pin: u8, mode: u8) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver, which checks its arguments.
-        self.call(|| unsafe { ffi::fc_ioe1_set_drive_mode(pin, mode) })
+        self.call(|| unsafe { raw::fc_ioe1_set_drive_mode(pin, mode) })
     }
 
     /// The driver's `digitalWrite()`, read back.
     pub(crate) fn write(&self, pin: u8, high: bool) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver, which checks its arguments.
-        self.call(|| unsafe { ffi::fc_ioe1_digital_write(pin, u8::from(high)) })
+        self.call(|| unsafe { raw::fc_ioe1_digital_write(pin, u8::from(high)) })
     }
 
     pub(crate) fn read(&self, pin: u8) -> Result<bool, ChipError> {
         let mut value = 0;
         // SAFETY: the shim writes `value`.
-        self.call(|| unsafe { ffi::fc_ioe1_digital_read(pin, &raw mut value) })?;
+        self.call(|| unsafe { raw::fc_ioe1_digital_read(pin, &raw mut value) })?;
         Ok(value != 0)
     }
 
@@ -346,7 +346,7 @@ impl Expander {
 
     pub(crate) fn set_pwm_frequency(&self, hz: u16) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver.
-        self.call(|| unsafe { ffi::fc_ioe1_set_pwm_frequency(hz) })
+        self.call(|| unsafe { raw::fc_ioe1_set_pwm_frequency(hz) })
     }
 
     pub(crate) fn set_pwm_duty(
@@ -357,7 +357,7 @@ impl Expander {
         enabled: bool,
     ) -> Result<(), ChipError> {
         // SAFETY: a call to the begun driver, which checks its arguments.
-        self.call(|| unsafe { ffi::fc_ioe1_set_pwm_duty(channel, percent, inverted, enabled) })
+        self.call(|| unsafe { raw::fc_ioe1_set_pwm_duty(channel, percent, inverted, enabled) })
     }
 }
 
@@ -376,14 +376,14 @@ impl Output {
             // SAFETY: a call to the begun driver (an output comes from a begun `Expander`), which
             // checks its arguments, under its lock.
             locked(&IOE1, || unsafe {
-                ffi::fc_ioe1_pin_mode(pin, ioe1::OUTPUT)
+                raw::fc_ioe1_pin_mode(pin, ioe1::OUTPUT)
             }),
         )?;
         check(
             "M5IOE1",
             // SAFETY: as above.
             locked(&IOE1, || unsafe {
-                ffi::fc_ioe1_digital_write(pin, u8::from(high))
+                raw::fc_ioe1_digital_write(pin, u8::from(high))
             }),
         )
     }

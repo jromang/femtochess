@@ -37,6 +37,13 @@ preferences that need it for the next start:
 
 Files are read and written under `/sdcard` with `std::fs`, as the simulator does in its folder.
 
+Every call to ESP-IDF, to our C components and to the assembly is in one module tree, `src/ffi/`:
+the raw declarations, and safe functions over them. The compiler refuses `unsafe` elsewhere
+(`unsafe_code` in `Cargo.toml`), but in `src/jit.rs`, which enters the code that the vintage
+machines' translators emit. The drivers over that tree (`src/usb.rs`, `src/ble.rs`, `src/wifi.rs`…)
+decide what to call and what to log; what needs no hardware is in `crates/board-logic`, tested on the
+PC.
+
 At boot it starts Improv Serial on the USB console, logs the free heap (internal RAM and PSRAM:
 free, lowest, largest block), brings the board up (`src/board.rs`, each step logged: the
 [checklist](bring-up.md); from step 3 on, the C6 module on a thread of its own), times the network's blocked matrix

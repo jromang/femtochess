@@ -42,7 +42,6 @@
 // (`emu.rs`): their code stays, unused.
 #![cfg_attr(feature = "emu", allow(dead_code))]
 
-#[cfg(packed_assets)]
 mod assets;
 mod audio;
 mod ble;
@@ -56,11 +55,16 @@ mod display;
 mod emu;
 #[cfg(any(feature = "emu", feature = "faults"))]
 mod fault;
+#[expect(
+    unsafe_code,
+    reason = "the calls to ESP-IDF, to our C components and to the assembly"
+)]
 mod ffi;
 mod hosted;
 mod https;
 mod improv;
 mod install;
+#[expect(unsafe_code, reason = "the entry into the code that the JITs publish")]
 mod jit;
 mod localnet;
 mod net;
@@ -92,7 +96,10 @@ use femtochess_ui::slint::{self, ComponentHandle};
 use femtochess_ui_model::{LinkStatus, Power};
 use log::{error, info, warn};
 
-use crate::ffi::{pie, watchdog};
+use crate::ffi::heap::PsramFirst;
+use crate::ffi::pie;
+use crate::ffi::system::{self, DataCache};
+use crate::ffi::watchdog::Watchdog;
 
 /// Where the SD card is mounted.
 const SD: &str = "/sdcard";
@@ -103,20 +110,17 @@ type Error = Box<dyn std::error::Error>;
 
 /// Rust's allocations in PSRAM first, the internal RAM left to the stacks and the drivers.
 #[global_allocator]
-static HEAP: ffi::heap::PsramFirst = ffi::heap::PsramFirst;
+static HEAP: PsramFirst = PsramFirst;
 
 fn main() {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
-    unsafe extern "C" {
-        fn femto_cache_start() -> i32;
-    }
-    // SAFETY: both FreeRTOS schedulers are running. Only the main task
-    // performs the handover from the boot arbiter to the monitored one.
-    match unsafe { femto_cache_start() } {
-        2 => info!("L1 data cache: boot mode 0, mode 2 with both stall monitors enabled"),
-        0 => info!("L1 data cache: staying in mode 0"),
-        _ => warn!("L1 data cache: unexpected boot mode, requested mode 0"),
+    match system::start_data_cache() {
+        DataCache::Watched => {
+            info!("L1 data cache: boot mode 0, mode 2 with both stall monitors enabled");
+        }
+        DataCache::Mode0 => info!("L1 data cache: staying in mode 0"),
+        DataCache::Unexpected => warn!("L1 data cache: unexpected boot mode, requested mode 0"),
     }
     info!("FemtoChess {} on the CoreP4X", update::VERSION);
     #[cfg(any(feature = "emu", feature = "faults"))]
@@ -230,25 +234,10 @@ fn run(
     mut progress: crash::Progress,
 ) -> Result<(), Error> {
     // The fonts and the engines' tables, unpacked on the other core while the drivers start.
-    #[cfg(packed_assets)]
-    let assets = tasks::spawn(
-        c"assets",
-        Core::Core1,
-        5,
-        32 * 1024,
-        // SAFETY: called once, here. The data are the fonts' glyphs and the tables of Gaia's and
-        // shakmaty's move generators and of the 68000's decoders (pack.py): no driver reads them,
-        // no engine and no screen starts before this thread is joined, after the bring-up.
-        Box::new(|| unsafe { assets::restore() }),
-    )?;
+    let assets = assets::Unpacking::start()?;
     // The kernels' check runs Gaia's own code at once.
-    #[cfg(all(packed_assets, feature = "pie-check"))]
-    let assets = {
-        assets
-            .join()
-            .map_err(|_| "the fonts and tables not unpacked")?;
-        std::thread::spawn(|| ())
-    };
+    #[cfg(feature = "pie-check")]
+    let unpacked = assets.finish()?;
     #[cfg(packed_assets)]
     {
         // Keep room for Maia alongside Gaia, including the 2 MiB JIT arena.
@@ -314,17 +303,15 @@ fn run(
     let may_install = early.may_install();
     // From here on every wait is bounded: longer, it hangs. (The kernels' check before takes its
     // time.)
-    let watchdog = watchdog::Watchdog::watch()?;
+    let watchdog = Watchdog::watch()?;
     progress.stage("the bring-up");
     let mut board = board::bring_up(|| {
         if !may_install {
             radio = net::start();
         }
     });
-    #[cfg(packed_assets)]
-    assets
-        .join()
-        .map_err(|_| "the fonts and tables not unpacked")?;
+    #[cfg(not(feature = "pie-check"))]
+    let unpacked = assets.finish()?;
     tasks::report("bring-up");
     watchdog.feed();
     if !board.card() {
@@ -337,7 +324,7 @@ fn run(
     // The install mode (#58): returns when nothing installs at this start.
     if may_install {
         progress.stage("the install mode");
-        install::run(&early, &mut board, &mut install_store, &watchdog);
+        install::run(&early, &mut board, &mut install_store, &watchdog, unpacked);
         radio = net::start();
     }
     progress.stage("the drivers' start");
@@ -368,7 +355,7 @@ fn run(
     let touch = board.take_touch();
     let lcd_started = lcd.is_some();
     let (mut display, window) =
-        display::Display::start(lcd, &board).map_err(|e| format!("the screen: {e}"))?;
+        display::Display::start(lcd, &board, unpacked).map_err(|e| format!("the screen: {e}"))?;
     // 16. The USB host, then the e-board's reader on its own thread; it looks for Bluetooth boards
     // too once Bluetooth LE is up (step 19).
     let (board_tx, board_rx) = mpsc::channel();
@@ -692,9 +679,7 @@ fn power_off(power: Power, board: &board::Board) -> ! {
                 std::thread::sleep(Duration::from_secs(1));
                 warn!("still powered a second after the power management chip's power off");
             }
-            // SAFETY: ESP-IDF's deep sleep, from a task, with no wake-up source set: it does not
-            // return.
-            unsafe { esp_idf_svc::sys::esp_deep_sleep_start() }
+            system::deep_sleep()
         }
     }
 }

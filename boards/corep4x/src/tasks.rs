@@ -35,18 +35,15 @@
 //! `CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT` (16 KB, for TLS), named `pthread` among the tasks.
 
 use std::ffi::CStr;
-use std::sync::Mutex;
 use std::thread::JoinHandle;
 
 use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::hal::task::thread::{MallocCap, ThreadSpawnConfiguration};
-use esp_idf_svc::sys::{
-    MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM, TaskHandle_t, TaskStatus_t, heap_caps_get_free_size,
-    heap_caps_get_largest_free_block, heap_caps_get_minimum_free_size, uxTaskGetNumberOfTasks,
-    uxTaskGetStackHighWaterMark, uxTaskGetSystemState, xTaskGetCurrentTaskHandle,
-};
 use femtochess_platform::{GAIA_THREAD, LOAD_THREAD, Threads, UPDATE_THREAD, VOICE_THREAD};
 use log::info;
+
+use crate::ffi::heap::Memory;
+use crate::ffi::scheduler::{self, Stacks};
 
 /// The application's stack: Slint's drawing, the session, the small engines built (a machine's
 /// ROM unpacked).
@@ -87,28 +84,8 @@ pub(crate) const VOICE_PRIORITY: u8 = 6;
 /// network and writes the card, never the flash (which turns the caches off).
 pub(crate) const UPDATE_STACK: usize = 32 * 1024;
 
-/// The threads started here, by their FreeRTOS task, while they run.
-static RUNNING: Mutex<Vec<(&'static str, usize)>> = Mutex::new(Vec::new());
-
-/// Takes a thread off [`RUNNING`] as it ends.
-struct Registered(usize);
-
-impl Drop for Registered {
-    fn drop(&mut self) {
-        if let Ok(mut running) = RUNNING.lock() {
-            running.retain(|&(_, task)| task != self.0);
-        }
-    }
-}
-
-/// The FreeRTOS task running this code.
-fn current_task() -> TaskHandle_t {
-    // SAFETY: a query of the scheduler about the calling task, from that task.
-    unsafe { xTaskGetCurrentTaskHandle() }
-}
-
 /// Starts `run` on a thread named `name`, on `core`, at `priority`, with a stack of `stack`
-/// bytes in internal RAM, kept in [`RUNNING`] while it runs.
+/// bytes in internal RAM, told of by [`report`] while it runs.
 pub(crate) fn spawn(
     name: &'static CStr,
     core: Core,
@@ -158,11 +135,6 @@ fn spawn_in(
         .name(label.into())
         .stack_size(stack)
         .spawn(move || {
-            let task = current_task() as usize;
-            if let Ok(mut running) = RUNNING.lock() {
-                running.push((label, task));
-            }
-            let _registered = Registered(task);
             if let Some(children) = children {
                 // This thread's settings for the threads it starts, which they inherit. Their
                 // sizes are theirs (std always gives ESP-IDF one).
@@ -178,7 +150,7 @@ fn spawn_in(
                     log::warn!("{label}: its threads' settings not set: {e}");
                 }
             }
-            run();
+            scheduler::registered(label, run);
         });
     let restored = before.unwrap_or_default().set();
     if let Err(e) = restored {
@@ -233,11 +205,11 @@ pub(crate) fn report_live(when: &str) {
     if cfg!(any(feature = "emu", feature = "stack-report")) {
         report(when);
     } else {
-        let (internal, psram) = heap();
+        let free = heap();
         info!(
             "{when}: internal RAM {} KB free, PSRAM {} KB free",
-            internal / 1024,
-            psram / 1024
+            free.internal / 1024,
+            free.psram / 1024
         );
     }
 }
@@ -245,39 +217,28 @@ pub(crate) fn report_live(when: &str) {
 /// Logs the free heap (internal RAM and PSRAM: now, at its lowest since the boot, its largest
 /// block) and the stacks' high-water marks: the calling task's and the threads' started here.
 pub(crate) fn report(when: &str) {
-    let heap = |caps: u32| {
-        // SAFETY: read-only queries of ESP-IDF's heap, callable from any task at any time.
-        unsafe {
-            (
-                heap_caps_get_free_size(caps) / 1024,
-                heap_caps_get_minimum_free_size(caps) / 1024,
-                heap_caps_get_largest_free_block(caps) / 1024,
-            )
-        }
-    };
-    let (free, lowest, largest) = heap(MALLOC_CAP_INTERNAL);
-    info!("{when}: internal RAM {free} KB free (lowest {lowest} KB, largest block {largest} KB)");
-    let (free, lowest, largest) = heap(MALLOC_CAP_SPIRAM);
-    info!("{when}: PSRAM {free} KB free (lowest {lowest} KB, largest block {largest} KB)");
-    let Ok(running) = RUNNING.lock() else {
+    for (what, memory) in [("internal RAM", Memory::Internal), ("PSRAM", Memory::Psram)] {
+        let (free, lowest, largest) = (
+            memory.free() / 1024,
+            memory.lowest() / 1024,
+            memory.largest() / 1024,
+        );
+        info!("{when}: {what} {free} KB free (lowest {lowest} KB, largest block {largest} KB)");
+    }
+    let Some(Stacks {
+        calling,
+        registered,
+    }) = scheduler::stacks()
+    else {
         return;
     };
-    if !running
-        .iter()
-        .any(|&(_, task)| task == current_task() as usize)
-    {
-        // SAFETY: the high-water mark of the calling task (a null handle), which is running.
-        let left = unsafe { uxTaskGetStackHighWaterMark(std::ptr::null_mut()) };
+    if let Some(left) = calling {
         let name = std::thread::current().name().unwrap_or("main").to_string();
         info!("{when}: stack of {name}: {left} bytes never used");
     }
-    for &(name, task) in running.iter() {
-        // SAFETY: a task in RUNNING is alive: it takes itself off the list, under this lock,
-        // before it ends.
-        let left = unsafe { uxTaskGetStackHighWaterMark(task as TaskHandle_t) };
+    for (name, left) in registered {
         info!("{when}: stack of {name}: {left} bytes never used");
     }
-    drop(running);
     every_task(when);
 }
 
@@ -285,29 +246,7 @@ pub(crate) fn report(when: &str) {
 /// esp_timer, sys_evt, tiT for lwIP), the drivers' (usb_host, ESP-Hosted's sdio_* and rpc_*,
 /// mdns), ours, the services' (`pthread`).
 fn every_task(when: &str) {
-    // SAFETY: a count of the scheduler's.
-    let count = unsafe { uxTaskGetNumberOfTasks() } as usize;
-    // Room for tasks started meanwhile.
-    let mut tasks = vec![TaskStatus_t::default(); count + 4];
-    // SAFETY: the scheduler fills at most `tasks.len()` entries, each with its task's name (a
-    // string of the task's, alive while it is: read at once, below) and high-water mark.
-    let filled = unsafe {
-        uxTaskGetSystemState(tasks.as_mut_ptr(), tasks.len() as u32, std::ptr::null_mut())
-    };
-    let mut list: Vec<(String, u32)> = tasks[..(filled as usize).min(tasks.len())]
-        .iter()
-        .map(|task| {
-            let name = if task.pcTaskName.is_null() {
-                "?".to_string()
-            } else {
-                // SAFETY: a task's name, zero-ended, alive as the task is.
-                unsafe { CStr::from_ptr(task.pcTaskName) }
-                    .to_string_lossy()
-                    .into_owned()
-            };
-            (name, task.usStackHighWaterMark)
-        })
-        .collect();
+    let mut list = scheduler::every_stack();
     list.sort();
     let text: Vec<String> = list
         .iter()
@@ -320,19 +259,21 @@ fn every_task(when: &str) {
     );
 }
 
-/// The heap free now, in bytes: internal RAM, PSRAM.
-pub(crate) fn heap() -> (usize, usize) {
-    // SAFETY: read-only queries of ESP-IDF's heap, callable from any task at any time.
-    unsafe {
-        (
-            heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-            heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
-        )
+/// The heap free now, in bytes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Heap {
+    pub internal: usize,
+    pub psram: usize,
+}
+
+pub(crate) fn heap() -> Heap {
+    Heap {
+        internal: Memory::Internal.free(),
+        psram: Memory::Psram.free(),
     }
 }
 
 /// The PSRAM free for the engines now, in bytes.
 pub(crate) fn free_psram() -> usize {
-    // SAFETY: a read-only query of ESP-IDF's heap, callable from any task at any time.
-    unsafe { heap_caps_get_free_size(MALLOC_CAP_SPIRAM) }
+    Memory::Psram.free()
 }

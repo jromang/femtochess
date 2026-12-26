@@ -11,9 +11,11 @@ license = "GPL-3.0-or-later"
 # host. The logic crates are shared by path.
 [workspace]
 
-# The root manifest's policy (`cargo xtask policy` compares them), without its rule on `unsafe`:
-# the drivers need it, each block with its `// SAFETY:` comment.
+# The root manifest's policy (`cargo xtask policy` compares them), but for its rule on `unsafe`: the
+# calls to ESP-IDF and to C need it, in `src/ffi` and in the JITs' entry alone, each block with its
+# `// SAFETY:` comment.
 [workspace.lints.rust]
+unsafe_code = "deny"
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"
 

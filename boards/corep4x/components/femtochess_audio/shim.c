@@ -1,6 +1,6 @@
 /*
  * FemtoChess's thin C interface to the CoreP4X's sound, for the firmware's Rust
- * (boards/corep4x/src/audio.rs): the ES8311 codec's DAC fed over I2S, set up as M5Stack's factory
+ * (boards/corep4x/src/ffi/audio.rs): the ES8311 codec's DAC fed over I2S, set up as M5Stack's factory
  * firmware sets it up (github.com/m5stack/M5CoreP4X-UserDemo at 2bd4c443: the audio part of
  * `main/main.cpp`'s `app_main()`, and `components/otool_esp_component/otool_audio`'s
  * `audio_tools::audio_system_init()`, `i2s_channel_init()`, `i2s_tx_init()`, `es8311_init()` and

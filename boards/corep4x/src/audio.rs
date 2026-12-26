@@ -1,7 +1,6 @@
 //! The sound (#49): the ES8311 codec's DAC fed over I2S, the AW8737A amplifier and the 1 W
 //! loudspeaker, set up as M5Stack's factory firmware sets them up, with Espressif's
-//! `esp_codec_dev` (from Espressif's registry, Apache-2.0); our C interface to it is
-//! `components/femtochess_audio/shim.c`.
+//! `esp_codec_dev` (from Espressif's registry, Apache-2.0), through [`crate::ffi::audio`].
 //!
 //! - **The codec** ([`Codec::start`], the bring-up's step 17): I2S port 0, master, standard
 //!   (Philips) format, 32-bit stereo slots, MCLK 256 × the rate; the ES8311 at 0x18 on the shared
@@ -27,16 +26,18 @@
 
 use std::ffi::c_int;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::hal::cpu::Core;
-use esp_idf_svc::sys::{EspError, i2c_master_bus_handle_t};
+use esp_idf_svc::sys::EspError;
 use femtochess_platform::{AudioOut, AudioSource};
 use log::{debug, info, warn};
 
 use crate::board::{self, Board};
+use crate::ffi::audio;
 use crate::ffi::chips::Output;
 use crate::ffi::i2c::Bus;
 use crate::tasks;
@@ -70,58 +71,6 @@ const PRIORITY: u8 = 7;
 /// Its stack: a chunk of frames (2 KB), of samples (0.5 KB), and the log. The voices are decoded
 /// on the voice's thread, not here.
 const STACK: usize = 8 * 1024;
-
-mod ffi {
-    use std::ffi::c_int;
-
-    use esp_idf_svc::sys::{esp_err_t, i2c_master_bus_handle_t};
-
-    /// The registers read back after the set-up (`FC_AUDIO_REGISTERS`).
-    pub(super) const REGISTERS: usize = 9;
-
-    /// `fc_audio_info_t`.
-    #[repr(C)]
-    #[derive(Clone, Copy, Debug, Default)]
-    pub(super) struct Info {
-        pub rate: u32,
-        pub mclk_hz: u32,
-        pub bclk_hz: u32,
-        pub bits: u32,
-        pub channels: u32,
-        pub dma_buffers: u32,
-        pub dma_frames: u32,
-        pub volume: i32,
-        pub mclk_pin: i32,
-        pub bclk_pin: i32,
-        pub ws_pin: i32,
-        pub dout_pin: i32,
-        pub address: u8,
-        pub chip_id: [u8; 2],
-        pub chip_version: u8,
-        pub register_numbers: [u8; REGISTERS],
-        pub registers: [u8; REGISTERS],
-    }
-
-    // `components/femtochess_audio/shim.c`.
-    unsafe extern "C" {
-        pub(super) fn fc_audio_start(
-            bus: i2c_master_bus_handle_t,
-            rate: u32,
-            volume: c_int,
-            microphones: bool,
-            step: *mut c_int,
-            info: *mut Info,
-        ) -> esp_err_t;
-        pub(super) fn fc_audio_write(frames: *mut core::ffi::c_void, bytes: usize) -> esp_err_t;
-        pub(super) fn fc_audio_microphones_start(
-            bus: i2c_master_bus_handle_t,
-            rate: u32,
-            gain: f32,
-        ) -> esp_err_t;
-        pub(super) fn fc_audio_microphones_stop();
-        pub(super) fn fc_audio_read(frames: *mut core::ffi::c_void, bytes: usize) -> esp_err_t;
-    }
-}
 
 /// A step of the set-up: what it does, and what to suspect when it fails (`shim.c`'s order).
 const STEPS: [(&str, &str); 10] = [
@@ -178,7 +127,7 @@ impl std::error::Error for AudioError {}
 /// The codec, set up and playing silence.
 #[derive(Debug)]
 pub(crate) struct Codec {
-    info: ffi::Info,
+    info: audio::Info,
     /// When its DAC started.
     started: Instant,
 }
@@ -189,24 +138,9 @@ impl Codec {
     /// [`RATE`]. The DMA sends silence from then on; the amplifier is left as it is (off). Call it
     /// once.
     pub(crate) fn start(bus: &Bus, microphones: bool) -> Result<Codec, AudioError> {
-        let mut step: c_int = 0;
-        let mut info = ffi::Info::default();
-        let handle: i2c_master_bus_handle_t = bus.handle();
-        // SAFETY: the bus's handle is valid for the program's life; the shim writes `step` and
-        // `info`, and refuses a second call.
-        let code = unsafe {
-            ffi::fc_audio_start(
-                handle,
-                RATE,
-                VOLUME,
-                microphones,
-                &raw mut step,
-                &raw mut info,
-            )
-        };
-        EspError::convert(code).map_err(|error| AudioError {
-            step: step as usize,
-            error,
+        let info = audio::start(bus, RATE, VOLUME, microphones).map_err(|e| AudioError {
+            step: e.step as usize,
+            error: e.error,
         })?;
         Ok(Codec {
             info,
@@ -252,18 +186,6 @@ impl Codec {
             i.volume,
         )
     }
-
-    /// Queues frames (two 32-bit samples each) for the DAC, waiting while the DMA's buffers are
-    /// full (a second at most).
-    fn write(&self, frames: &mut [i32]) -> Result<(), EspError> {
-        // SAFETY: `frames` is valid for its length in bytes for the call; the shim reads it (and
-        // may change it in place), and the I2S driver copies it into its DMA buffers before the
-        // call returns.
-        let code = unsafe {
-            ffi::fc_audio_write(frames.as_mut_ptr().cast(), std::mem::size_of_val(frames))
-        };
-        EspError::convert(code)
-    }
 }
 
 /// The microphones (#104): the ES7210's MIC1 and MIC2, read by a thread of their own until they
@@ -272,17 +194,17 @@ impl Codec {
 pub(crate) struct Microphones {
     /// The frames as they come, MIC1 then MIC2, 256 at a time.
     pub blocks: Receiver<Vec<[i32; 2]>>,
-    stop: Arc<std::sync::atomic::AtomicBool>,
+    stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    /// Switched off as the last to have them goes: here, once the thread has ended.
+    _port: Arc<audio::Microphones>,
 }
 
 impl Microphones {
     /// Switches them on, `codec` having started the I2S port they share, at `gain` dB.
     pub(crate) fn start(_codec: &Codec, bus: &Bus, gain: f32) -> Result<Microphones, crate::Error> {
-        use std::sync::atomic::{AtomicBool, Ordering};
-        // SAFETY: the bus's handle is valid for the program's life; the shim checks its state.
-        let code = unsafe { ffi::fc_audio_microphones_start(bus.handle(), RATE, gain) };
-        EspError::convert(code)?;
+        let port = Arc::new(audio::Microphones::start(bus, RATE, gain)?);
+        let read = Arc::clone(&port);
         let (sent, blocks) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&stop);
@@ -295,14 +217,7 @@ impl Microphones {
                 let mut failed = false;
                 while !stopped.load(Ordering::Relaxed) {
                     let mut block = vec![[0i32; 2]; CHUNK];
-                    // SAFETY: `block` is valid for its length in bytes, which the shim fills.
-                    let code = unsafe {
-                        ffi::fc_audio_read(
-                            block.as_mut_ptr().cast(),
-                            std::mem::size_of_val(&block[..]),
-                        )
-                    };
-                    match EspError::convert(code) {
+                    match read.read(&mut block) {
                         Ok(()) if sent.send(block).is_err() => break,
                         Ok(()) => failed = false,
                         Err(e) => {
@@ -319,18 +234,17 @@ impl Microphones {
             blocks,
             stop,
             thread: Some(thread),
+            _port: port,
         })
     }
 }
 
 impl Drop for Microphones {
     fn drop(&mut self) {
-        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.stop.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
-        // SAFETY: nothing reads them any more.
-        unsafe { ffi::fc_audio_microphones_stop() };
     }
 }
 
@@ -488,7 +402,7 @@ fn play(codec: &Codec, amplifier: Option<Output>, sources: &Receiver<Box<dyn Aud
                 let value = i32::from(sample) << 16;
                 *frame = [value, value];
             }
-            if let Err(e) = codec.write(frames.as_flattened_mut()) {
+            if let Err(e) = audio::write(&mut frames) {
                 if !failed {
                     warn!("sound: a write to the codec failed ({e}); the sound goes on unheard");
                     failed = true;

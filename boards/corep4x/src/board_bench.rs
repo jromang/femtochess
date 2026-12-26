@@ -12,7 +12,7 @@ use femtochess_retro::rom::VerifiedSet;
 use femtochess_ui::{BootData, DeviceWindow, slint::ComponentHandle};
 use shakmaty::{Chess, Position, uci::UciMove};
 
-use crate::{Error, SD, display::Display, tasks::AppThreads};
+use crate::{Error, SD, display::Display, ffi::bench, tasks::AppThreads};
 
 /// The pinned GaiaChess bench, one FEN per line. No network or ROM is embedded.
 const FENS: &str = include_str!(env!("FEMTOCHESS_GAIA_FENS"));
@@ -159,26 +159,11 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
         display.refresh(window.window());
     };
     #[cfg(feature = "bench-waits")]
-    retro::follow::install_clock(|| {
-        let value: u32;
-        // SAFETY: read the calling core’s cycle counter without changing any CSR.
-        unsafe { core::arch::asm!("rdcycle {}", out(reg) value, options(nostack)) };
-        value
-    });
-    unsafe extern "C" {
-        fn femto_bench_cache_sample(out: *mut u64, start: bool);
-        fn femto_bench_l2_bytes() -> u32;
-    }
-    // SAFETY: returns the L2 size configured in the linked SDK.
-    println!("P4L2 {}", unsafe { femto_bench_l2_bytes() });
+    retro::follow::install_clock(bench::cycles);
+    println!("P4L2 {}", bench::l2_bytes());
     println!("P4V5PSRAM {}", cfg!(esp_idf_cache_l2_cache_256kb));
     println!("P4ENGINEPSRAM {}", cfg!(esp_idf_cache_l2_cache_256kb));
-    retro::follow::install_counters(|start| {
-        let mut sample = [0; 15];
-        // SAFETY: the C side writes exactly fifteen u64 counters synchronously.
-        unsafe { femto_bench_cache_sample(sample.as_mut_ptr(), start) };
-        sample
-    });
+    retro::follow::install_counters(bench::cache_sample);
     let filter = option_env!("FEMTOCHESS_BENCH_SETS");
     if filter.is_none() || option_env!("FEMTOCHESS_BENCH_GAIA") == Some("1") {
         show("Benchmark · GaiaChess".into(), 0.0);

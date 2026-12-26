@@ -28,13 +28,16 @@ use std::time::{Duration, Instant};
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::sntp::{EspSntp, SntpConf};
+use femtochess_board_logic::hosted::Versions;
+use femtochess_board_logic::text::address;
 use femtochess_platform::DateTime;
 use log::{info, warn};
 
 use crate::ble;
 use crate::board;
 use crate::clock::BoardClock;
-use crate::hosted::{self, Versions};
+use crate::ffi::ethernet;
+use crate::hosted;
 use crate::https::Https;
 use crate::localnet::{self, LocalNet};
 use crate::tasks;
@@ -278,10 +281,6 @@ impl Bluetooth {
     }
 }
 
-unsafe extern "C" {
-    fn fc_ethernet_start(driver: *mut esp_idf_svc::sys::esp_eth_handle_t) -> i32;
-}
-
 /// One default event loop for both uplinks, including when the C6 is absent.
 fn network(up: Option<Up>, sysloop: EspSystemEventLoop) -> (femtochess_app::Network, Clock) {
     let mdns = localnet::start_mdns();
@@ -295,15 +294,8 @@ fn network(up: Option<Up>, sysloop: EspSystemEventLoop) -> (femtochess_app::Netw
         5,
         6144,
         Box::new(|| {
-            let mut driver = std::ptr::null_mut();
-            // SAFETY: single start after network initialization, with a writable handle slot.
-            let result = unsafe { fc_ethernet_start(&raw mut driver) };
-            if let Some(e) = esp_idf_svc::sys::EspError::from(result) {
+            if let Err(e) = ethernet::start() {
                 warn!("ethernet: unavailable ({e})");
-            }
-            #[cfg(feature = "emu-ethernet")]
-            {
-                crate::emu::ETHERNET.store(driver, std::sync::atomic::Ordering::Release);
             }
         }),
     ) {
@@ -332,15 +324,7 @@ fn network(up: Option<Up>, sysloop: EspSystemEventLoop) -> (femtochess_app::Netw
 
 /// Step 18's line: the module's reset and link, the versions, Wi-Fi, mDNS and SNTP.
 fn describe(up: &Up, mdns: bool, sntp: bool) -> String {
-    let mac = up.mac.map_or_else(
-        || "unknown".into(),
-        |m| {
-            m.iter()
-                .map(|b| format!("{b:02x}"))
-                .collect::<Vec<_>>()
-                .join(":")
-        },
-    );
+    let mac = up.mac.map_or_else(|| "unknown".into(), |mac| address(&mac));
     let mdns = if mdns { "mDNS" } else { "NO mDNS" };
     let sntp = if sntp { "SNTP" } else { "NO SNTP" };
     format!(

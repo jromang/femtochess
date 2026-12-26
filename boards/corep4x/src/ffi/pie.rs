@@ -19,7 +19,7 @@ use femtochess_gaia::kernels::{
 };
 use femtochess_nn::int8::{Kernels, LANES, Lanes, Sums};
 
-mod ffi {
+mod raw {
     // `components/femtochess_pie/int8_panel.S`, `int8_scale.S` and `cycles.c`.
     unsafe extern "C" {
         pub(super) fn femtochess_pie_panel_s8(
@@ -106,7 +106,7 @@ pub(crate) fn panel(x: &[Lanes], panel: &[Lanes], sums: &mut [Sums]) {
     // returns, and uses only the PIE's registers, the hardware loop 0 (no caller of this
     // function runs in a hardware loop: Rust's code has none) and caller-saved registers.
     unsafe {
-        ffi::femtochess_pie_panel_s8(
+        raw::femtochess_pie_panel_s8(
             x.as_ptr().cast(),
             panel.as_ptr().cast(),
             sums.as_mut_ptr().cast(),
@@ -132,7 +132,7 @@ pub(crate) fn quantize(x: &[f32], row: &mut [Lanes]) -> f32 {
     // alignments its loads and stores need (4 bytes and 1). It uses the hardware loop 0 (no caller
     // runs in a hardware loop) and caller-saved registers, and returns the scale in `fa0`, as the
     // C ABI returns a `float`.
-    unsafe { ffi::femtochess_pie_quantize_row(x.as_ptr(), row.as_mut_ptr().cast(), x.len() as u32) }
+    unsafe { raw::femtochess_pie_quantize_row(x.as_ptr(), row.as_mut_ptr().cast(), x.len() as u32) }
 }
 
 /// A panel's dequantization on the FPU: `femtochess_nn::int8::DequantizeKernel`'s contract, as
@@ -176,7 +176,7 @@ pub(crate) fn dequantize(
     // loop 0 (no caller runs in a hardware loop), caller-saved registers, and saves the
     // callee-saved `fs0`–`fs4` it uses on its stack.
     unsafe {
-        ffi::femtochess_pie_dequantize(
+        raw::femtochess_pie_dequantize(
             sums.as_ptr().cast(),
             scales.as_ptr(),
             row_scales.as_ptr(),
@@ -238,7 +238,7 @@ pub(crate) fn gaia_add_sub(
     // returns, and uses only the PIE's registers, the hardware loop 0 (no caller of this function
     // runs in a hardware loop: Rust's code has none) and caller-saved registers.
     unsafe {
-        ffi::femtochess_pie_gaia_add_sub(dst.as_mut_ptr(), src.as_ptr(), a.as_ptr(), s.as_ptr());
+        raw::femtochess_pie_gaia_add_sub(dst.as_mut_ptr(), src.as_ptr(), a.as_ptr(), s.as_ptr());
     }
 }
 
@@ -256,7 +256,7 @@ pub(crate) fn gaia_add_sub2(
     }
     // SAFETY: as `gaia_add_sub`'s, with `s0` and `s1` read in place of `s`.
     unsafe {
-        ffi::femtochess_pie_gaia_add_sub2(
+        raw::femtochess_pie_gaia_add_sub2(
             dst.as_mut_ptr(),
             src.as_ptr(),
             a.as_ptr(),
@@ -274,7 +274,7 @@ pub(crate) fn gaia_add_row(v: &mut [i16; L1_SIZE], row: &[i8; L1_SIZE]) {
     }
     // SAFETY: the kernel reads the 256 bytes of `row` and reads then writes the 512 of `v`,
     // 16-byte aligned (checked above); registers as `gaia_add_sub`'s.
-    unsafe { ffi::femtochess_pie_gaia_add_row(v.as_mut_ptr(), row.as_ptr()) }
+    unsafe { raw::femtochess_pie_gaia_add_row(v.as_mut_ptr(), row.as_ptr()) }
 }
 
 /// `v -= row` on the PIE: gaiachess's reference `sub_row`, as [`gaia_add_sub`].
@@ -284,7 +284,7 @@ pub(crate) fn gaia_sub_row(v: &mut [i16; L1_SIZE], row: &[i8; L1_SIZE]) {
         return gaia::reference::sub_row(v, row);
     }
     // SAFETY: as `gaia_add_row`'s.
-    unsafe { ffi::femtochess_pie_gaia_sub_row(v.as_mut_ptr(), row.as_ptr()) }
+    unsafe { raw::femtochess_pie_gaia_sub_row(v.as_mut_ptr(), row.as_ptr()) }
 }
 
 /// The 256 activations of the head's inputs, 16-byte aligned for the PIE.
@@ -301,7 +301,7 @@ fn activate_into(values: &[[i16; L1_SIZE]; 2], stm: Color, out: &mut MaybeUninit
     // type). It saves and restores CFG (its rounding mode set to FLOOR meanwhile), sets SAR, and
     // uses the PIE's registers, the hardware loop 0 and caller-saved registers.
     unsafe {
-        ffi::femtochess_pie_gaia_activate(first.as_ptr(), second.as_ptr(), out.as_mut_ptr().cast());
+        raw::femtochess_pie_gaia_activate(first.as_ptr(), second.as_ptr(), out.as_mut_ptr().cast());
     }
 }
 
@@ -358,7 +358,7 @@ fn forward_on(head: &GaiaHead, ft: &Activations) -> i32 {
     // for `l3_weights_h`, read 4 bytes at a time (aligned by its type); it writes only its
     // own 512 bytes of stack. It uses the PIE's registers, QACC, the hardware loop 0 and
     // caller-saved registers.
-    unsafe { ffi::femtochess_pie_gaia_forward(ft.0.as_ptr(), head) }
+    unsafe { raw::femtochess_pie_gaia_forward(ft.0.as_ptr(), head) }
 }
 
 /// The head `stack` on the PIE: gaiachess's reference `forward`, bit for bit while its sums stay
@@ -423,5 +423,5 @@ pub(crate) fn gaia_output(
 #[cfg(feature = "pie-check")]
 pub fn cycles() -> u32 {
     // SAFETY: ESP-IDF's `esp_cpu_get_cycle_count()`, a read of the core's cycle counter.
-    unsafe { ffi::femtochess_pie_cycles() }
+    unsafe { raw::femtochess_pie_cycles() }
 }

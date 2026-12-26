@@ -79,6 +79,7 @@ femtochess-maia3 = { path = "../crates/maia3" }
 femtochess-otree = { path = "../crates/otree" }
 femtochess-platform = { path = "../crates/platform" }
 femtochess-puzzles = { path = "../crates/puzzles" }
+femtochess-random = { path = "../crates/random" }
 femtochess-remote = { path = "../crates/remote" }
 femtochess-retro = { path = "../crates/retro" }
 femtochess-sdpack = { path = "../crates/sdpack" }

@@ -875,7 +875,7 @@ files-damaged = Beschadigd, kopie bewaard: { $files }
 crash-error = Crash bij de vorige start: { $message }
 crash-frozen = Het apparaat reageerde niet meer en is herstart.
 crash-unknown = De vorige start is gecrasht.
-crash-report = Crashrapport op de kaart: { $path }
+crash-report = Het crashrapport staat op de kaart: { $path }
 crash-card-left-out = Gestart zonder de kaart te lezen. Herstart om te lezen.
 
 updates-firmware = FemtoChess { $version }

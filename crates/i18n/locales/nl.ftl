@@ -870,12 +870,12 @@ updates = Updates
 updates-not-checked = { $version } · niet gecontroleerd
 updates-checking = { $version } · controleren…
 updates-up-to-date = { $version } · bijgewerkt
-updates-available = { $release } beschikbaar
+updates-available = Nieuw: { $release }
 updates-downloading = Downloaden { $percent }
 updates-ready = { $release } klaar om te installeren
 updates-ready-files = Nieuwe bestanden klaar
 updates-failed = { $version } · niet bijgewerkt
-updates-notice = FemtoChess { $release } is beschikbaar: Instellingen › Updates
+updates-notice = FemtoChess { $release } beschikbaar: Instellingen › Updates
 updates-updated = Bijgewerkt naar FemtoChess { $version }
 # Home, at the start: a file of the player's on the card could not be read whole.
 files-damaged = Beschadigd, kopie bewaard: { $files }

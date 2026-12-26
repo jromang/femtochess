@@ -11,21 +11,13 @@ use skrifa::{FontRef, MetadataProvider};
 /// The texts cut off, or over a line too many, on the screens of today: the messages of a line of
 /// the list of places, in these languages. One that fits again has to leave this list.
 const TOO_LONG: &[(&str, &str)] = &[
-    // Home's tile: "0.3.0 verfüg…".
-    ("updates-available", "en fr de nl es it"),
-    // "SD card failed", by the width of a hair.
-    ("part-failed-short-card", "en"),
+    // Home's tile: "0.3.0 disponi…".
+    ("updates-available", "fr"),
     ("openings", "fr"),
     ("puzzle-rated", "de"),
-    // Home's news, over a third line.
-    ("updates-notice", "fr nl es"),
     ("your-rating", "fr"),
-    ("voice-summary", "fr es"),
     ("no-voices", "it"),
     ("updates-removed", "de"),
-    // Wider than their tiles, side by side.
-    ("depth-unit depth-unit depth-unit depth-unit", "fr"),
-    ("a-move a-move a-move a-move", "it"),
     ("maker-programs maker-programs-on-card", "fr de nl es it"),
 ];
 

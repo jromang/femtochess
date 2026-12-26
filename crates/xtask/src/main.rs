@@ -4,6 +4,7 @@
 //! developer's machine every cargo command runs with two jobs, inside a memory limit where systemd
 //! offers one: building the emulators otherwise exhausts a small machine.
 
+mod catalogue;
 mod data;
 mod fuzz;
 mod layers;
@@ -24,8 +25,10 @@ cargo xtask <command>
   ci                the whole of what the workflow checks
   fmt               the formatting of the four workspaces
   policy            the lints reach every crate, the crates depend downwards, no `unsafe` strays,
-                    and the ratcheted counts have not moved
+                    the vintage machines' tables are their manifest's, and the ratcheted counts
+                    have not moved
   policy --update   store today's counts
+  generate          write the vintage machines' tables from their manifest, catalogue/
   clippy            the lints, warnings denied; the fuzz targets' too
   test              the tests that need no external data, those of the code that the vintage
                     machines' JITs emit included, and the documentation's
@@ -60,6 +63,7 @@ fn main() -> ExitCode {
         ["fmt"] => fmt(&run),
         ["policy"] => policy(&run, false),
         ["policy", "--update"] => policy(&run, true),
+        ["generate"] => catalogue::generate(&run.root),
         ["clippy"] => clippy(&run),
         ["data"] => data::fetch(&run.root),
         ["test"] => test(&run, Tests::Hermetic),
@@ -122,6 +126,7 @@ fn policy(run: &Runner, update: bool) -> Outcome {
     manifests::check(&run.root, &files)?;
     layers::check(&run.root, &files)?;
     sources::check_unsafe(&run.root, &files)?;
+    catalogue::check(&run.root)?;
     ratchet::check(&run.root, &files, update)
 }
 

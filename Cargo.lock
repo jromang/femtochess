@@ -2405,6 +2405,7 @@ version = "0.2.9"
 dependencies = [
  "anyhow",
  "hex",
+ "serde",
  "serde_json",
  "sha2",
  "toml",

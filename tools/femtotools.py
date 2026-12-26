@@ -13,12 +13,14 @@ import json
 import shutil
 import subprocess
 import sys
+import tomllib
 from collections.abc import Iterable
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
 ROOT = Path(__file__).resolve().parents[1]
 SD_PACK = ROOT / "tools/installer/sd-pack.json"
+MACHINES = ROOT / "catalogue/machines.toml"
 CACHE = Path.home() / ".cache/femtochess"
 
 
@@ -33,6 +35,21 @@ class PackFile(TypedDict):
     parts: NotRequired[list[str]]
 
 
+class Machine(TypedDict):
+    """A vintage program. `name` is without its year; `archive` is None for a program in the
+    firmware, which needs no ROM; `modules` are the cartridges it takes."""
+
+    set: str
+    family: str
+    maker: str
+    author: str
+    year: int
+    name: str
+    elo: int | None
+    archive: str | None
+    modules: list[str]
+
+
 class WrongFile(Exception):
     """A file that is not the one its hash names."""
 
@@ -41,6 +58,25 @@ def pack_files() -> dict[str, list[PackFile]]:
     """The SD pack's files, by the id of their item."""
     pack = json.loads(SD_PACK.read_text(encoding="utf-8"))
     return {item["id"]: item["files"] for item in pack["items"]}
+
+
+def machines(manifest: str) -> list[Machine]:
+    """The machines of catalogue/machines.toml, in the player's order."""
+    source = tomllib.loads(manifest)
+    return [
+        {
+            "set": machine["set"],
+            "family": machine.get("family", machine["set"]),
+            "maker": machine.get("maker", ""),
+            "author": machine.get("author", ""),
+            "year": machine["year"],
+            "name": machine["name"],
+            "elo": machine.get("elo"),
+            "archive": None if machine.get("built_in") else machine.get("archive", machine["set"]),
+            "modules": source["sockets"][machine["socket"]] if "socket" in machine else [],
+        }
+        for machine in source["machine"]
+    ]
 
 
 def sha256(path: Path) -> str:

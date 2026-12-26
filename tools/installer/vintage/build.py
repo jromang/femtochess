@@ -6,9 +6,15 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
+
+import before_manifest
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from femtotools import MACHINES, machines
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -36,19 +42,6 @@ def benchmarks() -> dict[str, list[float]]:
     return {key: [moves[m] for m in MOVES] for key, moves in trials.items()}
 
 
-def modules(source: str) -> dict[str, list[str]]:
-    # Read the host -> cartridge match arms, including multi-line arrays.
-    arms = source.split("match host {")[1].split("_ =>")[0]
-    arms = re.sub("//.*", "", arms)
-    options = {}
-    for hosts, slots in re.findall(r'([\s|"\w]+)=>\s*\{?\s*&\[([^\]]+)\]', arms):
-        for host in re.findall(r'"(\w+)"', hosts):
-            options[host] = re.findall(r'"(\w+)"', slots)
-    if set(re.findall(r'"(\w+)"', arms)) != set(options).union(*options.values()):
-        raise ValueError("Unrecognised cartridge match arm")
-    return options
-
-
 def translations() -> tuple[dict[str, str], dict[str, dict[str, dict[str, str]]]]:
     # Keep language names and picker order in sync with the firmware.
     source = (ROOT / "crates/i18n/src/lib.rs").read_text()
@@ -69,30 +62,28 @@ def translations() -> tuple[dict[str, str], dict[str, dict[str, dict[str, str]]]
 def catalogue(tag: str | None = None) -> dict[str, Any]:
     def read(path: str) -> str:
         if tag:
-            return subprocess.check_output(["git", "show", f"{tag}:{path}"], cwd=ROOT, text=True)
-        return (ROOT / path).read_text()
+            command = ["git", "show", f"{tag}:{path}"]
+            return subprocess.check_output(command, cwd=ROOT, text=True, encoding="utf-8")
+        return (ROOT / path).read_text(encoding="utf-8")
 
-    sources = read("crates/core/src/vintage.rs")
-    pattern = (
-        r'set: "(\w+)",\s+family: "(\w+)",\s+maker: "([^"]*)",\s+'
-        r'author: "([^"]*)",\s+year: (\d+),\s+elo: (?:None|Some\((\d+)\)),'
-    )
-    programs = re.findall(pattern, sources)
-    expected = read("crates/core/src/preferences.rs").split("pub const VINTAGE:")[1].split("];")[0]
-    if not programs or [r[0] for r in programs] != re.findall(r'"(\w+)"', expected):
-        raise ValueError("Vintage profiles no longer match the game picker")
-    text = read("crates/ui-model/src/text/machines.rs").split("pub fn vintage_name")[1].split("\n}")[0]
-    names = dict(re.findall(r'"(\w+)" => "([^"]+)"', text))
-    names["turochamp"] = "Turochamp"
+    def released(path: str) -> bool:
+        command = ["git", "cat-file", "-e", f"{tag}:{path}"]
+        return (
+            subprocess.run(command, cwd=ROOT, stderr=subprocess.DEVNULL, check=False).returncode
+            == 0
+        )
+
+    manifest = MACHINES.relative_to(ROOT).as_posix()
+    if tag and not released(manifest):
+        programs = before_manifest.machines(read)
+    else:
+        programs = machines(read(manifest))
     languages, locales = translations()
     notes = {}
     for lang in languages:
         raw = read(f"crates/i18n/locales/{lang}.ftl")
         notes[lang] = dict(re.findall(r"^vintage-about-([\w-]+) = (.+)$", raw, re.M))
 
-    shared = read("crates/retro/src/rom.rs").split("pub const SHARED_ARCHIVES:")[1].split("];")[0]
-    aliases = dict(re.findall(r'\(\s*"(\w+)",\s*"(\w+)",', shared))
-    options = modules(read("crates/retro/src/cartridge.rs"))
     files = defaultdict(list)
     for r in json.loads(read("tools/installer/roms.json"))["roms"]:
         files[r["set"]].append({k: r[k] for k in ("file", "size", "crc32", "sha256")})
@@ -108,8 +99,8 @@ def catalogue(tag: str | None = None) -> dict[str, Any]:
 
     timings = benchmarks()
     profiles = []
-    for key, family, maker, author, year, elo in programs:
-        archive = None if key in ("microchess", "turochamp") else aliases.get(key, key)
+    for machine in programs:
+        key, archive = machine["set"], machine["archive"]
         if archive and archive not in files:
             raise ValueError(f"Missing archive for {key}")
         about = {
@@ -121,17 +112,16 @@ def catalogue(tag: str | None = None) -> dict[str, Any]:
             )
             for lang, entries in notes.items()
         }
-        name = names[key].removesuffix(" " + year)
-        profile = dict(
+        profile: dict[str, Any] = dict(
             id=key,
-            family=family,
-            maker=maker,
-            author=author,
-            year=int(year),
-            name=name,
-            elo=int(elo) if elo else None,
+            family=machine["family"],
+            maker=machine["maker"],
+            author=machine["author"],
+            year=machine["year"],
+            name=machine["name"],
+            elo=machine["elo"],
             archive=archive,
-            modules=options.get(key, []),
+            modules=machine["modules"],
             speed=[],
             about=about,
         )
@@ -141,9 +131,10 @@ def catalogue(tag: str | None = None) -> dict[str, Any]:
 
     ids = {p["id"] for p in profiles}
     photos = json.loads((HERE / "photos.json").read_text())
-    if not (set(options) | set(photos) | set(history) | {p["family"] for p in profiles}) <= ids:
+    if not (set(photos) | set(history) | {p["family"] for p in profiles}) <= ids:
         raise ValueError("Unknown machine in catalogue metadata")
-    if set(files) != {p["archive"] for p in profiles if p["archive"]}.union(*options.values()):
+    cartridges = {name for p in profiles for name in p["modules"]}
+    if set(files) != {p["archive"] for p in profiles if p["archive"]} | cartridges:
         raise ValueError("Archive and cartridge coverage differs from installer")
     messages = {lang: locale["messages"] for lang, locale in locales.items()}
     return dict(

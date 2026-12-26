@@ -16,6 +16,7 @@ path = [
     "*",
     ".cargo/**",
     ".github/**",
+    "catalogue/**",
     "crates/*/*",
     "crates/*/examples/**",
     "crates/*/src/**",

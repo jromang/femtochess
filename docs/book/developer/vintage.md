@@ -21,10 +21,13 @@
   One engine, `opponent::Opponent`, plays them all.
 - **A new machine** of a known family is a line of its `models!`, and what sets its hardware apart.
   A new family is a module and a line of `FAMILIES`. The tests of `machines.rs` need no ROM: they
-  check that each set is in one family, has its program in `rom::KNOWN`, builds, and takes the
-  levels offered to the player. The tables of the other crates are filled with
-  [the scripts](https://github.com/jromang/femtochess/blob/main/tools/vintage/README.md); then
-  record the machine's games (`tests/it/golden.rs`).
+  check that each set is in one family, is in the catalogue, builds, and takes the
+  levels offered to the player. What is said of the machine (its names, year, maker, levels,
+  cartridges and ROM files) is written once, in the
+  [manifest](https://github.com/jromang/femtochess/blob/main/catalogue/machines.toml) from which
+  `cargo xtask generate` makes the tables of `core`, `retro` and the installer.
+  [tools/vintage](https://github.com/jromang/femtochess/blob/main/tools/vintage/README.md) gives the
+  steps; the last records the machine's games (`tests/it/golden.rs`).
 - **Levels** are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), measured
   on the emulator where it has none.
 - **Tests**: `cargo xtask test --full` plays games with every machine whose ROMs

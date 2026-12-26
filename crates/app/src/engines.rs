@@ -391,19 +391,12 @@ pub(crate) fn vintage_modules(offered: &crate::rom_cache::Offered) -> Vec<Vintag
         }
         for &set in options {
             if offered.modules.contains(set)
-                && let Some(file) = rom::set_files(set).next()
+                && let Some(name) = cartridge::name(set)
             {
                 modules.push(VintageModule {
                     host,
                     set,
-                    // Leave room for the localized label on the 480 px display.
-                    name: match set {
-                        "hg440" => "HG 440",
-                        "hg550" => "HG 550",
-                        "kso" => "Kasparov KSO (1)",
-                        "ksoa" => "Kasparov KSO (2)",
-                        _ => file.name,
-                    },
+                    name,
                     automatic: cartridge::selected(host, "auto") == Some(set),
                 });
             }

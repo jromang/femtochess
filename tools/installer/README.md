@@ -164,7 +164,9 @@ and the firmware's image by `release-tool release` (`crates/release-tool`).
 ## Vintage Collection
 
 The [collection](https://jromang.github.io/femtochess/vintage/) uses the same release tag
-as the installer for programs, names, descriptions, hashes, archive aliases and cartridges.
+as the installer for programs, names, descriptions, hashes, archive aliases and cartridges,
+which it reads from the [manifest](../../catalogue/machines.toml) (from the sources of a release made
+before it: `vintage/before_manifest.py`).
 The language picker follows the firmware language list. A `?lang=fr` link takes priority
 over the saved installer preference and browser languages. Choosing a language in the
 picker saves it for both pages.

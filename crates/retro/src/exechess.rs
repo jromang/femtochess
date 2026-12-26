@@ -25,7 +25,7 @@ use std::sync::Arc;
 use shakmaty::{Bitboard, Color, File, Rank, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
-use crate::fairchild::{self, Board, Core};
+use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
@@ -45,7 +45,7 @@ const LCD_HZ: u64 = 310;
 impl Model {
     /// The 4 KB of ROM, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        fairchild::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -403,7 +403,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Position};
 
 use crate::follow::{Clocked, Hands, Shown, target};
-use crate::keypad::{self, Keypad};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
 const FINGER: f64 = 0.5;

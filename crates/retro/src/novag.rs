@@ -19,10 +19,13 @@
 use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Mem, Memory};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{self, Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::m6502;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
-use shakmaty::{File, Rank, Square};
+use shakmaty::Square;
 
 pub use crate::follow::Halt;
 
@@ -218,26 +221,19 @@ struct Io {
     /// Keys held down, by port.
     keys: [u8; 8],
     /// The square pressed now.
-    pressed: Option<Square>,
+    pressed: Buttons,
     /// The CPU's cycle count at the instruction running.
     now: u64,
-    /// When the LEDs' on-times were last brought up to date.
-    since: u64,
-    /// Cycles each LED was on since the last look: row × 8 + column.
-    on: [u64; 24],
+    leds: LedMatrix<24>,
 }
 
 impl Io {
     /// The board for the selected ranks: a low bit per pressed square, file a in bit 7.
     fn squares(&self) -> u8 {
-        let mut data = 0;
-        if let Some(square) = self.pressed {
-            let line = 7 - u32::from(square.rank());
-            if u32::from(self.mux) & (1 << line) != 0 {
-                data |= 0x80 >> u32::from(square.file());
-            }
-        }
-        !data
+        !self
+            .pressed
+            .on_ranks(self.mux.reverse_bits())
+            .reverse_bits()
     }
 
     /// The keys of the selected ports: the first in bit 6, the second in bit 7, low when held.
@@ -251,22 +247,12 @@ impl Io {
         !data
     }
 
-    /// Adds the time since the last change to the LEDs that were on.
-    fn settle(&mut self) {
-        let elapsed = self.now.saturating_sub(self.since);
-        self.since = self.now;
-        if elapsed == 0 {
-            return;
-        }
-        for row in 0..3 {
-            if self.control & (0x10 << row) != 0 {
-                for column in 0..8 {
-                    if self.mux & (1 << column) != 0 {
-                        self.on[row * 8 + column] += elapsed;
-                    }
-                }
-            }
-        }
+    fn drive_leds(&mut self) {
+        self.leds.drive(
+            self.now,
+            u32::from(self.control >> 4 & 7),
+            u32::from(self.mux),
+        );
     }
 }
 
@@ -293,11 +279,11 @@ impl Io65 for Io {
         if a < mem.ram.len() {
             mem.ram[a] = value;
         } else if address == self.ports.0 {
-            self.settle();
             self.mux = value;
+            self.drive_leds();
         } else if address == self.ports.1 {
-            self.settle();
             self.control = value;
+            self.drive_leds();
         }
     }
 }
@@ -305,7 +291,7 @@ impl Io65 for Io {
 /// The LEDs over a look: the share of the time each was on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Leds {
-    duty: [f32; 24],
+    duty: Duty<24>,
 }
 
 /// An LED on for this share of a look is lit (a third at most: three rows share the time).
@@ -314,40 +300,23 @@ const LIT: f32 = 0.02;
 impl Leds {
     /// The share of the look the LED of `row` and `column` was on.
     pub fn duty(&self, row: usize, column: usize) -> f32 {
-        self.duty[row * 8 + column]
+        self.duty.duty(row, column)
     }
 
-    fn lit(&self, row: usize, column: usize) -> bool {
-        self.duty(row, column) > LIT
-    }
-
-    /// The ranks lit beside the board.
-    pub fn ranks(&self) -> Vec<Rank> {
-        (0..8)
-            .filter(|&c| self.lit(1, c))
-            .map(|c| Rank::new(7 - c as u32))
-            .collect()
-    }
-
-    /// The files lit below the board.
-    pub fn files(&self) -> Vec<File> {
-        (0..8)
-            .filter(|&c| self.lit(2, c))
-            .map(|c| File::new(c as u32))
-            .collect()
+    /// The ranks lit beside the board (their LEDs from the eighth down), as a byte: bit 0 for
+    /// the first rank.
+    pub fn ranks(&self) -> u8 {
+        self.duty.row(1, LIT).reverse_bits()
     }
 
     /// The square shown: one rank and one file lit.
     pub fn square(&self) -> Option<Square> {
-        match (self.ranks().as_slice(), self.files().as_slice()) {
-            ([rank], [file]) => Some(Square::from_coords(*file, *rank)),
-            _ => None,
-        }
+        leds::crossing(self.duty.row(2, LIT), self.ranks())
     }
 
     /// The status LEDs lit (the first row's columns).
     pub fn status(&self) -> Vec<usize> {
-        (0..8).filter(|&c| self.lit(0, c)).collect()
+        (0..8).filter(|&c| self.duty.lit(0, c, LIT)).collect()
     }
 }
 
@@ -394,11 +363,7 @@ impl Core {
 pub struct Machine {
     model: Model,
     cpu: Core,
-    next_tick: u64,
-    irq_until: u64,
-    pressed_until: u64,
-    /// When the LEDs were last looked at.
-    looked: u64,
+    irq: Pulse,
 }
 
 debug_by_time!(Machine);
@@ -419,10 +384,9 @@ impl Machine {
             mux: 0,
             control: 0,
             keys: [0; 8],
-            pressed: None,
+            pressed: Buttons::default(),
             now: 0,
-            since: 0,
-            on: [0; 24],
+            leds: LedMatrix::new(8),
         };
         let cpu = Core::new(
             match model.chip() {
@@ -436,10 +400,7 @@ impl Machine {
         Machine {
             model,
             cpu,
-            next_tick: TICK,
-            irq_until: 0,
-            pressed_until: 0,
-            looked: 0,
+            irq: Pulse::fleeting(Periodic::every(TICK), model.pulse()),
         }
     }
 
@@ -459,23 +420,16 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.cpu.io().pressed = Some(square);
-        self.pressed_until = self.cpu.cycles() + self.model.pressed();
+        let (now, delay) = (self.cpu.cycles(), self.model.pressed());
+        self.cpu.io().pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
     /// The LEDs since the last look.
     pub fn leds(&mut self) -> Leds {
         let now = self.cpu.cycles();
-        let io = self.cpu.io();
-        io.now = now;
-        io.settle();
-        let span = (now - self.looked).max(1) as f32;
-        self.looked = now;
-        let io = self.cpu.io();
-        let on = std::mem::take(&mut io.on);
         Leds {
-            duty: on.map(|t| t as f32 / span),
+            duty: self.cpu.io().leds.look(now),
         }
     }
 }
@@ -485,7 +439,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PressureBoard};
+use crate::player::pressure::{self, FINGER, LOOK, PressureBoard};
 
 impl Machine {
     /// Sets the level after New Game: Set Level until as many rank LEDs are lit, then Go.
@@ -497,7 +451,7 @@ impl Machine {
             self.press(Key::SetLevel, 0.5, stop)?;
             self.leds();
             self.run(LOOK, stop)?;
-            if self.leds().ranks().len() == usize::from(level) {
+            if self.leds().ranks().count_ones() == u32::from(level) {
                 break;
             }
         }
@@ -560,34 +514,21 @@ impl PressureBoard for Machine {
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let pulse = self.model.pulse();
         // Run in slices: the IRQ's edges and the pressed square's release fall between two.
         let mut check = self.cpu.cycles() + m6502::STOP_EVERY;
         while self.cpu.cycles() < end {
             let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.irq_until = self.next_tick + pulse;
-                self.next_tick += TICK;
-            }
-            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
-            let io = self.cpu.io();
-            if io.pressed.is_some() && now >= pressed_until {
-                io.pressed = None;
-            }
+            self.irq.update(now);
+            self.cpu.io().pressed.advance(now);
             if now >= check {
                 check = now + m6502::STOP_EVERY;
                 if stop() {
                     return Err(Halt::Stopped);
                 }
             }
-            let mut deadline = end.min(self.next_tick).min(check);
-            if now < irq_until {
-                deadline = deadline.min(irq_until);
-            }
-            if self.cpu.io().pressed.is_some() {
-                deadline = deadline.min(pressed_until);
-            }
-            if !self.cpu.run_until(deadline, now < irq_until) {
+            let release = self.cpu.io().pressed.next_event();
+            let deadline = end.min(self.irq.at()).min(check).min(release);
+            if !self.cpu.run_until(deadline, self.irq.high()) {
                 return Err(Halt::Crashed);
             }
         }

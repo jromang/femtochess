@@ -20,11 +20,14 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Magnets;
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
-use crate::fidel::{self, Chip, Clocks, DIGITS, Glow, Lines, Machine6502, Recent, Squares, Wiring};
+use crate::devices::leds;
+use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Wiring};
 pub use crate::follow::Halt;
 
 models! {
@@ -275,10 +278,9 @@ impl Io {
     /// The board or the keys, low when occupied or held: a file (rank 1 in bit 7) or, on the
     /// Avant Garde, a rank (the a-file in bit 0).
     fn input(&self) -> u8 {
-        let mux = usize::from(self.mux());
-        let data = match mux {
-            0..8 if self.rotated => self.lines.board.rank(mux),
-            0..8 => self.lines.board.file(mux).reverse_bits(),
+        let data = match self.mux() {
+            rank @ 0..8 if self.rotated => self.lines.board.rank(rank),
+            file @ 0..8 => self.lines.board.file(file).reverse_bits(),
             8 => self.lines.keys as u8,
             _ => 0,
         };
@@ -414,7 +416,7 @@ impl Machine {
         fidel::put(&mut banks[..], 0, &bank);
         let io = Io {
             lines: Lines {
-                board: Squares::starting(),
+                board: Magnets::start(),
                 ..Lines::default()
             },
             low_end: match board {
@@ -485,7 +487,7 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let occupied = self.m.io_ref().lines_ref().board.contains(square);
+        let occupied = self.m.io_ref().lines_ref().board.occupied(square);
         self.set_square(square, !occupied, seconds * 2.0 / 3.0, stop)?;
         self.set_square(square, occupied, seconds / 3.0, stop)
     }
@@ -495,26 +497,16 @@ impl Machine {
         self.m.look()
     }
 
-    /// The board LEDs of a look: row (the 7442's output) and column of `square`.
-    fn led_of(&self, square: Square) -> (usize, usize) {
-        let (f, r) = (usize::from(square.file()), usize::from(square.rank()));
-        if self.model.avant_garde() {
-            (r, 8 + f)
-        } else {
-            (f, 15 - r)
-        }
-    }
-
     /// The squares lit in a look.
     pub fn squares(&self, glow: &Glow) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for square in Square::ALL {
-            let (row, column) = self.led_of(square);
-            if glow.lit(row, column, LIT) {
-                lit.add(square);
+        let avant_garde = self.model.avant_garde();
+        leds::squares(|f, r| {
+            if avant_garde {
+                glow.lit(r, 8 + f, LIT)
+            } else {
+                glow.lit(f, 15 - r, LIT)
             }
-        }
-        lit
+        })
     }
 
     /// The piece of the machine's promotion, on the status LEDs (their columns lit, `status`).
@@ -535,7 +527,7 @@ impl Machine {
     /// LEDs lit in any.
     fn seen(&mut self) -> (Bitboard, u16) {
         let glow = self.leds();
-        let now = (self.squares(&glow), glow.row(8, LIT));
+        let now = (self.squares(&glow), glow.wide_row(8, LIT));
         self.recent.seen(now)
     }
 
@@ -547,11 +539,10 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::mephisto::Key as MephistoKey;
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a finger stays on a key or a square while a level is set.
 const TYPING: f64 = 0.5;
@@ -561,7 +552,7 @@ impl Machine {
     fn digit(&mut self, row: usize, stop: &dyn Fn() -> bool) -> Result<u8, Halt> {
         self.leds();
         self.run(0.1, stop)?;
-        Ok(self.leds().digit(row, LIT))
+        Ok(self.leds().row(row, LIT) & 0x7f)
     }
 
     /// Sets a digit of a level's time as Ronco's interface does: the digit's key (ST, TB, LV
@@ -572,9 +563,8 @@ impl Machine {
             2 => (2, Key::Tb),
             _ => (3, Key::Lv),
         };
-        let wanted = DIGITS[usize::from(d.min(9))];
         for _ in 0..12 {
-            if self.digit(row, stop)? == wanted {
+            if seg7::digit(self.digit(row, stop)?) == Some(d.min(9)) {
                 return Ok(true);
             }
             self.press(key, 0.25, stop)?;
@@ -638,25 +628,6 @@ fn level_square(level: &str) -> Option<Square> {
 }
 
 impl SensorBoard for Machine {
-    /// The shared moves press CL, and a promotion's piece as the Mephistos name them (F6 the
-    /// queen, E5 the rook, D4 the bishop, C3 the knight), then ENT, which this machine has not.
-    fn press(
-        &mut self,
-        key: MephistoKey,
-        seconds: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
-        let key = match key {
-            MephistoKey::Cl => Key::Cl,
-            MephistoKey::F6 => Key::Pv,
-            MephistoKey::E5 => Key::Tm,
-            MephistoKey::D4 => Key::St,
-            MephistoKey::C3 => Key::Tb,
-            _ => return Machine::run(self, seconds, stop),
-        };
-        Machine::press(self, key, seconds, stop)
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -665,28 +636,6 @@ impl SensorBoard for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         Machine::set_square(self, square, occupied, seconds, stop)
-    }
-
-    fn display_text(&self) -> String {
-        String::new()
-    }
-
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    fn promotion_key(&self, role: Role) -> MephistoKey {
-        match role {
-            Role::Rook => MephistoKey::E5,
-            Role::Bishop => MephistoKey::D4,
-            Role::Knight => MephistoKey::C3,
-            _ => MephistoKey::F6,
-        }
-    }
-
-    /// No display to ask: the promotion is read on the status LEDs, in `shown_move`.
-    fn promotion_pages(&self) -> Option<(&'static [MephistoKey], MephistoKey, MephistoKey)> {
-        None
     }
 
     /// Two square LEDs lit: a piece of the side to move, and where it goes; a promotion's
@@ -700,9 +649,20 @@ impl SensorBoard for Machine {
             self.unsee();
             return None;
         }
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        let (from, to) = sensors::two_lit(position, lit)?;
         move_from_to(position, from, to, self.promotion(status))
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Tm,
+            Role::Bishop => Key::St,
+            Role::Knight => Key::Tb,
+            _ => Key::Pv,
+        };
+        Machine::press(self, key, FINGER, stop)?;
+        // A moment for the machine to take it.
+        Machine::run(self, FINGER, stop)
     }
 }
 

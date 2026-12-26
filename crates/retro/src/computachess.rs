@@ -2,13 +2,13 @@
 //! newcrest/computachess2 and saitek/electrio (BSD-3-Clause, hap).
 //! Key sequences follow Sandro Ronco's chessengine interfaces.
 use crate::{
-    board::Buttons,
     cpu::hmcs40::{Bus, Part},
+    devices::board::Buttons,
+    devices::leds::LedMatrix,
     follow::{Clocked, Halt, Hands, Shown},
     hmcs::{self, Core},
-    leds::Matrix,
     opponent::{Program, number_in},
-    pressure::{self, PressureBoard},
+    player::pressure::{self, PressureBoard},
     rom::VerifiedSet,
 };
 use shakmaty::{Chess, Move, Role, Square};
@@ -46,7 +46,7 @@ impl Model {
 struct Io {
     model: Model,
     buttons: Buttons,
-    leds: Matrix<16>,
+    leds: LedMatrix<16>,
     keys: [u8; 2],
     mux: u8,
     rows: u8,
@@ -57,7 +57,7 @@ impl Io {
         u8::from(self.keys[0] & self.mux == 0) | (u8::from(self.keys[1] & self.mux == 0) << 1)
     }
     fn display(&mut self) {
-        self.leds.set(self.now, self.rows.into(), self.mux.into());
+        self.leds.drive(self.now, self.rows.into(), self.mux.into());
     }
 }
 impl Bus for Io {
@@ -83,12 +83,7 @@ impl Bus for Io {
         }
         match port {
             2 | 3 => {
-                let mut ranks = 0u8;
-                for i in 0..8 {
-                    if self.mux & (1 << i) != 0 {
-                        ranks |= self.buttons.file(i).reverse_bits();
-                    }
-                }
+                let ranks = self.buttons.on_files(self.mux).reverse_bits();
                 (!ranks >> (4 * (port - 2))) & 15
             }
             4 => {
@@ -107,16 +102,12 @@ impl Bus for Io {
             return u16::MAX;
         }
         let mut data = u16::from(!self.key_lines() & 3) << 6;
-        for i in 0..8 {
-            if self.mux & (1 << i) != 0 {
-                data |= u16::from(self.buttons.file(i ^ 7)) << 8;
-            }
-        }
+        data |= u16::from(self.buttons.on_files(self.mux.reverse_bits())) << 8;
         !data
     }
     fn write_d(&mut self, value: u16) {
         if self.model.scisys() {
-            self.leds.set(self.now, 1, u32::from(!value));
+            self.leds.drive(self.now, 1, u32::from(!value));
         } else {
             self.rows = (!value >> 2) as u8 & 3;
             self.display();
@@ -144,7 +135,7 @@ impl Machine {
         let io = Io {
             model,
             buttons: Buttons::default(),
-            leds: Matrix::new(if model.scisys() { 16 } else { 8 }),
+            leds: LedMatrix::new(if model.scisys() { 16 } else { 8 }),
             keys: [0; 2],
             mux: 0,
             rows: 0,
@@ -260,11 +251,15 @@ impl PressureBoard for Machine {
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let d = self.core.board.leds.look(self.core.cycles());
         if self.core.board.model.scisys() {
-            let file = (0..8).find(|&i| d.lit(0, 7 - i, 0.01));
-            let rank = (0..8).find(|&i| d.lit(0, 8 + i, 0.01));
+            let file = (0..8).find(|&i| d.lit(0, 7 - i as usize, 0.01));
+            let rank = (0..8).find(|&i| d.lit(0, 8 + i as usize, 0.01));
             return (file.zip(rank).map(|(f, r)| Square::new(r * 8 + f)), None);
         }
-        let coord = |row| (0..8).find(|&col| d.lit(row, col, 0.01)).map(|i| 7 - i);
+        let coord = |row| {
+            (0..8u32)
+                .find(|&col| d.lit(row, col as usize, 0.01))
+                .map(|col| 7 - col)
+        };
         (
             coord(0).zip(coord(1)).map(|(f, r)| Square::new(r * 8 + f)),
             None,

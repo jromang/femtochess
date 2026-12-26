@@ -12,13 +12,13 @@ use std::sync::Arc;
 use shakmaty::{Chess, Color, File, Move, Position, Rank, Role, Square};
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::leds::LedMatrix;
+use crate::devices::via6522::{Output, Via6522};
 use crate::follow::{Clocked, Halt, Hands, Shown};
-use crate::keypad::{self, KEY, Keypad};
-use crate::leds::Matrix;
 use crate::m6502::{self, Chip, Core, Hardware};
 use crate::opponent::Program;
+use crate::player::keypad::{self, KEY, Keypad};
 use crate::rom::VerifiedSet;
-use crate::via::{Output, Via};
 
 const CLOCK: u64 = 2_000_000;
 
@@ -56,8 +56,8 @@ fn level_number(model: Model, level: &str) -> Option<u8> {
 
 #[derive(Clone)]
 struct Io {
-    via: Via,
-    digits: Matrix<128>,
+    via: Via6522,
+    digits: LedMatrix<128>,
     shifted: u16,
     ca1_falls: u64,
     keys: [u8; 4],
@@ -69,7 +69,7 @@ impl Io {
             .into_iter()
             .fold(0u16, |out, bit| out << 1 | (self.shifted >> bit & 1));
         self.digits
-            .set(now, u32::from(self.via.port_a()), u32::from(segments));
+            .drive(now, u32::from(self.via.port_a()), u32::from(segments));
     }
 }
 
@@ -166,8 +166,8 @@ impl Machine {
             }
         }
         let io = Io {
-            via: Via::default(),
-            digits: Matrix::new(16),
+            via: Via6522::default(),
+            digits: LedMatrix::new(16),
             shifted: 0,
             // The cold-start pulse distinguishes a new game from the MEM switch.
             ca1_falls: CLOCK / 100,
@@ -198,7 +198,7 @@ impl Machine {
         let duty = self.core.io_mut().digits.look(now);
         std::array::from_fn(|row| {
             (0..14)
-                .filter(|&bit| duty.lit(row as u32, bit, 0.02))
+                .filter(|&bit| duty.lit(row, bit, 0.02))
                 .fold(0, |mask, bit| mask | (1 << bit))
         })
     }

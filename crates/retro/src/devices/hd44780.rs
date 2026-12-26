@@ -1,5 +1,6 @@
-//! Hitachi's HD44780 LCD controller, as the Mephisto machines with a two-line display drive it
-//! (Polgar, Academy, Milano and their kin). It follows MAME's device
+//! Hitachi's HD44780 LCD controller, as the machines with a character display drive it (the
+//! Mephistos' two lines of sixteen, the Super Expert's and the Diablo's two halves of a line, the
+//! ATM18's four lines of twenty). It follows MAME's device
 //! (`src/devices/video/hd44780.cpp`, BSD-3-Clause, copyright Sandro Ronco): the display data RAM
 //! and its address counter, the commands that move them, the 4-bit interface. It is never busy:
 //! nothing the programs do depends on how long it takes.
@@ -17,6 +18,11 @@ pub(crate) struct Hd44780 {
     /// The counter goes up after a data access (else down).
     increment: bool,
     two_lines: bool,
+    /// One line of tall characters.
+    tall: bool,
+    /// No instruction came since the last function set, but those that move the counter: the
+    /// lines and the characters' height can still be chosen.
+    fresh: bool,
     /// The 4-bit interface, and the half of a byte expected next.
     four_bits: bool,
     nibble: bool,
@@ -36,6 +42,8 @@ impl Default for Hd44780 {
             cg: false,
             increment: true,
             two_lines: false,
+            tall: false,
+            fresh: true,
             four_bits: false,
             nibble: false,
             last: (false, false),
@@ -144,14 +152,18 @@ impl Hd44780 {
             self.cg = false;
             self.ac = ir & 0x7f;
             self.correct(true);
-        } else if ir & 0x40 != 0 {
+            return;
+        }
+        if ir & 0x40 != 0 {
             self.cg = true;
             self.ac = ir & 0x3f;
-        } else if ir & 0x20 != 0 {
-            self.four_bits = ir & 0x10 == 0;
-            self.two_lines = ir & 0x08 != 0;
-            self.correct(true);
-        } else if ir & 0x10 != 0 {
+            return;
+        }
+        if ir & 0x20 != 0 {
+            self.function_set(ir);
+            return;
+        }
+        if ir & 0x10 != 0 {
             // A cursor shift moves the counter; a display shift is not followed.
             if ir & 0x08 == 0 {
                 let up = ir & 0x04 != 0;
@@ -175,7 +187,26 @@ impl Hd44780 {
             self.cg = false;
             self.increment = true;
             self.ddram = [b' '; 0x80];
+            return;
         }
+        self.fresh = false;
+    }
+
+    /// The function set: once other instructions came, one that keeps the interface's width
+    /// cannot change the lines.
+    fn function_set(&mut self, ir: u8) {
+        let four_bits = ir & 0x10 == 0;
+        let two_lines = ir & 0x08 != 0;
+        let tall = !two_lines && ir & 0x04 != 0;
+        let changed = (two_lines, tall) != (self.two_lines, self.tall);
+        if !self.fresh && four_bits == self.four_bits && changed {
+            return;
+        }
+        self.fresh = true;
+        self.four_bits = four_bits;
+        self.two_lines = two_lines;
+        self.tall = tall;
+        self.correct(true);
     }
 
     /// A read: the address counter (never busy), or data (`data`) from the RAM it points into.
@@ -228,6 +259,57 @@ mod tests {
         lcd.write(true, b'x');
         lcd.write(true, b'y');
         assert_eq!(lcd.line(1)[0], b'y');
+    }
+
+    #[test]
+    fn the_counter_goes_back_from_the_second_line_to_the_first() {
+        let mut lcd = Hd44780::default();
+        lcd.write(false, 0x38);
+        lcd.write(false, 0x04); // decrement
+        lcd.write(false, 0xc0);
+        lcd.write(true, b'a');
+        lcd.write(true, b'b');
+        assert_eq!((lcd.ddram(0x40), lcd.ddram(0x27)), (b'a', b'b'));
+        lcd.write(false, 0x80);
+        lcd.write(true, b'c');
+        lcd.write(true, b'd');
+        assert_eq!((lcd.ddram(0), lcd.ddram(0x67)), (b'c', b'd'));
+        // The cursor shifted left does the same.
+        lcd.write(false, 0xc0);
+        lcd.write(false, 0x10);
+        assert_eq!(lcd.read(false), 0x27);
+    }
+
+    #[test]
+    fn the_character_generator_is_apart() {
+        let mut lcd = Hd44780::default();
+        lcd.write(false, 0x40 + 0x3f);
+        lcd.write(true, 0x15);
+        lcd.write(true, 0x0a);
+        assert_eq!(lcd.text(0), " ".repeat(16));
+        lcd.write(false, 0x40 + 0x3f);
+        assert_eq!((lcd.read(true), lcd.read(true)), (0x15, 0x0a));
+        // Home: back to the display's RAM.
+        lcd.write(false, 0x02);
+        lcd.write(true, b'x');
+        assert_eq!(lcd.line(0)[0], b'x');
+    }
+
+    #[test]
+    fn the_lines_are_chosen_before_anything_else() {
+        let mut lcd = Hd44780::default();
+        lcd.write(false, 0x30); // one line
+        lcd.write(false, 0x0c); // display on
+        lcd.write(false, 0x38); // two lines: too late
+        lcd.write(false, 0x80 + 0x27);
+        lcd.write(true, b'x');
+        assert_eq!(lcd.read(false), 0x28);
+        lcd.write(false, 0x28); // two lines, with four bits: taken
+        lcd.write(false, 0xa0);
+        lcd.write(false, 0x70);
+        lcd.write(true, 0x70);
+        lcd.write(true, 0x90);
+        assert_eq!(lcd.read(false), 0x40);
     }
 
     #[test]

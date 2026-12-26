@@ -19,14 +19,15 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::board::Buttons;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::Square;
 
+use crate::devices::leds::{self, Duty, LedMatrix, eight};
+use crate::devices::pia6821::Pia6821;
 pub use crate::follow::Halt;
-use crate::leds::{Duty, Matrix};
 use crate::m6502::{self, Chip, Core, Hardware};
-use crate::pia::{Pia, Written};
 
 /// The CPU clock: about 1 MHz.
 pub const CLOCK: u64 = 1_000_000;
@@ -83,28 +84,34 @@ const LEDS: usize = 16 * 3;
 /// Everything the CPU sees: memory and the PIA.
 #[derive(Clone)]
 struct Io {
-    pia: Pia,
+    pia: Pia6821,
     mux: u8,
     keys: [u8; 2],
-    /// A pressed square, and when it lets go.
-    pressed: Option<Square>,
-    release: u64,
+    pressed: Buttons,
     now: u64,
-    leds: Matrix<LEDS>,
+    leds: LedMatrix<LEDS>,
 }
 
 impl Io {
     /// Port A: the selected file's pressed square or keys, low when pressed.
     fn input(&self) -> u8 {
         let data = match self.mux {
-            file @ 0..8 => match self.pressed {
-                Some(square) if u8::from(square.file()) == file => 1 << u8::from(square.rank()),
-                _ => 0,
-            },
+            file @ 0..8 => self.pressed.file(file),
             8 | 9 => self.keys[usize::from(self.mux & 1)],
             _ => 0,
         };
         !data
+    }
+
+    /// A write to the PIA; its port B selects the 7442's line and lights its LEDs.
+    fn pia_write(&mut self, address: u16, value: u8) {
+        if !self.pia.write(address, value).b {
+            return;
+        }
+        let data = self.pia.port_b(0);
+        self.mux = data & 0x0f;
+        self.leds
+            .drive(self.now, 1 << self.mux, u32::from(!data >> 4 & 7));
     }
 }
 
@@ -117,7 +124,7 @@ impl Io65 for Io {
             0x1000..=0x1fff => mem.rom[usize::from(address & 0x0fff)],
             0x0800..=0x0803 => {
                 let input = self.input();
-                self.pia.read(address, input, 0)
+                self.pia.read(address, input, 0).0
             }
             _ => 0,
         }
@@ -128,13 +135,7 @@ impl Io65 for Io {
         let address = address & 0x1fff;
         match address {
             0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)] = value,
-            0x0800..=0x0803 => {
-                if let Written::B(data) = self.pia.write(address, value) {
-                    self.mux = data & 0x0f;
-                    self.leds
-                        .set(self.now, 1 << self.mux, u32::from(!data >> 4 & 7));
-                }
-            }
+            0x0800..=0x0803 => self.pia_write(address, value),
             _ => {}
         }
     }
@@ -142,18 +143,12 @@ impl Io65 for Io {
 
 impl Hardware for Io {
     fn next_event(&self) -> u64 {
-        if self.pressed.is_some() {
-            self.release
-        } else {
-            u64::MAX
-        }
+        self.pressed.next_event()
     }
 
     fn advance(&mut self, _pins: &mut Pins, now: u64) {
         self.now = now;
-        if self.pressed.is_some() && now >= self.release {
-            self.pressed = None;
-        }
+        self.pressed.advance(now);
     }
 }
 
@@ -167,27 +162,12 @@ pub struct Leds {
 }
 
 impl Leds {
-    /// The ranks lit beside the board.
-    pub fn ranks(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&r| self.duty.lit(r, 1, LIT))
-            .fold(Bitboard::EMPTY, |b, r| {
-                b | Bitboard::from_rank(Rank::new(r))
-            })
-    }
-
-    /// The files lit below the board.
-    pub fn files(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&f| self.duty.lit(f, 0, LIT))
-            .fold(Bitboard::EMPTY, |b, f| {
-                b | Bitboard::from_file(File::new(f))
-            })
-    }
-
     /// The square shown: one rank and one file lit.
     pub fn square(&self) -> Option<Square> {
-        (self.ranks() & self.files()).single_square()
+        leds::crossing(
+            eight(|file| self.duty.lit(file, 0, LIT)),
+            eight(|rank| self.duty.lit(rank, 1, LIT)),
+        )
     }
 
     /// The promotion's piece shown (the third LED of lines 1, 3, 5, 7).
@@ -226,13 +206,12 @@ impl Machine {
                 .rom(base + 0x1000, base + 0x1fff, |a| usize::from(a & 0x0fff));
         }
         let io = Io {
-            pia: Pia::default(),
+            pia: Pia6821::default(),
             mux: 0,
             keys: [0; 2],
-            pressed: None,
-            release: 0,
+            pressed: Buttons::default(),
             now: 0,
-            leds: Matrix::new(3),
+            leds: LedMatrix::new(3),
         };
         Machine {
             core: Core::new(Chip::Nmos, mem, io),
@@ -256,8 +235,7 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let io = self.core.io_mut();
-        io.pressed = Some(square);
-        io.release = io.now + CLOCK * 150 / 1000;
+        io.pressed.press(square, io.now, CLOCK * 150 / 1000);
         self.run(seconds, stop)
     }
 
@@ -274,7 +252,7 @@ impl Machine {
         self.leds();
         self.run(LOOK * 2.0, stop)?;
         let leds = self.leds();
-        let mut lit = (0..8u32).filter(|&rank| leds.duty.lit(rank, 1, LIT));
+        let mut lit = (0..8).filter(|&rank| leds.duty.lit(rank, 1, LIT));
         Ok(match (lit.next(), lit.next()) {
             (Some(rank), None) => Some(rank as u8 + 1),
             _ => None,
@@ -298,7 +276,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
+use crate::player::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 impl PressureBoard for Machine {
     fn press_square(

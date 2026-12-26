@@ -20,9 +20,12 @@ use shakmaty::{File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::Variant;
+use crate::devices::leds::Duty;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lights, Memories};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::Program;
+use crate::player::steady::Steady;
 use crate::primo::{Lcd, SEGMENT, lcd_digits};
 use crate::rom::VerifiedSet;
 
@@ -62,7 +65,7 @@ impl Model {
         let mcu = &set[..set.len().min(0x4000)];
         let eprom = set.get(0x4000..).unwrap_or(&[]);
         let (low, high) = eprom.split_at(eprom.len().min(0x4000));
-        crate::hitachi::image(&[(0xc000, mcu), (0x4000, high), (0x8000, low)])
+        crate::image::placed(&[(0xc000, mcu), (0x4000, high), (0x8000, low)])
     }
 
     /// The RAM's window: its first address and its end.
@@ -202,7 +205,6 @@ impl Io63 for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -235,7 +237,6 @@ impl Machine {
         Machine {
             model,
             core: Core::new(Variant::Hd6301Y0, io, model.crystal(), memories),
-            looked: 0,
         }
     }
 
@@ -258,10 +259,9 @@ impl Machine {
     }
 
     /// The LCD's commons and segments since the last look.
-    pub fn lcd_lights(&mut self) -> Lights {
+    pub fn lcd_lights(&mut self) -> Duty<40> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lcd.take(since, now)
+        self.core.board.lcd.look(now)
     }
 
     /// The speaker's changes since the machine was switched on (a beep is many).
@@ -280,7 +280,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Position};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::primo::{DIGITS, level_number, level_shown, promotion_piece};
+use crate::primo::{level_number, level_shown};
 
 /// A key press, as Ronco's interfaces press them.
 const TAP: f64 = 0.6;
@@ -304,7 +304,7 @@ fn square_shown(letter: u8, digit: u8) -> Option<Square> {
         &[0x74, 0x76],
     ];
     let file = LETTERS.iter().position(|l| l.contains(&(letter & 0x7f)))?;
-    let rank = DIGITS.iter().position(|&d| d == digit & 0x7f)?;
+    let rank = seg7::RANKS.iter().position(|&d| d == digit & 0x7f)?;
     Some(Square::from_coords(
         File::new(file as u32),
         Rank::new(rank as u32),
@@ -315,9 +315,7 @@ fn square_shown(letter: u8, digit: u8) -> Option<Square> {
 /// castling as the king's move), or a promotion's piece and square (`q C8`); with the piece if
 /// shown.
 fn move_shown(position: &Chess, d: [u8; 4]) -> Option<(Move, bool)> {
-    if let (Some(piece), 0, Some(to)) =
-        (promotion_piece(d[0]), d[1] & 0x7f, square_shown(d[2], d[3]))
-    {
+    if let (Some(piece), 0, Some(to)) = (seg7::piece(d[0]), d[1] & 0x7f, square_shown(d[2], d[3])) {
         let mut moves = position
             .legal_moves()
             .into_iter()
@@ -368,7 +366,7 @@ impl Machine {
         self.press(Key::Square(to.rank() as u8), TAP, stop)?;
         self.lcd();
         self.run(TAP, stop)?;
-        let piece = promotion_piece(self.lcd()[0]);
+        let piece = seg7::piece(self.lcd()[0]);
         self.press(Key::Go, TAP, stop)?;
         Ok(piece)
     }
@@ -418,9 +416,7 @@ impl Hands for Machine {
     ) -> Option<Shown> {
         let start = self.seconds();
         let quiet = self.speaker();
-        let mut steady = 0;
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
         self.lcd();
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
@@ -429,15 +425,7 @@ impl Hands for Machine {
                 continue;
             }
             let shown = move_shown(position, digits);
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
-                let (m, told) = shown?;
+            if let Some(((m, told), since)) = steady.look(shown, self.seconds()) {
                 if !m.is_promotion() || told {
                     return Some(Shown { m, at: since });
                 }

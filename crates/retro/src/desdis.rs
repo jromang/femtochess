@@ -22,12 +22,16 @@
 use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Map, Mem, Memory};
+use crate::devices::board::Buttons;
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use m68k::{Processor, Size};
-use shakmaty::{File, Rank, Square};
+use shakmaty::Square;
 
-use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins as Pins68k, Shared};
+use crate::bus68k::{self, Bus68k, Io68k, Pins as Pins68k, Shared};
+use crate::devices::leds::{self, eight};
+use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
 
 /// The Mach IV's hash table.
@@ -168,8 +172,8 @@ struct Panel {
     lcd: u32,
     keys: u8,
     /// The square pressed now.
-    pressed: Option<Square>,
-    matrix: Matrix,
+    pressed: Buttons,
+    matrix: SteadyLeds,
     irq: bool,
     /// The cycle the slice started at, and the cycles run in it.
     base: u64,
@@ -214,13 +218,7 @@ impl Panel {
     /// The board (a rank, file h in bit 0) or the keys at `offset`, in bit 7, low when set.
     fn input(&self, offset: u32) -> u8 {
         let data = match self.line() {
-            line @ 0..8 => self.pressed.map_or(0, |square| {
-                if u32::from(square.rank()) == 7 - u32::from(line) {
-                    0x80 >> u32::from(square.file())
-                } else {
-                    0
-                }
-            }),
+            line @ 0..8 => self.pressed.rank(7 - line).reverse_bits(),
             8 => self.keys,
             _ => 0,
         };
@@ -421,10 +419,7 @@ pub struct Machine {
     model: Model,
     core: Core,
     cycles: u64,
-    ticks: u64,
-    next_tick: u64,
-    irq_until: u64,
-    pressed_until: u64,
+    irq: Pulse,
 }
 
 debug_by_time!(Machine);
@@ -442,8 +437,8 @@ impl Machine {
             select: 0,
             lcd: 0,
             keys: 0,
-            pressed: None,
-            matrix: Matrix::new(model.clock() * GAP_MS / 1000),
+            pressed: Buttons::default(),
+            matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
             irq: false,
             base: 0,
             elapsed: 0,
@@ -508,10 +503,10 @@ impl Machine {
             model,
             core,
             cycles: 0,
-            ticks: 0,
-            next_tick: model.clock() / 600,
-            irq_until: 0,
-            pressed_until: 0,
+            irq: Pulse::fleeting(
+                Periodic::new(model.clock(), 600),
+                model.clock() * model.pulse_ns() / 1_000_000_000,
+            ),
         }
     }
 
@@ -575,8 +570,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.panel().pressed = Some(square);
-        self.pressed_until = self.cycles + self.model.clock() * PRESSED_MS / 1000;
+        let (now, delay) = (self.cycles, self.model.clock() * PRESSED_MS / 1000);
+        self.panel().pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
@@ -597,7 +592,7 @@ impl Machine {
 /// The LEDs over a look, and the LCD.
 #[derive(Clone, Debug)]
 pub struct Leds {
-    look: bus68k::Look,
+    look: Glow,
     /// The LCD's digits, left to right.
     pub digits: [u8; 4],
 }
@@ -605,25 +600,20 @@ pub struct Leds {
 impl Leds {
     /// The LED of `row` (0 the ranks, 1 the files) and `column` was on all through the look.
     pub fn steady(&self, row: usize, column: usize) -> bool {
-        self.look.steady[(row * 8 + column) & 127]
+        self.look.steady(row, column)
     }
 
     /// The share of the look the LED of `row` and `column` was on.
     pub fn duty(&self, row: usize, column: usize) -> f32 {
-        self.look.duty[(row * 8 + column) & 127]
+        self.look.duty(row, column)
     }
 
     /// The square shown: one rank and one file lit all through the look.
     pub fn square(&self) -> Option<Square> {
-        let ranks: Vec<usize> = (0..8).filter(|&c| self.steady(0, c)).collect();
-        let files: Vec<usize> = (0..8).filter(|&c| self.steady(1, c)).collect();
-        match (ranks.as_slice(), files.as_slice()) {
-            ([rank], [file]) => Some(Square::from_coords(
-                File::new(*file as u32),
-                Rank::new(*rank as u32),
-            )),
-            _ => None,
-        }
+        leds::crossing(
+            eight(|file| self.steady(1, file)),
+            eight(|rank| self.steady(0, rank)),
+        )
     }
 
     /// `square`'s LEDs were on during the look, flashing or not.
@@ -648,7 +638,7 @@ impl Leds {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, PressureBoard};
+use crate::player::pressure::{self, FINGER, PressureBoard};
 
 /// How long to wait around a key or a square while a level is set (Ronco's interface).
 const TYPING: f64 = 0.5;
@@ -732,30 +722,14 @@ impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let clock = self.model.clock();
         let end = self.cycles + (seconds * clock as f64) as u64;
-        let pulse = clock * self.model.pulse_ns() / 1_000_000_000;
         while self.cycles < end {
             let now = self.cycles;
-            if now >= self.next_tick {
-                self.panel().irq = true;
-                self.irq_until = self.next_tick + pulse;
-                self.ticks += 1;
-                self.next_tick = (self.ticks + 1) * clock / 600;
-            }
-            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
-            let mut deadline = end.min(self.next_tick);
+            self.irq.update(now);
+            let (irq, change) = (self.irq.high(), self.irq.at());
             let panel = self.panel();
-            if panel.irq && now >= irq_until {
-                panel.irq = false;
-            }
-            if panel.pressed.is_some() && now >= pressed_until {
-                panel.pressed = None;
-            }
-            if panel.irq {
-                deadline = deadline.min(irq_until);
-            }
-            if panel.pressed.is_some() {
-                deadline = deadline.min(pressed_until);
-            }
+            panel.irq = irq;
+            panel.pressed.advance(now);
+            let deadline = end.min(change).min(panel.pressed.next_event());
             let used = self.run_slice((deadline - now).max(1) as u32)?;
             self.cycles += u64::from(used);
             if stop() {

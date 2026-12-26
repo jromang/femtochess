@@ -24,13 +24,18 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Buttons;
+use crate::devices::periodic::Periodic;
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use shakmaty::{File, Rank, Square};
+use shakmaty::Square;
 
 use crate::cmos65::{Chip, Core, blank_image, put};
+use crate::devices::led_sampler::LedSampler;
+use crate::devices::leds;
+use crate::devices::pcf2112::Displays;
 pub use crate::follow::Halt;
-use crate::pcf2112::Pcf2112;
 
 /// Cycles between two looks at the LEDs: not a divisor of the ticks, so that the looks fall at
 /// every point of the program's multiplexing.
@@ -248,55 +253,32 @@ struct Io {
     leds: u8,
     /// Mondial II's keypad selection (a high bit each).
     keypad: u8,
-    /// The Super Mondials' LCD latch: keypad rows (a low bit each) and the PCF2112s' lines.
-    lcd_latch: u8,
     /// The first Super Mondial's LED and board latches.
     led_latch: u8,
     board_latch: u8,
-    lcds: [Pcf2112; 2],
+    /// The Super Mondials' LCD latch: the keypad's rows (a low bit each) and the displays' lines.
+    displays: Displays,
     /// Modena's LCD shift register.
     lcd: u32,
     /// The square pressed now.
-    pressed: Option<Square>,
+    pressed: Buttons,
     /// Keys held down, by port.
     keys: [u8; 4],
-    /// How many looks found each LED lit (row × 8 + column), and the looks.
-    samples: [u16; 64],
-    sampled: u16,
+    samples: LedSampler<8, 64>,
 }
 
 impl Io {
-    /// The pressed square's bit in its rank's byte, if its rank is `rank`.
-    #[inline]
-    fn rank_bits(&self, rank: u32) -> u8 {
-        match self.pressed {
-            Some(square) if u32::from(square.rank()) == rank => 1 << u32::from(square.file()),
-            _ => 0,
-        }
-    }
-
-    /// The pressed square's bit in the byte of the selected ranks (`mux`, a high bit each).
-    #[inline]
-    fn selected_bits(&self, mux: u8) -> u8 {
-        match self.pressed {
-            Some(square) if mux & (1 << u32::from(square.rank())) != 0 => {
-                1 << u32::from(square.file())
-            }
-            _ => 0,
-        }
-    }
-
     /// The Super Mondials' input: the selected keypad rows' keys (two bits each) and the
     /// selected ranks, bit `offset` of each, in bit 7, low when pressed.
     #[inline]
     fn smondial_input(&self, offset: u16) -> u8 {
         let mut data = 0;
         for i in 0..4 {
-            if self.lcd_latch & (1 << i) == 0 {
+            if self.displays.latch() & (1 << i) == 0 {
                 data |= (self.keys[i] >> (offset & 3)) & 1;
             }
         }
-        data |= (self.selected_bits(self.mux) >> (offset & 7)) & 1;
+        data |= (self.pressed.on_ranks(self.mux) >> (offset & 7)) & 1;
         !(data << 7)
     }
 
@@ -316,45 +298,8 @@ impl Io {
 
     /// Counts the LEDs on now.
     fn sample(&mut self) {
-        self.sampled = self.sampled.saturating_add(1);
         let (rows, columns) = self.led_lines();
-        if rows == 0 || columns == 0 {
-            return;
-        }
-        for row in 0..8 {
-            if rows & (1 << row) != 0 {
-                for column in 0..8 {
-                    if columns & (1 << column) != 0 {
-                        let at = row * 8 + column;
-                        self.samples[at] = self.samples[at].saturating_add(1);
-                    }
-                }
-            }
-        }
-    }
-
-    /// The Super Mondials' LCD latch: one output at a time, the PCF2112s' lines among them.
-    fn set_lcd_latch(&mut self, address: u16, value: u8) {
-        let bit = 1u8 << (address & 7);
-        self.lcd_latch = if value & 0x80 != 0 {
-            self.lcd_latch | bit
-        } else {
-            self.lcd_latch & !bit
-        };
-        let on = value & 0x80 != 0;
-        match address & 7 {
-            4 => {
-                self.lcds[0].set_data(on);
-                self.lcds[1].set_data(on);
-            }
-            5 => self.lcds[1].set_dlen(on),
-            6 => {
-                self.lcds[0].set_clb(on);
-                self.lcds[1].set_clb(on);
-            }
-            7 => self.lcds[0].set_dlen(on),
-            _ => {}
-        }
+        self.samples.sample(u32::from(rows), u32::from(columns));
     }
 
     /// A bit of a 74259 latch.
@@ -381,7 +326,7 @@ impl Io65 for Io {
             Board::Mondial => match address {
                 0x1800..=0x1807 => {
                     let data = if self.mux < 8 {
-                        self.rank_bits(u32::from(self.mux))
+                        self.pressed.rank(self.mux)
                     } else {
                         self.keys[usize::from(self.mux & 1)]
                     };
@@ -395,7 +340,7 @@ impl Io65 for Io {
             },
             Board::Mondial2 => match address {
                 0x3000..=0x3007 => {
-                    let mut data = (self.selected_bits(self.mux) >> (address & 7)) & 1;
+                    let mut data = (self.pressed.on_ranks(self.mux) >> (address & 7)) & 1;
                     for i in 0..4 {
                         if self.keypad & (1 << i) != 0 {
                             data |= (self.keys[i] >> (address & 3)) & 1;
@@ -417,7 +362,7 @@ impl Io65 for Io {
             Board::Modena => match address {
                 0x7000 => {
                     let keys = if self.leds & 1 == 0 { self.keys[0] } else { 0 };
-                    keys | self.selected_bits(self.mux)
+                    keys | self.pressed.on_ranks(self.mux)
                 }
                 _ => 0xff,
             },
@@ -456,13 +401,13 @@ impl Io65 for Io {
                     self.board_latch = Io::latched(self.board_latch, address, value);
                     self.mux = self.board_latch;
                 }
-                0x6c00..=0x6c07 => self.set_lcd_latch(address, value),
+                0x6c00..=0x6c07 => self.displays.set(address, value & 0x80 != 0),
                 _ => {}
             },
             Board::SmondialB => match address {
                 0x2400 => self.leds = value,
                 0x2800 => self.mux = !value,
-                0x2c00..=0x2c07 => self.set_lcd_latch(address, value),
+                0x2c00..=0x2c07 => self.displays.set(address, value & 0x80 != 0),
                 _ => {}
             },
             Board::Modena => match address {
@@ -480,9 +425,8 @@ impl Io65 for Io {
 pub struct Machine {
     model: Model,
     cpu: Core<Io>,
-    next_tick: u64,
-    next_sample: u64,
-    pressed_until: u64,
+    tick: Periodic,
+    look: Periodic,
     /// The board turned round: the machine plays White from the top (its PLAY or ENT at the
     /// start, as Ronco's interfaces have it).
     turned: bool,
@@ -515,22 +459,19 @@ impl Machine {
             mux: 0,
             leds: 0,
             keypad: 0,
-            lcd_latch: 0,
             led_latch: 0,
             board_latch: 0,
-            lcds: [Pcf2112::default(); 2],
+            displays: Displays::default(),
             lcd: 0,
-            pressed: None,
+            pressed: Buttons::default(),
             keys: [0; 4],
-            samples: [0; 64],
-            sampled: 0,
+            samples: LedSampler::default(),
         };
         Machine {
             model,
             cpu: Core::new(model.chip(), mem, io),
-            next_tick: model.tick(),
-            next_sample: SAMPLE,
-            pressed_until: 0,
+            tick: Periodic::every(model.tick()),
+            look: Periodic::every(SAMPLE),
             turned: false,
         }
     }
@@ -569,19 +510,9 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let seen = self.seen(square);
-        self.cpu.bus().pressed = Some(seen);
-        self.pressed_until = self.cpu.cycles() + self.model.pressed();
+        let (now, delay) = (self.cpu.cycles(), self.model.pressed());
+        self.cpu.bus().pressed.press(seen, now, delay);
         self.run(seconds, stop)
-    }
-
-    /// The LEDs since the last call: how many looks found each lit (row × 8 + column), and
-    /// the looks.
-    pub fn take_samples(&mut self) -> ([u16; 64], u16) {
-        let io = self.cpu.bus();
-        (
-            std::mem::replace(&mut io.samples, [0; 64]),
-            std::mem::take(&mut io.sampled),
-        )
     }
 
     /// The displays' digits as 7-segment patterns, as MAME's outputs `digit0` to `digit7`: the
@@ -589,10 +520,7 @@ impl Machine {
     pub fn digits(&self) -> [u8; 8] {
         let io = self.cpu.bus_ref();
         match io.board {
-            Board::SmondialA | Board::SmondialB => {
-                let (a, b) = (io.lcds[0].digits(), io.lcds[1].digits());
-                [a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]]
-            }
+            Board::SmondialA | Board::SmondialB => io.displays.digits(),
             Board::Modena => {
                 let data = if io.leds & 0x10 != 0 { !io.lcd } else { io.lcd };
                 let d = data.to_le_bytes();
@@ -606,7 +534,7 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.digits()
             .iter()
-            .map(|&d| crate::mephisto::segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 }
@@ -623,20 +551,15 @@ pub struct Lines {
 impl Lines {
     /// The square shown: one file and one rank lit.
     pub fn square(&self) -> Option<Square> {
-        (self.files.is_power_of_two() && self.ranks.is_power_of_two()).then(|| {
-            Square::from_coords(
-                File::new(self.files.trailing_zeros()),
-                Rank::new(self.ranks.trailing_zeros()),
-            )
-        })
+        leds::crossing(self.files, self.ranks)
     }
 }
 
 impl Machine {
     /// The LEDs since the last call.
     pub fn lines(&mut self) -> Lines {
-        let (samples, n) = self.take_samples();
-        let lit = |row: usize, column: usize| n > 0 && samples[row * 8 + column] > n / 16;
+        let leds = self.cpu.bus().samples.take(16);
+        let lit = |row: usize, column: usize| leds.on(row, column);
         let mut lines = Lines::default();
         for i in 0..8 {
             let (file, rank, status) = match self.model.board() {
@@ -661,7 +584,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, PressureBoard};
+use crate::player::pressure::{self, FINGER, PressureBoard};
 
 /// A level: a number (Mondial and Mondial II: 1 to 16), or the square pressed after LEV (the
 /// others: `a2`, `c5`…).
@@ -711,17 +634,6 @@ impl Model {
             self,
             Model::Mondial2 | Model::Smondial | Model::SmondialAb | Model::SmondialB
         )
-    }
-}
-
-/// The piece a Mephisto's display names: D(ame), T(urm), L(äufer), S(pringer).
-fn promotion_letter(segments: u8) -> Option<Role> {
-    match segments & 0x7f {
-        0x5e => Some(Role::Queen),
-        0x31 => Some(Role::Rook),
-        0x38 => Some(Role::Bishop),
-        0x6d => Some(Role::Knight),
-        _ => None,
     }
 }
 
@@ -825,14 +737,14 @@ impl Machine {
             .map(|(_, role)| role),
             Board::SmondialA | Board::SmondialB => {
                 if pr(d[0], d[1]) {
-                    promotion_letter(d[3])
+                    seg7::german_piece(d[3])
                 } else if pr(d[4], d[5]) {
-                    promotion_letter(d[7])
+                    seg7::german_piece(d[7])
                 } else {
                     None
                 }
             }
-            Board::Modena => pr(d[3], d[2]).then(|| promotion_letter(d[0])).flatten(),
+            Board::Modena => pr(d[3], d[2]).then(|| seg7::german_piece(d[0])).flatten(),
         }
     }
 }
@@ -894,11 +806,9 @@ impl Clocked for Machine {
     /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let tick = self.model.tick();
         loop {
             let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.next_tick += tick;
+            if self.tick.due(now) {
                 let nmi = self.cpu.bus_ref().leds & 0x40 != 0;
                 let pins = &mut self.cpu.mem().pins;
                 match self.model.board() {
@@ -910,18 +820,15 @@ impl Clocked for Machine {
                     return Err(Halt::Stopped);
                 }
             }
-            if now >= self.next_sample {
-                self.next_sample += SAMPLE;
+            if self.look.due(now) {
                 self.cpu.bus().sample();
             }
-            let mut deadline = end.min(self.next_tick).min(self.next_sample);
-            if self.cpu.bus_ref().pressed.is_some() {
-                if now >= self.pressed_until {
-                    self.cpu.bus().pressed = None;
-                } else {
-                    deadline = deadline.min(self.pressed_until);
-                }
-            }
+            let pressed = &mut self.cpu.bus().pressed;
+            pressed.advance(now);
+            let deadline = end
+                .min(self.tick.at())
+                .min(self.look.at())
+                .min(pressed.next_event());
             if now >= end {
                 return Ok(());
             }

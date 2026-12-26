@@ -19,6 +19,10 @@
   the hardware (`new`), says how it is played (`follow::Hands`), and what its levels are and how
   a game begins on it (`opponent::Program`, with `insert` for a machine that takes cartridges).
   One engine, `opponent::Opponent`, plays them all.
+- **The chips and the hands**: a machine wires the chips of `crates/retro/src/devices/` (LED
+  matrices, 6821, 6522, 6530, 8255, Z80 PIO, HD44780, PCF2112, boards of buttons or magnets, periodic
+  interrupts, 7-segment digits) and holds no model of its own of them. How its moves are played and
+  read is one of the four traits of `crates/retro/src/player/`, by the kind of board it has.
 - **A new machine** of a known family is a line of its `models!`, and what sets its hardware apart.
   A new family is a module and a line of `FAMILIES`. The tests of `machines.rs` need no ROM: they
   check that each set is in one family, is in the catalogue, builds, and takes the

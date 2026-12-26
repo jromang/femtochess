@@ -27,12 +27,14 @@ use shakmaty::{CastlingSide, Chess, File, Move, Position, Rank, Role, Square};
 
 use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::i8080;
+use crate::devices::i8255::I8255;
+use crate::devices::led_sampler::{LedSampler, Lit};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::i8255::I8255;
-use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::opponent::Program;
+use crate::player::keypad::{self, ENTER, KEY, Keypad};
 use crate::rom::VerifiedSet;
-use crate::run80::{Lit, Memories, Sampler, Timebase};
+use crate::run80::{Memories, Timebase};
 
 models! {
     /// The machines of this driver, by their ROM set.
@@ -57,7 +59,7 @@ impl Model {
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
         let low = &set[..set.len().min(0x1000)];
         let high = set.get(0x1000..).unwrap_or(&[]);
-        crate::r65c02::image(&[(0, low), (0x2000, high)])
+        crate::image::placed(&[(0, low), (0x2000, high)])
     }
 
     /// The highest level the machine takes.
@@ -118,7 +120,7 @@ struct Io {
     /// keys (bit 0 EN, 1 DM, 2 CL).
     code: u8,
     keys: u8,
-    display: Sampler,
+    display: LedSampler<32, 512>,
 }
 
 /// The 555's time: 17 ms.
@@ -172,7 +174,7 @@ impl Io80 for Io {
 
     fn sample(&mut self) {
         self.display.sample(
-            u16::from(self.select & 0x0f),
+            u32::from(self.select & 0x0f),
             u32::from(self.segments & 0x7f),
         );
     }
@@ -209,7 +211,7 @@ impl Machine {
                 now: 0,
                 code: 0x0f,
                 keys: 0,
-                display: Sampler::default(),
+                display: LedSampler::default(),
             }),
             time: Timebase::new(CLOCK, None),
         }
@@ -241,7 +243,7 @@ impl Machine {
     /// 7-segment patterns (bit 0 segment a … bit 6 g). The program lights the last digit for a
     /// fifth of the others' time.
     pub fn display(&mut self) -> [u8; 4] {
-        let lit: Lit = self.io.display.take(100, 8);
+        let lit: Lit = self.io.display.take_bright(100, 8);
         std::array::from_fn(|digit| lit.row(digit) as u8)
     }
 }
@@ -251,10 +253,8 @@ impl Machine {
 use crate::follow::{Clocked, Hands, Shown};
 
 /// The Chess Challenger's ranks A to H and files 1 to 8 (its 6 without a top bar).
-const CC1_RANKS: [u8; 8] = FILES_LOW_G;
+const CC1_RANKS: [u8; 8] = seg7::FILES_LOW_G;
 const CC1_FILES: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7c, 0x07, 0x7f];
-/// The UCC10's digits for its levels 1 to 10 (10: `0`), as Ronco's interface reads them.
-const LEVEL_DIGITS: [u8; 10] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x3f];
 /// A castling on the display: `000` queenside, `00` kingside.
 const QUEENSIDE: [u8; 4] = [0x3f, 0x3f, 0x3f, 0];
 const KINGSIDE: [u8; 4] = [0x3f, 0x3f, 0, 0];
@@ -295,14 +295,14 @@ impl Machine {
                 }
                 self.display();
                 self.run(ENTER, stop)?;
-                Ok(self.display()[3] == LEVEL_DIGITS[usize::from(n - 1)])
+                Ok(seg7::digit(self.display()[3]) == Some(n))
             }
             Model::Cc10c => {
-                let wanted = LEVEL_DIGITS[usize::from(n - 1)];
                 for _ in 0..12 {
                     self.display();
                     self.run(keypad::LOOK, stop)?;
-                    if self.display()[3] == wanted {
+                    // `0` for the tenth.
+                    if seg7::digit(self.display()[3]) == Some(n % 10) {
                         return Ok(true);
                     }
                     self.press(Key::Clear, KEY, stop)?;
@@ -387,10 +387,10 @@ impl Keypad for Player {
         let (files, ranks) = if self.machine.model == Model::Cc1 {
             (&CC1_FILES, &CC1_RANKS)
         } else {
-            (&FILES_LOW_G, &RANKS)
+            (&seg7::FILES_LOW_G, &seg7::RANKS)
         };
-        let from = keypad::square_in(d[0], d[1], files, ranks).map(|s| self.seen(s));
-        let to = keypad::square_in(d[2], d[3], files, ranks).map(|s| self.seen(s));
+        let from = seg7::square_in(d[0], d[1], files, ranks).map(|s| self.seen(s));
+        let to = seg7::square_in(d[2], d[3], files, ranks).map(|s| self.seen(s));
         keypad::move_shown(position, from, to)
     }
 }

@@ -22,13 +22,22 @@
 
 use std::sync::Arc;
 
+pub(crate) mod panel;
+
+pub use panel::Key;
+use panel::{Panel, Question};
+
 use crate::bus65::{self, Io65, Mem, Memory};
 use crate::cpu::m65::{Cpu, R65c02};
+use crate::devices::board::START;
+use crate::devices::periodic::Periodic;
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
 use crate::cmos65::{blank_image, put};
+use crate::devices::led_sampler::LedSampler;
 pub use crate::follow::Halt;
 use crate::follow::{Clocked, Hands, Shown};
 
@@ -174,98 +183,6 @@ impl Model {
     }
 }
 
-/// The keys, as MAME's `KEY.0` and `KEY.1` ports of the modular machines; the B&P's are the
-/// same keys elsewhere ([`Key::bank_bit`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Key {
-    Cl,
-    Pos,
-    Mem,
-    Info,
-    Lev,
-    Ent,
-    /// Right, White, 0.
-    White,
-    /// Left, Black, 9.
-    Black,
-    /// E, 5, Queen.
-    E5,
-    /// F, 6, King.
-    F6,
-    /// G, 7 (the B&P's BEST).
-    G7,
-    /// A, 1, Pawn.
-    A1,
-    /// H, 8 (the B&P's MON).
-    H8,
-    /// B, 2, Knight.
-    B2,
-    /// C, 3, Bishop.
-    C3,
-    /// D, 4, Rook.
-    D4,
-}
-
-impl Key {
-    /// The key's bank and bit, on the modular keyboard or the B&P's (`bup`).
-    fn bank_bit(self, bup: bool) -> (usize, u8) {
-        if bup {
-            return match self {
-                Key::A1 => (0, 0x01),
-                Key::B2 => (0, 0x02),
-                Key::C3 => (0, 0x04),
-                Key::D4 => (0, 0x08),
-                Key::E5 => (0, 0x10),
-                Key::F6 => (0, 0x20),
-                Key::White => (0, 0x40),
-                Key::Black => (0, 0x80),
-                Key::Cl => (1, 0x01),
-                Key::Ent => (1, 0x02),
-                Key::G7 => (1, 0x04),
-                Key::Info => (1, 0x08),
-                Key::H8 => (1, 0x10),
-                Key::Pos => (1, 0x20),
-                Key::Lev => (1, 0x40),
-                Key::Mem => (1, 0x80),
-            };
-        }
-        match self {
-            Key::Cl => (0, 0x01),
-            Key::Pos => (0, 0x02),
-            Key::Mem => (0, 0x04),
-            Key::Info => (0, 0x08),
-            Key::Lev => (0, 0x10),
-            Key::Ent => (0, 0x20),
-            Key::White => (0, 0x40),
-            Key::Black => (0, 0x80),
-            Key::E5 => (1, 0x01),
-            Key::F6 => (1, 0x02),
-            Key::G7 => (1, 0x04),
-            Key::A1 => (1, 0x08),
-            Key::H8 => (1, 0x10),
-            Key::B2 => (1, 0x20),
-            Key::C3 => (1, 0x40),
-            Key::D4 => (1, 0x80),
-        }
-    }
-
-    /// The key of a digit, 0 to 9.
-    pub fn digit(n: u8) -> Key {
-        [
-            Key::White,
-            Key::A1,
-            Key::B2,
-            Key::C3,
-            Key::D4,
-            Key::E5,
-            Key::F6,
-            Key::G7,
-            Key::H8,
-            Key::Black,
-        ][usize::from(n.min(9))]
-    }
-}
-
 /// Everything the CPU sees: memory and the I/O chips.
 #[derive(Clone)]
 struct Io {
@@ -284,9 +201,8 @@ struct Io {
     keys: [u8; 2],
     /// Board LEDs seen lit since the last look.
     lit: u64,
-    /// How many samples found each board LED lit since the last look, and the samples.
-    samples: [u16; 64],
-    sampled: u16,
+    /// The board LEDs at each look: which are lit steadily.
+    samples: LedSampler<8, 64>,
 }
 
 impl Io {
@@ -328,21 +244,8 @@ impl Io {
 
     /// Counts the board LEDs on now.
     fn sample(&mut self) {
-        self.sampled = self.sampled.saturating_add(1);
-        if self.leds == 0 {
-            return;
-        }
-        let selected = !self.mux;
-        for rank in 0..8 {
-            if selected & (1 << rank) != 0 {
-                for file in 0..8 {
-                    if self.leds & (1 << file) != 0 {
-                        let at = rank * 8 + file;
-                        self.samples[at] = self.samples[at].saturating_add(1);
-                    }
-                }
-            }
-        }
+        self.samples
+            .sample(u32::from(!self.mux), u32::from(self.leds));
     }
 
     #[inline]
@@ -451,8 +354,8 @@ pub struct Machine {
     /// The RAM, and the 64 KB the program's addresses read: its ROM, the module in the slot.
     mem: Memory,
     io: Io,
-    next_tick: u64,
-    next_sample: u64,
+    tick: Periodic,
+    look: Periodic,
     /// The B&P's and MM II's piece lit alone, its move not on the display, and for how many
     /// looks.
     alone: Option<(Square, u32)>,
@@ -493,14 +396,10 @@ impl Machine {
             mux: 0xff,
             leds: 0,
             lcd: 0,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             keys: [0; 2],
             lit: 0,
-            samples: [0; 64],
-            sampled: 0,
+            samples: LedSampler::default(),
         };
         let mut io = io;
         let mut cpu = Cpu::new();
@@ -510,8 +409,8 @@ impl Machine {
             cpu,
             mem,
             io,
-            next_tick: model.tick(),
-            next_sample: SAMPLE,
+            tick: Periodic::every(model.tick()),
+            look: Periodic::every(SAMPLE),
             alone: None,
             lifted: None,
         }
@@ -548,22 +447,13 @@ impl Machine {
         self.run(seconds, stop)
     }
 
-    /// The board LEDs seen lit since the last call.
     /// The board LEDs on in one sample of sixteen or more since the last call (the
     /// multiplexing's passing glimmers left out).
     pub fn take_steady(&mut self) -> Bitboard {
-        let io = &mut self.io;
-        let samples = std::mem::replace(&mut io.samples, [0; 64]);
-        let n = std::mem::take(&mut io.sampled);
-        let mut lit = Bitboard::EMPTY;
-        for (i, &count) in samples.iter().enumerate() {
-            if n > 0 && count > n / 16 {
-                lit.add(Square::new(i as u32));
-            }
-        }
-        lit
+        self.io.samples.take(16).squares()
     }
 
+    /// The board LEDs seen lit since the last call.
     pub fn take_lit(&mut self) -> Bitboard {
         Bitboard(std::mem::take(&mut self.io.lit))
     }
@@ -589,7 +479,7 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 
@@ -599,47 +489,11 @@ impl Machine {
     }
 }
 
-/// A 7-segment pattern as a character.
-pub(crate) fn segment_char(pattern: u8) -> char {
-    match pattern {
-        0x00 => ' ',
-        0x3f => '0',
-        0x06 => '1',
-        0x5b => '2',
-        0x4f => '3',
-        0x66 => '4',
-        0x6d => '5',
-        0x7d => '6',
-        0x07 => '7',
-        0x7f => '8',
-        0x6f => '9',
-        0x77 => 'A',
-        0x7c => 'b',
-        0x39 => 'C',
-        0x5e => 'd',
-        0x79 => 'E',
-        0x71 => 'F',
-        0x3d => 'G',
-        0x76 => 'H',
-        0x38 => 'L',
-        0x54 => 'n',
-        0x5c => 'o',
-        0x73 => 'P',
-        0x6e => 'y',
-        0x50 => 'r',
-        0x31 => 'T',
-        0x30 => 'I',
-        0x40 => '-',
-        0x08 => '_',
-        _ => '?',
-    }
-}
-
 // ---- The machine as an engine ----
 
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// A level as the machine's keys set it: `LEV`, then for the blitz levels of MM IV and MM V
 /// `LEV` again, a digit, `ENT`. The B&P steps LEV through its blitz and tournament levels.
@@ -811,34 +665,27 @@ impl Program for Machine {
 /// is lifted.
 const ALONE: u32 = 5;
 
-/// The piece a Mephisto's display names: D(ame), T(urm), L(äufer), S(pringer).
-fn promotion_letter(segments: u8) -> Option<Role> {
-    match segments & 0x7f {
-        0x5e => Some(Role::Queen),
-        0x31 => Some(Role::Rook),
-        0x38 => Some(Role::Bishop),
-        0x6d => Some(Role::Knight),
-        _ => None,
+/// The key of a promotion's piece.
+fn promotion_key(role: Role) -> Key {
+    match role {
+        Role::Rook => Key::D4,
+        Role::Bishop => Key::C3,
+        Role::Knight => Key::B2,
+        _ => Key::E5,
     }
 }
 
-/// The square two digits of the display name: a file's letter, a rank's digit.
-fn display_square(file: u8, rank: u8) -> Option<Square> {
-    const FILES: [u8; 8] = [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76];
-    const RANKS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
-    let file = FILES.iter().position(|&f| f == file & 0x7f)?;
-    let rank = RANKS.iter().position(|&r| r == rank & 0x7f)?;
-    Some(Square::from_coords(
-        shakmaty::File::new(file as u32),
-        Rank::new(rank as u32),
-    ))
-}
-
-impl SensorBoard for Machine {
+impl Panel for Machine {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
 
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+}
+
+impl SensorBoard for Machine {
     fn set_square(
         &mut self,
         square: Square,
@@ -847,32 +694,6 @@ impl SensorBoard for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         Machine::set_square(self, square, occupied, seconds, stop)
-    }
-
-    fn display_text(&self) -> String {
-        Machine::display_text(self)
-    }
-
-    fn display(&self) -> [u8; 4] {
-        Machine::display(self)
-    }
-
-    /// INFO, 1, then 0 to the next page, INFO to close (Ronco's interface for MM IV, Rebel 5);
-    /// the B&P and MM II show their promotion unasked.
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        if self.model.move_on_display() {
-            return None;
-        }
-        Some((&[Key::Info, Key::A1], Key::White, Key::Info))
-    }
-
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::D4,
-            Role::Bishop => Key::C3,
-            Role::Knight => Key::B2,
-            _ => Key::E5,
-        }
     }
 
     /// Two LEDs lit: a piece of the side to move, and where it goes (a castling shows the
@@ -897,8 +718,8 @@ impl SensorBoard for Machine {
             }
             let digits = self.display();
             let shown = (
-                display_square(digits[0], digits[1]),
-                display_square(digits[2], digits[3]),
+                seg7::square(digits[0], digits[1]),
+                seg7::square(digits[2], digits[3]),
             );
             // A piece lit alone, no move on the display: an announcement (`MAT`, ` M 1`), the
             // piece lifted after a while ([`SensorBoard::between_looks`]).
@@ -915,7 +736,7 @@ impl SensorBoard for Machine {
                 let from = (lit & position.us()).single_square()?;
                 let to = (lit & !Bitboard::from_square(from)).single_square()?;
                 let m =
-                    crate::follow::move_from_to(position, from, to, promotion_letter(digits[3]))?;
+                    crate::follow::move_from_to(position, from, to, seg7::german_piece(digits[3]))?;
                 return m.is_promotion().then_some(m);
             }
             if let (Some(from), Some(to)) = shown {
@@ -926,8 +747,7 @@ impl SensorBoard for Machine {
             }
             // A move that mates may light its two squares, the display left as it was.
         }
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        let (from, to) = sensors::two_lit(position, lit)?;
         crate::follow::move_from_to(position, from, to, None)
     }
 
@@ -945,11 +765,6 @@ impl SensorBoard for Machine {
         Ok(())
     }
 
-    /// The B&P and MM II take the piece's key alone (Ronco's interfaces).
-    fn promotion_entered(&self) -> bool {
-        self.promotion_pages().is_some()
-    }
-
     /// The B&P and MM II wait for their own promotion's piece on its key, `Pr` and the piece
     /// shown until then (Ronco's interfaces).
     fn own_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -957,8 +772,7 @@ impl SensorBoard for Machine {
             return Ok(());
         }
         self.run(0.5, stop)?;
-        let key = self.promotion_key(role);
-        self.press(key, FINGER, stop)
+        Machine::press(self, promotion_key(role), FINGER, stop)
     }
 
     /// A second, as Ronco's plugin waits once a move shows (MM IV Rebel, like the Polgar,
@@ -979,16 +793,43 @@ impl SensorBoard for Machine {
             sensors::LOOK
         }
     }
+
+    fn before_move(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.clear_time(stop)
+    }
+
+    /// The piece's key and ENT; the B&P and MM II take the key alone (Ronco's interfaces).
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = promotion_key(role);
+        Machine::press(self, key, FINGER, stop)?;
+        if self.model.move_on_display() {
+            return Ok(());
+        }
+        Machine::press(self, Key::Ent, FINGER, stop)
+    }
+
+    /// INFO, 1, then 0 to the next page, INFO to close (Ronco's interface for MM IV, Rebel 5);
+    /// the B&P and MM II show their promotion unasked.
+    fn promotion_asked(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Role>, Halt> {
+        if self.model.move_on_display() {
+            return Ok(None);
+        }
+        let question = Question {
+            open: &[Key::Info, Key::A1],
+            next: Key::White,
+            close: Key::Info,
+        };
+        self.ask_promotion(&question, stop)
+    }
 }
 
 impl Clocked for Machine {
     /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let (tick, nmi) = (self.model.tick(), self.model.board() == Board::Mm4);
+        let nmi = self.model.board() == Board::Mm4;
         loop {
-            if self.cpu.cycles() >= self.next_tick {
-                self.next_tick += tick;
+            if self.tick.due(self.cpu.cycles()) {
                 if nmi {
                     self.mem.pins.set_nmi(true);
                 } else {
@@ -998,15 +839,14 @@ impl Clocked for Machine {
                     return Err(Halt::Stopped);
                 }
             }
-            if self.cpu.cycles() >= self.next_sample {
-                self.next_sample += SAMPLE;
+            if self.look.due(self.cpu.cycles()) {
                 self.io.sample();
             }
             if self.cpu.cycles() >= end {
                 return Ok(());
             }
             // A CPU that waits (WAI) steps a cycle at a time.
-            self.mem.pins.deadline = end.min(self.next_tick).min(self.next_sample);
+            self.mem.pins.deadline = end.min(self.tick.at()).min(self.look.at());
             let bus = &mut self.mem.bus(&mut self.io);
             let running = if nmi {
                 bus65::run_flat::<_, 0x4000, false>(&mut self.cpu, bus)

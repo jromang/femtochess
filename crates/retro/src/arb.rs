@@ -20,6 +20,9 @@
 use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Mem, Memory, Pins};
+use crate::devices::board::START;
+use crate::devices::leds::{self, Duty, LedMatrix};
+use crate::devices::via6522::{Output, Via6522};
 use crate::m6502;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
@@ -143,178 +146,15 @@ impl Key {
     }
 }
 
-/// A 6522 VIA: its ports and two timers, as the program uses them.
-#[derive(Clone, Debug, Default)]
-struct Via {
-    out_a: u8,
-    out_b: u8,
-    ddr_a: u8,
-    ddr_b: u8,
-    /// Timer 1: its latch and counter, running or not.
-    t1_latch: u16,
-    t1: i32,
-    t1_armed: bool,
-    t2_latch_low: u8,
-    t2: i32,
-    t2_armed: bool,
-    acr: u8,
-    pcr: u8,
-    ifr: u8,
-    ier: u8,
-}
-
-const T1: u8 = 0x40;
-const T2: u8 = 0x20;
-
-impl Via {
-    fn irq(&self) -> bool {
-        self.ifr & self.ier & 0x7f != 0
-    }
-
-    /// The CPU cycle from which an armed timer has run out (its interrupt flag set), the VIA
-    /// at CPU cycle `at`, a VIA cycle lasting `divider` CPU cycles; `u64::MAX` if none runs.
-    fn next_event(&self, at: u64, divider: u64) -> u64 {
-        // A timer runs out once it has counted its value and one more.
-        let out = |count: i32| at + (u64::try_from(count.max(0)).unwrap_or(0) + 1) * divider;
-        let mut next = u64::MAX;
-        if self.t1_armed {
-            next = out(self.t1);
-        }
-        if self.t2_armed && self.acr & 0x20 == 0 {
-            next = next.min(out(self.t2));
-        }
-        next
-    }
-
-    /// Port A's pins as the CPU writes them: inputs read high.
-    fn port_a(&self) -> u8 {
-        (self.out_a & self.ddr_a) | !self.ddr_a
-    }
-
-    fn port_b(&self) -> u8 {
-        (self.out_b & self.ddr_b) | !self.ddr_b
-    }
-
-    /// Lets `cycles` VIA cycles go by.
-    fn tick(&mut self, cycles: u64) {
-        let cycles = cycles as i32;
-        self.t1 -= cycles;
-        if self.t1 < 0 {
-            if self.t1_armed {
-                self.ifr |= T1;
-                // Free-running: reloaded from the latch (period: the latch and 2 cycles).
-                if self.acr & 0x40 != 0 {
-                    let period = i32::from(self.t1_latch) + 2;
-                    while self.t1 < 0 {
-                        self.t1 += period;
-                    }
-                } else {
-                    self.t1_armed = false;
-                }
-            }
-            if !self.t1_armed {
-                self.t1 = self.t1.rem_euclid(0x1_0000);
-            }
-        }
-        // Timer 2 counts phi2 cycles unless it counts pulses on PB6.
-        if self.acr & 0x20 == 0 {
-            self.t2 -= cycles;
-            if self.t2 < 0 {
-                if self.t2_armed {
-                    self.ifr |= T2;
-                    self.t2_armed = false;
-                }
-                self.t2 = self.t2.rem_euclid(0x1_0000);
-            }
-        }
-    }
-
-    /// Reads register `reg`; `input_a` gives port A's pins.
-    fn read(&mut self, reg: u8, input_a: u8) -> u8 {
-        let flags = |ifr: u8, ier: u8| ifr | if ifr & ier & 0x7f != 0 { 0x80 } else { 0 };
-        match reg & 0x0f {
-            0x0 => self.out_b & self.ddr_b | !self.ddr_b,
-            0x1 | 0xf => (input_a & !self.ddr_a) | (self.out_a & self.ddr_a),
-            0x2 => self.ddr_b,
-            0x3 => self.ddr_a,
-            0x4 => {
-                self.ifr &= !T1;
-                self.t1.max(0) as u8
-            }
-            0x5 => (self.t1.max(0) >> 8) as u8,
-            0x6 => self.t1_latch as u8,
-            0x7 => (self.t1_latch >> 8) as u8,
-            0x8 => {
-                self.ifr &= !T2;
-                self.t2.max(0) as u8
-            }
-            0x9 => (self.t2.max(0) >> 8) as u8,
-            0xb => self.acr,
-            0xc => self.pcr,
-            0xd => flags(self.ifr, self.ier),
-            0xe => self.ier | 0x80,
-            _ => 0,
-        }
-    }
-
-    /// Writes register `reg`; whether port A or B was written.
-    fn write(&mut self, reg: u8, value: u8) -> (bool, bool) {
-        match reg & 0x0f {
-            0x0 => {
-                self.out_b = value;
-                return (false, true);
-            }
-            0x1 | 0xf => {
-                self.out_a = value;
-                return (true, false);
-            }
-            0x2 => {
-                self.ddr_b = value;
-                return (false, true);
-            }
-            0x3 => {
-                self.ddr_a = value;
-                return (true, false);
-            }
-            0x4 | 0x6 => self.t1_latch = (self.t1_latch & 0xff00) | u16::from(value),
-            0x5 => {
-                self.t1_latch = (self.t1_latch & 0x00ff) | u16::from(value) << 8;
-                self.t1 = i32::from(self.t1_latch) + 1;
-                self.t1_armed = true;
-                self.ifr &= !T1;
-            }
-            0x7 => {
-                self.t1_latch = (self.t1_latch & 0x00ff) | u16::from(value) << 8;
-                self.ifr &= !T1;
-            }
-            0x8 => self.t2_latch_low = value,
-            0x9 => {
-                self.t2 = (i32::from(value) << 8 | i32::from(self.t2_latch_low)) + 1;
-                self.t2_armed = true;
-                self.ifr &= !T2;
-            }
-            0xb => self.acr = value,
-            0xc => self.pcr = value,
-            0xd => self.ifr &= !(value & 0x7f),
-            0xe => {
-                if value & 0x80 != 0 {
-                    self.ier |= value & 0x7f;
-                } else {
-                    self.ier &= !value;
-                }
-            }
-            _ => {}
-        }
-        (false, false)
-    }
-}
+/// The 74145's nine rows of twelve LEDs.
+const LEDS: usize = 9 * 12;
 
 /// The I/O the CPU sees: the VIA and what it drives.
 #[derive(Clone)]
 struct Io {
     v2: bool,
     more_ram: bool,
-    via: Via,
+    via: Via6522,
     /// The 74145's input: a file (0 to 7) or the keys (8).
     mux: u8,
     /// Its decoded row (bits 0 to 8), and the LED column groups latched.
@@ -326,31 +166,24 @@ struct Io {
     occupied: Bitboard,
     /// The CPU's cycle count at the instruction running.
     now: u64,
-    /// The VIA's time, in CPU cycles, brought up to date; CPU cycles a VIA cycle lasts.
-    via_at: u64,
+    /// CPU cycles a VIA cycle lasts.
     divider: u64,
-    /// When the LEDs' on-times were last brought up to date.
-    since: u64,
-    /// Cycles each LED was on since the last look: row (0 to 8) × 12 + column.
-    on: Vec<u64>,
+    leds: LedMatrix<LEDS>,
 }
 
 impl Io {
-    /// Brings the VIA up to CPU cycle `now`: the whole VIA cycles since (counted at each
-    /// instruction or at once, its timers come to the same).
+    /// Brings the VIA up to CPU cycle `now`: its timers, run out or not (what they drive on PB7
+    /// goes nowhere).
     fn catch_up(&mut self, now: u64) {
-        let via_cycles = (now - self.via_at) / self.divider;
-        self.via_at += via_cycles * self.divider;
-        self.via.tick(via_cycles);
+        self.now = now;
+        self.via.advance(now / self.divider);
     }
 
     /// The VIA's interrupt on the line; the slice ends where a timer runs out.
     fn lines(&self, pins: &mut Pins) {
         pins.set_irq(self.via.irq());
-        pins.set_deadline(
-            pins.deadline
-                .min(self.via.next_event(self.via_at, self.divider)),
-        );
+        let event = self.via.next_event().saturating_mul(self.divider);
+        pins.set_deadline(pins.deadline.min(event));
     }
 
     /// Port A's pins: the selected file's magnets (a low bit per occupied rank, rank 1 in
@@ -371,28 +204,8 @@ impl Io {
         !data
     }
 
-    /// Adds the time since the last change to the LEDs that were on.
-    fn settle(&mut self) {
-        let elapsed = self.now.saturating_sub(self.since);
-        self.since = self.now;
-        if elapsed == 0 {
-            return;
-        }
-        for row in 0..9 {
-            if self.led_rows & (1 << row) == 0 {
-                continue;
-            }
-            for column in 0..12 {
-                if self.led_data & (1 << column) != 0 {
-                    self.on[row * 12 + column] += elapsed;
-                }
-            }
-        }
-    }
-
     /// What the VIA's ports drive now: the 74145, the LED latch and its groups.
     fn ports_changed(&mut self) {
-        self.settle();
         let b = self.via.port_b();
         self.mux = b & 0x0f;
         self.led_rows = (1u16 << self.mux) & 0x1ff;
@@ -407,12 +220,14 @@ impl Io {
         }
         let latch = u16::from(self.led_latch);
         self.led_data = (self.led_data & !mask) | ((latch << 8 | latch) & mask);
+        self.leds
+            .drive(self.now, u32::from(self.led_rows), u32::from(self.led_data));
     }
 
-    fn via_register(address: u16) -> Option<u8> {
+    fn via_register(address: u16) -> Option<u16> {
         (0x8000..=0x9fff)
             .contains(&address)
-            .then_some((address & 0x0f) as u8)
+            .then_some(address & 0x0f)
     }
 
     /// The RAM's index of `address`, if it is RAM.
@@ -434,7 +249,7 @@ impl Io {
     fn bus_read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
         if let Some(reg) = Io::via_register(address) {
             let input = self.input_a();
-            return self.via.read(reg, input);
+            return self.via.read(reg, self.now / self.divider, input, 0xff);
         }
         if let Some(i) = self.ram_index(address) {
             return mem.ram[i];
@@ -445,8 +260,7 @@ impl Io {
     /// A write as the machine's bus takes it.
     fn bus_write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
         if let Some(reg) = Io::via_register(address) {
-            let (a, b) = self.via.write(reg, value);
-            if a || b {
+            if self.via.write(reg, value, self.now / self.divider) != Output::None {
                 self.ports_changed();
             }
             return;
@@ -461,16 +275,14 @@ impl Io {
 /// interrupt and next event set after.
 impl Io65 for Io {
     fn read(&mut self, mem: &mut Mem<'_>, address: u16) -> u8 {
-        self.now = mem.pins.now();
-        self.catch_up(self.now);
+        self.catch_up(mem.pins.now());
         let value = self.bus_read(mem, address);
         self.lines(mem.pins);
         value
     }
 
     fn write(&mut self, mem: &mut Mem<'_>, address: u16, value: u8) {
-        self.now = mem.pins.now();
-        self.catch_up(self.now);
+        self.catch_up(mem.pins.now());
         self.bus_write(mem, address, value);
         self.lines(mem.pins);
     }
@@ -513,7 +325,7 @@ impl Core {
 /// The board LEDs over a look: the share of the time each was on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Leds {
-    duty: Vec<f32>,
+    duty: Duty<LEDS>,
 }
 
 /// An LED on for this share of a look is lit: nine rows share the time, and a move's square
@@ -522,23 +334,12 @@ const LIT: f32 = 0.02;
 
 impl Leds {
     fn lit(&self, row: usize, column: usize) -> bool {
-        self.duty[row * 12 + column] > LIT
+        self.duty.lit(row, column, LIT)
     }
 
     /// The squares lit.
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for file in 0..8 {
-            for rank in 0..8 {
-                if self.lit(file, rank) {
-                    lit.add(Square::from_coords(
-                        File::new(file as u32),
-                        Rank::new(rank as u32),
-                    ));
-                }
-            }
-        }
-        lit
+        leds::squares(|file, rank| self.lit(file, rank))
     }
 
     /// The status LED `column` (the row of the keys' line).
@@ -552,7 +353,6 @@ impl Leds {
 pub struct Machine {
     model: Model,
     cpu: Core,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -579,22 +379,17 @@ impl Machine {
         let io = Io {
             v2: model.v2(),
             more_ram: model.more_ram(),
-            via: Via::default(),
+            via: Via6522::counting_on(),
             mux: 0,
             led_rows: 0,
             led_group: 0,
             led_latch: 0,
             led_data: 0,
             keys: 0,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             now: 0,
-            via_at: 0,
             divider: model.via_divider(),
-            since: 0,
-            on: vec![0; 9 * 12],
+            leds: LedMatrix::new(12),
         };
         let mut cpu = Core {
             cpu: Cpu65::new(if model.v2() {
@@ -606,11 +401,7 @@ impl Machine {
             io,
         };
         cpu.cpu.reset(&mut cpu.mem.bus(&mut cpu.io));
-        Machine {
-            model,
-            cpu,
-            looked: 0,
-        }
+        Machine { model, cpu }
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -640,53 +431,23 @@ impl Machine {
     /// The LEDs since the last look.
     pub fn leds(&mut self) -> Leds {
         let now = self.cpu.cycles();
-        let io = self.cpu.io();
-        io.now = now;
-        io.settle();
-        let span = (now - self.looked).max(1) as f32;
-        self.looked = now;
-        let on = std::mem::replace(&mut self.cpu.io().on, vec![0; 9 * 12]);
         Leds {
-            duty: on.iter().map(|&t| t as f32 / span).collect(),
+            duty: self.cpu.io().leds.look(now),
         }
     }
 }
 
 // ---- The machine as an engine ----
 
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::mephisto::Key as MephistoKey;
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a look at the LEDs lasts.
 const LOOK: f64 = 0.25;
 
 impl SensorBoard for Machine {
-    /// The shared moves press only CL (on a display the ARB has not) and a promotion's piece
-    /// (as the Mephistos name them: F6 the queen, E5 the rook, D4 the bishop, C3 the knight):
-    /// Sargon 4.0 takes it from its piece keys; Sargon 2.5 and 3.5 take a queen whatever is
-    /// pressed (Ronco's interface), so nothing is pressed.
-    fn press(
-        &mut self,
-        key: MephistoKey,
-        seconds: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
-        let piece = match key {
-            MephistoKey::F6 => Some(Key::Queen),
-            MephistoKey::E5 => Some(Key::Rook),
-            MephistoKey::D4 => Some(Key::ChangeColor),
-            MephistoKey::C3 => Some(Key::ChangeLevel),
-            _ => None,
-        };
-        match piece {
-            Some(key) if self.model.gms() => Machine::press(self, key, seconds, stop),
-            _ => Machine::run(self, seconds, stop),
-        }
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -697,32 +458,10 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        String::new()
-    }
-
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    fn promotion_key(&self, role: Role) -> MephistoKey {
-        match role {
-            Role::Rook => MephistoKey::E5,
-            Role::Bishop => MephistoKey::D4,
-            Role::Knight => MephistoKey::C3,
-            _ => MephistoKey::F6,
-        }
-    }
-
     /// GMS 4.0 flashes its move's square once a second (on half the time): a look lasts a
     /// whole flash.
     fn look(&self) -> f64 {
         if self.model == Model::Gms4 { 1.0 } else { LOOK }
-    }
-
-    /// No display: its promotion is read on its status LEDs instead, in `shown_move`.
-    fn promotion_pages(&self) -> Option<(&'static [MephistoKey], MephistoKey, MephistoKey)> {
-        None
     }
 
     /// Two square LEDs lit: a piece of the side to move, and where it goes; a promotion's
@@ -737,8 +476,7 @@ impl SensorBoard for Machine {
             Machine::press(self, Key::White, LOOK * 2.0, &|| false).ok()?;
             return None;
         }
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        let (from, to) = sensors::two_lit(position, lit)?;
         let promotion = [
             (3, Role::Queen),
             (4, Role::Rook),
@@ -749,6 +487,24 @@ impl SensorBoard for Machine {
         .find(|&(column, _)| leds.status(column))
         .map(|(_, role)| role);
         move_from_to(position, from, to, promotion)
+    }
+
+    /// Sargon 4.0 takes the piece from its key; Sargon 2.5 and 3.5 take a queen whatever is
+    /// pressed (Ronco's interface), so nothing is pressed.
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Rook,
+            Role::Bishop => Key::ChangeColor,
+            Role::Knight => Key::ChangeLevel,
+            _ => Key::Queen,
+        };
+        if self.model.gms() {
+            Machine::press(self, key, FINGER, stop)?;
+        } else {
+            Machine::run(self, FINGER, stop)?;
+        }
+        // A moment for the machine to take it.
+        Machine::run(self, FINGER, stop)
     }
 }
 

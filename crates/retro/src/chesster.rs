@@ -16,11 +16,13 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Magnets;
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
-use shakmaty::{File, Rank, Square};
+use shakmaty::Square;
 
-use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Squares, Wiring};
+use crate::devices::leds;
+use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Wiring};
 pub use crate::follow::Halt;
 
 models! {
@@ -133,7 +135,7 @@ impl Io {
     fn input(&self, offset: u16) -> u8 {
         let mux = self.mux();
         let data = match mux {
-            0..8 => self.lines.board.rank(mux ^ 7).reverse_bits(),
+            0..8 => self.lines.board.rank(mux as u8 ^ 7).reverse_bits(),
             8 => self.lines.keys as u8,
             _ => 0,
         };
@@ -218,7 +220,7 @@ impl Machine {
         mem.map.rom(0x8000, 0xffff, usize::from);
         let io = Io {
             lines: Lines {
-                board: Squares::default(),
+                board: Magnets::default(),
                 ..Lines::default()
             },
             speech: Arc::from(speech),
@@ -264,23 +266,17 @@ impl Machine {
 
     /// The rank LEDs lit in a look, as a byte: bit 0 for the first rank.
     pub fn rank_bits(glow: &Glow) -> u8 {
-        (glow.row(0, LIT) & 0xff) as u8
+        glow.row(0, LIT)
     }
 
     /// The file LEDs lit in a look, as a byte: bit 0 for the a-file.
     pub fn file_bits(glow: &Glow) -> u8 {
-        (glow.row(1, LIT) & 0xff) as u8
+        glow.row(1, LIT)
     }
 
     /// The square shown: one rank and one file lit.
     pub fn square(glow: &Glow) -> Option<Square> {
-        let (ranks, files) = (Machine::rank_bits(glow), Machine::file_bits(glow));
-        (ranks.is_power_of_two() && files.is_power_of_two()).then(|| {
-            Square::from_coords(
-                File::new(files.trailing_zeros()),
-                Rank::new(ranks.trailing_zeros()),
-            )
-        })
+        leds::crossing(Machine::file_bits(glow), Machine::rank_bits(glow))
     }
 
     /// Mutes the speech (Ronco's interfaces: a switch in RAM).
@@ -308,7 +304,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, PressureBoard};
+use crate::player::pressure::{self, FINGER, PressureBoard};
 
 impl PressureBoard for Machine {
     fn press_square(

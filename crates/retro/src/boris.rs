@@ -22,10 +22,11 @@ use std::sync::Arc;
 use shakmaty::{Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
-use crate::fairchild::{self, Board, Core};
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
+use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
-use crate::r65c02::{Lamps, Leds};
 use crate::rom::VerifiedSet;
 
 models! {
@@ -52,8 +53,8 @@ impl Model {
     /// (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
         match self {
-            Model::Diplomat => fairchild::image(&[(0, set), (0x800, set)]),
-            _ => fairchild::image(&[(0, set)]),
+            Model::Diplomat => crate::image::placed(&[(0, set), (0x800, set)]),
+            _ => crate::image::placed(&[(0, set)]),
         }
     }
 }
@@ -156,8 +157,8 @@ struct Io {
     keys: [u8; 4],
     timer: Timer,
     /// The segments' on-times: the low eight, the high eight (Boris).
-    low: Lamps,
-    high: Lamps,
+    low: LedMatrix<128>,
+    high: LedMatrix<128>,
     now: u64,
 }
 
@@ -178,8 +179,8 @@ impl Io {
             } else {
                 Chip::F3853
             }),
-            low: Lamps::default(),
-            high: Lamps::default(),
+            low: LedMatrix::new(8),
+            high: LedMatrix::new(8),
             now: 0,
         }
     }
@@ -188,7 +189,8 @@ impl Io {
     fn update_display(&mut self) {
         if self.diplomat {
             let select = 1u16 << (self.select & 7);
-            self.low.drive(self.now, select, self.segments);
+            self.low
+                .drive(self.now, u32::from(select), u32::from(self.segments));
             return;
         }
         if self.select & 8 != 0 {
@@ -205,8 +207,10 @@ impl Io {
                 | bit(7);
         }
         let select = 1u16 << (!self.select & 7);
-        self.low.drive(self.now, select, !self.segments);
-        self.high.drive(self.now, select, !self.latch);
+        self.low
+            .drive(self.now, u32::from(select), u32::from(!self.segments));
+        self.high
+            .drive(self.now, u32::from(select), u32::from(!self.latch));
     }
 }
 
@@ -292,7 +296,6 @@ impl Board for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -303,7 +306,6 @@ impl Machine {
         Machine {
             model,
             core: Core::new(Io::new(model, model.image(set.bytes())), model.clock()),
-            looked: 0,
         }
     }
 
@@ -326,19 +328,18 @@ impl Machine {
     }
 
     /// The segments since the last look.
-    fn leds(&mut self) -> (Leds, Leds) {
+    fn leds(&mut self) -> (Duty<128>, Duty<128>) {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
         let board = &mut self.core.board;
-        (board.low.take(since, now), board.high.take(since, now))
+        (board.low.look(now), board.high.look(now))
     }
 
     /// The display since the last look, digit 0 to 7 (MAME's `digit0` to `digit7`): Boris's
     /// 16 segments, the Diplomat's 7 and its dot.
     pub fn display(&mut self) -> [u16; 8] {
         let (low, high) = self.leds();
-        let low = fairchild::lit(&low, 8);
-        let high = fairchild::lit(&high, 8);
+        let low = low.brightest::<8>();
+        let high = high.brightest::<8>();
         std::array::from_fn(|n| u16::from(high[n]) << 8 | u16::from(low[n]))
     }
 
@@ -354,7 +355,7 @@ impl Machine {
 use shakmaty::{Chess, Color, File, Move, Position, Rank};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interfaces), seconds of the machine's time.
 const FINGER: f64 = 0.5;
@@ -426,10 +427,7 @@ impl Keypad for Machine {
                 if !self.waiting() || d[2] != if white { 0x08 } else { 0x01 } {
                     return None;
                 }
-                (
-                    keypad::square_shown(d[0], d[1])?,
-                    keypad::square_shown(d[3], d[4])?,
-                )
+                (seg7::square(d[0], d[1])?, seg7::square(d[3], d[4])?)
             }
             _ => {
                 if d[5] != if white { 0x30 } else { 0x03 } {

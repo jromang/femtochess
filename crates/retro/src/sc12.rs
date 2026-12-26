@@ -14,11 +14,13 @@
 //! repository.
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Magnets;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
-use shakmaty::{File, Rank, Square};
+use shakmaty::Square;
 
-use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Squares, Wiring};
+use crate::devices::leds;
+use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Wiring};
 pub use crate::follow::Halt;
 
 models! {
@@ -107,9 +109,8 @@ struct Io {
 impl Io {
     /// The selected file (rank 1 in bit 0) or keys, a bit at a time on D7, low when pressed.
     fn input(&self, offset: u16) -> u8 {
-        let mux = usize::from(self.control & 0x0f);
-        let data = match mux {
-            0..8 => self.lines.board.file(mux),
+        let data = match self.control & 0x0f {
+            file @ 0..8 => self.lines.board.file(file),
             8 => self.lines.keys as u8,
             _ => 0,
         };
@@ -179,7 +180,7 @@ impl Machine {
         mem.map.io(0xa000, 0xbfff);
         let io = Io {
             lines: Lines {
-                board: Squares::default(),
+                board: Magnets::default(),
                 ..Lines::default()
             },
             control: 0,
@@ -222,27 +223,17 @@ impl Machine {
     /// The rank LEDs lit in a look, as a byte: bit 0 for the first rank (its LED is the
     /// 7442's output 7).
     pub fn rank_bits(glow: &Glow) -> u8 {
-        (0..8)
-            .filter(|&r| glow.lit(1, 7 - r, LIT))
-            .fold(0, |bits, r| bits | 1 << r)
+        glow.row(1, LIT).reverse_bits()
     }
 
     /// The file LEDs lit in a look, as a byte: bit 0 for the a-file.
     pub fn file_bits(glow: &Glow) -> u8 {
-        (0..8)
-            .filter(|&f| glow.lit(0, f, LIT))
-            .fold(0, |bits, f| bits | 1 << f)
+        glow.row(0, LIT)
     }
 
     /// The square shown: one rank and one file lit.
     pub fn square(glow: &Glow) -> Option<Square> {
-        let (ranks, files) = (Machine::rank_bits(glow), Machine::file_bits(glow));
-        (ranks.is_power_of_two() && files.is_power_of_two()).then(|| {
-            Square::from_coords(
-                File::new(files.trailing_zeros()),
-                Rank::new(ranks.trailing_zeros()),
-            )
-        })
+        leds::crossing(Machine::file_bits(glow), Machine::rank_bits(glow))
     }
 
     /// Sets the level (1 to 12) as Ronco's interface does: LV shows the level on the rank
@@ -280,7 +271,7 @@ const LEVEL_LEDS: [u8; 12] = [1, 2, 4, 8, 16, 32, 64, 128, 192, 96, 48, 24];
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PressureBoard};
+use crate::player::pressure::{self, FINGER, LOOK, PressureBoard};
 
 /// A short look, for the LEDs that flash.
 const ANNOUNCING: f64 = 0.1;

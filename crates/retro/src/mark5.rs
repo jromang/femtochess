@@ -403,7 +403,7 @@ impl Level {
 use shakmaty::{Chess, Color, Move, Position, Role};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key.
 const FINGER: f64 = 0.5;

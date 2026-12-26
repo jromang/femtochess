@@ -7,6 +7,7 @@
 use m68k::Processor;
 
 use crate::bus68k::{self, Bus68k};
+use crate::devices::periodic::Periodic;
 use crate::follow::Halt;
 
 /// Cycles between two looks at the LEDs: a prime, never in step with the program.
@@ -21,31 +22,22 @@ pub(crate) struct Timebase {
     cycles: u64,
     /// Instructions run since the machine was switched on.
     instructions: u64,
-    /// The interrupt's level and frequency; when it next comes, and the period between two:
-    /// whole cycles, and the rest over the frequency, carried in `carry`.
+    /// The interrupt's level, and when it comes.
     level: u8,
-    rate: u64,
-    next_tick: u64,
-    tick: u64,
-    rest: u64,
-    carry: u64,
+    tick: Periodic,
     /// Cycles to the next look at the LEDs.
     to_sample: u32,
 }
 
 impl Timebase {
     /// A clock of `clock` Hz with an interrupt of `level` `rate` times a second.
-    pub(crate) fn new(clock: u64, rate: u64, level: u8) -> Timebase {
+    pub(crate) fn new(clock: u64, rate: u32, level: u8) -> Timebase {
         Timebase {
             clock,
             cycles: 0,
             instructions: 0,
             level,
-            rate,
-            next_tick: clock / rate,
-            tick: clock / rate,
-            rest: clock % rate,
-            carry: 0,
+            tick: Periodic::from_first(clock, rate),
             to_sample: SAMPLE,
         }
     }
@@ -73,7 +65,7 @@ impl Timebase {
         let end = self.cycles + (seconds * self.clock as f64) as u64;
         while self.cycles < end {
             // A slice: up to the next interrupt, look at the LEDs or the end.
-            let slice = (end.min(self.next_tick) - self.cycles).min(SLICE) as u32;
+            let slice = (end.min(self.tick.at()) - self.cycles).min(SLICE) as u32;
             let slice = slice.min(self.to_sample);
             let (done, steps) = bus68k::run_cycles(cpu, bus, slice);
             self.cycles += u64::from(done);
@@ -84,14 +76,8 @@ impl Timebase {
             } else {
                 self.to_sample -= done;
             }
-            if self.cycles >= self.next_tick {
+            if self.tick.due(self.cycles) {
                 bus.pins.ipl = self.level;
-                self.carry += self.rest;
-                self.next_tick += self.tick;
-                if self.carry >= self.rate {
-                    self.carry -= self.rate;
-                    self.next_tick += 1;
-                }
                 if bus68k::halted(cpu) {
                     return Err(Halt::Crashed);
                 }
@@ -113,47 +99,4 @@ pub(crate) fn ranks_of(mux: u8) -> u64 {
         }
     }
     mask
-}
-
-/// LEDs seen at the looks: how often each one was lit.
-#[derive(Clone, Debug)]
-pub(crate) struct Leds {
-    looks: u32,
-    lit: [u16; 64],
-}
-
-impl Default for Leds {
-    fn default() -> Self {
-        Leds {
-            looks: 0,
-            lit: [0; 64],
-        }
-    }
-}
-
-impl Leds {
-    /// A look: the LEDs lit now, as a bitboard.
-    pub(crate) fn sample(&mut self, lit: u64) {
-        self.looks += 1;
-        let mut lit = lit;
-        while lit != 0 {
-            let square = lit.trailing_zeros() as usize & 63;
-            self.lit[square] = self.lit[square].saturating_add(1);
-            lit &= lit - 1;
-        }
-    }
-
-    /// The LEDs lit at one look in fifty or more since the last call (a LED lit only while
-    /// the program changes from one rank to the next is not).
-    pub(crate) fn take(&mut self) -> shakmaty::Bitboard {
-        let least = (self.looks / 50).max(1);
-        let mut lit = 0u64;
-        for (square, &count) in self.lit.iter().enumerate() {
-            if u32::from(count) >= least {
-                lit |= 1 << square;
-            }
-        }
-        *self = Leds::default();
-        shakmaty::Bitboard(lit)
-    }
 }

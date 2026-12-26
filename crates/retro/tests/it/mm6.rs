@@ -1,6 +1,9 @@
 use crate::support::keyed::NEVER;
 use crate::support::roms;
-use femtochess_retro::{follow::Hands, mm6::Machine};
+use femtochess_retro::{
+    follow::Hands,
+    mm6::{Machine, Model},
+};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 #[test]
@@ -8,7 +11,7 @@ use shakmaty::{Chess, Position};
 fn both_sides_and_castling() {
     let set = roms::load("mm6");
     for level in [shakmaty::Square::A4, shakmaty::Square::A5] {
-        let mut m = Machine::new(&set);
+        let mut m = Machine::new(Model::Mm6, &set);
         m.start(level, &NEVER).expect("boot and set level");
         let mut white = m.clone();
         white.go(&NEVER).expect("request White");

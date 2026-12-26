@@ -1,18 +1,18 @@
-//! Switches a Mephisto on from a ROM file and shows what it does: the LCD, the LEDs, a move.
+//! Switches a Mephisto on from a MAME set and shows what it does: the LCD, the LEDs, a move.
 //!
-//!     cargo run --release -p femtochess-retro --example mephisto_probe -- rebel5 ROM.bin
+//!     cargo run --release -p femtochess-retro --example mephisto_probe -- rebel5 rebel5.zip
 
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::mephisto::{Key, Machine, Model};
+use femtochess_retro::rom;
 use shakmaty::Square;
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let model = match args.next().as_deref() {
-        Some("mm4") => Model::Mm4,
-        Some("mm5") => Model::Mm5,
-        _ => Model::Rebel5,
-    };
-    let rom = std::fs::read(args.next().expect("a ROM file")).expect("the ROM");
+    let set = args.next().expect("a set");
+    let model = Model::of_set(&set).expect("a set of the family");
+    let zip = std::fs::read(args.next().expect("the set's archive")).expect("the archive");
+    let rom = rom::load_set(&zip, &set).expect("the ROMs");
     let never = || false;
     let mut m = Machine::new(model, &rom);
     for second in 0..3 {

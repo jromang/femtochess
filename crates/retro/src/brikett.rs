@@ -26,33 +26,35 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cpu::cosmac::{self, Cpu};
 pub use crate::follow::Halt;
 pub use crate::mephisto::Key;
+use crate::opponent::Program;
 use crate::r65c02::{Lamps, Leds};
+use crate::rom::VerifiedSet;
 
-/// The machines of this driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Mephisto,
-    MephistoA,
-    Mephisto1x,
-    Junior,
-    Mephisto2,
-    Mephisto2a,
-    Mephisto2b,
-    Esb2,
-    Esb2a,
-    Esb2o,
-    Mephisto3,
-    Mephisto3a,
-    Mephisto3b,
-    Mephisto3c,
-    Mephisto3d,
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        Mephisto = "mephisto",
+        MephistoA = "mephistoa",
+        Mephisto1x = "mephisto1x",
+        Junior = "mephistoj",
+        Mephisto2 = "mephisto2",
+        Mephisto2a = "mephisto2a",
+        Mephisto2b = "mephisto2b",
+        Esb2 = "mephistoe2",
+        Esb2a = "mephistoe2a",
+        Esb2o = "mephistoe2o",
+        Mephisto3 = "mephisto3",
+        Mephisto3a = "mephisto3a",
+        Mephisto3b = "mephisto3b",
+        Mephisto3c = "mephisto3c",
+        Mephisto3d = "mephisto3d",
+    }
 }
 
 /// The program's levels: as Mephisto I (a letter and a digit, `a1` to `h8`), as Mephisto II (the
@@ -65,71 +67,6 @@ pub(crate) enum Levels {
 }
 
 impl Model {
-    pub const ALL: [Model; 15] = [
-        Model::Mephisto,
-        Model::MephistoA,
-        Model::Mephisto1x,
-        Model::Junior,
-        Model::Mephisto2,
-        Model::Mephisto2a,
-        Model::Mephisto2b,
-        Model::Esb2,
-        Model::Esb2a,
-        Model::Esb2o,
-        Model::Mephisto3,
-        Model::Mephisto3a,
-        Model::Mephisto3b,
-        Model::Mephisto3c,
-        Model::Mephisto3d,
-    ];
-
-    /// The MAME set, the name on the card (`mephisto.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Mephisto => "mephisto",
-            Model::MephistoA => "mephistoa",
-            Model::Mephisto1x => "mephisto1x",
-            Model::Junior => "mephistoj",
-            Model::Mephisto2 => "mephisto2",
-            Model::Mephisto2a => "mephisto2a",
-            Model::Mephisto2b => "mephisto2b",
-            Model::Esb2 => "mephistoe2",
-            Model::Esb2a => "mephistoe2a",
-            Model::Esb2o => "mephistoe2o",
-            Model::Mephisto3 => "mephisto3",
-            Model::Mephisto3a => "mephisto3a",
-            Model::Mephisto3b => "mephisto3b",
-            Model::Mephisto3c => "mephisto3c",
-            Model::Mephisto3d => "mephisto3d",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Mephisto => "Nitsche-Henne I 1980",
-            Model::MephistoA => "Nitsche-Henne I (2) 1980",
-            Model::Mephisto1x => "Nitsche-Henne 1X 1981",
-            Model::Junior => "Junior 1982",
-            Model::Mephisto2 => "Nitsche-Henne II 1981",
-            Model::Mephisto2a => "Nitsche-Henne II (2) 1981",
-            Model::Mephisto2b => "Nitsche-Henne II (3) 1981",
-            Model::Esb2 => "ESB II 1981",
-            Model::Esb2a => "ESB II (2) 1981",
-            Model::Esb2o => "ESB II (ESB II board) 1981",
-            Model::Mephisto3 => "Nitsche-Henne III 1983",
-            Model::Mephisto3a => "Nitsche-Henne III (2) 1983",
-            Model::Mephisto3b => "Nitsche-Henne III (3) 1983",
-            Model::Mephisto3c => "Nitsche-Henne III (4) 1983",
-            Model::Mephisto3d => "Nitsche-Henne III (5) 1983",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The ROM's size: where the program's ROM ends.
     fn rom_end(self) -> u16 {
         match self {
@@ -461,21 +398,14 @@ pub struct Machine {
     looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces on their starting squares, from its set's ROM
     /// (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let io = Io {
-            rom: model.image(set),
+            rom: model.image(set.bytes()),
             rom_end: model.rom_end(),
             high: [0; 0x800],
             low_high_ram: matches!(model.rom_end(), 0x3000 | 0x4000),
@@ -506,45 +436,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles as f64 / self.clock as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles + (seconds.max(0.0) * self.clock as f64) as u64;
-        let mut slices = 0u32;
-        loop {
-            let now = self.cpu.cycles;
-            if now >= end {
-                return Ok(());
-            }
-            if now >= self.next_interrupt {
-                self.cpu.hold_irq();
-                self.next_interrupt += self.period;
-                self.carried += self.fraction;
-                if self.carried >= self.crystal {
-                    self.carried -= self.crystal;
-                    self.next_interrupt += 1;
-                }
-            }
-            let deadline = end.min(self.next_interrupt).min(now + SLICE);
-            self.io.now = now;
-            while self.cpu.cycles < deadline {
-                self.cpu.step(&mut self.io);
-                if self.cpu.is_idle() {
-                    // IDL waits for the interrupt: nothing happens until then.
-                    self.cpu.cycles = self.cpu.cycles.max(deadline);
-                }
-            }
-            slices = slices.wrapping_add(1);
-            if slices.is_multiple_of(STOP_EVERY) && stop() {
-                return Err(Halt::Stopped);
-            }
-        }
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -610,10 +501,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to, target};
+use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
 use crate::keypad::{self, Keypad, square_shown};
 use crate::sensors::{self, FINGER, SensorBoard};
 
@@ -774,14 +664,6 @@ pub(crate) fn play_on_board<M: SensorBoard>(
 }
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The move on the LCD (the machine promotes to a queen).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         self.lcd_move(position)
@@ -789,14 +671,6 @@ impl Keypad for Machine {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
@@ -851,11 +725,40 @@ impl SensorBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles + (seconds.max(0.0) * self.clock as f64) as u64;
+        let mut slices = 0u32;
+        loop {
+            let now = self.cpu.cycles;
+            if now >= end {
+                return Ok(());
+            }
+            if now >= self.next_interrupt {
+                self.cpu.hold_irq();
+                self.next_interrupt += self.period;
+                self.carried += self.fraction;
+                if self.carried >= self.crystal {
+                    self.carried -= self.crystal;
+                    self.next_interrupt += 1;
+                }
+            }
+            let deadline = end.min(self.next_interrupt).min(now + SLICE);
+            self.io.now = now;
+            while self.cpu.cycles < deadline {
+                self.cpu.step(&mut self.io);
+                if self.cpu.is_idle() {
+                    // IDL waits for the interrupt: nothing happens until then.
+                    self.cpu.cycles = self.cpu.cycles.max(deadline);
+                }
+            }
+            slices = slices.wrapping_add(1);
+            if slices.is_multiple_of(STOP_EVERY) && stop() {
+                return Err(Halt::Stopped);
+            }
+        }
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles as f64 / self.clock as f64
     }
 }
 
@@ -892,114 +795,25 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, its game cleared (CL) and set to `level` (Ronco's interfaces).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    m.press(Key::Cl, TAP, stop)?;
-    m.set_level(level, stop)?;
-    m.run(0.5, stop)?;
-    Ok(m)
-}
-
-/// A Brikett Mephisto playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Brikett {
-    model: Model,
-    fresh: Machine,
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Brikett {
-    /// The machine from its set's ROM (`rom::load_set`), at `level` (its quickest if `level` is
-    /// not one of its own): `a1` to `h8` for Mephisto I, 1X and Junior; those or `a8` to `d8`
-    /// and a time (`b8 0005`) for II and ESB II; `0` to `9` for III.
-    pub fn new(model: Model, set: &[u8], level: &str) -> Brikett {
-        let level = if level_keys(model.levels(), level).is_some() {
-            level.trim().to_ascii_lowercase()
-        } else {
-            first_level(model.levels()).to_string()
-        };
-        Brikett {
-            model,
-            fresh: Machine::new(model, set),
-            level,
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Brikett {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: as typed after LEV (`a1`, `b8 0005`, `3`).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") || level_keys(self.model.levels(), value).is_none() {
-            return;
-        }
-        let level = value.trim().to_ascii_lowercase();
-        if level != self.level {
-            self.level = level;
-            self.follower.clear();
-        }
+    fn level(&self, text: &str) -> Option<String> {
+        level_keys(self.model.levels(), text).map(|_| text.trim().to_ascii_lowercase())
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
+    fn first_level(&self) -> String {
+        first_level(self.model.levels()).to_owned()
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    /// The machine switched on, its game cleared (CL) and set to `level` (Ronco's interfaces).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.press(Key::Cl, TAP, stop)?;
+        self.set_level(&level, stop)?;
+        self.run(0.5, stop)?;
+        Ok(())
     }
 }

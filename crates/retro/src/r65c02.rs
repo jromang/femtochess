@@ -322,7 +322,7 @@ impl Press {
 
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Role};
 
-use crate::follow::{Shown, move_from_to, target};
+use crate::follow::{Clocked, Shown, move_from_to, target};
 
 /// How long a hand stays on a square or a finger on a key, and the pause between two touches
 /// (seconds of the machine's time).
@@ -337,9 +337,7 @@ const STEADY: u32 = 3;
 /// that see where pieces stand, as Sandro Ronco's `mame-chessengine` interfaces play them
 /// (BSD-3-Clause): a move is made on the board's squares; the machine shows its own on LEDs
 /// (both squares, or the piece's first and then, once it is touched, where it goes).
-pub(crate) trait Sensory {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt>;
-    fn seconds(&self) -> f64;
+pub(crate) trait Sensory: Clocked {
     /// The board sees pieces (magnets): they are lifted and put down; else squares are pressed.
     fn magnets(&self) -> bool;
     /// Presses `square` (a button board), then waits for the rest of `seconds`.

@@ -69,7 +69,7 @@ fn play(set: &str) -> [String; 2] {
     let roms = roms::load(set);
     [(false, AS_BLACK), (true, AS_WHITE)].map(|(white, plies)| {
         let mut engine: Box<dyn Engine> =
-            machines::engine(set, &roms).unwrap_or_else(|| panic!("{set}: no machine"));
+            machines::engine(&roms).unwrap_or_else(|| panic!("{set}: no machine"));
         // A set the player cannot choose stays at the engine's own first level.
         if let Some(level) = vintage_levels(set).first() {
             engine.set_option("Level", level.option);
@@ -124,7 +124,7 @@ fn every_level_offered_is_played() {
     for set in ["slegend", "kchal", "kchala", "regency", "prisma", "chessac"] {
         let roms = roms::load(set);
         for level in vintage_levels(set) {
-            let mut engine = machines::engine(set, &roms).expect("a machine");
+            let mut engine = machines::engine(&roms).expect("a machine");
             engine.set_option("Level", level.option);
             let start = Chess::default();
             let found = engine.go(&start, std::slice::from_ref(&start), &Limits::default());
@@ -141,7 +141,7 @@ fn the_legends_go_on_to_the_end() {
     for set in ["slegend", "kchal", "kchala", "regency"] {
         let roms = roms::load(set);
         for (white, shift) in [(true, 14), (true, 28), (false, 7)] {
-            let mut engine = machines::engine(set, &roms).expect("a machine");
+            let mut engine = machines::engine(&roms).expect("a machine");
             let mut position = Chess::default();
             let mut history = vec![position.clone()];
             for ply in 0..60 {

@@ -8,7 +8,10 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::zip::{LARGEST, entries, extract, unpack};
+mod verified;
+
+pub use self::verified::{VerifiedSet, load_set, load_set_with};
+use crate::zip::{LARGEST, entries, unpack};
 pub use crate::zip::{crc32, from_zip};
 
 /// A ROM file FemtoChess knows: its MAME set, the file's name in it, and its hashes. A set may
@@ -7526,7 +7529,8 @@ pub fn archive_set(set: &str) -> &str {
         .map_or_else(|| canonical_set(set), |row| row.1)
 }
 
-pub(crate) fn engine_name(set: &str) -> Option<&'static str> {
+/// The set's name in the catalogue: its program's, or the machine's when it shares an archive.
+pub(crate) fn set_name(set: &str) -> Option<&'static str> {
     SHARED_ARCHIVES
         .iter()
         .find(|row| row.0 == set)
@@ -7538,33 +7542,6 @@ pub(crate) fn engine_name(set: &str) -> Option<&'static str> {
 pub fn set_files(set: &str) -> impl Iterator<Item = &'static KnownRom> + '_ {
     let set = archive_set(set);
     KNOWN.iter().filter(move |k| k.set == set)
-}
-
-/// A machine's program in chip order, checked against the catalogue.
-pub fn load_set(zip: &[u8], set: &str) -> Option<Vec<u8>> {
-    load_set_with(zip, set, |bytes| Some(Sha256::digest(bytes).into()))
-}
-
-/// As [`load_set`], using the board's SHA-256. The ZIP directory CRC locates
-/// each chip. Its expected size bounds extraction and its SHA-256 verifies it.
-pub fn load_set_with(
-    zip: &[u8],
-    set: &str,
-    sha256: impl Fn(&[u8]) -> Option<[u8; 32]>,
-) -> Option<Vec<u8>> {
-    let entries = entries(zip);
-    let mut rom = Vec::new();
-    for file in set_files(set) {
-        let entry = entries
-            .iter()
-            .find(|e| e.crc == file.crc32 && e.size == file.size)?;
-        let bytes = extract(zip, entry)?;
-        if sha256(&bytes)? != file.sha256 {
-            return None;
-        }
-        rom.extend_from_slice(&bytes);
-    }
-    (!rom.is_empty()).then_some(rom)
 }
 
 /// How deep zips may nest (a collection of MAME sets is a zip of zips).
@@ -7910,7 +7887,7 @@ mod tests {
                 assert_eq!(bytes, data);
                 Some(chip.sha256)
             });
-            assert_eq!(loaded.as_ref(), Some(&data));
+            assert_eq!(loaded.map(VerifiedSet::into_bytes), Some(data.clone()));
             zip[dir + 24..dir + 28].copy_from_slice(&1u32.to_le_bytes());
             assert!(load_set_with(&zip, chip.set, |_| panic!("wrong size")).is_none());
         }

@@ -3,43 +3,23 @@
 //! decoding and keys follow Sandro Ronco's mame-chessengine interfaces.
 //! The first Ivan executes code from its speech ROM too. Speech is not played.
 use crate::cpu::h8::{Board, Core, Part};
-use crate::follow::{Clocked, Follower, Halt, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Halt, Hands, Shown, move_from_to};
 use crate::keypad::square_shown;
 use crate::mephisto::{Key, segment_char};
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 use crate::sensors::{self, SensorBoard};
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role, Square};
-use std::time::Duration;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Ivanto,
-    Ivant,
-    Igor,
-    Egrandmas,
-}
-impl Model {
-    pub const ALL: [Self; 4] = [Self::Ivanto, Self::Ivant, Self::Igor, Self::Egrandmas];
-    pub fn of_set(set: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|m| m.set() == set)
-    }
-    pub fn set(self) -> &'static str {
-        match self {
-            Self::Ivanto => "ivanto",
-            Self::Ivant => "ivant",
-            Self::Igor => "igor",
-            Self::Egrandmas => "egrandmas",
-        }
-    }
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Ivanto => "Ivan the Terrible 1996",
-            Self::Ivant => "Ivan the Terrible 1997",
-            Self::Igor => "Igor 1997",
-            Self::Egrandmas => "Grandmaster 1997",
-        }
+models! {
+    pub enum Model {
+        Ivanto = "ivanto",
+        Ivant = "ivant",
+        Igor = "igor",
+        Egrandmas = "egrandmas",
     }
 }
+
 #[derive(Clone)]
 struct Io {
     bank: std::sync::Arc<[u8]>,
@@ -212,7 +192,7 @@ impl std::fmt::Debug for Machine {
     }
 }
 impl Machine {
-    pub fn new(model: Model, set: &[u8]) -> Self {
+    pub fn new(model: Model, set: &VerifiedSet) -> Self {
         let (part, clock) = match model {
             Model::Ivanto => (Part::H83256, 10_000_000),
             Model::Ivant => (Part::H83216, 12_000_000),
@@ -220,7 +200,7 @@ impl Machine {
         };
         let mut board = Io {
             bank: if model == Model::Ivanto {
-                set.get(0x8000..).unwrap_or_default().into()
+                set.bytes().get(0x8000..).unwrap_or_default().into()
             } else {
                 std::sync::Arc::default()
             },
@@ -239,9 +219,9 @@ impl Machine {
             core: Core::new(
                 part,
                 if model == Model::Ivanto {
-                    &set[..set.len().min(0x8000)]
+                    &set.bytes()[..set.bytes().len().min(0x8000)]
                 } else {
-                    set
+                    set.bytes()
                 },
                 clock,
                 board,
@@ -251,21 +231,7 @@ impl Machine {
     fn model(&self) -> Model {
         self.core.board.model
     }
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        if self.model() == Model::Egrandmas {
-            return self.core.run(seconds, stop);
-        }
-        // P64-P66 double as IRQ pins. MAME polls the input lines every millisecond.
-        let ms = (seconds * 1000.).round() as u32;
-        for _ in 0..ms {
-            let inputs = self.core.board.inputs();
-            for i in 0..3 {
-                self.core.set_irq(i, inputs & (16 << i) == 0);
-            }
-            self.core.run(0.001, stop)?;
-        }
-        Ok(())
-    }
+
     fn touch(
         &mut self,
         row: usize,
@@ -338,12 +304,6 @@ impl Machine {
     }
 }
 impl SensorBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
-    }
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
     fn set_square(
         &mut self,
         s: Square,
@@ -439,9 +399,22 @@ impl SensorBoard for Machine {
     }
 }
 impl Clocked for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if self.model() == Model::Egrandmas {
+            return self.core.run(seconds, stop);
+        }
+        // P64-P66 double as IRQ pins. MAME polls the input lines every millisecond.
+        let ms = (seconds * 1000.).round() as u32;
+        for _ in 0..ms {
+            let inputs = self.core.board.inputs();
+            for i in 0..3 {
+                self.core.set_irq(i, inputs & (16 << i) == 0);
+            }
+            self.core.run(0.001, stop)?;
+        }
+        Ok(())
     }
+
     fn seconds(&self) -> f64 {
         self.core.seconds()
     }
@@ -462,89 +435,20 @@ impl Hands for Machine {
         sensors::answer(self, p, longest, stop)
     }
 }
-#[derive(Clone, Debug)]
-pub struct Ivan {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-fn level_number(level: &str) -> Option<u8> {
-    level.parse().ok().filter(|n| (1..=100).contains(n))
-}
-impl Ivan {
-    pub fn new(model: Model, set: &[u8], level: &str) -> Self {
-        Self {
-            model,
-            fresh: Machine::new(model, set),
-            level: level_number(level).unwrap_or(6),
-            follower: Follower::default(),
-        }
-    }
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.follower.find(
-            || {
-                let mut machine = self.fresh.clone();
-                machine.start(self.level, stop)?;
-                Ok(machine)
-            },
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-impl Engine for Ivan {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if name.eq_ignore_ascii_case("level")
-            && let Some(n) = level_number(value)
-            && n != self.level
-        {
-            self.level = n;
-            self.follower.clear();
-        }
-    }
-    fn new_game(&mut self) {
-        self.follower.clear();
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=100)
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
+    fn first_level(&self) -> u8 {
+        6
     }
 
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start(level, stop)
     }
 }

@@ -9,36 +9,20 @@ use crate::{
 };
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Module {
-    MaestroA,
-    Maestro,
-    Analyst,
-    BruteForce,
-    Sparc,
+models! {
+    /// The modules, by machine ID: some share an archive.
+    pub enum Module {
+        MaestroA = "osa_maestroa" | "osa_maestroa2",
+        Maestro = "osa_maestro" | "osa_maestrob1" | "osa_maestrob2" | "osa_maestrob3"
+            | "osa_maestroc1" | "osa_maestroc2" | "osa_maestroc3" | "osa_maestrod2"
+            | "osa_maestrodp" | "osa_maestrodpp",
+        Analyst = "osa_analystb" | "osa_analystc1" | "osa_analystc2" | "osa_analystc3"
+            | "osa_analystd1" | "osa_analyst" | "osa_analystdp" | "osa_analystdpp",
+        BruteForce = "osa_bforce",
+        Sparc = "osa_sparc" | "osa_sparc512a",
+    }
 }
 impl Module {
-    /// Select hardware by machine ID, including modules that share an archive.
-    pub fn of_set(set: &str) -> Option<Self> {
-        Some(match set {
-            "osa_maestroa" | "osa_maestroa2" => Self::MaestroA,
-            "osa_maestro" | "osa_maestrob1" | "osa_maestrob2" | "osa_maestrob3"
-            | "osa_maestroc1" | "osa_maestroc2" | "osa_maestroc3" | "osa_maestrod2"
-            | "osa_maestrodp" | "osa_maestrodpp" => Self::Maestro,
-            "osa_analystb" | "osa_analystc1" | "osa_analystc2" | "osa_analystc3"
-            | "osa_analystd1" | "osa_analyst" | "osa_analystdp" | "osa_analystdpp" => Self::Analyst,
-            "osa_bforce" => Self::BruteForce,
-            "osa_sparc" | "osa_sparc512a" => Self::Sparc,
-            _ => return None,
-        })
-    }
-    fn rom_len(self) -> usize {
-        match self {
-            Self::MaestroA | Self::BruteForce => 0x8000,
-            Self::Sparc => 0x40000,
-            _ => 0x10000,
-        }
-    }
     // Clock units of 500 kHz. The H8/325 divides its 20 MHz crystal by two.
     fn rate(self) -> u32 {
         match self {
@@ -356,16 +340,16 @@ pub(crate) struct Slot {
 }
 
 impl Slot {
-    pub(crate) fn insert(&mut self, data: &[u8]) {
-        if let Processor::Rockwell(_, board) = &mut self.processor {
-            board.extension = Some(Arc::from(data));
-        }
+    /// Puts a ROM in the module's socket; whether it has one.
+    pub(crate) fn insert(&mut self, data: &[u8]) -> bool {
+        let Processor::Rockwell(_, board) = &mut self.processor else {
+            return false;
+        };
+        board.extension = Some(Arc::from(data));
+        true
     }
 
-    pub(crate) fn new(model: Module, rom: &[u8], host_hz: u64) -> Option<Self> {
-        if rom.len() != model.rom_len() {
-            return None;
-        }
+    pub(crate) fn new(model: Module, rom: &[u8], host_hz: u64) -> Self {
         let processor = if model == Module::Sparc {
             Processor::Fujitsu(Box::new(sparclite::Core::new(rom, Lines::default())))
         } else if model == Module::BruteForce {
@@ -386,7 +370,7 @@ impl Slot {
             cpu.reset(&mut board);
             Processor::Rockwell(cpu, board)
         };
-        Some(Self {
+        Self {
             model,
             processor,
             host_rate: (host_hz / 500_000) as u32,
@@ -396,7 +380,7 @@ impl Slot {
             failed: false,
             tight_until: 0,
             delivered: true,
-        })
+        }
     }
 
     pub(crate) fn compact(&mut self) {
@@ -501,6 +485,7 @@ impl Slot {
 mod tests {
     use super::*;
     use crate::cpu::{h8::Board, m65::Bus};
+    use crate::models::Catalogued;
 
     #[test]
     fn opening_and_endgame_sockets_follow_the_control_lines() {
@@ -526,7 +511,7 @@ mod tests {
         for set in ["osa_maestroa", "osa_maestroa2"] {
             let model = Module::of_set(set).expect("A module");
             assert_eq!(model, Module::MaestroA);
-            assert_eq!((model.rate(), model.rom_len()), (12, 0x8000));
+            assert_eq!(model.rate(), 12);
         }
         for set in [
             "osa_maestrob1",
@@ -542,7 +527,7 @@ mod tests {
         ] {
             let model = Module::of_set(set).expect("B, C or D module");
             assert_eq!(model, Module::Maestro);
-            assert_eq!((model.rate(), model.rom_len()), (16, 0x10000));
+            assert_eq!(model.rate(), 16);
         }
         assert_eq!(Module::of_set("osa_maestrox"), None);
     }
@@ -563,7 +548,7 @@ mod tests {
             assert_eq!(crate::rom::archive_set(set), archive);
             let model = Module::of_set(set).expect(set);
             assert_eq!(model, Module::Analyst);
-            assert_eq!((model.rate(), model.rom_len()), (16, 0x10000));
+            assert_eq!(model.rate(), 16);
             let mut board = Maestro::new(model, &chips);
             board.write(0x3800, 0x80);
             board.write(0x3801, b'A');
@@ -591,7 +576,7 @@ mod tests {
         assert!(lines.ack);
         assert_eq!(lines.requests, 1);
 
-        let mut slot = Slot::new(Module::MaestroA, &vec![0; 0x8000], 3_000_000).expect("A");
+        let mut slot = Slot::new(Module::MaestroA, &vec![0; 0x8000], 3_000_000);
         slot.lines().drive_strobe(true, false);
         assert_eq!(slot.poll(0), Ok(None));
         slot.control(0, 8, false);
@@ -667,7 +652,7 @@ mod tests {
     fn fractional_clocks_survive_slices_and_interrupts_follow_the_host_pin() {
         let mut rom = vec![0xea; 0x10000];
         rom[0x7ffc..0x7ffe].copy_from_slice(&0x8000u16.to_le_bytes());
-        let mut a = Slot::new(Module::MaestroA, &rom[..0x8000], 2_500_000).expect("A");
+        let mut a = Slot::new(Module::MaestroA, &rom[..0x8000], 2_500_000);
         for now in 1..=1000 {
             a.sync(now);
             assert_eq!(a.target, now * 12 / 5);
@@ -679,7 +664,7 @@ mod tests {
         assert!(cpu.nmi_pending() && !cpu.irq());
         assert!((2400..=2401).contains(&cpu.cycles()));
 
-        let mut d = Slot::new(Module::Maestro, &rom, 3_000_000).expect("D");
+        let mut d = Slot::new(Module::Maestro, &rom, 3_000_000);
         for (port, irq) in [(0xfb, false), (0xfd, true), (0xff, false)] {
             d.control(0, port, true);
             let Processor::Rockwell(cpu, _) = &d.processor else {

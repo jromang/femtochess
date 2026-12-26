@@ -1,56 +1,40 @@
 //! Plays a machine as Black against the player's moves given (UCI), printing its replies.
 //!
-//!     cargo run --release -p femtochess-retro --example script_game -- chesster "h2h4 h1h3"
+//!     cargo run --release -p femtochess-retro --example script_game -- chesster "h2h4 h1h3" [LEVEL]
 
-use femtochess_retro::rom;
+use femtochess_engines::{Engine, Limits};
+use femtochess_retro::{machines, rom};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 
-const NEVER: fn() -> bool = || false;
-
-macro_rules! play {
-    ($module:ident, $engine:ident, $set:expr, $level:expr, $moves:expr) => {{
-        use femtochess_retro::$module::{Model, $engine};
-        if let Some(model) = Model::of_set($set) {
-            let dir = std::path::PathBuf::from(std::env::var("HOME").expect("HOME"))
-                .join(".local/share/femtochess/sd/engines/retro");
-            let zip = std::fs::read(dir.join(format!("{}.zip", $set))).expect("the set");
-            let bytes = rom::load_set(&zip, $set).expect("the ROMs");
-            let mut machine = $engine::new(model, &bytes, $level);
-            let mut position = Chess::default();
-            let mut history = vec![position.clone()];
-            for text in $moves.split_whitespace() {
-                let m = UciMove::from_ascii(text.as_bytes())
-                    .expect("UCI")
-                    .to_move(&position)
-                    .expect("legal");
-                position.play_unchecked(m);
-                history.push(position.clone());
-                let reply = machine.find(&position, &history, &NEVER);
-                let reply = reply.map(|r| UciMove::from_standard(r).to_string());
-                println!("{text} → {reply:?}");
-                let Some(reply) = reply else { return };
-                let r = UciMove::from_ascii(reply.as_bytes())
-                    .expect("UCI")
-                    .to_move(&position)
-                    .expect("legal");
-                position.play_unchecked(r);
-                history.push(position.clone());
-            }
-            return;
-        }
-    }};
-}
-
 fn main() {
-    let set = std::env::args().nth(1).unwrap_or_else(|| "chesster".into());
-    let moves = std::env::args().nth(2).unwrap_or_default();
-    let set = set.as_str();
-    play!(chesster, Chesster, set, "a1", moves);
-    play!(sc9, Sensory9, set, "1", moves);
-    play!(sc12, Sensory12, set, "1", moves);
-    play!(csc, Csc, set, "1", moves);
-    play!(elegance, Elegance, set, "1", moves);
-    play!(elite, Elite, set, "a1", moves);
-    println!("{set}: not a set of these families");
+    let mut args = std::env::args().skip(1);
+    let set = args.next().unwrap_or_else(|| "chesster".into());
+    let moves = args.next().unwrap_or_default();
+    let dir = std::path::PathBuf::from(std::env::var("HOME").expect("HOME"))
+        .join(".local/share/femtochess/sd/engines/retro");
+    let archive = format!("{}.zip", rom::archive_set(&set));
+    let zip = std::fs::read(dir.join(archive)).expect("the set");
+    let files = rom::load_set(&zip, &set).expect("the ROMs");
+    let mut machine = machines::engine(&files).expect("a machine's set");
+    if let Some(level) = args.next() {
+        machine.set_option("Level", &level);
+    }
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    for text in moves.split_whitespace() {
+        let m = UciMove::from_ascii(text.as_bytes())
+            .expect("UCI")
+            .to_move(&position)
+            .expect("legal");
+        position.play_unchecked(m);
+        history.push(position.clone());
+        let Some(reply) = machine.go(&position, &history, &Limits::default()) else {
+            println!("{text} → no move");
+            return;
+        };
+        println!("{text} → {}", UciMove::from_standard(reply.best));
+        position.play_unchecked(reply.best);
+        history.push(position.clone());
+    }
 }

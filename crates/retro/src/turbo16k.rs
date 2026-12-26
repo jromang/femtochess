@@ -17,7 +17,6 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
@@ -25,54 +24,22 @@ use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
 pub use crate::follow::Halt;
 use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 
-/// The machines of this driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Turbo16k,
-    /// Tandy's 1850 Deluxe Table Chess (model 60-2199), the older program (SX4A).
-    T1850,
-    Companion3,
-    TeamMate,
-    Conquistador,
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        Turbo16k = "turbo16k",
+        /// Tandy's 1850 Deluxe Table Chess (model 60-2199), the older program (SX4A).
+        T1850 = "t1850",
+        Companion3 = "compan3",
+        TeamMate = "tmate",
+        Conquistador = "conquist",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 5] = [
-        Model::Companion3,
-        Model::TeamMate,
-        Model::Turbo16k,
-        Model::T1850,
-        Model::Conquistador,
-    ];
-
-    /// The MAME set, the name on the card (`turbo16k.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Turbo16k => "turbo16k",
-            Model::T1850 => "t1850",
-            Model::Companion3 => "compan3",
-            Model::TeamMate => "tmate",
-            Model::Conquistador => "conquist",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Turbo16k => "Turbo 16K 1986",
-            Model::T1850 => "1850 Table Chess 1986",
-            Model::Companion3 => "Companion III 1986",
-            Model::TeamMate => "Team-Mate 1988",
-            Model::Conquistador => "Conquistador 1988",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The crystal: 12 MHz, 8 MHz on the 1850, Companion III and Team-Mate.
     pub fn crystal(self) -> u64 {
         if matches!(self, Model::T1850 | Model::Companion3 | Model::TeamMate) {
@@ -318,19 +285,12 @@ pub struct Machine {
     rook: UnseenRook,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), from its set's ROM
     /// (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let io = Io {
             model,
             mux: 0,
@@ -339,7 +299,7 @@ impl Machine {
             keys: [0; 2],
             squares: Squares::default(),
             lamps: Lamps::default(),
-            // The unused lines read high; P27 set for 12 MHz, P23 for 8 MHz.
+            // The unused lines read high; P27 set.bytes() for 12 MHz, P23 for 8 MHz.
             freq: if model.crystal() == 8_000_000 {
                 0x7f
             } else {
@@ -350,7 +310,7 @@ impl Machine {
         // The mask ROM at $C000.
         let memories = Memories {
             map: Map::new().window(0xc000..0x1_0000, 0),
-            rom: model.image(set),
+            rom: model.image(set.bytes()),
             ram: 0,
         };
         let mut core = Core::new(Variant::Hd6301Y0, io, model.crystal(), memories);
@@ -368,16 +328,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
     }
 
     /// Whether the machine is switched off (its CPU in standby).
@@ -489,11 +439,10 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{Chess, Move, Position};
+use shakmaty::{Chess, Move};
 
 use crate::companion2::UnseenRook;
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::r65c02::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -537,14 +486,6 @@ impl Machine {
 }
 
 impl Sensory for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn magnets(&self) -> bool {
         false
     }
@@ -612,11 +553,11 @@ impl Sensory for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        self.core.run(seconds, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.seconds()
     }
 }
 
@@ -644,116 +585,26 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interfaces: some seconds to wake, the
-/// level set if it is not the first; no New Game).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(m.model.waking(), stop)?;
-    m.go();
-    m.set_level(m.model.first_level(), level, stop)?;
-    m.run(0.5, stop)?;
-    Ok(m)
-}
-
-/// A Turbo 16K, 1850 or Conquistador playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Turbo16k {
-    model: Model,
-    fresh: Machine,
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Turbo16k {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`: `0` to `8` or `A` to `H`
-    /// (`2` plays 5 s a move on the Turbo 16K, `4` on the Conquistador).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Turbo16k {
-        let level = match level_index(level) {
-            Some(index) => LEVELS[usize::from(index)..][..1].to_string(),
-            None => model.first_level().to_string(),
-        };
-        Turbo16k {
-            model,
-            fresh: Machine::new(model, set),
-            level,
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        let m = self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )?;
-        position.is_legal(m).then_some(m)
-    }
-}
-
-impl Engine for Turbo16k {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: `0` to `8`, `A` to `H`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(index) = level_index(value) {
-            let level = LEVELS[usize::from(index)..][..1].to_string();
-            if level != self.level {
-                self.level = level;
-                self.follower.clear();
-            }
-        }
+    fn level(&self, text: &str) -> Option<String> {
+        level_index(text).map(|i| LEVELS[usize::from(i)..][..1].to_owned())
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
+    fn first_level(&self) -> String {
+        self.model.first_level().to_owned()
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    /// The machine switched on and set to `level` (Ronco's interfaces: some seconds to wake, the
+    /// level set if it is not the first; no New Game).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(self.model.waking(), stop)?;
+        self.go();
+        self.set_level(self.model.first_level(), &level, stop)?;
+        self.run(0.5, stop)?;
+        Ok(())
     }
 }

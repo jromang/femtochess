@@ -17,7 +17,6 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
@@ -25,44 +24,22 @@ use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
 pub use crate::follow::Halt;
 use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
 
-/// The machines of these drivers, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Europa,
-    Professor,
-    Yeno416Xl,
+models! {
+    /// The machines of these drivers, by their MAME set.
+    pub enum Model {
+        Europa = "europa",
+        Professor = "scprof",
+        Yeno416Xl = "y416xl",
+    }
 }
 
 /// The crystal: 8 MHz.
 pub const CRYSTAL: u64 = 8_000_000;
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::Europa, Model::Professor, Model::Yeno416Xl];
-
-    /// The MAME set, the name on the card (`europa.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Europa => "europa",
-            Model::Professor => "scprof",
-            Model::Yeno416Xl => "y416xl",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Europa => "Europa 1988",
-            Model::Professor => "Chess Professor 1989",
-            Model::Yeno416Xl => "416 XL 1989",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The 16 KB of mask ROM at `$C000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
         crate::hitachi::image(&[(0, set)])
@@ -285,19 +262,12 @@ pub struct Machine {
     turned: bool,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let io = Io {
             model,
             mux: 0,
@@ -310,7 +280,7 @@ impl Machine {
         // The mask ROM at $C000.
         let memories = Memories {
             map: Map::new().window(0xc000..0x1_0000, 0),
-            rom: model.image(set),
+            rom: model.image(set.bytes()),
             ram: 0,
         };
         Machine {
@@ -324,16 +294,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
     }
 
     /// Whether the machine is switched off (its CPU in standby).
@@ -403,10 +363,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{Chess, Move, Position};
+use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::r65c02::{self, FINGER, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -414,23 +373,11 @@ const LIT: f32 = 0.03;
 /// A short press, as Ronco's interfaces press keys and squares while setting a level.
 const TAP: f64 = 0.5;
 
-/// A level: the square pressed after Level (`a1` to `h8`).
-fn level_square(level: &str) -> Option<Square> {
-    let level = level.trim().to_ascii_lowercase();
-    let mut chars = level.chars();
-    let file = File::from_char(chars.next()?)?;
-    let rank = Rank::from_char(chars.next()?)?;
-    chars
-        .next()
-        .is_none()
-        .then(|| Square::from_coords(file, rank))
-}
-
 impl Machine {
     /// Sets the level as Ronco's interfaces do: Level, the level's square, then ENT (Europa) or
     /// Level again; with a pause after each (the program reads a key once it is let go).
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let Some(square) = level_square(level) else {
+        let Some(square) = square_named(level) else {
             return Ok(());
         };
         self.press(Key::Level, TAP, stop)?;
@@ -471,14 +418,6 @@ impl Machine {
 }
 
 impl Sensory for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn magnets(&self) -> bool {
         false
     }
@@ -560,11 +499,11 @@ impl Sensory for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        self.core.run(seconds, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.seconds()
     }
 }
 
@@ -624,113 +563,28 @@ impl Machine {
 /// How long the machines' LED test lasts when they are switched on (seconds).
 pub const WAKING: f64 = 8.0;
 
-/// The machine switched on and set to `level` (Ronco's interfaces: some seconds to wake, the
-/// level set if it is not the first).
-fn switched_on(fresh: &Machine, level: Square, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(WAKING, stop)?;
-    m.switch_on();
-    if level != m.model.first_level() {
-        m.set_level(&level.to_string(), stop)?;
-    }
-    m.run(PAUSE, stop)?;
-    Ok(m)
-}
-
-/// A Europa, Chess Professor or 416 XL playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Morsch {
-    model: Model,
-    fresh: Machine,
-    level: Square,
-    follower: Follower<Machine>,
-}
-
-impl Morsch {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`: the square pressed after
-    /// Level (`a2` plays 5 s a move on the Europa, `a4` on the others).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Morsch {
-        Morsch {
-            model,
-            fresh: Machine::new(model, set),
-            level: level_square(level).unwrap_or(model.first_level()),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        let m = self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )?;
-        position.is_legal(m).then_some(m)
-    }
-}
-
-impl Engine for Morsch {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = Square;
 
     /// `Level`: the square pressed after Level, `a1` to `h8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<Square> {
+        square_named(text)
+    }
+
+    fn first_level(&self) -> Square {
+        self.model.first_level()
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interfaces: some seconds to wake, the
+    /// level set if it is not the first).
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(WAKING, stop)?;
+        self.switch_on();
+        if level != self.model.first_level() {
+            self.set_level(&level.to_string(), stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = level_square(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        self.run(PAUSE, stop)?;
+        Ok(())
     }
 }

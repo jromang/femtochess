@@ -42,7 +42,7 @@ const KNIGHT: &str = "f2f4 f4f5 b2b4 b4b5 g2g3 b5b6 b6a7 a7b8n";
 fn master_levels_and_special_moves() {
     let set = roms::load("master");
     for level in 2..=8 {
-        let mut m = master::Machine::new(&set);
+        let mut m = master::Machine::new(master::Model::Master, &set);
         m.start(level, &NEVER).expect("boot and set level");
         if level == 2 {
             for line in [CASTLE, EP, KNIGHT] {
@@ -57,7 +57,7 @@ fn master_levels_and_special_moves() {
 fn excalibur_levels_and_special_moves() {
     for model in excalibur::Model::ALL {
         let set = roms::load(model.set());
-        let mut m = excalibur::Machine::new(&set);
+        let mut m = excalibur::Machine::new(model, &set);
         m.start(0, &NEVER).expect("boot and set level");
         play(m.clone(), CASTLE);
         if model == excalibur::Model::Excal {
@@ -69,7 +69,7 @@ fn excalibur_levels_and_special_moves() {
                 "g2g4 g4g5 g5g6 g6h7 h2h4 d2d4 d4d5 h4h5 d5d6 h5h6 h6g7 g7g8n",
             );
         }
-        let mut m = excalibur::Machine::new(&set);
+        let mut m = excalibur::Machine::new(model, &set);
         m.start(2, &NEVER).expect("boot and set level");
         white(m);
     }

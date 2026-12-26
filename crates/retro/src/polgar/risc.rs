@@ -3,18 +3,21 @@
 //! Hardware references: MAME hegenerglaser/risc.cpp, machine/chessmachine.cpp
 //! (BSD-3-Clause, hap and Sandro Ronco).
 use super::{
-    Bitboard, Chess, Clocked, Halt, Hands, Io, Io65, Key, Mem, Memory, Model, ModularKey, Move,
-    Position, Role, SensorBoard, Shown, Square, move_from_to, sensors, shown_promotion,
+    Bitboard, Chess, Clocked, Halt, Hands, Io, Io65, Key, Mem, Memory, ModularKey, Move, Position,
+    Role, SensorBoard, Shown, Square, move_from_to, sensors, shown_promotion,
 };
 use crate::{
     bus65,
     cpu::arm,
     cpu::m65::{Cpu, G65sc02},
     opponent::Program,
+    rom::VerifiedSet,
 };
 
-pub(crate) fn plays(set: &str) -> bool {
-    matches!(set, "mrisc" | "mrisca" | "mrisc2")
+models! {
+    pub(crate) enum Model {
+        Risc = "mrisc" | "mrisca" | "mrisc2",
+    }
 }
 
 #[derive(Clone, Default)]
@@ -105,18 +108,15 @@ pub(crate) struct Machine {
     tick: u64,
 }
 impl Machine {
-    pub(crate) fn new(set: &[u8]) -> Option<Self> {
-        if set.len() != 0x20080 {
-            return None;
-        }
-        let (host, prom) = set.split_at(0x20000);
+    pub(crate) fn new(_: Model, set: &VerifiedSet) -> Self {
+        let (host, prom) = set.bytes().split_at(0x20000);
         let boot = (0..128).map(|i| prom[(i & 3) * 32 + i / 4]).collect();
         let mut mem = Memory::new(host.into(), 8192);
         mem.map.ram(0, 0x1fff, usize::from);
         mem.map.rom(0x4000, 0xffff, usize::from);
         mem.pins.hold_irq = true;
         let mut module = Module {
-            panel: Io::new(Model::Polgar),
+            panel: Io::new(super::Model::Polgar),
             arm: arm::Core::new(arm::Board::Module, boot, Link::default()),
             reset: true,
             failed: false,
@@ -124,12 +124,12 @@ impl Machine {
         };
         let mut host = Cpu::new();
         host.reset(&mut mem.bus(&mut module));
-        Some(Self {
+        Self {
             mem,
             module,
             host,
             tick: 4096,
-        })
+        }
     }
     fn advance(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let end = self.host.cycles() + (s * 2_500_000.).round() as u64;
@@ -155,7 +155,15 @@ impl Machine {
     }
 }
 impl Program for Machine {
-    fn start(&mut self, _: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    type Model = Model;
+    type Level = ();
+
+    /// `Level`: `default`, the one it is switched on at: no other is set here.
+    fn level(&self, text: &str) -> Option<()> {
+        (text.trim() == "default").then_some(())
+    }
+    fn first_level(&self) {}
+    fn begin(&mut self, (): (), stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.advance(10., stop)
     }
 }
@@ -182,12 +190,6 @@ impl Hands for Machine {
     }
 }
 impl SensorBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.advance(s, stop)
-    }
-    fn seconds(&self) -> f64 {
-        Clocked::seconds(self)
-    }
     fn press(&mut self, key: ModularKey, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let k = match key {
             ModularKey::Ent => Key::Ent,

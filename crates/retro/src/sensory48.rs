@@ -29,35 +29,37 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{File, Rank, Role, Square};
 
 use crate::cpu::mcs48::{self, Cpu, Part, Port};
 use crate::cpu::z8;
 pub use crate::follow::Halt;
+use crate::opponent::Program;
 use crate::r65c02::{Lamps, Leds, Press};
+use crate::rom::VerifiedSet;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// The Classic (model 6079), 1986: the program of The Gambit too.
-    Classic,
-    /// The Classic (model CC8), 1985.
-    ClassicCc8,
-    GambitVoice,
-    /// Sensory Chess Challenger 6 with its SC6 module.
-    Sc6,
-    /// Mini Sensory II with Challenger Advanced Chess.
-    Advanced,
-    /// The Mini Sensory Chess Challenger's MCS-48 version (the Mini Sensory II), 1982, without a
-    /// program module.
-    MiniSensory,
-    MiniZ8,
-    AdvancedZ8,
-    OpeningsZ8,
-    Eldorado,
-    Micro2,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        /// The Classic (model 6079), 1986: the program of The Gambit too.
+        Classic = "classic",
+        /// The Classic (model CC8), 1985.
+        ClassicCc8 = "classica",
+        GambitVoice = "gambitv",
+        /// Sensory Chess Challenger 6 with its SC6 module.
+        Sc6 = "fscc6",
+        /// Mini Sensory II with Challenger Advanced Chess.
+        Advanced = "cac",
+        /// The Mini Sensory Chess Challenger's MCS-48 version (the Mini Sensory II), 1982, without a
+        /// program module.
+        MiniSensory = "miniscc",
+        MiniZ8 = "miniscco",
+        AdvancedZ8 = "cac_z8",
+        OpeningsZ8 = "cbo_z8",
+        Eldorado = "feldo",
+        Micro2 = "nmicro2",
+    }
 }
 
 /// How the machine's ports are wired.
@@ -70,59 +72,6 @@ enum Wiring {
 }
 
 impl Model {
-    pub const ALL: [Model; 11] = [
-        Model::Sc6,
-        Model::Advanced,
-        Model::Classic,
-        Model::ClassicCc8,
-        Model::GambitVoice,
-        Model::MiniSensory,
-        Model::MiniZ8,
-        Model::AdvancedZ8,
-        Model::OpeningsZ8,
-        Model::Eldorado,
-        Model::Micro2,
-    ];
-
-    /// The MAME set, the name on the card (`classic.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Classic => "classic",
-            Model::ClassicCc8 => "classica",
-            Model::GambitVoice => "gambitv",
-            Model::Sc6 => "fscc6",
-            Model::Advanced => "cac",
-            Model::MiniZ8 => "miniscco",
-            Model::AdvancedZ8 => "cac_z8",
-            Model::OpeningsZ8 => "cbo_z8",
-            Model::MiniSensory => "miniscc",
-            Model::Eldorado => "feldo",
-            Model::Micro2 => "nmicro2",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Classic => "Classic 1986",
-            Model::ClassicCc8 => "Classic CC8 1985",
-            Model::GambitVoice => "Gambit Voice 1987",
-            Model::Sc6 => "Sensory Chess Challenger 6 1982",
-            Model::Advanced => "Challenger Advanced Chess 1982",
-            Model::MiniZ8 => "Mini Sensory Z8 1981",
-            Model::AdvancedZ8 => "Challenger Advanced Chess Z8 1982",
-            Model::OpeningsZ8 => "Challenger Book Openings Z8 1982",
-            Model::MiniSensory => "Mini Sensory II 1982",
-            Model::Eldorado => "Eldorado 1990",
-            Model::Micro2 => "Micro II 1982",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The first 4 KiB of program memory. The Z8 internal ROM occupies the low 2 KiB.
     /// Its cartridge is mapped separately by the bus.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
@@ -515,22 +464,16 @@ pub struct Machine {
     glimpsed: Option<Square>,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let mut io = Io {
-            rom: model.image(set),
+            rom: model.image(set.bytes()),
             cart: if matches!(model, Model::AdvancedZ8 | Model::OpeningsZ8) {
-                set.get(0x800..0x1800)
+                set.bytes()
+                    .get(0x800..0x1800)
                     .map(|bank| crate::r65c02::image(&[(0, bank)]))
             } else {
                 None
@@ -562,47 +505,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cpu.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cpu.cycles() + (seconds.max(0.0) * self.model.clock() as f64) as u64;
-        let mut slices = 0u32;
-        loop {
-            let now = self.cpu.cycles();
-            if now >= end {
-                return Ok(());
-            }
-            self.io.pressed.service(now);
-            let deadline = end
-                .min(now + SLICE)
-                .min(self.io.pressed.next_event().max(now + 1));
-            match &mut self.cpu {
-                Processor::Intel(cpu) => {
-                    while cpu.cycles() < deadline {
-                        self.io.now = cpu.cycles();
-                        cpu.step(&mut self.io);
-                    }
-                }
-                Processor::Zilog(cpu) => {
-                    while cpu.cycles() < deadline {
-                        self.io.now = cpu.cycles();
-                        if cpu.step(&mut self.io).is_err() {
-                            return Err(Halt::Crashed);
-                        }
-                    }
-                }
-            }
-            slices = slices.wrapping_add(1);
-            if slices.is_multiple_of(STOP_EVERY) && stop() {
-                return Err(Halt::Stopped);
-            }
-        }
     }
 
     /// Presses a key for two thirds of `seconds` (a third of a second at most on the Micro II,
@@ -720,24 +622,6 @@ impl Machine {
         self.square_of(ranks, files)
     }
 
-    /// Runs the machine for `seconds`, glancing at its LEDs every [`GLIMPSE`]: the square they
-    /// show alone, if any, is the one looked at, kept through an announcement (four LEDs of a row
-    /// or more: the Mini Sensory alternates its move's square with a rank and all the files).
-    fn watch(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let mut left = seconds;
-        while left > 0.0 {
-            let step = left.min(GLIMPSE);
-            self.run(step, stop)?;
-            left -= step;
-            let (ranks, files) = self.ranks_and_files();
-            let announcing = ranks.count_ones() >= 4 || files.count_ones() >= 4;
-            if !announcing {
-                self.glimpsed = self.square_of(ranks, files);
-            }
-        }
-        Ok(())
-    }
-
     /// The square one rank LED and one file LED show; none if more or fewer are lit.
     fn square_of(&self, ranks: u8, files: u8) -> Option<Square> {
         if !ranks.is_power_of_two() || !files.is_power_of_two() {
@@ -758,10 +642,9 @@ const GLIMPSE: f64 = 0.0625;
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Bitboard, Chess, Move, Position};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 /// How many times the piece of a move is pressed before the machine is given up on.
@@ -846,13 +729,22 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    /// The machine run, glanced at ([`Machine::watch`]).
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.watch(seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+    /// Runs the machine for `seconds`, glancing at its LEDs every [`GLIMPSE`]: the square they
+    /// show alone, if any, is the one looked at, kept through an announcement (four LEDs of a row
+    /// or more: the Mini Sensory alternates its move's square with a rank and all the files).
+    fn watch(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let mut left = seconds;
+        while left > 0.0 {
+            let step = left.min(GLIMPSE);
+            self.run(step, stop)?;
+            left -= step;
+            let (ranks, files) = self.ranks_and_files();
+            let announcing = ranks.count_ones() >= 4 || files.count_ones() >= 4;
+            if !announcing {
+                self.glimpsed = self.square_of(ranks, files);
+            }
+        }
+        Ok(())
     }
 
     fn press_square(
@@ -876,7 +768,7 @@ impl PressureBoard for Machine {
         self.press(key, FINGER, stop)
     }
 
-    /// The square the last glimpse showed ([`Machine::watch`]); the promotion's piece is asked
+    /// The square the last glimpse showed ([`PressureBoard::watch`]); the promotion's piece is asked
     /// once the move is made ([`Hands::answer`]).
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         (self.glimpsed, None)
@@ -890,11 +782,42 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cpu.cycles() + (seconds.max(0.0) * self.model.clock() as f64) as u64;
+        let mut slices = 0u32;
+        loop {
+            let now = self.cpu.cycles();
+            if now >= end {
+                return Ok(());
+            }
+            self.io.pressed.service(now);
+            let deadline = end
+                .min(now + SLICE)
+                .min(self.io.pressed.next_event().max(now + 1));
+            match &mut self.cpu {
+                Processor::Intel(cpu) => {
+                    while cpu.cycles() < deadline {
+                        self.io.now = cpu.cycles();
+                        cpu.step(&mut self.io);
+                    }
+                }
+                Processor::Zilog(cpu) => {
+                    while cpu.cycles() < deadline {
+                        self.io.now = cpu.cycles();
+                        if cpu.step(&mut self.io).is_err() {
+                            return Err(Halt::Crashed);
+                        }
+                    }
+                }
+            }
+            slices = slices.wrapping_add(1);
+            if slices.is_multiple_of(STOP_EVERY) && stop() {
+                return Err(Halt::Stopped);
+            }
+        }
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cpu.cycles() as f64 / self.model.clock() as f64
     }
 }
 
@@ -981,126 +904,54 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, its game new and set to `level` (Ronco's interfaces: New Game and
-/// Clear on the Mini Sensory and the Eldorado; a few seconds for the Gambit Voice's greeting).
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    match m.model {
-        Model::MiniZ8
-        | Model::AdvancedZ8
-        | Model::OpeningsZ8
-        | Model::MiniSensory
-        | Model::Advanced
-        | Model::Eldorado => {
-            m.press(Key::NewGame, TAP, stop)?;
-            m.run(TAP, stop)?;
-            m.press(Key::Clear, TAP, stop)?;
-            m.run(TAP, stop)?;
-        }
-        Model::Sc6 => {
-            m.press(Key::Clear, TAP, stop)?;
-            m.run(1.0, stop)?;
-        }
-        Model::GambitVoice => m.run(5.0, stop)?,
-        _ => m.run(1.0, stop)?,
-    }
-    m.set_level(level, stop)?;
-    Ok(m)
-}
-
-/// A machine of this family playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Sensory48 {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-
-impl Sensory48 {
-    /// Start from the set's ROM at the requested level, defaulting to 1 if out of range.
-    pub fn new(model: Model, set: &[u8], level: &str) -> Sensory48 {
-        Sensory48 {
-            model,
-            fresh: Machine::new(model, set),
-            level: level_number(model, level).unwrap_or(1),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Sensory48 {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
 
     /// Level numbers start at 1 and run through [`Model::levels`].
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<u8> {
+        level_number(self.model, text)
+    }
+
+    fn first_level(&self) -> u8 {
+        if self.model == Model::Micro2 { 2 } else { 1 }
+    }
+
+    /// The machine switched on, its game new and set to `level` (Ronco's interfaces: New Game and
+    /// Clear on the Mini Sensory and the Eldorado; a few seconds for the Gambit Voice's greeting).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        match self.model {
+            Model::MiniZ8
+            | Model::AdvancedZ8
+            | Model::OpeningsZ8
+            | Model::MiniSensory
+            | Model::Advanced
+            | Model::Eldorado => {
+                self.press(Key::NewGame, TAP, stop)?;
+                self.run(TAP, stop)?;
+                self.press(Key::Clear, TAP, stop)?;
+                self.run(TAP, stop)?;
+            }
+            Model::Sc6 => {
+                self.press(Key::Clear, TAP, stop)?;
+                self.run(1.0, stop)?;
+            }
+            Model::GambitVoice => self.run(5.0, stop)?,
+            _ => self.run(1.0, stop)?,
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
+        self.set_level(level, stop)?;
+        Ok(())
+    }
+
+    /// The cartridge replaces the machine's own program: its EA line disables the internal memory, and
+    /// A12 selects the half for the MCS-48.
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        if self.model != Model::MiniSensory {
+            return false;
         }
-        if let Some(level) = level_number(self.model, value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        self.io.rom = Model::MiniSensory.image(&cartridge.bytes()[0x1000..]);
+        self.cpu = self.model.processor(&mut self.io);
+        true
     }
 }
 
@@ -1116,13 +967,27 @@ mod tests {
         bytes.extend([3; 0x800]);
         bytes.extend([4; 0x1000]);
         for model in [Model::AdvancedZ8, Model::OpeningsZ8] {
-            let m = Machine::new(model, &bytes);
+            let m = Machine::new(model, &VerifiedSet::made_of(model.set(), bytes.clone()));
             assert_eq!(m.io.program(0x07ff), 1);
             assert_eq!(m.io.program(0x0800), 3);
             assert_eq!(m.io.program(0x1000), 2);
             assert_eq!(m.io.program(0xffff), 3);
         }
-        let bare = Machine::new(Model::MiniZ8, &bytes[..0x800]);
+        bytes.truncate(0x800);
+        let bare = Machine::new(Model::MiniZ8, &VerifiedSet::made_of("miniscco", bytes));
         assert_eq!(bare.io.program(0x800), 0xff);
+    }
+
+    #[test]
+    fn z8_can_be_interrupted_and_reports_invalid_opcodes_separately() {
+        let filled = |byte| {
+            let set = VerifiedSet::made_of("miniscco", vec![byte; 2048]);
+            Machine::new(Model::MiniZ8, &set)
+        };
+        let mut m = filled(0xff);
+        assert_eq!(m.run(1.0, &|| true), Err(Halt::Stopped));
+        assert!(m.seconds() < 1.0);
+        m.run(0.01, &|| false).expect("resumes");
+        assert_eq!(filled(0x0f).run(1.0, &|| false), Err(Halt::Crashed));
     }
 }

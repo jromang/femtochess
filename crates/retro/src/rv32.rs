@@ -188,7 +188,7 @@ impl Linked {
             {
                 profile
                     .lock()
-                    .expect("JIT exit counters")
+                    .expect("no thread should have panicked with the counters")
                     .record(start.1, frame);
             }
             if sample {

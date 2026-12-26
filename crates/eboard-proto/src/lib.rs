@@ -18,6 +18,17 @@
 //! Every host side is a [`protocol::Protocol`]: bytes or reports in, the same readings out (whole
 //! positions in the board's own numbering), and the lights' messages out.
 
+// Outside data: a number keeps its value, and a text is not cut inside a character.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        clippy::string_slice
+    )
+)]
+
 pub mod certabo;
 pub mod chesslink;
 pub mod chessnut;

@@ -419,7 +419,7 @@ mod tests {
         let mut count = 0;
         for &word in code.iter().filter(|&&word| word != Word::NOP) {
             let Some(half) = short(word) else { continue };
-            let half = u16::try_from(half).expect("sixteen bits");
+            let half = u16::try_from(half).expect("a short form should have sixteen bits");
             let long = sim::expand(half).and_then(sim::decode);
             let mut meant = sim::decode(word.bits());
             // `c.mv` and `c.add` are additions of registers, the first of them with x0.

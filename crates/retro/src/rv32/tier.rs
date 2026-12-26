@@ -341,7 +341,9 @@ impl Tier {
             if !seed.observe(start, frame) {
                 return;
             }
-            state.take().expect("warmup owner")
+            state
+                .take()
+                .expect("the seed should be there: it was read under this lock")
         };
         // One owner compiles outside the lock. Other callers can continue
         // through Tier 1 even while the platform is publishing the copy.

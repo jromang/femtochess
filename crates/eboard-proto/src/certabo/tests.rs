@@ -76,6 +76,21 @@ fn tabutronic_sentio_reports_occupancy_only() {
 }
 
 #[test]
+fn rank_masks_are_eight_bits_signed_or_not() {
+    let occupied = |line: &str| {
+        let events = Parser::new().parse(line.as_bytes());
+        events.into_iter().find_map(|event| match event {
+            Event::Occupancy(occupied) => Some(occupied.iter().filter(|&&on| on).count()),
+            _ => None,
+        })
+    };
+    assert_eq!(occupied(":-1 -128 0 0 0 0 0 255 \r\n"), Some(17));
+    // A lost space makes one number of two: no board has these ranks.
+    assert_eq!(occupied(":255255 0 0 0 0 0 0 255 \r\n"), None);
+    assert_eq!(occupied(":256 0 0 0 0 0 0 -129 \r\n"), None);
+}
+
+#[test]
 fn tabutronic_sentio_with_led_ack() {
     let events = Parser::new().parse(b":255 255 0 0 0 0 255 254\nL\r\n");
     let Some(Event::Occupancy(occupied)) = events.last() else {

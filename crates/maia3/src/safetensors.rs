@@ -1,6 +1,16 @@
 //! The weights' file (safetensors): its tensors, read one by one, and written for the PC's tools
 //! (the `builder` feature).
 
+// Outside data: a number keeps its value.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss
+    )
+)]
+
 use std::array;
 use std::io::{Read, Seek};
 
@@ -191,7 +201,7 @@ impl<R: Read + Seek> Reader<R> {
             PackedI8::from_quantized(
                 out,
                 inputs,
-                |o, k| bytes[(i * out + o) * inputs + k] as i8,
+                |o, k| bytes[(i * out + o) * inputs + k].cast_signed(),
                 scales[i * out..][..out].to_vec(),
                 biases[i].take(),
             )

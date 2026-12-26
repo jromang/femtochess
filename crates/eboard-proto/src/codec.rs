@@ -182,8 +182,9 @@ pub(crate) fn frame(id: u8, data: &[u8]) -> Vec<u8> {
     let size = data.len() + HEADER;
     let mut out = Vec::with_capacity(size);
     out.push(id | MESSAGE_BIT);
-    out.push(((size >> 7) & 0x7F) as u8);
-    out.push((size & 0x7F) as u8);
+    let seven_bits = |n: usize| u8::try_from(n & 0x7F).unwrap_or(0x7F);
+    out.push(seven_bits(size >> 7));
+    out.push(seven_bits(size));
     out.extend_from_slice(data);
     out
 }

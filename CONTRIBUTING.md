@@ -9,10 +9,12 @@ Rust comes from `rust-toolchain.toml`. The checks also use:
 
 ```sh
 cargo install --locked cargo-nextest cargo-hack cargo-deny cargo-shear mdbook lychee   # or prebuilt
+cargo install --locked cargo-llvm-cov cargo-mutants   # for `cargo xtask coverage` and `mutants`
 cargo install --locked cargo-fuzz   # for `cargo xtask fuzz`, with the nightly of boards/corep4x
 # Node 24 or later with npm, which fetches what checks the Web page, and uv
 # (https://docs.astral.sh/uv), which fetches the Python tools
 sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev   # on Debian and Ubuntu
+sudo apt-get install -y valgrind      # for `cargo xtask bench`
 ```
 
 ## Check a change
@@ -27,6 +29,9 @@ cargo xtask test --full   # every test, the vintage machines' included: needs th
 cargo xtask web           # FemtoChess Web in a browser: needs Playwright's Chromium (crates/web/README.md)
 cargo xtask fuzz          # the readers of outside data fed with anything, a minute each
 cargo xtask fuzz pgn --seconds 300
+cargo xtask coverage      # how much of each crate the tests run: may not fall under its floor
+cargo xtask mutants --since main   # what the tests do not notice of a change, or `-p CRATE`
+cargo xtask bench         # the instructions of the cores, the kernels and the views
 cargo xtask firmware      # the firmware's lints; the first time, it fetches ESP-IDF
 ```
 
@@ -50,7 +55,9 @@ INSTA_UPDATE=always cargo test -p femtochess-ui-model --test snapshots
 FEMTOCHESS_BLESS=1 cargo test -p femtochess-ui --test screens
 ```
 
-CI runs on every push to `main` and on pull requests. It reports and does not block.
+CI runs on every push to `main` and on pull requests. It reports and does not block. Each run's page
+shows the coverage; the floors, `crates/xtask/coverage.txt`, only go up. Once a week, what changed is
+mutated (`.github/workflows/mutants.yml`), and a survivor that shows a hole in the tests gets its test.
 
 The firmware needs ESP-IDF and takes long to build: it is linted, then started in Espressif's emulator
 for one move, each week and by hand (`.github/workflows/firmware.yml`).
@@ -90,7 +97,10 @@ A download names a revision and a SHA-256: `tools/femtotools.py` has what it tak
    its first inputs in `fuzz/seeds/`; what the fuzzer finds becomes a test of the crate.
 7. **Tests check behaviour** through the public interface, on injected time. A test without its data
    is ignored with a reason, never passed. A fix comes with the test that fails without it.
-8. **Lints are policy.** An exception is `#[expect(lint, reason = "…")]`.
+8. **Lints are policy.** An exception is `#[expect(lint, reason = "…")]`. The crates that read outside
+   data ask for more at the top of their `lib.rs`: no unchecked index, no cast that may change a
+   number. Miri is not used: the workspace has no `unsafe` of its own, and the board's calls ESP-IDF
+   and assembly, which Miri cannot run.
 9. **Comments explain why**, not what, and never the history of the change.
 10. **Dependencies** are few, with a licence compatible with GPL-3.0-or-later. No hand-written
     cryptography.
@@ -115,7 +125,8 @@ in [crates/m68k/UPSTREAM.md](crates/m68k/UPSTREAM.md).
 - **Move, then change**: a commit that moves code does not alter it.
 - **Counts only go down**: `crates/xtask/ratchet.txt` stores how many long files, untyped errors and
   the like remain. `cargo xtask policy --update` stores a lower one.
-- **Measure** speed, memory and the firmware's size before and after, where they can change.
+- **Measure** speed, memory and the firmware's size before and after, where they can change. A release
+  is measured on a PC and on the board: [how](docs/book/board/campaign.md).
 
 ## Commits and issues
 

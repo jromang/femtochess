@@ -19,6 +19,18 @@
 //!   moves (Polyglot's encoding, u16): the opponent's, which leads to the puzzle, then the
 //!   solution's, the opponent's replies among them.
 
+// Outside data: an index is one that was checked, and a number keeps its value.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        clippy::indexing_slicing,
+        clippy::string_slice
+    )
+)]
+
 #[cfg(feature = "builder")]
 mod builder;
 pub mod training;
@@ -173,7 +185,7 @@ pub fn handled(from: &Board, to: &Board) -> u32 {
             spare += from.count().saturating_sub(to.count());
         }
     }
-    (put + spare) as u32
+    u32::try_from(put + spare).unwrap_or(u32::MAX)
 }
 
 /// The step of a rating.
@@ -191,45 +203,59 @@ const ROOKS: [Square; 4] = [Square::H1, Square::A1, Square::H8, Square::A8];
 
 /// A record's bytes, after its length.
 #[derive(Clone, Copy)]
-struct Raw<'a>(&'a [u8]);
+struct Raw<'a> {
+    fixed: &'a [u8; FIXED],
+    /// Four bits each, in the squares' order.
+    pieces: &'a [u8],
+    moves: &'a [u8],
+}
 
 impl<'a> Raw<'a> {
     /// The record, when its length holds what it must.
     fn new(bytes: &'a [u8]) -> Option<Raw<'a>> {
-        let raw = Raw(bytes);
-        (bytes.len() >= FIXED && bytes.len() >= FIXED + raw.count().div_ceil(2) as usize + 4)
-            .then_some(raw)
+        let (fixed, rest) = bytes.split_first_chunk()?;
+        let raw = Raw {
+            fixed,
+            pieces: &[],
+            moves: rest,
+        };
+        let (pieces, moves) = rest.split_at_checked(raw.occupied().count().div_ceil(2))?;
+        (moves.len() >= 4).then_some(Raw {
+            pieces,
+            moves,
+            ..raw
+        })
     }
 
     fn rating(self) -> u16 {
-        u16::from_le_bytes([self.0[0], self.0[1]])
+        u16::from_le_bytes([self.fixed[0], self.fixed[1]])
     }
 
     fn themes(self) -> u64 {
         let mut bytes = [0; 8];
-        bytes[..5].copy_from_slice(&self.0[2..7]);
+        bytes[..5].copy_from_slice(&self.fixed[2..7]);
         u64::from_le_bytes(bytes)
     }
 
     fn id(self) -> &'a [u8] {
-        &self.0[7..12]
+        &self.fixed[7..12]
     }
 
     fn occupied(self) -> Bitboard {
         let mut bytes = [0; 8];
-        bytes.copy_from_slice(&self.0[14..22]);
+        bytes.copy_from_slice(&self.fixed[14..22]);
         Bitboard(u64::from_le_bytes(bytes))
     }
 
     fn count(self) -> u32 {
-        self.occupied().count() as u32
+        u32::try_from(self.occupied().count()).unwrap_or(u32::MAX)
     }
 
     /// The pieces before the opponent's move.
     fn board(self) -> Option<Board> {
         let mut board = Board::empty();
         for (i, square) in self.occupied().into_iter().enumerate() {
-            let byte = self.0[FIXED + i / 2];
+            let byte = self.pieces.get(i / 2)?;
             let code = if i % 2 == 0 { byte & 15 } else { byte >> 4 };
             let role = Role::try_from(code & 7).ok()?;
             let color = Color::from_white(code & 8 == 0);
@@ -239,11 +265,8 @@ impl<'a> Raw<'a> {
     }
 
     fn moves(self) -> impl Iterator<Item = u16> + 'a {
-        self.0[FIXED + self.count().div_ceil(2) as usize..]
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|m| u16::from_le_bytes(*m))
+        let (moves, _) = self.moves.as_chunks::<2>();
+        moves.iter().map(|m| u16::from_le_bytes(*m))
     }
 
     /// The pieces to set up: after the opponent's move, which is only carried out here, not
@@ -282,7 +305,7 @@ impl<'a> Raw<'a> {
     }
 
     fn puzzle(self) -> Option<Puzzle> {
-        let flags = self.0[12];
+        let flags = self.fixed[12];
         let turn = Color::from_white(flags & 1 == 0);
         let mut castling_rights = Bitboard::EMPTY;
         for (i, rook) in ROOKS.into_iter().enumerate() {
@@ -290,9 +313,9 @@ impl<'a> Raw<'a> {
                 castling_rights.add(rook);
             }
         }
-        let ep_square = (self.0[13] < 8).then(|| {
+        let ep_square = (self.fixed[13] < 8).then(|| {
             let rank = turn.fold_wb(Rank::Sixth, Rank::Third);
-            Square::from_coords(File::new(u32::from(self.0[13])), rank)
+            Square::from_coords(File::new(u32::from(self.fixed[13])), rank)
         });
         let setup = Setup {
             board: self.board()?,
@@ -377,7 +400,8 @@ impl<R: Read + Seek> Puzzles<R> {
         let themes = (0..STEPS)
             .map(|_| file.u64())
             .collect::<Result<Vec<u64>, _>>()?;
-        let records = file.section(fence[STEPS].into(), 1)?;
+        let end = fence.last().copied().unwrap_or_default();
+        let records = file.section(end.into(), 1)?;
         if u64::from(count) * SHORTEST > records {
             return Err(Error::Count(count));
         }
@@ -421,7 +445,7 @@ impl<R: Read + Seek> Puzzles<R> {
         seen: &dyn Fn(&[u8]) -> bool,
         random: &mut Xorshift64,
     ) -> Result<Option<Puzzle>, Error> {
-        let mut read = [false; STEPS];
+        let mut read = Vec::new();
         // The closest: seen last, the pieces to handle; its record.
         let mut best: Option<((bool, u32), Vec<u8>)> = None;
         let mut candidates = 0;
@@ -431,15 +455,20 @@ impl<R: Read + Seek> Puzzles<R> {
             let low = step(wanted.rating.saturating_sub(around));
             let high = step(wanted.rating.saturating_add(around));
             let mut steps: Vec<usize> = (low..=high)
-                .filter(|&s| !read[s] && self.fence[s] < self.fence[s + 1])
-                .filter(|&s| wanted.themes == 0 || self.themes[s] & wanted.themes != 0)
+                .filter(|s| !read.contains(s))
+                .filter(|&s| self.extent(s).is_some_and(|(from, to)| from < to))
+                .filter(|&s| {
+                    let themes = self.themes.get(s).copied().unwrap_or_default();
+                    wanted.themes == 0 || themes & wanted.themes != 0
+                })
                 .collect();
             while !steps.is_empty()
                 && candidates < ENOUGH
                 && bytes_read < if candidates == 0 { LAST } else { BUDGET }
             {
-                let step = steps.swap_remove((random.draw() % steps.len() as u64) as usize);
-                read[step] = true;
+                let drawn = random.draw() % steps.len() as u64;
+                let step = steps.swap_remove(usize::try_from(drawn).unwrap_or_default());
+                read.push(step);
                 bytes_read += self.each_record(step, &mut chunk, |bytes| {
                     let Some(raw) = Raw::new(bytes) else {
                         return;
@@ -466,6 +495,11 @@ impl<R: Read + Seek> Puzzles<R> {
         Ok(best.and_then(|(_, bytes)| Raw::new(&bytes)?.puzzle()))
     }
 
+    /// Where the records of a step start and end.
+    fn extent(&self, step: usize) -> Option<(u32, u32)> {
+        Some((*self.fence.get(step)?, *self.fence.get(step + 1)?))
+    }
+
     /// Shows `each` the records of a step, up to [`LAST`] bytes of them: how many bytes were
     /// read. `chunk` is where they are read, [`CHUNK`] at a time.
     fn each_record(
@@ -474,17 +508,19 @@ impl<R: Read + Seek> Puzzles<R> {
         chunk: &mut Vec<u8>,
         mut each: impl FnMut(&[u8]),
     ) -> Result<usize, Error> {
-        let (from, to) = (self.fence[step], self.fence[step + 1]);
+        let (from, to) = self.extent(step).ok_or(Error::Fence)?;
         self.file.seek(self.data + u64::from(from))?;
         let size = ((to - from) as usize).min(LAST);
         let mut left = size;
-        let mut held = 0;
+        chunk.clear();
         while left > 0 {
-            chunk.resize(CHUNK, 0);
+            // What a record cut short left is at the front.
+            let held = chunk.len();
             let more = left.min(CHUNK - held);
-            self.file.read(&mut chunk[held..held + more])?;
+            chunk.resize(held + more, 0);
+            self.file.read(chunk.split_at_mut(held).1)?;
             left -= more;
-            let mut rest = &chunk[..held + more];
+            let mut rest = chunk.as_slice();
             while let Some((&length, after)) = rest.split_first() {
                 let Some((bytes, next)) = after.split_at_checked(usize::from(length)) else {
                     break;
@@ -492,10 +528,8 @@ impl<R: Read + Seek> Puzzles<R> {
                 each(bytes);
                 rest = next;
             }
-            // A record goes on in the next chunk.
-            let start = held + more - rest.len();
-            held = rest.len();
-            chunk.copy_within(start..start + held, 0);
+            let shown = chunk.len() - rest.len();
+            chunk.drain(..shown);
         }
         Ok(size)
     }

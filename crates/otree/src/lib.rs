@@ -17,6 +17,18 @@
 //!   first, its Polyglot encoding (u16), its players' mean rating (u16), the bands where it was
 //!   played (u16, a bit per band), and in each of them its wins, draws and losses (varints).
 
+// Outside data: an index is one that was checked, and a number keeps its value.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        clippy::indexing_slicing,
+        clippy::string_slice
+    )
+)]
+
 #[cfg(feature = "builder")]
 mod builder;
 
@@ -298,11 +310,13 @@ impl<R: Read + Seek> Tree<R> {
             let mut entry = Bytes::new(entry);
             entries.push((entry.u64()?, u64::from(entry.u32()?)));
         }
-        let block = &entries[..entries.len().min(STRIDE)];
+        let block = entries.get(..STRIDE).unwrap_or(&entries);
         let Ok(i) = block.binary_search_by_key(&key, |e| e.0) else {
             return Ok(None);
         };
-        let start = entries[i].1;
+        let Some(&(_, start)) = block.get(i) else {
+            return Ok(None);
+        };
         let end = entries.get(i + 1).map_or(self.data_len, |e| e.1);
         if start > end || end > self.data_len {
             return Err(Error::Offsets);
@@ -453,10 +467,8 @@ mod tests {
         assert_eq!(tree.header().positions, 2);
     }
 
-    /// More positions than a block of the fence: each one is found.
-    #[test]
-    fn many_positions_through_the_fence() {
-        let mut builder = Builder::new(3, 1_000_000);
+    /// A game for each position after two plies: the position, and its game with a move more.
+    fn three_plies_each() -> Vec<(Chess, Vec<Move>)> {
         let start = Chess::default();
         let mut games = Vec::new();
         for m1 in start.legal_moves() {
@@ -468,6 +480,14 @@ mod tests {
                 games.push((p2.clone(), vec![m1, m2, p2.legal_moves()[0]]));
             }
         }
+        games
+    }
+
+    /// More positions than a block of the fence: each one is found.
+    #[test]
+    fn many_positions_through_the_fence() {
+        let mut builder = Builder::new(3, 1_000_000);
+        let games = three_plies_each();
         for (_, game) in &games {
             builder.add_game(game, 1500, 1500, None);
         }
@@ -478,7 +498,7 @@ mod tests {
             assert_eq!(found.len(), 1);
             assert_eq!(found[0].mv, game[2]);
         }
-        assert_eq!(tree.moves(&start).expect("read").len(), 20);
+        assert_eq!(tree.moves(&Chess::default()).expect("read").len(), 20);
     }
 
     /// Room is bounded: the moves played most stay, the rarest go.
@@ -487,11 +507,16 @@ mod tests {
         let mut builder = Builder::new(2, 40);
         let start = Chess::default();
         let mut i = 0;
+        let mut held = 0;
         for m1 in start.legal_moves() {
             let mut p1 = start.clone();
             p1.play_unchecked(m1);
             for m2 in p1.legal_moves() {
                 builder.add_game(&[m1, m2], 1500, 1500, None);
+                assert!(builder.held() <= 40);
+                // When some go, they leave half the room, but for this game's two moves.
+                assert!(held <= builder.held() || builder.held() <= 22);
+                held = builder.held();
                 if i % 3 == 0 {
                     builder.add_game(&moves("e4 e5"), 1500, 1500, None);
                 }
@@ -503,6 +528,37 @@ mod tests {
         let first = tree.moves(&start).expect("read");
         assert_eq!(san(&start, first[0].mv), "e4");
         assert!(first[0].total().games() >= 134, "{:?}", first[0]);
+    }
+
+    #[test]
+    fn half_the_room_is_freed_when_there_is_too_little() {
+        const LINE: &str = "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3";
+        let after = |plies, games: &[&str]| {
+            let mut builder = Builder::new(plies, 16);
+            for game in games {
+                builder.add_game(&moves(game), 1500, 1500, None);
+            }
+            assert_eq!(builder.games(), games.len() as u64);
+            (builder.held(), builder.dropped())
+        };
+        // As many moves as there is room for all stay; one more, and those played once go.
+        assert_eq!(after(16, &[LINE]), (16, 0));
+        assert_eq!(after(17, &[LINE]), (0, 1));
+        // Thirteen moves played twice and five once: those five are not half of them.
+        let other = "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O d4";
+        assert_eq!(after(16, &[LINE, other]), (0, 2));
+    }
+
+    /// Numbers over 127 take more than a byte.
+    #[test]
+    fn a_move_played_many_times() {
+        let mut builder = Builder::new(1, 100);
+        for _ in 0..300 {
+            builder.add_game(&moves("e4"), 1500, 1500, None);
+        }
+        let mut tree = tree(builder, 300);
+        let first = tree.moves(&Chess::default()).expect("read");
+        assert_eq!(first[0].total().draws, 300);
     }
 
     /// The sketch never counts a move short, and in ample room counts it right.
@@ -550,6 +606,10 @@ mod tests {
             games.push(moves("e4 e5"));
             games.push(moves("d4 Nf6"));
         }
+        // One not among those above, played just as often as it must be to stay.
+        let after_c4 = after("c4");
+        let last = after_c4.legal_moves().last().copied().expect("a reply");
+        games.extend(std::iter::repeat_n([moves("c4"), vec![last]].concat(), 3));
         let tree = |builder: Builder| {
             let mut file = Vec::new();
             builder.write(&mut file, 3, "tests").expect("written");
@@ -620,6 +680,14 @@ mod tests {
     }
 
     #[test]
+    fn only_a_card_without_the_file_has_no_tree() {
+        use std::io::{Error as Failure, ErrorKind};
+        assert!(Error::from(Failure::from(ErrorKind::NotFound)).is_missing());
+        assert!(!Error::from(Failure::from(ErrorKind::PermissionDenied)).is_missing());
+        assert!(!Error::Foreign.is_missing());
+    }
+
+    #[test]
     fn bands_out_of_order() {
         let mut file = small();
         // The second band at 0, as the first: the first would end at -1.
@@ -651,5 +719,52 @@ mod tests {
             first_moves(file),
             Err(Error::Read(femtochess_bounded::Error::TooLong { .. }))
         ));
+    }
+
+    /// 256 moves in 16 bands, whose numbers take five bytes each, are the most there can be.
+    #[test]
+    fn a_position_with_the_most_moves() {
+        let with = |size: u32| {
+            // The two positions' moves one after the other, all their bytes at 0.
+            let mut file = small();
+            file[62 + 8..62 + 12].fill(0);
+            file[74 + 8..74 + 12].copy_from_slice(&size.to_le_bytes());
+            file.truncate(86);
+            file.resize(86 + 2 * size as usize, 0);
+            first_moves(file)
+        };
+        assert!(with(62_981).expect("no move").is_empty());
+        assert!(matches!(
+            with(62_982),
+            Err(Error::Read(femtochess_bounded::Error::TooLong { .. }))
+        ));
+    }
+
+    #[test]
+    fn a_position_whose_moves_end_before_they_start() {
+        let mut file = small();
+        file[62 + 8..62 + 12].copy_from_slice(&2u32.to_le_bytes());
+        file[74 + 8..74 + 12].copy_from_slice(&1u32.to_le_bytes());
+        let mut tree = Tree::open(Cursor::new(file)).expect("a tree");
+        let mut refused = |position: &Chess| matches!(tree.moves(position), Err(Error::Offsets));
+        assert!(refused(&Chess::default()) || refused(&after("e4")));
+    }
+
+    /// The last position of a block ends where the next block starts, not with the file.
+    #[test]
+    fn a_blocks_last_position_has_its_own_moves_only() {
+        let games = three_plies_each();
+        let mut builder = Builder::new(3, 1_000_000);
+        for (_, game) in &games {
+            builder.add_game(game, 1500, 1500, None);
+        }
+        let mut file = Vec::new();
+        builder.write(&mut file, 1, "tests").expect("written");
+        // What follows is more than a position's moves: only the index's last goes to the end.
+        file.resize(file.len() + 2 * LONGEST, 0);
+        let mut tree = Tree::open(Cursor::new(file)).expect("a tree");
+        assert!(tree.header().positions as usize > STRIDE);
+        let refused = games.iter().filter(|(p, _)| tree.moves(p).is_err());
+        assert!(refused.count() <= 1);
     }
 }

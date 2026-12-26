@@ -7,6 +7,18 @@
 //! the human-like engine, which plays like a person; never in an online game, where the session
 //! asks no engine.
 
+// Outside data: an index is one that was checked, and a number keeps its value.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        clippy::indexing_slicing,
+        clippy::string_slice
+    )
+)]
+
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};

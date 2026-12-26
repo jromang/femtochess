@@ -152,6 +152,19 @@ mod tests {
         source.seek(20).expect("the end is a place");
         assert!(matches!(source.seek(21), Err(Error::CutShort)));
         assert!(matches!(source.skip(u64::MAX), Err(Error::CutShort)));
+        source.seek(1).expect("near the start");
+        assert_eq!(source.u64().expect("u64"), 0x0807_0605_0403_0201);
+    }
+
+    #[test]
+    fn the_whole_of_a_file_and_an_empty_one() {
+        let mut whole = source(16);
+        assert!(!whole.is_empty());
+        assert_eq!(whole.bytes("all of it", 16, 16).expect("all").len(), 16);
+        assert_eq!(whole.left(), 0);
+        let mut empty = source(0);
+        assert!(empty.is_empty());
+        assert!(matches!(empty.bytes("a byte", 1, 1), Err(Error::CutShort)));
     }
 
     #[test]

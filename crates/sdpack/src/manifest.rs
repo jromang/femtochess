@@ -1,6 +1,9 @@
 //! The manifest: what a release holds (the firmware, the card's items and their files), read and
 //! written as JSON, checked as it is read.
 
+// Outside data: an index is one that was checked.
+#![cfg_attr(not(test), warn(clippy::indexing_slicing, clippy::string_slice))]
+
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};

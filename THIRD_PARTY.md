@@ -128,7 +128,8 @@ repository, nor used by its tests.
 | The libraries of the installer's page | Their publishers | The manifest in `tools/installer/vendor/` (#309) | In that manifest |
 
 What the installer and the updates put on the card is pinned, file by file, in
-[sd-pack.json](tools/installer/sd-pack.json):
+[sd-pack.json](tools/installer/sd-pack.json), and
+[provenance.toml](tools/installer/provenance.toml) says how each was made:
 
 | What | From | Licence |
 |---|---|---|

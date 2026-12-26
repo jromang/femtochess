@@ -4,6 +4,9 @@
 //! user's ROMs, Syzygy tables, games, settings, and whatever the user put there) is never looked
 //! at. Manifests cannot list the folders of [`KEPT_OFF`](crate::KEPT_OFF) at all.
 
+// Outside data: an index is one that was checked.
+#![cfg_attr(not(test), warn(clippy::indexing_slicing, clippy::string_slice))]
+
 use std::collections::{HashMap, HashSet};
 
 use crate::{CardRecord, Error, File, Firmware, Item, Manifest, Version};

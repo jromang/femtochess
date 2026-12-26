@@ -58,7 +58,7 @@ fn install_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
     let dir = path
         .parent()
-        .expect("a bundled file has a parent directory");
+        .expect("a bundled file should be in a folder of the card");
     std::fs::create_dir_all(dir)?;
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     file.write_all(bytes)?;

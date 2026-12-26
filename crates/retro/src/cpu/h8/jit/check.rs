@@ -9,16 +9,23 @@ fn enter(cpu: &mut Cpu, native: &super::Linked, window: Option<&mut [u8]>) {
 struct NoIo(Option<Vec<u8>>, Option<[u8; 3]>);
 impl Board for NoIo {
     fn read_port(&mut self, _: u64, port: u8) -> u8 {
-        self.1.expect("stable pins")[usize::from(port - 5)]
+        self.1
+            .expect("a block that reads the ports should be given their pins")
+            [usize::from(port - 5)]
     }
     fn write_port(&mut self, _: u64, _: u8, _: u8, _: u8) {
         panic!("native port write")
     }
     fn read(&mut self, _: u64, a: u16) -> u8 {
-        self.0.as_ref().expect("unmapped external read")[usize::from(a) - 0x8000]
+        self.0
+            .as_ref()
+            .expect("a block that reads outside should be given a bank")[usize::from(a) - 0x8000]
     }
     fn write(&mut self, _: u64, a: u16, v: u8) {
-        self.0.as_mut().expect("unmapped external write")[usize::from(a) - 0x8000] = v;
+        self.0
+            .as_mut()
+            .expect("a block that writes outside should be given a bank")
+            [usize::from(a) - 0x8000] = v;
     }
 }
 
@@ -36,7 +43,9 @@ pub(super) fn compare(
         assert!(cpu.elapsed < cpu.next, "past event at {start:04x}");
         let deadline = cpu.next;
         let op = cpu.rom[usize::from(cpu.pc / 2)];
-        cpu.elapsed += cpu.step(&mut board).expect("translated instruction");
+        cpu.elapsed += cpu
+            .step(&mut board)
+            .expect("the interpreter should run what the block ran");
         if cpu.defer {
             // Validate the skipped scheduler transition independently.
             assert!(matches!(op >> 8, 4 | 6));
@@ -77,7 +86,10 @@ pub fn check_opcodes() -> usize {
             rom.extend_from_slice(&[0xfd, 0x04]);
         }
         let mut cpu = Cpu::new(Part::H8325, &rom);
-        let code = cpu.native.get(&cpu, || 32768).expect("synthetic image");
+        let code = cpu
+            .native
+            .get(&cpu, || 32768)
+            .expect("the image should compile within its room");
         for i in 0..4096 {
             let mut ran = false;
             for (r, flags) in [
@@ -114,7 +126,10 @@ pub fn check_opcodes() -> usize {
     rom[..4].copy_from_slice(&[0x5a, 0, 0x7f, 0xfc]);
     rom[0x7ffc..].copy_from_slice(&[0x5a, 0, 0, 0]);
     let mut cpu = Cpu::new(Part::H83214, &rom);
-    let code = cpu.native.get(&cpu, || 32768).expect("long links");
+    let code = cpu
+        .native
+        .get(&cpu, || 32768)
+        .expect("the long links should compile within their room");
     for limit in 1..=31 {
         cpu.pc = 0;
         cpu.next = limit;
@@ -136,7 +151,10 @@ fn check_boundaries() {
         }
     }
     let mut flags = Cpu::new(Part::H8325, &rom);
-    let code = flags.native.get(&flags, || 16384).expect("flag updates");
+    let code = flags
+        .native
+        .get(&flags, || 16384)
+        .expect("the flag updates should compile within their room");
     for i in 0..512 {
         for initial in [0, 0xff] {
             for clocks in [2, 3] {
@@ -166,7 +184,10 @@ fn check_boundaries() {
 /// Cross byte carry, word carry and every instruction deadline.
 fn check_deadlines() {
     let mut counter = Cpu::new(Part::H8325, &[0x89, 1, 0x91, 0, 0x44, 0xfa]);
-    let code = counter.native.get(&counter, || 16384).expect("carry loop");
+    let code = counter
+        .native
+        .get(&counter, || 16384)
+        .expect("the carry loop should compile within its room");
     for start in [0, 1, 0x12ff, 0x7fff, 0xfffc, 0xfffe, 0xffff] {
         for limit in 1..=33 {
             counter.pc = 0;
@@ -188,7 +209,10 @@ fn check_guards() {
             0x06, 0x7f, 0, 0, 0x28, 0xd4, 0x69, 0x01, 0x69, 0x81, 0x59, 0x00,
         ],
     );
-    let code = cpu.native.get(&cpu, || 32768).expect("guard image");
+    let code = cpu
+        .native
+        .get(&cpu, || 32768)
+        .expect("the guards should compile within their room");
     for (pending, clocks, spent) in [(0, 2, 0), (1 << 12, 3, 0), (0, 3, 4)] {
         cpu.pc = 0;
         cpu.ccr = super::I;
@@ -207,7 +231,10 @@ fn check_guards() {
         assert_eq!(cpu.elapsed != 0, mode == 0);
     }
     let mut bank = vec![0x42; 32768];
-    let bank: &mut [u8; 32768] = bank.as_mut_slice().try_into().expect("external RAM");
+    let bank: &mut [u8; 32768] = bank
+        .as_mut_slice()
+        .try_into()
+        .expect("the bank is 32 KiB long");
     for pc in [6, 8] {
         for a in [
             0x7fff, 0x8000, 0x8001, 0xfb7f, 0xfb80, 0xff7f, 0xff80, 0xffff,
@@ -237,7 +264,7 @@ fn check_short_bank() {
     let code16 = short
         .native
         .get(&short, || 16384)
-        .expect("16 KiB H8 bank compiled");
+        .expect("the 16 KiB bank should compile within its room");
     let mut page = vec![0; 16384];
     for pc in [0, 2, 4] {
         for addr in [0x7fff, 0x8000, 0xbffe, 0xbfff, 0xc000] {

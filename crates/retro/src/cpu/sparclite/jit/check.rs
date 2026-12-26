@@ -113,7 +113,8 @@ fn check_operands(core: &mut Core<Pins>, words: &[u32]) -> usize {
             c.regs[21] = value.rotate_left(13);
             c.regs[22] = value;
             let mut left = 1;
-            core.native(&mut left).expect("SPARC arithmetic block");
+            core.native(&mut left)
+                .expect("the arithmetic block should be compiled");
             assert!(left <= 0, "unsupported {word:08x}");
             checked += 1;
         }
@@ -135,7 +136,8 @@ fn check_branches(core: &mut Core<Pins>, places: std::ops::Range<usize>) -> usiz
                 c.psr = 0x02b000c0;
                 c.regs[8] = value;
                 let mut left = budget;
-                core.native(&mut left).expect("SPARC branch block");
+                core.native(&mut left)
+                    .expect("the branch block should be compiled");
                 if budget == 2 && start == i && left == 0 {
                     // Untaken, non-annulled Bicc can retire by itself.
                     assert_eq!(core.cpu.pc, address(i + 2));
@@ -174,7 +176,8 @@ fn check_windows(core: &mut Core<Pins>, places: std::ops::Range<usize>) -> usize
             c.regs[6] = g.wrapping_sub(4);
             c.regs[8] = 0x1234_5678;
             let mut left = 2;
-            core.native(&mut left).expect("data window");
+            core.native(&mut left)
+                .expect("the block at the window should be compiled");
             assert_eq!(left <= 0, valid, "window ending at {g:x}");
             checked += 1;
         }
@@ -192,7 +195,8 @@ fn check_slot(core: &mut Core<Pins>, jump: usize) -> usize {
         c.regs[8] = c.pc + 12;
         c.regs[1] = addr;
         let mut left = budget;
-        core.native(&mut left).expect("indirect memory slot");
+        core.native(&mut left)
+            .expect("the block with the memory slot should be compiled");
         assert_eq!(left, expected);
         checked += 1;
     }

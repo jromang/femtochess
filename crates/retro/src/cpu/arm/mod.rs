@@ -79,7 +79,7 @@ pub(crate) struct Core<P> {
 fn word(bytes: &[u8], address: u32) -> u32 {
     let a = (address & !3) as usize;
     bytes.get(a..a + 4).map_or(0, |v| {
-        u32::from_le_bytes(v.try_into().expect("four-byte word"))
+        u32::from_le_bytes(v.try_into().expect("the slice is four bytes long"))
     })
 }
 

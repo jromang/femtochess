@@ -34,6 +34,16 @@
 //! manifest the card was filled from, with `"installed": [item ids]`. [`mod@changes`] compares it
 //! with a new manifest: the files to download and to remove, the items to offer, the firmware.
 
+// Outside data: a number keeps its value. The files that read it check their indexes too.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss
+    )
+)]
+
 mod card;
 mod changes;
 pub mod hash;

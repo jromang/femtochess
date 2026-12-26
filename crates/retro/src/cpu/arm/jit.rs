@@ -40,7 +40,9 @@ impl Cache {
         for r in &mut self.regions {
             if let Some(native) = r.native.take() {
                 r.parked = Arc::downgrade(&native);
-                *r.latest.lock().expect("ARM mapping") = Some(native);
+                *r.latest
+                    .lock()
+                    .expect("no thread should have panicked with the mapping") = Some(native);
             }
         }
     }
@@ -100,7 +102,10 @@ impl<P: Port> Core<P> {
             };
             let k = if rom { self.wait } else { 1 };
             // Release the previous allocation before requesting a replacement.
-            *region.latest.lock().expect("ARM mapping") = None;
+            *region
+                .latest
+                .lock()
+                .expect("no thread should have panicked with the mapping") = None;
             let Some((text, native)) =
                 Compiler::build(mem, &region.pages, &region.precise, self.ram.len(), rom, k)
             else {
@@ -134,12 +139,11 @@ impl<P: Port> Core<P> {
         f[20] = psr >> 29 & 1;
         f[21] = psr >> 28 & 1;
         f[15] &= 0x0fff_ffff;
-        region.native.as_ref().expect("published ARM region").enter(
-            f,
-            &mut self.ram,
-            &cache.protected,
-            None,
-        );
+        region
+            .native
+            .as_ref()
+            .expect("the region should be translated by this point")
+            .enter(f, &mut self.ram, &cache.protected, None);
         if f[17] == budget {
             f[15] = psr;
             return 0;

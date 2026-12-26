@@ -35,7 +35,7 @@ impl Tensor {
     fn bytes(&self) -> Vec<u8> {
         match self {
             Tensor::F32(_, v) => v.iter().flat_map(|x| x.to_le_bytes()).collect(),
-            Tensor::I8(_, v) => v.iter().map(|&x| x as u8).collect(),
+            Tensor::I8(_, v) => v.iter().map(|x| x.cast_unsigned()).collect(),
         }
     }
 }

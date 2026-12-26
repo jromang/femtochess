@@ -39,6 +39,7 @@
 - [Memory and threads](book/board/memory.md)
 - [Kernels for the PIE](book/board/kernels.md)
 - [Sizes and measurements](book/board/sizes.md)
+  - [Measure a release](book/board/campaign.md)
 - [Drivers: sources, bring-up, clock and card](book/board/drivers.md)
 - [Drivers: screen, USB host and sound](book/board/drivers-io.md)
 - [Drivers: Ethernet, Wi-Fi and Bluetooth](book/board/drivers-network.md)

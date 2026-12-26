@@ -60,7 +60,7 @@ impl Builder {
             }
         }
         record.push(flags);
-        record.push(setup.ep_square.map_or(255, |s| s.file().to_u32() as u8));
+        record.push(setup.ep_square.map_or(255, |s| u8::from(s.file())));
         record.extend(setup.board.occupied().0.to_le_bytes());
         let codes: Vec<u8> = setup
             .board
@@ -72,7 +72,7 @@ impl Builder {
         record.extend(
             codes
                 .chunks(2)
-                .map(|pair| pair[0] | pair.get(1).map_or(0, |high| high << 4)),
+                .map(|pair| pair.iter().rev().fold(0, |byte, code| byte << 4 | code)),
         );
         let mut position = start.clone();
         let mut played = Vec::new();
@@ -82,14 +82,14 @@ impl Builder {
             position.play_unchecked(m);
             played.push(m);
         }
-        if played.len() < 2 || record.len() > 255 {
+        if played.len() < 2 || u8::try_from(record.len()).is_err() {
             return None;
         }
         // What the card's reader makes of it.
         let raw = Raw::new(&record)?;
         let read = raw.puzzle()?;
         let mut first = start.clone();
-        first.play_unchecked(played[0]);
+        first.play_unchecked(*played.first()?);
         if read.start != start || read.moves != played || raw.puzzle_board()? != *first.board() {
             return None;
         }
@@ -103,29 +103,34 @@ impl Builder {
 
     /// Writes the file; `source` says where the puzzles come from.
     pub fn write(mut self, source: &str, out: &mut impl Write) -> io::Result<()> {
+        let small = |size: usize| u32::try_from(size).map_err(io::Error::other);
         self.records.sort();
         out.write_all(MAGIC)?;
         out.write_all(&VERSION.to_le_bytes())?;
-        out.write_all(&(self.records.len() as u32).to_le_bytes())?;
-        out.write_all(&(source.len() as u16).to_le_bytes())?;
+        out.write_all(&small(self.records.len())?.to_le_bytes())?;
+        let named = u16::try_from(source.len()).map_err(io::Error::other)?;
+        out.write_all(&named.to_le_bytes())?;
         out.write_all(source.as_bytes())?;
-        let mut sizes = [0u32; STEPS];
+        let mut sizes = [0; STEPS];
         let mut themes = [0u64; STEPS];
         for (step, _, record) in &self.records {
-            sizes[*step] += record.len() as u32 + 1;
-            themes[*step] |= Raw(record).themes();
+            if let (Some(size), Some(themes)) = (sizes.get_mut(*step), themes.get_mut(*step)) {
+                *size += record.len() + 1;
+                *themes |= Raw::new(record).map_or(0, Raw::themes);
+            }
         }
-        let mut at = 0u32;
-        out.write_all(&at.to_le_bytes())?;
+        let mut at = 0;
+        out.write_all(&small(at)?.to_le_bytes())?;
         for size in sizes {
             at += size;
-            out.write_all(&at.to_le_bytes())?;
+            out.write_all(&small(at)?.to_le_bytes())?;
         }
         for bits in themes {
             out.write_all(&bits.to_le_bytes())?;
         }
         for (_, _, record) in &self.records {
-            out.write_all(&[record.len() as u8])?;
+            let length = u8::try_from(record.len()).map_err(io::Error::other)?;
+            out.write_all(&[length])?;
             out.write_all(record)?;
         }
         out.flush()

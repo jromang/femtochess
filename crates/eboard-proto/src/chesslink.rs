@@ -155,7 +155,7 @@ impl Decoder {
 
 /// A whole message, its parity checked.
 fn parse(message: &str) -> Option<Reply> {
-    let body = &message[1..message.len() - 2];
+    let body = message.get(1..message.len().checked_sub(2)?)?;
     match message.chars().next()? {
         's' => {
             let mut fields = [PieceCode::Empty; Field::COUNT];
@@ -168,11 +168,15 @@ fn parse(message: &str) -> Option<Reply> {
             }
             Some(Reply::Status(fields))
         }
-        'v' => Some(Reply::Version(format!("{}.{}", &body[..2], &body[2..4]))),
+        'v' => Some(Reply::Version(format!(
+            "{}.{}",
+            body.get(..2)?,
+            body.get(2..4)?
+        ))),
         letter @ ('w' | 'r') => Some(Reply::Register {
             written: letter == 'w',
-            address: body[..2].to_string(),
-            value: body[2..4].to_string(),
+            address: body.get(..2)?.to_string(),
+            value: body.get(2..4)?.to_string(),
         }),
         _ => Some(Reply::LedsAck),
     }

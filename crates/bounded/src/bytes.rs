@@ -83,8 +83,16 @@ mod tests {
         assert_eq!(bytes.varint().expect("varint"), 300);
         assert!(matches!(bytes.u16(), Err(Error::CutShort)));
         assert_eq!(bytes.rest(), [9], "what could not be read is still there");
+        assert!(!bytes.is_empty());
         assert_eq!(bytes.take(1).expect("the last"), [9]);
         assert!(bytes.is_empty());
+    }
+
+    #[test]
+    fn eight_bytes_the_lowest_first() {
+        let mut bytes = Bytes::new(&[1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(bytes.u64().expect("u64"), 0x0807_0605_0403_0201);
+        assert!(matches!(bytes.u64(), Err(Error::CutShort)));
     }
 
     #[test]

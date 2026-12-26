@@ -63,7 +63,9 @@ fn compare(cpu: &mut Cpu, shadow: Box<[u8]>, frame: &[u32; 23], elapsed: u32, cc
     for _ in 0..frame[18] {
         assert!(cpu.elapsed < limit, "past event at {start:x}");
         let at = cpu.pc;
-        cpu.elapsed += cpu.step(&mut NoIo).expect("translated instruction");
+        cpu.elapsed += cpu
+            .step(&mut NoIo)
+            .expect("the interpreter should run what the block ran");
         if cpu.defer {
             assert!(matches!(
                 cpu.rom[(at / 2) as usize],
@@ -110,7 +112,7 @@ pub fn check_opcodes() -> usize {
             }
         }
         let mut cpu = Cpu::new(&rom);
-        let native = get(&cpu).expect("synthetic image");
+        let native = get(&cpu).expect("the image should compile within its room");
         for i in 0..4096 {
             let mut ran = false;
             for (regs, flags) in [
@@ -178,7 +180,7 @@ fn check_boundaries() {
         }
     }
     let mut cpu = Cpu::new(&rom);
-    let native = get(&cpu).expect("probe ROM");
+    let native = get(&cpu).expect("the probes should compile within their room");
     for (i, &(words, address, clocks)) in probes.iter().enumerate() {
         cpu.er = [address, 0x12345678, 0, 0, 0, 0, 0, 0xfffc00];
         cpu.pc = i as u32 * 16;

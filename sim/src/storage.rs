@@ -15,7 +15,8 @@ pub(crate) fn data_dir() -> PathBuf {
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .or_else(|| std::env::home_dir().map(|h| h.join(".local/share")));
-    base.expect("no user data directory").join("femtochess")
+    base.expect("the user should have a home folder")
+        .join("femtochess")
 }
 
 pub(crate) fn default_root() -> PathBuf {

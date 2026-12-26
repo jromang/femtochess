@@ -13,7 +13,7 @@ here=$(dirname "$0")
 
 # fetch URL FILE SHA256: FILE only gets its name once its hash is right.
 fetch() {
-  curl -fsSL --retry 3 --proto =https -o "$2.part" "$1"
+  curl -fsSL --retry 6 --proto =https -o "$2.part" "$1"
   echo "$3  $2.part" | sha256sum --check --quiet -
   mv "$2.part" "$2"
 }

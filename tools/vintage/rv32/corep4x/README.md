@@ -217,6 +217,9 @@ These differences include run-to-run and binary layout variation.
 
 ## Reproduction
 
+[Measure a release](../../../../docs/book/board/campaign.md) has the usual campaign and its comparison
+with another. What follows is about the other modes.
+
 Use a card provisioned with the networks and your ROM sets. From the
 repository root, set `GAIA` to the checkout pinned in the board's
 Cargo.lock. The FEN list stays in the build directory.

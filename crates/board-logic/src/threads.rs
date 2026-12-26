@@ -158,12 +158,11 @@ impl Build {
                 children: Some(c"gaia-helper"),
                 ..Settings::new(c"gaia", SECOND, 1, self.gaia_stack, PSRAM)
             },
-            // `opus-pure`'s decoder keeps its buffers on the stack, 37 KB deep on the PC with the
-            // firmware's optimisation (`opt-level = "s"`, fat LTO; 41 to 53 KB with others), and
-            // 62 KB under the emulator. Above the engines and the threads that take either core at
-            // 5 (the services'), which it holds up while it decodes a sentence (some 0.2 s), so
-            // that a search does not hold the voice up.
-            ThreadClass::Voice => Settings::new(c"voice", SECOND, 6, 64 * KB, PSRAM),
+            // `opus-pure`'s decoder keeps its buffers on the stack: 50 KB deep on the board, 62 KB
+            // under the emulator. Above the engines and the threads that take either core at 5 (the
+            // services'), which it holds up while it decodes a sentence (some 0.2 s), so that a
+            // search does not hold the voice up.
+            ThreadClass::Voice => Settings::new(c"voice", SECOND, 6, 96 * KB, PSRAM),
             // A manifest's Ed25519 signature and its JSON, each file streamed to the card with its
             // SHA-256, over HTTPS (mbedTLS's handshake, some 6 KB more). Under esp-emu, over plain
             // HTTP, 12.8 KB of 16 KB were used (#58); twice that.

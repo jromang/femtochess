@@ -280,29 +280,11 @@ impl App {
     fn web_command(&mut self, command: api::Command) -> Outcome {
         use api::Command as Asked;
         let touch = match command {
-            Asked::Undo => {
-                self.is_running()?;
-                Command::Undo
-            }
-            Asked::SwitchSides => {
-                allowed(self.ui.switches_sides() && self.session.can_switch_sides())?;
-                Command::SwitchSides
-            }
-            Asked::MoveNow => {
-                allowed(self.ui.moves_now() && self.session.phase() == Phase::EngineThinking)?;
-                Command::MoveNow
-            }
-            Asked::Pause => {
-                self.is_running()?;
-                if self.session.board_lost() && self.occupancy.is_none() {
-                    return Err(WebError::BoardDisconnected);
-                }
-                Command::OpenSetup
-            }
-            Asked::Resume => {
-                allowed(self.session.suspended())?;
-                Command::CloseSetup
-            }
+            Asked::Undo => self.is_running().map(|()| Command::Undo),
+            Asked::SwitchSides => self.switch_sides(),
+            Asked::MoveNow => self.move_now(),
+            Asked::Pause => self.pause(),
+            Asked::Resume => allowed(self.session.suspended()).map(|()| Command::CloseSetup),
             Asked::Practice { confirmed } => return self.start_practice(confirmed),
             Asked::Start { profile } => return self.start_profile(&profile),
             Asked::Play {
@@ -315,6 +297,7 @@ impl App {
                 moves,
                 confirmed,
             } => return self.analyse_from(&replayed(&fen, &moves)?, confirmed),
+
             Asked::SaveProfile {
                 revision,
                 name,
@@ -322,8 +305,36 @@ impl App {
                 profile,
             } => return self.save_profile(revision, &name, replaces.as_deref(), &profile),
             Asked::DeleteProfile { revision, name } => return self.delete_profile(revision, &name),
+
+            Asked::SetLanguage { language } => settings::language(&language),
+            Asked::SetTimeZone { zone } => settings::time_zone(&zone),
+            Asked::SetTutor { tutor } => Ok(Command::SetTutor(words::tutor_level(tutor))),
+            Asked::SetSound { sound } => Ok(Command::SetSound(words::sound_level(sound))),
+            Asked::SetVoice { voice } => self.voice(voice.as_deref()),
+            Asked::SetTalk { talk } => Ok(Command::SetSpeak(words::speak(talk))),
             Asked::SetBook { book } => return self.set_book(&book),
+            Asked::TryVoice => Ok(Command::TryVoice),
+            Asked::ToggleHumanTime => Ok(Command::ToggleHumanTime),
+            Asked::NextVintageSpeed => Ok(Command::NextVintageSpeed),
+            Asked::NextScreenOff => Ok(Command::NextScreenOff),
+            Asked::NextClockAtRest => Ok(Command::NextClockAtRest),
+            Asked::ToggleFavourite { program } => settings::favourite(&program),
+
             Asked::FlashLights => return self.flash_lights(),
+            Asked::OpenWifi => available(self.wifi.is_some(), Command::OpenWifi),
+            Asked::OpenLichess => available(self.lichess.is_some(), Command::OpenLichessAccount),
+            Asked::OpenComputers => available(self.computers.is_some(), Command::OpenComputers),
+
+            Asked::OpenUpdates { revision } => self.open_updates(revision),
+            Asked::CheckUpdates { revision } => self.update(revision, Command::CheckUpdates),
+            Asked::DownloadUpdate { revision } => self.update(revision, Command::DownloadUpdate),
+            Asked::CancelUpdate { revision } => self.update(revision, Command::CancelUpdate),
+            Asked::ChooseOffer {
+                revision,
+                offer,
+                selected,
+            } => return self.choose_offer(revision, offer, selected),
+
             Asked::Explore {
                 trial,
                 fen,
@@ -334,27 +345,8 @@ impl App {
             Asked::Review { trial, fen } => return self.review(trial, &fen),
             Asked::ReviewStatus { trial } => return self.verdict(trial),
             Asked::EndTrial { trial } => return self.end_trial(trial),
-            Asked::OpenUpdates { revision } => self.open_updates(revision)?,
-            Asked::CheckUpdates { revision } => {
-                self.update_action(revision, Command::CheckUpdates)?
-            }
-            Asked::DownloadUpdate { revision } => {
-                self.update_action(revision, Command::DownloadUpdate)?
-            }
-            Asked::CancelUpdate { revision } => {
-                self.update_action(revision, Command::CancelUpdate)?
-            }
-            Asked::ChooseOffer {
-                revision,
-                offer,
-                selected,
-            } => match self.choose_offer(revision, offer, selected)? {
-                Some(touch) => touch,
-                None => return Ok(Reply::Done),
-            },
-            setting => self.setting(&setting)?,
         };
-        self.command(touch);
+        self.command(touch?);
         Ok(Reply::Done)
     }
 
@@ -366,6 +358,24 @@ impl App {
         } else {
             Ok(())
         }
+    }
+
+    fn switch_sides(&self) -> Result<Command, WebError> {
+        allowed(self.ui.switches_sides() && self.session.can_switch_sides())?;
+        Ok(Command::SwitchSides)
+    }
+
+    fn move_now(&self) -> Result<Command, WebError> {
+        allowed(self.ui.moves_now() && self.session.phase() == Phase::EngineThinking)?;
+        Ok(Command::MoveNow)
+    }
+
+    fn pause(&self) -> Result<Command, WebError> {
+        self.is_running()?;
+        if self.session.board_lost() && self.occupancy.is_none() {
+            return Err(WebError::BoardDisconnected);
+        }
+        Ok(Command::OpenSetup)
     }
 
     /// Pauses the game, if it is not already.
@@ -517,4 +527,13 @@ impl App {
 /// What the game's state allows.
 fn allowed(now: bool) -> Result<(), WebError> {
     if now { Ok(()) } else { Err(WebError::NotNow) }
+}
+
+/// What needs a part of the device.
+fn available(there: bool, touch: Command) -> Result<Command, WebError> {
+    if there {
+        Ok(touch)
+    } else {
+        Err(WebError::NotAvailable)
+    }
 }

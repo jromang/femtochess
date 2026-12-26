@@ -4,7 +4,7 @@ use femtochess_core::preferences::CADENCES;
 use femtochess_core::vintage::PROGRAMS;
 use femtochess_retro::{cartridge, rom};
 use femtochess_web::Outcome;
-use femtochess_web::api::{self, Answer, Choice, Program, Reply, Settings, WebError};
+use femtochess_web::api::{Answer, Choice, Program, Reply, Settings, WebError};
 
 use super::words;
 use crate::ui_model::{Language, text};
@@ -18,6 +18,21 @@ fn choices<'a>(pairs: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<Choice> {
             name: name.to_owned(),
         })
         .collect()
+}
+
+pub(super) fn language(code: &str) -> Result<Command, WebError> {
+    let language = Language::from_code(code).ok_or(WebError::NotOffered)?;
+    Ok(Command::SetLanguage(language))
+}
+
+pub(super) fn time_zone(name: &str) -> Result<Command, WebError> {
+    let at = zones::ZONES.iter().position(|zone| zone.name == name);
+    Ok(Command::PickTimeZone(at.ok_or(WebError::NotOffered)?))
+}
+
+pub(super) fn favourite(program: &str) -> Result<Command, WebError> {
+    let at = PROGRAMS.iter().position(|p| p.set == program);
+    Ok(Command::ToggleFavourite(at.ok_or(WebError::NotOffered)?))
 }
 
 impl App {
@@ -73,42 +88,14 @@ impl App {
         }
     }
 
-    /// The touch that makes a setting, or opens its page.
-    pub(super) fn setting(&self, asked: &api::Command) -> Result<Command, WebError> {
-        use api::Command as Asked;
-        let touch = match asked {
-            Asked::SetLanguage { language } => {
-                let language = Language::from_code(language).ok_or(WebError::NotOffered)?;
-                Command::SetLanguage(language)
-            }
-            Asked::SetTimeZone { zone } => {
-                let zone = zones::ZONES.iter().position(|z| z.name == zone);
-                Command::PickTimeZone(zone.ok_or(WebError::NotOffered)?)
-            }
-            Asked::SetTutor { tutor } => Command::SetTutor(words::tutor_level(*tutor)),
-            Asked::SetSound { sound } => Command::SetSound(words::sound_level(*sound)),
-            Asked::SetVoice { voice: None } => Command::SetVoice(None),
-            Asked::SetVoice { voice: Some(voice) } => {
-                let packs = self.ui.voice_packs();
-                let at = packs.iter().position(|pack| pack == voice);
-                Command::SetVoice(Some(at.ok_or(WebError::NotOffered)?))
-            }
-            Asked::SetTalk { talk } => Command::SetSpeak(words::speak(*talk)),
-            Asked::TryVoice => Command::TryVoice,
-            Asked::ToggleHumanTime => Command::ToggleHumanTime,
-            Asked::NextVintageSpeed => Command::NextVintageSpeed,
-            Asked::NextScreenOff => Command::NextScreenOff,
-            Asked::NextClockAtRest => Command::NextClockAtRest,
-            Asked::ToggleFavourite { program } => {
-                let at = PROGRAMS.iter().position(|p| p.set == program);
-                Command::ToggleFavourite(at.ok_or(WebError::NotOffered)?)
-            }
-            Asked::OpenWifi if self.wifi.is_some() => Command::OpenWifi,
-            Asked::OpenLichess if self.lichess.is_some() => Command::OpenLichessAccount,
-            Asked::OpenComputers if self.computers.is_some() => Command::OpenComputers,
-            _ => return Err(WebError::NotAvailable),
+    /// The voice of this pack, or none.
+    pub(super) fn voice(&self, pack: Option<&str>) -> Result<Command, WebError> {
+        let packs = self.ui.voice_packs();
+        let at = |pack| {
+            let at = packs.iter().position(|&other| other == pack);
+            at.ok_or(WebError::NotOffered)
         };
-        Ok(touch)
+        Ok(Command::SetVoice(pack.map(at).transpose()?))
     }
 
     /// Chooses a book of the card by its file.

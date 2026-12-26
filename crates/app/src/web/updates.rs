@@ -1,6 +1,7 @@
 //! The updates from a browser: the touchscreen's own plan. Only the device confirms a restart.
 
-use femtochess_web::api::{self, Offer, WebError};
+use femtochess_web::Outcome;
+use femtochess_web::api::{self, Offer, Reply, WebError};
 
 use crate::ui_model::{Language, UpdatesView};
 use crate::{App, Command, UpdateState};
@@ -90,11 +91,7 @@ impl App {
     }
 
     /// One of the page's buttons, if it is there now.
-    pub(super) fn update_action(
-        &self,
-        revision: u32,
-        command: Command,
-    ) -> Result<Command, WebError> {
+    pub(super) fn update(&self, revision: u32, command: Command) -> Result<Command, WebError> {
         self.is_same_update(revision)?;
         let view = self.updates_view(self.ui.language());
         let offered = view.actions.iter().any(|action| action.command == command);
@@ -105,12 +102,7 @@ impl App {
     }
 
     /// Ticks an offer or not: nothing to do when it already is so.
-    pub(super) fn choose_offer(
-        &self,
-        revision: u32,
-        offer: usize,
-        selected: bool,
-    ) -> Result<Option<Command>, WebError> {
+    pub(super) fn choose_offer(&mut self, revision: u32, offer: usize, selected: bool) -> Outcome {
         self.is_same_update(revision)?;
         if !self.may_choose_offers() {
             return Err(self.why_not_update());
@@ -119,7 +111,10 @@ impl App {
         let view = self.updates_view(self.ui.language());
         let row = view.rows.iter().find(|row| row.command == Some(toggle));
         let ticked = row.and_then(|row| row.ticked).ok_or(WebError::NotOffered)?;
-        Ok((ticked != selected).then_some(toggle))
+        if ticked != selected {
+            self.command(toggle);
+        }
+        Ok(Reply::Done)
     }
 
     fn why_not_update(&self) -> WebError {

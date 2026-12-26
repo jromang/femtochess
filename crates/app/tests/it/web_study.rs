@@ -488,3 +488,30 @@ fn what_a_browser_may_start_follows_what_the_device_does() {
     device.touch(Command::OpenSetup);
     assert_eq!(ready(&mut device), (Some(false), Some(false)), "suspended");
 }
+
+/// A hint asked of Gaia the opponent, overtaken by the player's move, never comes: once the game
+/// is over, a browser may analyse and train again.
+#[test]
+fn a_hint_overtaken_by_a_move_is_waited_for_no_more() {
+    let card = Card::new("web-old-hint");
+    card.add_engines();
+    card.prefer(&Preferences {
+        opponent: Opponent::Strong,
+        ..Preferences::default()
+    });
+    let mut device = Setup::on(&card).play();
+    device.cast.hold("Gaia");
+    device.touch(Command::Hint);
+    assert_eq!(device.state().review_ready, Some(false));
+    device.play("e2e4");
+    device.tick();
+    device.cast.release("Gaia");
+    device.until(Device::engine_moved);
+    device.end_the_game();
+    device.tick();
+    let state = device.state();
+    assert_eq!(state.review_ready, Some(true));
+    assert_eq!(state.practice_ready, Some(true));
+    let fen = device.anchor().fen;
+    number(device.order(review(None, &fen)));
+}

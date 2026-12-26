@@ -21,8 +21,8 @@ pub(crate) struct Answers {
     from: Duration,
     /// When the opponent, which failed, is asked for its move again.
     ask_again: Option<Duration>,
-    /// The hint Gaia is searching, until it answers (or its Gaia is gone): the tutor's judge
-    /// waits for it on the same Gaia.
+    /// The last hint asked for, until it is answered ([`App::hinting`]): the tutor's judge waits
+    /// for it on the same Gaia.
     pub(crate) hint: Option<u64>,
 }
 

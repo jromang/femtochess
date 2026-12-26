@@ -174,6 +174,13 @@ impl App {
         }
     }
 
+    /// Gaia searches a hint: not one overtaken by a move or by another request, whose answer never
+    /// comes.
+    pub(super) fn hinting(&self) -> bool {
+        let hint = self.answers.hint.map(RequestId::Session);
+        hint.is_some_and(|id| self.roster.has(Role::Analyst, id))
+    }
+
     /// What the engines found and answered since the last tick.
     pub(super) fn follow_engines(&mut self) {
         self.roster.follow_built();

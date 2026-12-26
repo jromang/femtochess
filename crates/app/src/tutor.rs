@@ -133,15 +133,16 @@ impl App {
         // search has replaced the judge's analysis already). Nor while Gaia searches a hint: the
         // judge's analysis would take its place on the same Gaia, and the hint would never come.
         let searching = self.session.phase() == Phase::EngineThinking;
-        let hint = self.answers.hint;
-        let hinting = hint.is_some_and(|id| self.roster.has(Role::Analyst, RequestId::Session(id)));
         let judge_on = match sources.judge {
             Judge::Opponent => Some(Role::Opponent),
             Judge::Beside => Some(Role::Analyst),
             Judge::Computer => Some(Role::ComputerJudge),
             Judge::Watching | Judge::Missing(_) => None,
         };
-        let wanted = work.judge.filter(|_| !searching && !hinting).zip(judge_on);
+        let wanted = work
+            .judge
+            .filter(|_| !searching && !self.hinting())
+            .zip(judge_on);
         self.tutor_judge(wanted);
         let share_on = match sources.share {
             ShareFrom::Opponent => Some(Role::Opponent),

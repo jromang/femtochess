@@ -330,14 +330,14 @@ impl App {
             Activity::Idle | Activity::Begun | Activity::Paused
         );
         free && self.variations.active.is_none()
-            && self.answers.hint.is_none()
+            && !self.hinting()
             && (!self.session.board_lost() || self.board.occupancy().is_some())
     }
 
     /// A replay analysis may borrow the analyst only while live play is idle.
     /// Check again each tick, even if the browser has stopped polling.
     pub(super) fn review_ready(&self) -> bool {
-        self.activity() == Activity::Idle && self.answers.hint.is_none() && self.tutor_idle()
+        self.activity() == Activity::Idle && !self.hinting() && self.tutor_idle()
     }
 
     /// The trial that a browser's request takes the place of, by its number. One browser at a
@@ -348,7 +348,7 @@ impl App {
                 Ok(Some(trial.purpose))
             }
             (_, Some(_)) => Err(WebError::StaleTrial),
-            (None, None) if self.answers.hint.is_none() => Ok(None),
+            (None, None) if !self.hinting() => Ok(None),
             (_, None) => Err(WebError::BoardBusy),
         }
     }

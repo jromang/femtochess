@@ -20,6 +20,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Map, Mem, Memory, Pins};
+use crate::devices::hd44780::Hd44780;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
@@ -168,171 +169,6 @@ impl Key {
             Key::King => (7, 2),
             Key::PrintBoard => (7, 4),
         }
-    }
-}
-
-/// The HD44780 LCD controller, as far as its display RAM goes (after MAME's
-/// `src/devices/video/hd44780.cpp`, BSD-3-Clause, copyright Sandro Ronco): what the program
-/// writes, where its address counter puts it.
-#[derive(Clone, Debug)]
-struct Hd44780 {
-    ddram: [u8; 0x80],
-    cgram: [u8; 0x40],
-    ac: u8,
-    cgram_active: bool,
-    increment: bool,
-    eight_bits: bool,
-    two_lines: bool,
-    tall: bool,
-    first_command: bool,
-    /// The 4-bit interface: the first half of a byte received, for the register `rs`.
-    nibble: bool,
-    rs: bool,
-    ir: u8,
-    dr: u8,
-}
-
-impl Default for Hd44780 {
-    fn default() -> Self {
-        Hd44780 {
-            ddram: [0x20; 0x80],
-            cgram: [0; 0x40],
-            ac: 0,
-            cgram_active: false,
-            increment: true,
-            eight_bits: true,
-            two_lines: false,
-            tall: false,
-            first_command: true,
-            nibble: false,
-            rs: false,
-            ir: 0,
-            dr: 0,
-        }
-    }
-}
-
-impl Hd44780 {
-    fn correct_ac(&mut self) {
-        if self.cgram_active {
-            self.ac &= 0x3f;
-            return;
-        }
-        let max = if self.two_lines { 0x67 } else { 0x4f };
-        if self.ac > max && self.ac < 0x80 {
-            self.ac -= max + 1;
-        } else if self.ac >= 0x80 {
-            // Below zero (a decrement from 0).
-            self.ac = max;
-        } else if self.two_lines && self.ac > 0x27 && self.ac < 0x40 {
-            self.ac = 0x40 + (self.ac - 0x28);
-        }
-    }
-
-    fn step_ac(&mut self, forward: bool) {
-        if !self.cgram_active && self.two_lines && !forward && self.ac == 0x40 {
-            self.ac = 0x27;
-        } else if forward {
-            self.ac = self.ac.wrapping_add(1);
-        } else {
-            self.ac = self.ac.wrapping_sub(1);
-        }
-        self.correct_ac();
-    }
-
-    /// A write to the instruction register (`rs` low) or the data register.
-    fn write(&mut self, rs: bool, data: u8) {
-        if !self.eight_bits {
-            if self.rs != rs {
-                self.rs = rs;
-                self.nibble = false;
-            }
-            self.nibble = !self.nibble;
-        }
-        if rs {
-            self.data_write(data);
-        } else {
-            self.control_write(data);
-        }
-    }
-
-    fn control_write(&mut self, data: u8) {
-        if self.eight_bits {
-            self.ir = data;
-        } else if self.nibble {
-            self.ir = data & 0xf0;
-            return;
-        } else {
-            self.ir |= data >> 4;
-        }
-        let ir = self.ir;
-        if ir & 0x80 != 0 {
-            self.cgram_active = false;
-            self.ac = ir & 0x7f;
-            self.correct_ac();
-            return;
-        }
-        if ir & 0x40 != 0 {
-            self.cgram_active = true;
-            self.ac = ir & 0x3f;
-            return;
-        }
-        if ir & 0x20 != 0 {
-            let eight = ir & 0x10 != 0;
-            let two = ir & 0x08 != 0;
-            let tall = !two && ir & 0x04 != 0;
-            // Once other instructions came, only a change of interface width is taken.
-            if !self.first_command
-                && self.eight_bits == eight
-                && (self.tall != tall || self.two_lines != two)
-            {
-                return;
-            }
-            self.first_command = true;
-            self.tall = tall;
-            self.eight_bits = eight;
-            self.two_lines = two;
-            self.correct_ac();
-            return;
-        }
-        if ir & 0x10 != 0 {
-            // A cursor shift moves the address counter; a display shift is not followed.
-            if ir & 0x08 == 0 {
-                self.step_ac(ir & 0x04 != 0);
-            }
-        } else if ir & 0x08 != 0 {
-            // Display on/off: not followed.
-        } else if ir & 0x04 != 0 {
-            self.increment = ir & 0x02 != 0;
-        } else if ir & 0x02 != 0 {
-            self.ac = 0;
-            self.cgram_active = false;
-            self.increment = true;
-        } else if ir & 0x01 != 0 {
-            self.ac = 0;
-            self.cgram_active = false;
-            self.increment = true;
-            self.ddram = [0x20; 0x80];
-            return;
-        }
-        self.first_command = false;
-    }
-
-    fn data_write(&mut self, data: u8) {
-        if self.eight_bits {
-            self.dr = data;
-        } else if self.nibble {
-            self.dr = data & 0xf0;
-            return;
-        } else {
-            self.dr |= data >> 4;
-        }
-        if self.cgram_active {
-            self.cgram[usize::from(self.ac & 0x3f)] = self.dr;
-        } else {
-            self.ddram[usize::from(self.ac & 0x7f)] = self.dr;
-        }
-        self.step_ac(self.increment);
     }
 }
 
@@ -637,8 +473,8 @@ impl Machine {
 
     /// The LCD's 16 characters as the HD44780 holds them (two lines of eight).
     pub fn lcd(&mut self) -> [u8; 16] {
-        let ddram = &self.core.board().lcd.ddram;
-        std::array::from_fn(|i| ddram[if i < 8 { i } else { 0x40 + i - 8 }])
+        let lcd = &self.core.board().lcd;
+        std::array::from_fn(|i| lcd.ddram(if i < 8 { i } else { 0x40 + i - 8 } as u8))
     }
 
     /// The LCD as text, its custom characters as `?`.

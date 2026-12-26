@@ -40,6 +40,7 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Rank};
 
 use crate::bus68k::{Bus68k, Io68k, Pins};
+use crate::devices::hd44780::Hd44780;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
@@ -277,115 +278,6 @@ fn port_bit(board: Board, button: Button) -> (usize, u8) {
     }
 }
 
-// ---- The display ----
-
-/// The HD44780 LCD controller, as far as the programs use it: its display RAM written in 8 bit
-/// mode, the address counter moving after each write. What the program writes into the
-/// character generator (the pieces' shapes) is not kept: the characters are read by number.
-#[derive(Clone, Debug)]
-struct Hd44780 {
-    ddram: [u8; 0x80],
-    /// The address counter.
-    ac: u8,
-    /// Writes go to the character generator's RAM.
-    cgram_active: bool,
-    /// The address counter goes down after a write.
-    decrement: bool,
-    two_lines: bool,
-}
-
-impl Hd44780 {
-    fn new() -> Hd44780 {
-        Hd44780 {
-            ddram: [b' '; 0x80],
-            ac: 0,
-            cgram_active: false,
-            decrement: false,
-            two_lines: false,
-        }
-    }
-
-    /// The address counter kept in the display RAM: two lines of 40 characters at `$00` and
-    /// `$40`, or one of 80.
-    fn correct_ac(&mut self, ac: i32) {
-        self.ac = if self.cgram_active {
-            (ac & 0x3f) as u8
-        } else {
-            let max = if self.two_lines { 0x67 } else { 0x4f };
-            let ac = if ac > max {
-                ac - (max + 1)
-            } else if ac < 0 {
-                max
-            } else if self.two_lines && ac > 0x27 && ac < 0x40 {
-                0x40 + (ac - 0x28)
-            } else {
-                ac
-            };
-            (ac & 0x7f) as u8
-        };
-    }
-
-    fn step_ac(&mut self) {
-        let ac = i32::from(self.ac);
-        if !self.cgram_active && self.two_lines && self.decrement && ac == 0x40 {
-            self.ac = 0x27;
-        } else {
-            self.correct_ac(if self.decrement { ac - 1 } else { ac + 1 });
-        }
-    }
-
-    fn control(&mut self, data: u8) {
-        if data & 0x80 != 0 {
-            self.cgram_active = false;
-            self.correct_ac(i32::from(data & 0x7f));
-        } else if data & 0x40 != 0 {
-            self.cgram_active = true;
-            self.ac = data & 0x3f;
-        } else if data & 0x20 != 0 {
-            self.two_lines = data & 0x08 != 0;
-            self.correct_ac(i32::from(self.ac));
-        } else if data & 0x10 != 0 {
-            // A cursor shift moves the address; a display shift only what is seen.
-            if data & 0x08 == 0 {
-                let ac = i32::from(self.ac);
-                if !self.cgram_active && self.two_lines && data & 0x04 == 0 && ac == 0x40 {
-                    self.ac = 0x27;
-                } else {
-                    self.correct_ac(if data & 0x04 != 0 { ac + 1 } else { ac - 1 });
-                }
-            }
-        } else if data & 0x08 != 0 {
-            // Display on or off, cursor, blinking: nothing to keep.
-        } else if data & 0x04 != 0 {
-            self.decrement = data & 0x02 == 0;
-        } else if data & 0x02 != 0 {
-            self.ac = 0;
-            self.cgram_active = false;
-            self.decrement = false;
-        } else if data & 0x01 != 0 {
-            self.ac = 0;
-            self.cgram_active = false;
-            self.decrement = false;
-            self.ddram = [b' '; 0x80];
-        }
-    }
-
-    fn data(&mut self, data: u8) {
-        if !self.cgram_active {
-            self.ddram[usize::from(self.ac & 0x7f)] = data;
-        }
-        self.step_ac();
-    }
-
-    /// A line's 16 characters as the display RAM holds them.
-    fn line(&self, line: usize) -> [u8; 16] {
-        let mut chars = [b' '; 16];
-        let start = if line == 0 { 0 } else { 0x40 };
-        chars.copy_from_slice(&self.ddram[start..start + 16]);
-        chars
-    }
-}
-
 // ---- The memory and the I/O ----
 
 /// A region of memory: its first address and its bytes.
@@ -504,11 +396,7 @@ impl Io {
 
     fn display_control(&mut self, data: u8) {
         if data & 0x02 != 0 && self.control & 0x02 == 0 {
-            if data & 0x01 != 0 {
-                self.lcd.data(self.latch);
-            } else {
-                self.lcd.control(self.latch);
-            }
+            self.lcd.write(data & 0x01 != 0, self.latch);
         }
         self.control = data;
     }
@@ -732,7 +620,7 @@ impl Machine {
         let mut io = Io {
             board,
             nvram: Box::new([0; 0x2000]),
-            lcd: Hd44780::new(),
+            lcd: Hd44780::default(),
             latch: 0,
             control: 0,
             mux: 0xff,

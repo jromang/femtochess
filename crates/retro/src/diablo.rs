@@ -22,6 +22,7 @@ use m68k::{Processor, Size};
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins, Shared};
+use crate::devices::hd44780::Hd44780;
 use crate::devices::leds::{self, eight};
 use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
@@ -132,110 +133,6 @@ impl Key {
             Key::NewGame => (7, 1),
             Key::King => (7, 2),
             Key::PrintBoard => (7, 4),
-        }
-    }
-}
-
-/// An HD44780 LCD controller, as far as its display RAM goes.
-#[derive(Clone, Debug)]
-struct Hd44780 {
-    ddram: [u8; 128],
-    /// The address counter, and whether it counts up.
-    ac: u8,
-    up: bool,
-    /// Two lines, an 8-bit interface (else 4-bit, a nibble at a time).
-    two_lines: bool,
-    eight_bits: bool,
-    /// The first nibble of a 4-bit transfer.
-    nibble: Option<u8>,
-    /// Writes go to the character RAM (else the display RAM).
-    cgram: bool,
-}
-
-impl Hd44780 {
-    fn new() -> Self {
-        Hd44780 {
-            ddram: [0x20; 128],
-            ac: 0,
-            up: true,
-            two_lines: false,
-            eight_bits: true,
-            nibble: None,
-            cgram: false,
-        }
-    }
-
-    /// The address counter moved one step.
-    fn step(&mut self) {
-        let mask = if self.cgram { 0x3f } else { 0x7f };
-        let mut ac = if self.up {
-            self.ac.wrapping_add(1)
-        } else {
-            self.ac.wrapping_sub(1)
-        } & mask;
-        if !self.cgram && self.two_lines {
-            ac = match (self.up, ac) {
-                (true, 0x28) => 0x40,
-                (true, 0x68) => 0x00,
-                (false, 0x3f) => 0x27,
-                (false, 0x7f) => 0x67,
-                _ => ac,
-            };
-        }
-        self.ac = ac;
-    }
-
-    /// A write: an instruction (`rs` low) or data.
-    fn write(&mut self, rs: bool, data: u8) {
-        let data = if self.eight_bits {
-            data
-        } else {
-            match self.nibble.take() {
-                None => {
-                    self.nibble = Some(data & 0xf0);
-                    return;
-                }
-                Some(high) => high | data >> 4,
-            }
-        };
-        if rs {
-            if !self.cgram {
-                self.ddram[usize::from(self.ac & 0x7f)] = data;
-            }
-            self.step();
-            return;
-        }
-        match data {
-            0x01 => {
-                self.ddram = [0x20; 128];
-                self.ac = 0;
-                self.up = true;
-                self.cgram = false;
-            }
-            0x02..=0x03 => {
-                self.ac = 0;
-                self.cgram = false;
-            }
-            0x04..=0x07 => self.up = data & 2 != 0,
-            0x10..=0x1f if data & 8 == 0 => {
-                let up = self.up;
-                self.up = data & 4 != 0;
-                self.step();
-                self.up = up;
-            }
-            0x20..=0x3f => {
-                self.eight_bits = data & 0x10 != 0;
-                self.two_lines = data & 0x08 != 0;
-            }
-            0x40..=0x7f => {
-                self.ac = data & 0x3f;
-                self.cgram = true;
-            }
-            0x80..=0xff => {
-                self.ac = data & 0x7f;
-                self.cgram = false;
-            }
-            _ => {}
         }
     }
 }
@@ -411,7 +308,7 @@ impl Machine {
             mux: 0,
             lcd_control: 0,
             lcd_data: 0,
-            lcd: Hd44780::new(),
+            lcd: Hd44780::default(),
             leds: 0,
             keys: [0; 8],
             occupied: Bitboard::from_rank(Rank::First)
@@ -489,7 +386,7 @@ impl Machine {
 
     /// The LCD's display RAM at `address` (the first line at `$00`, the second at `$40`).
     pub fn lcd(&self, address: u8) -> u8 {
-        self.io.lcd.ddram[usize::from(address & 0x7f)]
+        self.io.lcd.ddram(address)
     }
 
     /// The LCD's two lines of 8 characters.

@@ -4,6 +4,7 @@
 //! developer's machine every cargo command runs with two jobs, inside a memory limit where systemd
 //! offers one: building the emulators otherwise exhausts a small machine.
 
+mod bench;
 mod catalogue;
 mod data;
 mod fuzz;
@@ -38,6 +39,12 @@ cargo xtask <command>
   fuzz [TARGET] [--seconds N]
                     feed the readers of outside data with anything, a minute each unless told
                     (needs cargo-fuzz)
+  bench [--data | --full] [--record NAME]
+                    count the instructions of the processor cores, the network kernels and the views,
+                    and with more, of the engines and the vintage machines; keep them in
+                    docs/measurements/releases/ (needs Valgrind)
+  bench --compare OLD NEW
+                    two records, side by side
   doc               the API documentation, warnings denied
   features          every feature on its own
   web               FemtoChess Web in a browser, served by the application (needs Playwright's
@@ -70,6 +77,7 @@ fn main() -> ExitCode {
         ["test", "--data"] => test(&run, Tests::Data),
         ["test", "--full"] => test(&run, Tests::Full),
         ["fuzz", rest @ ..] => fuzz::run(&run, rest),
+        ["bench", rest @ ..] => bench::run(&run, rest),
         ["doc"] => doc(&run),
         ["features"] => features(&run),
         ["web"] => web(&run),

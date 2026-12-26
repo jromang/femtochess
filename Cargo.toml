@@ -195,6 +195,10 @@ opt-level = 3
 [profile.dev.package.femtochess-m68k]
 opt-level = 1
 
+# The same handlers, made again for the benchmark's own bus.
+[profile.dev.package.femtochess-bench]
+opt-level = 1
+
 # The bridge as it is handed out: small rather than fast (it only passes lines on).
 # cargo build --profile bridge -p femtochess-bridge
 [profile.bridge]

@@ -45,7 +45,7 @@ const LAYERS: [&[&str]; 8] = [
 ];
 
 /// Only the tests, or nothing, depend on these.
-const ASIDE: [&str; 3] = ["rv32-sim", "test-support", "xtask"];
+const ASIDE: [&str; 4] = ["bench", "rv32-sim", "test-support", "xtask"];
 
 /// The crates that hold no drawing code.
 const WITHOUT_SLINT: [&str; 2] = ["core", "ui-model"];

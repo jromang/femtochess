@@ -1965,6 +1965,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-bench"
+version = "0.2.9"
+dependencies = [
+ "anyhow",
+ "femtochess-core",
+ "femtochess-engines",
+ "femtochess-gaia",
+ "femtochess-m68k",
+ "femtochess-maia3",
+ "femtochess-nn",
+ "femtochess-random",
+ "femtochess-retro",
+ "femtochess-test-support",
+ "femtochess-ui",
+ "femtochess-ui-model",
+ "shakmaty",
+ "slint",
+]
+
+[[package]]
 name = "femtochess-board-logic"
 version = "0.2.9"
 dependencies = [

@@ -63,6 +63,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 6 | `app` | The application |
 | 7 | `sim` | The simulator |
 | – | `test-support`, `rv32-sim` | For the tests: where their external data is; an interpreter of the board's instructions |
+| – | `bench` | The work whose instructions `cargo xtask bench` counts |
 | – | `xtask` | The repository's checks |
 
 `boards/corep4x` is a workspace of its own, on `app`: it is built for the chip, with ESP-IDF.

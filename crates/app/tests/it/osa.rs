@@ -12,7 +12,7 @@ use femtochess_eboard_proto::PieceCode;
 use femtochess_platform::Store;
 use femtochess_test_support::position;
 use femtochess_ui_model::{Command, Language, View};
-use serde_json::json;
+use femtochess_web::api::{self, Confirmation, Reply};
 
 use crate::support::{Card, Device, Plain, Scripted, Setup};
 
@@ -49,12 +49,12 @@ fn the_osa_draw_shows_and_saves_the_last_move_of_the_repetition() {
     let shown = moves.map(&mut played);
     device.send(logical(shown.last().expect("moves")));
     device.tick();
-    let mut go_on = device.request("position");
-    go_on["value"] = json!(start);
-    go_on["moves"] = json!(moves.join(" "));
-    go_on["confirmed"] = json!(true);
-    go_on["paused"] = json!(false);
-    assert_eq!(device.web(&go_on), json!(true));
+    let go_on = api::Command::Play {
+        fen: start.into(),
+        moves: moves.join(" "),
+        confirmed: Confirmation { paused: false },
+    };
+    assert_eq!(device.order(go_on), Ok(Reply::Done));
     assert_eq!(device.session().human(), Color::Black);
     device.send(logical(&played("f5e5")));
     device.until(Device::engine_moved);

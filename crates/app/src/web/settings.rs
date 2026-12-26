@@ -1,0 +1,144 @@
+//! The device's settings and its vintage collection, from a browser.
+
+use femtochess_core::preferences::CADENCES;
+use femtochess_core::vintage::PROGRAMS;
+use femtochess_retro::{cartridge, rom};
+use femtochess_web::Outcome;
+use femtochess_web::api::{Answer, Choice, Program, Reply, Settings, WebError};
+
+use super::words;
+use crate::ui_model::{HostEvent, Language, Restored, text};
+use crate::{App, Command, Files, zones};
+
+/// Pairs what the device keeps with the names it shows.
+fn choices<'a>(pairs: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<Choice> {
+    pairs
+        .map(|(id, name)| Choice {
+            id: id.to_owned(),
+            name: name.to_owned(),
+        })
+        .collect()
+}
+
+pub(super) fn language(code: &str) -> Result<Command, WebError> {
+    let language = Language::from_code(code).ok_or(WebError::NotOffered)?;
+    Ok(Command::SetLanguage(language))
+}
+
+pub(super) fn time_zone(name: &str) -> Result<Command, WebError> {
+    let at = zones::ZONES.iter().position(|zone| zone.name == name);
+    Ok(Command::PickTimeZone(at.ok_or(WebError::NotOffered)?))
+}
+
+pub(super) fn favourite(program: &str) -> Result<Command, WebError> {
+    let at = PROGRAMS.iter().position(|p| p.set == program);
+    Ok(Command::ToggleFavourite(at.ok_or(WebError::NotOffered)?))
+}
+
+impl App {
+    pub(super) fn web_settings(&self) -> Settings {
+        let p = self.ui.preferences();
+        let language = self.ui.language();
+        let packs = self.ui.voice_packs();
+        let clocks = CADENCES.iter().copied().flatten();
+        let books = self.ui.books();
+        Settings {
+            version: self.version().to_owned(),
+            network: self.web.as_ref().map(|server| server.address.clone()),
+            lights: self.board_requests.is_some()
+                && !self.session.board_lost()
+                && !self.ui.game_in_progress(&self.session),
+            wifi: self.wifi.is_some(),
+            lichess: self.lichess.is_some(),
+            computers: self.computers.is_some(),
+            audio: self.capabilities.audio_out,
+            card: self.card,
+            free: self.files.free_space().ok(),
+            language: language.code().to_owned(),
+            zone: p.time_zone.clone(),
+            zones: zones::ZONES.iter().map(|z| z.name.to_owned()).collect(),
+            clock_at_rest: p.clock_at_rest,
+            screen_off: p.screen_off,
+            sound: words::sound(p.sound),
+            talk: words::talk(p.speak),
+            voice: p.voice.clone().filter(|v| packs.contains(&v.as_str())),
+            voices: choices(packs.iter().copied().zip(self.ui.voice_choices())),
+            human_time: p.human_time,
+            speed: p.vintage_speed.name(),
+            engine: words::engine(p.opponent),
+            engines: self.ui.offered().into_iter().map(words::engine).collect(),
+            elo: p.elo,
+            color: words::color(p.color),
+            tutor: words::tutor(p.tutor),
+            vintage: p.vintage.clone(),
+            level: p.vintage_level,
+            module: p.vintage_module.clone(),
+            favourites: p.vintage_favourites.clone(),
+            clock: p.cadence.text(),
+            clocks: clocks
+                .map(|cadence| Choice {
+                    id: cadence.text(),
+                    name: text::cadence(language, cadence),
+                })
+                .collect(),
+            book: p.book.clone().filter(|b| books.position(b).is_some()),
+            books: choices(books.iter().map(|b| (b.file.as_str(), b.name.as_str()))),
+            profiles: self.web_profiles(),
+            updates: self.ui.update_summary(),
+        }
+    }
+
+    /// The voice of this pack, or none.
+    pub(super) fn voice(&self, pack: Option<&str>) -> Result<Command, WebError> {
+        let packs = self.ui.voice_packs();
+        let at = |pack| {
+            let at = packs.iter().position(|&other| other == pack);
+            at.ok_or(WebError::NotOffered)
+        };
+        Ok(Command::SetVoice(pack.map(at).transpose()?))
+    }
+
+    /// Chooses a book of the card by its file.
+    pub(super) fn set_book(&mut self, file: &str) -> Outcome {
+        if self.ui.books().position(file).is_none() {
+            return Err(WebError::NotOffered);
+        }
+        self.tell(HostEvent::Activity);
+        let mut preferences = self.ui.preferences().clone();
+        if preferences.book.as_deref() != Some(file) {
+            // A book that the player chooses wins over the one the device was started with.
+            if let Some(book) = self.book.as_mut() {
+                book.fixed = false;
+            }
+            preferences.book = Some(file.to_owned());
+            let restored = Restored::Preferences(Box::new(preferences));
+            self.tell(HostEvent::Restored(restored));
+            self.preferences_changed();
+        }
+        Ok(Reply::Done)
+    }
+
+    pub(super) fn web_programs(&self, offset: usize) -> Vec<Program> {
+        let installed = self.ui.installed_programs();
+        PROGRAMS
+            .iter()
+            .skip(offset)
+            .take(Answer::PROGRAMS)
+            .map(|program| Program {
+                id: program.set,
+                archive: rom::archive_set(program.set),
+                name: text::vintage_name(program.set),
+                maker: program.maker,
+                author: program.author,
+                year: program.year,
+                elo: program.elo,
+                installed: installed.iter().any(|set| set == program.set),
+                modules: cartridge::options(program.set)
+                    .iter()
+                    .copied()
+                    .filter(|module| self.cartridges.contains(module))
+                    .collect(),
+            })
+            .collect()
+    }
+}

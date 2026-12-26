@@ -13,6 +13,9 @@ default = ["software-sha512"]
 # PC's. A board's build leaves it out and installs its hardware's, and sha2's SHA-512 leaves its
 # flash.
 software-sha512 = []
+# The test key, whose private half is in the repository: for the tests, the emulator's and the
+# diagnostic firmwares, the simulator and the release tool. A firmware that is released leaves it out.
+test-key = []
 
 [dependencies]
 # The hash a board installs, as Ed25519 takes it (`hash::Sha512`).

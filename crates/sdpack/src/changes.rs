@@ -172,6 +172,7 @@ mod tests {
         let manifest = Manifest {
             schema: 2,
             release: Some(version(number)),
+            keys: None,
             comment: None,
             firmware: firmware.map(|v| Firmware {
                 board: BOARD.into(),
@@ -535,6 +536,7 @@ mod tests {
         let first = Manifest {
             schema: 2,
             release: Some(version("0.2.0")),
+            keys: None,
             comment: pack.comment.clone(),
             firmware: release("0.2.0", Some("0.2.0"), Vec::new()).firmware,
             items: pack.items.clone(),

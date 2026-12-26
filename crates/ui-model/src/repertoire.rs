@@ -144,7 +144,7 @@ impl Ui {
     /// The web worker has already parsed the file. Use the same line selection,
     /// physical board guidance and saved scores as the touchscreen.
     pub(crate) fn prepare_web_opening(&mut self, name: String, tree: Tree, side: Color) {
-        if tree.is_empty() || tree.cut() || tree.others() != 0 || tree.lines(side).is_empty() {
+        if !tree.trains(side) {
             return;
         }
         let lines = self.repertoires.opened_for(&name, &tree, side);

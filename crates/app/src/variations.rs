@@ -8,7 +8,11 @@ use femtochess_core::preferences::{ELO_MAX, ELO_MIN};
 use femtochess_core::shakmaty::Chess;
 use femtochess_engines::worker::Policy;
 use femtochess_engines::{Analysis, Line, Score};
-use serde_json::{Value, json};
+use femtochess_web::Outcome;
+use femtochess_web::api::{
+    self, Answer, Candidate, Confirmation, EloRange, EngineLine, Exploration, Reply, TreeMove,
+    Verdict, WebError,
+};
 use std::sync::Mutex;
 
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -136,75 +140,107 @@ impl Trial {
             && app.now().saturating_sub(self.last_poll) < TIMEOUT
     }
 
-    fn status(&self, app: &App) -> Value {
-        let position = &self.position;
-        if self.purpose == Purpose::Review {
-            if self.stage != Stage::Done {
-                return json!({"busy":true});
-            }
-            // No principal variation exists after mate, stalemate or a dead position.
-            let turn = position.turn();
-            if position.is_game_over() {
-                let (score, share) = match (position.is_checkmate(), turn) {
-                    (true, Color::White) => ("0-1", 0.0),
-                    (true, Color::Black) => ("1-0", 1.0),
-                    _ => ("½-½", 0.5),
-                };
-                return json!({"busy":false,"score":score,"share":share});
-            }
-            let line = self.analysis.lines.first();
-            let score = line.and_then(|l| l.score);
-            let best = line
-                .and_then(|l| l.moves.first())
-                .map(|m| m.to_uci(CastlingMode::Standard).to_string());
-            return json!({"busy":false, "score":ui_model::eval_text(score,turn),
-                "share":score.map(|s|ui_model::white_share(Some(s),turn)), "best":best});
+    /// What the analyst said, once it has.
+    fn verdict(&self) -> Option<Verdict> {
+        if self.stage != Stage::Done {
+            return None;
         }
-        let opening = app.ui.openings().of_position(position);
-        let moves: Vec<_> = self
-            .sample
-            .iter()
-            .flat_map(|s| &s.moves)
-            .map(|m| {
-                let r = m.results;
-                json!({"uci": m.mv.to_uci(CastlingMode::Standard).to_string(),
-                "wins":r.wins, "draws":r.draws, "losses":r.losses, "rating":m.rating})
-            })
-            .collect();
-        let lines: Vec<_> = self.analysis.lines.iter().map(|line| {
-            let moves: Vec<_> = line.moves.iter().take(PLIES)
-                .map(|m| m.to_uci(CastlingMode::Standard).to_string()).collect();
-            let dtz = match line.score {
-                Some(Score::Tablebase { dtz,.. }) => dtz,
-                _ => None,
+        // No principal variation exists after mate, stalemate or a dead position.
+        let turn = self.position.turn();
+        if self.position.is_game_over() {
+            let (score, share) = match (self.position.is_checkmate(), turn) {
+                (true, Color::White) => ("0-1", 0.0),
+                (true, Color::Black) => ("1-0", 1.0),
+                _ => ("½-½", 0.5),
             };
-            json!({"moves":moves,"score":ui_model::eval_text(line.score, position.turn()),"dtz":dtz})
-        }).collect();
-        let syzygy = self
-            .analysis
-            .lines
+            return Some(Verdict {
+                score: score.to_owned(),
+                share: Some(share),
+                best: None,
+            });
+        }
+        let line = self.analysis.lines.first();
+        let score = line.and_then(|l| l.score);
+        Some(Verdict {
+            score: ui_model::eval_text(score, turn),
+            share: score.map(|s| ui_model::white_share(Some(s), turn)),
+            best: line.and_then(|l| l.moves.first()).map(uci),
+        })
+    }
+
+    fn exploration(&self, app: &App) -> Exploration {
+        let position = &self.position;
+        let maia_busy = self.stage == Stage::Read || app.variations.policy.is_some();
+        let lines = &self.analysis.lines;
+        let has_table = lines
             .first()
             .is_some_and(|l| matches!(l.score, Some(Score::Tablebase { .. })));
-        let sample = self
-            .sample
-            .as_ref()
-            .map(|s| json!({"source":s.source,"range":s.range,"games":s.total}));
-        let maia: Vec<_> = self
-            .policy
-            .iter()
-            .map(|(m, p)| {
-                json!({
-                    "uci":m.to_uci(CastlingMode::Standard).to_string(),"probability":p
+        Exploration {
+            busy: self.stage != Stage::Done || maia_busy,
+            opening: app
+                .ui
+                .openings()
+                .of_position(position)
+                .map(|o| format!("{} · {}", o.eco, o.name)),
+            game_over: position.is_game_over(),
+            elo: self.comparison.map(|c| c.elo),
+            maia: self
+                .policy
+                .iter()
+                .map(|(m, probability)| Candidate {
+                    uci: uci(m),
+                    probability: *probability,
                 })
-            })
-            .collect();
-        let pending = self.stage == Stage::Read || app.variations.policy.is_some();
-        json!({"revision":self.revision,"busy":self.stage!=Stage::Done || pending,
-            "maia":maia,"sample":sample,"elo":self.comparison.map(|c|c.elo),"maiaBusy":pending,
-            "gameOver":position.is_game_over(), "sampleBusy":self.stage==Stage::Read || app.variations.reading.is_some(),
-            "opening":opening.map(|o|format!("{} · {}",o.eco,o.name)),
-            "moves":moves, "depth":self.analysis.depth, "lines":lines,
-            "source": if syzygy {"Syzygy"} else if app.engines.computer.is_some() {"UCI / Gaia"} else {"Gaia"}})
+                .collect(),
+            maia_busy,
+            sample: self.sample.as_ref().map(|s| api::Sample {
+                source: s.source.clone(),
+                range: s.range.map(|(from, to)| EloRange { from, to }),
+                games: s.total,
+            }),
+            sample_busy: self.stage == Stage::Read || app.variations.reading.is_some(),
+            moves: self
+                .sample
+                .iter()
+                .flat_map(|s| &s.moves)
+                .map(Observation::told)
+                .collect(),
+            source: if has_table {
+                "Syzygy"
+            } else if app.engines.computer.is_some() {
+                "UCI / Gaia"
+            } else {
+                "Gaia"
+            },
+            depth: self.analysis.depth,
+            lines: lines
+                .iter()
+                .map(|line| EngineLine {
+                    moves: line.moves.iter().take(PLIES).map(uci).collect(),
+                    score: ui_model::eval_text(line.score, position.turn()),
+                    dtz: match line.score {
+                        Some(Score::Tablebase { dtz, .. }) => dtz,
+                        _ => None,
+                    },
+                })
+                .collect(),
+        }
+    }
+}
+
+fn uci(m: &Move) -> String {
+    m.to_uci(CastlingMode::Standard).to_string()
+}
+
+impl Observation {
+    fn told(&self) -> TreeMove {
+        TreeMove {
+            uci: uci(&self.mv),
+            wins: self.results.wins,
+            draws: self.results.draws,
+            losses: self.results.losses,
+            rating: self.rating,
+        }
     }
 }
 
@@ -241,97 +277,128 @@ impl App {
             && self.tutor_idle()
     }
 
-    /// Called only after the paired, offline, game id, ply and FEN checks.
-    pub(super) fn variation_action(&mut self, op: &str, a: &Value) -> Option<Value> {
-        let now = self.now();
-        let purpose = if let Some(trial) = &self.variations.active {
-            if a["revision"].as_u64() != Some(u64::from(trial.revision)) || !trial.current(self) {
-                return None;
+    /// The trial that a browser's request takes the place of, by its number. One browser at a
+    /// time has a trial.
+    fn replaced_trial(&self, number: Option<u32>) -> Result<Option<Purpose>, WebError> {
+        match (&self.variations.active, number) {
+            (Some(trial), Some(number)) if trial.revision == number && trial.current(self) => {
+                Ok(Some(trial.purpose))
             }
-            trial.purpose
-        } else {
-            if !a["revision"].is_null() || self.hinting.is_some() {
-                return None;
-            }
-            match op {
-                "explore"
-                    if a["paused"].as_bool() == Some(self.session.suspended())
-                        && a["confirmed"] == true =>
-                {
-                    Purpose::Explore {
-                        resume: !self.session.suspended(),
-                    }
+            (_, Some(_)) => Err(WebError::StaleTrial),
+            (None, None) if self.hinting.is_none() => Ok(None),
+            (_, None) => Err(WebError::BoardBusy),
+        }
+    }
+
+    /// Looks at a position, with the game paused.
+    pub(super) fn explore(
+        &mut self,
+        trial: Option<u32>,
+        fen: &str,
+        compare: Option<api::Comparison>,
+        confirmed: Confirmation,
+    ) -> Outcome {
+        let purpose = match self.replaced_trial(trial)? {
+            Some(Purpose::Review) => return Err(WebError::StaleTrial),
+            Some(purpose) => purpose,
+            None => {
+                self.is_confirmed(confirmed)?;
+                Purpose::Explore {
+                    resume: !self.session.suspended(),
                 }
-                "reviewPosition" if self.review_ready() => Purpose::Review,
-                _ => return None,
             }
         };
-        match op {
-            "endExplore" => {
-                self.stop_variation();
-                // Keep the clocks stopped if the player also tried a move on
-                // the physical board. The live view will show the corrections.
-                if matches!(purpose, Purpose::Explore { resume: true })
-                    && self
-                        .session
-                        .actual_board()
-                        .is_none_or(|board| board == self.session.game().current().board())
-                {
-                    self.command(Command::CloseSetup);
-                }
-                Some(json!(true))
-            }
-            "exploreStatus" => {
-                self.variations.active.as_mut()?.last_poll = now;
-                Some(self.variations.active.as_ref()?.status(self))
-            }
-            "explore" | "reviewPosition"
-                if (op == "reviewPosition") == (purpose == Purpose::Review) =>
-            {
-                let comparison = match &a["elo"] {
-                    Value::Null if a["band"].is_null() => None,
-                    value if purpose != Purpose::Review => {
-                        let elo = u32::try_from(value.as_u64()?).ok()?;
-                        if !(ELO_MIN..=ELO_MAX).contains(&elo) {
-                            return None;
-                        }
-                        Some(Comparison {
-                            elo,
-                            band: a["band"].as_bool()?,
-                        })
-                    }
-                    _ => return None,
-                };
-                let position = web::diagram(a["value"].as_str()?)?;
-                if purpose != Purpose::Review {
-                    if !self.session.suspended() {
-                        self.command(Command::OpenSetup);
-                    }
-                    if !self.session.suspended() {
-                        return None;
-                    }
-                    self.session.require_position_on_resume();
-                }
-                self.stop_variation();
-                self.variations.revision = self.variations.revision.wrapping_add(1);
-                let revision = self.variations.revision;
-                self.variations.active = Some(Box::new(Trial {
-                    game: self.session.game_id(),
-                    ply: self.session.game().ply_count(),
-                    purpose,
-                    position,
-                    revision,
-                    last_poll: now,
-                    stage: Stage::Read,
-                    sample: None,
-                    comparison,
-                    policy: Vec::new(),
-                    analysis: Analysis::default(),
-                }));
-                Some(json!(revision))
-            }
-            _ => None,
+        if compare.is_some_and(|c| !(ELO_MIN..=ELO_MAX).contains(&c.elo)) {
+            return Err(WebError::NotOffered);
         }
+        let comparison = compare.map(|api::Comparison { elo, band }| Comparison { elo, band });
+        let position = web::diagram(fen)?;
+        self.pause_for_web()?;
+        let number = self.start_trial(purpose, position, comparison);
+        Ok(Answer::Explore(number).into())
+    }
+
+    /// Judges a position while nothing is played.
+    pub(super) fn review(&mut self, trial: Option<u32>, fen: &str) -> Outcome {
+        match self.replaced_trial(trial)? {
+            Some(Purpose::Explore { .. }) => return Err(WebError::StaleTrial),
+            None if !self.review_ready() => return Err(WebError::BoardBusy),
+            Some(Purpose::Review) | None => {}
+        }
+        let position = web::diagram(fen)?;
+        let number = self.start_trial(Purpose::Review, position, None);
+        Ok(Answer::Review(number).into())
+    }
+
+    fn start_trial(
+        &mut self,
+        purpose: Purpose,
+        position: Chess,
+        comparison: Option<Comparison>,
+    ) -> u32 {
+        self.stop_variation();
+        self.variations.revision = self.variations.revision.wrapping_add(1);
+        let revision = self.variations.revision;
+        self.variations.active = Some(Box::new(Trial {
+            game: self.session.game_id(),
+            ply: self.session.game().ply_count(),
+            purpose,
+            position,
+            revision,
+            last_poll: self.now(),
+            stage: Stage::Read,
+            sample: None,
+            comparison,
+            policy: Vec::new(),
+            analysis: Analysis::default(),
+        }));
+        revision
+    }
+
+    /// The trial of this number, which the browser shows that it still follows.
+    fn followed_trial(&mut self, number: u32) -> Result<&Trial, WebError> {
+        self.replaced_trial(Some(number))?;
+        let now = self.now();
+        let trial = self
+            .variations
+            .active
+            .as_mut()
+            .ok_or(WebError::StaleTrial)?;
+        trial.last_poll = now;
+        Ok(trial)
+    }
+
+    pub(super) fn exploration(&mut self, trial: u32) -> Outcome {
+        self.followed_trial(trial)?;
+        let trial = self.variations.active.as_ref();
+        let trial = trial
+            .filter(|trial| trial.purpose != Purpose::Review)
+            .ok_or(WebError::StaleTrial)?;
+        Ok(Answer::ExploreStatus(Box::new(trial.exploration(self))).into())
+    }
+
+    pub(super) fn verdict(&mut self, trial: u32) -> Outcome {
+        let trial = self.followed_trial(trial)?;
+        if trial.purpose != Purpose::Review {
+            return Err(WebError::StaleTrial);
+        }
+        Ok(Answer::ReviewStatus(trial.verdict()).into())
+    }
+
+    pub(super) fn end_trial(&mut self, trial: u32) -> Outcome {
+        let purpose = self.followed_trial(trial)?.purpose;
+        self.stop_variation();
+        // Keep the clocks stopped if the player also tried a move on
+        // the physical board. The live view will show the corrections.
+        if purpose == (Purpose::Explore { resume: true })
+            && self
+                .session
+                .actual_board()
+                .is_none_or(|board| board == self.session.game().current().board())
+        {
+            self.command(Command::CloseSetup);
+        }
+        Ok(Reply::Done)
     }
 
     pub(super) fn stop_variation(&mut self) {

@@ -37,6 +37,39 @@ home-damaged-two: Home
   → Setup: Analyse
   → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
   → Training · ClosePuzzles: OpenPuzzles
+home-crash: Home
+  → Games · CloseGames [GamesFiles]: OpenGames
+  → Lichess: OpenLichess
+  → NewGame: OpenNewGame
+  → SetUp: SetUpPieces
+  → Settings · OpenLanguages: OpenSettings
+  → Setup: Analyse
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
+home-crash-report: Home
+  → Games · CloseGames [GamesFiles]: OpenGames
+  → Lichess: OpenLichess
+  → NewGame: OpenNewGame
+  → SetUp: SetUpPieces
+  → Settings · OpenLanguages: OpenSettings
+  → Setup: Analyse
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
+home-frozen: Home
+  → Games · CloseGames [GamesFiles]: OpenGames
+  → Lichess: OpenLichess
+  → NewGame: OpenNewGame
+  → SetUp: SetUpPieces
+  → Settings · OpenLanguages: OpenSettings
+  → Setup: Analyse
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
+home-without-content: Home
+  → Lichess: OpenLichess
+  → NewGame: OpenNewGame
+  → SetUp: SetUpPieces
+  → Settings · OpenLanguages: OpenSettings
+  → Setup: Analyse
 set-up: SetUp
   → Home: Home
   → Setup: OpenSetup

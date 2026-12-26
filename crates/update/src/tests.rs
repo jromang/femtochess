@@ -300,6 +300,7 @@ fn manifest(release: &str, firmware: Option<&str>, items: Vec<Item>) -> Manifest
     Manifest {
         schema: 2,
         release: Some(version(release)),
+        keys: None,
         comment: None,
         firmware: firmware.map(|v| Firmware {
             board: BOARD.into(),
@@ -460,6 +461,7 @@ fn a_good_release_is_downloaded_firmware_and_card() {
     assert_eq!(
         available.firmware,
         Some(NewFirmware {
+            sha256: hex(&Sha256::digest(IMAGE)),
             version: version("0.2.0"),
             size: IMAGE.len() as u64
         })

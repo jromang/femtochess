@@ -52,6 +52,7 @@ workspace = true
 [dev-dependencies]
 # Runs what the JITs emit (src/rv32/tests/host.rs).
 femtochess-rv32-sim.workspace = true
+femtochess-random.workspace = true
 femtochess-test-support.workspace = true
 # The 6502 core of cpu::m65's differential test.
 mos6502 = "0.10.1"

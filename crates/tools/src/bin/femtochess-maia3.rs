@@ -30,6 +30,7 @@ use std::time::Instant;
 
 use femtochess_maia3::encode::{PLANES, SQUARES, encode, move_index};
 use femtochess_maia3::model::{Int8, Model};
+use femtochess_random::Xorshift64;
 use pgn_reader::shakmaty::fen::Fen;
 use pgn_reader::shakmaty::uci::UciMove;
 use pgn_reader::shakmaty::{CastlingMode, Chess, Move, Position};
@@ -440,20 +441,13 @@ struct Picker {
     quota: usize,
     taken: [usize; BANDS.len()],
     samples: Vec<Sample>,
-    rng: u64,
+    random: Xorshift64,
     games: usize,
 }
 
 impl Picker {
     fn full(&self) -> bool {
         self.taken.iter().all(|&t| t >= self.quota)
-    }
-
-    fn next(&mut self) -> u64 {
-        self.rng ^= self.rng << 13;
-        self.rng ^= self.rng >> 7;
-        self.rng ^= self.rng << 17;
-        self.rng
     }
 }
 
@@ -524,7 +518,7 @@ impl Visitor for Picker {
         if game.moves.len() <= FIRST_PLY || self.full() {
             return;
         }
-        let ply = FIRST_PLY + (self.next() % (game.moves.len() - FIRST_PLY) as u64) as usize;
+        let ply = FIRST_PLY + (self.random.draw() % (game.moves.len() - FIRST_PLY) as u64) as usize;
         let white_moves = ply.is_multiple_of(2);
         let (mover, other) = if white_moves {
             (game.white, game.black)
@@ -597,7 +591,7 @@ fn pick(pgns: &[String], positions: usize, seed: u64) -> Result<Vec<Sample>, Err
         quota: positions.div_ceil(BANDS.len()),
         taken: [0; BANDS.len()],
         samples: Vec::new(),
-        rng: seed,
+        random: Xorshift64::after(seed),
         games: 0,
     };
     for pgn in pgns {

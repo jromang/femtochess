@@ -1,0 +1,1903 @@
+# The levels of the vintage machines, as the New game screen offers them: quickest first. A machine
+# of machines.toml names its list, which others may share.
+#
+# `option` is what the machine's driver sets it by, the keys its manual says to press. The pace is
+# how long it thinks, on the original machine:
+#
+#   move = 5            seconds a move
+#   game = 15           minutes for the whole game
+#   moves = [40, 120]   40 moves in 120 minutes
+#   depth = 2           plies searched, whatever the time
+#
+# They are Randy's catalogue for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), MicroChess's its
+# manual's, measured on the emulator where a comment says so. After a change: cargo xtask generate
+
+chesscard = [
+    { option = "1", depth = 1 },
+    { option = "2", depth = 2 },
+    { option = "3", depth = 3 },
+    { option = "4", depth = 4 },
+]
+
+# Factory settings. Use a nominal move clock for the game UI.
+arm_default = [
+    { option = "default", move = 10 },
+]
+
+saitek_default = [
+    { option = "default", move = 30 },
+]
+
+microchess = [
+    { option = "super blitz", move = 3 },
+    { option = "blitz", move = 10 },
+    { option = "normal", move = 100 },
+]
+
+rebel5 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "7", move = 360 },
+    { option = "8", move = 720 },
+    { option = "6", moves = [40, 120] },
+]
+
+mm4 = [
+    { option = "le 1", move = 5 },
+    { option = "le 2", move = 10 },
+    { option = "le 3", move = 20 },
+    { option = "le 4", move = 60 },
+    { option = "le 5", move = 120 },
+    { option = "le 7", move = 360 },
+    { option = "bl 1", game = 5 },
+    { option = "bl 4", game = 10 },
+    { option = "bl 6", game = 15 },
+    { option = "bl 7", game = 30 },
+]
+
+mm5 = [
+    { option = "le 1", move = 5 },
+    { option = "le 2", move = 10 },
+    { option = "le 3", move = 20 },
+    { option = "le 4", move = 60 },
+    { option = "le 5", move = 120 },
+    { option = "le 8", move = 360 },
+    { option = "bl 1", game = 5 },
+    { option = "bl 4", game = 10 },
+    { option = "bl 6", game = 15 },
+    { option = "bl 7", game = 30 },
+]
+
+supercon = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 180 },
+    { option = "6", moves = [40, 90] },
+    { option = "7", moves = [40, 120] },
+]
+
+# The Excellence of 1985: its levels 1 to 7, a time a move (measured on the emulator).
+fexcela = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 15 },
+    { option = "4", move = 30 },
+    { option = "5", move = 60 },
+    { option = "6", move = 120 },
+    { option = "7", move = 180 },
+]
+
+# The machine's levels 6 to 11 (12 only analyses).
+fexcelp = [
+    { option = "6", move = 5 },
+    { option = "7", move = 15 },
+    { option = "8", move = 30 },
+    { option = "9", move = 60 },
+    { option = "10", move = 120 },
+    { option = "11", moves = [40, 120] },
+]
+
+# The Excellence EP12's levels 2 to 8 (9 only analyses).
+fexcel12 = [
+    { option = "2", move = 5 },
+    { option = "3", move = 15 },
+    { option = "4", move = 30 },
+    { option = "5", move = 60 },
+    { option = "6", move = 120 },
+    { option = "7", moves = [40, 120] },
+    { option = "8", moves = [40, 150] },
+]
+
+# The Grand Master Series' levels (6, and 8, only analyse).
+gms30 = [
+    { option = "0", move = 5 },
+    { option = "1", move = 15 },
+    { option = "2", move = 30 },
+    { option = "3", move = 60 },
+    { option = "4", move = 300 },
+    { option = "5", move = 1200 },
+]
+
+gms40 = [
+    { option = "0", move = 5 },
+    { option = "1", move = 15 },
+    { option = "2", move = 30 },
+    { option = "3", move = 60 },
+    { option = "4", move = 120 },
+    { option = "5", move = 180 },
+    { option = "6", move = 240 },
+    { option = "7", move = 360 },
+]
+
+# Sargon's levels on its ARB, a time a move on average (measured on the emulator).
+sargon25 = [
+    { option = "0", move = 1 },
+    { option = "1", move = 10 },
+    { option = "2", move = 30 },
+    { option = "3", move = 60 },
+    { option = "4", move = 150 },
+]
+
+sargon35 = [
+    { option = "0", move = 5 },
+    { option = "1", move = 45 },
+    { option = "2", move = 90 },
+    { option = "3", move = 180 },
+    { option = "4", move = 240 },
+]
+
+sargon40 = [
+    { option = "0", move = 5 },
+    { option = "1", move = 15 },
+    { option = "2", move = 30 },
+    { option = "3", move = 60 },
+    { option = "4", move = 120 },
+]
+
+# The Glasgow's levels 1 to 4, a time a move on average (measured on the emulator).
+glasgow = [
+    { option = "1", move = 5 },
+    { option = "2", move = 30 },
+    { option = "3", move = 45 },
+    { option = "4", move = 150 },
+]
+
+# Typed after LEV: digits, then ENT for a space or a colon.
+lang = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "8 00:05:00", move = 300 },
+    { option = "7 00:05:00", game = 5 },
+    { option = "7 00:10:00", game = 10 },
+    { option = "7 00:15:00", game = 15 },
+    { option = "7 00:30:00", game = 30 },
+    { option = "6", moves = [40, 120] },
+]
+
+roma = [
+    { option = "03", move = 5 },
+    { option = "04", move = 10 },
+    { option = "50 00:00:30", move = 30 },
+    { option = "50 00:01:00", move = 60 },
+    { option = "50 00:05:00", move = 300 },
+    { option = "32", game = 5 },
+    { option = "34", game = 10 },
+    { option = "35", game = 15 },
+    { option = "37", game = 30 },
+    { option = "52 40/01:30", moves = [40, 90] },
+]
+
+quattro36 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 180 },
+    { option = "6", moves = [40, 90] },
+    { option = "7", moves = [40, 120] },
+]
+
+sexpert = [
+    { option = "d2", move = 5 },
+    { option = "d3", move = 10 },
+    { option = "d5", move = 30 },
+    { option = "d6", move = 60 },
+    { option = "d8", move = 180 },
+    { option = "c1", game = 3 },
+    { option = "c2", game = 5 },
+    { option = "c3", game = 10 },
+    { option = "c4", game = 15 },
+    { option = "c5", game = 30 },
+    { option = "a6", moves = [40, 90] },
+]
+
+cexpert = [
+    { option = "1", move = 5 },
+    { option = "10", move = 15 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "12", move = 90 },
+    { option = "5", move = 120 },
+    { option = "13", move = 150 },
+    { option = "6", moves = [40, 90] },
+    { option = "7", moves = [40, 120] },
+]
+
+cforte = [
+    { option = "a1", move = 5 },
+    { option = "b8 60/00:10", move = 10 },
+    { option = "a3", move = 30 },
+    { option = "a4", move = 60 },
+    { option = "a5", move = 120 },
+    { option = "b8 12/01:00", move = 300 },
+    { option = "b8 99/00:03", game = 3 },
+    { option = "b8 99/00:05", game = 5 },
+    { option = "b8 99/00:10", game = 10 },
+    { option = "b8 99/00:15", game = 15 },
+    { option = "a6", moves = [40, 90] },
+]
+
+sphinx = [
+    { option = "a2", move = 5 },
+    { option = "a3", move = 10 },
+    { option = "a5", move = 30 },
+    { option = "a6", move = 60 },
+    { option = "a8", move = 180 },
+    { option = "d1", game = 1 },
+    { option = "d2", game = 5 },
+    { option = "d3", game = 10 },
+    { option = "d4", game = 15 },
+    { option = "c1", moves = [40, 90] },
+]
+
+galaxy103 = [
+    { option = "a2", move = 10 },
+    { option = "a3", move = 30 },
+    { option = "a4", move = 60 },
+    { option = "a6", move = 180 },
+    { option = "a8", move = 600 },
+    { option = "c1", game = 1 },
+    { option = "c2", game = 5 },
+    { option = "c3", game = 10 },
+    { option = "c4", game = 15 },
+    { option = "b1", moves = [40, 90] },
+]
+
+y532xl = [
+    { option = "TI 1", move = 5 },
+    { option = "TI 2", move = 10 },
+    { option = "TI 3", move = 15 },
+    { option = "TI 5", move = 30 },
+    { option = "TI 7", move = 60 },
+    { option = "TI 8", move = 120 },
+    { option = "TI 9", moves = [40, 120] },
+]
+
+mondial = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "6", move = 180 },
+    { option = "7", move = 360 },
+]
+
+bup = [
+    { option = "bl 3", move = 5 },
+    { option = "bl 4", move = 10 },
+    { option = "bl 5", move = 20 },
+    { option = "bl 6", move = 30 },
+    { option = "pl 1", move = 60 },
+    { option = "pl 2", move = 120 },
+    { option = "pl 4", move = 300 },
+    { option = "pl 5", move = 600 },
+    { option = "pl 3", moves = [40, 120] },
+]
+
+mm2 = [
+    { option = "2", move = 5 },
+    { option = "3", move = 10 },
+    { option = "4", move = 30 },
+    { option = "5", move = 60 },
+    { option = "6", move = 120 },
+    { option = "9", move = 600 },
+    { option = "7", moves = [40, 120] },
+    { option = "8", moves = [40, 150] },
+]
+
+nona = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "7", move = 360 },
+    { option = "8", move = 720 },
+    { option = "6", moves = [40, 120] },
+]
+
+smondial = [
+    { option = "c1", move = 5 },
+    { option = "c2", move = 10 },
+    { option = "c3", move = 30 },
+    { option = "c4", move = 60 },
+    { option = "c5", move = 120 },
+    { option = "a2", game = 5 },
+    { option = "a3", game = 10 },
+    { option = "a4", game = 15 },
+    { option = "a6", game = 30 },
+    { option = "b5", moves = [40, 120] },
+]
+
+rebel5v = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "7", move = 360 },
+    { option = "8", move = 720 },
+    { option = "6", moves = [40, 120] },
+]
+
+mm4v = [
+    { option = "le 1", move = 5 },
+    { option = "le 2", move = 10 },
+    { option = "le 3", move = 20 },
+    { option = "le 4", move = 60 },
+    { option = "le 5", move = 120 },
+    { option = "le 7", move = 360 },
+    { option = "bl 1", game = 5 },
+    { option = "bl 4", game = 10 },
+    { option = "bl 6", game = 15 },
+    { option = "bl 7", game = 30 },
+    { option = "le 6", moves = [40, 120] },
+]
+
+montec = [
+    { option = "c1", move = 5 },
+    { option = "c2", move = 10 },
+    { option = "c3", move = 30 },
+    { option = "c4", move = 60 },
+    { option = "c5", move = 120 },
+    { option = "a2", game = 5 },
+    { option = "a3", game = 10 },
+    { option = "a4", game = 15 },
+    { option = "a6", game = 30 },
+    { option = "b5", moves = [40, 120] },
+]
+
+mondial2 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "6", move = 180 },
+    { option = "7", move = 360 },
+]
+
+mega4 = [
+    { option = "a1", move = 5 },
+    { option = "a2", move = 10 },
+    { option = "a3", move = 30 },
+    { option = "a4", move = 60 },
+    { option = "a5", move = 120 },
+    { option = "c1", game = 5 },
+    { option = "c2", game = 10 },
+    { option = "c3", game = 15 },
+    { option = "c6", game = 30 },
+    { option = "b2", moves = [40, 120] },
+]
+
+smondial2 = [
+    { option = "a1", move = 5 },
+    { option = "a2", move = 10 },
+    { option = "a3", move = 30 },
+    { option = "a4", move = 60 },
+    { option = "a5", move = 120 },
+    { option = "c1", game = 5 },
+    { option = "c3", game = 10 },
+    { option = "c4", game = 15 },
+    { option = "c6", game = 30 },
+    { option = "b2", moves = [40, 120] },
+]
+
+polgar = [
+    { option = "NORMAL 0:05", move = 5 },
+    { option = "NORMAL 0:10", move = 10 },
+    { option = "NORMAL 0:30", move = 30 },
+    { option = "NORMAL 1:00", move = 60 },
+    { option = "NORMAL 5:00", move = 300 },
+    { option = "BLITZ 0:05 0:05", game = 5 },
+    { option = "BLITZ 0:10 0:10", game = 10 },
+    { option = "BLITZ 0:15 0:15", game = 15 },
+    { option = "BLITZ 0:30 0:30", game = 30 },
+    { option = "TOUR 40 IN 1:30", moves = [40, 90] },
+]
+
+mm4rebel = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "8 030", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "8 300", move = 300 },
+    { option = "8 600", move = 600 },
+    { option = "6", moves = [40, 120] },
+]
+
+mm5v = [
+    { option = "le 1", move = 5 },
+    { option = "le 2", move = 10 },
+    { option = "le 3", move = 20 },
+    { option = "le 4", move = 60 },
+    { option = "le 5", move = 120 },
+    { option = "le 7", move = 360 },
+    { option = "bl 1", game = 5 },
+    { option = "bl 4", game = 10 },
+    { option = "bl 6", game = 15 },
+    { option = "bl 7", game = 30 },
+    { option = "le 6", moves = [40, 120] },
+]
+
+milano = [
+    { option = "NORMAL 0:05", move = 5 },
+    { option = "NORMAL 0:10", move = 10 },
+    { option = "NORMAL 0:30", move = 30 },
+    { option = "NORMAL 1:00", move = 60 },
+    { option = "NORMAL 5:00", move = 300 },
+    { option = "BLITZ 0:05 0:05", game = 5 },
+    { option = "BLITZ 0:10 0:10", game = 10 },
+    { option = "BLITZ 0:15 0:15", game = 15 },
+    { option = "BLITZ 0:30 0:30", game = 30 },
+    { option = "TOUR 40 IN 1:30", moves = [40, 90] },
+]
+
+modena = [
+    { option = "a2", move = 10 },
+    { option = "a3", move = 30 },
+    { option = "a4", move = 60 },
+    { option = "a5", move = 120 },
+    { option = "a7", move = 360 },
+    { option = "b2", game = 5 },
+    { option = "b3", game = 10 },
+    { option = "b4", game = 15 },
+    { option = "b6", game = 30 },
+    { option = "c1", moves = [40, 90] },
+    { option = "c5", moves = [40, 120] },
+]
+
+bup25 = [
+    { option = "bl 3", move = 5 },
+    { option = "bl 4", move = 10 },
+    { option = "bl 5", move = 20 },
+    { option = "bl 6", move = 30 },
+    { option = "pl 1", move = 60 },
+    { option = "pl 2", move = 120 },
+    { option = "pl 4", move = 300 },
+    { option = "pl 5", move = 600 },
+    { option = "pl 3", moves = [40, 120] },
+]
+
+lyon = [
+    { option = "NORML 01", move = 5 },
+    { option = "NORML 02", move = 10 },
+    { option = "NORML 04", move = 30 },
+    { option = "NORML 05", move = 60 },
+    { option = "NORML 07", move = 120 },
+    { option = "BLITZ 02", game = 5 },
+    { option = "BLITZ 04", game = 10 },
+    { option = "BLITZ 05", game = 15 },
+    { option = "BLITZ 07", game = 30 },
+    { option = "TURN 00", moves = [40, 120] },
+]
+
+portorose = [
+    { option = "BLITZ 00", game = 2 },
+    { option = "BLITZ 01", game = 3 },
+    { option = "BLITZ 02", game = 5 },
+    { option = "BLITZ 04", game = 10 },
+    { option = "BLITZ 05", game = 15 },
+    { option = "BLITZ 06", game = 20 },
+    { option = "BLITZ 07", game = 30 },
+    { option = "BLITZ 09", game = 60 },
+    { option = "TURN 08", moves = [40, 120] },
+]
+
+roma2 = [
+    { option = "03", move = 5 },
+    { option = "04", move = 10 },
+    { option = "50 00:00:30", move = 30 },
+    { option = "50 00:01:00", move = 60 },
+    { option = "50 00:02:00", move = 120 },
+    { option = "32", game = 5 },
+    { option = "34", game = 10 },
+    { option = "35", game = 15 },
+    { option = "37", game = 30 },
+    { option = "40", moves = [40, 120] },
+]
+
+montreal = [
+    { option = "nor2", move = 5 },
+    { option = "nor3", move = 10 },
+    { option = "nor5", move = 30 },
+    { option = "nor6", move = 60 },
+    { option = "nor7", move = 120 },
+    { option = "bli2", game = 5 },
+    { option = "bli4", game = 10 },
+    { option = "bli5", game = 15 },
+    { option = "bli7", game = 30 },
+    { option = "tou0", moves = [40, 120] },
+]
+
+mondl68k = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "7 00:05:00", game = 5 },
+    { option = "7 00:15:00", game = 15 },
+    { option = "7 00:30:00", game = 30 },
+    { option = "6", moves = [40, 120] },
+]
+
+fid68k = [
+    { option = "a1", move = 5 },
+    { option = "a2", move = 10 },
+    { option = "a3", move = 15 },
+    { option = "a4", move = 30 },
+    { option = "a5", move = 60 },
+    { option = "a6", move = 120 },
+    { option = "b1", game = 5 },
+    { option = "b2", game = 10 },
+    { option = "b5", game = 30 },
+    { option = "a7", moves = [40, 120] },
+    { option = "a8", moves = [40, 150] },
+]
+
+premiere = [
+    { option = "a2", move = 5 },
+    { option = "a3", move = 10 },
+    { option = "a4", move = 15 },
+    { option = "a5", move = 30 },
+    { option = "a6", move = 60 },
+    { option = "a7", move = 120 },
+    { option = "a8", move = 180 },
+    { option = "c2", game = 5 },
+    { option = "c3", game = 10 },
+    { option = "c6", game = 30 },
+    { option = "b1", moves = [40, 120] },
+]
+
+diablo = [
+    { option = "d2", move = 5 },
+    { option = "d3", move = 10 },
+    { option = "d5", move = 30 },
+    { option = "d6", move = 60 },
+    { option = "d8", move = 180 },
+    { option = "c1", game = 3 },
+    { option = "c2", game = 5 },
+    { option = "c3", game = 10 },
+    { option = "c4", game = 15 },
+    { option = "c5", game = 30 },
+    { option = "a6", moves = [40, 90] },
+]
+
+sphinx40 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 15 },
+    { option = "4", move = 20 },
+    { option = "5", move = 30 },
+    { option = "6", move = 45 },
+    { option = "7", move = 60 },
+    { option = "8", move = 75 },
+    { option = "9", move = 90 },
+    { option = "10", move = 105 },
+    { option = "11", move = 120 },
+    { option = "12", move = 135 },
+    { option = "13", move = 150 },
+    { option = "14", move = 165 },
+    { option = "15", move = 185 },
+    { option = "16", move = 225 },
+]
+
+chmate = [
+    { option = "2", move = 5 },
+    { option = "3", move = 10 },
+    { option = "4", move = 15 },
+    { option = "5", move = 30 },
+    { option = "6", move = 60 },
+    { option = "7", move = 120 },
+    { option = "8", move = 180 },
+]
+
+prodigy = [
+    { option = "1", move = 10 },
+    { option = "2", move = 20 },
+    { option = "3", move = 45 },
+    { option = "5", move = 900 },
+    { option = "7", moves = [30, 60] },
+    { option = "4", moves = [40, 90] },
+    { option = "8", moves = [40, 120] },
+]
+
+stratos = [
+    { option = "a3", move = 5 },
+    { option = "b6", move = 10 },
+    { option = "a5", move = 30 },
+    { option = "a6", move = 60 },
+    { option = "a8", move = 180 },
+    { option = "c1", game = 5 },
+    { option = "c3", game = 10 },
+    { option = "c6", game = 30 },
+    { option = "b2", moves = [40, 120] },
+]
+
+cc2150 = [
+    { option = "a3", move = 5 },
+    { option = "a4", move = 15 },
+    { option = "a5", move = 30 },
+    { option = "a6", move = 60 },
+    { option = "a7", move = 120 },
+    { option = "a8", move = 180 },
+]
+
+corona = [
+    { option = "a3", move = 5 },
+    { option = "b6", move = 10 },
+    { option = "a5", move = 30 },
+    { option = "a6", move = 60 },
+    { option = "a8", move = 180 },
+    { option = "c1", game = 5 },
+    { option = "c3", game = 10 },
+    { option = "c4", game = 15 },
+    { option = "c6", game = 30 },
+    { option = "g1", moves = [40, 90] },
+]
+
+sstar28k = [
+    { option = "a1", move = 5 },
+    { option = "b7", move = 10 },
+    { option = "a2", move = 20 },
+    { option = "a3", move = 60 },
+    { option = "a6", move = 360 },
+    { option = "a7", move = 600 },
+    { option = "b6", game = 5 },
+    { option = "b4", game = 60 },
+    { option = "b2", moves = [40, 120] },
+]
+
+tstar432 = [
+    { option = "a1", move = 5 },
+    { option = "b7", move = 10 },
+    { option = "a3", move = 30 },
+    { option = "a4", move = 60 },
+    { option = "a7", move = 360 },
+    { option = "c1", game = 5 },
+    { option = "c2", game = 10 },
+    { option = "c3", game = 15 },
+    { option = "c4", game = 30 },
+    { option = "b3", moves = [40, 120] },
+]
+
+prschess = [
+    { option = "1", move = 5 },
+    { option = "2", move = 20 },
+    { option = "3", move = 60 },
+    { option = "4", move = 120 },
+    { option = "5", move = 180 },
+    { option = "6", move = 600 },
+]
+
+schess = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 150 },
+    { option = "6", move = 360 },
+]
+
+compan = [
+    { option = "3", move = 5 },
+    { option = "4", move = 10 },
+    { option = "5", move = 30 },
+    { option = "6", move = 60 },
+    { option = "7", move = 180 },
+]
+
+mark5 = [
+    { option = "5", move = 5 },
+    { option = "10", move = 10 },
+    { option = "30", move = 30 },
+    { option = "60", move = 60 },
+    { option = "180", move = 180 },
+    { option = "300", move = 300 },
+    { option = "600", move = 600 },
+    { option = "TOURN 40/90", moves = [40, 90] },
+]
+
+ssystem3 = [
+    { option = "000005", move = 5 },
+    { option = "000010", move = 10 },
+    { option = "000030", move = 30 },
+    { option = "000100", move = 60 },
+    { option = "000300", move = 180 },
+    { option = "000500", move = 300 },
+    { option = "001000", move = 600 },
+]
+
+intchess = [
+    { option = "1", move = 10 },
+    { option = "2", move = 20 },
+    { option = "3", move = 40 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "6", move = 180 },
+    { option = "8", move = 300 },
+    { option = "11", move = 600 },
+    { option = "12", move = 1800 },
+]
+
+conc = [
+    { option = "T1", move = 5 },
+    { option = "P2", move = 15 },
+    { option = "P3", move = 60 },
+    { option = "T3", move = 120 },
+    { option = "T4", move = 180 },
+    { option = "P4", move = 300 },
+    { option = "P5", move = 1800 },
+]
+
+concgla = [
+    { option = "T1", move = 5 },
+    { option = "T2", move = 45 },
+    { option = "T3", move = 120 },
+    { option = "T4", move = 180 },
+    { option = "T5", move = 225 },
+]
+
+plymate = [
+    { option = "L2", move = 5 },
+    { option = "L3", move = 10 },
+    { option = "L4", move = 20 },
+    { option = "L5", move = 30 },
+    { option = "L6", move = 60 },
+    { option = "L7", move = 120 },
+    { option = "L8", move = 180 },
+    { option = "L10", move = 600 },
+]
+
+korchnoi = [
+    { option = "1", move = 1 },
+]
+
+conic = [
+    { option = "1", move = 30 },
+    { option = "3", move = 40 },
+    { option = "5", move = 60 },
+    { option = "7", move = 540 },
+    { option = "9", move = 720 },
+    { option = "11", move = 900 },
+]
+
+elite = [
+    { option = "a1", move = 5 },
+    { option = "a2", move = 15 },
+    { option = "a3", move = 30 },
+    { option = "a4", move = 60 },
+    { option = "a5", move = 120 },
+    { option = "a6", move = 180 },
+    { option = "b2 0:05 0:05", game = 5 },
+    { option = "b2 0:10 0:10", game = 10 },
+    { option = "b2 0:30 0:30", game = 30 },
+    { option = "a7", moves = [40, 150] },
+    { option = "a8", moves = [30, 180] },
+]
+
+csc = [
+    { option = "1", move = 5 },
+    { option = "2", move = 30 },
+    { option = "3", move = 60 },
+    { option = "4", move = 90 },
+    { option = "5", move = 120 },
+    { option = "F 0:05 0:05", game = 5 },
+    { option = "F 0:10 0:10", game = 10 },
+    { option = "F 0:30 0:30", game = 30 },
+    { option = "6", moves = [40, 120] },
+    { option = "7", moves = [40, 150] },
+    { option = "8", moves = [30, 180] },
+]
+
+super9 = [
+    { option = "a1", move = 5 },
+    { option = "a2", move = 15 },
+    { option = "a3", move = 30 },
+    { option = "a4", move = 60 },
+    { option = "a5", move = 120 },
+    { option = "b2 0:05 0:05", game = 5 },
+    { option = "b2 0:10 0:10", game = 10 },
+    { option = "b2 0:30 0:30", game = 30 },
+    { option = "a6", moves = [40, 120] },
+    { option = "a7", moves = [40, 150] },
+    { option = "a8", moves = [30, 180] },
+]
+
+sensory9 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "6", moves = [40, 110] },
+    { option = "7", moves = [40, 150] },
+    { option = "8", moves = [30, 180] },
+]
+
+sensory12 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "6", moves = [40, 120] },
+    { option = "7", moves = [40, 150] },
+    { option = "8", moves = [30, 180] },
+]
+
+exceld = [
+    { option = "6", move = 5 },
+    { option = "7", move = 15 },
+    { option = "8", move = 30 },
+    { option = "9", move = 60 },
+    { option = "10", move = 120 },
+    { option = "5", game = 5 },
+    { option = "11", moves = [40, 120] },
+]
+
+parexc2 = [
+    { option = "6", move = 5 },
+    { option = "7", move = 15 },
+    { option = "8", move = 30 },
+    { option = "9", move = 60 },
+    { option = "10", move = 120 },
+    { option = "11", moves = [40, 120] },
+]
+
+eliteag = [
+    { option = "a1", move = 5 },
+    { option = "a2", move = 15 },
+    { option = "a3", move = 30 },
+    { option = "a4", move = 60 },
+    { option = "a5", move = 120 },
+    { option = "a6", move = 180 },
+    { option = "b2 0:05 0:05", game = 5 },
+    { option = "b2 0:10 0:10", game = 10 },
+    { option = "b2 0:30 0:30", game = 30 },
+    { option = "a7", moves = [40, 150] },
+    { option = "a8", moves = [30, 180] },
+]
+
+sensory12b = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "6", moves = [40, 120] },
+    { option = "7", moves = [40, 150] },
+    { option = "8", moves = [30, 180] },
+]
+
+chesster = [
+    { option = "a1", move = 5 },
+    { option = "a2", move = 10 },
+    { option = "a3", move = 15 },
+    { option = "a4", move = 30 },
+    { option = "a5", move = 60 },
+    { option = "a6", move = 120 },
+    { option = "a7", moves = [40, 120] },
+    { option = "a8", moves = [40, 150] },
+]
+
+compan2 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 60 },
+    { option = "4", move = 120 },
+    { option = "5", move = 180 },
+    { option = "6", move = 480 },
+]
+
+turbo16k = [
+    { option = "2", move = 5 },
+    { option = "F", move = 10 },
+    { option = "3", move = 15 },
+    { option = "4", move = 30 },
+    { option = "5", move = 60 },
+    { option = "6", move = 120 },
+    { option = "8", move = 360 },
+    { option = "E", game = 5 },
+    { option = "B", moves = [40, 120] },
+]
+
+leonardo = [
+    { option = "a3", move = 5 },
+    { option = "b6", move = 10 },
+    { option = "a5", move = 30 },
+    { option = "a6", move = 60 },
+    { option = "a8", move = 180 },
+    { option = "c1", game = 5 },
+    { option = "c2", game = 10 },
+    { option = "c3", game = 15 },
+    { option = "c5", game = 30 },
+    { option = "b2", moves = [40, 120] },
+]
+
+galileo = [
+    { option = "a3", move = 5 },
+    { option = "b6", move = 10 },
+    { option = "a5", move = 30 },
+    { option = "a6", move = 60 },
+    { option = "a8", move = 180 },
+    { option = "c1", game = 5 },
+    { option = "c2", game = 10 },
+    { option = "c3", game = 15 },
+    { option = "c5", game = 30 },
+    { option = "b2", moves = [40, 120] },
+]
+
+conquist = [
+    { option = "4", move = 5 },
+    { option = "F", move = 10 },
+    { option = "5", move = 15 },
+    { option = "6", move = 30 },
+    { option = "7", move = 60 },
+    { option = "8", move = 180 },
+    { option = "E", game = 5 },
+    { option = "B", moves = [40, 120] },
+]
+
+renaissance = [
+    { option = "a3", move = 5 },
+    { option = "a4", move = 15 },
+    { option = "a5", move = 30 },
+    { option = "a6", move = 60 },
+    { option = "a7", move = 120 },
+    { option = "c1", game = 5 },
+    { option = "c2", game = 10 },
+    { option = "c3", game = 15 },
+    { option = "c5", game = 30 },
+    { option = "c6", game = 60 },
+    { option = "c7", game = 90 },
+]
+
+renaissance2 = [
+    { option = "a3", move = 5 },
+    { option = "a4", move = 15 },
+    { option = "a5", move = 30 },
+    { option = "a6", move = 60 },
+    { option = "a7", move = 120 },
+    { option = "c1", game = 5 },
+    { option = "c3", game = 15 },
+    { option = "c5", game = 30 },
+    { option = "b2", moves = [40, 120] },
+]
+
+constjr = [
+    { option = "2", move = 5 },
+    { option = "3", move = 10 },
+    { option = "4", move = 30 },
+    { option = "5", move = 60 },
+    { option = "7", move = 600 },
+    { option = "6", moves = [40, 90] },
+]
+
+primo = [
+    { option = "10", move = 5 },
+    { option = "11", move = 10 },
+    { option = "13", move = 30 },
+    { option = "14", move = 60 },
+    { option = "16", move = 180 },
+    { option = "17", game = 3 },
+    { option = "18", game = 5 },
+    { option = "19", game = 10 },
+    { option = "20", game = 15 },
+    { option = "21", game = 30 },
+    { option = "5", moves = [40, 90] },
+]
+
+vip = [
+    { option = "FT 2", move = 5 },
+    { option = "FT 3", move = 10 },
+    { option = "FT 5", move = 30 },
+    { option = "FT 6", move = 60 },
+    { option = "FT 8", move = 180 },
+    { option = "SD 1", game = 3 },
+    { option = "SD 2", game = 5 },
+    { option = "SD 3", game = 10 },
+    { option = "SD 4", game = 15 },
+    { option = "SD 5", game = 30 },
+    { option = "TR 5", moves = [40, 90] },
+]
+
+accord = [
+    { option = "a1", move = 5 },
+    { option = "a2", move = 15 },
+    { option = "a3", move = 30 },
+    { option = "a4", move = 60 },
+    { option = "a5", move = 90 },
+    { option = "a6", move = 120 },
+    { option = "a7", move = 180 },
+]
+
+mentor16 = [
+    { option = "d2", move = 5 },
+    { option = "d3", move = 10 },
+    { option = "d5", move = 30 },
+    { option = "d6", move = 60 },
+    { option = "d8", move = 180 },
+    { option = "c1", game = 5 },
+    { option = "c2", game = 10 },
+    { option = "c3", game = 15 },
+    { option = "c5", game = 30 },
+    { option = "b4", moves = [40, 90] },
+]
+
+enterp = [
+    { option = "3", move = 5 },
+    { option = "4", move = 10 },
+    { option = "7", move = 30 },
+    { option = "A", move = 60 },
+    { option = "F", move = 600 },
+]
+
+senterp = [
+    { option = "a2", move = 5 },
+    { option = "a4", move = 10 },
+    { option = "a7", move = 30 },
+    { option = "b1", move = 60 },
+    { option = "c1", game = 1 },
+    { option = "c2", game = 3 },
+    { option = "c3", game = 5 },
+    { option = "c5", game = 10 },
+    { option = "c6", game = 15 },
+    { option = "b3", moves = [40, 90] },
+]
+
+scprof = [
+    { option = "a4", move = 5 },
+    { option = "a5", move = 10 },
+    { option = "a7", move = 30 },
+    { option = "a8", move = 60 },
+    { option = "b2", move = 180 },
+]
+
+y301xl = [
+    { option = "1", move = 5 },
+    { option = "3", move = 10 },
+    { option = "6", move = 30 },
+    { option = "8", move = 60 },
+    { option = "10", move = 90 },
+    { option = "12", move = 240 },
+    { option = "14", move = 600 },
+]
+
+y416xl = [
+    { option = "a4", move = 5 },
+    { option = "a5", move = 10 },
+    { option = "a7", move = 30 },
+    { option = "a8", move = 60 },
+    { option = "b3", move = 300 },
+    { option = "b4", move = 600 },
+]
+
+europa = [
+    { option = "a2", move = 5 },
+    { option = "a3", move = 15 },
+    { option = "a4", move = 30 },
+    { option = "a5", move = 60 },
+    { option = "a6", move = 120 },
+    { option = "a7", move = 180 },
+    { option = "a8", move = 360 },
+]
+
+triomphe = [
+    { option = "1", move = 10 },
+    { option = "2", move = 20 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "6", move = 180 },
+    { option = "7", move = 240 },
+    { option = "8", move = 360 },
+]
+
+boris = [
+    { option = "000005", move = 5 },
+    { option = "000010", move = 10 },
+    { option = "000015", move = 15 },
+    { option = "000030", move = 30 },
+    { option = "000100", move = 60 },
+    { option = "000300", move = 180 },
+    { option = "000500", move = 300 },
+    { option = "001000", move = 600 },
+]
+
+borisa = [
+    { option = "5", move = 5 },
+    { option = "15", move = 15 },
+    { option = "30", move = 30 },
+    { option = "100", move = 60 },
+    { option = "200", move = 120 },
+    { option = "300", move = 180 },
+    { option = "500", move = 300 },
+    { option = "1000", move = 600 },
+]
+
+compuchess = [
+    { option = "1", move = 5 },
+    { option = "2", move = 14 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 7200 },
+]
+
+compuchess2 = [
+    { option = "2", move = 5 },
+    { option = "3", move = 540 },
+    { option = "4", move = 540 },
+    { option = "5", move = 540 },
+]
+
+cncchess = [
+    { option = "1", move = 5 },
+    { option = "2", move = 16 },
+    { option = "3", move = 900 },
+    { option = "4", move = 1500 },
+]
+
+borisd1 = [
+    { option = "000005", move = 5 },
+    { option = "000010", move = 10 },
+    { option = "000015", move = 15 },
+    { option = "000030", move = 30 },
+    { option = "000100", move = 60 },
+    { option = "000300", move = 180 },
+    { option = "000500", move = 300 },
+    { option = "001000", move = 600 },
+]
+
+traveler = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 180 },
+    { option = "6", move = 600 },
+]
+
+traveleri = [
+    { option = "2", move = 5 },
+    { option = "3", move = 15 },
+    { option = "4", move = 60 },
+    { option = "5", move = 180 },
+    { option = "6", move = 600 },
+]
+
+cp2000 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 120 },
+    { option = "5", move = 300 },
+    { option = "6", move = 1200 },
+    { option = "7", move = 2400 },
+]
+
+tryom = [
+    { option = "1", move = 30 },
+    { option = "6", move = 60 },
+    { option = "7", move = 600 },
+]
+
+mchess = [
+    { option = "1", move = 5 },
+    { option = "2", move = 30 },
+    { option = "3", move = 300 },
+]
+
+nmicro = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 15 },
+    { option = "4", move = 30 },
+    { option = "7", move = 600 },
+    { option = "5", moves = [40, 90] },
+    { option = "6", moves = [40, 120] },
+]
+
+micro2 = [
+    { option = "2", move = 5 },
+    { option = "3", move = 10 },
+    { option = "4", move = 30 },
+    { option = "7", move = 300 },
+    { option = "8", move = 600 },
+    { option = "5", moves = [40, 90] },
+    { option = "6", moves = [40, 120] },
+]
+
+meph1 = [
+    { option = "a1", move = 5 },
+    { option = "a2", move = 11 },
+    { option = "a3", move = 25 },
+    { option = "a4", move = 50 },
+    { option = "a5", move = 110 },
+    { option = "a6", move = 180 },
+    { option = "a7", move = 720 },
+]
+
+meph2 = [
+    { option = "b8 0005", move = 5 },
+    { option = "b8 0010", move = 10 },
+    { option = "b8 0030", move = 30 },
+    { option = "b8 0100", move = 60 },
+    { option = "b8 0500", move = 300 },
+    { option = "b8 1000", move = 600 },
+    { option = "b5", moves = [40, 60] },
+    { option = "b6", moves = [40, 120] },
+]
+
+meph3 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "7", move = 600 },
+    { option = "6", moves = [40, 120] },
+]
+
+classic = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 15 },
+    { option = "4", move = 30 },
+    { option = "5", move = 60 },
+    { option = "6", move = 120 },
+    { option = "7", move = 180 },
+]
+
+miniscc = [
+    { option = "1", move = 10 },
+    { option = "2", move = 30 },
+    { option = "3", move = 60 },
+]
+
+# Approximate seconds to the first reply to 1.a3 and 1.Na3 on the
+# 8 MHz Mini Sensory. Only Book Openings plays a timed fourth level.
+miniscco = [
+    { option = "1", move = 6 },
+    { option = "2", move = 13 },
+    { option = "3", move = 65 },
+]
+
+cac_z8 = [
+    { option = "1", move = 3 },
+    { option = "2", move = 8 },
+    { option = "3", move = 41 },
+    { option = "4", move = 82 },
+    { option = "5", move = 128 },
+]
+
+cbo_z8 = [
+    { option = "1", move = 7 },
+    { option = "2", move = 14 },
+    { option = "3", move = 72 },
+    { option = "4", move = 115 },
+]
+
+feldo = [
+    { option = "1", move = 6 },
+    { option = "2", move = 15 },
+    { option = "3", move = 25 },
+    { option = "4", move = 40 },
+    { option = "5", move = 60 },
+    { option = "6", move = 90 },
+    { option = "7", move = 120 },
+]
+
+im01 = [
+    { option = "1", move = 10 },
+    { option = "2", move = 60 },
+    { option = "3", move = 300 },
+]
+
+im01t = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 40 },
+    { option = "5", move = 90 },
+    { option = "6", move = 120 },
+    { option = "7", move = 600 },
+]
+
+im05 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 60 },
+    { option = "5", move = 120 },
+    { option = "6", move = 180 },
+]
+
+debutm = [
+    { option = "0", moves = [40, 3] },
+    { option = "1", moves = [40, 5] },
+    { option = "2", moves = [40, 10] },
+    { option = "3", moves = [40, 15] },
+    { option = "4", moves = [40, 30] },
+    { option = "5", moves = [40, 45] },
+    { option = "6", moves = [40, 60] },
+    { option = "7", moves = [40, 90] },
+    { option = "8", moves = [40, 120] },
+    { option = "9", moves = [40, 150] },
+]
+
+chesskng = [
+    { option = "2", move = 5 },
+    { option = "3", move = 10 },
+]
+
+cc1 = [
+    { option = "1", move = 5 },
+]
+
+cc3 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 30 },
+]
+
+cc10 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 35 },
+    { option = "4", move = 80 },
+    { option = "5", move = 140 },
+    { option = "10", move = 180 },
+    { option = "9", move = 360 },
+    { option = "8", move = 660 },
+]
+
+cc10c = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 50 },
+    { option = "4", move = 80 },
+    { option = "5", move = 180 },
+    { option = "6", move = 360 },
+    { option = "7", move = 720 },
+    { option = "8", move = 1200 },
+]
+
+cc7 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 80 },
+    { option = "7", move = 180 },
+    { option = "6", move = 360 },
+]
+
+vcc = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 35 },
+    { option = "4", move = 80 },
+    { option = "5", move = 140 },
+    { option = "6", move = 180 },
+    { option = "7", move = 200 },
+    { option = "8", move = 360 },
+    { option = "9", move = 660 },
+]
+
+scc8 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 80 },
+    { option = "4", move = 130 },
+    { option = "8", move = 180 },
+    { option = "7", move = 360 },
+    { option = "5", move = 1200 },
+]
+
+sc2 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 8 },
+    { option = "3", move = 40 },
+    { option = "4", move = 60 },
+    { option = "5", move = 150 },
+    { option = "6", move = 270 },
+    { option = "7", move = 600 },
+]
+
+regence = [
+    { option = "2", move = 5 },
+    { option = "3", move = 8 },
+    { option = "4", move = 15 },
+    { option = "5", move = 35 },
+    { option = "6", move = 120 },
+    { option = "7", move = 210 },
+    { option = "8", move = 450 },
+]
+
+chessmst = [
+    { option = "0", move = 5 },
+    { option = "1", move = 12 },
+    { option = "2", move = 23 },
+    { option = "3", move = 70 },
+    { option = "4", move = 180 },
+    { option = "5", move = 315 },
+]
+
+chessmstdm = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 20 },
+    { option = "4", move = 30 },
+    { option = "5", move = 60 },
+    { option = "6", move = 90 },
+    { option = "7", move = 120 },
+    { option = "8", moves = [40, 120] },
+]
+
+# Approximate time to answer 1.Na3. Both programs have a level 6
+# that did not return a move in 4,500 seconds of machine time.
+lc80e = [
+    { option = "0", move = 2 },
+    { option = "1", move = 36 },
+    { option = "2", move = 50 },
+    { option = "3", move = 300 },
+    { option = "4", move = 455 },
+    { option = "5", move = 2045 },
+]
+
+poly880s = [
+    { option = "1", move = 5 },
+    { option = "2", move = 13 },
+    { option = "4", move = 26 },
+    { option = "3", move = 106 },
+    { option = "8", move = 244 },
+    { option = "5", move = 270 },
+    { option = "7", move = 830 },
+]
+
+slc1 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 80 },
+    { option = "4", move = 130 },
+    { option = "8", move = 180 },
+    { option = "7", move = 360 },
+    { option = "5", move = 1200 },
+]
+
+ch2001 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 6 },
+    { option = "3", move = 15 },
+    { option = "4", move = 30 },
+    { option = "5", move = 45 },
+    { option = "6", move = 60 },
+    { option = "7", move = 105 },
+    { option = "8", move = 165 },
+    { option = "9", move = 210 },
+]
+
+savant = [
+    { option = "0", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 60 },
+    { option = "6", move = 900 },
+    { option = "4", moves = [40, 90] },
+    { option = "5", moves = [40, 120] },
+]
+
+robotadv = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 60 },
+    { option = "6", move = 600 },
+    { option = "4", moves = [40, 90] },
+    { option = "5", moves = [40, 120] },
+]
+
+avrmax = [
+    { option = "1", move = 7 },
+    { option = "2", move = 10 },
+    { option = "3", move = 15 },
+    { option = "4", move = 20 },
+    { option = "5", move = 30 },
+    { option = "6", move = 60 },
+    { option = "7", move = 120 },
+    { option = "8", move = 180 },
+    { option = "9", move = 360 },
+]
+
+smchess = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+]
+
+tschess = [
+    { option = "1", move = 10 },
+    { option = "2", move = 15 },
+    { option = "3", move = 20 },
+    { option = "4", move = 30 },
+]
+
+sc6 = [
+    { option = "1", move = 7 },
+    { option = "2", move = 30 },
+    { option = "3", move = 60 },
+    { option = "4", move = 120 },
+    { option = "5", move = 180 },
+]
+
+# Challenger Advanced Chess, measured on the Mini Sensory II after 1. a3,
+# outside its book. Level 6 gave no reply in seven minutes.
+cac = [
+    { option = "1", move = 4 },
+    { option = "2", move = 12 },
+    { option = "3", move = 39 },
+    { option = "4", move = 80 },
+    { option = "5", move = 125 },
+]
+
+scpchess = [
+    { option = "1", move = 8 },
+    { option = "2", move = 13 },
+    { option = "3", move = 20 },
+    { option = "7", move = 25 },
+    { option = "4", move = 30 },
+    { option = "16", move = 35 },
+    { option = "12", move = 45 },
+]
+
+scpchessa = [
+    { option = "1", move = 9 },
+    { option = "3", move = 12 },
+    { option = "5", move = 20 },
+    { option = "7", move = 25 },
+    { option = "6", move = 30 },
+    { option = "8", move = 35 },
+]
+
+ch3008 = [
+    { option = "a2", move = 5 },
+    { option = "a4", move = 10 },
+    { option = "a7", move = 30 },
+    { option = "b1", move = 60 },
+    { option = "b6", move = 300 },
+    { option = "b7", move = 600 },
+    { option = "c3", game = 5 },
+    { option = "c5", game = 10 },
+    { option = "c8", game = 30 },
+]
+
+master = [
+    { option = "2", move = 5 },
+    { option = "3", move = 8 },
+    { option = "4", move = 35 },
+    { option = "5", move = 60 },
+    { option = "6", move = 105 },
+    { option = "7", move = 180 },
+    { option = "8", move = 450 },
+]
+
+excal = [
+    { option = "0", move = 5 },
+    { option = "2", move = 15 },
+    { option = "3", move = 30 },
+    { option = "7", move = 600 },
+    { option = "4", moves = [60, 60] },
+    { option = "5", moves = [30, 60] },
+    { option = "6", moves = [40, 120] },
+]
+
+boris25 = [
+    { option = "0", move = 5 },
+    { option = "1", move = 15 },
+    { option = "2", move = 40 },
+    { option = "3", move = 90 },
+    { option = "4", moves = [40, 120] },
+]
+
+morphy = [
+    { option = "0", move = 5 },
+    { option = "1", move = 15 },
+    { option = "2", move = 40 },
+    { option = "3", move = 90 },
+    { option = "4", move = 240 },
+    { option = "5", move = 2400 },
+    { option = "7", moves = [30, 60] },
+    { option = "8", moves = [20, 60] },
+]
+
+sandy = [
+    { option = "1", move = 15 },
+    { option = "2", move = 40 },
+    { option = "3", move = 90 },
+    { option = "4", move = 240 },
+    { option = "7", moves = [30, 60] },
+    { option = "8", moves = [20, 60] },
+]
+
+steinitz = [
+    { option = "1", moves = [60, 5] },
+    { option = "2", moves = [60, 15] },
+    { option = "3", moves = [60, 60] },
+    { option = "4", moves = [48, 240] },
+    { option = "5", moves = [16, 240] },
+    { option = "6", move = 60 },
+    { option = "7", moves = [30, 60] },
+    { option = "8", moves = [40, 120] },
+]
+
+chess = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+]
+
+chess2 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 30 },
+    { option = "4", move = 180 },
+]
+
+kblitz = [
+    { option = "a3", move = 5 },
+    { option = "a4", move = 15 },
+    { option = "a5", move = 30 },
+    { option = "a6", move = 60 },
+    { option = "a7", move = 120 },
+    { option = "a8", move = 180 },
+    { option = "c1", game = 5 },
+    { option = "c3", game = 10 },
+    { option = "c4", game = 15 },
+    { option = "c6", game = 30 },
+    { option = "b2", moves = [40, 120] },
+]
+
+prisma = [
+    { option = "a3", move = 5 },
+    { option = "a4", move = 15 },
+    { option = "a5", move = 30 },
+    { option = "a6", move = 60 },
+    { option = "a8", move = 180 },
+    { option = "c1", game = 5 },
+    { option = "c3", game = 10 },
+    { option = "c6", game = 30 },
+    { option = "c7", game = 60 },
+]
+
+gk2000a = [
+    { option = "d1", move = 5 },
+    { option = "e1", move = 10 },
+    { option = "h1", move = 30 },
+    { option = "b2", move = 60 },
+    { option = "f2", move = 300 },
+    { option = "g2", move = 600 },
+    { option = "a4", game = 5 },
+    { option = "b4", game = 10 },
+    { option = "c4", game = 15 },
+    { option = "e4", game = 30 },
+    { option = "a3", moves = [40, 90] },
+]
+
+gk2100 = [
+    { option = "a4", move = 5 },
+    { option = "a5", move = 10 },
+    { option = "a8", move = 30 },
+    { option = "b2", move = 60 },
+    { option = "b6", move = 300 },
+    { option = "b7", move = 600 },
+    { option = "d1", game = 5 },
+    { option = "d2", game = 10 },
+    { option = "d3", game = 15 },
+    { option = "d5", game = 30 },
+    { option = "c1", moves = [40, 90] },
+]
+
+chessac = [
+    { option = "63", move = 5 },
+    { option = "64", move = 10 },
+    { option = "66", move = 30 },
+    { option = "68", move = 60 },
+    { option = "70", move = 180 },
+    { option = "81", game = 5 },
+    { option = "83", game = 10 },
+    { option = "84", game = 15 },
+    { option = "86", game = 30 },
+    { option = "72", moves = [40, 90] },
+]
+
+sapphire = [
+    { option = "AT 2", move = 5 },
+    { option = "AT 3", move = 10 },
+    { option = "AT 5", move = 30 },
+    { option = "AT 6", move = 60 },
+    { option = "AT 8", move = 180 },
+    { option = "SD 1", game = 3 },
+    { option = "SD 2", game = 5 },
+    { option = "SD 3", game = 10 },
+    { option = "SD 4", game = 15 },
+    { option = "SD 5", game = 30 },
+    { option = "TR 5", moves = [40, 90] },
+]
+
+diamond = [
+    { option = "b2", move = 5 },
+    { option = "b3", move = 10 },
+    { option = "b5", move = 30 },
+    { option = "b6", move = 60 },
+    { option = "b8", move = 180 },
+    { option = "c1", game = 3 },
+    { option = "c2", game = 5 },
+    { option = "c3", game = 10 },
+    { option = "c4", game = 15 },
+    { option = "c5", game = 30 },
+    { option = "a5", moves = [40, 90] },
+]
+
+emerclp = [
+    { option = "AT 1", move = 5 },
+    { option = "FT 5", move = 10 },
+    { option = "FT 9", move = 30 },
+    { option = "FT 15", move = 60 },
+    { option = "FT 16", move = 90 },
+    { option = "SD 1", game = 3 },
+    { option = "SD 2", game = 5 },
+    { option = "SD 3", game = 10 },
+    { option = "SD 4", game = 15 },
+    { option = "SD 7", game = 30 },
+    { option = "TR 13", moves = [40, 90] },
+]
+
+ivanto = [
+    { option = "16", move = 10 },
+    { option = "23", move = 30 },
+    { option = "28", move = 60 },
+    { option = "70", game = 5 },
+    { option = "1", game = 10 },
+    { option = "76", game = 15 },
+    { option = "85", game = 60 },
+    { option = "89", game = 120 },
+]
+
+# Measured on the Grandmaster ROM.
+egrandmas = [
+    { option = "6", move = 1 },
+    { option = "16", move = 10 },
+]
+
+slegend = [
+    { option = "40", move = 5 },
+    { option = "45", move = 10 },
+    { option = "53", move = 30 },
+    { option = "58", move = 60 },
+    { option = "66", move = 180 },
+    { option = "67", game = 2 },
+    { option = "70", game = 5 },
+    { option = "75", game = 10 },
+    { option = "76", game = 15 },
+    { option = "92", moves = [40, 120] },
+]
+
+cpchess2 = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 15 },
+    { option = "4", move = 180 },
+    { option = "6", move = 600 },
+]
+
+pchess = [
+    { option = "1", move = 10 },
+    { option = "4", move = 15 },
+    { option = "5", move = 20 },
+    { option = "6", move = 25 },
+]
+
+electrio = [
+    { option = "2", move = 5 },
+    { option = "3", move = 10 },
+    { option = "4", move = 50 },
+    { option = "5", move = 120 },
+    { option = "6", move = 900 },
+]
+
+mk12 = [
+    { option = "4", move = 5 },
+    { option = "5", move = 15 },
+    { option = "6", move = 60 },
+    { option = "7", move = 75 },
+]
+
+pmicrodx = [
+    { option = "1", move = 5 },
+    { option = "2", move = 10 },
+    { option = "3", move = 15 },
+    { option = "4", move = 60 },
+    { option = "6", move = 120 },
+    { option = "8", move = 180 },
+]
+
+sdiamond = [
+    { option = "b2", move = 5 },
+    { option = "b3", move = 10 },
+    { option = "b5", move = 30 },
+    { option = "b6", move = 60 },
+    { option = "b8", move = 180 },
+    { option = "c1", game = 3 },
+    { option = "c2", game = 5 },
+    { option = "c3", game = 10 },
+    { option = "c4", game = 15 },
+    { option = "c5", game = 30 },
+    { option = "a5", moves = [40, 90] },
+]
+
+sjunior = [
+    { option = "c1", move = 5 },
+    { option = "c4", move = 10 },
+    { option = "c8", move = 15 },
+    { option = "d8", move = 20 },
+]
+
+sroyal = [
+    { option = "c1", move = 10 },
+    { option = "c4", move = 30 },
+    { option = "d8", move = 60 },
+]
+
+osa_maestroa = [
+    { option = "e1", move = 5 },
+    { option = "e2", move = 15 },
+    { option = "e3", move = 30 },
+    { option = "e4", move = 60 },
+    { option = "e5", move = 120 },
+    { option = "f3", moves = [40, 120] },
+    { option = "g1", game = 5 },
+    { option = "g4", game = 15 },
+    { option = "g5", game = 30 },
+]
+
+osa_bforce = [
+    { option = "e1", move = 5 },
+]
+
+osa_sparc = [
+    { option = "e1", move = 5 },
+    { option = "e3", move = 15 },
+    { option = "e4", move = 30 },
+    { option = "e5", move = 60 },
+    { option = "e6", move = 120 },
+    { option = "f3", moves = [40, 120] },
+    { option = "g1", game = 5 },
+    { option = "g3", game = 15 },
+    { option = "g5", game = 30 },
+]

@@ -1577,7 +1577,9 @@ dependencies = [
 name = "femtochess-board-logic"
 version = "0.2.9"
 dependencies = [
+ "crc32fast",
  "femtochess-platform",
+ "femtochess-sdpack",
  "thiserror 2.0.21",
 ]
 
@@ -1884,15 +1886,19 @@ name = "femtochess-web"
 version = "0.2.9"
 dependencies = [
  "femtochess-core",
+ "femtochess-http-server",
  "femtochess-platform",
+ "femtochess-random",
  "femtochess-retro",
  "femtochess-storage",
  "flate2",
- "getrandom",
- "httparse",
+ "form_urlencoded",
+ "log",
+ "serde",
  "serde_json",
  "sha2",
  "subtle",
+ "thiserror 2.0.21",
  "tungstenite",
 ]
 

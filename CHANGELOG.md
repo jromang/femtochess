@@ -6,7 +6,18 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ## [Unreleased]
 
+### Added
+
+- After a crash, the CoreP4X says so on Home and keeps a report on the card, `logs/crash.txt`, to send
+  with an issue (#278).
+
 ### Changed
+
+- When the CoreP4X crashes twice in a row, it starts without the card's content, so that a damaged
+  file no longer keeps it from starting; Restart reads the card again. The previous firmware comes
+  back only if that start fails too (#278).
+- An update is installed only if it is the one you downloaded: a firmware put on the card by someone
+  else, or an older one, is refused, even if FemtoChess signed it (#312).
 
 - A board and the computer that lends it an engine now recognise each other, and their secret no longer
   crosses the network. **Update `femtochess-bridge` with the board, and pair them once more**
@@ -14,11 +25,17 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
 
 ### Fixed
 
+- A CoreP4X whose screen no longer answers restarts by itself after 45 seconds (#278).
 - **Sphinx Legend, Krypton Challenge and Regency.** These vintage machines ignored a third of their
   levels and stopped answering in most games, which counted as a resignation of theirs. They now play to
   the end, and may promote to another piece than a queen (#269).
 - FemtoChess Web says what went wrong, in place of "Invalid file or request", and no longer translates
   the names you gave: a collection called "Games" stays "Games" (#294).
+- When the board refuses something, FemtoChess Web says why: a game in progress, a profile whose voice
+  is missing, a full list, a file already on the card. It used to say that the board could not do it
+  now, or that it did not answer (#293).
+- Choosing an opening book in FemtoChess Web no longer opens the book list on the board's screen
+  (#293).
 - After a takeback, the clock waits while you put the pieces back, as the screen said (#273).
 - The clock no longer starts again on a game that ended while the board was unplugged, nor on a mode
   changed during a pause (#273).

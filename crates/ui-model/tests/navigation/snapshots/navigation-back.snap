@@ -5,6 +5,10 @@ home: Home →
 home-notice: Home → 
 home-damaged: Home → 
 home-damaged-two: Home → 
+home-crash: Home → 
+home-crash-report: Home → 
+home-frozen: Home → 
+home-without-content: Home → 
 set-up: SetUp → Home
 rest: Rest → Home
 interrupted: Interrupted → Home

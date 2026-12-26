@@ -208,8 +208,8 @@ pub fn tutor_better(lang: Language, m: &str) -> String {
     message!(lang, "tutor-better", move = m)
 }
 
-/// What players of a rating play: "6% of players at 1500 play it" (`percent` as [`super::percent`]
-/// writes it, `rating` a rating or a band).
+/// What players of a rating play: "6% of players at 1500 play it" (`percent` as
+/// [`percent`](super::game::percent) writes it, `rating` a rating or a band).
 pub fn tutor_players(lang: Language, percent: &str, rating: &str) -> String {
     message!(
         lang,

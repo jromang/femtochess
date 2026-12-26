@@ -17,6 +17,7 @@ femtochess-maia3 = { workspace = true, features = ["builder"] }
 femtochess-nn.workspace = true
 femtochess-otree.workspace = true
 femtochess-puzzles.workspace = true
+femtochess-random.workspace = true
 femtochess-retro.workspace = true
 # The Maia-3 golden positions (gzipped JSON lines).
 flate2.workspace = true

@@ -18,9 +18,15 @@ pub const RELEASE_KEY: [u8; 32] = match parse_key(include_bytes!("../keys/releas
     None => panic!("keys/release.pub is not a key file"),
 };
 
+/// The set of release keys that this build trusts, which grows by one when a key is replaced
+/// (`docs/book/board/updates.md`, "Replacing the release key").
+pub const KEY_SET: u32 = 1;
+
 /// The test key, committed with its private half (`keys/test.key`): for the tests, the
 /// simulator's end-to-end runs and the firmware's emulator builds, and only when they ask for it
-/// ([`Trusted::ReleaseAndTest`]). Nothing published is ever signed with it.
+/// ([`Trusted::ReleaseAndTest`]). Nothing published is ever signed with it, and a released firmware
+/// does not have it (the `test-key` feature).
+#[cfg(any(test, feature = "test-key"))]
 pub const TEST_KEY: [u8; 32] = match parse_key(include_bytes!("../keys/test.pub")) {
     Some(key) => key,
     None => panic!("keys/test.pub is not a key file"),
@@ -34,6 +40,7 @@ pub enum Trusted {
     Release,
     /// The release key and the test key: only for a caller that asks for it explicitly (the
     /// tests, the simulator with its option, the firmware's emulator builds).
+    #[cfg(any(test, feature = "test-key"))]
     ReleaseAndTest,
 }
 
@@ -42,6 +49,7 @@ impl Trusted {
     pub fn keys(self) -> &'static [([u8; 32], Signer)] {
         match self {
             Trusted::Release => &[(RELEASE_KEY, Signer::Release)],
+            #[cfg(any(test, feature = "test-key"))]
             Trusted::ReleaseAndTest => &[(RELEASE_KEY, Signer::Release), (TEST_KEY, Signer::Test)],
         }
     }
@@ -51,6 +59,7 @@ impl Trusted {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Signer {
     Release,
+    #[cfg(any(test, feature = "test-key"))]
     Test,
 }
 

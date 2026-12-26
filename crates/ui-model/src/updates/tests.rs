@@ -26,6 +26,7 @@ fn release() -> Available {
     Available {
         release: version("0.2.0"),
         firmware: Some(NewFirmware {
+            sha256: "1".repeat(64),
             version: version("0.2.0"),
             size: 13_885_488,
         }),

@@ -10,6 +10,9 @@ from typing import Any
 
 from run import DEFAULT_OPENINGS, parse_openings
 
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from femtotools import MACHINES, machines
+
 HERE = Path(__file__).resolve().parent
 PHASES = ("boot", "input", "search")
 # A set and its first move.
@@ -348,8 +351,7 @@ def main() -> None:
         )
 
     refs = references(args.openings)
-    prefs = (HERE.parents[2] / "crates/core/src/preferences.rs").read_text()
-    names = re.findall(r'"(\w+)"', prefs.split("pub const VINTAGE:")[1].split("];")[0])
+    names = [machine["set"] for machine in machines(MACHINES.read_text(encoding="utf-8"))]
     if args.sets is not None:
         selected = args.sets.split()
         if not selected or set(selected) - set(names):

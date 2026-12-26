@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use femtochess_core::session::{NOTE_DURATION, Session};
 use femtochess_platform::Part;
-use femtochess_update::{Available, Failure, Request, State};
+use femtochess_update::{Available, Failure, NewFirmware, Request, State};
 
 use crate::command::UpdateCommand;
 use crate::navigation::Touch;
@@ -408,6 +408,11 @@ impl Ui {
             self.updates.accepted.clear();
         }
         self.updates.state = state;
+    }
+
+    /// The firmware of the release found: what is installed, once it is downloaded.
+    pub fn new_firmware(&self) -> Option<&NewFirmware> {
+        self.updates.release()?.firmware.as_ref()
     }
 
     /// Where the updates stand.

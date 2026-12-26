@@ -222,7 +222,7 @@ commit before this work is `628819752af0228aecf5dd54343c3b9d0c0dab17` (30 April 
 
 ## Names, levels and ratings
 
-- ROM file names, sizes and hashes (`src/rom.rs`, `tools/installer/roms.json`): MAME's drivers, and
+- ROM file names, sizes and hashes (`catalogue/roms.toml`): MAME's drivers, and
   its software lists `hash/ggm.xml`, `hash/intellect02.xml` and `hash/fidel_msc.xml` (CC0-1.0), read
   by `tools/vintage/fetch.sh` from MAME's main branch.
 - Levels and Elo ratings: `retro.ini` of

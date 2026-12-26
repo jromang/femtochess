@@ -178,47 +178,11 @@ pub fn plays(set: &str) -> bool {
     family(set).is_some()
 }
 
-/// The machines shown under another name than their programs' in [`rom::KNOWN`] and
-/// [`rom::SHARED_ARCHIVES`].
-const NAMES: [(&str, &str); 29] = [
-    ("academyga", "Academy (German, 1988) 1989"),
-    ("academygb", "Academy (German, first) 1989"),
-    ("amsterdg", "Amsterdam (Glasgow) 1985"),
-    ("centurion", "Saitek Kasparov Centurion"),
-    ("cncchess", "Computer Chess 1979"),
-    ("cougar", "Saitek Kasparov Cougar"),
-    ("dallas16g", "Dallas (Glasgow) 1986"),
-    ("dallas32a", "Dallas 68020 (2) 1986"),
-    ("debutm", "Mirage 1994"),
-    ("excal", "Mephisto Excalibur 1983"),
-    ("excaltm", "Mephisto Excalibur WCCC 1983"),
-    ("fcc10", "The Final ChessCard 1.0"),
-    ("fcc15", "The Final ChessCard 1.5"),
-    ("fcc20", "The Final ChessCard 2.0"),
-    ("fcc36", "The Final ChessCard 3.6"),
-    ("fexcel12", "Excellence EP12 1985"),
-    ("fexcel12a", "Excellence EP12a 1985"),
-    ("gk2000", "Saitek Kasparov GK 2000 (1997)"),
-    ("gk2000a", "Saitek Kasparov GK 2000 (1992)"),
-    ("gk2100", "Saitek Kasparov GK 2100"),
-    ("gms30", "Sargon 3.0 GMS 1981"),
-    ("gms40", "Sargon 4.0 GMS 1984"),
-    ("granits", "Granit S 1986"),
-    ("master", "Chess King Master 1983"),
-    ("mchess", "Computer Chess 1980"),
-    ("mm6", "Mephisto MM VI 1996"),
-    ("roma16g", "Roma (Glasgow) 1987"),
-    ("tatrain", "Saitek Kasparov Turbo Advanced Trainer (1997)"),
-    ("tatraina", "Saitek Kasparov Turbo Advanced Trainer (1992)"),
-];
-
-/// The machine's name for the screens.
+/// The name of a machine during a game and in its record; or a cartridge's.
 pub fn name(set: &str) -> Option<&'static str> {
-    NAMES
-        .iter()
-        .find(|(of, _)| *of == set)
-        .map(|&(_, name)| name)
-        .or_else(|| rom::set_name(set))
+    rom::machine(set)
+        .map(|machine| machine.name)
+        .or_else(|| rom::set_files(set).next().map(|chip| chip.name))
 }
 
 /// The engine playing the program of `set` ([`rom::load_set`]), at its first level (its `Level`
@@ -249,7 +213,7 @@ mod tests {
     use super::*;
     use crate::cartridge;
     use crate::follow::Hands;
-    use crate::rom::{KNOWN, SHARED_ARCHIVES};
+    use crate::rom::MACHINES;
 
     fn sets() -> impl Iterator<Item = &'static str> {
         FAMILIES.iter().flat_map(|family| family.sets).copied()
@@ -263,22 +227,11 @@ mod tests {
         }
     }
 
-    /// Every program of the catalogue is a machine's or a cartridge's, and every machine has its
-    /// program there.
+    /// Every machine of the catalogue has its driver, and every driver's machine is there.
     #[test]
     fn the_catalogue_and_the_families_agree() {
-        let catalogue: BTreeSet<&str> = KNOWN
-            .iter()
-            .map(|file| file.set)
-            .chain(SHARED_ARCHIVES.map(|row| row.0))
-            .collect();
-        let machines: BTreeSet<&str> = sets().collect();
-        let cartridges: BTreeSet<&str> = sets()
-            .flat_map(cartridge::options)
-            .copied()
-            .filter(|set| !plays(set))
-            .collect();
-        assert_eq!(&machines | &cartridges, catalogue);
+        let catalogue: BTreeSet<&str> = MACHINES.iter().map(|machine| machine.set).collect();
+        assert_eq!(sets().collect::<BTreeSet<&str>>(), catalogue);
     }
 
     #[test]

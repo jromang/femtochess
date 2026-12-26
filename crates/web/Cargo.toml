@@ -8,16 +8,26 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-getrandom.workspace = true
+# What an address says after its "?", from the crates that the network's already have.
+form_urlencoded = "1.2"
+log.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 subtle.workspace = true
-httparse = "1.10"
+thiserror.workspace = true
 tungstenite = "0.30"
 femtochess-core.workspace = true
+femtochess-http-server.workspace = true
 femtochess-platform.workspace = true
+femtochess-random = { workspace = true, features = ["secret"] }
 femtochess-retro.workspace = true
 femtochess-storage.workspace = true
+
+[dev-dependencies]
+# The page's types, written from the Rust ones by a test: nothing of it is in the firmware.
+# (It says that it skips the serde attributes that change no type.)
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
 
 [build-dependencies]
 flate2.workspace = true

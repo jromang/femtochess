@@ -10,7 +10,11 @@ use femtochess_core::shakmaty::Board;
 use femtochess_lichess::TOKEN_KEY;
 use femtochess_platform::Secrets;
 use femtochess_ui_model::{Command, Language, View, WifiView};
-use serde_json::{Value, json};
+use femtochess_web::Job;
+use femtochess_web::api::{
+    Anchor, Answer, Command as Asked, Confirmation, Question, Reply, State, WebError,
+};
+use serde_json::Value;
 
 use crate::support::{Card, Device, Lichess, Setup, Silent, network_of};
 
@@ -23,21 +27,17 @@ fn web_diagrams_need_a_legal_confirmed_position_and_the_same_game() {
     device.send(BoardEvent::Pieces(codes));
     device.tick();
     let state = device.state();
-    assert!(state.get("actual").is_none());
-    assert_eq!(
-        state["occupied"],
-        format!("{}{}{}", "1".repeat(16), "0".repeat(32), "1".repeat(16))
-    );
-    let guest = device.guest(&json!({"op":"state"}));
-    assert!(guest.is_object() && guest.get("occupied").is_none());
+    assert_eq!(state.actual, None);
+    let taken = format!("{}{}{}", "1".repeat(16), "0".repeat(32), "1".repeat(16));
+    assert_eq!(state.occupied, Some(taken));
+    assert_eq!(device.state_for(true).occupied, None);
     let id = device.session().game_id();
     let legal = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2";
-    let mut play = device.request("position");
-    play["value"] = json!(legal);
-    play["paused"] = json!(false);
-    assert!(device.web(&play).is_null());
-    play["confirmed"] = json!(true);
-    assert!(device.guest(&play).is_null());
+    let play = |fen: &str, moves: &str, paused| Asked::Play {
+        fen: fen.into(),
+        moves: moves.into(),
+        confirmed: Confirmation { paused },
+    };
     for bad in [
         "4k3/8/8/8/8/8/8/8 w - - 0 1",
         "4k3/4K3/8/8/8/8/8/8 w - - 0 1",
@@ -45,13 +45,20 @@ fn web_diagrams_need_a_legal_confirmed_position_and_the_same_game() {
         "4k3/8/8/8/8/8/4P3/4K3 w - e6 0 1",
         "4k3/8/8/8/8/8/4R3/4K3 w - - 0 1",
     ] {
-        play["value"] = json!(bad);
+        let question = Question::IsLegal { fen: bad.into() };
+        assert_eq!(device.ask(question), Ok(Answer::IsLegal(false)), "{bad}");
         assert_eq!(
-            device.web(&json!({"op":"validatePosition","value":bad})),
-            json!(false),
+            device.order(play(bad, "", false)),
+            Err(WebError::InvalidPosition),
             "{bad}"
         );
-        assert!(device.web(&play).is_null());
+    }
+    for (fen, moves, code) in [
+        (legal, "e5d6 e1e2", WebError::InvalidMoves),
+        (legal, "e5", WebError::InvalidMoves),
+        ("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", "", WebError::GameOver),
+    ] {
+        assert_eq!(device.order(play(fen, moves, false)), Err(code), "{moves}");
     }
     assert_eq!(device.session().game_id(), id);
     let follows = |device: &Device| {
@@ -65,24 +72,31 @@ fn web_diagrams_need_a_legal_confirmed_position_and_the_same_game() {
             .collect::<Vec<_>>()
     };
     assert!(follows(&device).is_empty());
-    assert_eq!(
-        device.web(&json!({"op":"validatePosition","value":legal})),
-        json!(true)
-    );
+    let question = Question::IsLegal { fen: legal.into() };
+    assert_eq!(device.ask(question), Ok(Answer::IsLegal(true)));
     device.touch(Command::OpenSetup);
-    play["value"] = json!(legal);
-    assert!(device.web(&play).is_null(), "changed pause state");
-    play["paused"] = json!(true);
-    assert_eq!(device.web(&play), json!(true));
+    assert_eq!(
+        device.order(play(legal, "", false)),
+        Err(WebError::StaleGame),
+        "changed pause state"
+    );
+    let seen = device.anchor();
+    assert_eq!(device.order(play(legal, "", true)), Ok(Reply::Done));
     assert!(!device.session().suspended());
-    assert!(device.web(&play).is_null(), "stale game");
-    assert_eq!(device.state()["fen"], legal);
+    assert_eq!(
+        device.order_for(&seen, play(legal, "", false)),
+        Err(WebError::StaleGame),
+        "stale game"
+    );
+    assert_eq!(device.state().fen, legal);
     let current = device.session().game().current().clone();
     assert_eq!(follows(&device), [current]);
     device.send(BoardEvent::Disconnected(Lost::Unplugged));
     device.tick();
     let lost = device.state();
-    assert!(lost.get("occupied").is_none() && lost.get("actual").is_none());
+    assert_eq!((lost.occupied, lost.actual), (None, None));
+    assert_eq!(lost.connected, Some(false));
+    assert_eq!(device.order(Asked::Pause), Err(WebError::BoardDisconnected));
 }
 
 #[test]
@@ -90,29 +104,23 @@ fn web_practice_never_plays_a_trial_move_or_stops_a_live_game() {
     let card = Card::new("web-practice");
     card.add_engines();
     let mut device = Setup::on(&card).together(true).play();
-    let practice = |device: &mut Device| {
-        let mut request = device.request("practice");
-        request["paused"] = device.state()["paused"].clone();
-        request["confirmed"] = json!(true);
-        request
+    let practice = |paused| Asked::Practice {
+        confirmed: Confirmation { paused },
     };
     let original = device.game_pgn();
     let state = device.state();
-    assert_eq!(state["practiceReady"], true);
-    let mut request = practice(&mut device);
-    assert!(device.guest(&request).is_null());
-    request["confirmed"] = json!(false);
-    assert!(device.web(&request).is_null());
-    request["confirmed"] = json!(true);
-    assert_eq!(device.web(&request), json!(true));
+    assert_eq!(state.practice_ready, Some(true));
+    assert_eq!(device.order(practice(true)), Err(WebError::StaleGame));
+    assert_eq!(device.order(practice(false)), Ok(Reply::Done));
     assert!(device.session().suspended());
-    assert!(device.web(&request).is_null());
+    assert_eq!(device.order(practice(false)), Err(WebError::StaleGame));
+    assert_eq!(device.order(Asked::Undo), Err(WebError::GamePaused));
     device.play("d2d4");
     device.tick();
     let reading = device.state();
-    assert_ne!(reading["actual"], state["actual"]);
-    assert_eq!(reading["fen"], state["fen"]);
-    assert_eq!(reading["practiceReady"], true);
+    assert_ne!(reading.actual, state.actual);
+    assert_eq!(reading.fen, state.fen);
+    assert_eq!(reading.practice_ready, Some(true));
     assert_eq!(original, device.game_pgn());
     device.touch(Command::CloseSetup);
     assert_eq!(original, device.game_pgn());
@@ -120,9 +128,8 @@ fn web_practice_never_plays_a_trial_move_or_stops_a_live_game() {
     device.tick();
     device.play("e2e4");
     device.tick();
-    assert_eq!(device.state()["practiceReady"], false);
-    let live = practice(&mut device);
-    assert!(device.web(&live).is_null());
+    assert_eq!(device.state().practice_ready, Some(false));
+    assert_eq!(device.order(practice(false)), Err(WebError::GameInProgress));
     assert!(!device.session().suspended());
 }
 
@@ -139,8 +146,70 @@ fn web_reads_piece_sensors_in_the_sessions_orientation() {
     device.show_from(&diagram, Orientation::BlackBottom);
     device.tick();
     let live = device.state();
-    assert_eq!(live["actual"], placement);
-    assert!(live.get("occupied").is_none());
+    assert_eq!(live.actual.as_deref(), Some(placement));
+    assert_eq!(live.occupied, None);
+}
+
+/// What a program that follows a game with a spectator's link relies on.
+#[test]
+fn web_spectators_read_these_fields_and_no_other() {
+    let card = Card::new("web-spectator");
+    let mut device = Setup::on(&card).play();
+    let state = serde_json::to_value(device.state_for(true)).expect("JSON");
+    let fields = state.as_object().expect("an object");
+    let mut names: Vec<_> = fields.keys().map(String::as_str).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "clock", "fen", "guest", "human", "id", "last", "online", "opening", "opponent",
+            "paused", "phase", "ply", "result", "running", "timed"
+        ]
+    );
+    assert_eq!(state["guest"], true);
+    assert_eq!(state["phase"], "turn");
+    assert_eq!(state["human"], 0);
+    assert_eq!(state["running"], serde_json::Value::Null);
+    assert_eq!(state["result"], "*");
+}
+
+#[test]
+fn web_settings_are_chosen_by_name() {
+    let card = Card::new("web-names");
+    card.write(
+        "books/engine/books.ini",
+        "[a.bin]\nlarge = First\n[b.bin]\nlarge = Second\n",
+    );
+    let mut device = Setup::without_board(&card).start();
+    let set = |book: &str| Asked::SetBook { book: book.into() };
+    let books = device.settings().books;
+    let names: Vec<_> = books.iter().map(|b| (&*b.id, &*b.name)).collect();
+    assert_eq!(names, [("a.bin", "First"), ("b.bin", "Second")]);
+    let screen = device.view();
+    assert_eq!(device.order(set("b.bin")), Ok(Reply::Done));
+    assert_eq!(device.settings().book.as_deref(), Some("b.bin"));
+    assert_eq!(device.view(), screen, "the device's screen stays");
+    assert!(card.text("config/settings.toml").contains("b.bin"), "kept");
+
+    let zone = |zone: &str| Asked::SetTimeZone { zone: zone.into() };
+    assert_eq!(device.order(zone("Europe/Paris")), Ok(Reply::Done));
+    assert_eq!(device.settings().zone, "Europe/Paris");
+    let program = |program: &str| Asked::ToggleFavourite {
+        program: program.into(),
+    };
+    assert_eq!(device.order(program("mm4")), Ok(Reply::Done));
+    assert_eq!(device.settings().favourites, ["mm4"]);
+    let voice = Asked::SetVoice {
+        voice: Some("none.voice".into()),
+    };
+    let language = Asked::SetLanguage {
+        language: "xx".into(),
+    };
+    for unknown in [set("c.bin"), zone("Moon"), program("mm99"), voice, language] {
+        let refused = device.order(unknown.clone());
+        assert_eq!(refused, Err(WebError::NotOffered), "{unknown:?}");
+    }
+    assert_eq!(device.order(Asked::OpenWifi), Err(WebError::NotAvailable));
 }
 
 #[test]
@@ -152,39 +221,43 @@ fn web_observers_stale_commands_and_online_games_are_read_only() {
     let lichess = Lichess::default();
     setup.network = Some(network_of(Silent, lichess.clone()));
     let mut device = setup.start();
-    let guest = device.guest(&json!({"op":"state"}));
-    assert_eq!(guest["guest"], true);
-    for key in ["actual", "lines", "expected", "pending", "switchSides"] {
-        assert!(guest.get(key).is_none());
-    }
-    let french = |device: &mut Device| {
-        let mut change = device.request("language");
-        change["value"] = json!("fr");
-        change
+    let french = Asked::SetLanguage {
+        language: "fr".into(),
     };
-    let valid = french(&mut device);
-    assert!(device.guest(&valid).is_null());
-    let mut stale = valid.clone();
-    stale["ply"] = json!(30);
-    assert!(device.web(&stale).is_null());
+    let seen = device.anchor();
+    let stale = Anchor {
+        ply: 30,
+        ..seen.clone()
+    };
+    assert_eq!(
+        device.order_for(&stale, french.clone()),
+        Err(WebError::StaleGame)
+    );
     assert_eq!(device.ui().language(), Language::En);
-    assert_eq!(device.web(&valid), json!(true));
+    assert_eq!(device.order_for(&seen, french.clone()), Ok(Reply::Done));
     assert_eq!(device.ui().language(), Language::Fr);
 
     device.play_online();
     let online = device.state();
-    assert_eq!(online["online"], true);
-    assert!(device.web(&json!({"op":"progress"})).is_null());
-    assert!(online.get("lines").is_none());
-    let change = french(&mut device);
-    assert!(device.web(&change).is_null());
-    let mut trial = change;
-    trial["confirmed"] = json!(true);
-    trial["paused"] = online["paused"].clone();
-    trial["value"] = online["fen"].clone();
-    for op in ["explore", "reviewPosition", "practice", "pgn"] {
-        trial["op"] = json!(op);
-        assert!(device.web(&trial).is_null(), "{op}");
+    assert!(online.online);
+    assert_eq!(online.lines, None);
+    assert_eq!(device.ask(Question::Progress), Err(WebError::OnlineGame));
+    assert_eq!(device.web(Job::Pgn), Err(WebError::OnlineGame));
+    let State { fen, paused, .. } = online;
+    let confirmed = Confirmation { paused };
+    for command in [
+        french,
+        Asked::Explore {
+            trial: None,
+            fen: fen.clone(),
+            compare: None,
+            confirmed,
+        },
+        Asked::Review { trial: None, fen },
+        Asked::Practice { confirmed },
+    ] {
+        let refused = device.order(command.clone());
+        assert_eq!(refused, Err(WebError::OnlineGame), "{command:?}");
     }
 }
 

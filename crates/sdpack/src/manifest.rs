@@ -32,6 +32,8 @@ pub struct Manifest {
     pub schema: u32,
     /// The release's version; none in schema 1.
     pub release: Option<Version>,
+    /// The set of release keys it is signed with ([`keys::KEY_SET`]); the first without it.
+    pub keys: Option<u32>,
     pub comment: Option<String>,
     /// The application image, when the release has one.
     pub firmware: Option<Firmware>,
@@ -123,6 +125,8 @@ pub(crate) struct Raw {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     release: Option<Version>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    keys: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     comment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     firmware: Option<Firmware>,
@@ -143,7 +147,7 @@ impl Manifest {
         signature: &[u8],
         trusted: Trusted,
     ) -> Result<(Manifest, keys::Signer), Error> {
-        let signer = keys::verify(json, signature, trusted)?;
+        let signer = keys::verify(json, signature, trusted).map_err(|e| later_keys(json, e))?;
         Ok((Manifest::parse(json)?, signer))
     }
 
@@ -179,6 +183,7 @@ impl Manifest {
         let manifest = Manifest {
             schema,
             release: raw.release,
+            keys: raw.keys,
             comment: raw.comment,
             firmware: raw.firmware,
             items: raw.items,
@@ -196,6 +201,7 @@ impl Manifest {
             schema,
             version,
             release: self.release.clone(),
+            keys: self.keys,
             comment: self.comment.clone(),
             firmware: self.firmware.clone(),
             items: self.items.clone(),
@@ -245,6 +251,19 @@ impl Manifest {
             }
         }
         Ok(())
+    }
+}
+
+/// Why a manifest's signature is refused, `refused` unless it says that a later set of keys made it.
+/// Nobody vouches for what it says: it only changes what the player is told.
+fn later_keys(json: &[u8], refused: Error) -> Error {
+    #[derive(Deserialize)]
+    struct Signed {
+        keys: Option<u32>,
+    }
+    match from_json(json) {
+        Ok(Signed { keys: Some(set) }) if set > keys::KEY_SET => Error::Keys(set),
+        _ => refused,
     }
 }
 
@@ -449,6 +468,21 @@ mod tests {
             Manifest::verified(later.as_bytes(), &signature, Trusted::ReleaseAndTest),
             Err(Error::Schema(3))
         );
+    }
+
+    /// A build whose keys were replaced since tells the player to update by hand, not that the
+    /// release is a forgery.
+    #[cfg(feature = "software-sha512")]
+    #[test]
+    fn a_later_set_of_keys_is_told() {
+        let refused = |keys: &str| {
+            let json = release().replacen("\"schema\": 2,", &format!("\"schema\": 2, {keys}"), 1);
+            Manifest::verified(json.as_bytes(), &[7; 64], Trusted::Release)
+        };
+        assert_eq!(refused("\"keys\": 2,"), Err(Error::Keys(2)));
+        for keys in ["", "\"keys\": 1,", "\"keys\": 0,", "\"keys\": \"2\","] {
+            assert_eq!(refused(keys), Err(Error::Signature), "{keys}");
+        }
     }
 
     #[test]

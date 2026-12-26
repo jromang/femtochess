@@ -60,7 +60,7 @@ const READER_STACK: usize = 16 * 1024;
 /// user,net=10.0.2.0/24`) gives the firmware 10.0.2.2 and its gateway 10.0.2.1, through which the
 /// firmware reaches the PC's loopback address (esp-emulator's docs/guides/BROWSER.md, "the same as
 /// with --net user in the native emulator").
-pub const UPDATES: &str = "http://10.0.2.1:8649";
+pub(crate) const UPDATES: &str = "http://10.0.2.1:8649";
 
 /// Mirror GitHub release assets on the test server before publication.
 /// The update service already uses UPDATES for its manifest in emulation.
@@ -74,7 +74,7 @@ fn published(url: &str) -> Option<&str> {
 }
 
 /// Forward card downloads to their real sources.
-pub struct Mirror(pub Arc<dyn Http>);
+pub(crate) struct Mirror(pub(crate) Arc<dyn Http>);
 
 impl Http for Mirror {
     fn send(&self, request: &HttpRequest<'_>) -> std::io::Result<HttpResponse> {
@@ -93,7 +93,7 @@ impl Http for Mirror {
 }
 
 /// The network's HTTP client wrapped in the [`Mirror`].
-pub fn mirror_releases(mut network: femtochess_app::Network) -> femtochess_app::Network {
+pub(crate) fn mirror_releases(mut network: femtochess_app::Network) -> femtochess_app::Network {
     network.http = Arc::new(Mirror(network.http));
     network
 }
@@ -101,9 +101,13 @@ pub fn mirror_releases(mut network: femtochess_app::Network) -> femtochess_app::
 /// A firmware that fails at every start, for the rescue's test (#58, `tools/esp-emu/run.py
 /// --scenario update`): built with `FEMTOCHESS_EMU_PANIC` set, it panics once the install mode has
 /// had its chance, before the radio and the application. Without it, nothing.
-pub fn fail_if_built_to() {
-    if let Some(why) = option_env!("FEMTOCHESS_EMU_PANIC") {
-        panic!("emu: this firmware fails at every start on purpose ({why})");
+pub(crate) fn fail_if_built_to() {
+    // Out of the compiler's sight: it would leave out the application after it, and the tables that
+    // pack.py looks for.
+    if let Some(why) = std::hint::black_box(option_env!("FEMTOCHESS_EMU_PANIC")) {
+        crate::fault::fail(&format!(
+            "this firmware fails at every start on purpose ({why})"
+        ));
     }
 }
 
@@ -201,7 +205,7 @@ impl BoardLink for UartLink {
 
 /// The e-board's reader on UART1, as `usb::spawn_reader` on the USB port: its events to
 /// `events`, the application's requests to the board.
-pub fn spawn_reader(
+pub(crate) fn spawn_reader(
     events: Sender<BoardEvent>,
     requests: Receiver<BoardRequest>,
 ) -> std::io::Result<JoinHandle<()>> {
@@ -237,11 +241,13 @@ pub fn spawn_reader(
 
 /// Once either uplink has an address: one HTTPS request to a neutral site with the board's client and
 /// its certificates, and one mDNS query; each logged.
-pub fn spawn_network_check(
+pub(crate) fn spawn_network_check(
     http: Arc<dyn Http>,
     local: Arc<dyn LocalNetwork>,
 ) -> std::io::Result<JoinHandle<()>> {
-    tasks::spawn(
+    // In PSRAM: a board has no such thread, and its services find the internal RAM that this one
+    // would take from theirs.
+    tasks::spawn_in_psram(
         c"emu-net",
         Core::Core0,
         4,
@@ -325,7 +331,7 @@ fn station_address() -> Option<std::net::Ipv4Addr> {
 }
 
 #[cfg(feature = "emu-ethernet")]
-pub static ETHERNET: std::sync::atomic::AtomicPtr<std::ffi::c_void> =
+pub(crate) static ETHERNET: std::sync::atomic::AtomicPtr<std::ffi::c_void> =
     std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
 
 /// Exercise the same source address selection as the phone's sign-in page.

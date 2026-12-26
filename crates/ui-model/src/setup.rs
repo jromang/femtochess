@@ -44,7 +44,7 @@ pub(crate) struct SetupDraft {
     error: Option<String>,
 }
 
-/// King square and rook square of each castling right, in [`crate::Command::ToggleCastling`] order.
+/// King square and rook square of each castling right, in `ToggleCastling` order.
 const CASTLING: [(Square, Square); 4] = [
     (Square::E1, Square::H1),
     (Square::E1, Square::A1),

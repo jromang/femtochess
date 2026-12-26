@@ -3,7 +3,7 @@
 export const maxPlies = 512;
 
 /** @import { Move } from "./chess.js" */
-/** @import { Sample } from "./api-types.d.ts" */
+/** @import { Verdict } from "./api-types.d.ts" */
 /** @import { MessageId } from "./locale.js" */
 /** @typedef {{ share: number, score?: string, best?: string | null }} Point White's chances at a ply. */
 /** @typedef {{ ply: number, loss: number }} Turn */
@@ -77,38 +77,37 @@ export function plot(ctx, points, count, selected, turns) {
   }
 }
 
-// The device keeps only the current position. Wait for a revision before
+// The device keeps only the current position. Wait for a trial's number before
 // cancelling so a late reply cannot orphan a job or cancel another browser.
 /**
- * @typedef {{
- *   (op: "reviewPosition", value: string, more: { revision?: number }): Promise<number>,
- *   (op: "exploreStatus", value: undefined, more: { revision?: number }): Promise<Sample>,
- *   (op: "endExplore", value: undefined, more: { revision?: number }): Promise<unknown>,
- * }} Send
+ * What the board is asked, one position at a time.
+ * @typedef {object} Analyst
+ * @property {(fen: string, trial: number | null) => Promise<number>} review Judges a position, in
+ *   place of the trial before. Answers its number.
+ * @property {(trial: number) => Promise<Verdict | null>} verdict Nothing while it thinks.
+ * @property {(trial: number) => Promise<unknown>} end
  */
 
 /**
  * @param {string[]} positions
  * @param {Point[]} points Completed as the samples come.
- * @param {Send} send
+ * @param {Analyst} analyst
  * @param {AbortSignal} signal
  * @param {() => void} redraw
  * @returns {Promise<MessageId>} How it ended.
  */
-export async function analyseGame(positions, points, send, signal, redraw) {
-  /** @type {number | undefined} */
-  let revision;
+export async function analyseGame(positions, points, analyst, signal, redraw) {
+  /** @type {number | null} */
+  let trial = null;
   try {
     while (!signal.aborted && points.length < positions.length) {
-      revision = await send("reviewPosition", positions[points.length], {
-        revision,
-      });
+      trial = await analyst.review(positions[points.length], trial);
       while (!signal.aborted) {
-        const sample = await send("exploreStatus", undefined, { revision });
+        const verdict = await analyst.verdict(trial);
         if (signal.aborted) break;
-        if (!sample.busy) {
-          const { share, score, best } = sample;
-          if (typeof share !== "number") return "no-analysis-available";
+        if (verdict) {
+          const { share, score, best } = verdict;
+          if (share === null) return "no-analysis-available";
           points.push({ share, score, best });
           redraw();
           break;
@@ -118,6 +117,6 @@ export async function analyseGame(positions, points, send, signal, redraw) {
     }
     return signal.aborted ? "analysis-stopped" : "analysis-complete";
   } finally {
-    if (revision !== undefined) await send("endExplore", undefined, { revision });
+    if (trial !== null) await analyst.end(trial);
   }
 }

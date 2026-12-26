@@ -49,6 +49,7 @@ pub(crate) fn record(new: &Manifest, files: &dyn Files) -> Option<CardRecord> {
     let manifest = Manifest {
         schema: new.schema,
         release: new.release.clone(),
+        keys: None,
         comment: None,
         firmware: None,
         items,

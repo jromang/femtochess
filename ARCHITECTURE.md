@@ -115,6 +115,7 @@ What is absent matters most, because nothing in the code points at it.
 | No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
 | The session's rules hold whatever happens (one search at a time, clocks, sides) | `crates/core/tests/session.rs` |
 | Every screen looks as it did | `crates/ui/tests/screens.rs`, `crates/ui-model/tests/snapshots.rs` |
+| The Web page and the board say the same things to each other | `crates/web/src/api`, whose test writes the page's types; `cargo xtask scripts` |
 | Every touch does what it did | `crates/ui/tests/touches.rs` |
 | A screen takes its look from the theme | `crates/ui/tests/theme.rs` |
 | Crates depend downwards only | `cargo xtask policy` |

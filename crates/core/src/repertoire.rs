@@ -144,6 +144,12 @@ impl Tree {
         self.others
     }
 
+    /// Whether `side` can be trained in the whole of it: nothing was left out, and it has a move
+    /// to find.
+    pub fn trains(&self, side: Color) -> bool {
+        !self.cut && self.others == 0 && !self.lines(side).is_empty()
+    }
+
     /// The side the file says it is for.
     pub fn side(&self) -> Option<Color> {
         self.side

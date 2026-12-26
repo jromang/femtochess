@@ -15,7 +15,7 @@ use femtochess_core::session::{Effect, FinishedGame, Session};
 use femtochess_core::shakmaty::{Color, Move, Square};
 use femtochess_core::{puzzle, session};
 use femtochess_engines::Analysis;
-use femtochess_platform::{Capabilities, TimeSource};
+use femtochess_platform::{Capabilities, Recovery, TimeSource};
 use femtochess_puzzles::Puzzle;
 
 use crate::{
@@ -55,6 +55,8 @@ pub enum HostEvent {
     Found(Found),
     /// Files of the player's on the card were damaged: the copies kept beside them.
     Damaged(Vec<String>),
+    /// The last start crashed: why, and what this one does about it.
+    Recovered(Box<Recovery>),
     /// What was kept is back: at the start, or a copy the player restored.
     Restored(Restored),
     Engine(EngineNews),
@@ -331,6 +333,10 @@ impl Ui {
             }
             HostEvent::Damaged(copies) => {
                 self.kept_aside(&copies, now);
+                Applied::default()
+            }
+            HostEvent::Recovered(recovery) => {
+                self.recovered(&recovery, now);
                 Applied::default()
             }
             HostEvent::Restored(restored) => {

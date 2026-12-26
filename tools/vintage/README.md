@@ -1,31 +1,37 @@
-# Vintage machines: the tables' tools
+# Vintage machines: the manifest and its tools
 
-The vintage opponents' tables are partly generated. These scripts keep them in step when machines
-are added (`crates/retro`). Python 3, no packages.
+Each machine is described once, in [`catalogue/`](../../catalogue):
+
+- [`machines.toml`](../../catalogue/machines.toml): the machines in the order the player sees them
+  (names, year, maker, author, Elo, family, keys), the sockets and the cartridges. Its header says
+  what each field means.
+- [`levels.toml`](../../catalogue/levels.toml): the lists of levels, which machines share.
+- [`roms.toml`](../../catalogue/roms.toml): the files of each ROM set, with their hashes.
+
+`cargo xtask generate` writes from them `crates/core/src/vintage/programs.rs`,
+`crates/retro/src/rom/catalogue.rs` and `tools/installer/roms.json`, which nobody edits. `cargo xtask
+policy` checks the manifest (each reference leads somewhere, nothing is left over) and compares the
+three files.
+
+## Adding a machine
 
 1. `fetch.sh DIR` downloads MAME's chess drivers and cartridge lists (`mame-files.sha256`) and
-   Randy's `retro.ini`, each at a pinned commit and checked by its hash. To read a later MAME, change
-   the commit in the script, then the hashes.
-2. `romsets.py DIR/src ROMS_DIR sets.json`: every set of those drivers, its files in MAME's
-   `ROM_START` order (region, offset, size, CRC, SHA-1, `ROM_CONTINUE`…), its parent, maker and
-   year, and where each file is in a folder of MAME zips (`ROMS_DIR`) by CRC.
-   Cartridges use their software-list names. The display artwork and speech samples are
-   omitted from the installer. Keep both chips for `ivanto`, since its banked sound ROM
-   also holds executable code. The Blitz and Regency aliases use their parents' dumps.
-3. `add_roms.py 'set|name|file|size|crc32|sha1|sha256' …`: adds files to the known ROMs
-   (`crates/retro/src/rom.rs` `KNOWN` and `tools/installer/roms.json`).
-4. `integrate.py spec.json`: adds machines to the vintage list and its level tables
-   (`crates/core/src/preferences.rs`), their names (`crates/ui-model/src/text/machines.rs`) and English descriptions
-   (`crates/i18n/locales/en.ftl`) and the known ROMs' names. A spec: `{"after": "<set already in the list>", "machines": [{"set",
-   "name", "detail"}…], "levels": {"CONST": {"sets": […], "rows": "level(\"a1\", Move(5)), …"}}}`.
-   To share an existing level table use `{"sets": […], "reuse": "TURBO16K"}`. Translate the descriptions
-   in the other locales. Add the machine's set to its family's `models!` by hand, or a
-   new family to `FAMILIES` (`crates/retro/src/machines.rs`).
-5. `catalogue.py sets.json DIR/retro.ini`: writes `crates/core/src/vintage.rs` (the picker's
-   family, maker, author, year and Elo of every program of the list). Its `FAMILY`, `MAKER` and
-   `AUTHOR` tables correct what MAME's data does not say well.
+   Randy's `retro.ini` (levels and Elo ratings), each at a pinned commit and checked by its hash. To
+   read a later MAME, change the commit in the script, then the hashes.
+2. `python3 romsets.py DIR/src ROMS SET…` writes the set's entry for `roms.toml`, its files in MAME's
+   `ROM_START` order with the hashes of yours, found by their CRC in `ROMS`, a folder of MAME zips.
+   Cartridges use their software-list names. Leave the display artwork and speech samples out. Keep
+   both chips for `ivanto`, since its banked sound ROM also holds executable code. The Blitz and
+   Regency aliases use their parents' dumps.
+3. Write its entry in `machines.toml`, at its place in the list, with a list of `levels.toml`: a new
+   one, or that of a machine with the same levels. Then run `cargo xtask generate`.
+4. Give its driver the set: a line in its family's `models!`, or a new module and its line in
+   `FAMILIES` (`crates/retro/src/machines.rs`). The tests of `machines.rs` say what is missing.
+5. Say what it is, `vintage-about-<set>`, in the six languages of `crates/i18n/locales`, and add a new
+   family to a line of `tools/installer/vintage/history.txt`.
+6. Record its games: `crates/retro/tests/it/golden.rs` says how.
 
-`cargo test --release -p femtochess-retro --test machines -- --nocapture` then checks that every
+`cargo test --release -p femtochess-retro --test it machines -- --include-ignored` then checks that every
 machine of the registry answers from its set.
 
 ## Checking the H8 and cartridge boards

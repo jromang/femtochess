@@ -13,6 +13,7 @@ use std::io::{ErrorKind, Read};
 use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex};
 
+use femtochess_random::Xorshift64;
 use pgn_reader::{RawComment, RawTag, Reader, SanPlus, Skip, Visitor};
 use serde::{Deserialize, Serialize};
 use shakmaty::fen::Fen;
@@ -559,7 +560,7 @@ pub type SharedBook = Arc<Mutex<dyn BookMoves>>;
 pub struct FromBook {
     book: SharedBook,
     side: Color,
-    rng: u64,
+    chance: Xorshift64,
     /// The book's moves for the player, the best first.
     right: Vec<Move>,
 }
@@ -577,7 +578,7 @@ impl FromBook {
         let mut script = FromBook {
             book,
             side,
-            rng: seed | 1,
+            chance: Xorshift64::new(seed),
             right: Vec::new(),
         };
         let game = match before.and_then(|before| script.elsewhere(before)) {
@@ -610,13 +611,6 @@ impl FromBook {
         moves
     }
 
-    fn random(&mut self) -> u64 {
-        self.rng ^= self.rng << 13;
-        self.rng ^= self.rng >> 7;
-        self.rng ^= self.rng << 17;
-        self.rng
-    }
-
     /// The opponent's move, drawn among those after which the book has one for the player; not
     /// `but`.
     fn draw(&mut self, game: &Game, but: Option<Move>) -> Option<Move> {
@@ -625,7 +619,7 @@ impl FromBook {
         while !moves.is_empty() {
             // One more each: a book without weights has them all alike.
             let total: u64 = moves.iter().map(|m| u64::from(m.1) + 1).sum();
-            let mut target = self.random() % total;
+            let mut target = self.chance.draw() % total;
             let place = moves.iter().position(|m| {
                 let weight = u64::from(m.1) + 1;
                 let here = target < weight;
@@ -650,7 +644,7 @@ impl FromBook {
             .filter(|ply| before.positions()[*ply].turn() != self.side)
             .collect();
         while !plies.is_empty() {
-            let place = self.random() % plies.len() as u64;
+            let place = self.chance.draw() % plies.len() as u64;
             let ply = plies.remove(place as usize);
             let mut game = before.clone();
             game.undo(before.ply_count() - ply);
@@ -715,9 +709,13 @@ impl Exercise<Guide> {
                 let guide = Guide::File(script);
                 Some(Exercise::start(Game::new(), self.player(), guide, shown))
             }
-            Guide::Book(book) => {
-                FromBook::start(book.book.clone(), book.side, book.rng, None, shown)
-            }
+            Guide::Book(book) => FromBook::start(
+                book.book.clone(),
+                book.side,
+                book.chance.last(),
+                None,
+                shown,
+            ),
         }
     }
 

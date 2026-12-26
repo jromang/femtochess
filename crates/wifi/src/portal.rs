@@ -5,10 +5,11 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
+use std::io::{self, Read};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
+use femtochess_http_server::{self as http, Status, escape};
 use femtochess_i18n::Language;
 use femtochess_platform::{WifiFailure, WifiNetwork};
 
@@ -64,22 +65,12 @@ impl Portal {
     /// the board at `ip`, and read its page in their browser's language when the device has
     /// it, else in `language` (the device's).
     pub fn start(ip: IpAddr, port: u16, language: Language) -> io::Result<Portal> {
-        let any = match ip {
-            IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
-            IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
-        };
-        let listener = TcpListener::bind((any, port))?;
-        listener.set_nonblocking(true)?;
-        let port = listener.local_addr()?.port();
-        let name = match ip {
-            IpAddr::V4(v4) => v4.to_string(),
-            IpAddr::V6(v6) => format!("[{v6}]"),
-        };
-        let host = if port == 80 {
-            name
-        } else {
-            format!("{name}:{port}")
-        };
+        let listener = http::listen(ip, port)?;
+        let mut host = SocketAddr::new(ip, listener.local_addr()?.port()).to_string();
+        // A browser leaves out the port that every site has.
+        if let Some(name) = host.strip_suffix(":80") {
+            host = name.to_string();
+        }
         Ok(Portal {
             listener,
             host,
@@ -97,37 +88,30 @@ impl Portal {
     pub fn serve(&mut self, progress: &Progress, wait: Duration) -> Vec<Visit> {
         let deadline = Instant::now() + wait;
         let mut visits = Vec::new();
-        loop {
-            match self.listener.accept() {
-                Ok((stream, _)) => {
-                    if let Some(visit) = self.answer(stream, progress) {
-                        let chosen = matches!(visit, Visit::Join { .. });
-                        visits.push(visit);
-                        if chosen {
-                            return visits;
-                        }
-                    }
+        while let Some(stream) = http::accept(&self.listener, deadline) {
+            if let Some(visit) = self.answer(stream, progress) {
+                let chosen = matches!(visit, Visit::Join { .. });
+                visits.push(visit);
+                if chosen {
+                    break;
                 }
-                Err(_) if Instant::now() >= deadline => return visits,
-                Err(_) => std::thread::sleep(Duration::from_millis(20)),
             }
         }
+        visits
     }
 
     fn answer(&self, mut stream: TcpStream, progress: &Progress) -> Option<Visit> {
-        let request = patient(&stream)
-            .and_then(|()| Request::read(&stream))
-            .ok()?;
+        let request = Request::read(&stream).ok()?;
         if request.host != self.host {
             // A phone checking for the Internet: show it the board's page.
-            let _ = redirect(&mut stream, &self.address());
+            let _ = http::redirect(&mut stream, &self.address());
             return None;
         }
         // The phone's language, when the device has it; else the device's.
         let lang = request.language.unwrap_or(self.language);
         match (request.method.as_str(), request.path.as_str()) {
             ("GET", "/") => {
-                let _ = respond(&mut stream, &page(lang, progress, None));
+                let _ = http::page(&mut stream, Status::Ok, &page(lang, progress, None));
                 Some(Visit::Seen)
             }
             ("POST", "/join") => {
@@ -139,13 +123,17 @@ impl Portal {
                 };
                 if ssid.is_empty() {
                     let problem = lang.text("wifi-page-choose-one");
-                    let _ = respond(&mut stream, &page(lang, progress, Some(&problem)));
+                    let _ = http::page(
+                        &mut stream,
+                        Status::Ok,
+                        &page(lang, progress, Some(&problem)),
+                    );
                     return Some(Visit::Seen);
                 }
                 let joining = Progress::Joining {
                     ssid: ssid.to_string(),
                 };
-                let _ = respond(&mut stream, &page(lang, &joining, None));
+                let _ = http::page(&mut stream, Status::Ok, &page(lang, &joining, None));
                 Some(Visit::Join {
                     ssid: ssid.to_string(),
                     // A password's spaces are its own: not trimmed.
@@ -153,7 +141,7 @@ impl Portal {
                 })
             }
             _ => {
-                let _ = redirect(&mut stream, &self.address());
+                let _ = http::redirect(&mut stream, &self.address());
                 None
             }
         }
@@ -297,120 +285,32 @@ impl std::fmt::Debug for Request {
 /// Bodies larger than this are not a network's name and password.
 const MAX_BODY: usize = 4096;
 
-/// Waits for the phone, but no more than two seconds at a time.
-fn patient(stream: &TcpStream) -> io::Result<()> {
-    stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(2)))
-}
-
 impl Request {
-    /// Reads a request: no more than 16 KB, whatever length it claims.
-    pub fn read(stream: impl Read) -> io::Result<Request> {
-        let mut reader = BufReader::new(stream.take(16 * 1024));
-        let mut line = String::new();
-        reader.read_line(&mut line)?;
-        let mut parts = line.split_whitespace();
-        let (Some(method), Some(target)) = (parts.next(), parts.next()) else {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "not an HTTP request",
-            ));
-        };
-        let path = target.split('?').next().unwrap_or("/").to_string();
-        let mut host = String::new();
-        let mut language = None;
-        let mut length = 0usize;
-        loop {
-            let mut header = String::new();
-            if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
-                break;
-            }
-            if let Some((name, value)) = header.split_once(':') {
-                match name.trim().to_ascii_lowercase().as_str() {
-                    "host" => host = value.trim().to_ascii_lowercase(),
-                    "accept-language" => language = Language::from_accept_language(value),
-                    "content-length" => length = value.trim().parse().unwrap_or(0),
-                    _ => {}
-                }
-            }
-        }
-        let mut body = vec![0; length.min(MAX_BODY)];
-        reader.read_exact(&mut body)?;
+    /// Reads a request; an error for one whose body is not a form's.
+    pub fn read(mut stream: impl Read) -> io::Result<Request> {
+        let received = http::receive(&mut stream)?;
+        let head = received.head()?;
+        let length = head.body_length().filter(|&length| length <= MAX_BODY);
+        let length = length.ok_or(io::ErrorKind::InvalidData)?;
         Ok(Request {
-            method: method.to_string(),
-            path,
-            host,
-            language,
-            body,
+            method: head.method.to_string(),
+            path: head.path.split('?').next().unwrap_or("/").to_string(),
+            host: head.get("host").to_ascii_lowercase(),
+            language: Language::from_accept_language(head.get("accept-language")),
+            body: received.body(&mut stream, length)?,
         })
     }
 
-    /// The fields of a form, percent-decoded; those that are not UTF-8 are left out.
+    /// The fields of a form.
     pub fn form(&self) -> HashMap<String, String> {
-        parse_form(&String::from_utf8_lossy(&self.body))
+        http::fields(&self.body)
     }
-}
-
-fn respond(stream: &mut TcpStream, html: &str) -> io::Result<()> {
-    write!(
-        stream,
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
-         Cache-Control: no-store\r\nConnection: close\r\n\r\n{html}",
-        html.len()
-    )
-}
-
-fn redirect(stream: &mut TcpStream, location: &str) -> io::Result<()> {
-    write!(
-        stream,
-        "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\n\
-         Cache-Control: no-store\r\nConnection: close\r\n\r\n"
-    )
-}
-
-/// An `application/x-www-form-urlencoded` body.
-fn parse_form(body: &str) -> HashMap<String, String> {
-    body.split('&')
-        .filter(|pair| !pair.is_empty())
-        .filter_map(|pair| {
-            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-            Some((decode(k)?, decode(v)?))
-        })
-        .collect()
-}
-
-/// Percent-decoding, `+` for a space; `None` for broken UTF-8 or escapes.
-fn decode(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'+' => out.push(b' '),
-            b'%' => {
-                let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
-                out.push(u8::from_str_radix(hex, 16).ok()?);
-                i += 2;
-            }
-            b => out.push(b),
-        }
-        i += 1;
-    }
-    String::from_utf8(out).ok()
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
+    use std::io::Write;
     use std::net::Ipv4Addr;
 
     fn networks() -> Vec<WifiNetwork> {

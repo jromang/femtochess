@@ -365,6 +365,7 @@ pub fn mean_rows(x: &[f32], out: &mut [f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use femtochess_random::Xorshift32;
 
     fn close(a: &[f32], b: &[f32]) -> bool {
         a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-5)
@@ -402,13 +403,8 @@ mod tests {
     fn the_packed_product_matches_the_plain_one() {
         // Sizes with remainders on both the rows (not a multiple of 4) and the outputs (of 6).
         for (rows, inputs, out) in [(64, 352, 256), (1, 64, 512), (7, 33, 13), (3, 5, 1)] {
-            let mut seed = 0x1234_5678u32;
-            let mut random = || {
-                seed ^= seed << 13;
-                seed ^= seed >> 17;
-                seed ^= seed << 5;
-                seed as f32 / u32::MAX as f32 - 0.5
-            };
+            let mut chance = Xorshift32::after(0x1234_5678);
+            let mut random = || chance.draw() as f32 / u32::MAX as f32 - 0.5;
             let x: Vec<f32> = (0..rows * inputs).map(|_| random()).collect();
             let w: Vec<f32> = (0..out * inputs).map(|_| random()).collect();
             let b: Vec<f32> = (0..out).map(|_| random()).collect();

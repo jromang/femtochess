@@ -222,8 +222,6 @@ fn wrap(tokens: &[String], width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::CastlingMode;
-    use shakmaty::fen::Fen;
     use shakmaty::uci::UciMove;
 
     fn play(game: &mut Game, moves: &[&str]) {
@@ -283,11 +281,7 @@ mod tests {
 
     #[test]
     fn unfinished_games_other_starts_and_long_lines() {
-        let start: Chess = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 30"
-            .parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal");
+        let start = femtochess_test_support::position("4k3/8/8/8/8/8/4P3/4K3 b - - 0 30");
         let mut game = Game::from_position(start);
         play(&mut game, &["e8d7", "e2e4"]);
         let pgn = write(&game, &Tags::default(), None);

@@ -8,6 +8,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+femtochess-random = { workspace = true, features = ["secret"] }
 # The bridge's side only: no chess code.
 femtochess-remote = { path = "../remote", default-features = false }
 # The window: egui, drawn with OpenGL (lighter than wgpu).

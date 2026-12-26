@@ -13,6 +13,8 @@
 
 use std::collections::HashMap;
 
+use femtochess_random::Xorshift64;
+
 const MASK: u32 = 0xFF_FFFF;
 const CODE: u32 = 0x2000;
 const HANDLER: u32 = 0x0001_0000;
@@ -110,17 +112,6 @@ macro_rules! logging_bus {
 logging_bus!(m68k, NewBus);
 logging_bus!(m68k_ref, OldBus);
 
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 >> 16) as u32
-    }
-}
-
 /// A case: its memory (a program of legal-looking and random words, every vector pointing at a
 /// handler of its own), its registers, its status register.
 struct Case {
@@ -133,15 +124,15 @@ struct Case {
     words: Vec<u16>,
 }
 
-fn case(rng: &mut Rng) -> Case {
+fn case(rng: &mut Xorshift64) -> Case {
     let mut mem = Mem::default();
     let mut words = Vec::new();
     for _ in 0..24 {
-        let w = if rng.next().is_multiple_of(4) {
-            rng.next() as u16
+        let w = if rng.draw_u32().is_multiple_of(4) {
+            rng.draw_u32() as u16
         } else {
             loop {
-                let w = rng.next() as u16;
+                let w = rng.draw_u32() as u16;
                 if m68k::m68000::opcodes::find(w).is_some() {
                     break w;
                 }
@@ -161,24 +152,24 @@ fn case(rng: &mut Rng) -> Case {
     }
     let mut d = [0u32; 8];
     for r in &mut d {
-        *r = match rng.next() % 4 {
+        *r = match rng.draw_u32() % 4 {
             0 => 0,
-            1 => rng.next() & 0xFF,
-            2 => rng.next() & 0xFFFF,
-            _ => rng.next(),
+            1 => rng.draw_u32() & 0xFF,
+            2 => rng.draw_u32() & 0xFFFF,
+            _ => rng.draw_u32(),
         };
     }
     let mut a = [0u32; 8];
     for r in &mut a {
         // Into the program sometimes: code overwritten.
-        *r = (0x1F00 + (rng.next() % 0x3000)) & !1;
+        *r = (0x1F00 + (rng.draw_u32() % 0x3000)) & !1;
     }
-    let supervisor = !rng.next().is_multiple_of(3);
+    let supervisor = !rng.draw_u32().is_multiple_of(3);
     let sr = (if supervisor { 0x2000 } else { 0 })
-        | (rng.next() as u16 & 0x1F)
-        | ((rng.next() % 8) as u16) << 8;
+        | (rng.draw_u32() as u16 & 0x1F)
+        | ((rng.draw_u32() % 8) as u16) << 8;
     let usp = 0x6000;
-    let ssp = 0x5000 + ((rng.next() % 0x400) & !1);
+    let ssp = 0x5000 + ((rng.draw_u32() % 0x400) & !1);
     a[7] = if supervisor { ssp } else { usp };
     Case {
         mem,
@@ -201,7 +192,7 @@ fn cases() -> usize {
 }
 
 /// The bus-cycle-exact 68000 engine.
-fn m68000_case(rng: &mut Rng) -> Result<(), String> {
+fn m68000_case(rng: &mut Xorshift64) -> Result<(), String> {
     let c = case(rng);
     let mut new = m68k::m68000::Cpu::new();
     let mut old = m68k_ref::m68000::Cpu::new();
@@ -228,14 +219,14 @@ fn m68000_case(rng: &mut Rng) -> Result<(), String> {
         log: Vec::new(),
     };
     for step in 0..STEPS {
-        let ipl = if rng.next().is_multiple_of(5) {
-            (rng.next() % 8) as u8
+        let ipl = if rng.draw_u32().is_multiple_of(5) {
+            (rng.draw_u32() % 8) as u8
         } else {
             0
         };
         new.set_ipl(ipl);
         old.set_ipl(ipl);
-        if rng.next().is_multiple_of(7) {
+        if rng.draw_u32().is_multiple_of(7) {
             new = new.clone();
             old = old.clone();
         }
@@ -280,7 +271,7 @@ fn m68000_case(rng: &mut Rng) -> Result<(), String> {
 }
 
 /// The family engine, as `model`, its timing on or off.
-fn family_case(rng: &mut Rng, model: m68k::Model, timing: bool) -> Result<(), String> {
+fn family_case(rng: &mut Xorshift64, model: m68k::Model, timing: bool) -> Result<(), String> {
     let c = case(rng);
     let old_model = match model {
         m68k::Model::M68000 => m68k_ref::Model::M68000,
@@ -319,14 +310,14 @@ fn family_case(rng: &mut Rng, model: m68k::Model, timing: bool) -> Result<(), St
         log: Vec::new(),
     };
     for step in 0..STEPS {
-        let ipl = if rng.next().is_multiple_of(5) {
-            (rng.next() % 8) as u8
+        let ipl = if rng.draw_u32().is_multiple_of(5) {
+            (rng.draw_u32() % 8) as u8
         } else {
             0
         };
         new.ipl = ipl;
         old.ipl = ipl;
-        if rng.next().is_multiple_of(7) {
+        if rng.draw_u32().is_multiple_of(7) {
             new = new.clone();
             old = old.clone();
         }
@@ -384,7 +375,7 @@ fn family_case(rng: &mut Rng, model: m68k::Model, timing: bool) -> Result<(), St
 
 #[test]
 fn the_68000_engine_does_what_it_did() {
-    let mut rng = Rng(0x0123_4567_89AB_CDEF);
+    let mut rng = Xorshift64::after(0x0123_4567_89AB_CDEF);
     for _ in 0..cases() {
         if let Err(e) = m68000_case(&mut rng) {
             panic!("{e}");
@@ -395,7 +386,7 @@ fn the_68000_engine_does_what_it_did() {
 #[test]
 fn the_family_engine_does_what_it_did() {
     use m68k::Model;
-    let mut rng = Rng(0xFEDC_BA98_7654_3210);
+    let mut rng = Xorshift64::after(0xFEDC_BA98_7654_3210);
     for model in [
         Model::M68000,
         Model::M68008,

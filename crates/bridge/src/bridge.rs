@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use femtochess_remote::server::{
     self, Admission, Answer, BUSY, Program, admit, prepare, serve_program,
 };
-use femtochess_remote::{LineReader, PORT, SERVICE, VERSION, random_hex, spaced};
+use femtochess_remote::{LineReader, PORT, SERVICE, VERSION, spaced};
 
 use crate::Error;
 use crate::config::{Config, EngineConfig, PairedBoard, save};
@@ -131,7 +131,7 @@ impl Bridge {
     ) -> Result<Arc<Bridge>, Error> {
         let mut changed = false;
         if config.id.is_empty() {
-            config.id = random_hex(8)?;
+            config.id = femtochess_random::secret::hex::<8>()?;
             changed = true;
         }
         if config.name.is_empty() {

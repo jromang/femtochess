@@ -570,17 +570,13 @@ pub fn resample(samples: &[i16], from: u32, to: u32) -> Vec<i16> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use femtochess_core::shakmaty::CastlingMode;
-    use femtochess_core::shakmaty::fen::Fen;
     use femtochess_core::shakmaty::uci::UciMove;
+    use femtochess_random::Xorshift64;
+    use femtochess_test_support::position;
     use std::io::Cursor;
 
     fn said(fen: &str, uci: &str) -> Vec<String> {
-        let pos: Chess = fen
-            .parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal");
+        let pos = position(fen);
         let m = uci
             .parse::<UciMove>()
             .expect("uci")
@@ -663,20 +659,11 @@ pub(crate) mod tests {
     fn every_sentence_is_of_known_clips() {
         let all: std::collections::HashSet<String> = all_clip_ids().into_iter().collect();
         let mut seen = std::collections::HashSet::new();
-        let mut state = 0x2545_f491_4f6c_dd1du64;
-        let mut random = move |n: usize| {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            (state % n as u64) as usize
-        };
+        let mut chance = Xorshift64::after(0x2545_f491_4f6c_dd1d);
+        let mut random = move |n: usize| (chance.draw() % n as u64) as usize;
         let starts = [START, "7k/1P1P4/8/2pP4/8/8/6p1/K3RN2 w - c6 0 1"];
         for game in 0..400 {
-            let mut pos: Chess = starts[game % starts.len()]
-                .parse::<Fen>()
-                .expect("fen")
-                .into_position(CastlingMode::Standard)
-                .expect("legal");
+            let mut pos = position(starts[game % starts.len()]);
             for _ in 0..300 {
                 let moves = pos.legal_moves();
                 if moves.is_empty() {

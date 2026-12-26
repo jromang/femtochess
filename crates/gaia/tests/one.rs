@@ -5,19 +5,14 @@ use std::path::{Path, PathBuf};
 use femtochess_engines::{Analysis, Engine, Limits};
 use femtochess_gaia::kernels::NNUEParams;
 use femtochess_gaia::{Gaia, GaiaError, limit_hash};
-use shakmaty::fen::Fen;
-use shakmaty::{CastlingMode, Chess};
+use femtochess_test_support::position;
+use shakmaty::Chess;
 
 /// An untrained network of the right shape, on disk.
 fn network() -> PathBuf {
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("one-gaia-p4b.bin");
     std::fs::write(&path, NNUEParams::random(0x5eed).to_file()).expect("written");
     path
-}
-
-fn position(fen: &str) -> Chess {
-    let fen: Fen = fen.parse().expect("FEN");
-    fen.into_position(CastlingMode::Standard).expect("position")
 }
 
 /// The nodes bound the search, should the untrained network send it very deep.

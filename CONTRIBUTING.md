@@ -79,7 +79,9 @@ A download names a revision and a SHA-256: `tools/femtotools.py` has what it tak
 3. **One source for one fact.** Generated code is marked as such, and made from data, never by
    editing Rust source from a script.
 4. **Reuse before writing.** Look for an existing helper, chip or fake. Move it where both can use
-   it rather than copy it.
+   it rather than copy it. The crates of layer 0 ([ARCHITECTURE.md](ARCHITECTURE.md)) are such helpers:
+   chance and secrets in `random`, untrusted bytes in `bounded`, a small web server in `http-server`,
+   the books' keys in `polyglot`. `test-support` has the tests' (a position from its FEN, threads, data).
 5. **Small units.** Files under 1,000 lines, functions under 100.
 6. **Untrusted input is checked** before it sizes an allocation or an index: `crates/bounded` has
    what it takes. A new reader of a file or of the network gets a target in `fuzz/targets/`, with

@@ -16,7 +16,7 @@ board = ["dep:femtochess-engines", "dep:femtochess-platform", "dep:shakmaty"]
 [dependencies]
 femtochess-engines = { workspace = true, optional = true }
 femtochess-platform = { workspace = true, optional = true }
-getrandom.workspace = true
+femtochess-random = { workspace = true, features = ["secret"] }
 hex.workspace = true
 hkdf.workspace = true
 hmac.workspace = true

@@ -86,15 +86,7 @@ pub fn move_index(m: Move, turn: Color) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::CastlingMode;
-    use shakmaty::fen::Fen;
-
-    fn position(fen: &str) -> Chess {
-        fen.parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal")
-    }
+    use femtochess_test_support::position;
 
     fn mv(pos: &Chess, uci: &str) -> Move {
         uci.parse::<UciMove>()

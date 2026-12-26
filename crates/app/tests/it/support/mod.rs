@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use femtochess_platform::{Secrets, Store, TimeSource, Uptime, WallClock};
+use femtochess_platform::{Store, TimeSource, Uptime, WallClock};
 
 /// How long a test waits for a thread before it gives up: a guard against a hang, which no test
 /// that passes comes near.
@@ -94,26 +94,6 @@ impl Store for SharedStore {
 
     fn set(&mut self, key: &str, value: &[u8]) -> std::io::Result<()> {
         locked(&self.0).insert(key.to_string(), value.to_vec());
-        Ok(())
-    }
-
-    fn remove(&mut self, key: &str) -> std::io::Result<()> {
-        locked(&self.0).remove(key);
-        Ok(())
-    }
-}
-
-/// Secrets shared by the applications of a test.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct SharedSecrets(Arc<Mutex<HashMap<String, String>>>);
-
-impl Secrets for SharedSecrets {
-    fn get(&self, key: &str) -> Option<String> {
-        locked(&self.0).get(key).cloned()
-    }
-
-    fn set(&mut self, key: &str, value: &str) -> std::io::Result<()> {
-        locked(&self.0).insert(key.to_string(), value.to_string());
         Ok(())
     }
 

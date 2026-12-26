@@ -6,14 +6,30 @@
 //!   it, `cargo xtask test --data` runs its tests.
 //! - **ROMs**, which nobody may hand out: `cargo xtask test --full` runs their tests too.
 //!
-//! What needs no real data has made-up files: [`maia_weights`].
+//! What needs no real data has made-up files: [`maia_weights`]. [`position`] reads a FEN.
 
 use std::path::{Path, PathBuf};
 
+use shakmaty::fen::Fen;
+use shakmaty::{CastlingMode, Chess};
+
 pub mod esp_image;
 pub use maia::maia_weights;
+pub use threads::StdThreads;
 
 mod maia;
+mod threads;
+
+/// The position that `fen` describes.
+///
+/// # Panics
+///
+/// When it does not read as one, or the rules forbid it.
+pub fn position(fen: &str) -> Chess {
+    let read = fen.parse::<Fen>().unwrap_or_else(|e| panic!("{fen}: {e}"));
+    read.into_position(CastlingMode::Standard)
+        .unwrap_or_else(|e| panic!("{fen}: {e}"))
+}
 
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

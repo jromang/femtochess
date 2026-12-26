@@ -243,9 +243,8 @@ impl Record for File {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::fen::Fen;
     use shakmaty::uci::UciMove;
-    use shakmaty::{Board, CastlingMode, Role, Square};
+    use shakmaty::{Board, Role, Square};
     use std::time::Duration;
 
     fn t(ms: u64) -> Duration {
@@ -253,11 +252,7 @@ mod tests {
     }
 
     fn solver(fen: &str, moves: &str) -> Option<Solver> {
-        let start: Chess = fen
-            .parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal");
+        let start = femtochess_test_support::position(fen);
         let mut position = start.clone();
         let mut line = Vec::new();
         for uci in moves.split(' ') {

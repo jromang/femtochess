@@ -2,9 +2,9 @@
 //! positions of `turochamp.tsv` (made by tools/turochamp/golden.py).
 
 use femtochess_retro::turochamp;
-use shakmaty::fen::Fen;
+use femtochess_test_support::position;
+use shakmaty::Color;
 use shakmaty::uci::UciMove;
-use shakmaty::{CastlingMode, Chess, Color};
 
 #[test]
 fn plays_as_pyturochamp() {
@@ -18,11 +18,7 @@ fn plays_as_pyturochamp() {
         else {
             panic!("a line of three fields: {line}");
         };
-        let position: Chess = fen
-            .parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal");
+        let position = position(fen);
         let value: f64 = value.parse().expect("value");
         let (m, ours, _) = turochamp::choose(&position, &[], Color::Black).expect("a move");
         let played = UciMove::from_standard(m).to_string();

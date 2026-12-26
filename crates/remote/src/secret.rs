@@ -14,18 +14,12 @@
 
 use std::io;
 
+use femtochess_random::secret;
 use hkdf::Hkdf;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use x25519_dalek::{PublicKey, StaticSecret};
-
-/// `N` random bytes.
-fn random<const N: usize>() -> io::Result<[u8; N]> {
-    let mut bytes = [0; N];
-    getrandom::fill(&mut bytes).map_err(io::Error::other)?;
-    Ok(bytes)
-}
 
 /// `N` bytes written in hexadecimal; `None` for anything else.
 fn read<const N: usize>(text: &str) -> Option<[u8; N]> {
@@ -196,11 +190,11 @@ impl std::fmt::Debug for BridgeOffer {
 
 impl BridgeOffer {
     pub fn new() -> io::Result<BridgeOffer> {
-        let secret = StaticSecret::from(random::<32>()?);
+        let secret = StaticSecret::from(secret::bytes()?);
         Ok(BridgeOffer {
             key: PublicKey::from(&secret),
             secret,
-            salt: random()?,
+            salt: secret::bytes()?,
         })
     }
 
@@ -235,7 +229,7 @@ impl std::fmt::Debug for BoardOffer {
 
 impl BoardOffer {
     pub fn new() -> io::Result<BoardOffer> {
-        let secret = StaticSecret::from(random::<32>()?);
+        let secret = StaticSecret::from(secret::bytes()?);
         Ok(BoardOffer {
             key: PublicKey::from(&secret),
             secret,

@@ -35,8 +35,8 @@ use std::sync::Arc;
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
-pub use crate::bus68k::link::LINK_SLICE;
-use crate::bus68k::{self, Bus68k, FastRam, Io68k, Pins, Shared, link};
+pub use crate::cpu::bus68k::link::LINK_SLICE;
+use crate::cpu::bus68k::{self, Bus68k, FastRam, Io68k, Pins, Shared, link};
 use crate::devices::board::{Buttons, START};
 use crate::devices::leds;
 use crate::devices::periodic::{Periodic, Pulse};
@@ -590,7 +590,7 @@ impl Memory {
         }
         #[cfg(feature = "m68k-jit")]
         if m.fast_base == NONE || m.fast_base == 0x12_0000 {
-            crate::jit68k::Classic::attach(
+            crate::cpu::jit68k::Classic::attach(
                 &mut bus,
                 &self.rom,
                 if m.v5 || m.rom_end == 0x1_0000 {
@@ -762,11 +762,11 @@ impl Io68k for Io {
     }
 
     #[cfg(feature = "m68k-jit")]
-    fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
+    fn jit_profile(&self) -> Option<&'static crate::cpu::jit68k::JitProfile> {
         Some(if self.kind == Kind::Eag040 {
-            &crate::jit68k::EAG_040
+            &crate::cpu::jit68k::EAG_040
         } else {
-            &crate::jit68k::FAST_RAM
+            &crate::cpu::jit68k::FAST_RAM
         })
     }
 
@@ -1077,7 +1077,7 @@ impl Sub {
         #[cfg(feature = "m68k-jit")]
         let bus = {
             let mut bus = bus;
-            crate::jit68k::Classic::attach(&mut bus, rom, 0);
+            crate::cpu::jit68k::Classic::attach(&mut bus, rom, 0);
             bus
         };
         bus

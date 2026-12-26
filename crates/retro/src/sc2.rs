@@ -23,7 +23,8 @@ use std::sync::Arc;
 
 use shakmaty::{Chess, Move, Role, Square};
 
-use crate::bus8::{Io80, Map, Pins80};
+use crate::cpu::bus8::{Io80, Map, Pins80};
+use crate::cpu::run::run80::{Memories, Timebase};
 use crate::cpu::z80;
 use crate::devices::led_sampler::{LedSampler, Lit};
 use crate::devices::seg7;
@@ -32,7 +33,6 @@ pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::player::keypad::{self, ENTER, KEY, Keypad};
 use crate::rom::VerifiedSet;
-use crate::run80::{Memories, Timebase};
 
 mod trainer;
 use trainer::Trainer;

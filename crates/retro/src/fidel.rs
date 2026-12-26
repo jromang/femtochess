@@ -16,7 +16,7 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{self, Cpu65, Io65, Memory};
+use crate::cpu::bus65::{self, Cpu65, Io65, Memory};
 use crate::devices::board::Magnets;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::periodic::{Periodic, Pulse};

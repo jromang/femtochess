@@ -61,7 +61,7 @@ use probe::{Phase, Probe, Watch};
     feature = "arm-jit",
     feature = "sparc-jit"
 ))]
-use crate::rv32::with_search;
+use crate::cpu::rv32::with_search;
 
 /// Without a translator there is nothing to keep for the search.
 #[cfg(not(any(

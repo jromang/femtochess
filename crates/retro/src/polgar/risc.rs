@@ -6,13 +6,11 @@ use super::{
     Bitboard, Chess, Clocked, FollowError, Halt, Hands, Io, Io65, Key, Mem, Memory, Move, Role,
     SensorBoard, Shown, Square, move_from_to, sensors, shown_promotion,
 };
-use crate::{
-    bus65,
-    cpu::arm,
-    cpu::m65::{Cpu, G65sc02},
-    opponent::Program,
-    rom::VerifiedSet,
-};
+use crate::cpu::arm;
+use crate::cpu::bus65;
+use crate::cpu::m65::{Cpu, G65sc02};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 
 models! {
     pub(crate) enum Model {

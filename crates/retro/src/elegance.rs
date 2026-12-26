@@ -13,7 +13,7 @@
 //! The ROMs are the user's own (`engines/retro/feleg.zip`… on the card), never in this
 //! repository.
 
-use crate::bus65::{Io65, Mem, Memory};
+use crate::cpu::bus65::{Io65, Mem, Memory};
 use crate::devices::board::Magnets;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;

@@ -2226,10 +2226,24 @@ dependencies = [
 name = "femtochess-retro"
 version = "0.2.9"
 dependencies = [
- "bytemuck",
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",
+ "femtochess-m68k",
+ "femtochess-retro-cpu",
+ "femtochess-retro-devices",
+ "femtochess-romset",
+ "femtochess-test-support",
+ "log",
+ "shakmaty",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "femtochess-retro-cpu"
+version = "0.2.9"
+dependencies = [
+ "bytemuck",
  "femtochess-m68k",
  "femtochess-random",
  "femtochess-retro-devices",
@@ -2238,11 +2252,9 @@ dependencies = [
  "femtochess-rv32-sim",
  "femtochess-test-support",
  "flate2",
- "log",
  "mos6502",
  "serde_json",
  "sha2",
- "shakmaty",
  "thiserror 2.0.21",
 ]
 

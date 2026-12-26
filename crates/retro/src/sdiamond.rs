@@ -1,14 +1,12 @@
 //! Novag Star Diamond, 25 MHz. Pin assignments follow MAME's
 //! novag/sdiamond.cpp (BSD-3-Clause, hap). Level keys and LCD icons
 //! follow Sandro Ronco's chessengine interface.
-use crate::{
-    cpu::h8s::{Board, Cpu},
-    devices::leds::{self, LedMatrix},
-    follow::{Clocked, FollowError, Halt, Hands, Shown},
-    opponent::{Program, square_named},
-    player::pressure::{self, PressureBoard},
-    rom::VerifiedSet,
-};
+use crate::cpu::h8s::{Board, Cpu};
+use crate::devices::leds::{self, LedMatrix};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
+use crate::opponent::{Program, square_named};
+use crate::player::pressure::{self, PressureBoard};
+use crate::rom::VerifiedSet;
 use shakmaty::{Chess, Move, Role, Square};
 const HZ: u64 = 25_000_000;
 models! {

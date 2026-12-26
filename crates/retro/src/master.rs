@@ -1,13 +1,13 @@
 //! Chess King Master (1983). Hardware and ROM wiring from MAME chessking/master.cpp
 //! (BSD-3-Clause, hap). Keys and promotion follow Sandro Ronco's ckmaster.lua.
-use crate::bus8::{Io80, Map, Memory, Pins80};
+use crate::cpu::bus8::{Io80, Map, Memory, Pins80};
+use crate::cpu::run::run80::{Line, Memories, Signal, Timebase};
 use crate::cpu::z80;
 use crate::devices::led_sampler::LedSampler;
 use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
 use crate::opponent::{Program, number_in};
 use crate::player::pressure::{self, PressureBoard};
 use crate::rom::VerifiedSet;
-use crate::run80::{Line, Memories, Signal, Timebase};
 use shakmaty::{Chess, Move, Role, Square};
 
 // Approximate the extra M1 wait on the 4 MHz Z80 at eight T states per fetch.

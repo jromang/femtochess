@@ -21,7 +21,7 @@ use std::sync::Arc;
 use m68k::{Processor, Size};
 use shakmaty::{Bitboard, Square};
 
-use crate::bus68k::{self, Bus68k, Io68k, Pins, Shared};
+use crate::cpu::bus68k::{self, Bus68k, Io68k, Pins, Shared};
 use crate::devices::board::{Buttons, START};
 use crate::devices::hd44780::Hd44780;
 use crate::devices::leds::{self, eight};

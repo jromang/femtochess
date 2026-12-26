@@ -18,12 +18,12 @@ use std::sync::Arc;
 
 use shakmaty::{File, Rank, Role, Square};
 
-use crate::bus8::{Io63, Map};
+use crate::cpu::bus8::{Io63, Map};
 use crate::cpu::hd6301::Variant;
+use crate::cpu::run::hitachi::{Core, Memories};
 use crate::devices::leds::Duty;
 use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Memories};
 use crate::opponent::Program;
 use crate::player::steady::Steady;
 use crate::primo::{Lcd, SEGMENT, lcd_digits};

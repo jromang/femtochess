@@ -1,16 +1,14 @@
 //! CXG Pocketchess and Chess King Pocket Micro De-Luxe. Wiring follows MAME
 //! newcrest/pchess and chessking/pmicrodx (BSD-3-Clause, hap). Key sequences
 //! and segment order follow Sandro Ronco's chessengine interfaces.
+use crate::cpu::hmcs40::{Bus, Part};
+use crate::cpu::run::hmcs::{self, Core};
+use crate::devices::leds::LedMatrix;
 use crate::devices::seg7;
-use crate::{
-    cpu::hmcs40::{Bus, Part},
-    devices::leds::LedMatrix,
-    follow::{Clocked, FollowError, Halt, Hands, Shown, target},
-    hmcs::{self, Core},
-    opponent::{Program, number_in},
-    player::keypad::{self, Keypad},
-    rom::VerifiedSet,
-};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown, target};
+use crate::opponent::{Program, number_in};
+use crate::player::keypad::{self, Keypad};
+use crate::rom::VerifiedSet;
 use shakmaty::{Chess, Move, Role};
 
 models! {

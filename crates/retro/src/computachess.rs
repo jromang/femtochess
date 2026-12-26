@@ -1,16 +1,14 @@
 //! HMCS40 pressure boards. Wiring after MAME's newcrest/computachess,
 //! newcrest/computachess2 and saitek/electrio (BSD-3-Clause, hap).
 //! Key sequences follow Sandro Ronco's chessengine interfaces.
-use crate::{
-    cpu::hmcs40::{Bus, Part},
-    devices::board::Buttons,
-    devices::leds::LedMatrix,
-    follow::{Clocked, FollowError, Halt, Hands, Shown},
-    hmcs::{self, Core},
-    opponent::{Program, number_in},
-    player::pressure::{self, PressureBoard},
-    rom::VerifiedSet,
-};
+use crate::cpu::hmcs40::{Bus, Part};
+use crate::cpu::run::hmcs::{self, Core};
+use crate::devices::board::Buttons;
+use crate::devices::leds::LedMatrix;
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
+use crate::opponent::{Program, number_in};
+use crate::player::pressure::{self, PressureBoard};
+use crate::rom::VerifiedSet;
 use shakmaty::{Chess, Move, Role, Square};
 
 models! {

@@ -18,7 +18,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use crate::bus65::{self, Io65, Mem, Memory};
+use crate::cpu::bus65::{self, Io65, Mem, Memory};
 use crate::cpu::m65::{Cpu, M6502};
 use crate::follow::{FollowError, Halt, REAL_TIME, Speed, Time, Wall};
 use femtochess_engines::{Engine, EngineError, Limits, SearchResult, StopFlag};

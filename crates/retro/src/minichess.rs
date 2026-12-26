@@ -21,10 +21,10 @@
 use std::sync::Arc;
 
 use crate::cpu::hmcs40::{self, Part, ROM_WORDS};
+use crate::cpu::run::hmcs::{self, Board, Core};
 use crate::devices::leds::LedMatrix;
 use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::hmcs::{self, Board, Core};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 

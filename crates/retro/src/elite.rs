@@ -19,7 +19,7 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{Io65, Mem, Memory};
+use crate::cpu::bus65::{Io65, Mem, Memory};
 use crate::devices::board::Magnets;
 use crate::devices::seg7;
 use crate::opponent::Program;

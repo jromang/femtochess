@@ -132,6 +132,24 @@
 //! Other boards include the magnetic CXG Chess 3008, Chess King [`master`],
 //! Mephisto [`excalibur`] and the keypad consoles [`ggm`] and [`intel02`].
 
+use femtochess_retro_cpu as cpu;
+#[cfg(any(
+    feature = "arm-jit-check",
+    feature = "avr-jit-check",
+    feature = "h8-jit-check",
+    feature = "sparc-jit-check"
+))]
+pub use femtochess_retro_cpu::checks;
+#[cfg(feature = "m68k-jit")]
+pub use femtochess_retro_cpu::jit68k;
+#[cfg(any(
+    feature = "m68k-jit",
+    feature = "h8-jit",
+    feature = "avr-jit",
+    feature = "arm-jit",
+    feature = "sparc-jit"
+))]
+pub use femtochess_retro_cpu::rv32;
 use femtochess_retro_devices as devices;
 pub use femtochess_romset as rom;
 
@@ -143,33 +161,10 @@ pub mod avrmax;
 mod blitz;
 pub mod boris;
 pub mod brikett;
-mod bus65;
-mod bus68k;
-mod bus8;
 pub mod cartridge;
 pub mod cc1;
 pub mod cexpert;
 pub mod challenger;
-/// The translated code of the cores against their interpreters, instruction by instruction:
-/// `tools/vintage/rv32/bench.rs` runs them on RV32, and the tests on the PC.
-#[cfg(any(
-    feature = "arm-jit-check",
-    feature = "avr-jit-check",
-    feature = "h8-jit-check",
-    feature = "sparc-jit-check"
-))]
-pub mod checks {
-    #[cfg(feature = "avr-jit-check")]
-    pub use crate::cpu::avr8::check_opcodes as avr8;
-    #[cfg(feature = "arm-jit-check")]
-    pub use crate::cpu::check_arm_blocks as arm;
-    #[cfg(feature = "sparc-jit-check")]
-    pub use crate::cpu::check_sparc_arithmetic as sparclite;
-    #[cfg(feature = "h8-jit-check")]
-    pub use crate::cpu::h8::check_opcodes as h8;
-    #[cfg(feature = "h8-jit-check")]
-    pub use crate::cpu::h8s::check_opcodes as h8s;
-}
 mod chess3008;
 mod chesscard;
 pub mod chessking;
@@ -177,7 +172,6 @@ pub mod chessmate;
 pub mod chessmst;
 pub mod chesster;
 pub mod chesstrv;
-mod cmos65;
 pub mod companion;
 pub mod companion2;
 pub mod compuchess;
@@ -185,7 +179,6 @@ mod computachess;
 pub mod conchess;
 pub mod conic;
 pub mod cp2000;
-mod cpu;
 pub mod csc;
 pub mod cyrus;
 pub mod debut;
@@ -199,26 +192,20 @@ pub mod elite;
 pub mod europa;
 pub mod excalibur;
 pub mod exechess;
-mod fairchild;
 mod fidel;
 pub mod fidelity;
 pub mod follow;
 pub mod ggm;
 pub mod gk2000;
 mod h8pressure;
-mod hitachi;
-mod hmcs;
 mod hmcs_keypad;
 pub mod im01;
 mod image;
 pub mod intchess;
 pub mod intel02;
 pub mod ivan;
-#[cfg(feature = "m68k-jit")]
-pub mod jit68k;
 pub mod korchnoi;
 pub mod leonardo;
-mod m6502;
 pub mod machines;
 pub mod mark5;
 pub mod master;
@@ -243,20 +230,9 @@ mod player;
 pub mod polgar;
 pub mod primo;
 pub mod prodigy;
-mod r65c02;
 pub mod risc;
 pub mod robotadv;
 pub mod roma2;
-mod run68k;
-mod run80;
-#[cfg(any(
-    feature = "m68k-jit",
-    feature = "h8-jit",
-    feature = "avr-jit",
-    feature = "arm-jit",
-    feature = "sparc-jit"
-))]
-pub mod rv32;
 pub mod savant;
 pub mod sc12;
 pub mod sc2;
@@ -273,6 +249,8 @@ mod ssapphire;
 pub mod ssystem3;
 pub mod stratos;
 pub mod superstar;
+#[cfg(test)]
+mod tests;
 pub mod triomphe;
 pub mod tryom;
 pub mod tschess;

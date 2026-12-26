@@ -1,16 +1,14 @@
 //! CXG Sphinx Junior, Royal, Granada and Supra. Wiring follows MAME's
 //! newcrest/{junior,royal} (BSD-3-Clause, hap). Play follows Sandro Ronco's
 //! chessengine interfaces. Only the board LEDs are needed on the Royal family.
+use crate::cpu::hmcs400::{Bus, Cpu, Part};
+use crate::devices::leds::{self, LedMatrix};
 use crate::devices::seg7;
-use crate::{
-    cpu::hmcs400::{Bus, Cpu, Part},
-    devices::leds::{self, LedMatrix},
-    follow::{Clocked, FollowError, Halt, Hands, Shown, target},
-    opponent::Program,
-    player::keypad::{self, Keypad},
-    player::pressure::{self, PressureBoard},
-    rom::VerifiedSet,
-};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown, target};
+use crate::opponent::Program;
+use crate::player::keypad::{self, Keypad};
+use crate::player::pressure::{self, PressureBoard};
+use crate::rom::VerifiedSet;
 use shakmaty::{Chess, File, Move, Role, Square};
 
 models! {

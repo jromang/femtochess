@@ -20,14 +20,14 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{Io65, Mem, Memory};
+use crate::cpu::bus65::{Io65, Mem, Memory};
 use crate::devices::board::{Buttons, START};
 use crate::devices::periodic::Periodic;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
-use crate::cmos65::{Chip, Core, blank_image, put};
+use crate::cpu::run::cmos65::{Chip, Core, blank_image, put};
 use crate::devices::hd44780::Hd44780;
 use crate::devices::led_sampler::LedSampler;
 use crate::devices::leds;

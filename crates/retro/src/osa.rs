@@ -2,11 +2,9 @@
 //! module maps follow MAME devices/bus/saitek_osa (BSD-3-Clause, Dirk Best, hap).
 //! The host and the module each run their own ROM. Both CPUs, the game
 //! state and the wire states belong to the same takeback snapshot.
-use crate::{
-    cpu::{h8, m65, sparclite},
-    devices::hd44780::Hd44780,
-    follow::Halt,
-};
+use crate::cpu::{h8, m65, sparclite};
+use crate::devices::hd44780::Hd44780;
+use crate::follow::Halt;
 use std::sync::Arc;
 
 models! {

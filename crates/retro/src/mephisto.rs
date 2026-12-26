@@ -27,7 +27,7 @@ pub(crate) mod panel;
 pub use panel::Key;
 use panel::{Panel, Question};
 
-use crate::bus65::{self, Io65, Mem, Memory};
+use crate::cpu::bus65::{self, Io65, Mem, Memory};
 use crate::cpu::m65::{Cpu, R65c02};
 use crate::devices::board::START;
 use crate::devices::periodic::Periodic;
@@ -36,7 +36,7 @@ use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
-use crate::cmos65::{blank_image, put};
+use crate::cpu::run::cmos65::{blank_image, put};
 use crate::devices::led_sampler::LedSampler;
 pub use crate::follow::Halt;
 use crate::follow::{Clocked, FollowError, Hands, Shown};

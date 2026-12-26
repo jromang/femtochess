@@ -10,24 +10,25 @@ license.workspace = true
 [features]
 # examples/keys.rs: what the machines' keys do while they think, and on the player's turn.
 key-survey = []
-rv32-bench = []
-board-bench = []
-bench-waits = ["board-bench", "m68k-jit"]
-arm-jit = ["dep:femtochess-rv32"]
-arm-jit-check = ["arm-jit"]
-sparc-jit = ["dep:femtochess-rv32"]
-sparc-jit-check = ["sparc-jit"]
-avr-jit = ["dep:femtochess-rv32"]
-avr-jit-check = ["avr-jit"]
-h8-jit = ["dep:femtochess-rv32"]
-h8-jit-check = ["h8-jit"]
-m68k-jit = ["dep:femtochess-rv32"]
+rv32-bench = ["femtochess-retro-cpu/rv32-bench"]
+board-bench = ["femtochess-retro-cpu/board-bench"]
+bench-waits = ["board-bench", "m68k-jit", "femtochess-retro-cpu/bench-waits"]
+arm-jit = ["femtochess-retro-cpu/arm-jit"]
+arm-jit-check = ["arm-jit", "femtochess-retro-cpu/arm-jit-check"]
+sparc-jit = ["femtochess-retro-cpu/sparc-jit"]
+sparc-jit-check = ["sparc-jit", "femtochess-retro-cpu/sparc-jit-check"]
+avr-jit = ["femtochess-retro-cpu/avr-jit"]
+avr-jit-check = ["avr-jit", "femtochess-retro-cpu/avr-jit-check"]
+h8-jit = ["femtochess-retro-cpu/h8-jit"]
+h8-jit-check = ["h8-jit", "femtochess-retro-cpu/h8-jit-check"]
+m68k-jit = ["femtochess-retro-cpu/m68k-jit"]
 # ESP32-P4 only. Enables Xespv in the native 68040 backend.
-m68k-p4 = ["m68k-jit"]
-m68k-jit-check = ["m68k-jit"]
+m68k-p4 = ["m68k-jit", "femtochess-retro-cpu/m68k-p4"]
+m68k-jit-check = ["m68k-jit", "femtochess-retro-cpu/m68k-jit-check"]
 # Every JIT, each of its entries replayed through the interpreter: `cargo xtask test` runs the
-# tests of the emitted code with it, on the PC.
+# machines' programs with it, on the PC.
 jit-check = [
+    "femtochess-retro-cpu/jit-check",
     "m68k-jit-check",
     "h8-jit-check",
     "avr-jit-check",
@@ -36,14 +37,11 @@ jit-check = [
 ]
 
 [dependencies]
-bytemuck = "1"
 femtochess-engines.workspace = true
+femtochess-retro-cpu.workspace = true
 femtochess-retro-devices.workspace = true
 femtochess-romset.workspace = true
-# What the JITs write their code with.
-femtochess-rv32 = { workspace = true, optional = true }
 log.workspace = true
-# The 68k family's cores: rc-m68k, brought into the repository to be made faster (GPL-3.0-or-later).
 m68k.workspace = true
 shakmaty.workspace = true
 thiserror.workspace = true
@@ -52,18 +50,11 @@ thiserror.workspace = true
 workspace = true
 
 [dev-dependencies]
-# Runs what the JITs emit (src/rv32/tests/host.rs).
-femtochess-rv32-sim.workspace = true
-femtochess-random.workspace = true
+# Runs what the JITs emit.
+femtochess-retro-cpu = { workspace = true, features = ["test-platform"] }
 # Machines without their program, for the tests that need no ROM.
 femtochess-romset = { workspace = true, features = ["samples"] }
-# The vectors recorded from MAME, and the digests of the emitted words.
-flate2.workspace = true
-sha2.workspace = true
 femtochess-test-support.workspace = true
-# The 6502 core of cpu::m65's differential test.
-mos6502 = "0.10.1"
-serde_json.workspace = true
 # Programs and their levels, for examples/keys.rs.
 femtochess-core.workspace = true
 femtochess-eboard-proto.workspace = true

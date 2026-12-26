@@ -29,15 +29,15 @@ use std::sync::Arc;
 
 use shakmaty::{Chess, Color, Move, Position, Role, Square};
 
-use crate::bus8::{Io80, Map, Memory, Pins80};
+use crate::cpu::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::f8;
+use crate::cpu::run::run80::Memories;
 use crate::cpu::z80;
 use crate::devices::board::Buttons;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
 use crate::player::steady::Steady;
 use crate::rom::VerifiedSet;
-use crate::run80::Memories;
 
 models! {
     /// The machines of this driver, by their MAME set.

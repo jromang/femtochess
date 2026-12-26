@@ -21,13 +21,13 @@ use std::sync::Arc;
 
 use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
-use crate::bus8::{Io80, Map, Memory, Pins80};
+use crate::cpu::bus8::{Io80, Map, Memory, Pins80};
+use crate::cpu::run::run80::{Line, Memories, Signal, Timebase};
 use crate::cpu::z80;
 use crate::devices::led_sampler::{LedSampler, Lit};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use crate::run80::{Line, Memories, Signal, Timebase};
 
 models! {
     /// The machines of these drivers, by their MAME set.

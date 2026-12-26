@@ -25,13 +25,13 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::cpu::bus65::{Io65, Mem, Memory, Pins};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{File, Rank, Square};
 
+use crate::cpu::run::m6502::{self, Chip, Core, Hardware};
 pub use crate::follow::Halt;
-use crate::m6502::{self, Chip, Core, Hardware};
 
 /// The CPU clock: 19.6608 MHz divided by 10.
 pub const CLOCK: u64 = 1_966_080;

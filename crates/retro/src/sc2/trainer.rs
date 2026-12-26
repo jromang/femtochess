@@ -149,7 +149,7 @@ pub(super) fn line_bit(key: super::Key, model: super::Model) -> Option<(usize, u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bus8::Memory;
+    use crate::cpu::bus8::Memory;
     use crate::sc2::{Key, Model};
 
     #[test]

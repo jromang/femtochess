@@ -19,7 +19,8 @@ use std::sync::Arc;
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Square};
 
-use crate::bus68k::{Bus68k, Io68k, Pins};
+use crate::cpu::bus68k::{Bus68k, Io68k, Pins};
+use crate::cpu::run::run68k::{Timebase, ranks_of};
 use crate::devices::board::START;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 use crate::devices::seg7;
@@ -28,7 +29,6 @@ use crate::mephisto::Key;
 use crate::mephisto::panel::{Panel, Question};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use crate::run68k::{Timebase, ranks_of};
 
 models! {
     /// The machines of this family, by their MAME set.

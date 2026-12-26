@@ -23,10 +23,10 @@ use std::sync::Arc;
 use shakmaty::{Color, File, Rank, Role, Square};
 
 use crate::cpu::hmcs40::{self, Part, ROM_WORDS};
+use crate::cpu::run::hmcs::{self, Board, Core};
 use crate::devices::board::Buttons;
 use crate::devices::leds::{self, Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hmcs::{self, Board, Core};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 

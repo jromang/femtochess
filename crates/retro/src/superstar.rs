@@ -19,16 +19,16 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::cpu::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::board::Buttons;
 use crate::devices::periodic::Periodic;
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
+use crate::cpu::run::m6502::{self, Chip, Core, Hardware};
 use crate::devices::leds::{self, Duty, LedMatrix, eight};
 pub use crate::follow::Halt;
-use crate::m6502::{self, Chip, Core, Hardware};
 
 models! {
     /// The machines of this family, by their MAME set.

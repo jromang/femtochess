@@ -2,16 +2,14 @@
 //! saitek/prisma.cpp and saitek/chessac.cpp (BSD-3-Clause, thanks to Berger
 //! and Sean Riddle). Key sequences follow Sandro Ronco's interfaces.
 //! The Academy is played with speech switched off.
+use crate::cpu::h8::{Board, Core, Part};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{self, LedMatrix};
 use crate::devices::seg7;
-use crate::{
-    cpu::h8::{Board, Core, Part},
-    devices::board::Buttons,
-    devices::leds::{self, LedMatrix},
-    follow::{Clocked, FollowError, Halt, Hands, Shown},
-    opponent::{Program, number_in, square_named},
-    player::pressure::{self, PAUSE, PressureBoard},
-    rom::VerifiedSet,
-};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
+use crate::opponent::{Program, number_in, square_named};
+use crate::player::pressure::{self, PAUSE, PressureBoard};
+use crate::rom::VerifiedSet;
 use Kind::{Academy, Legend, Prisma};
 use shakmaty::{Bitboard, Chess, Move, Role, Square};
 

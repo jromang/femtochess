@@ -3,8 +3,8 @@
 //! Snapshots are taken between runs, when the worker has been joined.
 use super::{Halt, Link, Machine, Port, Sub};
 #[cfg(feature = "m68k-jit")]
-use crate::bus68k::link::Handoff;
-use crate::bus68k::link::{self, EPOCH, FINAL, LINK_SLICE, NEXT, STOP, Wait};
+use crate::cpu::bus68k::link::Handoff;
+use crate::cpu::bus68k::link::{self, EPOCH, FINAL, LINK_SLICE, NEXT, STOP, Wait};
 use std::sync::{
     Arc, Mutex, OnceLock,
     atomic::{
@@ -94,8 +94,8 @@ impl Cursor {
     pub(super) fn run_primary(
         &mut self,
         w: &Exchange,
-        cpu: &mut crate::bus68k::Slices<'_>,
-        bus: &mut crate::bus68k::Bus68k<'_>,
+        cpu: &mut crate::cpu::bus68k::Slices<'_>,
+        bus: &mut crate::cpu::bus68k::Bus68k<'_>,
         link: Link,
         available: u64,
     ) -> Option<(u32, u32)> {
@@ -364,7 +364,7 @@ impl Machine {
         let worker = exchange.clone();
         let other = sub.clone();
         #[cfg(feature = "m68k-jit")]
-        let searching = crate::rv32::searching();
+        let searching = crate::cpu::rv32::searching();
         let task = spawn(Box::new(move || {
             let _wake = Wake(&worker.reply);
             let serve = || {
@@ -379,7 +379,7 @@ impl Machine {
             };
             #[cfg(feature = "m68k-jit")]
             if searching {
-                return crate::rv32::with_search(serve);
+                return crate::cpu::rv32::with_search(serve);
             }
             serve();
         }));

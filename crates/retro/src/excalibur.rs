@@ -14,7 +14,7 @@ use std::sync::Arc;
 use m68k::{Processor, Size};
 use shakmaty::{Bitboard, Square};
 
-use crate::bus68k::{self, Bus68k, Io68k, Pins};
+use crate::cpu::bus68k::{self, Bus68k, Io68k, Pins};
 pub use crate::follow::Halt;
 use crate::mephisto::Key;
 use shakmaty::{Chess, Move, Role};

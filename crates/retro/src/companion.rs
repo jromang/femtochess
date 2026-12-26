@@ -18,16 +18,16 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::cpu::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::board::Buttons;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
+use crate::cpu::run::m6502::{self, Chip, Core, Hardware};
 use crate::devices::leds::{self, Duty, LedMatrix, eight};
 use crate::devices::pia6821::Pia6821;
 pub use crate::follow::Halt;
-use crate::m6502::{self, Chip, Core, Hardware};
 
 /// The CPU clock: about 1 MHz.
 pub const CLOCK: u64 = 1_000_000;

@@ -25,7 +25,7 @@ use std::sync::Arc;
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
-use crate::bus68k::{self, Bus68k, Io68k, Pins};
+use crate::cpu::bus68k::{self, Bus68k, Io68k, Pins};
 use crate::devices::board::START;
 use crate::devices::periodic::Periodic;
 use crate::devices::seg7;

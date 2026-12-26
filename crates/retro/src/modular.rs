@@ -38,7 +38,8 @@ use std::sync::{Arc, Mutex};
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::Bitboard;
 
-use crate::bus68k::{Bus68k, Io68k, Pins};
+use crate::cpu::bus68k::{Bus68k, Io68k, Pins};
+use crate::cpu::run::run68k::{Timebase, ranks_of};
 use crate::devices::board::START;
 use crate::devices::hd44780::Hd44780;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
@@ -46,7 +47,6 @@ pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::player::steady::Steady;
 use crate::rom::VerifiedSet;
-use crate::run68k::{Timebase, ranks_of};
 
 models! {
     /// The machines of this family, by their ROM set.
@@ -328,7 +328,7 @@ impl Memory {
         let bus = {
             let mut bus = bus;
             if berlin {
-                crate::jit68k::Classic::attach_berlin(&mut bus, &self.rom.bytes);
+                crate::cpu::jit68k::Classic::attach_berlin(&mut bus, &self.rom.bytes);
             }
             bus
         };
@@ -522,12 +522,12 @@ impl Io {
 
 impl Io68k for Io {
     #[cfg(feature = "m68k-jit")]
-    fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
+    fn jit_profile(&self) -> Option<&'static crate::cpu::jit68k::JitProfile> {
         Some(match self.board {
-            Board::M32 => &crate::jit68k::MODULE,
-            Board::BerlinPro => &crate::jit68k::BERLIN_PRO,
-            Board::TmV | Board::TmT => &crate::jit68k::TOURNAMENT,
-            Board::Genius => &crate::jit68k::GENIUS,
+            Board::M32 => &crate::cpu::jit68k::MODULE,
+            Board::BerlinPro => &crate::cpu::jit68k::BERLIN_PRO,
+            Board::TmV | Board::TmT => &crate::cpu::jit68k::TOURNAMENT,
+            Board::Genius => &crate::cpu::jit68k::GENIUS,
             Board::M16 | Board::Berlin => return None,
         })
     }

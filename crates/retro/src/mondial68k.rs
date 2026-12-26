@@ -18,7 +18,8 @@ use std::sync::Arc;
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Square};
 
-use crate::bus68k::{Bus68k, Io68k, Pins};
+use crate::cpu::bus68k::{Bus68k, Io68k, Pins};
+use crate::cpu::run::run68k::Timebase;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 use crate::devices::pcf2112::Pcf2112;
 use crate::devices::seg7;
@@ -26,7 +27,6 @@ pub use crate::follow::Halt;
 use crate::mephisto::Key;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use crate::run68k::Timebase;
 
 /// The CPU clock: 12 MHz.
 pub const CLOCK: u64 = 12_000_000;

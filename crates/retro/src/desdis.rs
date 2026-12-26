@@ -21,7 +21,7 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{self, Cpu65, Io65, Map, Mem, Memory};
+use crate::cpu::bus65::{self, Cpu65, Io65, Map, Mem, Memory};
 use crate::devices::board::Buttons;
 use crate::devices::periodic::{Periodic, Pulse};
 use crate::opponent::{Program, square_named};
@@ -29,7 +29,7 @@ use crate::rom::VerifiedSet;
 use m68k::{Processor, Size};
 use shakmaty::Square;
 
-use crate::bus68k::{self, Bus68k, Io68k, Pins as Pins68k, Shared};
+use crate::cpu::bus68k::{self, Bus68k, Io68k, Pins as Pins68k, Shared};
 use crate::devices::leds::{self, eight};
 use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
@@ -333,7 +333,7 @@ impl Memory16 {
         #[cfg(feature = "m68k-jit")]
         let bus = {
             let mut bus = bus;
-            crate::jit68k::Classic::attach(&mut bus, &self.rom, 0);
+            crate::cpu::jit68k::Classic::attach(&mut bus, &self.rom, 0);
             bus
         };
         match &mut self.ram2 {
@@ -377,9 +377,9 @@ impl Io16 {
 
 impl Io68k for Io16 {
     #[cfg(feature = "m68k-jit")]
-    fn jit_profile(&self) -> Option<&'static crate::jit68k::JitProfile> {
+    fn jit_profile(&self) -> Option<&'static crate::cpu::jit68k::JitProfile> {
         // The Mach IV's 68020. The others have a 68000.
-        self.mach4.then_some(&crate::jit68k::FAST_RAM)
+        self.mach4.then_some(&crate::cpu::jit68k::FAST_RAM)
     }
 
     fn read(&mut self, pins: &mut Pins68k, a: u32, size: Size) -> u32 {

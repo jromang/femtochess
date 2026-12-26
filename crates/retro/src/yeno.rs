@@ -16,7 +16,7 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::cpu::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::board::Buttons;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::periodic::{Periodic, Pulse};
@@ -25,8 +25,8 @@ use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
+use crate::cpu::run::r65c02::{Board, Core};
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core};
 
 models! {
     /// The machines of this driver, by their MAME set.

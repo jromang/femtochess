@@ -11,11 +11,11 @@ use std::sync::Arc;
 
 use shakmaty::{Chess, Color, File, Move, Position, Rank, Role, Square};
 
-use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::cpu::bus65::{Io65, Mem, Memory, Pins};
+use crate::cpu::run::m6502::{self, Chip, Core, Hardware};
 use crate::devices::leds::LedMatrix;
 use crate::devices::via6522::{Output, Via6522};
 use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
-use crate::m6502::{self, Chip, Core, Hardware};
 use crate::opponent::Program;
 use crate::player::keypad::{self, KEY, Keypad};
 use crate::rom::VerifiedSet;

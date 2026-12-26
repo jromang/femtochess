@@ -20,9 +20,9 @@ use std::sync::Arc;
 use shakmaty::{File, Rank, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
+use crate::cpu::run::fairchild::{Board, Core};
 use crate::devices::board::Buttons;
 use crate::devices::leds::{self, Duty, LedMatrix};
-use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;

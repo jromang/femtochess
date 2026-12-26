@@ -18,11 +18,11 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{self, Cpu65, Io65, Mem, Memory};
+use crate::cpu::bus65::{self, Cpu65, Io65, Mem, Memory};
+use crate::cpu::run::m6502;
 use crate::devices::board::Buttons;
 use crate::devices::leds::{self, Duty, LedMatrix};
 use crate::devices::periodic::{Periodic, Pulse};
-use crate::m6502;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;

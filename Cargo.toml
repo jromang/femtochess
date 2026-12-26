@@ -37,6 +37,7 @@ femtochess-puzzles = { path = "crates/puzzles" }
 femtochess-random = { path = "crates/random" }
 femtochess-remote = { path = "crates/remote" }
 femtochess-retro = { path = "crates/retro" }
+femtochess-retro-cpu = { path = "crates/retro-cpu" }
 femtochess-retro-devices = { path = "crates/retro-devices" }
 femtochess-romset = { path = "crates/romset" }
 femtochess-rv32 = { path = "crates/rv32" }
@@ -182,11 +183,21 @@ opt-level = 3
 [profile.dev.package.opus-pure]
 opt-level = 3
 
-# cpu::m65's differential test runs the mos6502 crate's 6502 for millions of steps.
+# retro-cpu's m65's differential test runs the mos6502 crate's 6502 for millions of steps.
 [profile.dev.package.mos6502]
 opt-level = 3
 
 [profile.dev.package.femtochess-retro]
+opt-level = 3
+
+[profile.dev.package.femtochess-retro-cpu]
+opt-level = 3
+
+[profile.dev.package.femtochess-retro-devices]
+opt-level = 3
+
+# It hashes and unpacks each machine's program.
+[profile.dev.package.femtochess-romset]
 opt-level = 3
 
 [profile.dev.package.femtochess-rv32]

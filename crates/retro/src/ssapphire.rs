@@ -2,12 +2,10 @@
 //! undumped touch/LCD controller at the pins and SCI0 byte boundary, using
 //! the reset sequence and RXI0 handler in the user's ROM. See tools/vintage/h8s.md.
 
-use crate::{
-    cpu::h8s::{Board, Cpu},
-    follow::{Clocked, FollowError, Halt, Hands, Shown, move_from_to, target},
-    opponent::{Program, square_named},
-    rom::VerifiedSet,
-};
+use crate::cpu::h8s::{Board, Cpu};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown, move_from_to, target};
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
 use shakmaty::{Chess, File, Move, Rank, Role, Square};
 use std::cell::Cell;
 

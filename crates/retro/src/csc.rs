@@ -17,7 +17,7 @@
 //! The ROMs are the user's own (`engines/retro/csc.zip`… on the card), never in this
 //! repository.
 
-use crate::bus65::{Io65, Mem, Memory};
+use crate::cpu::bus65::{Io65, Mem, Memory};
 use crate::devices::board::Magnets;
 use crate::devices::seg7;
 use crate::opponent::Program;

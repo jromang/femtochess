@@ -19,11 +19,11 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{self, Cpu65, Io65, Mem, Memory, Pins};
+use crate::cpu::bus65::{self, Cpu65, Io65, Mem, Memory, Pins};
+use crate::cpu::run::m6502;
 use crate::devices::board::START;
 use crate::devices::leds::{self, Duty, LedMatrix};
 use crate::devices::via6522::{Output, Via6522};
-use crate::m6502;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Square};

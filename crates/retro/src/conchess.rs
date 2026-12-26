@@ -24,16 +24,16 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::cpu::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::periodic::Periodic;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
+use crate::cpu::run::m6502::{self, Chip, Core, Hardware};
 use crate::devices::board::{Click, Magnets};
 use crate::devices::leds::{self, Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::m6502::{self, Chip, Core, Hardware};
 
 models! {
     /// The modules, by their MAME set.

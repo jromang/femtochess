@@ -25,17 +25,17 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{Io65, Map, Mem, Memory, Pins};
+use crate::cpu::bus65::{Io65, Map, Mem, Memory, Pins};
 use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
+use crate::cpu::run::m6502::{self, Chip, Core, Hardware};
 use crate::devices::board::{Buttons, Click, Magnets};
 use crate::devices::leds::{self, Duty, LedMatrix, eight};
 pub use crate::follow::Halt;
-use crate::m6502::{self, Chip, Core, Hardware};
 
 models! {
     /// The machines of this family, by their ROM set.

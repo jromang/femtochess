@@ -52,13 +52,13 @@ use std::sync::Arc;
 
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
-use crate::bus8::{Io63, Map};
+use crate::cpu::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::cpu::run::hitachi::{Core, Memories};
 use crate::devices::board::{Buttons, Magnets};
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Memories};
 use crate::models::Catalogued;
 use crate::opponent::Program;
 pub use crate::osa::Module;

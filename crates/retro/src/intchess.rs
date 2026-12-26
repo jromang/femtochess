@@ -19,17 +19,17 @@
 
 use std::sync::Arc;
 
-use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::cpu::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
+use crate::cpu::run::m6502::{self, Chip, Core, Hardware};
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::via6522::{Output, Via6522};
 pub use crate::follow::Halt;
-use crate::m6502::{self, Chip, Core, Hardware};
 
 /// The CPU clock: the PAL crystal (4.433619 MHz) divided by 4.
 pub const CLOCK: u64 = 1_108_405;

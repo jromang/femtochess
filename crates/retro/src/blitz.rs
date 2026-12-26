@@ -2,15 +2,13 @@
 //! saitek/blitz.cpp (BSD-3-Clause, copyright hap, thanks to Berger).
 //! The board comparator is sampled on the falling edge of P36. During
 //! calibration the empty-board threshold applies even with the pieces in place.
-use crate::{
-    cpu::h8::{Board, Core, Part},
-    devices::board::Magnets,
-    devices::leds::{self, LedMatrix},
-    follow::{Clocked, FollowError, Halt, Hands, Shown},
-    opponent::{Program, square_named},
-    player::sensory::{self, Sensory},
-    rom::VerifiedSet,
-};
+use crate::cpu::h8::{Board, Core, Part};
+use crate::devices::board::Magnets;
+use crate::devices::leds::{self, LedMatrix};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
+use crate::opponent::{Program, square_named};
+use crate::player::sensory::{self, Sensory};
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Chess, Move, Role, Square};
 
 models! {

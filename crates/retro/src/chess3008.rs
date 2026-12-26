@@ -1,17 +1,15 @@
 //! CXG Chess 3008. Wiring after MAME newcrest/chess3008.cpp (BSD-3-Clause,
 //! copyright hap, thanks to Berger). The serial LC7580 drives the clocks.
 //! The move and promotion piece can both be read from the LEDs.
-use crate::{
-    bus8::{Io63, Map},
-    cpu::hd6301::Variant,
-    devices::board::Magnets,
-    devices::leds::{self, LedMatrix},
-    follow::{Clocked, FollowError, Halt, Hands, Shown},
-    hitachi::{Core, Memories},
-    opponent::{Program, square_named},
-    player::sensory::{self, Sensory},
-    rom::VerifiedSet,
-};
+use crate::cpu::bus8::{Io63, Map};
+use crate::cpu::hd6301::Variant;
+use crate::cpu::run::hitachi::{Core, Memories};
+use crate::devices::board::Magnets;
+use crate::devices::leds::{self, LedMatrix};
+use crate::follow::{Clocked, FollowError, Halt, Hands, Shown};
+use crate::opponent::{Program, square_named};
+use crate::player::sensory::{self, Sensory};
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Chess, Move, Role, Square};
 
 models! {

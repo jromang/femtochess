@@ -14,9 +14,9 @@
 //!    this size and SHA-256, the image that the player asked for, newer than what runs; the previous
 //!    image against what the NVS keeps of it (`femtochess_board_logic::install`: the card may hold
 //!    anything);
-//! 4. checks that it is an application image for the ESP32-P4: its header, its segments, the
-//!    SHA-256 the build appends, its application description; and that this chip's bootloader
-//!    would start it (the chip revisions and eFuse block revisions it accepts, ESP-IDF's own
+//! 4. checks that it is an application image for the ESP32-P4: its header, its segments, their
+//!    checksum, the SHA-256 the build appends, its application description; and that this chip's
+//!    bootloader would start it (the chip revisions and eFuse block revisions it accepts, ESP-IDF's own
 //!    checks: an image saved without our bootloader says it runs on revisions up to v1.99 only);
 //! 5. shows a screen that says which version installs and not to switch the board off, in the
 //!    language of the preferences, with a progress bar;

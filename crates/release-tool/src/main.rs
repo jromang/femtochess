@@ -194,8 +194,6 @@ fn check_image(image: &[u8], bootloader: &[u8]) -> Result<AppImage> {
         )
         .into());
     }
-    // The checksum first: it tells a changed byte of a segment.
-    image::check_checksum(image)?;
     let size = image::check(image)?;
     let description = Description::read(image)?;
     let (min, max) = (description.min_efuse_blocks, description.max_efuse_blocks);

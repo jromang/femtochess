@@ -107,12 +107,12 @@ What is absent matters most, because nothing in the code points at it.
 | Invariant | Held by |
 |---|---|
 | The main workspace has no `unsafe`, but for the code Slint generates | `unsafe_code = "deny"`, `cargo xtask policy` |
-| `core` has no clock: time comes in as `now` | review; #273 adds property tests |
-| `core` does no I/O | `cargo xtask policy` |
+| `core` has no clock and does no I/O: time comes in as `now` | `cargo xtask policy` |
 | `ui-model` knows nothing of Slint | `cargo xtask policy` |
-| Hardware is reached only through `platform`'s traits | review; #286 adds a lint |
+| Hardware is reached only through `platform`'s traits; what goes around them is listed, with why | `cargo xtask policy` (`crates/xtask/src/hardware.rs`) |
+| What each e-board is sent, and when, does not move | `crates/eboard-reader/tests/it/traces.rs` |
 | What the player keeps is written by `storage`, and a file of any release is read | review; `crates/core/tests/released.rs` |
-| Protocol parsers do no I/O: bytes and time are arguments | review |
+| Protocol parsers do no I/O: bytes and time are arguments | `cargo xtask policy` for the e-boards'; review |
 | No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
 | The session's rules hold whatever happens (one search at a time, clocks, sides) | `crates/core/tests/session.rs` |
 | Every screen looks as it did | `crates/ui/tests/screens.rs`, `crates/ui-model/tests/snapshots.rs` |

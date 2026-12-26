@@ -63,6 +63,7 @@ hidapi = "2.6"
 
 [dev-dependencies]
 tempfile = "3"
+femtochess-random.workspace = true
 femtochess-engines.workspace = true
 femtochess-gaia.workspace = true
 femtochess-maia3.workspace = true
@@ -70,3 +71,7 @@ femtochess-puzzles.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.cargo-shear]
+# Named for its features alone.
+ignored = ["femtochess-sdpack"]

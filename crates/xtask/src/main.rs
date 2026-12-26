@@ -254,7 +254,12 @@ fn features(run: &Runner) -> Outcome {
         "femtochess-sdpack",
         "-p",
         "femtochess-m68k",
-    ])
+    ])?;
+    // The simulator as Windows and macOS have it, with the card's files inside: nothing else
+    // compiles it here.
+    run.tool(".", "python3", &["tools/desktop/assets.py", "--stand-ins"])?;
+    let desktop = "check --locked -p femtochess-sim --all-targets --features desktop-bundle";
+    run.cargo(&desktop.split(' ').collect::<Vec<_>>())
 }
 
 fn scripts(run: &Runner) -> Outcome {

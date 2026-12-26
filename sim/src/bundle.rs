@@ -139,8 +139,9 @@ mod tests {
             pieces: None,
         };
         let board = femtochess_core::shakmaty::Board::new();
+        let mut random = femtochess_random::Xorshift64::new(7);
         let puzzle = puzzles
-            .pick(&wanted, &board, &|_| false, &mut 7)
+            .pick(&wanted, &board, &|_| false, &mut random)
             .map_err(io::Error::other)?;
         assert!(puzzle.is_some_and(|p| p.rating.abs_diff(1500) < 100));
         Ok(())

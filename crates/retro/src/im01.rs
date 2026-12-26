@@ -596,16 +596,8 @@ impl Program for Machine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::CastlingMode;
-    use shakmaty::fen::Fen;
+    use femtochess_test_support::position;
     use shakmaty::uci::UciMove;
-
-    fn position(fen: &str) -> Chess {
-        fen.parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal")
-    }
 
     fn shown(fen: &str, digits: [u8; 5]) -> Option<String> {
         shown_move(&position(fen), digits).map(|m| UciMove::from_standard(m).to_string())

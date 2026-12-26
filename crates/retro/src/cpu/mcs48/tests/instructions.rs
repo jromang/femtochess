@@ -1,6 +1,7 @@
 //! The instructions, alone and in small routines.
 
 use super::*;
+use femtochess_random::Xorshift32;
 
 /// The flags ADD, ADDC and DA change.
 fn carries(cpu: &Cpu) -> u8 {
@@ -170,13 +171,8 @@ fn a_bcd_addition_routine() {
         0xea, 0x07, // DJNZ R2,0x007
         0x04, 0x0f, // JMP 0x00F
     ];
-    let mut seed = 0x1234_5678u32;
-    let mut random = move || {
-        seed ^= seed << 13;
-        seed ^= seed >> 17;
-        seed ^= seed << 5;
-        seed % 100_000_000
-    };
+    let mut drawn = Xorshift32::after(0x1234_5678);
+    let mut random = move || drawn.draw() % 100_000_000;
     let mut cases = vec![(0, 0), (99_999_999, 1), (12_345_678, 87_654_322), (19, 28)];
     for _ in 0..200 {
         cases.push((random(), random()));

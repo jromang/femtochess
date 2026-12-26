@@ -64,7 +64,7 @@ pub(crate) fn vintages(
 ) -> Offered {
     scan(sd, directory, scripted, progress, |set| {
         // A program's archive, or a cartridge's.
-        card_set(sd, archive_set(set)).is_some()
+        card_set(sd, set).is_some()
     })
 }
 

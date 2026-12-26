@@ -1,9 +1,10 @@
 ### FemtoChess's texts in English, the reference: every message is here.
 ###
-### Most ids are the names of their functions in `crates/ui-model/src/text.rs`, in kebab-case
+### Most ids are the names of their functions in `crates/ui-model/src/text/`, in kebab-case
 ### (`new-game` is `text::new_game`); the others end with a key (a mode, a part of the device, a
-### vintage program's set, a time zone's name). The screen is 480 px wide: a text about as long
-### as the English one fits; a much longer one may be cut off or wrap.
+### vintage program's set, a time zone's name). A text about as long as the English one fits
+### the screen. The room each message has is in `slots.txt`, which a test measures the six languages
+### against.
 ### Variables: those that hold words or names are texts ($name, $who, $ssid, $move…); counts and
 ### other numbers arrive written as the language writes them (a count's thousands split by a
 ### no-break space), and stay numbers for plural forms:
@@ -53,10 +54,9 @@ analyse = Analyse
 online = Online
 puzzles = Puzzles
 openings = Openings
-# Under Openings, before one is chosen (155 px at 24 px).
+# Under Openings, before one is chosen.
 openings-detail = To learn
-# Home's tile that opens the settings: shorter than their title if need be. The tiles' names have
-# about 155 px at 28 px, the lines under them 155 px at 24 px.
+# Home's tile that opens the settings: shorter than their title if need be.
 settings-tile = Settings
 # Under Settings.
 settings-detail = Wi-Fi, voice…
@@ -65,9 +65,9 @@ no-gaia = Gaia missing
 
 ## The recorded games of the card, replayed on the screen and on the board
 
-# The lists' title, and Home's tile (about 150 px at 28 px).
+# The lists' title, and Home's tile.
 games-title = Games
-# Under Home's tile (about 150 px at 24 px).
+# Under Home's tile.
 games-detail = To replay
 # The two lists: the games the board saved, the PGN files copied to the card.
 games-played = Played here
@@ -93,7 +93,7 @@ game-date = { $day } { $month } { $year }
 
 ## The puzzles (Lichess's, from the card)
 
-# Home's tile without the puzzles' file (155 px at 24 px).
+# Home's tile without the puzzles' file.
 puzzles-missing = Not on card
 puzzle-theme = Theme
 # Every theme.
@@ -132,7 +132,7 @@ puzzle-over = Finished
 puzzle-rated = Rated { $rating }
 puzzle-streak = { $count } in a row
 puzzle-next = Next
-# The themes, by Lichess's names for them, and what each is, in a few words (about 375 px at 24 px).
+# The themes, by Lichess's names for them, and what each is, in a few words.
 theme-mate-in-1 = Mate in 1
 theme-mate-in-1-about = One move ends it
 theme-mate-in-2 = Mate in 2
@@ -208,7 +208,7 @@ theme-queen-endgame-about = Queens and pawns
 
 # The list's title, and the label over what is trained.
 repertoire = Repertoire
-# After "Repertoire · " or "White · " (400 px at 24 px): $known the lines known, $count all of them. A line is a branch of the repertoire.
+# After "Repertoire · " or "White · ": $known the lines known, $count all of them. A line is a branch of the repertoire.
 repertoire-known =
     { $count ->
         [one] { $known } of { $count } line
@@ -216,7 +216,7 @@ repertoire-known =
     }
 # Under a file never trained.
 repertoire-new = New
-# The list's second tab, beside "PGN files" (200 px at 24 px).
+# The list's second tab, beside "PGN files".
 repertoire-books = Opening books
 repertoire-no-files = Copy PGN files into the card's “repertoires” folder, or choose an opening book.
 # In Start's place: the repertoire has nothing for the side chosen; it cannot be read.
@@ -224,12 +224,12 @@ repertoire-no-line = It has no move for this side.
 repertoire-unreadable = It cannot be read: choose another one.
 # Over the choice White or Black.
 opening-side = You play
-# Over the choice between the next two (200 px each at 24 px).
+# Over the choice between the next two.
 opening-moves = Your moves
 opening-from-memory = From memory
 # The moves shown, not asked for; also the button that shows the move to find.
 opening-show = Show me
-# Titles (270 px at 24 px): the starting position to set up; the next line's position.
+# Titles: the starting position to set up; the next line's position.
 opening-set-up = Set up the pieces
 opening-next-set-up = Next line: set this up
 # Under them: where the line starts.
@@ -246,11 +246,11 @@ opening-wrong = Not in the repertoire
 # A button: back to what to train.
 opening-leave = Leave the line
 opening-done = Line finished
-# The moves found with help or after a mistake (165 px at 24 px).
+# The moves found with help or after a mistake.
 opening-missed = { $count } missed
 # After the opening's name, when a move was missed.
 opening-again = This line will come back.
-# The button that goes on with the game against the engine, and the one for the next line (about 215 px each at 24 px).
+# The button that goes on with the game against the engine, and the one for the next line.
 opening-play-on = Play on
 opening-next = Next line
 
@@ -279,7 +279,7 @@ set-up-a-position-button = Set up a position
 
 ## New game
 
-# The New game screen's title: short, the link to Lichess shares its bar (about 190 px at 32 px).
+# The New game screen's title: short, the link to Lichess shares its bar.
 new-game-title = New game
 human-like = Human-like
 strong = Strong
@@ -332,10 +332,10 @@ cadence-nodes = nodes { $nodes }
 
 ## The player's own time controls
 
-# On the clock screen, at the title's right (130 px at 24 px).
+# On the clock screen, at the title's right.
 custom = Custom
 custom-clock = Custom clock
-# What − and + change: two side by side (220 px at 24 px), or four in a tournament (moves, minutes, then, + seconds: 105 px).
+# What − and + change: two side by side, or four in a tournament (moves, minutes, then, + seconds).
 field-minutes = Minutes
 field-increment = Increment
 field-moves = Moves
@@ -344,10 +344,10 @@ field-then = Then
 # After a value: "25 min", "10 s".
 unit-minutes = min
 unit-seconds = s
-# How the opponent keeps to a time a move (220 px at 24 px).
+# How the opponent keeps to a time a move.
 custom-exactly = Exactly
 custom-on-average = On average
-# What the clock gives, in words (440 px at 24 px, two lines).
+# What the clock gives, in words.
 custom-game = { $minutes } min each, then { $increment } s more a move
 custom-sudden = { $minutes } min each for the whole game
 custom-tournament = { $moves } moves in { $minutes } min, then { $then } min
@@ -356,7 +356,7 @@ custom-exact = { $seconds } s for each move, never more
 custom-average = About { $seconds } s a move: more when it is hard, less when it is easy
 custom-depth = Your opponent looks { $depth } half-moves ahead, without a clock
 custom-nodes = Your opponent looks at { $nodes } positions a move, without a clock
-# The button (440 px at 32 px): "Use 25+10".
+# The button: "Use 25+10".
 custom-use = Use { $clock }
 
 ## The vintage machines' picker
@@ -505,16 +505,16 @@ position-illegal = This position is not legal
 
 # In the game's bar while the opponent thinks: it plays at once.
 move-now = Move now
-# In the game's menu (350 px at 28 px); under it, who takes what (350 px at 24 px, a long name being cut).
+# In the game's menu; under it, who takes what (a long name being cut).
 switch-sides = Switch sides
 takes-white = { $who } takes White
 takes-black = { $who } takes Black
 # The button over the opponent's first move after the change.
 switch-back = Switch back
-# Beside that move (140 px at 24 px, several lines).
+# Beside that move.
 now-white = You now play White
 now-black = You now play Black
-# Under "Set up a position" in the game's menu (350 px at 24 px).
+# Under "Set up a position" in the game's menu.
 set-up-detail = From the pieces on the board
 # A comment in the saved game (PGN).
 sides-switched-white = The player takes White from here.
@@ -676,7 +676,7 @@ your-level = your level
 result-won = won
 result-drawn = drawn
 result-lost = lost
-# At the end of a game (290 px at 24 px): why the player's rating does not move.
+# At the end of a game: why the player's rating does not move.
 not-counted =
     Not counted: { $why ->
         [guest] a guest
@@ -880,6 +880,18 @@ own-network = { $network } · password { $password }
 # For a phone whose page did not open by itself.
 page-address = No page? Open { $address }
 
+## Settings › FemtoChess Web
+
+# The button that opens the board to the browsers of the network, and the one that closes it.
+web-enable = Enable
+web-disable = Disable
+# While it is closed: who can reach it once it is open.
+web-trusted = Trusted local network only
+# The title once a browser holds the board's code; and when the code is no longer shown: the board
+# started again gives another.
+web-paired = Paired
+web-restart = Restart to pair
+
 ## Settings › Date and time, the time zones, the time set by hand, the clock at rest
 
 date-and-time = Date and time
@@ -979,7 +991,7 @@ voice-native = English is your mother tongue
 voice-yes = Yes
 voice-no = No
 voice-age = Your age
-# The buttons of the age: some 100 px each.
+# The buttons of the age, four side by side.
 voice-age-1 = < 13
 voice-age-2 = 13-17
 voice-age-3 = 18-59
@@ -1052,6 +1064,15 @@ updates-notice = FemtoChess { $release } is available: Settings › Updates
 updates-updated = Updated to FemtoChess { $version }
 # Home, at the start: a file of the player's on the card could not be read whole.
 files-damaged = Damaged, a copy is kept: { $files }
+
+# Home's news after a crash, one after the other, on two lines at most. The message is technical, in
+# English in every language; it is cut when it is long.
+crash-error = The last start crashed: { $message }
+crash-frozen = The device had stopped answering: it restarted by itself.
+crash-unknown = The last start crashed.
+crash-report = The crash is told on the card: { $path }
+crash-card-left-out = Started without the card's content. Restart to read it.
+
 # The page's headline: the firmware that runs; a newer release.
 updates-firmware = FemtoChess { $version }
 updates-release = FemtoChess { $release } is available

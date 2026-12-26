@@ -50,7 +50,7 @@ flasher: pass 1: written in 1700 ms, read back and checked in 2200 ms: SHA-256 e
 flasher: installed in 3900 ms (245 frames sent to the panel); restarting
 """
 ASKED = start("0.1.0", "Restart", 0, "Some(Update)")
-RESCUE = start("0.1.2", "Crash", 3, "None")
+RESCUE = start("0.1.2", "Crash(Error)", 3, "None")
 
 
 def test_an_install_and_each_of_its_steps() -> None:
@@ -64,7 +64,17 @@ def test_a_start_with_nothing_to_install_has_no_steps() -> None:
     assert [c.detail for c in checks] == ["Other 0"]
 
 
-def test_only_the_first_image_may_be_refused() -> None:
+def test_another_release_on_the_card_may_be_refused() -> None:
+    whole = ASKED + READ + TAKEN + WRITTEN
+    other = "install: not installed: the card has firmware 0.1.0 aa, not 0.1.2 bb\n"
+    swapped = ASKED + "".join(READ.splitlines(keepends=True)[:2]) + other
+    assert failed(install_modes(Log(whole * 4 + swapped), cut=False)) == []
+    assert failed(install_modes(Log(whole * 3 + swapped), cut=False)) == [
+        "start 4 (0.1.0), the install: refused before the point of no return"
+    ]
+
+
+def test_the_first_image_may_be_refused() -> None:
     refused = ASKED + READ + REFUSED
     assert failed(install_modes(Log(refused), cut=False)) == []
     assert failed(install_modes(Log(refused + refused), cut=False)) == [
@@ -90,7 +100,7 @@ def test_only_the_last_install_may_be_cut() -> None:
 
 
 def test_the_rescue_checks_the_record() -> None:
-    kept = "install: update/previous.bin is the image update/previous.json records (0.1.1)\n"
+    kept = "install: update/previous.bin is the image kept of firmware 0.1.1 (SHA-256 equal)\n"
     read = READ.splitlines(keepends=True)[1]
     checks = install_modes(Log(RESCUE + read + kept + TAKEN + WRITTEN), cut=False)
     assert failed(checks) == []
@@ -128,6 +138,7 @@ def test_a_power_cut_leaves_the_new_image_then_the_old_one() -> None:
     cut = new[: 2 * BLOCK] + b"\xff" * BLOCK + old[3 * BLOCK :]
     assert cut_short(cut, new, old).passed
     assert "first 131072 bytes (block 2" in cut_short(cut, new, old).detail
+    assert cut_short(cut, new, old[:-32]).passed, "a shorter old image"
     assert not cut_short(new, new, old).passed, "written whole"
     assert not cut_short(old, new, old).passed, "not written at all"
     assert not cut_short(cut[:-1] + b"x", new, old).passed

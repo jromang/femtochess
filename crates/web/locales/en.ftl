@@ -53,6 +53,20 @@ access-ended = The board no longer knows this browser. Pair it again.
 wrong-pin = Wrong or expired PIN
 board-unreachable = The board does not answer
 request-refused = The board cannot do this now
+no-answer = The board is busy. Try again.
+page-outdated = This page does not match the board. Reload it.
+online-game = Not during an online game
+phone-in-use = A phone app is using the board
+interrupted-game = An interrupted game waits for your answer on the device
+game-changed = The game has changed in the meantime. Try again.
+game-paused = Resume the game first
+game-in-progress = Finish the game first
+not-on-this-device = This device cannot do this
+choice-gone = This choice is no longer offered. Open this page again.
+missing-part = An engine, voice or book is not on the card
+transfer-interrupted = The transfer was interrupted
+no-card = There is no card in the device
+card-failed = The card cannot be read or written
 
 ## The live game
 
@@ -89,7 +103,8 @@ save-on-device = Save on device
 profiles = Profiles
 name-already-used = Name already used
 invalid-profile-name = Invalid profile name
-could-not-save-profile = Could not save profile
+profiles-changed = The profiles have changed. Open New game again.
+too-many-profiles = The device cannot keep any more profiles
 
 ## The library of games
 
@@ -103,6 +118,9 @@ main-line = Main line
 files = Files
 file-not-found = This file is no longer on the card
 file-too-large = This file is empty or too large
+file-exists = The card already has a file of this name
+invalid-file-name = The card cannot take this file name
+invalid-games = A game of this file cannot be read
 choose-a-file = Choose a file or paste a game
 
 ## Lichess
@@ -133,6 +151,9 @@ analysing = Analysing…
 turning-points = Turning points
 alternative = Alternative
 analysis-too-long = Analysis limited to 512 half-moves
+no-analysis-engine = The analysis engine is not on the card
+analysis-ended = The board has ended this analysis
+invalid-moves = These moves cannot be replayed
 add-to-training = Add to training
 
 ## The position editor
@@ -196,7 +217,6 @@ update-repertoire = Update this repertoire?
 delete-moves = Delete this move and its continuations?
 start-on-board = Start training on the board?
 follow-the-board = Follow the board display
-training-refused = Check the board is idle and reload the repertoire
 repertoire-changed = Could not update. Reload or save a copy.
 unsupported-start = Unsupported starting position
 repertoire-too-long = Repertoire limit exceeded
@@ -302,3 +322,5 @@ conflicts = Conflicts
 contents = Contents
 restore-keeps = Existing files and browser edits are kept.
 invalid-backup = This ZIP is not a FemtoChess backup
+invalid-record = These settings or results cannot be read
+invalid-rom = These chips are not those of this ROM

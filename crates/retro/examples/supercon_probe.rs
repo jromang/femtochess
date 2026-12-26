@@ -3,6 +3,7 @@
 //!
 //!     cargo run --release -p femtochess-retro --example supercon_probe -- supercon.zip
 
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::novag::{Key, Leds, Machine};
 use femtochess_retro::rom;
 
@@ -24,9 +25,7 @@ fn show(leds: &Leds) -> String {
 fn main() {
     let path = std::env::args().nth(1).expect("supercon.zip");
     let zip = std::fs::read(path).expect("the set");
-    let low = rom::from_zip(&zip, 0xb853_cf6e).expect("novag_8443");
-    let high = rom::from_zip(&zip, 0xc8f8_2331).expect("novag_8442");
-    let rom: Vec<u8> = low.into_iter().chain(high).collect();
+    let rom = rom::load_set(&zip, "supercon").expect("the ROMs");
     let never = || false;
     let mut m = Machine::new(femtochess_retro::novag::Model::SuperConstellation, &rom);
     m.run(1.0, &never).expect("runs");

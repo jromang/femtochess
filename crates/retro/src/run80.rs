@@ -14,13 +14,11 @@
 use std::sync::Arc;
 
 use crate::bus8::{Bus80, Io80, Map, Pins80};
-use crate::cpu::{i8080, z80};
+use crate::cpu::{Cpu, i8080, z80};
 use crate::follow::Halt;
 
 /// A CPU of the 8080 family as the run loop drives it.
-pub(crate) trait Cpu80: Clone {
-    /// Runs one instruction (or takes an interrupt); the clock cycles it took.
-    fn step(&mut self, bus: &mut Bus80<'_>) -> u32;
+pub(crate) trait Cpu80: Clone + for<'a> Cpu<Bus80<'a>> {
     /// The CPU idles in HALT until an interrupt.
     fn halted(&self) -> bool;
     /// Lets `cycles` go by while halted (the cycles HALT would have run).
@@ -34,11 +32,6 @@ pub(crate) trait Cpu80: Clone {
 }
 
 impl Cpu80 for z80::Cpu {
-    #[inline(always)]
-    fn step(&mut self, bus: &mut Bus80<'_>) -> u32 {
-        z80::Cpu::step(self, bus)
-    }
-
     #[inline]
     fn halted(&self) -> bool {
         z80::Cpu::halted(self)
@@ -68,11 +61,6 @@ impl Cpu80 for z80::Cpu {
 }
 
 impl Cpu80 for i8080::Cpu {
-    #[inline(always)]
-    fn step(&mut self, bus: &mut Bus80<'_>) -> u32 {
-        i8080::Cpu::step(self, bus)
-    }
-
     #[inline]
     fn halted(&self) -> bool {
         i8080::Cpu::halted(self)
@@ -274,7 +262,7 @@ impl Timebase {
             if cpu.halted() {
                 // A step takes an interrupt waiting; else nothing runs until one comes, and
                 // the time goes by at once.
-                done = cpu.step(bus);
+                done = cpu.step(bus)?;
                 if cpu.halted() && done < budget {
                     cpu.idle(budget - done);
                     done = budget;
@@ -282,7 +270,7 @@ impl Timebase {
             }
             while done < budget {
                 bus.pins.elapsed = done;
-                done += cpu.step(bus);
+                done += cpu.step(bus)?;
             }
             self.now += u64::from(done);
             if done >= self.to_sample {

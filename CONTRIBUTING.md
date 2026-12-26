@@ -20,9 +20,11 @@ sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev   # on De
 ```sh
 cargo xtask ci            # all that the workflow checks
 cargo xtask clippy        # or one part: fmt, policy, clippy, test, doc, features, scripts, deps
+cargo xtask generate      # the vintage machines' tables, after a change to catalogue/
 cargo xtask data          # fetches the free data that some tests need (weights, tablebases, vectors)
 cargo xtask test --data   # those tests
 cargo xtask test --full   # every test, the vintage machines' included: needs their ROMs
+cargo xtask web           # FemtoChess Web in a browser: needs Playwright's Chromium (crates/web/README.md)
 cargo xtask fuzz          # the readers of outside data fed with anything, a minute each
 cargo xtask fuzz pgn --seconds 300
 cargo xtask firmware      # the firmware's lints; the first time, it fetches ESP-IDF
@@ -79,7 +81,9 @@ A download names a revision and a SHA-256: `tools/femtotools.py` has what it tak
 3. **One source for one fact.** Generated code is marked as such, and made from data, never by
    editing Rust source from a script.
 4. **Reuse before writing.** Look for an existing helper, chip or fake. Move it where both can use
-   it rather than copy it.
+   it rather than copy it. The crates of layer 0 ([ARCHITECTURE.md](ARCHITECTURE.md)) are such helpers:
+   chance and secrets in `random`, untrusted bytes in `bounded`, a small web server in `http-server`,
+   the books' keys in `polyglot`. `test-support` has the tests' (a position from its FEN, threads, data).
 5. **Small units.** Files under 1,000 lines, functions under 100.
 6. **Untrusted input is checked** before it sizes an allocation or an index: `crates/bounded` has
    what it takes. A new reader of a file or of the network gets a target in `fuzz/targets/`, with

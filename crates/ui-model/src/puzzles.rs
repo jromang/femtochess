@@ -15,11 +15,13 @@ use femtochess_core::shakmaty::{Color, Position, Square};
 use femtochess_puzzles::{Puzzle, Puzzles, THEMES, Wanted, themes};
 
 use crate::analysis::line_text;
+use crate::command::PuzzleCommand;
+use crate::navigation::Touch;
 use crate::training::{
     TrainingChoice, TrainingView, facing, fixing_view, position_view, said, show_last, show_move,
     show_piece,
 };
-use crate::vintage::{RowSide, VintageItem, VintageRow};
+use crate::vintage::{RowSide, Text, VintageItem, VintageRow};
 use crate::{
     Action, Applied, Command, GamesView, Opponent, RatingSource, ReplayView, Tone, Ui, View, text,
 };
@@ -31,11 +33,11 @@ pub type SharedPuzzles = Arc<Mutex<Puzzles<Box<dyn femtochess_platform::ReadSeek
 const FEW: u32 = 10;
 /// The rating a player without one starts from.
 const FIRST_GUESS: u32 = 1500;
-/// The themes in groups: the headings' messages, and each one's first theme.
-const GROUPS: [(&str, usize); 3] = [
-    ("puzzle-mates", 0),
-    ("puzzle-tactics", 7),
-    ("puzzle-stages", 27),
+/// The themes in groups: the headings, and each one's first theme.
+const GROUPS: [(Text, usize); 3] = [
+    (text::puzzle_mates, 0),
+    (text::puzzle_tactics, 7),
+    (text::puzzle_stages, 27),
 ];
 
 /// The puzzles' screens, while they are open.
@@ -81,7 +83,7 @@ impl Ui {
             _ => rating.elo,
         };
         self.progress = Some(kept(guess).unwrap_or_else(|| Progress::new(guess)));
-        self.puzzles = Some(Arc::new(Mutex::new(puzzles)));
+        self.card.puzzles = Some(Arc::new(Mutex::new(puzzles)));
     }
 
     /// The player's progress, to keep on the card.
@@ -109,54 +111,50 @@ impl Ui {
     }
 
     fn running(&self) -> Option<&Running> {
-        self.room.as_ref()?.running.as_ref()
+        self.stack.puzzles.as_ref()?.running.as_ref()
     }
 
-    pub(crate) fn puzzle_command(
-        &mut self,
-        session: &mut Session,
-        command: Command,
-        now: Duration,
-        applied: &mut Applied,
-    ) {
+    /// Opens the puzzles, when the card has them.
+    pub(crate) fn open_puzzles(&mut self) {
+        if self.card.puzzles.is_some() {
+            self.stack.puzzles = Some(Room::default());
+        }
+    }
+
+    /// A command of the puzzles' screens, while they are open.
+    pub(crate) fn puzzle_command(&mut self, command: PuzzleCommand, touch: &mut Touch<'_>) {
+        let (session, now) = (&mut *touch.session, touch.now);
+        let applied = &mut touch.applied;
+        let gaia = self.offers(Opponent::Strong);
+        let Some(room) = self.stack.puzzles.as_mut() else {
+            return;
+        };
         match command {
-            Command::OpenPuzzles if self.puzzles.is_some() => {
-                self.room = Some(Room::default());
-            }
-            Command::ClosePuzzles => {
-                let Some(room) = self.room.as_mut() else {
-                    return;
-                };
+            PuzzleCommand::ClosePuzzles => {
                 if room.running.take().is_some() {
                     applied.effects = session.leave(self.prefs.mode, now);
                     self.enter_home(session);
                 } else if !std::mem::take(&mut room.themes) {
-                    self.room = None;
+                    self.stack.puzzles = None;
                 }
             }
-            Command::OpenThemes => {
-                if let Some(room) = self.room.as_mut() {
-                    room.themes = true;
-                }
-            }
-            Command::PickTheme(theme) => {
-                let theme = theme
-                    .and_then(|i| THEMES.get(i))
-                    .map(std::string::ToString::to_string);
+            PuzzleCommand::OpenThemes => room.themes = true,
+            PuzzleCommand::PickTheme(theme) => {
+                let theme = theme.and_then(|i| THEMES.get(i)).map(ToString::to_string);
                 self.puzzle_choice(applied, |progress| progress.theme = theme);
             }
-            Command::PuzzleLevel(i) => {
+            PuzzleCommand::PuzzleLevel(i) => {
                 if let Some(&level) = Level::ALL.get(i) {
                     self.puzzle_choice(applied, |progress| progress.level = level);
                 }
             }
-            Command::PuzzleFew(few) => {
+            PuzzleCommand::PuzzleFew(few) => {
                 self.puzzle_choice(applied, |progress| progress.few = few);
             }
-            Command::NextPuzzle => applied.effects = self.next_puzzle(session, now),
-            Command::PuzzleHint | Command::PuzzleSolution => {
-                if let Some(running) = self.room.as_mut().and_then(|r| r.running.as_mut()) {
-                    let news = if command == Command::PuzzleHint {
+            PuzzleCommand::NextPuzzle => applied.effects = self.next_puzzle(session, now),
+            PuzzleCommand::PuzzleHint | PuzzleCommand::PuzzleSolution => {
+                if let Some(running) = room.running.as_mut() {
+                    let news = if command == PuzzleCommand::PuzzleHint {
                         running.solver.hint()
                     } else {
                         running.solver.solution()
@@ -164,24 +162,24 @@ impl Ui {
                     (applied.effects, applied.puzzles_changed) = self.puzzle_news(news);
                 }
             }
-            Command::AnalysePuzzle => {
-                if self.offers(Opponent::Strong)
-                    && let Some(running) = self.running()
+            PuzzleCommand::AnalysePuzzle => {
+                if gaia
+                    && let Some(running) = &room.running
                     && !running.solver.game().current().legal_moves().is_empty()
                 {
                     let game = running.solver.game().clone();
                     let facing = facing(session);
-                    self.room = None;
+                    self.stack.puzzles = None;
                     applied.effects =
                         self.analyse_game(session, &game, game.ply_count(), facing, now);
                 }
             }
-            _ => {}
         }
     }
 
     fn puzzle_choice(&mut self, applied: &mut Applied, choose: impl FnOnce(&mut Progress)) {
-        if let (Some(room), Some(progress)) = (self.room.as_mut(), self.progress.as_mut()) {
+        if let (Some(room), Some(progress)) = (self.stack.puzzles.as_mut(), self.progress.as_mut())
+        {
             choose(progress);
             room.themes = false;
             room.none = false;
@@ -192,9 +190,11 @@ impl Ui {
     /// The next puzzle: as chosen, the closest to the pieces on the board. The session is
     /// suspended while it lasts.
     fn next_puzzle(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
-        let (Some(room), Some(progress), Some(puzzles)) =
-            (self.room.as_mut(), &self.progress, &self.puzzles)
-        else {
+        let (Some(room), Some(progress), Some(puzzles)) = (
+            self.stack.puzzles.as_mut(),
+            &self.progress,
+            &self.card.puzzles,
+        ) else {
             return Vec::new();
         };
         let wanted = Wanted {
@@ -211,7 +211,7 @@ impl Ui {
             progress.done(id) || left.as_ref().is_some_and(|left| left.as_bytes() == id)
         };
         let picked = match puzzles.lock() {
-            Ok(mut puzzles) => puzzles.pick(&wanted, &board, &seen, &mut self.rng),
+            Ok(mut puzzles) => puzzles.pick(&wanted, &board, &seen, &mut self.random),
             Err(_) => return Vec::new(),
         };
         let running = picked.ok().flatten().and_then(|puzzle| {
@@ -225,8 +225,7 @@ impl Ui {
         match running {
             Some(running) => {
                 room.running = Some(running);
-                self.home = None;
-                self.set_up = false;
+                self.show_game();
                 session.suspend(now)
             }
             None => {
@@ -251,7 +250,7 @@ impl Ui {
         if session.board_lost() {
             return nothing;
         }
-        let Some(running) = self.room.as_mut().and_then(|r| r.running.as_mut()) else {
+        let Some(running) = self.stack.puzzles.as_mut().and_then(|r| r.running.as_mut()) else {
             return nothing;
         };
         let Some(seen) = session.board_seen(session.orientation()) else {
@@ -261,8 +260,8 @@ impl Ui {
             && board::start_orientation(&board::codes_from_board(&seen, session.orientation()))
                 .is_some()
         {
-            self.room = None;
-            self.home = None;
+            self.stack.puzzles = None;
+            self.show_game();
             return (session.leave(self.prefs.mode, now), false);
         }
         let news = running.solver.follow(&seen, now);
@@ -273,7 +272,7 @@ impl Ui {
         let mut scored = false;
         for news in &news {
             if let News::Scored(solved) = news {
-                let running = self.room.as_ref().and_then(|r| r.running.as_ref());
+                let running = self.stack.puzzles.as_ref().and_then(|r| r.running.as_ref());
                 if let (Some(running), Some(progress)) = (running, self.progress.as_mut()) {
                     progress.score(&running.puzzle.id, running.puzzle.rating, *solved);
                     scored = true;
@@ -291,8 +290,7 @@ impl Ui {
     }
 
     /// The puzzles' screen, while one is open.
-    pub(crate) fn puzzles_view(&self, session: &Session) -> Option<View> {
-        let room = self.room.as_ref()?;
+    pub(crate) fn puzzles_screen(&self, room: &Room, session: &Session) -> Option<View> {
         let progress = self.progress.as_ref()?;
         Some(match &room.running {
             Some(running) => View::Replay(Box::new(self.running_view(session, running, progress))),
@@ -381,7 +379,7 @@ impl Ui {
         )];
         for (i, theme) in THEMES.iter().enumerate() {
             if let Some((heading, _)) = GROUPS.iter().find(|(_, first)| *first == i) {
-                items.push(VintageItem::Heading(lang.text(heading)));
+                items.push(VintageItem::Heading(heading(lang)));
             }
             items.push(row(
                 text::theme(lang, theme),
@@ -519,6 +517,8 @@ mod tests {
     use femtochess_puzzles::Builder;
     use std::io::Cursor;
 
+    const EN: crate::Language = crate::Language::En;
+
     fn t(ms: u64) -> Duration {
         Duration::from_millis(ms)
     }
@@ -599,7 +599,7 @@ mod tests {
     fn without_puzzles() {
         let mut s = Session::new(Settings::default());
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-        assert_eq!(ui.puzzles_tile(), Err("Not on card".into()));
+        assert_eq!(ui.puzzles_tile(), Err(text::puzzles_missing(EN)));
         ui.apply(&mut s, Command::OpenPuzzles, t(0));
         assert!(matches!(view(&s, &ui, "Maia", t(0)), View::Home(_)));
     }
@@ -620,7 +620,7 @@ mod tests {
         let View::Training(start) = view(&s, &ui, "Maia", t(0)) else {
             panic!("the first screen")
         };
-        assert_eq!(start.subject, "Zugzwang");
+        assert_eq!(start.subject, text::theme(EN, "zugzwang"));
         assert!(
             start.choices[0].options[2].selected
                 && start.choices[1].options[1].selected
@@ -647,19 +647,23 @@ mod tests {
         let (mut s, mut ui) = with_puzzles(None);
         fork(&mut ui, &mut s);
         let v = shown(&s, &ui);
-        assert_eq!((v.tone, v.title.as_str()), (Tone::Fix, "Set up the puzzle"));
+        assert_eq!((v.tone, &v.title), (Tone::Fix, &text::puzzle_set_up(EN)));
         assert_eq!(commands(&v), [Command::NextPuzzle]);
         assert!(!ui.puzzle_lights().expect("lights").is_empty());
         // Touched and put back: no game starts.
         show(&mut s, &mut ui, &Board::empty(), 100);
         show(&mut s, &mut ui, &Board::new(), 200);
-        assert_eq!(shown(&s, &ui).title, "Set up the puzzle");
+        assert_eq!(shown(&s, &ui).title, text::puzzle_set_up(EN));
         let board = expected(&ui);
         show(&mut s, &mut ui, &board, 1000);
         let v = shown(&s, &ui);
         assert_eq!(
-            (v.title.as_str(), v.caption.as_str(), v.headline.as_str()),
-            ("White to move", "Black played", "♝d6")
+            (v.title, v.caption, v.headline.as_str()),
+            (
+                text::white_to_move(EN),
+                text::puzzle_black_played(EN),
+                "♝d6"
+            )
         );
         assert_eq!(v.status, "1 / 2");
         assert_eq!(
@@ -682,9 +686,10 @@ mod tests {
         let board = after(&ui, "b7e4");
         show(&mut s, &mut ui, &board, 4000);
         let v = shown(&s, &ui);
-        assert_eq!((v.tone, v.title.as_str()), (Tone::Good, "Solved"));
+        assert_eq!((v.tone, &v.title), (Tone::Good, &text::puzzle_solved(EN)));
         assert!(v.status.starts_with("1500? → 1"), "{}", v.status);
-        assert_eq!(v.text, "Fork, Skewer, Deflection");
+        let themes = ["fork", "skewer", "deflection"].map(|theme| text::theme(EN, theme));
+        assert_eq!(v.text, themes.join(", "));
         assert_eq!(commands(&v), [Command::AnalysePuzzle, Command::NextPuzzle]);
         assert_eq!(
             ui.puzzle_progress().map(|p| (p.solved, p.streak)),
@@ -709,14 +714,14 @@ mod tests {
         show(&mut s, &mut ui, &board, 1000);
         let wrong = after(&ui, "d7d6");
         show(&mut s, &mut ui, &wrong, 2000);
-        assert_eq!(shown(&s, &ui).title, "White to move");
+        assert_eq!(shown(&s, &ui).title, text::white_to_move(EN));
         // As time passes, the board still.
         let (_, changed) = ui.puzzle_follow(&mut s, t(3100));
         assert!(changed);
         let v = shown(&s, &ui);
         assert_eq!(
-            (v.tone, v.title.as_str(), v.fixes.len()),
-            (Tone::Fix, "Not this move", 2)
+            (v.tone, v.title, v.fixes.len()),
+            (Tone::Fix, text::puzzle_wrong(EN), 2)
         );
         let failed = ui.puzzle_progress().expect("kept").clone();
         assert!(failed.failed == 1 && failed.rating.rating < 1500.0);
@@ -733,7 +738,7 @@ mod tests {
             let board = expected(&ui);
             show(&mut s, &mut ui, &board, 7000);
         }
-        assert_eq!(shown(&s, &ui).title, "Finished");
+        assert_eq!(shown(&s, &ui).title, text::puzzle_over(EN));
         assert_eq!(ui.puzzle_progress(), Some(&failed));
         // The next one, then back Home: the session as before.
         ui.apply(&mut s, Command::NextPuzzle, t(8000));
@@ -771,14 +776,14 @@ mod tests {
         let board = expected(&ui);
         show(&mut s, &mut ui, &board, 1000);
         s.on_board_lost(t(2000));
-        assert_eq!(shown(&s, &ui).title, "Board disconnected");
+        assert_eq!(shown(&s, &ui).title, text::board_disconnected(EN));
         show(&mut s, &mut ui, &board, 3000);
-        assert_eq!(shown(&s, &ui).title, "White to move");
+        assert_eq!(shown(&s, &ui).title, text::white_to_move(EN));
         ui.activity(t(3000));
         ui.rest(&s, t(3_000_000));
         assert!(!ui.resting(), "thinking");
         ui.phone_connected(&mut s, t(4000));
         ui.phone_disconnected(&mut s, t(5000));
-        assert!(ui.room.is_none() && !s.suspended());
+        assert!(ui.stack.puzzles.is_none() && !s.suspended());
     }
 }

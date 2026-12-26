@@ -33,7 +33,7 @@ type Failure = Box<dyn std::error::Error>;
 type Inputs = Vec<(&'static str, Vec<u8>)>;
 
 fn main() -> Result<(), Failure> {
-    let seeds: [(&str, Inputs); 16] = [
+    let seeds: [(&str, Inputs); 17] = [
         ("opening_tree", vec![("tree", opening_tree()?)]),
         ("puzzles", vec![("puzzles", puzzles()?)]),
         ("polyglot_book", vec![("book", book()?)]),
@@ -44,8 +44,9 @@ fn main() -> Result<(), Failure> {
         ("pgn", vec![("games", GAMES.into())]),
         ("card_records", records()?),
         ("eboards", eboards()),
-        ("web_request", texts(&WEB)),
+        ("web_api", texts(&WEB_API)),
         ("setup_requests", setup()),
+        ("request_head", heads()),
         ("lichess_stream", texts(&LICHESS)),
         ("engine_lines", texts(&ENGINE)),
         ("voice_pack", vec![("voice", voice()?)]),
@@ -133,7 +134,8 @@ fn puzzles() -> Result<Vec<u8>, Failure> {
 }
 
 fn book() -> Result<Vec<u8>, Failure> {
-    use femtochess_engines::polyglot::{Entry, encode, key};
+    use femtochess_engines::polyglot::Entry;
+    use femtochess_polyglot::{encode, key};
     let mut position = Chess::default();
     let mut entries = Vec::new();
     for m in played("e2e4 e7e5 g1f3")? {
@@ -297,6 +299,30 @@ const WEB: [(&str, &str); 2] = [
     ),
 ];
 
+/// What a request says: its address, then its body.
+const WEB_API: [(&str, &str); 4] = [
+    (
+        "question",
+        r#"offset=64
+{"updates":{"page":0,"language":"fr"}}"#,
+    ),
+    (
+        "explore",
+        r#"folder=games&name=a.pgn
+{"game":{"id":7,"ply":2,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"},"command":{"explore":{"trial":null,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","compare":{"elo":1600,"band":true},"confirmed":{"paused":false}}}}"#,
+    ),
+    (
+        "profile",
+        r#"as=replacement&name=%C3%89cossaise.pgn&original=ab
+{"game":{"id":7,"ply":2,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"},"command":{"saveProfile":{"revision":1,"name":"Rapide [B90]","replaces":null,"profile":{"engine":"HumanLike","color":"Random","elo":1500,"vintage":"microchess","level":1,"module":"auto","clock":"5+3","voicePack":"","bookFile":"","tutor":"off"}}}}"#,
+    ),
+    (
+        "training",
+        r#"as=import&name=study
+{"game":{"id":7,"ply":2,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"},"name":"study.pgn","digest":"0000000000000000000000000000000000000000000000000000000000000000","side":"white","confirmed":{"paused":true}}"#,
+    ),
+];
+
 const LICHESS: [(&str, &str); 3] = [
     (
         "events",
@@ -399,6 +425,12 @@ fn eboards() -> Inputs {
             ),
         ),
     ]
+}
+
+/// The requests of [`WEB`], the second read from the fortieth byte on.
+fn heads() -> Inputs {
+    let cut = |(name, text): (&'static str, &str)| (name, format!("({text}").into_bytes());
+    WEB.map(cut).into()
 }
 
 fn setup() -> Inputs {

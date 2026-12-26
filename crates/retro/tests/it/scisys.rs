@@ -1,9 +1,10 @@
 //! SciSys's President Chess and Sensor Chess.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, last_move, takeback};
+use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
-use femtochess_retro::scisys::{Machine, Model, SciSys};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::scisys::{Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 fn levels(_model: Model) -> &'static [&'static str] {
@@ -18,9 +19,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut SciSys::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut SciSys::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -50,7 +51,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let model = Model::PresidentChess;
     let set = roms::load(model.set());
-    let mut machine = SciSys::new(model, &set, levels(model)[0]);
+    let mut machine = engine_at(&set, levels(model)[0]);
     takeback(&mut machine);
 }
 
@@ -89,7 +90,7 @@ fn the_machines_promotion_is_read() {
         ),
     ] {
         let set = roms::load(model.set());
-        let m = last_move(&mut SciSys::new(model, &set, levels(model)[0]), true, game);
+        let m = last_move(&mut engine_at(&set, levels(model)[0]), true, game);
         assert_eq!(uci(m), last, "{model:?}");
     }
 }
@@ -101,7 +102,7 @@ fn the_machines_promotion_is_read() {
 #[ignore = "needs the ROMs"]
 fn the_players_move_after_a_check_is_seen() {
     let set = roms::load(Model::SensorChess.set());
-    let (_, moves) = game(&mut SciSys::new(Model::SensorChess, &set, "4"), false, 14);
+    let (_, moves) = game(&mut engine_at(&set, "4"), false, 14);
     assert_eq!(
         moves.join(" "),
         "a2a3 e7e5 e2e4 g8f6 f2f4 e5f4 b1c3 d7d5 c3b1 f6e4 h2h3 d8h4 e1e2 e4g3"

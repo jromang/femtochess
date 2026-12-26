@@ -1,9 +1,10 @@
 //! Chess King's Triomphe.
 
 use crate::support::keyed::NEVER;
-use crate::support::play::{game, takeback};
+use crate::support::play::{engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::triomphe::{Key, Machine, Model, Triomphe};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::triomphe::{Key, Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 const LEVELS: [&str; 8] = ["1", "2", "3", "4", "5", "6", "7", "8"];
@@ -14,17 +15,9 @@ const LEVELS: [&str; 8] = ["1", "2", "3", "4", "5", "6", "7", "8"];
 fn the_machine_plays_both_sides() {
     let set = roms::load(Model::Triomphe.set());
     let start = std::time::Instant::now();
-    let (_, moves) = game(
-        &mut Triomphe::new(Model::Triomphe, &set, LEVELS[0]),
-        false,
-        12,
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
     eprintln!("as Black: {}", moves.join(" "));
-    let (_, moves) = game(
-        &mut Triomphe::new(Model::Triomphe, &set, LEVELS[0]),
-        true,
-        8,
-    );
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -54,7 +47,7 @@ fn every_level_is_taken() {
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     let set = roms::load(Model::Triomphe.set());
-    let mut machine = Triomphe::new(Model::Triomphe, &set, LEVELS[0]);
+    let mut machine = engine_at(&set, LEVELS[0]);
     takeback(&mut machine);
 }
 

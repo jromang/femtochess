@@ -4,5 +4,5 @@
 mod card;
 mod kept;
 
-pub use card::{FolderFiles, FreeSpace};
+pub use card::{FolderFiles, FreeSpace, nowhere};
 pub use kept::{Storage, aside};

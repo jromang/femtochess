@@ -1,5 +1,6 @@
 //! Every screen drawn as the board draws it, compared pixel for pixel with a picture of
-//! `tests/screens/`, in English and in German, whose words are the longest.
+//! `tests/screens/`, in English and in German, whose words are the longest; the notices of a start
+//! after a crash in every language, for they fill their two lines.
 //!
 //! A difference leaves the new picture, and one of what changed, in `target/screens/`. A change
 //! meant to be seen: look at them, then draw the pictures again with
@@ -76,6 +77,14 @@ const BOOT: [(&str, BootStage); 5] = [
     ),
 ];
 
+/// Home's notices after a crash.
+const CRASH: [&str; 4] = [
+    "home-crash",
+    "home-crash-report",
+    "home-frozen",
+    "home-without-content",
+];
+
 /// The window's pictures, compared with the approved ones or, blessed, in their place.
 struct Pictures {
     screen: Screen,
@@ -137,6 +146,17 @@ fn every_screen_is_drawn_as_it_was() -> Result<(), Box<dyn Error>> {
         window.set_boot_version("0.2.8".into());
         for (name, stage) in BOOT {
             pictures.screen.window().show_boot(stage, language);
+            pictures.check(language, name)?;
+        }
+    }
+    let window = pictures.screen.window();
+    window.set_boot_version("".into());
+    for language in Language::ALL {
+        if matches!(language, Language::En | Language::De) {
+            continue;
+        }
+        for (name, view) in samples::views(language).filter(|(name, _)| CRASH.contains(name)) {
+            pictures.screen.show(view);
             pictures.check(language, name)?;
         }
     }

@@ -1,7 +1,8 @@
 //! Run unchanged machine implementations on RV32. Each line on stdout
 //! makes one write syscall, timestamped by the QEMU plugin.
 use femtochess_retro as retro;
-use retro::follow::Hands;
+use retro::follow::{Clocked as _, Hands};
+use retro::models::Catalogued as _;
 use std::io::Read;
 
 fn measure(mut machine: impl Hands) {
@@ -105,9 +106,9 @@ fn v10_game(set: &[u8], na3: bool) {
 /// Run through the normal engine so that the takeback exercises cached
 /// CPU snapshots as well as native code and the interpreted peripheral bus.
 #[cfg(any(feature = "h8-check", feature = "sparc-check", feature = "arm"))]
-fn check_game(set: &str, rom: &[u8], replies: Option<[&str; 3]>) {
+fn check_game(rom: &retro::rom::VerifiedSet, replies: Option<[&str; 3]>) {
     use shakmaty::{Chess, Position, uci::UciMove};
-    let mut engine = retro::machines::engine(set, rom).unwrap();
+    let mut engine = retro::machines::engine(rom).unwrap();
     let mut history = vec![Chess::default()];
     for (index, played) in ["b1a3", "d2d4", "g1f3"].into_iter().enumerate() {
         if played == "g1f3" {
@@ -140,12 +141,18 @@ fn check_game(set: &str, rom: &[u8], replies: Option<[&str; 3]>) {
 /// post-input snapshot. Count only polls during that search, cancel
 /// halfway through a replay and request the same reply again.
 #[cfg(feature = "v11-state")]
-fn v11_state(rom: &[u8]) {
-    use retro::eag68k::{Fidelity68k, Model};
+fn v11_state(rom: &retro::rom::VerifiedSet) {
+    use retro::eag68k::{Machine, Model};
+    use retro::follow::LONGEST;
+    use retro::opponent::Opponent;
     use shakmaty::{Chess, Position, uci::UciMove};
     use std::cell::Cell;
 
-    let mut engine = Fidelity68k::new(Model::EagV11, rom, "");
+    // The engine's own stop flag cannot count how often it is looked at.
+    let mut machine = Opponent::new("V11", Machine::new(Model::EagV11, rom));
+    let mut find = |position: &Chess, history: &[Chess], stop: &dyn Fn() -> bool| {
+        machine.find_within(position, history, LONGEST, stop)
+    };
     let isolated = option_env!("FEMTOCHESS_BENCH_REPLAY") == Some("1");
     let mut history = vec![Chess::default()];
     for played in ["b1a3", "d2d4", "g1f3"] {
@@ -160,7 +167,7 @@ fn v11_state(rom: &[u8]) {
             .unwrap();
         position.play_unchecked(mv);
         history.push(position.clone());
-        let reply = engine.find(&position, &history, &|| false).unwrap();
+        let reply = find(&position, &history, &|| false).unwrap();
         assert!(position.is_legal(reply));
         let reply = if played == "b1a3" {
             assert_eq!(UciMove::from_standard(reply).to_string(), "e7e6");
@@ -173,7 +180,7 @@ fn v11_state(rom: &[u8]) {
             // With a shared hash table the replay can legitimately
             // choose a different reply. Compare the whole sequence
             // against the control mode with the same table policy.
-            let again = engine.find(&position, &history, &count).unwrap();
+            let again = find(&position, &history, &count).unwrap();
             assert!(position.is_legal(again));
             println!("replay {}", UciMove::from_standard(again));
             let halfway = polls.get() / 2;
@@ -183,10 +190,10 @@ fn v11_state(rom: &[u8]) {
                 count();
                 polls.get() >= halfway
             };
-            assert_eq!(engine.find(&position, &history, &stop), None);
+            assert_eq!(find(&position, &history, &stop), None);
             assert!(polls.get() >= halfway);
             println!("cancelled at poll {halfway}");
-            let resumed = engine.find(&position, &history, &|| false).unwrap();
+            let resumed = find(&position, &history, &|| false).unwrap();
             assert!(position.is_legal(resumed));
             println!("resumed {}", UciMove::from_standard(resumed));
             if isolated {
@@ -277,14 +284,14 @@ fn main() {
         .map(|_| jit::Report);
     #[cfg(feature = "arm-check")]
     if std::env::var_os("ARM_BLOCKS").is_some() {
-        eprintln!("{} ARM block cases", retro::cpu::check_arm_blocks());
+        eprintln!("{} ARM block cases", retro::checks::arm());
         return;
     }
     #[cfg(feature = "sparc-check")]
     if std::env::var_os("SPARC_OPCODES").is_some() {
         eprintln!(
             "{} SPARClite arithmetic cases",
-            retro::cpu::check_sparc_arithmetic()
+            retro::checks::sparclite()
         );
         return;
     }
@@ -300,20 +307,20 @@ fn main() {
     }
     #[cfg(feature = "avr-check")]
     if std::env::var_os("AVR_OPCODES").is_some() {
-        let n = retro::cpu::avr8::check_opcodes();
+        let n = retro::checks::avr8();
         eprintln!("{n} native AVR opcode forms");
         return;
     }
     #[cfg(feature = "h8-check")]
     if std::env::var_os("H8S_OPCODES").is_some() {
-        let n = retro::cpu::h8s::check_opcodes();
+        let n = retro::checks::h8s();
         eprintln!("{n} native H8S opcode forms");
         assert!(n > 40_000);
         return;
     }
     #[cfg(feature = "h8-check")]
     if std::env::var_os("H8_OPCODES").is_some() {
-        let n = retro::cpu::h8::check_opcodes();
+        let n = retro::checks::h8();
         eprintln!("{n} native H8 opcode forms");
         return;
     }
@@ -333,17 +340,17 @@ fn main() {
     }
     #[cfg(feature = "h8-check")]
     if matches!(set.as_str(), "sdiamond" | "ssapphire") && std::env::var_os("H8S_GAME").is_some() {
-        return check_game(set, &load(), Some(["d7d5", "e7e6", "g8f6"]));
+        return check_game(&load(), Some(["d7d5", "e7e6", "g8f6"]));
     }
     #[cfg(feature = "sparc-check")]
     if matches!(set.as_str(), "osa_sparc" | "osa_sparc512a")
         && std::env::var_os("SPARC_GAME").is_some()
     {
-        return check_game(set, &load(), Some(["e7e5", "f8a3", "e5e4"]));
+        return check_game(&load(), Some(["e7e5", "f8a3", "e5e4"]));
     }
     #[cfg(feature = "arm")]
     if std::env::var_os("ARM_GAME").is_some() {
-        return check_game(set, &load(), None);
+        return check_game(&load(), None);
     }
     #[cfg(feature = "h8")]
     if let Ok(played) = std::env::var("FIRST_MOVE") {
@@ -351,7 +358,7 @@ fn main() {
         if !retro::machines::plays(set) {
             std::process::exit(77)
         }
-        let mut engine = retro::machines::engine(set, &load()).unwrap();
+        let mut engine = retro::machines::engine(&load()).unwrap();
         let start = Chess::default();
         let mut position = start.clone();
         position.play_unchecked(played.parse::<UciMove>().unwrap().to_move(&start).unwrap());
@@ -382,29 +389,27 @@ fn main() {
         return jit::game(&load());
     }
     macro_rules! models {
-        ($($module:ident $($transform:ident)?),* $(,)?) => {
+        ($($module:ident),* $(,)?) => {
             $({
                 use retro::$module::{Machine, Model};
                 if let Some(model) = Model::of_set(set) {
-                    let bytes = &load();
-                    $(let bytes = &model.$transform(bytes);)?
-                    return measure(Machine::new(model, bytes));
+                    return measure(Machine::new(model, &load()));
                 }
             })*
         }
     }
     models!(
-        risc, diablo image, eag68k image, mephisto68k image, modular image, mondial68k image,
-        roma2 image, sphinx40 image, desdis image, avrmax, boris, brikett, chessking,
-        chesstrv, compuchess, cp2000, debut, delta1, exechess, im01, minichess, mm1,
-        nmicro, tryom, tschess, arb, cexpert, challenger, chessmst, chesster, companion2,
-        conchess, csc, cyrus, dominator, elegance, elite, europa, fidelity, leonardo,
-        mark5, mephisto, mondial, montec, novag, novag6301, polgar, primo, robotadv,
-        sc12, sc2, sc9, scc, senterprise, sexpert, ssystem3, stratos, superstar, triomphe,
-        turbo16k, vip, y301xl, yeno, sensory48, scisys, ivan,
+        risc, diablo, eag68k, mephisto68k, modular, mondial68k, roma2, sphinx40, desdis, avrmax,
+        boris, brikett, chessking, chesstrv, compuchess, cp2000, debut, delta1, exechess, im01,
+        minichess, mm1, nmicro, tryom, tschess, arb, cexpert, challenger, chessmst, chesster,
+        companion2, conchess, csc, cyrus, dominator, elegance, elite, europa, fidelity, mark5,
+        mephisto, mondial, montec, novag, novag6301, polgar, primo, robotadv, sc12, sc2, sc9, scc,
+        senterprise, sexpert, ssystem3, stratos, superstar, triomphe, turbo16k, vip, y301xl, yeno,
+        sensory48, scisys, ivan, mm6,
     );
-    if set == "mm6" {
-        return measure(retro::mm6::Machine::new(&load()));
+    if let Some(model) = retro::leonardo::Model::of_set(set) {
+        let host = retro::leonardo::Host::Alone(model);
+        return measure(retro::leonardo::Machine::new(host, &load()));
     }
     std::process::exit(77)
 }

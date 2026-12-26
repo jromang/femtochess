@@ -195,29 +195,15 @@ mod tests {
     use std::io::{Cursor, Read, Seek, SeekFrom};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
 
     use femtochess_platform::AudioSource;
+    use femtochess_test_support::StdThreads;
 
     use super::*;
     use crate::voice::tests::tones;
 
     const RATE: u32 = 24_000;
-
-    /// std's threads, as the PC starts them.
-    #[derive(Debug)]
-    struct StdThreads;
-
-    impl Threads for StdThreads {
-        fn spawn(
-            &self,
-            name: &str,
-            run: Box<dyn FnOnce() + Send>,
-        ) -> std::io::Result<JoinHandle<()>> {
-            std::thread::Builder::new().name(name.into()).spawn(run)
-        }
-    }
 
     /// A loudspeaker that keeps what it is given to play, for the test to take its samples.
     struct Output(Arc<Mutex<Option<Box<dyn AudioSource>>>>);

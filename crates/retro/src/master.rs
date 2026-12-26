@@ -2,14 +2,20 @@
 //! (BSD-3-Clause, hap). Keys and promotion follow Sandro Ronco's ckmaster.lua.
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
-use crate::follow::{Clocked, Follower, Halt, Hands, Shown};
+use crate::follow::{Clocked, Halt, Hands, Shown};
+use crate::opponent::{Program, number_in};
 use crate::pressure::{self, PressureBoard};
+use crate::rom::VerifiedSet;
 use crate::run80::{Line, Memories, Sampler, Signal, Timebase};
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role, Square};
-use std::time::Duration;
 
 // Approximate the extra M1 wait on the 4 MHz Z80 at eight T states per fetch.
+models! {
+    pub enum Model {
+        Master = "master",
+    }
+}
+
 const CLOCK: u32 = 4_000_000 * 8 / 9;
 fn swap(value: usize, bits: &[u8]) -> usize {
     bits.iter()
@@ -64,12 +70,12 @@ pub struct Machine {
 }
 
 impl Machine {
-    pub fn new(set: &[u8]) -> Self {
+    pub fn new(_: Model, set: &VerifiedSet) -> Self {
         let rom: Vec<_> = (0..8192)
             .map(|i| {
                 let a = swap(i, &[12, 11, 3, 7, 9, 10, 8, 6, 5, 4, 2, 1, 0]);
                 swap(
-                    usize::from(set.get(a).copied().unwrap_or(0xff)),
+                    usize::from(set.bytes().get(a).copied().unwrap_or(0xff)),
                     &[4, 5, 0, 7, 6, 1, 3, 2],
                 ) as u8
             })
@@ -137,12 +143,6 @@ impl Clocked for Machine {
     }
 }
 impl PressureBoard for Machine {
-    fn seconds(&self) -> f64 {
-        Clocked::seconds(self)
-    }
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Clocked::run(self, seconds, stop)
-    }
     fn press_square(
         &mut self,
         s: Square,
@@ -208,94 +208,27 @@ impl Hands for Machine {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct Master {
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-fn level_number(level: &str) -> Option<u8> {
-    level.parse().ok().filter(|n| (2..=8).contains(n))
-}
-impl Master {
-    pub fn new(set: &[u8], level: &str) -> Self {
-        Self {
-            fresh: Machine::new(set),
-            level: level_number(level).unwrap_or(2),
-            follower: Follower::default(),
-        }
-    }
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.follower.find(
-            || {
-                let mut machine = self.fresh.clone();
-                machine.start(self.level, stop)?;
-                Ok(machine)
-            },
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-impl Engine for Master {
-    fn name(&self) -> &'static str {
-        "Chess King Master 1983"
-    }
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if name.eq_ignore_ascii_case("level")
-            && let Some(n) = level_number(value)
-            && n != self.level
-        {
-            self.level = n;
-            self.follower.clear();
-        }
-    }
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
-    }
-}
 impl std::fmt::Debug for Machine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Machine")
             .field("time", &self.time)
             .finish_non_exhaustive()
+    }
+}
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 2..=8)
+    }
+
+    fn first_level(&self) -> u8 {
+        2
+    }
+
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start(level, stop)
     }
 }

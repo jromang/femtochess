@@ -40,10 +40,11 @@ femtochess-wifi.workspace = true
 log.workspace = true
 
 [dev-dependencies]
+femtochess-polyglot.workspace = true
 femtochess-test-support.workspace = true
 # Releases signed with the test key, in the tests, checked in software.
 ed25519-dalek.workspace = true
-femtochess-sdpack = { workspace = true, features = ["software-sha512"] }
+femtochess-sdpack = { workspace = true, features = ["software-sha512", "test-key"] }
 sha2.workspace = true
 
 [lints]

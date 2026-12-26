@@ -1,24 +1,19 @@
 use super::*;
-use crate::{View, view};
+use crate::{Command, Language, View, view};
 use femtochess_core::board::{Orientation, codes_from_board};
-use femtochess_core::preferences::Preferences;
-use femtochess_core::session::{Effect, Settings};
-use femtochess_core::shakmaty::fen::Fen;
+use femtochess_core::preferences::{Opponent, Preferences};
+use femtochess_core::session::{Effect, FinishedGame, Settings};
+use femtochess_core::shakmaty::Color;
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{CastlingMode, Chess};
 use femtochess_engines::Line;
+use femtochess_test_support::position;
 
 const T: Duration = Duration::from_secs(1);
 
+const EN: Language = Language::En;
+
 /// The mock-up's position: the Ruy Lopez, White to play its fifth move.
 const RUY: &str = "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 5";
-
-fn position(fen: &str) -> Chess {
-    fen.parse::<Fen>()
-        .expect("FEN")
-        .into_position(CastlingMode::Standard)
-        .expect("legal")
-}
 
 fn uci(position: &Chess, text: &str) -> Move {
     text.parse::<UciMove>()
@@ -98,6 +93,11 @@ fn judged_ruy(ui: &mut Ui, ruy: &Chess) {
         ],
     );
     ui.on_tutor_lines(0, ruy, deep, Lines::Many);
+}
+
+/// "20% of players at 1500 play it".
+fn players(percent: f64, places: usize, rating: &str) -> String {
+    text::tutor_players(EN, &text::percent_of(EN, percent, places), rating)
 }
 
 /// The tutor's screen, if it shows.
@@ -271,33 +271,26 @@ fn a_blunder_then_take_back() {
     assert_eq!(
         (
             screen.mark.as_str(),
-            screen.name.as_str(),
+            screen.name,
             screen.eval.as_str(),
             screen.san.as_str(),
-            screen.reason.as_str(),
-            screen.line.as_str(),
-            screen.players.as_str(),
+            screen.reason,
+            screen.line,
+            screen.players,
         ),
         (
             "??",
-            "Blunder",
+            text::tutor_mark(EN, Mark::Blunder),
             "+0.3 → \u{2212}2.6",
             "♘xe5",
-            "loses a piece",
-            "Threat …♞xe5",
-            "6% of players at 1500 play it",
+            text::tutor_reason(EN, Reason::LosesPiece),
+            text::tutor_threat(EN, "…♞xe5"),
+            text::tutor_players(EN, &text::percent(EN, 6.0), "1500"),
         )
     );
     assert!(screen.threat);
-    let actions: Vec<_> = screen
-        .actions
-        .iter()
-        .map(|a| (a.label.as_str(), a.command))
-        .collect();
-    assert_eq!(
-        actions,
-        [("Take back", Command::Undo), ("Keep it", Command::KeepMove)]
-    );
+    let actions: Vec<_> = screen.actions.iter().map(|a| a.command).collect();
+    assert_eq!(actions, [Command::Undo, Command::KeepMove]);
     // The voice: its mark, the threat, the better move.
     let said = ui.take_tutor_said();
     assert_eq!(said.len(), 1);
@@ -330,12 +323,8 @@ fn a_mistake_then_keep_it() {
     assert_eq!(verdict.mark, Some(Mark::Mistake));
     let screen = tutor_screen(&s, &ui).expect("the tutor's screen");
     assert_eq!(
-        (
-            screen.mark.as_str(),
-            screen.eval.as_str(),
-            screen.line.as_str()
-        ),
-        ("?", "+0.3 → \u{2212}1.4", "Threat …dxc6")
+        (screen.mark.as_str(), screen.eval.as_str(), screen.line),
+        ("?", "+0.3 → \u{2212}1.4", text::tutor_threat(EN, "…dxc6"))
     );
     ui.apply(&mut s, Command::KeepMove, T);
     assert!(tutor_screen(&s, &ui).is_none());
@@ -358,7 +347,13 @@ fn a_mistake_then_keep_it() {
     assert_eq!(annotation.nag, Some(2));
     assert_eq!(
         annotation.comment.as_deref(),
-        Some("+0.3 → \u{2212}1.4. Better: O-O (+0.3).")
+        Some(
+            format!(
+                "+0.3 → \u{2212}1.4. {}.",
+                text::tutor_pgn_better(EN, "O-O", "+0.3")
+            )
+            .as_str()
+        )
     );
     assert_eq!(
         annotation.variation.len(),
@@ -381,7 +376,7 @@ fn the_players_share_in_the_news() {
     );
     play(&mut s, &mut ui, "b1c3", T);
     assert_eq!(ui.tutor_verdict(0).map(|v| v.mark), Some(None));
-    assert_eq!(ui.notice(T), Some("20% of players at 1500 play it"));
+    assert_eq!(ui.notice(T), Some(players(20.0, 0, "1500").as_str()));
     assert!(tutor_screen(&s, &ui).is_none(), "a good move stops nothing");
 }
 
@@ -474,11 +469,12 @@ fn the_tutors_settings() {
         };
         list.rows
             .into_iter()
-            .find(|r| r.label == "Tutor")
-            .map(|r| (r.value, r.command))
+            .find(|r| r.command == Command::OpenTutor)
+            .map(|r| r.value)
             .expect("the tutor's row")
     };
-    assert_eq!(row(&ui, &s), ("Off".to_string(), Command::OpenTutor));
+    let level = |level| text::tutor_level(EN, level);
+    assert_eq!(row(&ui, &s), level(TutorLevel::Off));
     ui.apply(&mut s, Command::OpenTutor, T);
     let View::Settings(page) = view(&s, &ui, "Maia", T) else {
         panic!("its page")
@@ -486,31 +482,34 @@ fn the_tutors_settings() {
     let rows: Vec<_> = page
         .rows
         .iter()
-        .map(|r| (r.label.as_str(), r.value.as_str()))
+        .map(|r| (r.command, r.value.clone()))
         .collect();
-    assert_eq!(page.title, "Tutor");
+    assert_eq!(page.title, text::tutor(EN));
     assert_eq!(
         rows,
-        [
-            ("Off", "In use"),
-            ("Your mistakes", "? and ?? stop the game"),
-            (
-                "Mistakes and players",
-                "And what players of your rating play"
-            ),
-        ]
+        TutorLevel::ALL.map(|level| {
+            let value = match level {
+                TutorLevel::Off => text::tutor_in_use(EN),
+                _ => text::tutor_about(EN, level),
+            };
+            (Command::SetTutor(level), value)
+        })
     );
     let applied = ui.apply(&mut s, page.rows[1].command, T);
     assert!(applied.preferences_changed);
     assert_eq!(ui.preferences().tutor, TutorLevel::Mistakes);
     // Back on the list, the level in use; Maia and Gaia together (the PC, the CoreP4X): nothing
     // missing said on the row.
-    assert_eq!(row(&ui, &s).0, "Your mistakes");
+    assert_eq!(row(&ui, &s), level(TutorLevel::Mistakes));
     // A device where Gaia does not fit beside Maia: no verdict against Maia, said on the row.
     let mut apart = crate::device::everything();
     apart.maia_and_gaia = false;
     ui.set_capabilities(apart);
-    assert_eq!(row(&ui, &s).0, "Your mistakes · not against Maia");
+    let lacking = |chosen, why| {
+        let why = text::tutor_row_missing(EN, Some(why));
+        format!("{} · {why}", level(chosen))
+    };
+    assert_eq!(row(&ui, &s), lacking(TutorLevel::Mistakes, Missing::Room));
     // Without Gaia's network: none at all.
     let mut ui = Ui::new(
         Preferences {
@@ -521,7 +520,7 @@ fn the_tutors_settings() {
         1,
     );
     ui.apply(&mut s, Command::OpenSettings, T);
-    assert_eq!(row(&ui, &s).0, "Mistakes and players · needs Gaia");
+    assert_eq!(row(&ui, &s), lacking(TutorLevel::Players, Missing::Gaia));
 }
 
 /// Observe: two players on the board, both judged from the analysis of the engine watching, the
@@ -594,11 +593,8 @@ fn the_opening_tree_goes_first() {
     let share = ui.tutor_share(0).expect("the tree's share");
     assert_eq!((share.share, share.rating.as_str()), (0.25, "1400–1599"));
     // The news on one line, at the player's own rating; the band on the tutor's screen.
-    assert_eq!(ui.notice(T), Some("25% of players at 1500 play it"));
-    assert_eq!(
-        players_text(Language::En, share),
-        "25% of players at 1400–1599 play it"
-    );
+    assert_eq!(ui.notice(T), Some(players(25.0, 0, "1500").as_str()));
+    assert_eq!(players_text(EN, share), players(25.0, 0, "1400–1599"));
     // A move the tree leaves out: Maia's share.
     let (mut s, mut ui) = game(
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -619,7 +615,7 @@ fn the_opening_tree_goes_first() {
         vec![(uci(&start, "e2e4"), 0.4), (uci(&start, "g2g4"), 0.004)],
     );
     play(&mut s, &mut ui, "g2g4", T);
-    assert_eq!(ui.notice(T), Some("0.4% of players at 1500 play it"));
+    assert_eq!(ui.notice(T), Some(players(0.4, 1, "1500").as_str()));
     let few = PlayersShare {
         share: 0.0003,
         rating: "1500".into(),
@@ -627,11 +623,11 @@ fn the_opening_tree_goes_first() {
         maia: true,
     };
     assert_eq!(
-        players_news(Language::En, &few),
-        "<0.1% of players at 1500 play it"
+        players_news(EN, &few),
+        text::tutor_players(EN, &format!("<{}", text::percent_of(EN, 0.1, 1)), "1500")
     );
     assert_eq!(
         players_news(Language::Fr, &few),
-        "<0,1\u{a0}% des joueurs de 1500 le jouent"
+        text::tutor_players(Language::Fr, "<0,1\u{a0}%", "1500")
     );
 }

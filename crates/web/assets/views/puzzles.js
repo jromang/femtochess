@@ -1,4 +1,4 @@
-import { act } from "../api.js";
+import { ask } from "../api.js";
 import { draw } from "../board.js";
 import {
   $,
@@ -95,7 +95,7 @@ export function puzzleEditor(initial, index = -1, after) {
   /** What was written, unless something is wrong with it: the player reads what. */
   async function check() {
     const fen = tidy(position.value);
-    const legal = await act("validatePosition", fen);
+    const legal = await ask({ isLegal: { fen } });
     if (!position.isConnected || !$("modal").open || tidy(position.value) !== fen) return;
     if (!legal) {
       error.textContent = t("invalid-position");

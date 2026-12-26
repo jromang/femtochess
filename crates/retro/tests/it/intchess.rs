@@ -1,9 +1,10 @@
 //! Intelligent Games' Intelligent Chess.
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, last_move, takeback};
+use crate::support::play::{engine_at, game, last_move, takeback};
 use crate::support::roms;
-use femtochess_retro::intchess::{IntelligentChess, Key, Machine, SET};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::intchess::{Key, Machine, Model};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
 const LEVELS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "8", "11", "12"];
@@ -12,11 +13,11 @@ const LEVELS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "8", "11", "12"];
 #[test]
 #[ignore = "needs the ROMs"]
 fn the_machine_plays_games() {
-    let set = roms::load(SET);
+    let set = roms::load(Model::IntelligentChess.set());
     let start = std::time::Instant::now();
-    let (_, moves) = game(&mut IntelligentChess::new(&set, LEVELS[0]), false, 12);
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
     eprintln!("as Black: {}", moves.join(" "));
-    let (_, moves) = game(&mut IntelligentChess::new(&set, LEVELS[0]), true, 8);
+    let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
     eprintln!("as White: {}", moves.join(" "));
     eprintln!("{:.1?}", start.elapsed());
 }
@@ -26,8 +27,8 @@ fn the_machine_plays_games() {
 #[test]
 #[ignore = "needs the ROMs"]
 fn every_level_is_taken() {
-    let set = roms::load(SET);
-    let mut fresh = Machine::new(&set);
+    let set = roms::load(Model::IntelligentChess.set());
+    let mut fresh = Machine::new(Model::IntelligentChess, &set);
     fresh.run(0.5, &NEVER).expect("runs");
     fresh.reset();
     fresh.run(0.5, &NEVER).expect("runs");
@@ -43,8 +44,8 @@ fn every_level_is_taken() {
 #[test]
 #[ignore = "needs the ROMs"]
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
-    let set = roms::load(SET);
-    let mut machine = IntelligentChess::new(&set, LEVELS[0]);
+    let set = roms::load(Model::IntelligentChess.set());
+    let mut machine = engine_at(&set, LEVELS[0]);
     takeback(&mut machine);
 }
 
@@ -54,8 +55,8 @@ fn a_takeback_goes_back_to_the_machine_as_it_was() {
 #[ignore = "a measure, read by hand"]
 fn measure_speed() {
     use femtochess_retro::follow::Hands;
-    let set = roms::load(SET);
-    let mut m = Machine::new(&set);
+    let set = roms::load(Model::IntelligentChess.set());
+    let mut m = Machine::new(Model::IntelligentChess, &set);
     m.run(0.5, &NEVER).expect("runs");
     m.reset();
     m.run(0.5, &NEVER).expect("runs");
@@ -72,9 +73,9 @@ fn measure_speed() {
 #[test]
 #[ignore = "needs the ROMs"]
 fn the_machines_promotion_is_followed() {
-    let set = roms::load(SET);
+    let set = roms::load(Model::IntelligentChess.set());
     let game = "e2e4 c7c5 b1c3 c5c4 f1c4 a7a6 d2d4 e7e6 c1f4 d7d5 e4d5 f8c5 d4c5 g8f6 d5e6 f6g8 \
                 e6f7 e8e7 d1d8 e7d8";
-    let m = last_move(&mut IntelligentChess::new(&set, LEVELS[0]), true, game);
+    let m = last_move(&mut engine_at(&set, LEVELS[0]), true, game);
     assert_eq!(uci(m), "f7f8q");
 }

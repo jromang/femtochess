@@ -1,0 +1,51 @@
+---
+source: crates/ui-model/tests/wording.rs
+---
+## en
+Knight f3
+e4
+b8, promotes to rook, check
+Castles kingside
+e takes d5
+Knight takes d5
+Rook h8, checkmate
+## fr
+Cavalier f3
+e4
+b8, promotion en tour, échec
+Petit roque
+e prend d5
+Cavalier prend d5
+Tour h8, échec et mat
+## de
+Springer f3
+e4
+b8, wird Turm, Schach
+Kurze Rochade
+e schlägt d5
+Springer schlägt d5
+Turm h8, Matt
+## nl
+Paard f3
+e4
+b8, promoveert tot toren, schaak
+Korte rokade
+e slaat d5
+Paard slaat d5
+Toren h8, mat
+## es
+Caballo f3
+e4
+b8, corona torre, jaque
+Enroque corto
+e toma d5
+Caballo toma d5
+Torre h8, jaque mate
+## it
+Cavallo f3
+e4
+b8, promozione a Torre, scacco
+Arrocco corto
+e prende in d5
+Cavallo prende in d5
+Torre h8, scacco matto

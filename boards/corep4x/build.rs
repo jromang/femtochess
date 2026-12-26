@@ -70,7 +70,14 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(esp_idf_cache_l2_cache_256kb)");
     println!("cargo:rerun-if-changed=pack.py");
     idf.output();
+    // The interface's thread restarts the board when it hangs (src/watchdog.rs).
+    assert!(
+        idf.get("esp_idf_esp_task_wdt_panic").is_some(),
+        "refresh sdkconfig: the task watchdog only warns"
+    );
     let mut link = embuild::espidf::sysenv::link_args().expect("IDF link arguments");
+    // ESP-IDF's panic handler goes through components/femtochess_crash first.
+    link.args.push("-Wl,--wrap=esp_panic_handler".into());
     if std::env::var("PROFILE").as_deref() == Ok("release") {
         assert!(
             idf.get("esp_idf_spiram_allow_noinit_seg_external_memory")

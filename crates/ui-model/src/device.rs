@@ -3,7 +3,7 @@
 
 use femtochess_platform::{Capabilities, Part, Presence};
 
-use crate::{Command, Language, text};
+use crate::{Language, Ui, text};
 
 /// Every part: the screens' assumption until the host tells them what the device has.
 pub(crate) fn everything() -> Capabilities {
@@ -44,47 +44,23 @@ pub(crate) fn missing_short(
     }
 }
 
-/// The part a command needs: the network for Lichess, the Wi-Fi set-up and the computers of the
-/// network; the loudspeaker for the sounds and the voice; the card for the recorded games.
-pub(crate) fn needs(command: Command) -> Option<Part> {
-    match command {
-        Command::OpenLichess
-        | Command::OpenLichessAccount
-        | Command::LichessAction
-        | Command::Seek(_)
-        | Command::OpenAi
-        | Command::StartAi
-        | Command::AcceptChallenge
-        | Command::OpenWeb
-        | Command::ToggleWeb
-        | Command::OpenWifi
-        | Command::WifiSetup
-        | Command::WifiForget
-        | Command::OpenComputers
-        | Command::FindComputers
-        | Command::UseComputer(_)
-        | Command::CheckUpdates
-        | Command::DownloadUpdate => Some(Part::Wifi),
-        Command::OpenSoundSettings
-        | Command::SetSound(_)
-        | Command::OpenVoices
-        | Command::SetVoice(_)
-        | Command::SetSpeak(_)
-        | Command::TryVoice => Some(Part::AudioOut),
-        Command::OpenGames | Command::OpenPuzzles | Command::OpenOpenings => Some(Part::Card),
-        _ => None,
+impl Ui {
+    /// What the device has, as the screens show it.
+    pub fn capabilities(&self) -> &Capabilities {
+        &self.capabilities
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{OnlineRequest, Ui, View, view};
+    use crate::{Command, OnlineRequest, View, view};
     use femtochess_core::preferences::{Opponent, Preferences, SoundLevel};
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;
 
     const T: Duration = Duration::ZERO;
+    const EN: Language = Language::En;
 
     /// Everything but `lacking`, which the device has none of, or which failed at its start.
     fn without(lacking: &[Part], failed: bool) -> Capabilities {
@@ -98,22 +74,15 @@ mod tests {
         capabilities
     }
 
-    /// The settings list: each row's label, value, and whether it is enabled.
-    fn rows(ui: &Ui, s: &Session) -> Vec<(String, String, bool)> {
+    /// The row of the settings list that opens a page: its value, and whether it is enabled.
+    fn row(ui: &Ui, s: &Session, opens: Command) -> (String, bool) {
         let View::Settings(list) = view(s, ui, "Maia", T) else {
             panic!("the settings")
         };
         list.rows
             .into_iter()
-            .map(|r| (r.label, r.value, r.enabled))
-            .collect()
-    }
-
-    fn row(ui: &Ui, s: &Session, label: &str) -> (String, bool) {
-        rows(ui, s)
-            .into_iter()
-            .find(|r| r.0 == label)
-            .map(|r| (r.1, r.2))
+            .find(|r| r.command == opens)
+            .map(|r| (r.value, r.enabled))
             .expect("the row")
     }
 
@@ -134,8 +103,8 @@ mod tests {
         let mut s = Session::new(Settings::default());
         let mut ui = Ui::new(with_computer(), vec![Opponent::HumanLike], 1);
         for (failed, why) in [
-            (false, "No Wi-Fi on this device"),
-            (true, "The radio module did not start"),
+            (false, text::part_absent(EN, Part::Wifi)),
+            (true, text::part_failed(EN, Part::Wifi)),
         ] {
             ui.set_capabilities(without(&[Part::Wifi], failed));
             ui.apply(&mut s, Command::OpenNewGame, T);
@@ -153,13 +122,16 @@ mod tests {
             assert!(matches!(view(&s, &ui, "Maia", T), View::NewGame(_)));
 
             ui.apply(&mut s, Command::OpenSettings, T);
-            assert_eq!(row(&ui, &s, "Wi-Fi"), (why.to_string(), false));
-            assert_eq!(row(&ui, &s, "Lichess"), (why.to_string(), false));
+            assert_eq!(row(&ui, &s, Command::OpenWifi), (why.clone(), false));
             assert_eq!(
-                row(&ui, &s, "Computer engine"),
-                (format!("Study PC · {why}"), false)
+                row(&ui, &s, Command::OpenLichessAccount),
+                (why.clone(), false)
             );
-            assert!(row(&ui, &s, "Sound and voice").1);
+            assert_eq!(
+                row(&ui, &s, Command::OpenComputers),
+                (text::kept_unused(EN, "Study PC", &why), false)
+            );
+            assert!(row(&ui, &s, Command::OpenSoundSettings).1);
             for command in [
                 Command::OpenWifi,
                 Command::OpenLichessAccount,
@@ -184,9 +156,9 @@ mod tests {
         assert_eq!(new_game.online, "Lichess");
         assert!(new_game.opponents[1].enabled && new_game.opponents[1].selected);
         ui.apply(&mut s, Command::OpenSettings, T);
-        assert!(row(&ui, &s, "Wi-Fi").1 && row(&ui, &s, "Lichess").1);
+        assert!(row(&ui, &s, Command::OpenWifi).1 && row(&ui, &s, Command::OpenLichessAccount).1);
         assert_eq!(
-            row(&ui, &s, "Computer engine"),
+            row(&ui, &s, Command::OpenComputers),
             ("Study PC".to_string(), true)
         );
         let applied = ui.apply(&mut s, Command::OpenComputers, T);
@@ -216,13 +188,13 @@ mod tests {
         // Lost while its page is open: back to the list.
         ui.set_capabilities(without(&[Part::AudioOut], true));
         assert_eq!(
-            row(&ui, &s, "Sound and voice"),
-            ("The sound chip did not start".to_string(), false)
+            row(&ui, &s, Command::OpenSoundSettings),
+            (text::part_failed(EN, Part::AudioOut), false)
         );
         ui.set_capabilities(without(&[Part::AudioOut], false));
         assert_eq!(
-            row(&ui, &s, "Sound and voice"),
-            ("No sound on this device".to_string(), false)
+            row(&ui, &s, Command::OpenSoundSettings),
+            (text::part_absent(EN, Part::AudioOut), false)
         );
         for command in [
             Command::OpenSoundSettings,
@@ -238,8 +210,8 @@ mod tests {
         assert_eq!(ui.preferences(), &prefs);
         ui.set_capabilities(everything());
         assert_eq!(
-            row(&ui, &s, "Sound and voice"),
-            ("Essential · Al".to_string(), true)
+            row(&ui, &s, Command::OpenSoundSettings),
+            (format!("{} · Al", text::essential(EN)), true)
         );
         ui.apply(&mut s, Command::OpenSoundSettings, T);
         assert!(matches!(view(&s, &ui, "Maia", T), View::Sound(_)));
@@ -271,13 +243,13 @@ mod tests {
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
         ui.apply(&mut s, Command::OpenSettings, T);
         assert_eq!(
-            row(&ui, &s, "Opening book"),
-            ("None on the card".to_string(), false)
+            row(&ui, &s, Command::OpenBooks),
+            (text::no_books_on_card(EN), false)
         );
         ui.set_capabilities(without(&[Part::Card], false));
         assert_eq!(
-            row(&ui, &s, "Opening book"),
-            ("No SD card".to_string(), false)
+            row(&ui, &s, Command::OpenBooks),
+            (text::part_absent(EN, Part::Card), false)
         );
     }
 
@@ -303,11 +275,11 @@ mod tests {
             ui.apply(s, Command::Home, T);
             v.hint
         };
-        assert_eq!(card(&ui, &s), "Board disconnected");
-        assert_eq!(hint(&mut ui, &mut s), text::board_lost_set_up(Language::En));
+        assert_eq!(card(&ui, &s), text::board_disconnected(EN));
+        assert_eq!(hint(&mut ui, &mut s), text::board_lost_set_up(EN));
         for (failed, why) in [
-            (false, "No e-board link on this device"),
-            (true, "The e-board port did not start"),
+            (false, text::part_absent(EN, Part::Eboard)),
+            (true, text::part_failed(EN, Part::Eboard)),
         ] {
             ui.set_capabilities(without(&[Part::Eboard], failed));
             assert_eq!(card(&ui, &s), why);

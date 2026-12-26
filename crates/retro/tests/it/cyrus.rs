@@ -1,9 +1,10 @@
 //! Lang's Cyrus on La Régence and the Chess 2001.
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{game, replay, takeback};
+use crate::support::play::{Find, engine_at, game, replay, takeback};
 use crate::support::roms;
-use femtochess_retro::cyrus::{Cyrus, Key, Machine, Model};
+use femtochess_retro::cyrus::{Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position};
 
@@ -23,9 +24,9 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Cyrus::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Cyrus::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -56,7 +57,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut machine = Cyrus::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         takeback(&mut machine);
     }
 }
@@ -89,7 +90,7 @@ fn speed() {
 fn the_players_castling_is_followed() {
     for model in [Model::Regence, Model::Chess2001] {
         let set = roms::load(model.set());
-        let mut machine = Cyrus::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let plan = [
             "e2e4", "g1f3", "f1c4", "f1e2", "f1d3", "f1b5", "e1g1", "f1e1",
         ];
@@ -101,11 +102,9 @@ fn the_players_castling_is_followed() {
                 break;
             }
             let m = if position.turn() == Color::Black {
-                let m = machine
-                    .find(&position, &history, &NEVER)
-                    .unwrap_or_else(|| {
-                        panic!("{model:?}: the machine's move after {}", moves.join(" "))
-                    });
+                let m = machine.find(&position, &history).unwrap_or_else(|| {
+                    panic!("{model:?}: the machine's move after {}", moves.join(" "))
+                });
                 assert!(position.is_legal(m), "{}", uci(m));
                 m
             } else {
@@ -127,7 +126,7 @@ fn the_players_castling_is_followed() {
         assert!(moves.iter().any(|m| m == "e1g1"), "{model:?}: no castling");
         if moves.iter().any(|m| m == "f1e1") && !position.is_game_over() {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("{model:?}: no move after the rook's"));
             assert!(position.is_legal(m));
         }
@@ -142,14 +141,14 @@ fn the_players_castling_is_followed() {
 fn the_machines_promotion_is_read() {
     let model = Model::Regence;
     let set = roms::load(model.set());
-    let mut machine = Cyrus::new(model, &set, "2");
+    let mut machine = engine_at(&set, "2");
     let (mut position, mut history) = replay(
         &mut machine,
         false,
         "b2b4 e7e5 g1f3 e5e4 b1c3 e4f3 e2e3 f3g2 d1g4",
     );
     let promotion = machine
-        .find(&position, &history, &NEVER)
+        .find(&position, &history)
         .expect("the machine's promotion");
     assert_eq!(uci(promotion), "g2h1q");
     position.play_unchecked(promotion);
@@ -159,7 +158,7 @@ fn the_machines_promotion_is_read() {
     history.push(position.clone());
     if !position.is_game_over() {
         let next = machine
-            .find(&position, &history, &NEVER)
+            .find(&position, &history)
             .expect("a move after the promotion");
         assert!(position.is_legal(next));
     }

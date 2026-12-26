@@ -21,7 +21,7 @@ use femtochess_engines::{Analysis, Line, Score};
 use femtochess_i18n::Language;
 use femtochess_lichess::analysis::Help;
 use femtochess_lichess::service::{Account, Event};
-use femtochess_platform::{ReadSeek, TimeSource};
+use femtochess_platform::{Capabilities, Cause, Content, ReadSeek, Recovery, TimeSource};
 use femtochess_puzzles::{Builder, Puzzles};
 use femtochess_remote::service::{Computer, Event as ComputerEvent, Pairing};
 use femtochess_update::{Available, NewFile, NewFirmware, Offer, State as UpdateState, Version};
@@ -30,7 +30,7 @@ use femtochess_wifi::service::{Setup, State as WifiState};
 use crate::games::{Entry, GamesNews, GamesRequest};
 use crate::repertoire::{Opened, RepertoireNews, RepertoireRequest};
 use crate::tutor::Lines;
-use crate::{Command, Ui, View, VintageTab, view};
+use crate::{Applied, Command, Ui, View, VintageTab, view};
 
 /// 25 December 2026, 09:30 UTC.
 const CHRISTMAS: u64 = 1_798_191_000;
@@ -45,15 +45,24 @@ const ITALIAN: &str = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 ( 3... Bc5 4. c3 ) \
     4. Ng5 { Attacks f7 a second time. } d5 5. exd5 Na5 6. Bb5+ *";
 
 /// A device, its e-board and its player.
-struct Table {
-    session: Session,
-    ui: Ui,
+#[derive(Clone, Debug)]
+pub struct Table {
+    pub session: Session,
+    pub ui: Ui,
     /// The time since the start: each step takes a second.
-    now: Duration,
+    pub now: Duration,
     opponent: &'static str,
+    /// The engine's last search: its id and position.
+    search: Option<(u64, Chess)>,
 }
 
 impl Table {
+    /// The sample of this name, in `language`.
+    pub fn sample(name: &str, language: Language) -> Option<Table> {
+        let (_, scene) = all().find(|(sample, _)| *sample == name)?;
+        Some(scene(language))
+    }
+
     /// A device with everything, its card full, in `language`; nothing on the board yet.
     fn new(language: Language) -> Table {
         let prefs = Preferences {
@@ -99,6 +108,7 @@ impl Table {
             ui,
             now: Duration::ZERO,
             opponent: "Maia 1500",
+            search: None,
         }
     }
 
@@ -114,7 +124,7 @@ impl Table {
     }
 
     /// The board shows `board` long enough to be believed.
-    fn show(&mut self, board: &Board) -> Vec<Effect> {
+    pub fn show(&mut self, board: &Board) -> Vec<Effect> {
         self.step();
         let codes = codes_from_board(board, Orientation::WhiteBottom);
         let mut effects = self.session.on_board(&codes, self.now);
@@ -122,7 +132,29 @@ impl Table {
         effects.extend(self.ui.puzzle_follow(&mut self.session, self.now).0);
         effects.extend(self.ui.opening_follow(&mut self.session, self.now).0);
         self.ui.tutor_follow(&self.session, self.now);
+        self.ask(&effects);
         effects
+    }
+
+    /// The engine's part of what was asked: the search it works on.
+    fn ask(&mut self, effects: &[Effect]) {
+        for effect in effects {
+            if let Effect::Search { id, position, .. } = effect {
+                self.search = Some((*id, position.clone()));
+            }
+        }
+    }
+
+    /// The engine answers its last search with the `n`th legal move, modulo how many there are.
+    pub fn answer_anything(&mut self, n: usize) {
+        let Some((id, position)) = self.search.take() else {
+            return;
+        };
+        let moves = position.legal_moves();
+        if let Some(&reply) = moves.get(n % moves.len().max(1)) {
+            self.step();
+            self.session.on_engine_move(id, reply, self.now);
+        }
     }
 
     /// The board shows the game's position after `uci`.
@@ -156,28 +188,34 @@ impl Table {
         }
     }
 
-    /// The commands touched one after the other, the card's lists answered.
+    /// A command touched, the card's lists answered: what it changed.
+    pub fn run(&mut self, command: Command) -> Applied {
+        self.step();
+        let applied = self.ui.apply(&mut self.session, command, self.now);
+        let mut games = applied.games.clone();
+        while let Some(request) = games {
+            games = self.ui.on_games(card_games(request));
+        }
+        let mut repertoire = applied.repertoire.clone();
+        while let Some(request) = repertoire {
+            repertoire = self.ui.on_repertoire(card_repertoire(request));
+        }
+        self.ask(&applied.effects);
+        applied
+    }
+
     fn touch(&mut self, commands: impl IntoIterator<Item = Command>) {
         for command in commands {
-            self.step();
-            let applied = self.ui.apply(&mut self.session, command, self.now);
-            let mut games = applied.games;
-            while let Some(request) = games {
-                games = self.ui.on_games(card_games(request));
-            }
-            let mut repertoire = applied.repertoire;
-            while let Some(request) = repertoire {
-                repertoire = self.ui.on_repertoire(card_repertoire(request));
-            }
+            self.run(command);
         }
     }
 
-    fn lichess(&mut self, event: Event) {
+    pub fn lichess(&mut self, event: Event) {
         self.step();
         self.ui.on_lichess(&mut self.session, event, self.now);
     }
 
-    fn view(&self) -> View {
+    pub fn view(&self) -> View {
         view(&self.session, &self.ui, self.opponent, self.now)
     }
 }
@@ -288,6 +326,7 @@ fn release() -> Available {
     Available {
         release: version("0.3.0"),
         firmware: Some(NewFirmware {
+            sha256: "1".repeat(64),
             version: version("0.3.0"),
             size: 10_885_488,
         }),
@@ -311,7 +350,7 @@ fn release() -> Available {
 }
 
 /// Lichess's side of a game against its AI, the player Black.
-fn lichess_game(moves: &str, status: &str, more: &str) -> Event {
+pub fn lichess_game(moves: &str, status: &str, more: &str) -> Event {
     let state = format!(
         r#"{{"type":"gameState","moves":"{moves}","wtime":590000,"btime":600000,"winc":5000,"binc":5000,"status":"{status}"{more}}}"#
     );
@@ -360,6 +399,25 @@ fn at(language: Language, commands: impl IntoIterator<Item = Command>) -> Table 
     table
 }
 
+/// Home after a crash, `after` so many seconds.
+fn crashed(language: Language, cause: Cause, content: Content, after: u64) -> Table {
+    let mut table = Table::new(language);
+    if content == Content::LeftOut {
+        table.ui.set_capabilities(Capabilities {
+            card: false,
+            ..crate::device::everything()
+        });
+    }
+    let recovery = Recovery {
+        cause,
+        reported: true,
+        content,
+    };
+    table.ui.recovered(&recovery, table.now);
+    table.now += Duration::from_secs(after);
+    table
+}
+
 /// Gaia's analysis of the starting position, with what Lichess says of it.
 fn analysing(language: Language, help: Help) -> Table {
     let mut t = at(language, [Command::Analyse]);
@@ -380,7 +438,7 @@ fn analysing(language: Language, help: Help) -> Table {
     t
 }
 
-const HOME: [Sample; 7] = [
+const HOME: [Sample; 11] = [
     ("home", Table::new),
     ("home-notice", |l| {
         let mut t = Table::new(l);
@@ -398,6 +456,19 @@ const HOME: [Sample; 7] = [
         let copies = ["config/repertoires.toml.bad", "config/puzzles.toml.bad"];
         t.ui.kept_aside(&copies.map(String::from), t.now);
         t
+    }),
+    ("home-crash", |l| {
+        let message = "index out of bounds: the len is 3 but the index is 7".into();
+        crashed(l, Cause::Error(message), Content::Read, 0)
+    }),
+    ("home-crash-report", |l| {
+        crashed(l, Cause::Unknown, Content::Read, 10)
+    }),
+    ("home-frozen", |l| {
+        crashed(l, Cause::Frozen, Content::Read, 0)
+    }),
+    ("home-without-content", |l| {
+        crashed(l, Cause::Unknown, Content::LeftOut, 0)
     }),
     ("set-up", |l| {
         let mut t = Table::new(l);

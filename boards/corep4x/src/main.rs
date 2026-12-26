@@ -51,9 +51,12 @@ mod board;
 mod board_bench;
 mod chips;
 mod clock;
+mod crash;
 mod display;
 #[cfg(feature = "emu")]
 mod emu;
+#[cfg(any(feature = "emu", feature = "faults"))]
+mod fault;
 mod heap;
 mod hosted;
 mod https;
@@ -75,6 +78,7 @@ mod tasks;
 mod touch;
 mod update;
 mod usb;
+mod watchdog;
 mod wifi;
 
 use std::cell::RefCell;
@@ -85,10 +89,10 @@ use std::time::{Duration, Instant};
 
 use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
-use femtochess_app::{App, Config, OpenSpeaker, Parts};
+use femtochess_app::{App, Config, OpenSpeaker, Overrides, Parts};
 #[cfg(feature = "board-bench")]
 use femtochess_nn::Packed;
-use femtochess_platform::{AudioOut, BleUart, Capabilities, Part, Screen, Secrets};
+use femtochess_platform::{AudioOut, BleUart, Capabilities, Content, Part, Screen, Secrets};
 use femtochess_ui::slint::{self, ComponentHandle};
 use femtochess_ui_model::{LinkStatus, Power};
 use log::{error, info, warn};
@@ -118,6 +122,9 @@ fn main() {
         _ => warn!("L1 data cache: unexpected boot mode, requested mode 0"),
     }
     info!("FemtoChess {} on the CoreP4X", update::VERSION);
+    #[cfg(any(feature = "emu", feature = "faults"))]
+    fault::announce();
+    let (last_crash, progress) = crash::open();
     heap::log_failures();
     // The installer's questions over USB answered from the start.
     let console = improv::start();
@@ -130,8 +137,10 @@ fn main() {
         5,
         tasks::APP_STACK,
         Box::new(move || {
-            if let Err(e) = run(console) {
-                error!("the application stopped: {e}");
+            // Without the application the screen would stay as it is until the power goes: a crash
+            // tells why, and the next start may do better.
+            if let Err(e) = run(console, last_crash, progress) {
+                crash::stop(&e);
             }
         }),
     );
@@ -205,7 +214,7 @@ fn updates() -> femtochess_app::Updates {
     #[cfg(feature = "emu")]
     let source = femtochess_update::Source {
         base: emu::UPDATES.to_string(),
-        trusted: femtochess_update::Trusted::ReleaseAndTest,
+        trusted: update::TRUSTED,
         board: femtochess_update::BOARD.to_string(),
     };
     #[cfg(not(feature = "emu"))]
@@ -218,7 +227,11 @@ fn updates() -> femtochess_app::Updates {
 
 /// The application and its loop, on the application's thread.
 #[expect(clippy::too_many_lines, reason = "to be split by #304")]
-fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
+fn run(
+    mut console: Option<improv::Console>,
+    last_crash: Option<crash::LastCrash>,
+    mut progress: crash::Progress,
+) -> Result<(), Error> {
     // The fonts and the engines' tables, unpacked on the other core while the drivers start.
     #[cfg(packed_assets)]
     let assets = tasks::spawn(
@@ -302,6 +315,10 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // while an install may run.
     let mut radio = None;
     let may_install = early.may_install();
+    // From here on every wait is bounded: longer, it hangs. (The kernels' check before takes its
+    // time.)
+    let watchdog = watchdog::Watchdog::watch()?;
+    progress.stage("the bring-up");
     let mut board = board::bring_up(|| {
         if !may_install {
             radio = net::start();
@@ -312,14 +329,21 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         .join()
         .map_err(|_| "the fonts and tables not unpacked")?;
     tasks::report("bring-up");
+    watchdog.feed();
     if !board.card() {
         warn!("no SD card at {SD}: no Maia, no Gaia, no books, voices nor ROMs; nothing saved");
     }
+    // The crash before this start, on the card before anything else may crash.
+    let recovery = last_crash
+        .as_ref()
+        .map(|crash| crash.save(board.card(), early.failed_starts(), early.content()));
     // The install mode (#58): returns when nothing installs at this start.
     if may_install {
-        install::run(&early, &mut board, &mut install_store);
+        progress.stage("the install mode");
+        install::run(&early, &mut board, &mut install_store, &watchdog);
         radio = net::start();
     }
+    progress.stage("the drivers' start");
     drop(install_store);
     // Built for esp-emu to fail at every start (the rescue's test), it fails here.
     #[cfg(feature = "emu")]
@@ -327,11 +351,11 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // Maia's passes with the board's kernels and with Rust's, with its int8 weights on the card,
     // and the check's verdict; the board's kernels stay installed whatever it says.
     #[cfg(feature = "pie-check")]
-    pie_check::maia(std::path::Path::new(SD), pie_verdicts.maia);
+    watchdog.paused(|| pie_check::maia(std::path::Path::new(SD), pie_verdicts.maia));
     // Gaia's evaluations and searches with the board's kernels and with Rust's, with its network
     // on the card; its kernels stay installed whatever the check says.
     #[cfg(feature = "pie-check")]
-    pie_check::gaia(std::path::Path::new(SD), pie_verdicts.gaia);
+    watchdog.paused(|| pie_check::gaia(std::path::Path::new(SD), pie_verdicts.gaia));
     #[cfg(feature = "board-bench")]
     time_matrix_product();
     let mut store = nvs::NvsStore::open(partition.clone())?;
@@ -389,7 +413,8 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         let touches = touch.and_then(|touch| touch.read_on_thread().ok());
         let language = card_language();
         if let (Some(codec), Some(touches)) = (codec, &touches)
-            && let Err(e) = recorder::run(codec, &board, touches, &mut display, &window, language)
+            && let Err(e) = watchdog
+                .paused(|| recorder::run(codec, &board, touches, &mut display, &window, language))
         {
             error!("the voice recorder: {e}");
         }
@@ -406,6 +431,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     #[cfg(feature = "test-sound")]
     let speaker = speaker.and_then(test_sound);
     // 18. The C6 module and Wi-Fi, waited for.
+    watchdog.feed();
     let (network, mut clock, bluetooth) = match radio.map(net::Pending::finish) {
         Some(((network, clock), bluetooth)) => (Some(network), Some(clock), Some(bluetooth)),
         None => (None, None, None),
@@ -415,6 +441,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     #[cfg(feature = "emu")]
     let network = network.map(emu::mirror_releases);
     // 19. Bluetooth LE on the same module, waited for.
+    watchdog.feed();
     let bluetooth = match bluetooth {
         Some(bluetooth) => bluetooth.finish(),
         None => {
@@ -450,11 +477,11 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     {
         if compare_regions {
             println!("P4REGIONS OFF");
-            board_bench::run(&mut display, &window)?;
+            watchdog.paused(|| board_bench::run(&mut display, &window))?;
             femtochess_retro::rv32::install_regions(jit::region::publish);
             println!("P4REGIONS ON");
         }
-        board_bench::run(&mut display, &window)?;
+        watchdog.paused(|| board_bench::run(&mut display, &window))?;
     }
     let config = Config {
         seed: getrandom::u64()?,
@@ -467,8 +494,19 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         rom_directory: Some(sdcard::rom_directory),
         list_folder: Some(sdcard::list_folder),
         updates: updates(),
+        overrides: Overrides {
+            // The card's preferences, left out with the rest, had it.
+            language: last_crash
+                .as_ref()
+                .filter(|_| early.content() == Content::LeftOut)
+                .and_then(crash::LastCrash::language),
+            ..Overrides::default()
+        },
+        recovery,
         ..Config::default()
     };
+    #[cfg(any(feature = "emu", feature = "faults"))]
+    let mut fault = fault::planned(early.content(), nvs::NvsStore::open(partition.clone())?);
     let board_update = update::BoardUpdate::new(nvs::NvsStore::open(partition.clone())?);
     let parts = Parts {
         capabilities,
@@ -494,6 +532,19 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     // the first and last counts, and at most two intermediate updates a second.
     let mut last_draw = Instant::now();
     let app = App::new_with_progress(config, parts, |stage, lang| {
+        watchdog.feed();
+        progress.language(lang);
+        progress.stage(match stage {
+            femtochess_ui::BootStage::Hardware => "starting the application",
+            femtochess_ui::BootStage::Tables => "reading the endgame tables",
+            femtochess_ui::BootStage::Engine => "building the engine",
+            femtochess_ui::BootStage::Roms { .. } => "reading the ROMs",
+            femtochess_ui::BootStage::Openings => "reading the openings",
+        });
+        #[cfg(any(feature = "emu", feature = "faults"))]
+        if matches!(stage, femtochess_ui::BootStage::Roms { .. }) {
+            fault.read_roms();
+        }
         if let femtochess_ui::BootStage::Roms { checked, total } = stage
             && checked > 0
             && checked < total
@@ -505,6 +556,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
         display.refresh(window.window());
         last_draw = Instant::now();
     })?;
+    watchdog.feed();
     let app = Rc::new(RefCell::new(app));
     let timings = app.borrow().timings();
     info!(
@@ -521,6 +573,7 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
             .ok()
     });
 
+    progress.stage("running");
     let mut first = true;
     let mut reported = Instant::now();
     let mut touching = false;
@@ -528,6 +581,9 @@ fn run(mut console: Option<improv::Console>) -> Result<(), Error> {
     let mut retry_at = Instant::now();
     loop {
         let tick = Instant::now();
+        watchdog.feed();
+        #[cfg(any(feature = "emu", feature = "faults"))]
+        fault.happen();
         slint::platform::update_timers_and_animations();
         // The touches read since the last tick, outside any borrow of the application (their
         // callbacks borrow it).

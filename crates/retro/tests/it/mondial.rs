@@ -2,9 +2,10 @@
 //! IV, Modena).
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{ends_and_plays_on, game, takeback};
+use crate::support::play::{Find, ends_and_plays_on, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::mondial::{Machine, Model, Mondial};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::mondial::{Machine, Model};
 use shakmaty::{Chess, Color, Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
@@ -29,9 +30,9 @@ fn the_machines_play_games() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Mondial::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Mondial::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -62,7 +63,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Mondial2, Model::Smondial] {
         let set = roms::load(model.set());
-        let mut machine = Mondial::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         takeback(&mut machine);
     }
 }
@@ -106,7 +107,7 @@ fn the_machines_promotion_is_played() {
     ];
     for (model, game, promotion) in games {
         let set = roms::load(model.set());
-        let last = ends_and_plays_on(&mut Mondial::new(model, &set, levels(model)[0]), true, game);
+        let last = ends_and_plays_on(&mut engine_at(&set, levels(model)[0]), true, game);
         assert_eq!(uci(last), promotion, "{model:?}");
     }
 }
@@ -146,7 +147,7 @@ fn measure_find_a_promotion() {
         .and_then(|s| Model::of_set(&s))
         .unwrap_or(Model::Mondial2);
     let set = roms::load(model.set());
-    let mut machine = Mondial::new(model, &set, levels(model)[0]);
+    let mut machine = engine_at(&set, levels(model)[0]);
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let mut moves = Vec::new();
@@ -155,7 +156,7 @@ fn measure_find_a_promotion() {
             break;
         }
         let m = if position.turn() == Color::White {
-            machine.find(&position, &history, &NEVER).expect("a move")
+            machine.find(&position, &history).expect("a move")
         } else {
             giving_move(&position)
         };

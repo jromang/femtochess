@@ -8,11 +8,50 @@ use femtochess_core::estimate::{
 use femtochess_core::preferences::{ELO_MAX, ELO_MIN, FARTHEST, Preferences};
 use femtochess_core::session::{FinishedGame, Phase, Session};
 
-use crate::settings::SettingsScreen;
+use crate::command::RatingCommand;
+use crate::navigation::{Asked, Touch};
 use crate::training::TrainingChoice;
-use crate::{
-    Command, Language, Opponent, PlayerRating, RatingSource, Ui, clamp_elo, lichess_pool, text,
-};
+use crate::{Command, Language, Opponent, Ui, text};
+
+/// The player's rating: as they set it, from their Lichess account, by their games, else
+/// Maia's level.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerRating {
+    pub elo: u32,
+    pub source: RatingSource,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RatingSource {
+    /// Set in the settings.
+    Set,
+    /// The Lichess account's, in this pool.
+    Lichess(String),
+    /// By their games against Maia and the vintage machines; doubtful after a few.
+    Games { provisional: bool },
+    /// Unknown: Maia's level stands in.
+    Maia,
+}
+
+/// Lichess's pool for a time control: from base + 40 × increment, as Lichess sorts its games;
+/// per move, depth or nodes, rapid; a tournament control, classical.
+pub fn lichess_pool(cadence: femtochess_core::clock::Cadence) -> &'static str {
+    use femtochess_core::clock::Cadence;
+    match cadence {
+        Cadence::Game(tc) => match tc.base.as_secs() + 40 * tc.increment.as_secs() {
+            0..180 => "bullet",
+            180..480 => "blitz",
+            480..1500 => "rapid",
+            _ => "classical",
+        },
+        Cadence::Tournament { .. } => "classical",
+        _ => "rapid",
+    }
+}
+
+pub(crate) fn clamp_elo(elo: u32) -> u32 {
+    elo.clamp(ELO_MIN, ELO_MAX)
+}
 
 /// The names of the player and of a guest in the saved games.
 pub(crate) const PLAYER: &str = "Player";
@@ -28,8 +67,6 @@ pub(crate) struct Over {
     before: Estimate,
     /// Why it does not count.
     why: Option<Uncounted>,
-    /// Who played it is being asked.
-    asking: bool,
 }
 
 impl Over {
@@ -89,16 +126,27 @@ fn of(estimate: &Estimate) -> String {
         .map_or_else(String::new, |elo| shown(elo, estimate.provisional()))
 }
 
+/// The player's rating by their games, and what the game just over did to it.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Rating {
+    pub(crate) estimate: Estimate,
+    pub(crate) over: Option<Over>,
+    /// Someone else plays.
+    pub(crate) guest: bool,
+    /// The last game whose Maia took the player's level.
+    pub(crate) followed: Option<u64>,
+}
+
 impl Ui {
     /// To keep on the card.
     pub fn estimate(&self) -> &Estimate {
-        &self.estimate
+        &self.rating.estimate
     }
 
     /// Someone else than the player plays: nothing counts, until told otherwise or the device
     /// starts again.
     pub fn guest(&self) -> bool {
-        self.guest
+        self.rating.guest
     }
 
     /// The player's rating: as set in the settings; else their Lichess rating in the pool of the
@@ -118,10 +166,10 @@ impl Ui {
 
     /// The player's own rating, however doubtful; none for a guest, or before their first game.
     pub(crate) fn own_rating(&self) -> Option<(u32, RatingSource)> {
-        if self.guest {
+        if self.rating.guest {
             return None;
         }
-        self.rating_with(&self.estimate)
+        self.rating_with(&self.rating.estimate)
     }
 
     /// The player's own rating, their games saying `estimate`.
@@ -133,7 +181,7 @@ impl Ui {
         let rated = [pool, "rapid", "classical", "blitz"]
             .into_iter()
             .find_map(|name| {
-                let perf = self.lichess_ratings.get(name)?;
+                let perf = self.lichess.ratings.get(name)?;
                 let rating = perf.rating.filter(|_| perf.games > 0 && !perf.prov)?;
                 Some((name, rating))
             });
@@ -170,7 +218,7 @@ impl Ui {
             return false;
         }
         let game = Some(session.game_id());
-        if std::mem::replace(&mut self.followed, game) == game {
+        if std::mem::replace(&mut self.rating.followed, game) == game {
             return false;
         }
         let level = self.next_level();
@@ -196,7 +244,7 @@ impl Ui {
         match self.own_rating() {
             Some((elo, RatingSource::Lichess(pool))) => text::rating_lichess(lang, &pool, elo),
             Some((elo, source)) => rated(elo, &source),
-            None if self.guest => text::guest_plays(lang),
+            None if self.rating.guest => text::guest_plays(lang),
             None => text::rating_none(lang),
         }
     }
@@ -204,7 +252,7 @@ impl Ui {
     /// The opponent of the preferences, if its strength is known.
     fn rated_opponent(&self) -> Option<(u32, f64)> {
         match self.plays() {
-            Opponent::HumanLike => self.maia.then_some((self.prefs.elo, MAIA_DEVIATION)),
+            Opponent::HumanLike => self.card.maia.then_some((self.prefs.elo, MAIA_DEVIATION)),
             Opponent::Strong => None,
             // A cartridge's program is another one than its machine's.
             Opponent::Vintage if self.vintage_module().is_some() => None,
@@ -217,14 +265,19 @@ impl Ui {
 
     /// A game is over: it counts, or not. Whether the estimate changed: to keep.
     pub fn game_over(&mut self, session: &Session, finished: &FinishedGame) -> bool {
+        // A game over again, or another one: who played is to be asked anew.
+        if let Asked::WhoPlayed(_) = self.asked {
+            self.asked = Asked::Nothing;
+        }
         // Gone on with after its end, then over again: only the last end counts.
         let again = self
+            .rating
             .over
             .take()
             .filter(|over| over.game == finished.id && finished.end.is_some());
         let revised = again.as_ref().is_some_and(|over| over.why.is_none());
         if let Some(over) = again {
-            self.estimate = over.before;
+            self.rating.estimate = over.before;
         }
         self.count_game(session, finished) || revised
     }
@@ -241,7 +294,7 @@ impl Ui {
             return false;
         }
         let vintage = self.plays() == Opponent::Vintage;
-        let why = uncounted(finished, vintage).or(self.guest.then_some(Uncounted::Guest));
+        let why = uncounted(finished, vintage).or(self.rating.guest.then_some(Uncounted::Guest));
         let over = Over {
             game: finished.id,
             result: Result {
@@ -250,21 +303,21 @@ impl Ui {
                 deviation,
                 score: score(end.winner(), finished.human),
             },
-            before: self.estimate.clone(),
+            before: self.rating.estimate.clone(),
             why,
-            asking: false,
         };
         if why.is_none() {
-            self.estimate.count(&over.result);
+            self.rating.estimate.count(&over.result);
         }
-        self.over = Some(over);
+        self.rating.over = Some(over);
         why.is_none()
     }
 
     /// The last game over, while it is the session's.
     fn over(&self, session: &Session) -> Option<&Over> {
         let shown = matches!(session.phase(), Phase::Over(_));
-        self.over
+        self.rating
+            .over
             .as_ref()
             .filter(|over| shown && over.game == session.game_id())
     }
@@ -273,20 +326,21 @@ impl Ui {
     pub(crate) fn guest_plays(&self, session: &Session) -> bool {
         self.over(session)
             .filter(|over| over.open())
-            .map_or(self.guest, |over| over.why.is_some())
+            .map_or(self.rating.guest, |over| over.why.is_some())
     }
 
     /// Who played `game` as its record names them: the player, or a guest; and the player's
     /// rating when they played it, if it is known.
     pub fn signed(&self, game: u64) -> (&'static str, Option<u32>) {
         let over = self
+            .rating
             .over
             .as_ref()
             .filter(|over| over.game == game && over.open());
-        if over.map_or(self.guest, |over| over.why.is_some()) {
+        if over.map_or(self.rating.guest, |over| over.why.is_some()) {
             return (GUEST, None);
         }
-        let estimate = over.map_or(&self.estimate, |over| &over.before);
+        let estimate = over.map_or(&self.rating.estimate, |over| &over.before);
         let elo = self
             .rating_with(estimate)
             .filter(|(_, source)| *source != RatingSource::Games { provisional: true })
@@ -295,26 +349,25 @@ impl Ui {
     }
 
     /// Asks who played the game just over.
-    pub(crate) fn ask_who(&mut self, asking: bool) {
-        if let Some(over) = self.over.as_mut().filter(|over| over.open()) {
-            over.asking = asking;
+    pub(crate) fn ask_who(&mut self) {
+        if let Some(over) = self.rating.over.as_ref().filter(|over| over.open()) {
+            self.asked = Asked::WhoPlayed(over.game);
         }
     }
 
     /// The game just over was a guest's, or the player's after all. Whether the estimate
     /// changed.
     pub(crate) fn who_played(&mut self, guest: bool) -> bool {
-        let Some(over) = self.over.as_mut().filter(|over| over.open()) else {
+        let Some(over) = self.rating.over.as_mut().filter(|over| over.open()) else {
             return false;
         };
-        over.asking = false;
         let why = guest.then_some(Uncounted::Guest);
         if std::mem::replace(&mut over.why, why) == why {
             return false;
         }
-        self.estimate = over.before.clone();
+        self.rating.estimate = over.before.clone();
         if !guest {
-            self.estimate.count(&over.result);
+            self.rating.estimate.count(&over.result);
         }
         true
     }
@@ -326,7 +379,7 @@ impl Ui {
         let text = match over.why {
             Some(why) => text::not_counted(lang, why),
             None => {
-                let now = of(&self.estimate);
+                let now = of(&self.rating.estimate);
                 match over.before.elo() {
                     Some(_) => format!("{} → {now}", of(&over.before)),
                     None => now,
@@ -342,7 +395,10 @@ impl Ui {
 
     pub(crate) fn who_view(&self, session: &Session) -> Option<WhoView> {
         let lang = self.language();
-        self.over(session).filter(|over| over.asking)?;
+        let over = self.over(session)?;
+        if self.asked != Asked::WhoPlayed(over.game) {
+            return None;
+        }
         Some(WhoView {
             title: text::who_played(lang),
             detail: text::who_played_detail(lang),
@@ -351,46 +407,44 @@ impl Ui {
         })
     }
 
-    /// A command of the rating's page, `sure` when Start over was tapped just before: whether
-    /// the preferences changed, and the estimate.
-    pub(crate) fn rating_command(&mut self, command: Command, sure: bool) -> (bool, bool) {
+    /// Changes the player's rating, or what Maia's level takes from it.
+    pub(crate) fn rating_command(&mut self, command: RatingCommand, touch: &mut Touch<'_>) {
         let before = self.prefs.clone();
         match command {
-            Command::OpenRating => self.settings = Some(SettingsScreen::Rating),
-            Command::RatingByHand(true) if self.prefs.player_elo.is_none() => {
-                let elo = self.own_rating().map_or(self.prefs.elo, |own| own.0);
-                self.prefs.player_elo = Some(clamp_elo((elo + 25) / 50 * 50));
+            RatingCommand::RatingByHand(true) => {
+                if self.prefs.player_elo.is_none() {
+                    let elo = self.own_rating().map_or(self.prefs.elo, |own| own.0);
+                    self.prefs.player_elo = Some(clamp_elo((elo + 25) / 50 * 50));
+                }
             }
-            Command::RatingByHand(false) => self.prefs.player_elo = None,
-            Command::RatingDown | Command::RatingUp => {
-                let up = command == Command::RatingUp;
-                self.prefs.player_elo = self
-                    .prefs
-                    .player_elo
-                    .map(|elo| clamp_elo(if up { elo + 50 } else { elo.saturating_sub(50) }));
-            }
-            Command::MaiaFollows(follows) => {
+            RatingCommand::RatingByHand(false) => self.prefs.player_elo = None,
+            RatingCommand::RatingDown => self.step_rating(|elo| elo.saturating_sub(50)),
+            RatingCommand::RatingUp => self.step_rating(|elo| elo + 50),
+            RatingCommand::MaiaFollows(follows) => {
                 if follows != self.prefs.maia_follows.is_some() {
                     self.prefs.maia_follows = follows.then_some(0);
                 }
             }
-            Command::StartRatingOver if self.estimate.games > 0 => {
-                if sure {
-                    self.estimate = Estimate::default();
-                    self.over = None;
-                    return (false, true);
-                }
-                self.sure = true;
+            // Asked for twice.
+            RatingCommand::StartRatingOver if self.rating.estimate.games == 0 => {}
+            RatingCommand::StartRatingOver if touch.asked == Asked::ForgetRating => {
+                self.rating.estimate = Estimate::default();
+                self.rating.over = None;
+                touch.applied.estimate_changed = true;
             }
-            _ => {}
+            RatingCommand::StartRatingOver => self.asked = Asked::ForgetRating,
         }
-        (self.prefs != before, false)
+        touch.applied.preferences_changed = self.prefs != before;
+    }
+
+    fn step_rating(&mut self, step: fn(u32) -> u32) {
+        self.prefs.player_elo = self.prefs.player_elo.map(|elo| clamp_elo(step(elo)));
     }
 
     pub(crate) fn rating_view(&self) -> RatingView {
         let lang = self.language();
         let by_hand = self.prefs.player_elo.is_some();
-        let games = self.estimate.games;
+        let games = self.rating.estimate.games;
         let (headline, detail) = match self.own_rating() {
             Some((elo, RatingSource::Lichess(pool))) => {
                 (elo.to_string(), text::rating_from_lichess(lang, &pool))
@@ -405,16 +459,16 @@ impl Ui {
             ),
             Some((elo, _)) if games > 0 => (
                 elo.to_string(),
-                text::rating_beside(lang, &of(&self.estimate)),
+                text::rating_beside(lang, &of(&self.rating.estimate)),
             ),
             Some((elo, _)) => (elo.to_string(), text::rating_set(lang)),
-            None if self.guest => ("–".into(), text::guest_plays(lang)),
+            None if self.rating.guest => ("–".into(), text::guest_plays(lang)),
             None => ("–".into(), text::rating_none(lang)),
         };
         let follows = self.prefs.maia_follows.is_some();
         RatingView {
             title: text::your_rating(lang),
-            start_over: match (games, self.sure) {
+            start_over: match (games, self.asked == Asked::ForgetRating) {
                 (0, _) => String::new(),
                 (_, false) => text::rating_start_over(lang),
                 (_, true) => text::rating_sure(lang),
@@ -455,6 +509,7 @@ impl Ui {
             ],
             by_hand,
             games: self
+                .rating
                 .estimate
                 .last
                 .iter()
@@ -505,275 +560,4 @@ fn follow(draft: &mut Preferences, own: u32, over: i32) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{View, view};
-    use femtochess_core::game::{Game, GameEnd};
-    use femtochess_core::session::{Aids, Effect, Settings};
-    use femtochess_core::shakmaty::uci::UciMove;
-    use femtochess_core::shakmaty::{Color, Position};
-    use std::time::Duration;
-
-    const T: Duration = Duration::from_secs(1);
-
-    fn ui(prefs: Preferences) -> Ui {
-        let available = vec![Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
-        let mut ui = Ui::new(prefs, available, 1);
-        ui.set_maia(true);
-        ui
-    }
-
-    /// A game over, that `winner` won, the player White.
-    fn over(id: u64, winner: Color) -> FinishedGame {
-        let mut game = Game::new();
-        for _ in 0..12 {
-            let m = game.current().legal_moves()[0];
-            game.play(m);
-        }
-        FinishedGame {
-            id,
-            game,
-            human: Color::White,
-            switches: Vec::new(),
-            aids: Aids::default(),
-            recorded: false,
-            end: Some(GameEnd::Resignation { loser: !winner }),
-            online: false,
-        }
-    }
-
-    fn page(s: &Session, ui: &Ui) -> RatingView {
-        let View::Rating(v) = view(s, ui, "Maia 1500", T) else {
-            panic!("the rating's page")
-        };
-        v
-    }
-
-    fn new_game(s: &Session, ui: &Ui) -> crate::NewGameView {
-        let View::NewGame(v) = view(s, ui, "Maia 1500", T) else {
-            panic!("New game")
-        };
-        v
-    }
-
-    #[test]
-    fn games_against_maia_move_it() {
-        let s = Session::new(Settings::default());
-        let mut ui = ui(Preferences::default());
-        assert_eq!(ui.rating_row(), "After a game against Maia");
-        assert!(ui.game_over(&s, &over(1, Color::White)));
-        let first = ui.estimate().elo().expect("a rating");
-        assert!(first > 1600, "{first}");
-        assert_eq!(ui.rating_row(), format!("{first}?"));
-        // Too doubtful for the rest: Maia's level stands in.
-        assert_eq!(ui.player_rating().source, RatingSource::Maia);
-        // The same game over again, taken back since: its first end no longer counts.
-        let mut again = over(1, Color::White);
-        again.aids.taken_back = true;
-        assert!(ui.game_over(&s, &again));
-        assert_eq!(ui.estimate().games, 0);
-        // Not Gaia's, nor an online one's, nor an unfinished one.
-        let mut online = over(2, Color::White);
-        online.online = true;
-        let mut left = over(3, Color::White);
-        left.end = None;
-        for game in [online, left] {
-            assert!(!ui.game_over(&s, &game));
-        }
-        ui.prefs.opponent = Opponent::Strong;
-        assert!(!ui.game_over(&s, &over(4, Color::White)));
-        assert_eq!(ui.estimate().games, 0);
-    }
-
-    #[test]
-    fn a_guests_games_do_not_count() {
-        let mut s = Session::new(Settings::default());
-        let mut ui = ui(Preferences::default());
-        ui.apply(&mut s, Command::ToggleGuest, T);
-        assert!(!ui.game_over(&s, &over(1, Color::Black)));
-        assert_eq!(ui.signed(1), ("Guest", None));
-        // It was the player after all, then not.
-        let applied = ui.apply(&mut s, Command::WhoPlayed(false), T);
-        assert!(applied.estimate_changed && applied.save_again);
-        assert_eq!(ui.estimate().games, 1);
-        assert_eq!(ui.signed(1), ("Player", None));
-        assert_eq!(ui.signed(2).0, "Guest", "the next one");
-        let applied = ui.apply(&mut s, Command::WhoPlayed(true), T);
-        assert!(applied.estimate_changed);
-        assert_eq!(ui.estimate().games, 0);
-        assert!(!ui.apply(&mut s, Command::WhoPlayed(true), T).save_again);
-        // A game with a hint does not count, whoever played it.
-        ui.apply(&mut s, Command::ToggleGuest, T);
-        let mut hinted = over(2, Color::White);
-        hinted.aids.hint = true;
-        ui.game_over(&s, &hinted);
-        assert!(!ui.apply(&mut s, Command::WhoPlayed(false), T).save_again);
-        assert_eq!(ui.estimate().games, 0);
-    }
-
-    /// A vintage program the catalogue rates counts, unless it was hurried.
-    #[test]
-    fn games_against_the_vintage_machines() {
-        let s = Session::new(Settings::default());
-        let program = femtochess_core::vintage::PROGRAMS
-            .iter()
-            .find(|p| p.elo.is_some())
-            .expect("one with a rating");
-        let mut ui = ui(Preferences {
-            opponent: Opponent::Vintage,
-            vintage: program.set.into(),
-            ..Preferences::default()
-        });
-        ui.set_vintages(vec![program.set.to_string()]);
-        let mut hurried = over(1, Color::White);
-        hurried.aids.moved_now = true;
-        assert!(!ui.game_over(&s, &hurried));
-        assert!(ui.game_over(&s, &over(2, Color::White)));
-        assert!(ui.estimate().elo() > program.elo.map(u32::from));
-        ui.prefs.vintage = "turochamp".into();
-        assert!(!ui.game_over(&s, &over(3, Color::White)), "no rating");
-    }
-
-    /// The end of a game on the board: the rating before and after, then who played.
-    #[test]
-    fn the_end_of_a_game_tells_it() {
-        let mut s = Session::new(Settings::default());
-        let mut ui = ui(Preferences::default());
-        ui.prefs.color = crate::ColorChoice::White;
-        ui.apply(&mut s, Command::OpenNewGame, T);
-        ui.apply(&mut s, Command::Start, T);
-        let start = femtochess_core::board::codes_from_board(
-            &femtochess_core::shakmaty::Board::new(),
-            femtochess_core::board::Orientation::WhiteBottom,
-        );
-        s.on_board(&start, T);
-        let moves = [
-            "e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "a7a6", "a2a3", "a6a5", "b2b3", "a5a4", "h5f7",
-        ];
-        let mut ended = None;
-        let mut effects = Vec::new();
-        for (i, uci) in moves.iter().enumerate() {
-            let uci: UciMove = uci.parse().expect("a move");
-            let m = uci.to_move(s.game().current()).expect("legal");
-            if i % 2 == 1 {
-                let id = effects
-                    .iter()
-                    .find_map(|e| match e {
-                        Effect::Search { id, .. } => Some(*id),
-                        _ => None,
-                    })
-                    .expect("a search");
-                s.on_engine_move(id, m, T);
-            }
-            let mut after = s.game().current().clone();
-            after.play_unchecked(m);
-            let codes = femtochess_core::board::codes_from_board(
-                after.board(),
-                femtochess_core::board::Orientation::WhiteBottom,
-            );
-            let at = Duration::from_secs(10 * (i as u64 + 1));
-            effects = s.on_board(&codes, at);
-            effects.extend(s.on_tick(at + Duration::from_secs(3)));
-            for effect in &effects {
-                if let Effect::GameFinished(finished) = effect {
-                    ended = Some(finished.clone());
-                }
-            }
-        }
-        let ended = ended.expect("checkmate");
-        assert!(ui.game_over(&s, &ended));
-        let shown = |s: &Session, ui: &Ui| {
-            let View::Game(g) = view(s, ui, "Maia 1500", Duration::from_secs(200)) else {
-                panic!("the game")
-            };
-            g
-        };
-        let g = shown(&s, &ui);
-        let told = g.rating.expect("told");
-        assert!(told.counted && told.open);
-        assert_eq!(told.text, ui.rating_row());
-        ui.apply(&mut s, Command::AskWho, T);
-        assert!(shown(&s, &ui).who.is_some());
-        ui.apply(&mut s, Command::WhoPlayed(true), T);
-        let g = shown(&s, &ui);
-        assert_eq!(g.who, None);
-        assert_eq!(g.you.name, "Guest");
-        assert_eq!(g.rating.expect("told").text, "Not counted: a guest");
-    }
-
-    #[test]
-    fn maia_follows_the_player() {
-        let mut s = Session::new(Settings::default());
-        let mut ui = ui(Preferences::default());
-        ui.apply(&mut s, Command::OpenRating, T);
-        ui.apply(&mut s, Command::MaiaFollows(true), T);
-        ui.apply(&mut s, Command::CloseSettings, T);
-        ui.apply(&mut s, Command::CloseSettings, T);
-        // No rating yet: Maia as it was set.
-        ui.apply(&mut s, Command::OpenNewGame, T);
-        assert_eq!(new_game(&s, &ui).elo, "1500");
-        assert_eq!(new_game(&s, &ui).player, "");
-        ui.apply(&mut s, Command::CloseNewGame, T);
-        ui.game_over(&s, &over(1, Color::White));
-        let elo = ui.estimate().elo().expect("a rating");
-        let level = (elo + 50) / 100 * 100;
-        ui.apply(&mut s, Command::OpenNewGame, T);
-        assert_eq!(new_game(&s, &ui).elo, level.to_string());
-        assert_eq!(new_game(&s, &ui).player, "your level");
-        // − and +: how far from it, within bounds.
-        for _ in 0..3 {
-            ui.apply(&mut s, Command::Weaker, T);
-        }
-        let v = new_game(&s, &ui);
-        assert_eq!(v.player, "you −200");
-        assert!(v.elo.parse::<u32>().expect("a number") < level);
-        ui.apply(&mut s, Command::Start, T);
-        assert_eq!(ui.preferences().maia_follows, Some(-200));
-        assert_eq!(ui.preferences().elo.to_string(), v.elo);
-        assert!(!ui.follow_level(&s), "as New game showed it");
-        // For a guest, as it was.
-        ui.apply(&mut s, Command::ToggleGuest, T);
-        assert_eq!(ui.next_level(), ui.preferences().elo);
-    }
-
-    #[test]
-    fn its_page() {
-        let mut s = Session::new(Settings::default());
-        let mut ui = ui(Preferences::default());
-        ui.apply(&mut s, Command::OpenRating, T);
-        let v = page(&s, &ui);
-        assert_eq!((v.headline.as_str(), v.start_over.as_str()), ("–", ""));
-        for (id, winner) in [(1, Color::White), (2, Color::Black)] {
-            ui.game_over(&s, &over(id, winner));
-        }
-        let v = page(&s, &ui);
-        assert_eq!(v.headline, ui.rating_row());
-        assert_eq!(v.detail, "2 games · still settling");
-        assert_eq!(v.games.len(), 2);
-        assert_eq!(
-            (v.games[0].0.as_str(), v.games[0].1.as_str()),
-            ("Maia 1500", "lost")
-        );
-        assert!(v.games[0].2.starts_with('−') && v.games[1].2.starts_with('+'));
-        // By hand, the games still count underneath.
-        assert!(
-            ui.apply(&mut s, Command::RatingByHand(true), T)
-                .preferences_changed
-        );
-        assert!(page(&s, &ui).by_hand);
-        assert!(page(&s, &ui).detail.starts_with("Your games say 1"));
-        // Start over, asked for twice; another touch forgets the first.
-        ui.apply(&mut s, Command::StartRatingOver, T);
-        ui.apply(&mut s, Command::RatingByHand(false), T);
-        assert!(
-            !ui.apply(&mut s, Command::StartRatingOver, T)
-                .estimate_changed
-        );
-        assert_eq!(page(&s, &ui).start_over, "Erase it?");
-        assert!(
-            ui.apply(&mut s, Command::StartRatingOver, T)
-                .estimate_changed
-        );
-        assert_eq!(ui.estimate(), &Estimate::default());
-    }
-}
+mod tests;

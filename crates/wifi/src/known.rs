@@ -99,30 +99,13 @@ pub fn forget(secrets: &mut dyn Secrets, ssid: &str) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
-    use std::collections::HashMap;
-
-    #[derive(Default)]
-    pub(crate) struct Memory(pub(crate) HashMap<String, String>);
-
-    impl Secrets for Memory {
-        fn get(&self, key: &str) -> Option<String> {
-            self.0.get(key).cloned()
-        }
-        fn set(&mut self, key: &str, value: &str) -> std::io::Result<()> {
-            self.0.insert(key.into(), value.into());
-            Ok(())
-        }
-        fn remove(&mut self, key: &str) -> std::io::Result<()> {
-            self.0.remove(key);
-            Ok(())
-        }
-    }
+    use femtochess_platform::MemorySecrets;
 
     #[test]
     fn remembers_the_newest_first_and_forgets() {
-        let mut secrets = Memory::default();
+        let mut secrets = MemorySecrets::default();
         assert!(load(&secrets).is_empty());
         for (ssid, password) in [("Home", "one"), ("Club", "two"), ("Home", "three")] {
             remember(&mut secrets, ssid, password).expect("stored");
@@ -141,7 +124,7 @@ pub(crate) mod tests {
         );
         forget(&mut secrets, "Home").expect("stored");
         forget(&mut secrets, "Club").expect("stored");
-        assert!(secrets.0.is_empty());
+        assert!(secrets.is_empty());
     }
 
     /// As 0.2.0 and the releases after it wrote it.
@@ -149,7 +132,7 @@ pub(crate) mod tests {
     fn the_releases_list_is_read_and_written_the_same() {
         let released =
             r#"[{"ssid":"Café [5G]","password":"a \"b\""},{"ssid":"Open","password":""}]"#;
-        let mut secrets = Memory::default();
+        let mut secrets = MemorySecrets::default();
         secrets.set(KEY, released).expect("stored");
         assert_eq!(load(&secrets).len(), 2);
         remember(&mut secrets, "Café [5G]", "a \"b\"").expect("stored");
@@ -160,7 +143,7 @@ pub(crate) mod tests {
     #[test]
     fn a_damaged_list_is_kept_aside() {
         let damaged = r#"[{"ssid":"Home","password":"one"},{"ssid":"Club"}]"#;
-        let mut secrets = Memory::default();
+        let mut secrets = MemorySecrets::default();
         secrets.set(KEY, damaged).expect("stored");
         assert_eq!(load(&secrets).len(), 1);
         assert_eq!(secrets.get(DAMAGED), None);

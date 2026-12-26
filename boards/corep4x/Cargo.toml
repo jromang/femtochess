@@ -80,15 +80,18 @@ test-sound = []
 # The board's diagnostic of the PIE's int8 kernels for Maia (#155), which every boot installs:
 # checked at the boot against the pure-Rust ones, bit for bit, and timed; with Maia's int8 weights
 # on the card, whole forward passes too (src/pie_check.rs). Off by default: the check holds the
-# boot up for some seconds.
-pie-check = ["dep:femtochess-maia3", "dep:shakmaty"]
+# boot up for some seconds. The SHA accelerator is checked too, on a signature of the test key's.
+pie-check = ["dep:femtochess-maia3", "dep:femtochess-random", "dep:shakmaty", "femtochess-sdpack/test-key"]
 # Built for Espressif's emulator, esp-emu, never for a board (#190, src/emu.rs): the e-board on
 # UART1 in place of the USB host (esp-emu's USB-OTG is a device only), one HTTPS request to a
 # neutral site and one mDNS query once Wi-Fi has an address, and the releases from a test server on
 # the PC, the releases' dataset on Hugging Face served by it, the test key trusted too (#58); and
 # sha2's SHA-512, to time the SHA accelerator's against it (src/sha.rs, #203).
 # tools/esp-emu/ runs it.
-emu = ["femtochess-sdpack/software-sha512"]
+emu = ["femtochess-sdpack/software-sha512", "femtochess-sdpack/test-key"]
+# A real board that crashes on purpose, each way in its turn (#278, src/fault.rs), to see on the console
+# and on the card what the next starts make of it. Never released.
+faults = []
 # Only the dedicated dual-interface scenario cycles the EMAC after Wi-Fi joins.
 emu-ethernet = ["emu"]
 
@@ -122,6 +125,8 @@ femtochess-eboard-proto = { path = "../../crates/eboard-proto" }
 femtochess-maia3 = { path = "../../crates/maia3", optional = true }
 femtochess-nn = { path = "../../crates/nn" }
 femtochess-platform = { path = "../../crates/platform" }
+# The cases of the same check.
+femtochess-random = { path = "../../crates/random", optional = true }
 # The install mode's checks (#58): the release's signed manifest, the images' SHA-256, the previous
 # image's record. Without sha2's SHA-512: Ed25519's and the updates' large SHA-256s run on the SHA
 # accelerator (src/sha.rs, #203).
@@ -192,7 +197,7 @@ opt-level = 2
 # ESP-IDF's NimBLE (its `bt` component, host only, Apache-2.0) over ESP-Hosted's HCI transport,
 # with our C interface to it (src/ble.rs). Our int8 kernels on the PIE, in assembly (src/pie.rs).
 # Our flasher, which writes a new firmware over the application's partition from internal RAM
-# (src/install.rs, #58).
+# (src/install.rs, #58). What a crash leaves for the next start (src/crash.rs, #278).
 extra_components = [
   { remote_component = { name = "espressif/esp_hosted", version = "^2.11.0" } },
   { remote_component = { name = "espressif/esp_wifi_remote", version = "^1.6.0" } },
@@ -209,4 +214,5 @@ extra_components = [
   { component_dirs = ["components/femtochess_cache"] },
   { component_dirs = ["components/femtochess_fatfs"] },
   { component_dirs = ["components/femtochess_flasher"] },
+  { component_dirs = ["components/femtochess_crash"] },
 ]

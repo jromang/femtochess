@@ -37,7 +37,6 @@ mod profiles;
 mod repertoires;
 mod replies;
 mod rom_cache;
-mod secrets;
 mod tutor;
 mod variations;
 mod view;
@@ -80,8 +79,9 @@ use femtochess_engines::worker::{EngineWorker, Info, Policy, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
-    AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
-    LOAD_THREAD, LocalNetwork, Part, Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
+    AudioOut, BleEvent, BleUart, Capabilities, Content, DateTime, ENGINE_THREAD, Files, Http,
+    KNOWN_FROM, LOAD_THREAD, LocalNetwork, MemorySecrets, NewImage, Part, Recovery, Secrets, Store,
+    Threads, Update, Uptime, WallClock, Wifi,
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
@@ -92,12 +92,11 @@ use log::{info, warn};
 
 pub use engines::engine_limits;
 use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
-pub use femtochess_storage::{FolderFiles, FreeSpace};
+pub use femtochess_storage::{FolderFiles, FreeSpace, Storage};
 use journal::{log_announcement, placement};
 use kept::Reading;
 pub use makers::{MaiaWeights, MakeGaia, MakeMaia, Makers};
 pub use news::NewsFrom;
-pub use secrets::MemorySecrets;
 
 /// How often the host feeds the session and redraws the screen.
 pub const TICK: Duration = Duration::from_millis(50);
@@ -148,6 +147,9 @@ pub struct Config {
     pub makers: Makers,
     pub overrides: Overrides,
     pub updates: Updates,
+    /// The start before this one crashed: what Home says of it, and whether this one leaves the
+    /// card's content out.
+    pub recovery: Option<Recovery>,
     /// The port FemtoChess Web listens on: none, [`femtochess_web::PORT`]; 0, any free one.
     pub web_port: Option<u16>,
 }
@@ -453,6 +455,7 @@ impl App {
             makers,
             overrides,
             updates: update_config,
+            recovery,
             web_port,
         } = config;
         let Parts {
@@ -480,8 +483,18 @@ impl App {
             rest_after,
             language,
         } = overrides;
+        let left_out = recovery
+            .as_ref()
+            .is_some_and(|r| r.content == Content::LeftOut);
+        let (sd, rom_directory, list_folder) = if left_out {
+            warn!("the card's content left out: the starts that read it crashed");
+            capabilities.card = false;
+            (femtochess_storage::nowhere(), None, None)
+        } else {
+            (sd, rom_directory, list_folder)
+        };
         let files = FolderFiles::with_free_space(sd.clone(), free_space);
-        let mut player_files = Reading::new(files.clone(), scripted);
+        let mut player_files = Reading::new(files.clone(), scripted || left_out);
         let mut prefs = player_files
             .read(preferences::PATH, Preferences::from_toml)
             .unwrap_or_default();
@@ -922,6 +935,10 @@ impl App {
         app.load_profiles(&mut player_files);
         if !player_files.kept_aside.is_empty() {
             app.ui.kept_aside(&player_files.kept_aside, Duration::ZERO);
+        }
+        // The last of the start's news: they wait for the others.
+        if let Some(recovery) = &recovery {
+            app.ui.recovered(recovery, Duration::ZERO);
         }
         Ok(app)
     }
@@ -1975,9 +1992,13 @@ impl App {
     /// Installs the firmware downloaded, as the player said: made ready, then the board restarts.
     fn install(&mut self) {
         let now = self.now();
-        let done = match self.update.as_mut() {
-            Some(update) => update.install(femtochess_update::FIRMWARE),
-            None => Err(std::io::ErrorKind::Unsupported.into()),
+        let done = match (self.update.as_mut(), self.ui.new_firmware()) {
+            (Some(update), Some(firmware)) => update.install(&NewImage {
+                path: femtochess_update::FIRMWARE,
+                version: &firmware.version.to_string(),
+                sha256: &firmware.sha256,
+            }),
+            _ => Err(std::io::ErrorKind::Unsupported.into()),
         };
         match done {
             Ok(()) => {

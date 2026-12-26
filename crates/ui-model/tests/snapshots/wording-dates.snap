@@ -1,0 +1,81 @@
+---
+source: crates/ui-model/tests/wording.rs
+---
+## en
+Tue 1 Dec | Tuesday 1 December | Tuesday 1 December 2026
+Sun 13 Dec | Sunday 13 December | Sunday 13 December 2026
+Mon 14 Dec | Monday 14 December | Monday 14 December 2026
+Tue 15 Dec | Tuesday 15 December | Tuesday 15 December 2026
+Wed 16 Dec | Wednesday 16 December | Wednesday 16 December 2026
+Thu 17 Dec | Thursday 17 December | Thursday 17 December 2026
+Fri 18 Dec | Friday 18 December | Friday 18 December 2026
+Sat 19 Dec | Saturday 19 December | Saturday 19 December 2026
+14:32 
+2:32 PM
+Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
+Hour Min Day Month Year
+## fr
+mar. 1er déc. | mardi 1er décembre | mardi 1er décembre 2026
+dim. 13 déc. | dimanche 13 décembre | dimanche 13 décembre 2026
+lun. 14 déc. | lundi 14 décembre | lundi 14 décembre 2026
+mar. 15 déc. | mardi 15 décembre | mardi 15 décembre 2026
+mer. 16 déc. | mercredi 16 décembre | mercredi 16 décembre 2026
+jeu. 17 déc. | jeudi 17 décembre | jeudi 17 décembre 2026
+ven. 18 déc. | vendredi 18 décembre | vendredi 18 décembre 2026
+sam. 19 déc. | samedi 19 décembre | samedi 19 décembre 2026
+14:32 
+2:32 PM
+janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.
+Heure Min Jour Mois Année
+## de
+Di., 1. Dez. | Dienstag, 1. Dezember | Dienstag, 1. Dezember 2026
+So., 13. Dez. | Sonntag, 13. Dezember | Sonntag, 13. Dezember 2026
+Mo., 14. Dez. | Montag, 14. Dezember | Montag, 14. Dezember 2026
+Di., 15. Dez. | Dienstag, 15. Dezember | Dienstag, 15. Dezember 2026
+Mi., 16. Dez. | Mittwoch, 16. Dezember | Mittwoch, 16. Dezember 2026
+Do., 17. Dez. | Donnerstag, 17. Dezember | Donnerstag, 17. Dezember 2026
+Fr., 18. Dez. | Freitag, 18. Dezember | Freitag, 18. Dezember 2026
+Sa., 19. Dez. | Samstag, 19. Dezember | Samstag, 19. Dezember 2026
+14:32 
+2:32 PM
+Jan. Feb. März Apr. Mai Juni Juli Aug. Sept. Okt. Nov. Dez.
+Stunde Min. Tag Monat Jahr
+## nl
+di 1 dec | dinsdag 1 december | dinsdag 1 december 2026
+zo 13 dec | zondag 13 december | zondag 13 december 2026
+ma 14 dec | maandag 14 december | maandag 14 december 2026
+di 15 dec | dinsdag 15 december | dinsdag 15 december 2026
+wo 16 dec | woensdag 16 december | woensdag 16 december 2026
+do 17 dec | donderdag 17 december | donderdag 17 december 2026
+vr 18 dec | vrijdag 18 december | vrijdag 18 december 2026
+za 19 dec | zaterdag 19 december | zaterdag 19 december 2026
+14:32 
+2:32 p.m.
+jan feb mrt apr mei jun jul aug sep okt nov dec
+Uur Min Dag Maand Jaar
+## es
+mar, 1 dic | martes, 1 de diciembre | martes, 1 de diciembre de 2026
+dom, 13 dic | domingo, 13 de diciembre | domingo, 13 de diciembre de 2026
+lun, 14 dic | lunes, 14 de diciembre | lunes, 14 de diciembre de 2026
+mar, 15 dic | martes, 15 de diciembre | martes, 15 de diciembre de 2026
+mié, 16 dic | miércoles, 16 de diciembre | miércoles, 16 de diciembre de 2026
+jue, 17 dic | jueves, 17 de diciembre | jueves, 17 de diciembre de 2026
+vie, 18 dic | viernes, 18 de diciembre | viernes, 18 de diciembre de 2026
+sáb, 19 dic | sábado, 19 de diciembre | sábado, 19 de diciembre de 2026
+14:32 
+2:32 p.⍽m.
+ene feb mar abr may jun jul ago sept oct nov dic
+Hora Min Día Mes Año
+## it
+Mar 1º dic | Martedì 1º dicembre | Martedì 1º dicembre 2026
+Dom 13 dic | Domenica 13 dicembre | Domenica 13 dicembre 2026
+Lun 14 dic | Lunedì 14 dicembre | Lunedì 14 dicembre 2026
+Mar 15 dic | Martedì 15 dicembre | Martedì 15 dicembre 2026
+Mer 16 dic | Mercoledì 16 dicembre | Mercoledì 16 dicembre 2026
+Gio 17 dic | Giovedì 17 dicembre | Giovedì 17 dicembre 2026
+Ven 18 dic | Venerdì 18 dicembre | Venerdì 18 dicembre 2026
+Sab 19 dic | Sabato 19 dicembre | Sabato 19 dicembre 2026
+14:32 
+2:32 PM
+gen feb mar apr mag giu lug ago set ott nov dic
+Ora Min Giorno Mese Anno

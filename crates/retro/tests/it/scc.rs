@@ -1,9 +1,10 @@
 //! Fidelity's Sensory Chess Challenger "8" and Voice Sensory Chess Challenger.
 
 use crate::support::keyed::{NEVER, player_move_to_a_queen, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::scc::{Key, Machine, Model, SensoryChallenger};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::scc::{Key, Machine, Model};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Position};
 
@@ -23,9 +24,9 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut SensoryChallenger::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut SensoryChallenger::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -61,7 +62,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in Model::ALL {
         let set = roms::load(model.set());
-        let mut machine = SensoryChallenger::new(model, &set, "1");
+        let mut machine = engine_at(&set, "1");
         takeback(&mut machine);
     }
 }
@@ -96,7 +97,7 @@ fn speed() {
 fn the_players_castling_is_followed() {
     for model in [Model::Scc8, Model::Vsc] {
         let set = roms::load(model.set());
-        let mut machine = SensoryChallenger::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let plan = [
             "e2e4", "g1f3", "f1c4", "f1e2", "f1d3", "f1b5", "e1g1", "f1e1",
         ];
@@ -108,11 +109,9 @@ fn the_players_castling_is_followed() {
                 break;
             }
             let m = if position.turn() == Color::Black {
-                let m = machine
-                    .find(&position, &history, &NEVER)
-                    .unwrap_or_else(|| {
-                        panic!("{model:?}: the machine's move after {}", moves.join(" "))
-                    });
+                let m = machine.find(&position, &history).unwrap_or_else(|| {
+                    panic!("{model:?}: the machine's move after {}", moves.join(" "))
+                });
                 assert!(position.is_legal(m), "{}", uci(m));
                 m
             } else {
@@ -134,7 +133,7 @@ fn the_players_castling_is_followed() {
         assert!(moves.iter().any(|m| m == "e1g1"), "{model:?}: no castling");
         if moves.iter().any(|m| m == "f1e1") && !position.is_game_over() {
             let m = machine
-                .find(&position, &history, &NEVER)
+                .find(&position, &history)
                 .unwrap_or_else(|| panic!("{model:?}: no move after the rook's"));
             assert!(position.is_legal(m));
         }

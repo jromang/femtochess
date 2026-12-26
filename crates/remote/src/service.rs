@@ -12,7 +12,7 @@ use femtochess_platform::{Found, LocalNetwork, Secrets};
 use crate::client::{Board, Connect, RemoteEngine, RemoteError, pair};
 use crate::secret::Token;
 use crate::server::{NOT_ACCEPTED, NOT_IN_TIME, NOT_PAIRED};
-use crate::{SERVICE, VERSION, random_hex};
+use crate::{SERVICE, VERSION};
 
 /// How long the network is listened to for the bridges.
 const LISTEN: Duration = Duration::from_millis(1500);
@@ -34,7 +34,7 @@ pub fn board(secrets: &mut dyn Secrets) -> std::io::Result<Board> {
     let id = match secrets.get("remote.board") {
         Some(id) => id,
         None => {
-            let id = random_hex(8)?;
+            let id = femtochess_random::secret::hex::<8>()?;
             secrets.set("remote.board", &id)?;
             id
         }

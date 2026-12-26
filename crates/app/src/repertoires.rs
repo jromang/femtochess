@@ -91,7 +91,8 @@ fn file(files: &dyn Files, name: &str) -> Opened {
 mod tests {
     use super::*;
     use femtochess_core::shakmaty::{Color, Position};
-    use femtochess_engines::polyglot;
+    use femtochess_engines::polyglot::Entry;
+    use femtochess_polyglot::{encode, key};
 
     #[test]
     fn repertoires_are_read_from_the_card() {
@@ -113,9 +114,9 @@ mod tests {
         write("repertoires/odd.pgn", &[0xff; 300]);
         let start = Chess::default();
         let e4 = start.legal_moves()[0];
-        let entry = polyglot::Entry {
-            key: polyglot::key(&start),
-            raw_move: polyglot::encode(e4),
+        let entry = Entry {
+            key: key(&start),
+            raw_move: encode(e4),
             weight: 3,
             learn: 0,
         };

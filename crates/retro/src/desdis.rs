@@ -20,9 +20,10 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{self, Cpu65, Io65, Map, Mem, Memory};
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
 use m68k::{Processor, Size};
 use shakmaty::{File, Rank, Square};
 
@@ -32,55 +33,19 @@ pub use crate::follow::Halt;
 /// The Mach IV's hash table.
 const HASH: usize = 0x8_0000;
 
-/// The machines of the driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Designer2000,
-    Designer2100,
-    Designer2100B,
-    MachIII,
-    MachIIIB,
-    MachIV,
+models! {
+    /// The machines of the driver, by their MAME set.
+    pub enum Model {
+        Designer2000 = "fdes2000d",
+        Designer2100 = "fdes2100d",
+        Designer2100B = "fdes2100da",
+        MachIII = "fdes2265",
+        MachIIIB = "fdes2265a",
+        MachIV = "fdes2325",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 6] = [
-        Model::Designer2000,
-        Model::Designer2100,
-        Model::Designer2100B,
-        Model::MachIII,
-        Model::MachIIIB,
-        Model::MachIV,
-    ];
-
-    /// The MAME set, the name on the card (`fdes2100d.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Designer2000 => "fdes2000d",
-            Model::Designer2100 => "fdes2100d",
-            Model::Designer2100B => "fdes2100da",
-            Model::MachIII => "fdes2265",
-            Model::MachIIIB => "fdes2265a",
-            Model::MachIV => "fdes2325",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Designer2000 => "Designer 2000 Display 1988",
-            Model::Designer2100 => "Designer 2100 Display 1988",
-            Model::Designer2100B => "Designer 2100 Display (2) 1988",
-            Model::MachIII => "Designer Mach III 1989",
-            Model::MachIIIB => "Designer Mach III (2) 1989",
-            Model::MachIV => "Designer Mach IV 1991",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// On a 65C02.
     fn m6502(self) -> bool {
         matches!(
@@ -462,14 +427,7 @@ pub struct Machine {
     pressed_until: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 /// How long a pressed square reads pressed: 150 ms (MAME's sensor board delay).
 const PRESSED_MS: u64 = 150;
@@ -478,7 +436,8 @@ const GAP_MS: u64 = 50;
 
 impl Machine {
     /// The machine switched on (`image`: its memory, [`Model::image`]).
-    pub fn new(model: Model, image: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let image = &model.image(set.bytes())[..];
         let panel = Panel {
             select: 0,
             lcd: 0,
@@ -560,11 +519,6 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / self.model.clock() as f64
-    }
-
     fn panel(&mut self) -> &mut Panel {
         match &mut self.core {
             Core::M6502 { io, .. } => &mut io.panel,
@@ -604,43 +558,6 @@ impl Machine {
                 Ok(used)
             }
         }
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let clock = self.model.clock();
-        let end = self.cycles + (seconds * clock as f64) as u64;
-        let pulse = clock * self.model.pulse_ns() / 1_000_000_000;
-        while self.cycles < end {
-            let now = self.cycles;
-            if now >= self.next_tick {
-                self.panel().irq = true;
-                self.irq_until = self.next_tick + pulse;
-                self.ticks += 1;
-                self.next_tick = (self.ticks + 1) * clock / 600;
-            }
-            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
-            let mut deadline = end.min(self.next_tick);
-            let panel = self.panel();
-            if panel.irq && now >= irq_until {
-                panel.irq = false;
-            }
-            if panel.pressed.is_some() && now >= pressed_until {
-                panel.pressed = None;
-            }
-            if panel.irq {
-                deadline = deadline.min(irq_until);
-            }
-            if panel.pressed.is_some() {
-                deadline = deadline.min(pressed_until);
-            }
-            let used = self.run_slice((deadline - now).max(1) as u32)?;
-            self.cycles += u64::from(used);
-            if stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-        Ok(())
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -728,24 +645,18 @@ impl Leds {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
+use crate::follow::{Clocked, Hands, Shown};
 use crate::pressure::{self, FINGER, PressureBoard};
 
 /// How long to wait around a key or a square while a level is set (Ronco's interface).
 const TYPING: f64 = 0.5;
 
-/// A level: the square pressed after Level (`a1` to `h8`).
-fn level_square(level: &str) -> Option<Square> {
-    level.trim().parse().ok()
-}
-
 impl Machine {
     /// Sets the level: Level, the level's square, Clear (Ronco's interface).
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let Some(square) = level_square(level) else {
+        let Some(square) = square_named(level) else {
             return Ok(());
         };
         self.press(Key::Level, FINGER, stop)?;
@@ -765,14 +676,6 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// An announcement is cleared before a square is pressed (Ronco's interface).
     fn press_square(
         &mut self,
@@ -827,11 +730,43 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let clock = self.model.clock();
+        let end = self.cycles + (seconds * clock as f64) as u64;
+        let pulse = clock * self.model.pulse_ns() / 1_000_000_000;
+        while self.cycles < end {
+            let now = self.cycles;
+            if now >= self.next_tick {
+                self.panel().irq = true;
+                self.irq_until = self.next_tick + pulse;
+                self.ticks += 1;
+                self.next_tick = (self.ticks + 1) * clock / 600;
+            }
+            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
+            let mut deadline = end.min(self.next_tick);
+            let panel = self.panel();
+            if panel.irq && now >= irq_until {
+                panel.irq = false;
+            }
+            if panel.pressed.is_some() && now >= pressed_until {
+                panel.pressed = None;
+            }
+            if panel.irq {
+                deadline = deadline.min(irq_until);
+            }
+            if panel.pressed.is_some() {
+                deadline = deadline.min(pressed_until);
+            }
+            let used = self.run_slice((deadline - now).max(1) as u32)?;
+            self.cycles += u64::from(used);
+            if stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / self.model.clock() as f64
     }
 }
 
@@ -862,113 +797,25 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interface: it starts at `a1`).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(2.0, stop)?;
-    if level != "a1" {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A Designer playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Designer {
-    model: Model,
-    fresh: Machine,
-    /// The square pressed after Level (`a1`…).
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Designer {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into its memory by
-    /// [`Model::image`]), at `level`: the square pressed after Level (`a1` to `h8`).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Designer {
-        let level = match level_square(level) {
-            Some(_) => level.trim().to_ascii_lowercase(),
-            None => "a1".to_string(),
-        };
-        Designer {
-            model,
-            fresh: Machine::new(model, &model.image(set)),
-            level,
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Designer {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: the square pressed after Level, `a1` to `h8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        square_named(text).map(|_| text.trim().to_ascii_lowercase())
+    }
+
+    fn first_level(&self) -> String {
+        "a1".to_owned()
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interface: it starts at `a1`).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(2.0, stop)?;
+        if level != "a1" {
+            self.set_level(&level, stop)?;
         }
-        let value = value.trim().to_ascii_lowercase();
-        if name.eq_ignore_ascii_case("level")
-            && level_square(&value).is_some()
-            && value != self.level
-        {
-            self.level = value;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

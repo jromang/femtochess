@@ -1,9 +1,12 @@
 //! The Brikett Mephistos (Nitsche and Henne's Mephisto I, 1X, II, ESB II, Junior and III).
 
 use crate::support::keyed::{NEVER, player_move, uci};
-use crate::support::play::{game, takeback};
+use crate::support::play::{Find, engine_at, game, takeback};
 use crate::support::roms;
-use femtochess_retro::brikett::{Brikett, Key, Machine, Model};
+use femtochess_engines::Engine;
+use femtochess_retro::brikett::{Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::opponent::Opponent;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position, Role, Square};
 
@@ -33,9 +36,9 @@ fn the_machines_play_both_sides() {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
         let first = levels(model)[0];
-        let (_, moves) = game(&mut Brikett::new(model, &set, first), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, first), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Brikett::new(model, &set, first), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, first), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -46,7 +49,7 @@ fn the_machines_play_both_sides() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Mephisto, Model::Mephisto2, Model::Mephisto3] {
         let set = roms::load(model.set());
-        let mut machine = Brikett::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         takeback(&mut machine);
     }
 }
@@ -133,7 +136,7 @@ fn the_player_castles() {
         Model::Esb2o,
     ] {
         let set = roms::load(model.set());
-        let mut machine = Brikett::new(model, &set, levels(model)[0]);
+        let mut machine = engine_at(&set, levels(model)[0]);
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         let mut moves: Vec<String> = Vec::new();
@@ -145,7 +148,7 @@ fn the_player_castles() {
             }
             let m = if position.turn() == Color::Black {
                 machine
-                    .find(&position, &history, &NEVER)
+                    .find(&position, &history)
                     .unwrap_or_else(|| panic!("{model:?}: the machine's move after {moves:?}"))
             } else {
                 let legal: Vec<Move> = position.legal_moves().into_iter().collect();
@@ -187,7 +190,7 @@ fn the_machines_promotion_is_read() {
         let mut found = false;
         'games: for seed in 0..20 {
             let machine_white = seed % 2 == 0;
-            let mut machine = Brikett::new(model, &set, levels(model)[0]);
+            let mut machine = engine_at(&set, levels(model)[0]);
             let mut dice = Dice(seed * 7919 + 1);
             let mut position = Chess::default();
             let mut history = vec![position.clone()];
@@ -197,7 +200,7 @@ fn the_machines_promotion_is_read() {
                     break;
                 }
                 let m = if (position.turn() == Color::White) == machine_white {
-                    let Some(m) = machine.find(&position, &history, &NEVER) else {
+                    let Some(m) = machine.find(&position, &history) else {
                         break;
                     };
                     assert!(position.is_legal(m), "{model:?}: {}", uci(m));
@@ -229,8 +232,10 @@ fn the_players_promotion_is_told() {
     let set = roms::load(Model::Mephisto3.set());
     let other_set = roms::load(Model::Mephisto2.set());
     for (level, other_white) in [("b8 0030", false), ("b8 0030", true), ("b8 0100", true)] {
-        let mut other = Brikett::new(Model::Mephisto2, &other_set, level);
-        let mut machine = Brikett::new(Model::Mephisto3, &set, levels(Model::Mephisto3)[0]);
+        let mut other = engine_at(&other_set, level);
+        let machine = Machine::new(Model::Mephisto3, &set);
+        let mut machine = Opponent::new("III", machine);
+        machine.set_option("Level", levels(Model::Mephisto3)[0]);
         let mut position = Chess::default();
         let mut history = vec![position.clone()];
         for _ in 0..300 {
@@ -238,7 +243,7 @@ fn the_players_promotion_is_told() {
                 break;
             }
             let m = if (position.turn() == Color::White) == other_white {
-                let Some(mut m) = other.find(&position, &history, &NEVER) else {
+                let Some(mut m) = other.find(&position, &history) else {
                     break;
                 };
                 if m.is_promotion() {
@@ -252,7 +257,7 @@ fn the_players_promotion_is_told() {
                         back.push(after.clone());
                         let mut told = machine.clone();
                         let reply = told
-                            .find(&after, &back, &NEVER)
+                            .find(&after, &back)
                             .unwrap_or_else(|| panic!("a reply to {}", uci(m)));
                         assert!(after.is_legal(reply));
                         after.play_unchecked(reply);
@@ -261,7 +266,7 @@ fn the_players_promotion_is_told() {
                         after.play_unchecked(next);
                         back.push(after.clone());
                         let more = told
-                            .find(&after, &back, &NEVER)
+                            .find(&after, &back)
                             .unwrap_or_else(|| panic!("a move after {}", uci(m)));
                         assert!(after.is_legal(more));
                         eprintln!("{}: {} then {}", uci(m), uci(reply), uci(more));
@@ -270,7 +275,7 @@ fn the_players_promotion_is_told() {
                 }
                 m
             } else {
-                let Some(m) = machine.find(&position, &history, &NEVER) else {
+                let Some(m) = machine.find(&position, &history) else {
                     break;
                 };
                 m

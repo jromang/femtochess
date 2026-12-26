@@ -1,3 +1,4 @@
+/** @import { WebError } from "./api-types.d.ts" */
 /** @import { MessageId } from "./locale.js" */
 
 /** What the page cannot do, with what it says to the player. */
@@ -12,12 +13,54 @@ export class Refusal extends Error {
   }
 }
 
+/** What the player reads of each refusal of the board. @type {Record<WebError, MessageId>} */
+export const refusals = {
+  accessEnded: "access-ended",
+  wrongPin: "wrong-pin",
+  notUnderstood: "page-outdated",
+  noAnswer: "no-answer",
+  onlineGame: "online-game",
+  phoneInUse: "phone-in-use",
+  interruptedGame: "interrupted-game",
+  staleGame: "game-changed",
+  gamePaused: "game-paused",
+  gameInProgress: "game-in-progress",
+  notNow: "request-refused",
+  boardBusy: "board-busy",
+  boardDisconnected: "board-disconnected",
+  notAvailable: "not-on-this-device",
+  notOffered: "choice-gone",
+  missingPart: "missing-part",
+  noEngine: "no-analysis-engine",
+  staleUpdate: "update-refused",
+  invalidPosition: "invalid-position",
+  invalidMoves: "invalid-moves",
+  gameOver: "game-over",
+  staleTrial: "analysis-ended",
+  staleProfiles: "profiles-changed",
+  invalidProfileName: "invalid-profile-name",
+  nameTaken: "name-already-used",
+  tooManyProfiles: "too-many-profiles",
+  noCard: "no-card",
+  cardFailed: "card-failed",
+  transferFailed: "transfer-interrupted",
+  fileNotFound: "file-not-found",
+  fileExists: "file-exists",
+  fileChanged: "repertoire-changed",
+  fileTooLarge: "file-too-large",
+  invalidFileName: "invalid-file-name",
+  invalidGames: "invalid-games",
+  invalidRepertoire: "not-a-repertoire",
+  invalidRecord: "invalid-record",
+  invalidRom: "invalid-rom",
+};
+
 /** The board answered, and not with what was asked. */
 export class Denied extends Refusal {
-  /** @param {number} status */
-  constructor(status) {
-    super(status === 403 ? "access-ended" : status === 404 ? "file-not-found" : "request-refused");
-    this.status = status;
+  /** @param {WebError} code */
+  constructor(code) {
+    super(refusals[code] ?? refusals.notUnderstood);
+    this.code = code;
   }
 }
 

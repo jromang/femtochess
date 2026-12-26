@@ -9,16 +9,15 @@ use femtochess_app::{App, Config, Makers, Network, NewsFrom, OpenSpeaker, Parts,
 use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::preferences::Opponent;
 use femtochess_core::reader::{BoardEvent, BoardRequest};
-use femtochess_core::repertoire;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Position};
-use femtochess_platform::{Capabilities, Secrets, Threads, Update, Uptime};
+use femtochess_platform::{Capabilities, MemorySecrets, Secrets, Threads, Update, Uptime};
 use femtochess_ui_model::{Command, UpdateState, WifiState};
-use femtochess_web::Request;
-use serde_json::{Value, json};
+use femtochess_web::api::{self, Anchor, Answer, Question, Reply, Settings, State, WebError};
+use femtochess_web::{Job, Outcome, Request};
 
-use super::{Card, Cast, DEC_15_2330, HANG, Human, Plain, SharedSecrets, SharedStore, TestClock};
+use super::{Card, Cast, DEC_15_2330, HANG, Human, Plain, SharedStore, TestClock};
 use super::{Time, silent_network};
 
 /// How many ticks a test waits for something: twenty seconds of the device's time.
@@ -53,7 +52,7 @@ pub(crate) struct Setup<'a> {
     pub(crate) config: Config,
     pub(crate) cast: Cast,
     pub(crate) store: SharedStore,
-    pub(crate) secrets: SharedSecrets,
+    pub(crate) secrets: MemorySecrets,
     pub(crate) clock: TestClock,
     /// The threads, when they are not the cast's.
     pub(crate) threads: Option<Arc<dyn Threads>>,
@@ -80,7 +79,7 @@ impl<'a> Setup<'a> {
             config,
             cast,
             store: SharedStore::default(),
-            secrets: SharedSecrets::default(),
+            secrets: MemorySecrets::default(),
             clock: TestClock::at(Some(DEC_15_2330)),
             threads: None,
             uptime: None,
@@ -278,38 +277,57 @@ impl Device {
         self.session().game().ply_count()
     }
 
-    /// The answer to the paired browser's request: null when it is refused.
-    pub(crate) fn web(&mut self, action: &Value) -> Value {
-        self.ask(action, false, None)
-    }
-
-    /// The answer to a spectator's.
-    pub(crate) fn guest(&mut self, action: &Value) -> Value {
-        self.ask(action, true, None)
-    }
-
-    /// The answer to a request to train `opening`, which the Web server read from the card.
-    pub(crate) fn train(&mut self, action: &Value, opening: repertoire::Tree) -> Value {
-        self.ask(action, false, Some(opening))
-    }
-
-    fn ask(&mut self, action: &Value, guest: bool, opening: Option<repertoire::Tree>) -> Value {
-        let (mut request, answer) = Request::new(action.clone(), guest);
-        request.opening = opening;
+    /// What the Web server asks the application, and its outcome.
+    pub(crate) fn web(&mut self, job: Job) -> Outcome {
+        let (request, answer) = Request::new(job);
         self.app.answer_web(request);
         answer.try_recv().expect("an answer at once")
     }
 
     /// The game as the paired browser sees it.
-    pub(crate) fn state(&mut self) -> Value {
-        self.web(&json!({"op":"state"}))
+    pub(crate) fn state(&mut self) -> State {
+        self.state_for(false)
     }
 
-    /// `op` on the game as it is, as the browser asks it: with its id, its moves' count and its
-    /// position.
-    pub(crate) fn request(&mut self, op: &str) -> Value {
-        let state = self.state();
-        json!({"op":op,"id":state["id"],"ply":state["ply"],"position":state["fen"]})
+    pub(crate) fn state_for(&mut self, spectator: bool) -> State {
+        match self.web(Job::State { spectator }) {
+            Ok(Reply::State(state)) => *state,
+            other => panic!("no state: {other:?}"),
+        }
+    }
+
+    pub(crate) fn settings(&mut self) -> Settings {
+        match self.web(Job::Settings) {
+            Ok(Reply::Settings(settings)) => *settings,
+            other => panic!("no settings: {other:?}"),
+        }
+    }
+
+    pub(crate) fn ask(&mut self, question: Question) -> Result<Answer, WebError> {
+        match self.web(Job::Ask(question))? {
+            Reply::Answer(answer) => Ok(answer),
+            other => panic!("no answer: {other:?}"),
+        }
+    }
+
+    /// The game as it is, for a browser's command.
+    pub(crate) fn anchor(&mut self) -> Anchor {
+        let State { id, ply, fen, .. } = self.state();
+        Anchor { id, ply, fen }
+    }
+
+    /// A browser's command for the game as it is.
+    pub(crate) fn order(&mut self, command: api::Command) -> Outcome {
+        let game = self.anchor();
+        self.order_for(&game, command)
+    }
+
+    /// A browser's command for the game that it saw.
+    pub(crate) fn order_for(&mut self, game: &Anchor, command: api::Command) -> Outcome {
+        self.web(Job::Command {
+            game: game.clone(),
+            command: Box::new(command),
+        })
     }
 
     /// Follows the updates' news until `done`.

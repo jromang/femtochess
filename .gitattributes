@@ -7,3 +7,6 @@
 fuzz/seeds/** binary
 uv.lock linguist-generated
 *.py.lock linguist-generated
+crates/core/src/vintage/programs.rs linguist-generated
+crates/retro/src/rom/catalogue.rs linguist-generated
+tools/installer/roms.json linguist-generated

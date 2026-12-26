@@ -1,9 +1,10 @@
 //! The Mephisto machines with the two-line LCD (Schröder's Polgar, Academy, Milano, Nigel Short).
 
 use crate::support::keyed::{NEVER, uci};
-use crate::support::play::{game, last_move, takeback};
+use crate::support::play::{Find, engine_at, game, last_move, takeback};
 use crate::support::roms;
-use femtochess_retro::polgar::{Key, Level, Machine, Model, Polgar};
+use femtochess_retro::follow::Clocked;
+use femtochess_retro::polgar::{Key, Level, Machine, Model};
 use shakmaty::{Chess, Color, Move, Position};
 
 /// Randy's levels for PicoChess (RandyR99/mame_for_picochess, GPL-3.0), quickest first.
@@ -26,9 +27,9 @@ fn the_machines_play_games() {
     for model in Model::ALL {
         let set = roms::load(model.set());
         let start = std::time::Instant::now();
-        let (_, moves) = game(&mut Polgar::new(model, &set, LEVELS[0]), false, 12);
+        let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), false, 12);
         eprintln!("{model:?} as Black: {}", moves.join(" "));
-        let (_, moves) = game(&mut Polgar::new(model, &set, LEVELS[0]), true, 8);
+        let (_, moves) = game(&mut engine_at(&set, LEVELS[0]), true, 8);
         eprintln!("{model:?} as White: {}", moves.join(" "));
         eprintln!("{model:?}: {:.1?}", start.elapsed());
     }
@@ -65,7 +66,7 @@ fn every_level_is_taken() {
 fn a_takeback_goes_back_to_the_machine_as_it_was() {
     for model in [Model::Polgar, Model::Milano, Model::NigelShort20] {
         let set = roms::load(model.set());
-        let mut machine = Polgar::new(model, &set, LEVELS[0]);
+        let mut machine = engine_at(&set, LEVELS[0]);
         takeback(&mut machine);
     }
 }
@@ -90,7 +91,7 @@ fn the_machines_promotion_is_played() {
     ];
     for (model, game, promotion) in games {
         let set = roms::load(model.set());
-        let last = last_move(&mut Polgar::new(model, &set, LEVELS[0]), true, game);
+        let last = last_move(&mut engine_at(&set, LEVELS[0]), true, game);
         assert_eq!(uci(last), promotion, "{model:?}");
     }
 }
@@ -125,7 +126,7 @@ fn measure_find_a_promotion() {
         .and_then(|s| Model::of_set(&s))
         .unwrap_or(Model::Polgar);
     let set = roms::load(model.set());
-    let mut machine = Polgar::new(model, &set, LEVELS[0]);
+    let mut machine = engine_at(&set, LEVELS[0]);
     let mut position = Chess::default();
     let mut history = vec![position.clone()];
     let mut moves = Vec::new();
@@ -134,7 +135,7 @@ fn measure_find_a_promotion() {
             break;
         }
         let m = if position.turn() == Color::White {
-            machine.find(&position, &history, &NEVER).expect("a move")
+            machine.find(&position, &history).expect("a move")
         } else {
             giving_move(&position)
         };

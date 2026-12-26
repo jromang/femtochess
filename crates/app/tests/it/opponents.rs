@@ -9,11 +9,10 @@ use femtochess_core::preferences::{Opponent, Preferences};
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{CastlingMode, Position};
 use femtochess_engines::provisional::Provisional;
-use femtochess_platform::Secrets;
+use femtochess_platform::{MemorySecrets, Secrets};
 use femtochess_ui_model::{Command, View, text};
-use serde_json::json;
 
-use crate::support::{Card, Device, Failing, Human, Plain, Setup, SharedSecrets, capabilities};
+use crate::support::{Card, Device, Failing, Human, Plain, Setup, capabilities};
 
 /// A device on `card`, with Maia, Gaia and Turochamp, `opponent` playing.
 fn against(card: &Card, opponent: Opponent) -> Setup<'_> {
@@ -44,7 +43,7 @@ fn a_start_without_the_network_keeps_the_computer_chosen() {
         opponent: Opponent::Strong,
         ..Preferences::default()
     });
-    let mut secrets = SharedSecrets::default();
+    let mut secrets = MemorySecrets::default();
     secrets
         .set(&femtochess_remote::service::token_key("b1d9e"), "token")
         .expect("kept");
@@ -85,7 +84,7 @@ fn a_start_without_the_network_keeps_the_computer_chosen() {
     with_wifi.wifi = true;
     device.set_capabilities(with_wifi);
     assert!(device.capabilities().wifi && device.ui().capabilities().wifi);
-    assert_eq!(device.web(&json!({"op":"settings"}))["lichess"], true);
+    assert!(device.settings().lichess);
     assert!(device.wifi().is_some());
     assert_eq!(device.opponent(), COMPUTERS);
     // Lost again: kept, unused.

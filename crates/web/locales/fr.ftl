@@ -53,6 +53,20 @@ access-ended = L’échiquier ne reconnaît plus ce navigateur. Associez-le de n
 wrong-pin = PIN incorrect ou expiré
 board-unreachable = L’échiquier ne répond pas
 request-refused = L’échiquier ne peut pas le faire maintenant
+no-answer = L’échiquier est occupé. Réessayez.
+page-outdated = Cette page ne correspond pas à l’échiquier. Rechargez-la.
+online-game = Impossible pendant une partie en ligne
+phone-in-use = Une application de téléphone utilise l’échiquier
+interrupted-game = Une partie interrompue attend votre réponse sur l’appareil
+game-changed = La partie a changé entre-temps. Réessayez.
+game-paused = Reprenez d’abord la partie
+game-in-progress = Terminez d’abord la partie
+not-on-this-device = Cet appareil ne permet pas cela
+choice-gone = Ce choix n’est plus proposé. Rouvrez cette page.
+missing-part = Un moteur, une voix ou un livre manque sur la carte
+transfer-interrupted = Le transfert a été interrompu
+no-card = Il n’y a pas de carte dans l’appareil
+card-failed = La carte ne peut pas être lue ou écrite
 
 ## The live game
 
@@ -89,7 +103,8 @@ save-on-device = Enregistrer sur l’appareil
 profiles = Profils
 name-already-used = Nom déjà utilisé
 invalid-profile-name = Nom de profil invalide (24 caractères maximum)
-could-not-save-profile = Enregistrement impossible. Rouvrez la fenêtre et vérifiez la carte.
+profiles-changed = Les profils ont changé. Rouvrez Nouvelle partie.
+too-many-profiles = L’appareil ne peut plus enregistrer de profils
 
 ## The library of games
 
@@ -103,6 +118,9 @@ main-line = Sans annotations
 files = Fichiers
 file-not-found = Ce fichier n’est plus sur la carte
 file-too-large = Ce fichier est vide ou trop volumineux
+file-exists = La carte contient déjà un fichier de ce nom
+invalid-file-name = La carte n’accepte pas ce nom de fichier
+invalid-games = Une partie de ce fichier est illisible
 choose-a-file = Choisissez un fichier ou collez une partie
 
 ## Lichess
@@ -133,6 +151,9 @@ analysing = Analyse en cours…
 turning-points = Tournants de la partie
 alternative = Alternative
 analysis-too-long = Analyse limitée à 512 demi-coups
+no-analysis-engine = Le moteur d’analyse n’est pas sur la carte
+analysis-ended = L’échiquier a mis fin à cette analyse
+invalid-moves = Ces coups ne peuvent pas être rejoués
 add-to-training = Ajouter à l’entraînement
 
 ## The position editor
@@ -196,7 +217,6 @@ update-repertoire = Mettre à jour ce répertoire ?
 delete-moves = Supprimer ce coup et ses suites ?
 start-on-board = Commencer l’entraînement sur l’échiquier ?
 follow-the-board = Suivez les indications de l’échiquier
-training-refused = Vérifiez que l’échiquier est libre et rechargez le répertoire
 repertoire-changed = Échec de la mise à jour. Rechargez ou enregistrez une copie.
 unsupported-start = Position de départ non prise en charge
 repertoire-too-long = Répertoire trop long pour l’échiquier
@@ -302,3 +322,5 @@ conflicts = Conflits
 contents = Contenu
 restore-keeps = Les fichiers et les modifications locales existants sont conservés.
 invalid-backup = Ce ZIP n’est pas une sauvegarde FemtoChess
+invalid-record = Ces réglages ou résultats sont illisibles
+invalid-rom = Ces puces ne sont pas celles de cette ROM

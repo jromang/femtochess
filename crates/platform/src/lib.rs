@@ -7,7 +7,13 @@
 use std::fmt;
 use std::time::Duration;
 
+pub use memory::MemorySecrets;
+
+mod memory;
+mod recovery;
 pub mod usb;
+
+pub use recovery::{CRASH_REPORT, Cause, Content, Recovery};
 
 /// Error on the link to the chessboard.
 #[derive(Debug)]
@@ -306,6 +312,17 @@ pub trait Files: Send {
     fn free_space(&self) -> std::io::Result<u64>;
 }
 
+/// A firmware to install.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewImage<'a> {
+    /// Where the card has it (`update/femtochess.bin`).
+    pub path: &'a str,
+    /// A semantic version.
+    pub version: &'a str,
+    /// In lowercase hexadecimal, from the release's signed manifest.
+    pub sha256: &'a str,
+}
+
 /// The firmware's own updates (#58): the version that runs, the install of a new one, and the
 /// word that a new one works. A board installs a new image as it restarts, writing its
 /// application's partition from the card; the simulator pretends.
@@ -313,14 +330,14 @@ pub trait Update: Send {
     /// The version of the firmware that runs, a semantic version ("0.1.0").
     fn version(&self) -> String;
 
-    /// Makes ready the install of the firmware image at `image`, a path on the card
-    /// (`update/femtochess.bin`), whose size and SHA-256 were checked as it was downloaded. Its
-    /// manifest is beside it, `update/latest.json` with its signature `update/latest.json.sig`:
-    /// they say its version and its SHA-256 again, for the board to check before it writes. The
+    /// Makes ready the install of `image`, whose size and SHA-256 were checked as it was
+    /// downloaded. Its manifest is beside it, `update/latest.json` with its signature
+    /// `update/latest.json.sig`: they say its version and its SHA-256 again, which the board
+    /// compares with those given here before it writes: the card may have changed meanwhile. The
     /// image is installed as the board restarts, which the host does when the application says
     /// (`Power::Restart`, after this returned). Called from the screen's thread: it returns at
     /// once, what takes long being done at the restart.
-    fn install(&mut self, image: &str) -> std::io::Result<()>;
+    fn install(&mut self, image: &NewImage<'_>) -> std::io::Result<()>;
 
     /// The firmware that runs works: the application has run for a while since it started
     /// (called once a start, after the same while, whether the firmware is new or not). A

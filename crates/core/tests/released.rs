@@ -16,9 +16,8 @@ use femtochess_core::preferences::{
 };
 use femtochess_core::session::Aids;
 use femtochess_core::{puzzle, repertoire};
-use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
-use shakmaty::{ByColor, CastlingMode, Chess, Color};
+use shakmaty::{ByColor, Color};
 
 macro_rules! released {
     ($name:literal) => {
@@ -209,9 +208,7 @@ fn openings_are_read() {
 }
 
 fn game(start: &str, moves: &str) -> Game {
-    let start: Fen = start.parse().expect("FEN");
-    let start: Chess = start.into_position(CastlingMode::Standard).expect("legal");
-    let mut game = Game::from_position(start);
+    let mut game = Game::from_position(femtochess_test_support::position(start));
     for uci in moves.split(' ') {
         let uci: UciMove = uci.parse().expect("UCI");
         game.play(uci.to_move(game.current()).expect("legal"));

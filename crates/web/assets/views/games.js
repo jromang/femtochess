@@ -1,4 +1,4 @@
-import { act, listFiles, openFile } from "../api.js";
+import { ask, listFiles, openFile } from "../api.js";
 import { Chess } from "../chess.js";
 import {
   $,
@@ -414,7 +414,7 @@ class Library extends Shelf {
         }
         addRecord(players, item);
       }
-      const device = this.folder === "games" ? await act("progress") : null;
+      const device = this.folder === "games" ? await ask("progress") : null;
       if (this.isCurrent() && isOwner()) modal(title(t("results")), playerStats(players, device));
     } finally {
       this.busy = false;

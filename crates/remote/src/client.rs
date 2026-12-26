@@ -13,7 +13,7 @@ use subtle::ConstantTimeEq;
 
 use crate::secret::{BoardOffer, Meeting, Side, Token, Visit};
 use crate::server::NOT_IN_TIME;
-use crate::{BOARD_OPTIONS, GREETING, LineReader, VERSION, is_word, random_hex};
+use crate::{BOARD_OPTIONS, GREETING, LineReader, VERSION, is_word};
 
 /// Reads give up after this, so that a stop is heard at once.
 const SLICE: Duration = Duration::from_millis(20);
@@ -222,7 +222,7 @@ impl RemoteEngine {
         conn.set_read_timeout(Some(SLICE))?;
         let mut reader = LineReader::default();
         let (bridge, bridge_nonce) = greeting(conn.as_mut(), &mut reader)?;
-        let board_nonce = random_hex(16)?;
+        let board_nonce = femtochess_random::secret::hex::<16>()?;
         let visit = Visit {
             bridge: &bridge,
             bridge_nonce: &bridge_nonce,

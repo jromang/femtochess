@@ -104,6 +104,32 @@ jobs:
         env:
           TASK: ${{ matrix.task }}
 
+  web:
+    name: Web page in a browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libdbus-1-dev libfontconfig-dev
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.26
+          enable-cache: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # The tests' build has most of what the example needs.
+          key: test
+          save-if: false
+      # The Chromium of the Playwright that the test's lock names.
+      - run: |
+          uv sync --locked --script tools/web/smoke.py
+          "$(uv python find --script tools/web/smoke.py)" -m playwright install --with-deps --only-shell chromium
+      - run: cargo xtask web
+
   data:
     name: Tests with data
     runs-on: ubuntu-24.04

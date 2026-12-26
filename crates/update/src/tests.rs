@@ -7,10 +7,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ed25519_dalek::{Signer as _, SigningKey};
-use femtochess_platform::{Files, Http, HttpRequest, HttpResponse, ReadSeek, Threads};
+use femtochess_platform::{Files, Http, HttpRequest, HttpResponse, ReadSeek};
 use femtochess_sdpack::{
     CARD_RECORD, CardRecord, File, Firmware, Item, Join, Manifest, Trusted, hex, parse_key,
 };
+use femtochess_test_support::StdThreads;
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -120,19 +121,6 @@ impl Http for FakeHttp {
                 slow,
             }),
         })
-    }
-}
-
-/// The updates' thread, as std starts it.
-struct StdThreads;
-
-impl Threads for StdThreads {
-    fn spawn(
-        &self,
-        name: &str,
-        run: Box<dyn FnOnce() + Send>,
-    ) -> std::io::Result<std::thread::JoinHandle<()>> {
-        std::thread::Builder::new().name(name.into()).spawn(run)
     }
 }
 
@@ -312,6 +300,7 @@ fn manifest(release: &str, firmware: Option<&str>, items: Vec<Item>) -> Manifest
     Manifest {
         schema: 2,
         release: Some(version(release)),
+        keys: None,
         comment: None,
         firmware: firmware.map(|v| Firmware {
             board: BOARD.into(),
@@ -472,6 +461,7 @@ fn a_good_release_is_downloaded_firmware_and_card() {
     assert_eq!(
         available.firmware,
         Some(NewFirmware {
+            sha256: hex(&Sha256::digest(IMAGE)),
             version: version("0.2.0"),
             size: IMAGE.len() as u64
         })

@@ -1,0 +1,172 @@
+---
+source: crates/i18n/src/lib.rs
+expression: written
+---
+en: 0 programs
+en: none on the card
+en: 0 moves taken back
+en: 0 games
+en: 1 program
+en: 1 on the card
+en: One move taken back
+en: 1 game
+en: 2 programs
+en: 2 on the card
+en: 2 moves taken back
+en: 2 games
+en: 3 programs
+en: 3 on the card
+en: 3 moves taken back
+en: 3 games
+en: 41 programs
+en: 41 on the card
+en: 41 moves taken back
+en: 41 games
+en: 12 345 programs
+en: 12 345 on the card
+en: 12 345 moves taken back
+en: 12 345 games
+en: 1 000 000 programs
+en: 1 000 000 on the card
+en: 1 000 000 moves taken back
+en: 1 000 000 games
+fr: 0 programme
+fr: aucun sur la carte
+fr: Un coup repris
+fr: 0 partie
+fr: 1 programme
+fr: 1 sur la carte
+fr: Un coup repris
+fr: 1 partie
+fr: 2 programmes
+fr: 2 sur la carte
+fr: 2 coups repris
+fr: 2 parties
+fr: 3 programmes
+fr: 3 sur la carte
+fr: 3 coups repris
+fr: 3 parties
+fr: 41 programmes
+fr: 41 sur la carte
+fr: 41 coups repris
+fr: 41 parties
+fr: 12 345 programmes
+fr: 12 345 sur la carte
+fr: 12 345 coups repris
+fr: 12 345 parties
+fr: 1 000 000 programmes
+fr: 1 000 000 sur la carte
+fr: 1 000 000 coups repris
+fr: 1 000 000 parties
+de: 0 Programme
+de: keins auf der Karte
+de: 0 Züge zurückgenommen
+de: 0 Partien
+de: 1 Programm
+de: 1 auf der Karte
+de: Ein Zug zurückgenommen
+de: 1 Partie
+de: 2 Programme
+de: 2 auf der Karte
+de: 2 Züge zurückgenommen
+de: 2 Partien
+de: 3 Programme
+de: 3 auf der Karte
+de: 3 Züge zurückgenommen
+de: 3 Partien
+de: 41 Programme
+de: 41 auf der Karte
+de: 41 Züge zurückgenommen
+de: 41 Partien
+de: 12 345 Programme
+de: 12 345 auf der Karte
+de: 12 345 Züge zurückgenommen
+de: 12 345 Partien
+de: 1 000 000 Programme
+de: 1 000 000 auf der Karte
+de: 1 000 000 Züge zurückgenommen
+de: 1 000 000 Partien
+nl: 0 programma's
+nl: geen op de kaart
+nl: 0 zetten teruggenomen
+nl: 0 partijen
+nl: 1 programma
+nl: 1 op de kaart
+nl: Eén zet teruggenomen
+nl: 1 partij
+nl: 2 programma's
+nl: 2 op de kaart
+nl: 2 zetten teruggenomen
+nl: 2 partijen
+nl: 3 programma's
+nl: 3 op de kaart
+nl: 3 zetten teruggenomen
+nl: 3 partijen
+nl: 41 programma's
+nl: 41 op de kaart
+nl: 41 zetten teruggenomen
+nl: 41 partijen
+nl: 12 345 programma's
+nl: 12 345 op de kaart
+nl: 12 345 zetten teruggenomen
+nl: 12 345 partijen
+nl: 1 000 000 programma's
+nl: 1 000 000 op de kaart
+nl: 1 000 000 zetten teruggenomen
+nl: 1 000 000 partijen
+es: 0 programas
+es: ninguno en la tarjeta
+es: 0 jugadas deshechas
+es: 0 partidas
+es: 1 programa
+es: 1 en la tarjeta
+es: Una jugada deshecha
+es: 1 partida
+es: 2 programas
+es: 2 en la tarjeta
+es: 2 jugadas deshechas
+es: 2 partidas
+es: 3 programas
+es: 3 en la tarjeta
+es: 3 jugadas deshechas
+es: 3 partidas
+es: 41 programas
+es: 41 en la tarjeta
+es: 41 jugadas deshechas
+es: 41 partidas
+es: 12 345 programas
+es: 12 345 en la tarjeta
+es: 12 345 jugadas deshechas
+es: 12 345 partidas
+es: 1 000 000 programas
+es: 1 000 000 en la tarjeta
+es: 1 000 000 jugadas deshechas
+es: 1 000 000 partidas
+it: 0 programmi
+it: nessuno sulla scheda
+it: 0 mosse annullate
+it: 0 partite
+it: 1 programma
+it: 1 sulla scheda
+it: Una mossa annullata
+it: 1 partita
+it: 2 programmi
+it: 2 sulla scheda
+it: 2 mosse annullate
+it: 2 partite
+it: 3 programmi
+it: 3 sulla scheda
+it: 3 mosse annullate
+it: 3 partite
+it: 41 programmi
+it: 41 sulla scheda
+it: 41 mosse annullate
+it: 41 partite
+it: 12 345 programmi
+it: 12 345 sulla scheda
+it: 12 345 mosse annullate
+it: 12 345 partite
+it: 1 000 000 programmi
+it: 1 000 000 sulla scheda
+it: 1 000 000 mosse annullate
+it: 1 000 000 partite

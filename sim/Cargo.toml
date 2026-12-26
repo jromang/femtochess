@@ -25,8 +25,9 @@ femtochess-core.workspace = true
 femtochess-eboard-proto.workspace = true
 femtochess-lichess.workspace = true
 femtochess-platform.workspace = true
-# The updates' signatures checked in software, as the PC does.
-femtochess-sdpack = { workspace = true, features = ["software-sha512"] }
+# The updates' signatures checked in software, as the PC does; the test key for the option
+# that asks for it (nothing is ever installed here).
+femtochess-sdpack = { workspace = true, features = ["software-sha512", "test-key"] }
 femtochess-ui = { workspace = true, features = ["desktop-chooser"] }
 femtochess-ui-model.workspace = true
 femtochess-update.workspace = true

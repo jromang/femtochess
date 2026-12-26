@@ -73,6 +73,12 @@ impl FolderFiles {
     }
 }
 
+/// A card's root where nothing is found nor written: no file system takes a zero in a name. For a
+/// start that leaves out the card in its slot.
+pub fn nowhere() -> PathBuf {
+    PathBuf::from("\0")
+}
+
 /// Creates the folders of the file at `full`.
 fn folders_of(full: &Path) -> std::io::Result<()> {
     match full.parent() {

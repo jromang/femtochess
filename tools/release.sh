@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build a signed OTA release locally. See docs/book/board/updates.md.
 #   tools/release.sh [--out DIR] [--key PATH] [--jobs N] [--no-build]
-#   tools/release.sh --check-published DIR
+#   tools/release.sh --check-published X.Y.Z
 # The board reads metadata on GitHub Pages and the versioned image on GitHub Releases.
 # The private key is read only by release-tool sign.
 set -euo pipefail
@@ -52,26 +52,25 @@ build_pack() {
 sha256() { sha256sum "$1" | cut -d' ' -f1; }
 size() { stat -c %s "$1"; }
 
-# After the upload: the published files as the boards will get them, against the folder.
+# After the publication: the release as the boards find it, signed by the release key, its image the
+# one that the manifest names, built by the workflow.
 if [ -n "$check" ]; then
-    [ -f "$check/latest.json" ] || fail "$check: no latest.json"
     build_pack
     got="$(mktemp -d)"
     trap 'rm -rf "$got"' EXIT
-    image="$(cd "$check" && ls femtochess-corep4x-*.bin)"
-    version="$(python3 -Ic 'import json,sys; print(json.load(open(sys.argv[1]))["release"])' "$check/latest.json")"
-    for file in latest.json latest.json.sig "$image"; do
-        url="$base/$file"
-        if [ "$file" = "$image" ]; then url="$downloads/v$version/$image"; fi
-        curl -fsSL -A FemtoChess -o "$got/$file" "$url" || fail "$url: not published"
-        if [ "$(sha256 "$got/$file")" = "$(sha256 "$check/$file")" ]; then
-            say "$file: published, $(size "$got/$file") bytes, the same as $check's"
-        else
-            fail "$file: the published file is not $check's"
-        fi
-    done
+    fetch() { curl -fsSL -A FemtoChess -o "$got/$(basename "$1")" "$1" || fail "$1: not published"; }
+    fetch "$base/latest.json"
+    fetch "$base/latest.json.sig"
     pack verify "$got/latest.json"
-    say "the boards will find this release (the signature checked by the release key)"
+    field() { python3 -Ic 'import json,sys; print(json.load(open(sys.argv[1]))["firmware"][sys.argv[2]])' "$got/latest.json" "$1"; }
+    [ "$(field version)" = "$check" ] || fail "the boards find $(field version), not $check"
+    fetch "$(field url)"
+    image="$got/$(basename "$(field url)")"
+    [ "$(sha256 "$image")" = "$(field sha256)" ] || fail "$image: not the image that latest.json names"
+    gh attestation verify "$image" --repo jromang/femtochess --source-ref "refs/tags/v$check" \
+        --signer-workflow jromang/femtochess/.github/workflows/installer.yml ||
+        fail "$image: not built by the release's workflow from v$check"
+    say "the boards will find $check, $(size "$image") bytes, signed and built by the workflow"
     exit 0
 fi
 
@@ -136,7 +135,7 @@ pack release --pack "$root/tools/installer/sd-pack.json" --firmware "$out/$image
     --board corep4x --version "$version" --firmware-url "$firmware_url" --out "$out/latest.json"
 
 # 4. Signed with the release key; 5. verified as the boards verify it (the release key only).
-pack sign --key "$key" "$out/latest.json"
+pack sign --key "$key" --firmware "$out/$image_name" "$out/latest.json"
 pack verify "$out/latest.json"
 
 # 6. Release notes: the changelog's section in the template.
@@ -150,8 +149,8 @@ done
 
 cat <<EOF
 Nothing has been published. Test with tools/esp-emu/run.py --scenario release --release $out
-Build the web image with tools/installer/build-firmware.sh and publish from this commit:
-  gh release create v$version --target $commit --title "FemtoChess $version" --notes-file "$out/README.md" "$out"/*.bin "$out"/latest.json* tools/installer/firmware/{manifest.json,femtochess-corep4x.bin,SHA256SUMS}
+Then publish this commit, with no firmware attached: the workflow builds what it signs from the tag.
+  gh release create v$version --target $commit --title "FemtoChess $version" --notes-file "$out/README.md"
 After GitHub Pages deploys:
-  tools/release.sh --check-published $out
+  tools/release.sh --check-published $version
 EOF

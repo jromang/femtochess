@@ -52,7 +52,8 @@ alone 368 × 48 bold × 1 · Home: the Play card
 alone 368 × 24 regular × 1 · Home: under Play
     or-set-up
 alone 368 × 24 regular × 2 · Home: news, in place of the Play card's lines
-    updates-notice updates-updated files-damaged
+    updates-notice updates-updated files-damaged crash-error crash-frozen crash-unknown crash-report
+    crash-card-left-out
 alone 448 × 24 regular × 1 · News in a line, under the game's move
     setting-chosen maia-level-chosen engine-chosen mode-chosen mode-unavailable mode-needs-gaia
     full-strength switching-off restarting book-chosen book-chosen-not-for-maia

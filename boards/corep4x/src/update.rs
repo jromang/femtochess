@@ -10,18 +10,21 @@
 //! The rescue: every start that follows a crash (a panic, a watchdog) counts as a failed one, kept
 //! in the NVS; a start that runs for a while ([`femtochess_app::CONFIRM_AFTER`], the application
 //! then calls [`BoardUpdate::confirm`]) forgets them, and so does a start that follows a power-on or
-//! a restart of the board's own. At the third failed start in a row, the install mode puts back
-//! the image that ran before the last install (`update/previous.bin`).
+//! a restart of the board's own. After two in a row a start leaves the card's content out; after
+//! that one failed too, the install mode puts back the image that ran before the last install
+//! (`update/previous.bin`). `femtochess_board_logic::start` decides.
 
 use std::io;
 
 use esp_idf_svc::sys::{
     esp_reset_reason, esp_reset_reason_t_ESP_RST_CPU_LOCKUP, esp_reset_reason_t_ESP_RST_INT_WDT,
-    esp_reset_reason_t_ESP_RST_PANIC, esp_reset_reason_t_ESP_RST_POWERON,
-    esp_reset_reason_t_ESP_RST_SW, esp_reset_reason_t_ESP_RST_TASK_WDT,
-    esp_reset_reason_t_ESP_RST_WDT,
+    esp_reset_reason_t_ESP_RST_PANIC, esp_reset_reason_t_ESP_RST_SW,
+    esp_reset_reason_t_ESP_RST_TASK_WDT, esp_reset_reason_t_ESP_RST_WDT,
 };
-use femtochess_platform::{Store, Update};
+use femtochess_board_logic::install::{self, Image};
+use femtochess_board_logic::start::{Crash, LastReset};
+use femtochess_platform::{NewImage, Store, Update};
+use femtochess_sdpack::{Trusted, Version};
 use log::{info, warn};
 
 use crate::nvs::NvsStore;
@@ -37,42 +40,36 @@ pub const VERSION: &str = match option_env!("FEMTOCHESS_EMU_VERSION") {
 #[cfg(not(feature = "emu"))]
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The NVS's key (the store's namespace) of the install the next start makes: [`UPDATE`] or
-/// [`PREVIOUS`].
+/// The keys whose releases are taken: the release key; built for esp-emu, the test key too.
+#[cfg(feature = "emu")]
+pub(crate) const TRUSTED: Trusted = Trusted::ReleaseAndTest;
+#[cfg(not(feature = "emu"))]
+pub(crate) const TRUSTED: Trusted = Trusted::Release;
+
+/// The NVS's key (the store's namespace) of the install the next start makes: the version and the
+/// SHA-256 of the image asked for (`femtochess_board_logic::install::request`).
 pub(crate) const INSTALL_KEY: &str = "fw-install";
-/// The downloaded image, `update/femtochess.bin`, checked against its signed manifest.
-pub(crate) const UPDATE: &[u8] = b"update";
-/// The image that ran before the last install, `update/previous.bin` (the rescue).
-pub(crate) const PREVIOUS: &[u8] = b"previous";
+/// The NVS's key of the image that ran before the last install, `update/previous.bin`: the only one
+/// the rescue puts back (`femtochess_board_logic::install::Previous`).
+pub(crate) const PREVIOUS_KEY: &str = "fw-previous";
 /// The NVS's key of the starts that failed in a row (a number, in decimal).
 pub(crate) const FAILED_STARTS_KEY: &str = "fw-bad-starts";
 /// The NVS's key of why the last install did not happen, or why the board went back to the
 /// previous firmware: for the application, once.
 pub(crate) const NOTE_KEY: &str = "fw-note";
 
-/// What the last reset says of the start before this one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LastReset {
-    /// A crash: a panic, a watchdog, a locked CPU.
-    Crash,
-    /// A restart of the board's own (an install, the player's Restart).
-    Restart,
-    /// A power-on, a reset button, anything else.
-    Other,
-}
-
 /// What the last reset was.
 pub(crate) fn last_reset() -> LastReset {
     // SAFETY: a read of what ESP-IDF found at the start.
     #[expect(non_upper_case_globals, reason = "ESP-IDF's names")]
     match unsafe { esp_reset_reason() } {
-        esp_reset_reason_t_ESP_RST_PANIC
-        | esp_reset_reason_t_ESP_RST_INT_WDT
+        esp_reset_reason_t_ESP_RST_PANIC | esp_reset_reason_t_ESP_RST_CPU_LOCKUP => {
+            LastReset::Crash(Crash::Error)
+        }
+        esp_reset_reason_t_ESP_RST_INT_WDT
         | esp_reset_reason_t_ESP_RST_TASK_WDT
-        | esp_reset_reason_t_ESP_RST_WDT
-        | esp_reset_reason_t_ESP_RST_CPU_LOCKUP => LastReset::Crash,
+        | esp_reset_reason_t_ESP_RST_WDT => LastReset::Crash(Crash::Frozen),
         esp_reset_reason_t_ESP_RST_SW => LastReset::Restart,
-        esp_reset_reason_t_ESP_RST_POWERON => LastReset::Other,
         _ => LastReset::Other,
     }
 }
@@ -110,22 +107,28 @@ impl Update for BoardUpdate {
         VERSION.to_string()
     }
 
-    /// Says that the next start installs `image` (the downloaded one, its manifest beside it):
-    /// the install mode reads and checks it then (`install.rs`).
-    fn install(&mut self, image: &str) -> io::Result<()> {
-        if image != femtochess_update::FIRMWARE {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("{image}: only {} is installed", femtochess_update::FIRMWARE),
-            ));
+    /// Says that the next start installs `image` (the downloaded one, its manifest beside it) and no
+    /// other: the install mode reads and checks it then (`install.rs`).
+    fn install(&mut self, image: &NewImage<'_>) -> io::Result<()> {
+        let invalid = |why| io::Error::new(io::ErrorKind::InvalidInput, why);
+        let path = image.path;
+        if path != femtochess_update::FIRMWARE {
+            let only = femtochess_update::FIRMWARE;
+            return Err(invalid(format!("{path}: only {only} is installed")));
         }
-        self.store.set(INSTALL_KEY, UPDATE)?;
-        info!("update: {image} installs at the next start");
+        let image = Image {
+            version: Version::parse(image.version).map_err(|e| invalid(e.to_string()))?,
+            sha256: image.sha256.to_owned(),
+        };
+        self.store
+            .set(INSTALL_KEY, install::request(&image).as_bytes())?;
+        info!("update: {path} installs at the next start: {image}");
         Ok(())
     }
 
     /// This start went well: its failed starts before it forgotten, and what the last install
-    /// left to say if it was not said. The install asked of the next start stays (the player may
+    /// left to say if it was not said; what the card has to go back to is the flash's to know from
+    /// now on. The install asked of the next start stays (the player may
     /// just have said yes to it).
     fn confirm(&mut self) -> io::Result<()> {
         let failed = failed_starts(&self.store);
@@ -136,6 +139,7 @@ impl Update for BoardUpdate {
         if self.store.get(NOTE_KEY).is_some() {
             self.store.remove(NOTE_KEY)?;
         }
+        crate::install::adopt_previous(&mut self.store)?;
         Ok(())
     }
 

@@ -45,9 +45,14 @@ CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 # (every 5 s, with both cores' backtraces, on the console that carries Improv's packets). Yielding
 # a tick (10 ms) now and then would need a hook in each engine's loop, gaiachess's search among
 # them, for nothing a stuck engine would not show otherwise. An engine still stops within 50 ms:
-# it watches its stop flag (Gaia's helper, at the same priority, runs within a tick). The first
-# core's idle task is still watched (the application, the screen, the drivers).
+# it watches its stop flag (Gaia's helper, at the same priority, runs within a tick).
 CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n
+# The first core's is the application's, which is watched itself and restarts the board when it hangs
+# (src/watchdog.rs, #278): what starves that core's idle task starves the application too, or is the
+# application at work (the ROMs' scan), which says so.
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=n
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=45
 
 # ESP-Hosted: the C6 module on SDIO slot 1, 4-bit bus (M5Stack's pins).
 CONFIG_ESP_HOSTED_ENABLED=y

@@ -19,6 +19,9 @@ jobs:
   build:
     if: github.ref_type == 'tag' && !github.event.release.prerelease
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -36,9 +39,17 @@ jobs:
             grep -Fx "version = \"${TAG#v}\"" "$file"
           done
           gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/assets"
+          # What is signed is built here, from the tag. An image is there already when a run is
+          # tried again: taken only if this workflow attested it for this commit.
           if grep -Fxq femtochess-corep4x.bin "$RUNNER_TEMP/assets"; then
-            echo "prebuilt=true" >> "$GITHUB_OUTPUT"
             gh release download "$TAG" -p femtochess-corep4x.bin -p manifest.json -p SHA256SUMS -D tools/installer/firmware
+            if ! gh attestation verify tools/installer/firmware/femtochess-corep4x.bin \
+                --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/installer.yml" \
+                --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"; then
+              echo "::error::This workflow did not build the firmware attached to $TAG. Remove the release's .bin files, manifest.json, SHA256SUMS and latest.json*, then run the workflow again."
+              exit 1
+            fi
+            echo "built=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -49,14 +60,18 @@ jobs:
       - run: python3 tools/voice-commands/guides.py --check
       - run: node --input-type=module --check < tools/installer/vintage/catalogue.js
       - run: python3 tools/installer/vintage/test_catalogue.py
-      - name: Build the USB image when the release has no prebuilt image
-        if: steps.source.outputs.prebuilt != 'true'
+      - name: Build the USB image from the tag
+        if: steps.source.outputs.built != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y libudev-dev libclang-dev ninja-build python3-venv
           cargo install --locked ldproxy --version 0.3.5
           cargo install --locked espflash --version 4.7.0
           tools/installer/build-firmware.sh
+          # What names the functions of a crash report's addresses (docs/book/board/crashes.md).
+          mkdir -p site/updates
+          gzip -9 -c boards/corep4x/target/riscv32imafc-esp-espidf/release/femtochess \
+            > "site/updates/femtochess-corep4x-${TAG#v}.elf.gz"
       - name: Validate the USB image and extract the OTA application
         run: |
           mkdir -p site/updates
@@ -106,7 +121,8 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s\n' "$OTA_SIGNING_KEY" > "$key"
           unset OTA_SIGNING_KEY
-          target/debug/release-tool sign --key "$key" site/updates/latest.json
+          target/debug/release-tool sign --key "$key" \
+            --firmware "site/updates/femtochess-corep4x-${TAG#v}.bin" site/updates/latest.json
           target/debug/release-tool verify site/updates/latest.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -118,11 +134,19 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: signed
           path: site
+      # Who built these files, from which commit: `gh attestation verify FILE --repo …`.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            site/firmware/femtochess-corep4x.bin
+            site/updates/*.bin
       - name: Publish new assets and check any existing files byte for byte
         env:
           GH_TOKEN: ${{ github.token }}
@@ -138,7 +162,7 @@ jobs:
               gh release upload "$TAG" "$file"
             fi
           done
-          rm site/updates/*.bin
+          rm -f site/updates/*.bin site/updates/*.elf.gz
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: site

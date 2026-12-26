@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use ed25519_dalek::Signer as _;
 use femtochess_app::Updates;
-use femtochess_platform::{Http, HttpRequest, HttpResponse, Update};
+use femtochess_platform::{Http, HttpRequest, HttpResponse, NewImage, Update};
 use femtochess_sdpack::{File, Firmware, Item, Manifest, Trusted, Version, hex, parse_key};
 use sha2::Digest as _;
 
@@ -54,8 +54,13 @@ impl Update for FakeUpdate {
         self.version.into()
     }
 
-    fn install(&mut self, image: &str) -> std::io::Result<()> {
-        locked(&self.asked).push(format!("install {image}"));
+    fn install(&mut self, image: &NewImage<'_>) -> std::io::Result<()> {
+        let NewImage {
+            path,
+            version,
+            sha256,
+        } = image;
+        locked(&self.asked).push(format!("install {path} {version} {sha256}"));
         Ok(())
     }
 
@@ -102,6 +107,7 @@ impl Releases {
         let manifest = Manifest {
             schema: 2,
             release: Some(version()),
+            keys: None,
             comment: None,
             firmware: Some(Firmware {
                 board: femtochess_update::BOARD.into(),

@@ -1064,6 +1064,15 @@ updates-notice = FemtoChess { $release } is available: Settings › Updates
 updates-updated = Updated to FemtoChess { $version }
 # Home, at the start: a file of the player's on the card could not be read whole.
 files-damaged = Damaged, a copy is kept: { $files }
+
+# Home's news after a crash, one after the other, on two lines at most. The message is technical, in
+# English in every language; it is cut when it is long.
+crash-error = The last start crashed: { $message }
+crash-frozen = The device had stopped answering: it restarted by itself.
+crash-unknown = The last start crashed.
+crash-report = The crash is told on the card: { $path }
+crash-card-left-out = Started without the card's content. Restart to read it.
+
 # The page's headline: the firmware that runs; a newer release.
 updates-firmware = FemtoChess { $version }
 updates-release = FemtoChess { $release } is available

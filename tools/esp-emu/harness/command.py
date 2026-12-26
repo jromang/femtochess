@@ -8,6 +8,7 @@ import signal
 import sys
 
 from harness.builds import ROOT
+from harness.crash_run import crash_main
 from harness.network import ethernet
 from harness.play import play
 from harness.release import release_main
@@ -18,6 +19,7 @@ SECONDS = {
     "tutor": 3600,
     "game": 900,
     "short": 900,
+    "crash": 900,
     "ethernet": 240,
     "update": 10800,
     "release": 5400,
@@ -37,7 +39,7 @@ def options(notes: str | None) -> argparse.ArgumentParser:
         choices=tuple(SECONDS),
         default="tutor",
         help="the tutor's run (Maia and Gaia together), a plain game, the short one (a start, a "
-        "move, its screen), Ethernet, the board's updates, rescue and power cut, or a real "
+        "move, its screen), the starts after a crash, Ethernet, the board's updates, rescue and power cut, or a real "
         "release installed (the module's notes)",
     )
     ap.add_argument(
@@ -124,5 +126,10 @@ def main(notes: str | None) -> int:
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    runs = {"ethernet": ethernet, "update": update_main, "release": release_main}
+    runs = {
+        "crash": crash_main,
+        "ethernet": ethernet,
+        "update": update_main,
+        "release": release_main,
+    }
     return 0 if runs.get(args.scenario, play)(args, out) else 1

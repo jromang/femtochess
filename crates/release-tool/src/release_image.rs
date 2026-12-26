@@ -5,13 +5,13 @@
 //! over.
 
 use femtochess_sdpack::{Firmware, TEST_KEY, hex};
-use femtochess_update::image::EMULATOR_MARK;
+use femtochess_update::image::TEST_BUILD_MARK;
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Refused {
     TestKey,
-    Emulator,
+    TestBuild,
     /// The manifest names another image.
     Another {
         named: String,
@@ -26,7 +26,7 @@ impl std::fmt::Display for Refused {
                 f,
                 "it holds the test key, which anyone can sign with: a build for tests, never released"
             ),
-            Refused::Emulator => write!(f, "it was built for the emulator: never released"),
+            Refused::TestBuild => write!(f, "it was built for tests: never released"),
             Refused::Another { named, found } => {
                 write!(f, "its SHA-256 is {found}, the manifest's {named}")
             }
@@ -42,8 +42,8 @@ pub(crate) fn check(image: &[u8]) -> Result<(), Refused> {
     if holds(&TEST_KEY) || holds(hex(&TEST_KEY).as_bytes()) {
         return Err(Refused::TestKey);
     }
-    if holds(EMULATOR_MARK) {
-        return Err(Refused::Emulator);
+    if holds(TEST_BUILD_MARK) {
+        return Err(Refused::TestBuild);
     }
     Ok(())
 }
@@ -75,7 +75,7 @@ mod tests {
         assert_eq!(with(&femtochess_sdpack::RELEASE_KEY), Ok(()));
         assert_eq!(with(&TEST_KEY), Err(Refused::TestKey));
         assert_eq!(with(hex(&TEST_KEY).as_bytes()), Err(Refused::TestKey));
-        assert_eq!(with(EMULATOR_MARK), Err(Refused::Emulator));
+        assert_eq!(with(TEST_BUILD_MARK), Err(Refused::TestBuild));
         assert_eq!(with(&TEST_KEY[..31]), Ok(()), "a part is no key");
     }
 }

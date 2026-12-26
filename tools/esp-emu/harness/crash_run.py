@@ -21,7 +21,7 @@ from harness.emulators import (
 from harness.measures import card_file
 from harness.processes import Process, free_port, say
 
-# The faults that the card asks for (`src/emu.rs`, `Fault`), a session each.
+# The faults that the card asks for (`src/fault.rs`), a session each.
 FAULTS = ("panic", "content", "freeze")
 REPORT = "logs/crash.txt"
 # The task watchdog's period (`sdkconfig.defaults`), and what its message may take.
@@ -95,8 +95,8 @@ def told(name: str, log: Log, report: bytes | None, wanted: str) -> list[Check]:
 def panic_checks(log: Log, report: bytes | None) -> list[Check]:
     count = len(starts(log))
     return [
-        *told("a panic", log, report, r"message: emu: a panic asked by the card"),
-        log.says("a panic: its line", r"crash: place: src/emu\.rs:[^\n]*"),
+        *told("a panic", log, report, r"message: on purpose: a panic asked for"),
+        log.says("a panic: its line", r"crash: place: src/fault\.rs:[^\n]*"),
         Check("a panic: the next start holds", count == 2, f"{count} starts"),
         log.says("a panic: that start confirmed", CONFIRMED),
     ]
@@ -107,14 +107,16 @@ def content_checks(log: Log, report: bytes | None) -> list[Check]:
     left_out = [bool(start.found(r"the card's content left out")) for start in each]
     shown = ", ".join("without the content" if out else "with it" for out in left_out)
     return [
-        *told("a card that crashes", log, report, r"message: emu: this card's content crashes"),
+        *told(
+            "a card that crashes", log, report, r"message: on purpose: this card's content crashes"
+        ),
         Check("a card that crashes: the starts", left_out == [False, False, True], shown),
         log.says("a card that crashes: the last start confirmed", CONFIRMED),
     ]
 
 
 def freeze_checks(log: Log, report: bytes | None) -> list[Check]:
-    stopped = log.time(r"emu: the interface's thread stops here")
+    stopped = log.time(r"fault: the interface's thread stops here")
     barked = log.time(r"task_wdt: Task watchdog got triggered")
     waited = None if stopped is None or barked is None else (barked - stopped) / 1000
     return [

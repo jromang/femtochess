@@ -13,8 +13,8 @@ def failed(checks: list[Check]) -> list[str]:
 
 
 def test_a_panic_told_at_the_next_start() -> None:
-    message = "message: emu: a panic asked by the card"
-    told = f"W (2900) crash: {message}\nW (2900) crash: place: src/emu.rs:9:5\n"
+    message = "message: on purpose: a panic asked for"
+    told = f"W (2900) crash: {message}\nW (2900) crash: place: src/fault.rs:9:5\n"
     log = START + START + told + WRITTEN + CONFIRMED
     assert failed(panic_checks(Log(log), f"{message}\n".encode())) == []
     assert "a panic: logs/crash.txt" in failed(panic_checks(Log(log), None))
@@ -22,7 +22,7 @@ def test_a_panic_told_at_the_next_start() -> None:
 
 
 def test_a_card_left_out_at_the_third_start() -> None:
-    message = "message: emu: this card's content crashes the application"
+    message = "message: on purpose: this card's content crashes the application"
     told = f"W (2900) crash: {message}\n" + WRITTEN
     left_out = "W (3100) femtochess_app: the card's content left out: the starts crashed\n"
     log = START + START + told + START + told + left_out + CONFIRMED
@@ -40,7 +40,7 @@ def test_a_frozen_interface_reset_in_time() -> None:
 
     def log(barked: int) -> Log:
         bark = f"E ({barked}) task_wdt: Task watchdog got triggered.\n"
-        stop = "I (20000) femtochess::emu: emu: the interface's thread stops here\n"
+        stop = "I (20000) femtochess::fault: fault: the interface's thread stops here\n"
         return Log(START + stop + bark + START + told)
 
     assert failed(freeze_checks(log(65000), kind.encode())) == []

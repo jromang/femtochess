@@ -830,9 +830,9 @@ mod tests {
             signed.err().map(|e| e.to_string()).unwrap_or_default()
         };
 
-        let emulators = esp_image::app_image(300, 399, &[image::EMULATOR_MARK]);
+        let emulators = esp_image::app_image(300, 399, &[image::TEST_BUILD_MARK]);
         publish(&emulators);
-        assert!(error(Some(&path)).contains("built for the emulator"));
+        assert!(error(Some(&path)).contains("built for tests"));
         assert!(!signature_path(&latest).exists());
 
         publish(&app_image(300, 399));

@@ -165,7 +165,7 @@ which stays, before the application's engines; 5,818 and 4,032 before), the inte
 
 **The crashes' run** (`--scenario crash`, #278; run of 2026-12-25, some 8 minutes on a busy PC,
 without the builds): three boards switched on without the radio, each with a card whose
-`emu-fault.txt` makes the `emu` build fail (`src/emu.rs`, `Fault`), left alone until a start has run
+`emu-fault.txt` makes the `emu` build fail (`src/fault.rs`), left alone until a start has run
 for 30 s. `p4-FAULT.log`, `frames-FAULT/`, `card-files-FAULT/logs/crash.txt`:
 - **`panic`**: the interface's thread panics 8 s after its first screen. The next start logs the
   message, its line and its thread 2.3 s in, writes them to the card, and Home shows them.

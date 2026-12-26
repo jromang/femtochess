@@ -123,7 +123,7 @@ def main() -> None:
     ap.add_argument(
         "--fault",
         choices=("panic", "content", "freeze"),
-        help="with --bare: what goes wrong with this card (src/emu.rs)",
+        help="with --bare: what goes wrong with this card (src/fault.rs)",
     )
     args = ap.parse_args()
 

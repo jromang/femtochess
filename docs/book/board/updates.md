@@ -199,7 +199,8 @@ no signature is made before someone has looked at the run.
 
 **What is never signed.** The test key's private half is in the repository, for the tests: a firmware
 that trusts it takes anyone's update. It is compiled only with `femtochess-sdpack`'s `test-key`
-feature, which the `emu` and `pie-check` builds turn on, and an `emu` build carries a mark besides.
+feature, which the `emu` and `pie-check` builds turn on, and the `emu` and `faults` builds carry a
+mark besides.
 `release-tool check-image` refuses an image that holds either, and `release-tool sign` asks for the
 image with any other key than the test key, checks that the manifest names it, and refuses it too
 (`crates/release-tool/src/release_image.rs`).

@@ -46,7 +46,7 @@ the board as they are announced:
   on a card with the preferences alone (nothing is downloaded: the provisional engine plays). With
   `--no-radio`, what CI runs: a minute or two after the builds.
 - `crash` (#278): three boards switched on, without the radio, each with a card that makes the `emu`
-  firmware fail (`src/emu.rs`, `Fault`): the interface's thread panics once; the card's content
+  firmware fail (`src/fault.rs`): the interface's thread panics once; the card's content
   crashes each start that reads it; the interface's thread stops once. Each is left alone until a
   start holds: the crash told and written to `logs/crash.txt`, the card's content left out at the
   third start and no firmware put back, the watchdog's reset in its period.

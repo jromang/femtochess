@@ -55,6 +55,8 @@ mod crash;
 mod display;
 #[cfg(feature = "emu")]
 mod emu;
+#[cfg(any(feature = "emu", feature = "faults"))]
+mod fault;
 mod heap;
 mod hosted;
 mod https;
@@ -120,8 +122,8 @@ fn main() {
         _ => warn!("L1 data cache: unexpected boot mode, requested mode 0"),
     }
     info!("FemtoChess {} on the CoreP4X", update::VERSION);
-    #[cfg(feature = "emu")]
-    emu::announce();
+    #[cfg(any(feature = "emu", feature = "faults"))]
+    fault::announce();
     let (last_crash, progress) = crash::open();
     heap::log_failures();
     // The installer's questions over USB answered from the start.
@@ -503,6 +505,8 @@ fn run(
         recovery,
         ..Config::default()
     };
+    #[cfg(any(feature = "emu", feature = "faults"))]
+    let mut fault = fault::planned(early.content(), nvs::NvsStore::open(partition.clone())?);
     let board_update = update::BoardUpdate::new(nvs::NvsStore::open(partition.clone())?);
     let parts = Parts {
         capabilities,
@@ -527,8 +531,6 @@ fn run(
     // Drawing after each individual ROM would slow down the scan. Show every stage,
     // the first and last counts, and at most two intermediate updates a second.
     let mut last_draw = Instant::now();
-    #[cfg(feature = "emu")]
-    let fault = emu::Fault::asked(early.content());
     let app = App::new_with_progress(config, parts, |stage, lang| {
         watchdog.feed();
         progress.language(lang);
@@ -539,7 +541,7 @@ fn run(
             femtochess_ui::BootStage::Roms { .. } => "reading the ROMs",
             femtochess_ui::BootStage::Openings => "reading the openings",
         });
-        #[cfg(feature = "emu")]
+        #[cfg(any(feature = "emu", feature = "faults"))]
         if matches!(stage, femtochess_ui::BootStage::Roms { .. }) {
             fault.read_roms();
         }
@@ -580,7 +582,7 @@ fn run(
     loop {
         let tick = Instant::now();
         watchdog.feed();
-        #[cfg(feature = "emu")]
+        #[cfg(any(feature = "emu", feature = "faults"))]
         fault.happen();
         slint::platform::update_timers_and_animations();
         // The touches read since the last tick, outside any borrow of the application (their

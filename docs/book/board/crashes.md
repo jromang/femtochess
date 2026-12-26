@@ -38,6 +38,14 @@ There is **no core dump**. The application's partition reaches the end of the fl
 before it, less than the tasks' stacks need, and a board updated from the card keeps its partition
 table. A dump could also hold secrets, such as a Wi-Fi password, that a player must not send.
 
+### Seeing it on a board
+
+The `faults` feature (`cargo build --release --features faults`, `src/fault.rs`) crashes on purpose, by
+itself, a start after the other: a panic, an illegal instruction, a frozen interface, then a card whose
+content crashes the application. Some eight minutes; the console tells each crash at the start after
+it, and `logs/crash.txt` holds the five of them. The NVS keeps that the tour was done
+(`fault-tour`); the plain firmware flashed again takes no notice of it.
+
 ## What the starts do
 
 A start that follows a crash counts as a failed one, until one runs for 30 s

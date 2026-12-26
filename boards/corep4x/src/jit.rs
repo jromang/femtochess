@@ -1,11 +1,29 @@
-//! Platform code publication for all vintage JITs. Permanent traces share
+//! Platform code publication for all vintage JITs. The 68k's traces share
 //! SRAM with the frequently dispatched sections of live linked images.
 mod pool;
 
 use femtochess_retro::jit68k::{Program, Ram};
 use std::sync::{Arc, Mutex};
 
-static PROGRAMS: Mutex<Vec<(Arc<Program>, pool::Lease)>> = Mutex::new(Vec::new());
+/// A program in the SRAM's arena.
+struct Published {
+    code: Arc<Program>,
+    /// Held by each core that runs it, too: machines share the slot of equal programs.
+    lease: Arc<pool::Lease>,
+}
+
+static PROGRAMS: Mutex<Vec<Published>> = Mutex::new(Vec::new());
+
+/// Whole cache lines of the SRAM's arena; when it is full, those of the programs that no machine
+/// holds and no core runs are given back first.
+fn sram(programs: &mut Vec<Published>, bytes: usize) -> Option<pool::Lease> {
+    pool::sram(bytes).or_else(|| {
+        programs.retain_mut(|p| {
+            Arc::get_mut(&mut p.code).is_none() || Arc::get_mut(&mut p.lease).is_none()
+        });
+        pool::sram(bytes)
+    })
+}
 
 const WORDS: usize = pool::SRAM / size_of::<u32>();
 unsafe extern "C" {
@@ -23,16 +41,16 @@ pub(crate) fn execute_68k(
 ) -> Option<u32> {
     let mut programs = PROGRAMS.lock().ok()?;
     let ptr = (&raw mut ARENA).cast::<u32>();
-    // Never rewrite an entry point. Identical functions (including after a
+    // Never rewrite an entry point in use. Identical functions (including after a
     // takeback) share a slot. Fall back to the interpreter when out of room.
-    let (index, fresh) = if let Some((_, start)) = programs
+    let (lease, fresh) = if let Some(old) = programs
         .iter()
-        .find(|(old, _)| Arc::ptr_eq(old, code) || old.words() == code.words())
+        .find(|old| Arc::ptr_eq(&old.code, code) || old.code.words() == code.words())
     {
-        (start.offset() / size_of::<u32>(), false)
+        (Arc::clone(&old.lease), false)
     } else {
         let words = code.words();
-        let lease = pool::sram(size_of_val(words))?;
+        let lease = Arc::new(sram(&mut programs, size_of_val(words))?);
         let start = lease.offset() / size_of::<u32>();
         programs.try_reserve(1).ok()?;
         // SAFETY: the lock serializes publication into fresh cache lines.
@@ -42,14 +60,19 @@ pub(crate) fn execute_68k(
             log::error!("68k JIT SRAM publication failed");
             return None;
         }
-        programs.push((code.clone(), lease));
-        (start, true)
+        programs.push(Published {
+            code: Arc::clone(code),
+            lease: Arc::clone(&lease),
+        });
+        (lease, true)
     };
-    // Published slots are permanent. Other cores may publish while we run.
+    let index = lease.offset() / size_of::<u32>();
+    // The slot stays while `lease` does. Other cores may publish while we run.
     drop(programs);
     // SAFETY: only the closed RV32 emitter can construct Program. Its loads
     // and stores are confined to these two arrays. Publication synchronized
-    // instruction fetch on both cores before inserting the permanent slot.
+    // instruction fetch on both cores before inserting the slot, which nothing
+    // rewrites while this call holds its lease.
     let result = unsafe {
         let run: unsafe extern "C" fn(*mut u32, *mut u8, u32) -> u32 =
             std::mem::transmute(ptr.add(index));
@@ -68,7 +91,7 @@ pub(crate) fn execute_68k(
 /// Each mapping owns both sections until its last snapshot is gone.
 pub(crate) mod region {
     use super::{
-        ARENA, femto_publish_code_both_cores, femto_regions,
+        ARENA, PROGRAMS, femto_publish_code_both_cores, femto_regions,
         pool::{self, Lease},
     };
     use femtochess_retro::rv32::{Call, Entry, Image, Native};
@@ -89,11 +112,15 @@ pub(crate) mod region {
         }
     }
 
+    fn hot_lines(bytes: usize) -> Option<Lease> {
+        super::sram(&mut *PROGRAMS.lock().ok()?, bytes)
+    }
+
     pub(crate) fn publish(image: &mut Image) -> Option<Arc<dyn Native>> {
         let mut hot = None;
         let mut sram = None;
         if let Some(words) = image.hot_words()
-            && let Some(lease) = pool::sram(size_of_val(words))
+            && let Some(lease) = hot_lines(size_of_val(words))
         {
             let ptr = (&raw mut ARENA)
                 .cast::<u8>()

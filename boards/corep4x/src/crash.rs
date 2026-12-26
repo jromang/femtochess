@@ -48,6 +48,9 @@ pub(crate) struct LastCrash {
 pub(crate) struct Progress {
     slot: Option<&'static mut Slot>,
     language: &'static str,
+    /// The language and the stage that the slot holds: the same are not written again. The start
+    /// says them for each of the 494 machines, and this memory is slow.
+    written: Option<(&'static str, &'static str)>,
 }
 
 /// Reads what the last start left, and watches this one. Called once, before anything that may
@@ -58,6 +61,7 @@ pub(crate) fn open() -> (Option<LastCrash>, Progress) {
     let mut progress = Progress {
         slot: None,
         language: "",
+        written: None,
     };
     if memory.is_null() {
         error!("crash: no memory for the reports");
@@ -138,9 +142,14 @@ extern "C" fn on_fault(task: *const c_char, address: u32, reason: *const c_char)
 
 impl Progress {
     /// Says what the start is doing now.
-    pub(crate) fn stage(&mut self, stage: &str) {
+    pub(crate) fn stage(&mut self, stage: &'static str) {
+        let said = Some((self.language, stage));
+        if self.written == said {
+            return;
+        }
         if let Some(slot) = &mut self.slot {
             Run::store(slot, VERSION, self.language, stage);
+            self.written = said;
         }
     }
 

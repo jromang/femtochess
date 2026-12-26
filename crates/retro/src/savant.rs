@@ -32,9 +32,10 @@ use shakmaty::{Chess, Color, Move, Position, Role, Square};
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::f8;
 use crate::cpu::z80;
+use crate::devices::board::Buttons;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::Press;
+use crate::player::steady::Steady;
 use crate::rom::VerifiedSet;
 use crate::run80::Memories;
 
@@ -60,13 +61,13 @@ impl Model {
         let (main, mcu) = set.split_at(z80);
         let low = &main[..main.len().min(0x6000)];
         let high = main.get(0x6000..).unwrap_or(&[]);
-        let mut rom = crate::r65c02::image::<0xc000>(&[(0, low), (0x8000, high)]);
+        let mut rom = crate::image::placed::<0xc000>(&[(0, low), (0x8000, high)]);
         // Where no ROM is, the region reads 0.
         if let Some(rom) = Arc::get_mut(&mut rom) {
             rom[low.len()..0x8000].fill(0);
             rom[0x8000 + high.len()..].fill(0);
         }
-        (rom, crate::r65c02::image(&[(0, mcu)]))
+        (rom, crate::image::placed(&[(0, mcu)]))
     }
 }
 
@@ -273,7 +274,7 @@ struct McuIo {
     mux: u8,
     lcd: Lcd,
     keys: [u8; 3],
-    pressed: Press,
+    pressed: Buttons,
     /// The machine's time at the slice's start, and in the slice at the instruction running.
     base: u64,
     done: u32,
@@ -289,12 +290,7 @@ struct McuIo {
 impl McuIo {
     /// Port 5: the touchscreen's selected ranks and the keys' selected lines.
     fn input(&self) -> u8 {
-        let mut data = 0;
-        for rank in 0..8u32 {
-            if self.mux & (1 << rank) != 0 {
-                data |= self.pressed.rank(rank);
-            }
-        }
+        let mut data = self.pressed.on_ranks(self.mux);
         for line in 0..3 {
             if self.control >> 5 & (1 << line) != 0 {
                 data |= self.keys[line];
@@ -428,7 +424,7 @@ impl Machine {
                 mux: 0,
                 lcd: Lcd::default(),
                 keys: [0; 3],
-                pressed: Press::default(),
+                pressed: Buttons::default(),
                 base: 0,
                 done: 0,
                 wait: false,
@@ -466,14 +462,8 @@ impl Machine {
         io.let_go = false;
         while self.mcu_now < end && !io.let_go {
             // A slice up to the end, or the touched square let go.
-            let mut limit = end;
-            if io.pressed.square.is_some() {
-                if self.mcu_now >= io.pressed.until {
-                    io.pressed.square = None;
-                } else {
-                    limit = limit.min(io.pressed.until);
-                }
-            }
+            io.pressed.advance(self.mcu_now);
+            let limit = end.min(io.pressed.next_event());
             let budget = (limit - self.mcu_now).min(1 << 24) as u32;
             io.base = self.mcu_now;
             io.done = 0;
@@ -564,10 +554,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.mcu_io.pressed = Press {
-            square: Some(square),
-            until: self.mcu_now + u64::from(CLOCK) / 5,
-        };
+        let now = self.mcu_now;
+        self.mcu_io.pressed.press(square, now, u64::from(CLOCK) / 5);
         self.run(seconds, stop)
     }
 
@@ -799,23 +787,13 @@ impl Hands for Player {
             })
             .collect();
         let start = self.machine.seconds();
-        let mut steady = 0;
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
         self.machine.lcd();
         while self.machine.seconds() - start < longest {
             self.machine.run(LOOK, stop).ok()?;
             let board = self.board();
             let shown = moves.iter().find(|(_, b)| *b == board).map(|&(m, _)| m);
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.machine.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
-                let m = shown?;
+            if let Some((m, since)) = steady.look(shown, self.machine.seconds()) {
                 if !m.is_promotion() {
                     return Some(Shown { m, at: since });
                 }

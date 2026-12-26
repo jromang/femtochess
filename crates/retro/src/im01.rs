@@ -29,9 +29,12 @@ use std::sync::Arc;
 use shakmaty::{Chess, File, Move, Rank, Role, Square};
 
 use crate::cpu::t11::{Bus, Cpu};
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::Periodic;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
-use crate::r65c02::{Lamps, Leds};
+use crate::player::steady::Steady;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -50,7 +53,7 @@ impl Model {
     /// The address space's first 32 KB with the ROM at 0x2000, from the set's ROMs in order
     /// (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
-        crate::r65c02::image(&[(0x2000, set)])
+        crate::image::placed(&[(0x2000, set)])
     }
 
     /// The end of RAM.
@@ -71,7 +74,7 @@ impl Model {
 
     /// The periodic interrupt's rate (MAME's: measured on the IM-01, approximated on the
     /// IM-05).
-    fn interrupts(self) -> u64 {
+    fn interrupts(self) -> u32 {
         match self {
             Model::Im05 => 512,
             _ => 177,
@@ -147,7 +150,7 @@ struct Io {
     /// The keys down on each line (bits 0 to 3, as the program reads them).
     keys: [u8; 6],
     bus_error: bool,
-    digits: Lamps,
+    digits: LedMatrix<128>,
     now: u64,
 }
 
@@ -182,8 +185,11 @@ impl Io {
         } else {
             d.reverse_bits()
         };
-        self.digits
-            .drive(self.now, self.mux & 0x1f, segments & 0x7f);
+        self.digits.drive(
+            self.now,
+            u32::from(self.mux & 0x1f),
+            u32::from(segments & 0x7f),
+        );
     }
 
     /// A write to the I/O page: `value` in the bits of `mask`.
@@ -275,12 +281,7 @@ pub struct Machine {
     cpu: Cpu,
     io: Io,
     cycles: u64,
-    /// When the next interrupt comes; the period in whole cycles and the rest over the rate.
-    next_tick: u64,
-    tick: u64,
-    rest: u64,
-    carry: u64,
-    looked: u64,
+    tick: Periodic,
 }
 
 debug_by_time!(Machine);
@@ -298,20 +299,15 @@ impl Machine {
             im05: model.im05(),
             keys: [0; 6],
             bus_error: false,
-            digits: Lamps::default(),
+            digits: LedMatrix::new(8),
             now: 0,
         };
-        let rate = model.interrupts();
         Machine {
             model,
             cpu: Cpu::new(0x2000),
             io,
             cycles: 0,
-            next_tick: CLOCK / rate,
-            tick: CLOCK / rate,
-            rest: CLOCK % rate,
-            carry: 0,
-            looked: 0,
+            tick: Periodic::from_first(CLOCK, model.interrupts()),
         }
     }
 
@@ -334,10 +330,9 @@ impl Machine {
     }
 
     /// The digits' segments lit since the last look.
-    fn leds(&mut self) -> Leds {
+    fn leds(&mut self) -> Duty<128> {
         let now = self.cycles;
-        let since = std::mem::replace(&mut self.looked, now);
-        self.io.digits.take(since, now)
+        self.io.digits.look(now)
     }
 
     /// The display since the last look: MAME's `digit0` to `digit4` (digit 4 the leftmost) as
@@ -368,19 +363,15 @@ const FINGER: f64 = 0.5;
 const LOOK: f64 = 0.25;
 /// A move shown for this many looks is the machine's.
 const STEADY: u32 = 3;
-/// The files a to h and the ranks 1 to 8 on the display.
-const FILES: [u8; 8] = [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76];
-const RANKS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
-
 fn file_shown(segments: u8) -> Option<File> {
-    FILES
+    seg7::FILES
         .iter()
         .position(|&d| d == segments)
         .map(|f| File::new(f as u32))
 }
 
 fn rank_shown(segments: u8) -> Option<Rank> {
-    RANKS
+    seg7::RANKS
         .iter()
         .position(|&d| d == segments)
         .map(|r| Rank::new(r as u32))
@@ -483,18 +474,11 @@ impl Clocked for Machine {
         let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
         let mut slices = 0u32;
         while self.cycles < end {
-            if self.cycles >= self.next_tick {
+            if self.tick.due(self.cycles) {
                 // CP0, CP1 and CP3: priority 6, vector 0100, dropped when acknowledged.
                 self.cpu.hold_cp(0b1011);
-                self.next_tick += self.tick;
-                self.carry += self.rest;
-                let rate = self.model.interrupts();
-                if self.carry >= rate {
-                    self.carry -= rate;
-                    self.next_tick += 1;
-                }
             }
-            let budget = (end.min(self.next_tick) - self.cycles).min(u64::from(SLICE)) as u32;
+            let budget = (end.min(self.tick.at()) - self.cycles).min(u64::from(SLICE)) as u32;
             let mut done = 0u32;
             while done < budget {
                 if self.cpu.waiting() && self.cpu.cp() == 0 {
@@ -562,22 +546,13 @@ impl Hands for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
         let start = self.seconds();
-        let mut steady = 0;
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
         self.display();
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             let shown = shown_move(position, self.display());
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
-                return shown.map(|m| Shown { m, at: since });
+            if let Some((m, at)) = steady.look(shown, self.seconds()) {
+                return Some(Shown { m, at });
             }
         }
         None

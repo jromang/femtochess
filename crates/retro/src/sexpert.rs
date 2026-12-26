@@ -20,12 +20,16 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Map, Mem, Memory, Pins};
+use crate::devices::board::{Buttons, START};
+use crate::devices::hd44780::Hd44780;
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Lamps, Leds, Press, Ticker};
+use crate::r65c02::{Board, Core};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -88,7 +92,7 @@ impl Model {
     /// The ROMs as MAME's region holds them, from the set's files in order (`rom::load_set`):
     /// the low ROM, then the two banked ones.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x20000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -170,171 +174,6 @@ impl Key {
     }
 }
 
-/// The HD44780 LCD controller, as far as its display RAM goes (after MAME's
-/// `src/devices/video/hd44780.cpp`, BSD-3-Clause, copyright Sandro Ronco): what the program
-/// writes, where its address counter puts it.
-#[derive(Clone, Debug)]
-struct Hd44780 {
-    ddram: [u8; 0x80],
-    cgram: [u8; 0x40],
-    ac: u8,
-    cgram_active: bool,
-    increment: bool,
-    eight_bits: bool,
-    two_lines: bool,
-    tall: bool,
-    first_command: bool,
-    /// The 4-bit interface: the first half of a byte received, for the register `rs`.
-    nibble: bool,
-    rs: bool,
-    ir: u8,
-    dr: u8,
-}
-
-impl Default for Hd44780 {
-    fn default() -> Self {
-        Hd44780 {
-            ddram: [0x20; 0x80],
-            cgram: [0; 0x40],
-            ac: 0,
-            cgram_active: false,
-            increment: true,
-            eight_bits: true,
-            two_lines: false,
-            tall: false,
-            first_command: true,
-            nibble: false,
-            rs: false,
-            ir: 0,
-            dr: 0,
-        }
-    }
-}
-
-impl Hd44780 {
-    fn correct_ac(&mut self) {
-        if self.cgram_active {
-            self.ac &= 0x3f;
-            return;
-        }
-        let max = if self.two_lines { 0x67 } else { 0x4f };
-        if self.ac > max && self.ac < 0x80 {
-            self.ac -= max + 1;
-        } else if self.ac >= 0x80 {
-            // Below zero (a decrement from 0).
-            self.ac = max;
-        } else if self.two_lines && self.ac > 0x27 && self.ac < 0x40 {
-            self.ac = 0x40 + (self.ac - 0x28);
-        }
-    }
-
-    fn step_ac(&mut self, forward: bool) {
-        if !self.cgram_active && self.two_lines && !forward && self.ac == 0x40 {
-            self.ac = 0x27;
-        } else if forward {
-            self.ac = self.ac.wrapping_add(1);
-        } else {
-            self.ac = self.ac.wrapping_sub(1);
-        }
-        self.correct_ac();
-    }
-
-    /// A write to the instruction register (`rs` low) or the data register.
-    fn write(&mut self, rs: bool, data: u8) {
-        if !self.eight_bits {
-            if self.rs != rs {
-                self.rs = rs;
-                self.nibble = false;
-            }
-            self.nibble = !self.nibble;
-        }
-        if rs {
-            self.data_write(data);
-        } else {
-            self.control_write(data);
-        }
-    }
-
-    fn control_write(&mut self, data: u8) {
-        if self.eight_bits {
-            self.ir = data;
-        } else if self.nibble {
-            self.ir = data & 0xf0;
-            return;
-        } else {
-            self.ir |= data >> 4;
-        }
-        let ir = self.ir;
-        if ir & 0x80 != 0 {
-            self.cgram_active = false;
-            self.ac = ir & 0x7f;
-            self.correct_ac();
-            return;
-        }
-        if ir & 0x40 != 0 {
-            self.cgram_active = true;
-            self.ac = ir & 0x3f;
-            return;
-        }
-        if ir & 0x20 != 0 {
-            let eight = ir & 0x10 != 0;
-            let two = ir & 0x08 != 0;
-            let tall = !two && ir & 0x04 != 0;
-            // Once other instructions came, only a change of interface width is taken.
-            if !self.first_command
-                && self.eight_bits == eight
-                && (self.tall != tall || self.two_lines != two)
-            {
-                return;
-            }
-            self.first_command = true;
-            self.tall = tall;
-            self.eight_bits = eight;
-            self.two_lines = two;
-            self.correct_ac();
-            return;
-        }
-        if ir & 0x10 != 0 {
-            // A cursor shift moves the address counter; a display shift is not followed.
-            if ir & 0x08 == 0 {
-                self.step_ac(ir & 0x04 != 0);
-            }
-        } else if ir & 0x08 != 0 {
-            // Display on/off: not followed.
-        } else if ir & 0x04 != 0 {
-            self.increment = ir & 0x02 != 0;
-        } else if ir & 0x02 != 0 {
-            self.ac = 0;
-            self.cgram_active = false;
-            self.increment = true;
-        } else if ir & 0x01 != 0 {
-            self.ac = 0;
-            self.cgram_active = false;
-            self.increment = true;
-            self.ddram = [0x20; 0x80];
-            return;
-        }
-        self.first_command = false;
-    }
-
-    fn data_write(&mut self, data: u8) {
-        if self.eight_bits {
-            self.dr = data;
-        } else if self.nibble {
-            self.dr = data & 0xf0;
-            return;
-        } else {
-            self.dr |= data >> 4;
-        }
-        if self.cgram_active {
-            self.cgram[usize::from(self.ac & 0x3f)] = self.dr;
-        } else {
-            self.ddram[usize::from(self.ac & 0x7f)] = self.dr;
-        }
-        self.step_ac(self.increment);
-    }
-}
-
 /// The 6551 ACIA with nothing on its port: the registers read back, the transmitter always
 /// ready once enabled, nothing received, no interrupt.
 #[derive(Clone, Copy, Debug, Default)]
@@ -384,8 +223,8 @@ struct Io {
     /// The pieces the magnets see (Super Expert).
     occupied: Bitboard,
     /// The square pressed now (Super Forte).
-    pressed: Press,
-    lamps: Lamps,
+    pressed: Buttons,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -394,14 +233,14 @@ impl Io {
     /// or a square pressed; inverted on the bus.
     #[inline]
     fn board(&self) -> u8 {
-        let rank = u32::from(self.line);
+        let rank = self.line;
         if rank > 7 {
             return 0xff;
         }
         let squares = if self.forte {
             self.pressed.rank(rank)
         } else {
-            (self.occupied.0 >> (8 * rank)) as u8
+            (self.occupied.0 >> (8 * u32::from(rank))) as u8
         };
         !squares.reverse_bits()
     }
@@ -440,7 +279,11 @@ impl Io {
     /// lines.
     fn forte_lines(&mut self, data: u8) {
         self.line = ((self.lcd_control << 1) & 8) | (data & 7);
-        self.lamps.drive(self.now, self.select(), !data >> 5 & 3);
+        self.lamps.drive(
+            self.now,
+            u32::from(self.select()),
+            u32::from(!data >> 5 & 3),
+        );
     }
 
     fn lcd_data_w(&mut self, data: u8) {
@@ -490,12 +333,14 @@ impl Io65 for Io {
             0x0000..=0x1fef => mem.ram[usize::from(address) & 0x1fff] = value,
             0x1ff4 if !self.forte => {
                 self.leds = value;
-                self.lamps.drive(self.now, self.select(), value);
+                self.lamps
+                    .drive(self.now, u32::from(self.select()), u32::from(value));
             }
             0x1ff5 if !self.forte => {
                 self.bank = if value & 1 != 0 { 0x10000 } else { 0x8000 };
                 self.line = value >> 4;
-                self.lamps.drive(self.now, self.select(), self.leds);
+                self.lamps
+                    .drive(self.now, u32::from(self.select()), u32::from(self.leds));
             }
             0x1ff6 => self.lcd_control_w(value),
             0x1ff7 => self.lcd_data_w(value),
@@ -522,7 +367,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -531,8 +376,6 @@ impl Board for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    /// When the LEDs were last looked at.
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -558,19 +401,20 @@ impl Machine {
             lcd_data: 0,
             acia: Acia::default(),
             keys: [0; 8],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: Press::default(),
-            lamps: Lamps::default(),
+            occupied: START,
+            pressed: Buttons::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         let clock = model.clock();
         Machine {
             model,
-            core: Core::new(mem, io, clock, Ticker::new(clock, 256, model.pulse())),
-            looked: 0,
+            core: Core::new(
+                mem,
+                io,
+                clock,
+                Pulse::new(Periodic::from_first(clock, 256), model.pulse()),
+            ),
         }
     }
 
@@ -598,11 +442,11 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if self.model.forte() {
-            let until = self.core.cycles() + self.model.delay();
-            self.core.board().pressed = Press {
-                square: Some(square),
-                until,
-            };
+            let now = self.core.cycles();
+            self.core
+                .board()
+                .pressed
+                .press(square, now, self.model.delay());
             return self.run(seconds, stop);
         }
         self.core.board().occupied.toggle(square);
@@ -626,16 +470,15 @@ impl Machine {
     /// The LEDs since the last look: on the Super Expert a row a rank (from the first), a
     /// column a file (bit 7 the a-file); on the Super Forte a row a line of the 74145, column 0
     /// its rank's LED, column 1 its file's (h for line 0).
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board().lamps.take(since, now)
+        self.core.board().lamps.look(now)
     }
 
     /// The LCD's 16 characters as the HD44780 holds them (two lines of eight).
     pub fn lcd(&mut self) -> [u8; 16] {
-        let ddram = &self.core.board().lcd.ddram;
-        std::array::from_fn(|i| ddram[if i < 8 { i } else { 0x40 + i - 8 }])
+        let lcd = &self.core.board().lcd;
+        std::array::from_fn(|i| lcd.ddram(if i < 8 { i } else { 0x40 + i - 8 } as u8))
     }
 
     /// The LCD as text, its custom characters as `?`.
@@ -672,7 +515,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, Sensory};
+use crate::player::sensory::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit: eight rows share the time.
 const LIT: f32 = 0.03;
@@ -778,7 +621,7 @@ impl Clocked for Machine {
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// Go: the machine plays the side to move.
@@ -792,7 +635,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

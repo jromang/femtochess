@@ -26,10 +26,11 @@ use std::sync::Arc;
 use shakmaty::{CastlingSide, Rank, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
-use crate::fairchild::{self, Board, Core};
+use crate::devices::leds::LedMatrix;
+use crate::devices::seg7;
+use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::Lamps;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -54,7 +55,7 @@ impl Model {
 
     /// The 2 KB of ROM, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x800]> {
-        fairchild::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 
     fn conic(self) -> bool {
@@ -199,7 +200,7 @@ struct Io {
     data: u8,
     keys: [u8; 4],
     timer: Timer,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -234,7 +235,8 @@ impl Io {
             | bit(6) << 1
             | bit(7);
         segments &= if d == 1 { 0x80 } else { 0x7f };
-        self.lamps.drive(self.now, u16::from(self.digits), segments);
+        self.lamps
+            .drive(self.now, u32::from(self.digits), u32::from(segments));
     }
 
     fn set_digits(&mut self, value: u8) {
@@ -327,7 +329,6 @@ impl Board for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The machine plays White: the board is upside down for it.
     upside_down: bool,
 }
@@ -346,13 +347,12 @@ impl Machine {
             data: 0,
             keys: [0; 4],
             timer: Timer::new(Chip::F3853),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         Machine {
             model,
             core: Core::new(io, model.clock()),
-            looked: 0,
             upside_down: false,
         }
     }
@@ -379,10 +379,8 @@ impl Machine {
     /// bit 6 g, bit 7 the dot).
     pub fn display(&mut self) -> [u8; 4] {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        let leds = self.core.board.lamps.take(since, now);
-        let lit = fairchild::lit(&leds, 4);
-        [lit[0], lit[1], lit[2], lit[3]]
+        let leds = self.core.board.lamps.look(now);
+        leds.brightest()
     }
 }
 
@@ -391,7 +389,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Position};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to};
-use crate::keypad::{self, Keypad};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
 const FINGER: f64 = 1.0;
@@ -467,8 +465,8 @@ impl Keypad for Machine {
                 .find(|m| m.castling_side() == Some(side));
         }
         let turn = |s: Square| Square::from_coords(s.file(), self.rank(s.rank()));
-        let from = turn(keypad::square_shown(d[0], d[1])?);
-        let to = turn(keypad::square_shown(d[2], d[3])?);
+        let from = turn(seg7::square(d[0], d[1])?);
+        let to = turn(seg7::square(d[2], d[3])?);
         move_from_to(position, from, to, None)
     }
 }

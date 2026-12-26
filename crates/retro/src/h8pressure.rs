@@ -2,13 +2,14 @@
 //! saitek/prisma.cpp and saitek/chessac.cpp (BSD-3-Clause, thanks to Berger
 //! and Sean Riddle). Key sequences follow Sandro Ronco's interfaces.
 //! The Academy is played with speech switched off.
+use crate::devices::seg7;
 use crate::{
-    board::Buttons,
     cpu::h8::{Board, Core, Part},
+    devices::board::Buttons,
+    devices::leds::{self, LedMatrix},
     follow::{Clocked, Halt, Hands, Shown},
-    leds::Matrix,
     opponent::{Program, number_in, square_named},
-    pressure::{self, PAUSE, PressureBoard},
+    player::pressure::{self, PAUSE, PressureBoard},
     rom::VerifiedSet,
 };
 use Kind::{Academy, Legend, Prisma};
@@ -47,10 +48,10 @@ struct Io {
     mux: u16,
     rows: u8,
     data: u8,
-    leds: Matrix<64>,
+    leds: LedMatrix<64>,
     ports: [u8; 8],
     piece: u8,
-    lcd: Matrix<4>,
+    lcd: LedMatrix<4>,
 }
 
 fn permute(x: u8, bits: [u8; 8]) -> u8 {
@@ -84,14 +85,12 @@ impl Board for Io {
                 !v
             }
             (Legend | Prisma, 7) | (Academy, 4) => {
-                let mut v = 0;
-                for i in 0..8 {
-                    if self.mux & (1 << i) != 0 {
-                        v |= self
-                            .buttons
-                            .file(if self.model == Legend { i ^ 7 } else { i });
-                    }
-                }
+                let files = self.mux as u8;
+                let mut v = self.buttons.on_files(if self.model == Legend {
+                    files.reverse_bits()
+                } else {
+                    files
+                });
                 if self.model == Prisma {
                     return permute(!v, [6, 5, 3, 2, 0, 1, 7, 4]);
                 }
@@ -159,7 +158,7 @@ impl Board for Io {
                     3 => !bits & 15,
                     _ => 0,
                 };
-                self.lcd.set(now, 1, lit.into());
+                self.lcd.drive(now, 1, lit.into());
                 if p != 5 && p != 7 {
                     return;
                 }
@@ -172,7 +171,7 @@ impl Board for Io {
             }
             _ => return,
         }
-        self.leds.set(now, self.rows.into(), self.data.into());
+        self.leds.drive(now, self.rows.into(), self.data.into());
     }
 }
 #[derive(Clone)]
@@ -195,10 +194,10 @@ impl Machine {
             mux: 0,
             rows: 0,
             data: 0,
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
             ports: [255; 8],
             piece: 0,
-            lcd: Matrix::new(4),
+            lcd: LedMatrix::new(4),
         };
         Machine {
             core: Core::new(part, set.bytes(), hz, io),
@@ -238,37 +237,22 @@ impl Machine {
             let piece = [Role::Queen, Role::Rook, Role::Bishop, Role::Knight]
                 .into_iter()
                 .enumerate()
-                .find(|&(i, _)| lcd.lit(0, i as u32, 0.04))
+                .find(|&(i, _)| lcd.lit(0, i, 0.04))
                 .map(|(_, r)| r);
             return (
-                (0..64)
-                    .filter(|&i| d.lit(7 - i / 8, i % 8, 0.01))
-                    .map(Square::new)
-                    .collect(),
+                leds::squares(|file, rank| d.lit(7 - rank, file, 0.01)),
                 piece,
             );
         }
         let piece = if io.model == Prisma {
-            match io.piece {
-                0x3e => Some(Role::Queen),
-                0x3f => Some(Role::Rook),
-                0x36 => Some(Role::Bishop),
-                0x7c => Some(Role::Knight),
-                _ => None,
-            }
+            seg7::piece_symbol(io.piece)
         } else {
             None
         };
-        let mut squares = Bitboard::EMPTY;
-        for r in 0..8 {
-            if d.lit(0, r, 0.01) {
-                for f in 0..8 {
-                    if d.lit(1, if io.model == Legend { 7 - f } else { f }, 0.01) {
-                        squares.add(Square::new(r * 8 + f));
-                    }
-                }
-            }
-        }
+        let mirrored = io.model == Legend;
+        let column = |file| if mirrored { 7 - file } else { file };
+        let squares =
+            leds::squares(|file, rank| d.lit(0, rank, 0.01) && d.lit(1, column(file), 0.01));
         (squares, piece)
     }
 }

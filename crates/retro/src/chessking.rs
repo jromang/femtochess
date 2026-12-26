@@ -26,8 +26,10 @@
 use std::sync::Arc;
 
 use crate::cpu::i86::{Bus, V20};
+use crate::devices::periodic::Periodic;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
+use crate::player::steady::Steady;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -46,7 +48,7 @@ const TICK: u64 = 0x10000;
 impl Model {
     /// The 256 KB ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x40000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -144,7 +146,7 @@ pub struct Machine {
     cpu: V20,
     io: Io,
     cycles: u64,
-    next_tick: u64,
+    tick: Periodic,
     /// The board is turned: the machine plays White.
     turned: bool,
     /// The program's move counter when the last move was made on it.
@@ -170,7 +172,7 @@ impl Machine {
             cpu: V20::new(),
             io,
             cycles: 0,
-            next_tick: TICK,
+            tick: Periodic::every(TICK),
             turned: false,
             moves: 0,
         }
@@ -347,11 +349,10 @@ impl Clocked for Machine {
         let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
         let mut slices = 0u32;
         while self.cycles < end {
-            if self.cycles >= self.next_tick {
+            if self.tick.due(self.cycles) {
                 self.cpu.set_irq(true);
-                self.next_tick += TICK;
             }
-            let budget = (end.min(self.next_tick).min(self.cycles + SLICE) - self.cycles) as u32;
+            let budget = (end.min(self.tick.at()).min(self.cycles + SLICE) - self.cycles) as u32;
             let mut done = 0u32;
             while done < budget {
                 if self.cpu.halted() {
@@ -453,25 +454,17 @@ impl Hands for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
         let start = self.seconds();
-        let (mut steady, mut changed) = (0, 0);
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
+        let mut changed = 0;
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             if self.ram(MOVES) != self.moves {
                 changed += 1;
             }
             let shown = self.shown_move(position);
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
+            if let Some((m, at)) = steady.look(shown, self.seconds()) {
                 self.moves = self.ram(MOVES);
-                return shown.map(|m| Shown { m, at: since });
+                return Some(Shown { m, at });
             }
             if changed > 4 * STEADY && shown.is_none() {
                 return None;

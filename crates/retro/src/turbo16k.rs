@@ -22,8 +22,10 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -51,7 +53,7 @@ impl Model {
 
     /// The 16 KB of mask ROM at `$C000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
-        crate::hitachi::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 
     fn conquistador_wiring(self) -> bool {
@@ -183,9 +185,9 @@ struct Io {
     /// The colours P65 and P66 select.
     led_select: u8,
     keys: [u8; 2],
-    squares: Squares,
+    pressed: Buttons,
     /// The board's LEDs: row 0 always, rows 1 and 2 the colours.
-    lamps: Lamps,
+    lamps: LedMatrix<256>,
     /// Port 2: the frequency selection on P23 and P27.
     freq: u8,
     now: u64,
@@ -193,20 +195,18 @@ struct Io {
 
 impl Io {
     fn update_lamps(&mut self) {
-        self.lamps
-            .drive(self.now, u16::from(self.led_select) << 1 | 1, self.led_data);
+        self.lamps.drive(
+            self.now,
+            u32::from(u16::from(self.led_select) << 1 | 1),
+            u32::from(self.led_data),
+        );
     }
 
     /// The selected files' squares pressed: bit 0 for the eighth rank (MAME reads them
     /// reversed).
     #[inline]
     fn board(&self) -> u8 {
-        match self.squares.pressed {
-            Some(s) if self.mux >> (u32::from(s.file()) & 7) & 1 != 0 => {
-                0x80 >> (u32::from(s.rank()) & 7)
-            }
-            _ => 0,
-        }
+        self.pressed.on_files(self.mux).reverse_bits()
     }
 
     /// The rows of keys with a selected line pressed: bit 0 for `IN.0`.
@@ -260,11 +260,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event()
+        self.pressed.next_event()
     }
 
     fn service(&mut self, _cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -276,7 +276,6 @@ const PRESSED: f64 = 0.15;
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The board is turned around: the machine plays White from the top.
     turned: bool,
     /// The square the machine's promotion went to, once it is pressed there.
@@ -297,8 +296,8 @@ impl Machine {
             led_data: 0,
             led_select: 0,
             keys: [0; 2],
-            squares: Squares::default(),
-            lamps: Lamps::default(),
+            pressed: Buttons::default(),
+            lamps: LedMatrix::new(16),
             // The unused lines read high; P27 set.bytes() for 12 MHz, P23 for 8 MHz.
             freq: if model.crystal() == 8_000_000 {
                 0x7f
@@ -319,7 +318,6 @@ impl Machine {
         Machine {
             model,
             core,
-            looked: 0,
             turned: false,
             promoted: None,
             rook: UnseenRook::default(),
@@ -369,24 +367,21 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let square = self.board_square(square);
-        let until = self.core.cycles() + self.core.cycles_in(PRESSED);
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
     /// The board's LEDs since the last look: row 0 any colour (the 1850's), rows 1 and 2 the
     /// red and the green; columns 0 to 7 from port 1, 8 to 15 from port 4.
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lamps.take(since, now)
+        self.core.board.lamps.look(now)
     }
 
     /// The file LEDs and the rank LEDs lit (bit 0 for the a-file, for the first rank), as
     /// Ronco's interfaces read them: in either colour, in the one colour on the 1850.
-    fn lit_lines(&self, leds: &Lights) -> (u8, u8) {
+    fn lit_lines(&self, leds: &Duty<256>) -> (u8, u8) {
         // The columns of the files a to h and of the ranks 1 to 8.
         let (files, ranks): ([usize; 8], [usize; 8]) = match self.model {
             Model::Conquistador | Model::TeamMate => {
@@ -411,7 +406,7 @@ impl Machine {
     }
 
     /// The machine's squares lit: a file's LED and a rank's.
-    fn lit_squares(&self, leds: &Lights) -> Bitboard {
+    fn lit_squares(&self, leds: &Duty<256>) -> Bitboard {
         let (files, ranks) = self.lit_lines(leds);
         let mut squares = Bitboard::EMPTY;
         for f in 0..8u32 {
@@ -443,7 +438,7 @@ use shakmaty::{Chess, Move};
 
 use crate::companion2::UnseenRook;
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, Sensory};
+use crate::player::sensory::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -564,7 +559,7 @@ impl Clocked for Machine {
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.rook.expect(position);
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// Play: the machine plays White from the starting position (the board turned around but
@@ -581,7 +576,7 @@ impl Hands for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
         self.rook.expect(position);
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

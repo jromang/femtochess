@@ -34,9 +34,11 @@ use shakmaty::{File, Rank, Role, Square};
 
 use crate::cpu::mcs48::{self, Cpu, Part, Port};
 use crate::cpu::z8;
+use crate::devices::board::Buttons;
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
-use crate::r65c02::{Lamps, Leds, Press};
 use crate::rom::VerifiedSet;
 
 models! {
@@ -81,7 +83,7 @@ impl Model {
             Model::AdvancedZ8 | Model::OpeningsZ8 => set.get(..0x800).unwrap_or_default(),
             _ => set,
         };
-        crate::r65c02::image(&[(0, program)])
+        crate::image::placed(&[(0, program)])
     }
 
     /// The CPU clock, in Hz.
@@ -212,10 +214,10 @@ struct Io {
     p2: u8,
     bus: u8,
     keys: u8,
-    pressed: Press,
+    pressed: Buttons,
     /// The pressed square is let go once the program has read it pressed (Fidelity's).
     let_go_when_seen: bool,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
     /// The Gambit Voice's speech chip is busy until then.
     speaking_until: u64,
@@ -227,29 +229,20 @@ impl Io {
     #[inline]
     fn seen(&mut self, value: u8, bits: u8) {
         if self.let_go_when_seen
-            && self.pressed.square.is_some()
+            && self.pressed.pressed().is_some()
             && !value & bits & self.board_bits() != 0
         {
-            self.pressed.square = None;
+            self.pressed.let_go();
         }
     }
 
     /// The input's bits of the pressed square, if the selected line holds it.
     #[inline]
     fn board_bits(&self) -> u8 {
-        let Some(s) = self.pressed.square else {
-            return 0;
-        };
         match self.wiring {
-            Wiring::Sc6 if u32::from(self.mux) == u32::from(s.file()) => {
-                1 << (u32::from(s.rank()) & 7)
-            }
-            Wiring::Eldorado if self.mux & (1 << (u32::from(s.file()) & 7)) != 0 => {
-                1 << (u32::from(s.rank()) & 7)
-            }
-            Wiring::Micro2 if self.mux & (1 << (u32::from(s.rank()) & 7)) != 0 => {
-                1 << (u32::from(s.file()) & 7)
-            }
+            Wiring::Sc6 if self.mux < 8 => self.pressed.file(self.mux),
+            Wiring::Eldorado => self.pressed.on_files(self.mux),
+            Wiring::Micro2 => self.pressed.on_ranks(self.mux),
             _ => 0,
         }
     }
@@ -261,27 +254,19 @@ impl Io {
         match self.wiring {
             Wiring::Sc6 => {
                 if self.mux < 8 {
-                    data = self.pressed.file(u32::from(self.mux));
+                    data = self.pressed.file(self.mux);
                 } else if self.mux == 8 {
                     data = self.keys;
                 }
             }
             Wiring::Eldorado | Wiring::Z8 => {
-                if let Some(s) = self.pressed.square
-                    && self.mux & (1 << (u32::from(s.file()) & 7)) != 0
-                {
-                    data = 1 << (u32::from(s.rank()) & 7);
-                }
+                data = self.pressed.on_files(self.mux);
                 if self.keypad {
                     data |= self.keys;
                 }
             }
             Wiring::Micro2 => {
-                if let Some(s) = self.pressed.square
-                    && self.mux & (1 << (u32::from(s.rank()) & 7)) != 0
-                {
-                    data = 1 << (u32::from(s.file()) & 7);
-                }
+                data = self.pressed.on_ranks(self.mux);
                 if self.keypad {
                     data |= self.keys;
                 }
@@ -298,7 +283,8 @@ impl Io {
             Wiring::Sc6 => (1u16 << (self.mux & 15)) & 0x1ff,
             _ => u16::from(self.mux),
         };
-        self.lamps.drive(self.now, select, self.rows);
+        self.lamps
+            .drive(self.now, u32::from(select), u32::from(self.rows));
     }
 }
 
@@ -326,7 +312,8 @@ impl z8::Bus for Io {
             self.rows = (!value >> 5) & 3;
         }
         let columns = u16::from(self.mux) | (u16::from(self.keypad) << 8);
-        self.lamps.drive(self.now, columns, self.rows);
+        self.lamps
+            .drive(self.now, u32::from(columns), u32::from(self.rows));
     }
 }
 
@@ -455,8 +442,6 @@ pub struct Machine {
     model: Model,
     cpu: Processor,
     io: Io,
-    /// When the LEDs were last looked at.
-    looked: u64,
     /// The machine plays White from the far side of its board (the Classic after RV): its
     /// squares are the real ones turned around.
     turned: bool,
@@ -474,7 +459,7 @@ impl Machine {
             cart: if matches!(model, Model::AdvancedZ8 | Model::OpeningsZ8) {
                 set.bytes()
                     .get(0x800..0x1800)
-                    .map(|bank| crate::r65c02::image(&[(0, bank)]))
+                    .map(|bank| crate::image::placed(&[(0, bank)]))
             } else {
                 None
             },
@@ -486,9 +471,9 @@ impl Machine {
             p2: 0xff,
             bus: 0xff,
             keys: 0,
-            pressed: Press::default(),
+            pressed: Buttons::default(),
             let_go_when_seen: model != Model::Micro2,
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
             speaking_until: 0,
         };
@@ -497,7 +482,6 @@ impl Machine {
             model,
             cpu,
             io,
-            looked: 0,
             turned: false,
             glimpsed: None,
         }
@@ -536,18 +520,17 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.io.pressed = Press {
-            square: Some(self.seen(square)),
-            until: self.cpu.cycles() + self.model.pressed(),
-        };
+        let now = self.cpu.cycles();
+        self.io
+            .pressed
+            .press(self.seen(square), now, self.model.pressed());
         self.run(seconds, stop)
     }
 
     /// The LEDs since the last look: MAME's LED `r.c` is `duty(c, r)`.
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.cpu.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.io.lamps.take(since, now)
+        self.io.lamps.look(now)
     }
 
     /// The LED rows of the ranks and of the files (MAME's `r.` indices).
@@ -559,7 +542,7 @@ impl Machine {
     }
 
     /// The LEDs of one row lit since the last look, a bit each (bit 0 the first).
-    fn lit(leds: &Leds, row: usize) -> u8 {
+    fn lit(leds: &Duty<128>, row: usize) -> u8 {
         (0..8).fold(0, |bits, n| {
             if leds.duty(n, row) > LIT {
                 bits | 1 << n
@@ -571,13 +554,9 @@ impl Machine {
 
     // SC6 multiplexes the segments on the same lines as the other boards' LEDs.
     // Return the same one-hot masks as those boards, blank for a partial digit.
-    fn digit(leds: &Leds, row: usize) -> u8 {
-        const SEGMENTS: [[u8; 8]; 2] = [
-            [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76], // A–H
-            [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f], // 1–8
-        ];
+    fn digit(leds: &Duty<128>, row: usize) -> u8 {
         let segments = Self::lit(leds, row) & 0x7f;
-        SEGMENTS[row]
+        [seg7::FILES, seg7::RANKS][row]
             .iter()
             .position(|&s| s == segments)
             .map_or(0, |i| 1 << i)
@@ -645,7 +624,7 @@ const GLIMPSE: f64 = 0.0625;
 use shakmaty::{Bitboard, Chess, Move, Position};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
+use crate::player::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 /// How many times the piece of a move is pressed before the machine is given up on.
 const TRIES: u32 = 4;
@@ -789,7 +768,7 @@ impl Clocked for Machine {
             if now >= end {
                 return Ok(());
             }
-            self.io.pressed.service(now);
+            self.io.pressed.advance(now);
             let deadline = end
                 .min(now + SLICE)
                 .min(self.io.pressed.next_event().max(now + 1));

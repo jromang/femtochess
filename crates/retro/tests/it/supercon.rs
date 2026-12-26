@@ -64,7 +64,11 @@ fn every_level_of_the_constellation_36a_is_taken() {
         m.press(Key::SetLevel, 0.5, &NEVER).expect("runs");
         m.leds();
         m.run(0.5, &NEVER).expect("runs");
-        assert_eq!(m.leds().ranks().len(), usize::from(level), "level {level}");
+        assert_eq!(
+            m.leds().ranks().count_ones(),
+            u32::from(level),
+            "level {level}"
+        );
     }
 }
 

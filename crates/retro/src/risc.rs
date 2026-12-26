@@ -5,7 +5,7 @@ use crate::{
     cpu::arm::{Board, Core, Port},
     follow::{Clocked, Halt, Hands, Shown},
     opponent::Program,
-    pressure::{self, PressureBoard},
+    player::pressure::{self, PressureBoard},
     rom::VerifiedSet,
 };
 use shakmaty::{Chess, Move, Role, Square};

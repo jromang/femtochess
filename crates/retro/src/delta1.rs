@@ -20,10 +20,11 @@ use std::sync::Arc;
 use shakmaty::{Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
-use crate::fairchild::{self, Board, Core};
+use crate::devices::leds::LedMatrix;
+use crate::devices::seg7;
+use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
-use crate::r65c02::Lamps;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -39,7 +40,7 @@ pub const CLOCK: u64 = 2_000_000;
 impl Model {
     /// The 4 KB of ROM, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        fairchild::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -123,7 +124,7 @@ struct Io {
     segments: u8,
     keys: [u8; 5],
     timer: Timer,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -170,14 +171,14 @@ impl f8::Bus for Io {
                 self.digit = (select >> 4) as u8;
                 self.mux = value;
                 self.lamps
-                    .drive(self.now, u16::from(self.digit), self.segments);
+                    .drive(self.now, u32::from(self.digit), u32::from(self.segments));
             }
             1 => {
                 // Bit 7 makes the display flash by itself (a check): not needed to read it.
                 // bitswap<7>(data, 0,1,2,3,4,5,6)
                 self.segments = value.reverse_bits() >> 1;
                 self.lamps
-                    .drive(self.now, u16::from(self.digit), self.segments);
+                    .drive(self.now, u32::from(self.digit), u32::from(self.segments));
             }
             0x0c..=0x0f => self.timer.write(port, value),
             _ => {}
@@ -205,7 +206,6 @@ impl Board for Io {
 #[derive(Clone)]
 pub struct Machine {
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -222,12 +222,11 @@ impl Machine {
             segments: 0,
             keys: [0; 5],
             timer: Timer::new(Chip::F3853),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         Machine {
             core: Core::new(io, CLOCK),
-            looked: 0,
         }
     }
 
@@ -252,11 +251,10 @@ impl Machine {
     /// bit 6 g).
     pub fn display(&mut self) -> [u8; 4] {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        let leds = self.core.board.lamps.take(since, now);
-        let lit = fairchild::lit(&leds, 4);
+        let leds = self.core.board.lamps.look(now);
         // MAME's digit3 is the leftmost.
-        [lit[3], lit[2], lit[1], lit[0]]
+        let [a, b, c, d] = leds.brightest();
+        [d, c, b, a]
     }
 }
 
@@ -265,7 +263,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
 const FINGER: f64 = 0.5;
@@ -309,8 +307,8 @@ impl Keypad for Machine {
     /// (Ronco's interface).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display();
-        let from = keypad::square_shown(d[0], d[1])?;
-        let to = keypad::square_shown(d[2], d[3])?;
+        let from = seg7::square(d[0], d[1])?;
+        let to = seg7::square(d[2], d[3])?;
         move_from_to(position, from, to, None)
     }
 }

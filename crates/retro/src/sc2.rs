@@ -25,12 +25,14 @@ use shakmaty::{Chess, Move, Role, Square};
 
 use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::z80;
+use crate::devices::led_sampler::{LedSampler, Lit};
+use crate::devices::seg7;
+use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
-use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::opponent::Program;
+use crate::player::keypad::{self, ENTER, KEY, Keypad};
 use crate::rom::VerifiedSet;
-use crate::run80::{Lit, Memories, Sampler, Timebase};
-use crate::z80pio::Z80Pio;
+use crate::run80::{Memories, Timebase};
 
 mod trainer;
 use trainer::Trainer;
@@ -68,12 +70,12 @@ impl Model {
     /// at `$0000`, the rest from `$2000`; the first SLC 1 BIOS for the original two-chip archive.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
         match self {
-            Model::Lc80E | Model::Poly880S | Model::Slc1A => crate::r65c02::image(&[(0, set)]),
-            Model::Slc1 => crate::r65c02::image(&[(0, &set[..set.len().min(0x1000)])]),
+            Model::Lc80E | Model::Poly880S | Model::Slc1A => crate::image::placed(&[(0, set)]),
+            Model::Slc1 => crate::image::placed(&[(0, &set[..set.len().min(0x1000)])]),
             _ => {
                 let low = &set[..set.len().min(0x1000)];
                 let high = set.get(0x1000..).unwrap_or(&[]);
-                crate::r65c02::image(&[(0, low), (0x2000, high)])
+                crate::image::placed(&[(0, low), (0x2000, high)])
             }
         }
     }
@@ -147,7 +149,7 @@ impl Key {
 #[derive(Clone, Debug, Default)]
 struct Panel {
     keys: [u8; 4],
-    display: Sampler,
+    display: LedSampler<32, 512>,
 }
 
 // ---- The SC 2 ----
@@ -195,7 +197,7 @@ impl Io80 for Sc2Io {
     fn sample(&mut self) {
         self.panel
             .display
-            .sample(u16::from(!self.mux & 0x0f), u32::from(self.segments & 0x7f));
+            .sample(u32::from(!self.mux & 0x0f), u32::from(self.segments & 0x7f));
     }
 }
 
@@ -364,7 +366,7 @@ impl Machine {
     /// segment a … bit 6 g): the move's four (the from square's file and rank, the to
     /// square's), then the SC 2's level on the last.
     pub fn display(&mut self) -> [u8; 4] {
-        let lit: Lit = self.panel().display.take(50, 4);
+        let lit: Lit = self.panel().display.take_bright(50, 4);
         match self.model {
             // The 7442's outputs 6 to 3, left to right.
             Model::Lc80E => [3, 2, 1, 0].map(|d| lit.row(d) as u8),
@@ -378,9 +380,6 @@ impl Machine {
 // ---- The machine as an engine ----
 
 use crate::follow::{Clocked, Hands, Shown};
-
-/// The SC 2's digits for its levels 1 to 10 (10: `0`), as Ronco's interface reads them.
-const LEVEL_DIGITS: [u8; 10] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x3f];
 
 /// Levels reported by each keypad, including the LC 80's level zero.
 fn level_number(model: Model, level: &str) -> Option<u8> {
@@ -408,12 +407,7 @@ impl Machine {
             self.press(Key::Level, KEY, stop)?;
             self.display();
             self.run(keypad::LOOK, stop)?;
-            let wanted = if n == 0 {
-                0x3f
-            } else {
-                RANKS[usize::from(n - 1)]
-            };
-            let shown = self.display()[3] == wanted;
+            let shown = seg7::digit(self.display()[3]) == Some(n);
             self.press(Key::Number(n), KEY, stop)?;
             return Ok(shown);
         }
@@ -423,18 +417,17 @@ impl Machine {
             self.press(Key::Number(n), self.number_time(), stop)?;
             self.display();
             self.run(keypad::LOOK, stop)?;
-            let shown = self.display()[3] == RANKS[usize::from(n - 1)];
+            let shown = seg7::digit(self.display()[3]) == Some(n);
             self.press(Key::Clear, ENTER, stop)?;
             return Ok(shown);
         }
-        let wanted = LEVEL_DIGITS[usize::from(n - 1)];
         self.press(Key::Clear, KEY, stop)?;
         let mut shown = false;
         for _ in 0..12 {
             self.press(Key::Level, KEY, stop)?;
             self.display();
             self.run(keypad::LOOK, stop)?;
-            if self.display()[3] == wanted {
+            if seg7::digit(self.display()[3]) == Some(n % 10) {
                 shown = true;
                 break;
             }
@@ -498,14 +491,14 @@ impl Keypad for Machine {
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display();
         let files = if matches!(self.model, Model::Sc2 | Model::Sc2a) {
-            &FILES_LOW_G
+            &seg7::FILES_LOW_G
         } else {
-            &keypad::FILES
+            &seg7::FILES
         };
         keypad::move_shown(
             position,
-            keypad::square_in(d[0], d[1], files, &RANKS),
-            keypad::square_in(d[2], d[3], files, &RANKS),
+            seg7::square_in(d[0], d[1], files, &seg7::RANKS),
+            seg7::square_in(d[2], d[3], files, &seg7::RANKS),
         )
     }
 }
@@ -536,7 +529,7 @@ impl Hands for Machine {
             // Live play may have already covered that time. A recognized first
             // key leaves just the file lit, even if it matches the last reply.
             let file = u8::from(from.file());
-            let expected = [keypad::FILES[usize::from(file)], 0, 0, 0];
+            let expected = [seg7::FILES[usize::from(file)], 0, 0, 0];
             let mut accepted = false;
             for _ in 0..40 {
                 self.press(Key::Number(file + 1), KEY, stop)?;

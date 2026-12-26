@@ -20,15 +20,16 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::seg7;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::Square;
 
-use crate::board::Buttons;
+use crate::devices::board::Buttons;
+use crate::devices::leds::{self, Duty, LedMatrix};
+use crate::devices::via6522::{Output, Via6522};
 pub use crate::follow::Halt;
-use crate::leds::{Duty, Matrix};
 use crate::m6502::{self, Chip, Core, Hardware};
-use crate::via::{Output, Via};
 
 /// The CPU clock: 2 MHz.
 pub const CLOCK: u64 = 2_000_000;
@@ -119,7 +120,7 @@ const LEDS: usize = 16 * 8;
 /// Everything the CPU sees: memory and the VIA.
 #[derive(Clone)]
 struct Io {
-    via: Via,
+    via: Via6522,
     /// The 74145's line: a file (0 to 7), the keys (8, 9); a digit (0 to 3) or the LEDs (4, 5).
     select: u8,
     /// The 74164's byte.
@@ -127,7 +128,7 @@ struct Io {
     keys: [u16; 2],
     buttons: Buttons,
     now: u64,
-    leds: Matrix<LEDS>,
+    leds: LedMatrix<LEDS>,
 }
 
 impl Io {
@@ -150,7 +151,7 @@ impl Io {
 
     fn update_leds(&mut self) {
         self.leds
-            .set(self.now, 1 << self.select, u32::from(self.led_data));
+            .drive(self.now, 1 << self.select, u32::from(self.led_data));
     }
 }
 
@@ -225,36 +226,14 @@ pub struct Leds {
 }
 
 impl Leds {
-    /// The ranks lit beside the board.
-    pub fn ranks(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&r| self.duty.lit(5, r, LIT))
-            .fold(Bitboard::EMPTY, |b, r| {
-                b | Bitboard::from_rank(Rank::new(r))
-            })
-    }
-
-    /// The files lit below the board.
-    pub fn files(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&f| self.duty.lit(4, f, LIT))
-            .fold(Bitboard::EMPTY, |b, f| {
-                b | Bitboard::from_file(File::new(f))
-            })
-    }
-
     /// The square shown: one rank and one file lit.
     pub fn square(&self) -> Option<Square> {
-        (self.ranks() & self.files()).single_square()
+        leds::crossing(self.duty.row(4, LIT), self.duty.row(5, LIT))
     }
 
     /// The four digits, left to right, as 7-segment patterns (bit 7: the dot).
     pub fn digits(&self) -> [u8; 4] {
-        [0u32, 1, 2, 3].map(|row| {
-            (0..8u32)
-                .filter(|&col| self.duty.lit(row, col, LIT))
-                .fold(0, |d, col| d | 1 << col)
-        })
+        [0, 1, 2, 3].map(|row| self.duty.row(row, LIT))
     }
 }
 
@@ -280,13 +259,13 @@ impl Machine {
                 .rom(base + 0x6000, base + 0x7fff, |a| usize::from(a & 0x1fff));
         }
         let io = Io {
-            via: Via::default(),
+            via: Via6522::default(),
             select: 0,
             led_data: 0,
             keys: [0; 2],
             buttons: Buttons::default(),
             now: 0,
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
         };
         Machine {
             core: Core::new(Chip::Nmos, mem, io),
@@ -346,13 +325,11 @@ impl Machine {
 impl Machine {
     /// The level the display shows after Level (`L` and its number), Enter pressed to close.
     pub fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
-        const DIGITS: [u8; 9] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
         self.press(Key::Level, FINGER, stop)?;
         let d = self.look_leds(stop)?.digits();
         let shown = (d[0] & 0x7f == 0x38)
-            .then(|| DIGITS.iter().position(|&p| p == d[3] & 0x7f))
-            .flatten()
-            .map(|n| n as u8);
+            .then(|| seg7::digit(d[3] & 0x7f))
+            .flatten();
         self.press(Key::Enter, FINGER, stop)?;
         Ok(shown)
     }
@@ -363,7 +340,7 @@ impl Machine {
 use shakmaty::{Chess, Move, Role};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PressureBoard};
+use crate::player::pressure::{self, FINGER, LOOK, PressureBoard};
 
 impl PressureBoard for Machine {
     fn press_square(

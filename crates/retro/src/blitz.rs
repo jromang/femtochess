@@ -3,12 +3,12 @@
 //! The board comparator is sampled on the falling edge of P36. During
 //! calibration the empty-board threshold applies even with the pieces in place.
 use crate::{
-    board::Magnets,
     cpu::h8::{Board, Core, Part},
+    devices::board::Magnets,
+    devices::leds::{self, LedMatrix},
     follow::{Clocked, Halt, Hands, Shown},
-    leds::Matrix,
     opponent::{Program, square_named},
-    r65c02::{self, Sensory},
+    player::sensory::{self, Sensory},
     rom::VerifiedSet,
 };
 use shakmaty::{Bitboard, Chess, Move, Role, Square};
@@ -22,7 +22,7 @@ models! {
 #[derive(Clone)]
 struct Io {
     squares: Magnets,
-    leds: Matrix<64>,
+    leds: LedMatrix<64>,
     rows: u8,
     mux: u8,
     p3: u8,
@@ -33,7 +33,7 @@ struct Io {
     shuttle: u8,
     common: u8,
     segment: bool,
-    lcd: Matrix<4>,
+    lcd: LedMatrix<4>,
 }
 impl Board for Io {
     fn read_port(&mut self, _: u64, p: u8) -> u8 {
@@ -52,7 +52,7 @@ impl Board for Io {
             1 => self.strength = v.reverse_bits() >> 2,
             2 => {
                 self.rows = !v;
-                self.leds.set(now, self.rows.into(), self.mux.into());
+                self.leds.drive(now, self.rows.into(), self.mux.into());
             }
             3 => {
                 if self.p3 & !v & 64 != 0 {
@@ -67,7 +67,7 @@ impl Board for Io {
                 if p == 6 {
                     if !self.p6 & v & 1 != 0 {
                         self.mux = self.mux << 1 | (!v >> 1 & 1);
-                        self.leds.set(now, self.rows.into(), self.mux.into());
+                        self.leds.drive(now, self.rows.into(), self.mux.into());
                     }
                     if !self.p6 & v & 16 != 0 {
                         self.common = self.common << 1 | (v >> 5 & 1);
@@ -83,7 +83,7 @@ impl Board for Io {
                         bits |= 1 << i;
                     }
                 }
-                self.lcd.set(now, 1, bits);
+                self.lcd.drive(now, 1, bits);
             }
             _ => {}
         }
@@ -98,7 +98,7 @@ impl Machine {
     pub(crate) fn new(_: Model, set: &VerifiedSet) -> Machine {
         let io = Io {
             squares: Magnets::start(),
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
             rows: 0,
             mux: 0,
             p3: 255,
@@ -109,7 +109,7 @@ impl Machine {
             shuttle: 0,
             common: 0,
             segment: false,
-            lcd: Matrix::new(4),
+            lcd: LedMatrix::new(4),
         };
         Machine {
             core: Core::new(Part::H8325, set.bytes(), 10_000_000, io),
@@ -178,13 +178,10 @@ impl Sensory for Machine {
         self.piece = [Role::Bishop, Role::Queen, Role::Rook, Role::Knight]
             .into_iter()
             .enumerate()
-            .find(|&(i, _)| lcd.lit(0, i as u32, 0.04))
+            .find(|&(i, _)| lcd.lit(0, i, 0.04))
             .map(|(_, r)| r);
         let d = self.core.board.leds.look(now);
-        (0..64)
-            .filter(|&i| d.lit(i / 8, i % 8, 0.01))
-            .map(Square::new)
-            .collect()
+        leds::squares(|file, rank| d.lit(rank, file, 0.01))
     }
     fn promotion(&mut self, _: Square) -> Option<Role> {
         self.piece
@@ -208,7 +205,7 @@ impl Hands for Machine {
             self.press_promotion(r, stop)?;
             return self.set_square(m.to(), true, 0.5, stop);
         }
-        r65c02::play(self, p, m, stop)
+        sensory::play(self, p, m, stop)
     }
     fn go(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.core.board.mode = 1;
@@ -218,6 +215,6 @@ impl Hands for Machine {
         self.core.run(0.5, stop)
     }
     fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
-        r65c02::answer(self, p, longest, stop)
+        sensory::answer(self, p, longest, stop)
     }
 }

@@ -54,8 +54,11 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::{Buttons, Magnets};
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::models::Catalogued;
 use crate::opponent::Program;
 pub use crate::osa::Module;
@@ -122,9 +125,9 @@ impl Model {
     /// (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
         if self.kind() == Kind::Turbo {
-            crate::hitachi::image(&[(0x4000, set)])
+            crate::image::placed(&[(0x4000, set)])
         } else {
-            crate::hitachi::image(&[(0, set)])
+            crate::image::placed(&[(0, set)])
         }
     }
 
@@ -435,11 +438,12 @@ struct Io {
     /// The board LEDs' columns, the button LEDs' columns.
     led_data: [u8; 2],
     keys: [u8; 9],
-    squares: Squares,
+    pressed: Buttons,
+    pieces: Magnets,
     magnets: bool,
     /// The board's LEDs (rows 0 to 8) and the button LEDs (rows 0 and 1: MAME's 8 and 9).
-    lamps: Lamps,
-    buttons: Lamps,
+    lamps: LedMatrix<256>,
+    buttons: LedMatrix<256>,
     /// The SED1502's RAM (Renaissance).
     lcd: [u8; 0x80],
     slot: Option<Box<Slot>>,
@@ -452,33 +456,37 @@ impl Io {
         match self.kind {
             Kind::Renaissance => {
                 let data = (u16::from(self.mux) << 4 & 0x100) | u16::from(self.led_data[0]);
-                self.lamps
-                    .drive(self.now, (1u16 << (self.mux & 0x0f)) & 0x1ff, data);
+                self.lamps.drive(
+                    self.now,
+                    u32::from((1u16 << (self.mux & 0x0f)) & 0x1ff),
+                    u32::from(data),
+                );
                 let data = (u16::from(self.mux) >> 2 & 0x38) | u16::from(self.led_data[1]);
-                self.buttons.drive(self.now, 1, data);
+                self.buttons.drive(self.now, 1, u32::from(data));
             }
             _ => {
                 self.lamps.drive(
                     self.now,
-                    (1u16 << (self.mux & 0x0f)) & 0xff,
-                    u16::from(self.led_data[0]),
+                    u32::from((1u16 << (self.mux & 0x0f)) & 0xff),
+                    u32::from(self.led_data[0]),
                 );
                 let data = (u16::from(self.mux) << 2 & 0x300) | u16::from(self.led_data[1]);
-                self.buttons.drive(self.now, 1 << (self.mux >> 5 & 1), data);
+                self.buttons
+                    .drive(self.now, 1 << (self.mux >> 5 & 1), u32::from(data));
             }
         }
     }
 
     /// The pieces (or the pressed square) of the selected file: bit n for the rank n + 1.
     fn file(&self) -> u8 {
-        let file = u32::from(self.mux & 0x0f);
+        let file = self.mux & 0x0f;
         if file >= 8 {
             return 0;
         }
         if self.magnets {
-            self.squares.pieces_of_file(file)
+            self.pieces.file(file)
         } else {
-            self.squares.pressed_on_file(file)
+            self.pressed.file(file)
         }
     }
 }
@@ -582,11 +590,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event().min(self.serial.next_event())
+        self.pressed.next_event().min(self.serial.next_event())
     }
 
     fn service(&mut self, cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
         if self.serial.next_event() <= now {
             self.serial.service(now, cpu.serial_clock());
         }
@@ -601,9 +609,8 @@ const PRESSED: f64 = 0.15;
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The button LEDs at the last look.
-    last_buttons: Option<Lights>,
+    last_buttons: Option<Duty<256>>,
     /// The board is turned around: the machine plays White from the top.
     turned: bool,
 }
@@ -631,10 +638,11 @@ impl Machine {
             mux: 0,
             led_data: [0; 2],
             keys: idle_keys(kind),
-            squares: Squares::default(),
+            pressed: Buttons::default(),
+            pieces: Magnets::start(),
             magnets: model.magnets(),
-            lamps: Lamps::default(),
-            buttons: Lamps::default(),
+            lamps: LedMatrix::new(16),
+            buttons: LedMatrix::new(16),
             lcd: [0; 0x80],
             slot: None,
             serial: Serial::new(clock),
@@ -663,7 +671,6 @@ impl Machine {
         Machine {
             model,
             core,
-            looked: 0,
             last_buttons: None,
             turned: false,
         }
@@ -745,10 +752,8 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let square = self.board_square(square);
-        let until = self.core.cycles() + self.core.cycles_in(PRESSED);
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
@@ -761,23 +766,22 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let square = self.board_square(square);
-        self.core.board.squares.occupied.set(square, occupied);
+        self.core.board.pieces.set(square, occupied);
         self.run(seconds, stop)
     }
 
     /// The board's LEDs since the last look: on the Leonardo, the Galileo and the Turbo S-24K
     /// row n has the n-th file's LED in column 0 (1 its other colour) and the n-th rank's in
     /// column 2 (3); on the Renaissance row and column are the corners' file and rank, 0 to 8.
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         self.leds_and_buttons().0
     }
 
     /// The board's LEDs and the button LEDs (rows 0 and 1, MAME's 8 and 9) since the last look.
-    pub fn leds_and_buttons(&mut self) -> (Lights, Lights) {
+    pub fn leds_and_buttons(&mut self) -> (Duty<256>, Duty<256>) {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
         let board = &mut self.core.board;
-        (board.lamps.take(since, now), board.buttons.take(since, now))
+        (board.lamps.look(now), board.buttons.look(now))
     }
 
     /// The Renaissance's LCD: whether segment `segment` (0 to 33) of common `common` (0 to 15)
@@ -851,7 +855,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, LOOK, PAUSE, Sensory};
+use crate::player::sensory::{self, FINGER, LOOK, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -954,7 +958,7 @@ impl Machine {
     /// The squares of the board its LEDs show: a file's LED and a rank's (Ronco's interfaces);
     /// on the Renaissance a square whose four corners are lit and that its LCD spells. The LEDs
     /// are the machine's, turned with the board; the LCD spells the game's squares.
-    fn lit_squares(&self, leds: &Lights) -> Bitboard {
+    fn lit_squares(&self, leds: &Duty<256>) -> Bitboard {
         let mut lit = Bitboard::EMPTY;
         let renaissance = self.model.kind() == Kind::Renaissance;
         for x in 0..8usize {
@@ -984,16 +988,7 @@ impl Machine {
     /// The squares the Renaissance's LCD spells: `e2e4`, or a castling's `O-O` (the king's
     /// squares, on the rank of the side the LEDs say moves).
     fn renaissance_shown(&self, d: [u8; 4]) -> Bitboard {
-        const FILES: [u8; 8] = [0x77, 0x7c, 0x58, 0x5e, 0x79, 0x71, 0x3d, 0x74];
-        const RANKS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
-        let square = |f: u8, r: u8| {
-            let f = FILES.iter().position(|&x| x == f)?;
-            let r = RANKS.iter().position(|&x| x == r)?;
-            Some(Square::from_coords(
-                File::new(f as u32),
-                Rank::new(r as u32),
-            ))
-        };
+        let square = |f: u8, r: u8| seg7::square_in(f, r, &seg7::FILES_LOW_C_H, &seg7::RANKS);
         let [d1, d2, d3, d4] = d;
         if d2 == 0x3f && d3 == 0x40 && d4 == 0x3f {
             // Black to move when its LED is lit.
@@ -1048,13 +1043,7 @@ impl Sensory for Machine {
     /// Leonardo lit none in these tests, a queen then); on the Renaissance its symbol on the LCD.
     fn promotion(&mut self, _to: Square) -> Option<Role> {
         if self.model.kind() == Kind::Renaissance {
-            return match self.lcd_piece() {
-                0x3e => Some(Role::Queen),
-                0x3f => Some(Role::Rook),
-                0x36 => Some(Role::Bishop),
-                0x7c => Some(Role::Knight),
-                _ => None,
-            };
+            return seg7::piece_symbol(self.lcd_piece());
         }
         let buttons = self.last_buttons?;
         let lit = |column: usize| buttons.duty(0, column) > LIT || buttons.duty(1, column) > LIT;
@@ -1143,7 +1132,7 @@ impl Hands for Machine {
     /// putting it down (Ronco's interfaces).
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (Some(role), Some(from)) = (m.promotion(), m.from()) else {
-            return r65c02::play(self, position, m, stop);
+            return sensory::play(self, position, m, stop);
         };
         let to = m.to();
         if self.model.magnets() {
@@ -1174,7 +1163,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

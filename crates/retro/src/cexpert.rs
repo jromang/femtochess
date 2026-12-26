@@ -20,13 +20,17 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::board::{Buttons, START};
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
 pub use crate::novag::Key;
-use crate::r65c02::{Board, Core, Lamps, Leds, Press, Ticker};
+use crate::r65c02::{Board, Core};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -52,11 +56,17 @@ impl Model {
 
     /// The IRQ's period, as a fraction of cycles: 482.5 Hz from the Expert's 555, 256 Hz from
     /// the Forte's 32.768 kHz crystal; and the cycles it is held.
-    fn irq(self) -> Ticker {
+    fn irq(self) -> Pulse {
         if self.forte() {
-            Ticker::new(self.clock(), 256, self.clock() * 11 / 1_000_000)
+            Pulse::new(
+                Periodic::from_first(self.clock(), 256),
+                self.clock() * 11 / 1_000_000,
+            )
         } else {
-            Ticker::new(self.clock() * 2, 965, self.clock() * 152 / 10_000_000)
+            Pulse::new(
+                Periodic::from_first(self.clock() * 2, 965),
+                self.clock() * 152 / 10_000_000,
+            )
         }
     }
 
@@ -81,7 +91,7 @@ impl Model {
 
     /// The 64 KB the CPU's addresses read, from the set's two ROMs in order (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x10000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -149,9 +159,9 @@ struct Io {
     /// The pieces the magnets see (Expert).
     occupied: Bitboard,
     /// The square pressed now (Forte).
-    pressed: Press,
+    pressed: Buttons,
     lcd: Hlcd0538,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -159,18 +169,14 @@ impl Io {
     /// The board on the selected ranks (mux bit n for the rank 8 − n): file a in bit 7, a high
     /// bit for a piece seen or a square pressed; inverted on the bus.
     fn board(&self) -> u8 {
-        let mut data = 0u8;
-        for line in 0..8u32 {
-            if self.mux & (1 << line) == 0 {
-                continue;
-            }
-            let rank = 7 - line;
-            data |= if self.forte {
-                self.pressed.rank(rank)
-            } else {
-                (self.occupied.0 >> (8 * rank)) as u8
-            };
-        }
+        let ranks = self.mux.reverse_bits();
+        let data = if self.forte {
+            self.pressed.on_ranks(ranks)
+        } else {
+            (0..8)
+                .filter(|rank| ranks >> rank & 1 != 0)
+                .fold(0, |data, rank| data | (self.occupied.0 >> (8 * rank)) as u8)
+        };
         !data.reverse_bits()
     }
 
@@ -217,14 +223,16 @@ impl Io65 for Io {
             mem.ram[usize::from(address) & 0xfff] = value;
         } else if address == self.ports.0 {
             self.mux = value;
-            self.lamps.drive(self.now, self.rows(), value);
+            self.lamps
+                .drive(self.now, u32::from(self.rows()), u32::from(value));
         } else if address == self.ports.1 {
             self.control = value;
             if self.forte {
                 self.lcd
                     .write(value & 1 != 0, value & 2 != 0, value & 4 != 0);
             }
-            self.lamps.drive(self.now, self.rows(), self.mux);
+            self.lamps
+                .drive(self.now, u32::from(self.rows()), u32::from(self.mux));
         }
     }
 }
@@ -243,7 +251,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -252,7 +260,6 @@ impl Board for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -273,19 +280,15 @@ impl Machine {
             mux: 0,
             control: 0,
             keys: [0; 8],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: Press::default(),
+            occupied: START,
+            pressed: Buttons::default(),
             lcd: Hlcd0538::default(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         Machine {
             model,
             core: Core::new(mem, io, model.clock(), model.irq()),
-            looked: 0,
         }
     }
 
@@ -312,11 +315,11 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if self.model.forte() {
-            let until = self.core.cycles() + self.model.delay();
-            self.core.board().pressed = Press {
-                square: Some(square),
-                until,
-            };
+            let now = self.core.cycles();
+            self.core
+                .board()
+                .pressed
+                .press(square, now, self.model.delay());
             return self.run(seconds, stop);
         }
         self.core.board().occupied.toggle(square);
@@ -340,10 +343,9 @@ impl Machine {
     /// The LEDs since the last look: on the Expert a row a file (8 the status LEDs), column n
     /// the rank 8 − n; on the Forte row 0 the status LEDs, row 1 the ranks (column n the rank
     /// 8 − n), row 2 the files.
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board().lamps.take(since, now)
+        self.core.board().lamps.look(now)
     }
 
     /// The Forte's LCD: its ten digits, left to right, as 7-segment patterns (bit 0 segment a …
@@ -382,7 +384,7 @@ fn piece_of(code: u8) -> Option<Role> {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, Sensory};
+use crate::player::sensory::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -535,18 +537,6 @@ impl Machine {
     }
 }
 
-/// The Forte's promotion piece, on the LCD's fifth digit (MAME's `digit8`): q, r, b, n
-/// (Ronco's interface).
-fn promotion_on_lcd(digit: u8) -> Option<Role> {
-    match digit {
-        0x67 => Some(Role::Queen),
-        0x50 => Some(Role::Rook),
-        0x7c => Some(Role::Bishop),
-        0x54 => Some(Role::Knight),
-        _ => None,
-    }
-}
-
 impl Sensory for Machine {
     fn magnets(&self) -> bool {
         !self.model.forte()
@@ -602,7 +592,7 @@ impl Sensory for Machine {
     /// The Expert's piece in its board in RAM; the Forte's on its LCD (Ronco's interfaces).
     fn promotion(&mut self, to: Square) -> Option<Role> {
         if self.model.forte() {
-            promotion_on_lcd(self.lcd()[4] & 0x7f)
+            seg7::piece(self.lcd()[4] & 0x7f)
         } else {
             self.program_piece(to)
         }
@@ -621,7 +611,7 @@ impl Clocked for Machine {
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// Go: the machine plays the side to move.
@@ -635,7 +625,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

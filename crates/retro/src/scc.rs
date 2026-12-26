@@ -24,13 +24,15 @@ use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
+use crate::devices::board::Buttons;
+use crate::devices::i8255::I8255;
+use crate::devices::led_sampler::{LedSampler, Lit};
+use crate::devices::seg7;
+use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
-use crate::i8255::I8255;
 use crate::opponent::Program;
-use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
-use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
-use crate::z80pio::Z80Pio;
+use crate::run80::{Line, Memories, Signal, Timebase};
 
 models! {
     /// The machines of these drivers, by their MAME set.
@@ -48,7 +50,7 @@ pub const CLOCK: u32 = 3_900_000;
 impl Model {
     /// The ROM from `$0000`, 32 KB, from the set's ROM (`rom::load_set`): its files in a row.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 
     /// How long a pressed square reads pressed (MAME's sensor board delay), in cycles.
@@ -121,23 +123,18 @@ impl Key {
 #[derive(Clone, Debug, Default)]
 struct Panel {
     keys: [u8; 2],
-    pressed: Press,
+    pressed: Buttons,
     /// The board's LEDs: a row a file, a column a rank.
-    leds: Sampler,
+    leds: LedSampler<32, 512>,
     /// The Voice Sensory's digits: a row a digit, its segments.
-    digits: Sampler,
+    digits: LedSampler<32, 512>,
 }
 
 impl Panel {
     /// The pressed squares of the files selected (bit n for file n): bit 0 the first rank.
     #[inline]
     fn files(&self, files: u8) -> u8 {
-        match self.pressed.square {
-            Some(s) if files & (1 << (u32::from(s.file()) & 7)) != 0 => {
-                1 << (u32::from(s.rank()) & 7)
-            }
-            _ => 0,
-        }
+        self.pressed.on_files(files)
     }
 }
 
@@ -197,7 +194,7 @@ impl Io80 for Scc8Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.panel.pressed.service(now);
+        self.panel.pressed.advance(now);
     }
 }
 
@@ -291,7 +288,7 @@ impl Io80 for VscIo {
     }
 
     fn sample(&mut self) {
-        let rows = u16::from(self.files);
+        let rows = u32::from(self.files);
         self.panel.leds.sample(rows, u32::from(self.led_data));
         self.panel
             .digits
@@ -303,7 +300,7 @@ impl Io80 for VscIo {
     }
 
     fn service(&mut self, now: u64) {
-        self.panel.pressed.service(now);
+        self.panel.pressed.advance(now);
     }
 }
 
@@ -421,17 +418,15 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.cycles() + self.model.pressed();
-        self.panel().pressed = Press {
-            square: Some(square),
-            until,
-        };
+        let now = self.cycles();
+        let delay = self.model.pressed();
+        self.panel().pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
     /// The board's LEDs lit over the look since the last call.
     pub fn leds(&mut self) -> Bitboard {
-        let lit: Lit = self.panel().leds.take(50, 4);
+        let lit: Lit = self.panel().leds.take_bright(50, 4);
         let mut squares = Bitboard::EMPTY;
         for file in 0..8u32 {
             let ranks = lit.row(file as usize);
@@ -447,7 +442,7 @@ impl Machine {
     /// The Voice Sensory's four digits over the look since the last call, left to right, as
     /// 7-segment patterns (bit 0 segment a … bit 6 g).
     pub fn display(&mut self) -> [u8; 4] {
-        let lit: Lit = self.panel().digits.take(50, 4);
+        let lit: Lit = self.panel().digits.take_bright(50, 4);
         std::array::from_fn(|digit| lit.row(digit) as u8)
     }
 }
@@ -455,12 +450,10 @@ impl Machine {
 // ---- The machine as an engine ----
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, Sensory};
+use crate::player::sensory::{self, FINGER, Sensory};
 
 /// A short press, as Ronco's interfaces press keys while setting a level.
 const TAP: f64 = 0.6;
-/// The Voice Sensory's digit for each level, 1 to 10 (`H`), as Ronco's interface reads it.
-const LEVEL_DIGITS: [u8; 10] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x76];
 
 /// A level of the table: its number, 1 to the model's highest (`H` for 10 on the Voice
 /// Sensory).
@@ -488,13 +481,11 @@ impl Machine {
                     .find(|&r| lit.contains(Square::from_coords(File::H, Rank::new(r))))
                     .map(|r| r as u8 + 1)
             }
-            Model::Vsc => {
-                let digit = self.display()[0];
-                LEVEL_DIGITS
-                    .iter()
-                    .position(|&d| d == digit)
-                    .map(|i| i as u8 + 1)
-            }
+            // `H` for the tenth (Ronco's interface).
+            Model::Vsc => match self.display()[0] {
+                0x76 => Some(10),
+                shown => seg7::digit(shown).filter(|&n| n > 0),
+            },
         })
     }
 
@@ -592,7 +583,7 @@ impl Hands for Machine {
         if m.promotion().is_some_and(|role| role != Role::Queen) {
             return Err(Halt::Stopped);
         }
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// A black piece pressed (the king's e8): the machine plays White (Ronco's interfaces).
@@ -606,7 +597,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

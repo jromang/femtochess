@@ -17,12 +17,16 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
+use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Lamps, Leds, Press, Ticker};
+use crate::r65c02::{Board, Core};
 
 models! {
     /// The machines of this driver, by their MAME set.
@@ -37,7 +41,7 @@ pub const CLOCK: u64 = 4_000_000;
 impl Model {
     /// The 32 KB at `$8000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -191,9 +195,9 @@ struct Io {
     /// speaker, and the LCD's write strobe (bit 7).
     control: u8,
     keys: [u8; 3],
-    pressed: Press,
+    pressed: Buttons,
     lcd: Hd61603,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -207,17 +211,14 @@ impl Io {
                 data |= self.keys[line];
             }
         }
-        for file in 0..8u32 {
-            if self.mux & (1 << file) == 0 {
-                data |= self.pressed.file(file);
-            }
-        }
+        data |= self.pressed.on_files(!self.mux);
         data
     }
 
     fn drive_lamps(&mut self) {
         let select = !(u16::from(self.control) << 8 | u16::from(self.mux)) & 0x1ff;
-        self.lamps.drive(self.now, select, self.leds);
+        self.lamps
+            .drive(self.now, u32::from(select), u32::from(self.leds));
     }
 }
 
@@ -281,7 +282,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -289,7 +290,6 @@ impl Board for Io {
 #[derive(Clone)]
 pub struct Machine {
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -306,15 +306,14 @@ impl Machine {
             leds: 0,
             control: 0xff,
             keys: [0; 3],
-            pressed: Press::default(),
+            pressed: Buttons::default(),
             lcd: Hd61603::default(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         // The NMI: a pulse every 8192 cycles.
         Machine {
-            core: Core::new(mem, io, CLOCK, Ticker::new(0x2000, 1, 1)),
-            looked: 0,
+            core: Core::new(mem, io, CLOCK, Pulse::new(Periodic::every(0x2000), 1)),
         }
     }
 
@@ -334,19 +333,15 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + PRESSED;
-        self.core.board().pressed = Press {
-            square: Some(square),
-            until,
-        };
+        let now = self.core.cycles();
+        self.core.board().pressed.press(square, now, PRESSED);
         self.run(seconds, stop)
     }
 
     /// The LEDs since the last look: a row a file (8 the side LEDs), a column a rank.
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board().lamps.take(since, now)
+        self.core.board().lamps.look(now)
     }
 
     /// The LCDs' eight digits as 7-segment patterns (bit 0 segment a … bit 6 g, bit 7 the
@@ -362,29 +357,16 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, Sensory};
+use crate::player::sensory::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
 /// A short press, as Ronco's interface presses keys while setting a level.
 const TAP: f64 = 0.5;
-/// The files a to h and the ranks 1 to 8 on the LCD.
-const FILES: [u8; 8] = [0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71, 0x3d, 0x76];
-const RANKS: [u8; 8] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f];
 /// `P` in the first digit: the promotion's piece shown in the fourth.
 const PROMOTING: u8 = 0x73;
 /// The first character of the time levels' name (`TI`).
 const TIME_LEVELS: u8 = 0x31;
-
-/// The square a letter and a digit of the LCD show.
-fn square_shown(file: u8, rank: u8) -> Option<Square> {
-    let f = FILES.iter().position(|&d| d == file & 0x7f)?;
-    let r = RANKS.iter().position(|&d| d == rank & 0x7f)?;
-    Some(Square::from_coords(
-        File::new(f as u32),
-        Rank::new(r as u32),
-    ))
-}
 
 /// A level of Randy's table, `TI n` (n from 1 to 10): its number.
 fn level_number(level: &str) -> Option<u8> {
@@ -451,7 +433,7 @@ impl Sensory for Machine {
         let leds = self.leds();
         let d = self.lcd();
         let promoting = d[7] & 0x7f == PROMOTING;
-        let shown: Bitboard = [square_shown(d[7], d[6]), square_shown(d[5], d[4])]
+        let shown: Bitboard = [seg7::square(d[7], d[6]), seg7::square(d[5], d[4])]
             .into_iter()
             .flatten()
             .collect();
@@ -475,13 +457,7 @@ impl Sensory for Machine {
         if d[7] & 0x7f != PROMOTING {
             return None;
         }
-        match d[4] & 0x7f {
-            0x67 => Some(Role::Queen),
-            0x50 => Some(Role::Rook),
-            0x7c => Some(Role::Bishop),
-            0x54 => Some(Role::Knight),
-            _ => None,
-        }
+        seg7::piece(d[4])
     }
 
     /// A pawn taken en passant is taken off the board unseen (Ronco's interface).
@@ -502,7 +478,7 @@ impl Clocked for Machine {
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// Play: the machine plays the side to move.
@@ -516,7 +492,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

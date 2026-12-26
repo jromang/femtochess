@@ -20,8 +20,10 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -41,7 +43,7 @@ pub const CRYSTAL: u64 = 8_000_000;
 impl Model {
     /// The 16 KB of mask ROM at `$C000`, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
-        crate::hitachi::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -112,8 +114,8 @@ struct Io {
     keys: [u8; 2],
     /// P26 and P27: the 210's frequency selection.
     freq: u8,
-    squares: Squares,
-    lamps: Lamps,
+    pressed: Buttons,
+    lamps: LedMatrix<256>,
     now: u64,
 }
 
@@ -129,15 +131,7 @@ impl Io63 for Io {
                 }
                 !data
             }
-            5 => {
-                let mut data = 0;
-                for rank in 0..8u32 {
-                    if self.mux & (1 << rank) != 0 {
-                        data |= self.squares.pressed_on_rank(rank);
-                    }
-                }
-                !data
-            }
+            5 => !self.pressed.on_ranks(self.mux),
             _ => 0xff,
         }
     }
@@ -148,23 +142,23 @@ impl Io63 for Io {
             2 => {
                 self.rows = !value >> 3 & 7;
                 self.lamps
-                    .drive(self.now, u16::from(self.rows), u16::from(self.mux));
+                    .drive(self.now, u32::from(self.rows), u32::from(self.mux));
             }
             6 => {
                 self.mux = !value;
                 self.lamps
-                    .drive(self.now, u16::from(self.rows), u16::from(self.mux));
+                    .drive(self.now, u32::from(self.rows), u32::from(self.mux));
             }
             _ => {}
         }
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event()
+        self.pressed.next_event()
     }
 
     fn service(&mut self, _cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -176,9 +170,8 @@ const PRESSED: f64 = 0.15;
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The LEDs at the last look.
-    last: Option<Lights>,
+    last: Option<Duty<256>>,
     /// The board is turned around: the machine plays White from the top.
     turned: bool,
 }
@@ -199,8 +192,8 @@ impl Machine {
             } else {
                 0
             },
-            squares: Squares::default(),
-            lamps: Lamps::default(),
+            pressed: Buttons::default(),
+            lamps: LedMatrix::new(16),
             now: 0,
         };
         // The mask ROM at $C000; the RAM read at $4000 to $BFFF, written to $7FFF.
@@ -215,7 +208,6 @@ impl Machine {
         Machine {
             model,
             core: Core::new(Variant::Hd6301Y0, io, CRYSTAL, memories),
-            looked: 0,
             last: None,
             turned: false,
         }
@@ -246,19 +238,16 @@ impl Machine {
         } else {
             square
         };
-        let until = self.core.cycles() + self.core.cycles_in(PRESSED);
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
     /// The LEDs since the last look: row 0 the status LEDs, row 1 the ranks' (column 0 the
     /// first), row 2 the files' (column 0 the a-file).
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lamps.take(since, now)
+        self.core.board.lamps.look(now)
     }
 }
 
@@ -267,7 +256,7 @@ impl Machine {
 use shakmaty::{Chess, Move};
 
 use crate::follow::{Clocked, Hands, Shown};
-use crate::r65c02::{self, FINGER, PAUSE, Sensory};
+use crate::player::sensory::{self, FINGER, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -301,7 +290,7 @@ impl Machine {
     }
 
     /// The squares lit by a file's LED and a rank's, on the machine's board.
-    fn lit_squares(leds: &Lights) -> Bitboard {
+    fn lit_squares(leds: &Duty<256>) -> Bitboard {
         let mut lit = Bitboard::EMPTY;
         for f in 0..8usize {
             if leds.duty(2, f) <= LIT {
@@ -401,7 +390,7 @@ impl Hands for Machine {
     /// (Ronco's interface).
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (Some(role), Some(from)) = (m.promotion(), m.from()) else {
-            return r65c02::play(self, position, m, stop);
+            return sensory::play(self, position, m, stop);
         };
         self.press_square(from, FINGER, stop)?;
         self.run(PAUSE, stop)?;
@@ -422,7 +411,7 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 

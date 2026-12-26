@@ -589,7 +589,7 @@ impl Machine {
         cpu(&a.cpu, &b.cpu);
         assert_eq!(a.cycles, b.cycles);
         assert_eq!(a.link, b.link);
-        assert_eq!((a.next_tick, a.irq_until), (b.next_tick, b.irq_until));
+        assert_eq!(a.irq, b.irq);
         assert_eq!(a.io.matrix, b.io.matrix);
         assert_eq!(
             (a.io.select, a.io.seg, a.io.leds),

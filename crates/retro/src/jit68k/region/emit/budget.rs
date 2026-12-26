@@ -1,7 +1,8 @@
 //! Pay once for consecutive hot blocks. Every other arrival, including
 //! a jump to an interior PC, still goes through an ordinary block.
 use super::{
-    A, BASE, Builder, D, EA, Emitter, FRAME, LEFT, LIMIT, MAX_WORDS, P, RAM, Resume, T, TraceMode,
+    A, Alu, BASE, Builder, D, EA, Emitter, Error, FRAME, Inst, LEFT, LIMIT, P, RAM, Reg, Resume, T,
+    Test, TraceMode, Word, ZERO, index, signed_half,
 };
 
 #[derive(Clone, Copy)]
@@ -12,27 +13,32 @@ pub(super) struct Budget {
     pc: u32,
 }
 
-fn debit(cost: u32) -> u32 {
-    0x13 | LEFT << 7 | LEFT << 15 | cost.wrapping_neg() << 20
+/// The instruction that pays for a block.
+pub(super) fn debit(cost: u32) -> Result<Inst, Error> {
+    Inst::addi(LEFT, LEFT, cost.wrapping_neg())
+}
+
+fn same(word: Word, inst: Result<Inst, Error>) -> bool {
+    inst.is_ok_and(|inst| word == inst.into())
 }
 
 // A DBRA has fixed cost except for the self-loop shortcut. Check the
 // displacement in the current image before using any placement hint.
-pub(super) fn counted(text: &[u8], pc: u32) -> Option<(u32, u32)> {
+pub(super) fn counted(text: &[u8], pc: u32) -> Option<(Reg, u32)> {
     let &[0x51, op @ 0xc8..=0xcf, hi, lo, ..] = text.get(pc as usize..)? else {
         return None;
     };
-    let disp = i32::from(i16::from_be_bytes([hi, lo]));
+    let disp = signed_half(u32::from(u16::from_be_bytes([hi, lo])));
     let target = (pc + 2).wrapping_add_signed(disp);
-    (target != pc && target.is_multiple_of(2) && target < text.len() as u32)
-        .then_some((D + u32::from(op & 7), target))
+    (target != pc && target.is_multiple_of(2) && (target as usize) < text.len())
+        .then_some((D.at(u32::from(op)), target))
 }
 
 impl Builder<'_> {
     // Removing a guard moves the indices used by subsequent ROM retries.
     pub(super) fn erase_guard(&mut self, index: usize) {
         let guard = self.guards.remove(index);
-        self.code[guard.site] = 0x13;
+        self.code[guard.site] = Word::NOP;
         for g in &mut self.guards[index..] {
             if let Some(probe) = &mut g.recovery.rom_probe {
                 *probe -= 1;
@@ -41,20 +47,18 @@ impl Builder<'_> {
     }
 
     fn fixed_budget(&self, pc: u32) -> Option<Budget> {
-        let site = 1 + self.code[1 + pc as usize / 2] as usize / 4;
-        if !self.prepay || self.code[site] != debit(self.cost) {
+        let site = self.code.entry(index(pc))?;
+        if !self.prepay || !same(self.code[site], debit(self.cost)) {
             return None;
         }
         let guard = self.guards.iter().rposition(|g| g.site == site + 1)?;
         // Variable trip counts (including the arithmetic/DBRA shortcut)
         // may inspect or spend the remaining clocks inside a block.
-        for &w in &self.code[site + 2..] {
-            if matches!(w & 127, 3 | 0x13 | 0x23 | 0x33 | 0x63 | 0x67) && w >> 15 & 31 == LEFT
-                || matches!(w & 127, 0x23 | 0x33 | 0x63) && w >> 20 & 31 == LEFT
-                || matches!(w & 127, 3 | 0x13 | 0x33 | 0x37) && w >> 7 & 31 == LEFT
-            {
-                return None;
-            }
+        if self.code[site + 2..]
+            .iter()
+            .any(|word| (word.reads() | word.writes()) & LEFT.bit() != 0)
+        {
+            return None;
         }
         Some(Budget {
             site,
@@ -79,7 +83,7 @@ impl Builder<'_> {
 
     fn reserve_suffix(&mut self, head: &mut Budget, extra: u32, end: usize) {
         head.cost += extra;
-        self.code[head.site] = debit(head.cost);
+        self.code.replace(head.site, debit(head.cost));
         self.guards[head.guard].recovery.resume = Resume::Cold(head.pc);
         for guard in &mut self.guards[head.guard..end] {
             guard.recovery.pending = guard.recovery.pending.wrapping_sub(extra);
@@ -89,14 +93,12 @@ impl Builder<'_> {
     pub(super) fn counted_branch(
         &mut self,
         pc: u32,
-        counter: u32,
+        counter: Reg,
         target: u32,
         previous: Option<Budget>,
         mode: TraceMode,
-    ) -> Option<()> {
-        if self.code.len() + 1024 > MAX_WORDS {
-            return None;
-        }
+    ) -> Result<(), Error> {
+        self.room(1024)?;
         let shared = previous.filter(|&head| self.can_extend(head, 8, mode));
         if let Some(mut head) = shared {
             // Reserve the DBRA only on the edge that reaches it. Every
@@ -107,24 +109,24 @@ impl Builder<'_> {
         if let Some(head) = previous {
             self.finish_run(head, mode);
         }
-        self.flush_exits()?;
+        self.flush_exits();
         if shared.is_none() {
-            self.code[1 + pc as usize / 2] = ((self.code.len() - 1) * 4) as u32;
+            self.code.set_entry(index(pc), Some(self.code.len()));
             self.pending = 0;
             self.prior = 0;
             // A standalone DBRA can start with one clock remaining.
-            self.require_or_resume(4, 0, LEFT, Resume::Interpret(pc));
-            self.imm(LEFT, LEFT, (-8i32) as u32);
+            self.require_or_resume(Test::Lt, ZERO, LEFT, Resume::Interpret(pc));
+            self.addi(LEFT, LEFT, -8);
         }
         self.steps(1);
         // Test the old low word after decrementing the whole register.
         // On the last trip restore the borrow from the high word.
         self.zx(P, counter, 1);
-        self.imm(counter, counter, u32::MAX);
-        self.conditional(0, P, 0, target);
+        self.addi(counter, counter, -1);
+        self.conditional(Test::Eq, P, ZERO, target);
         self.li(T, 1 << 16);
         self.add(counter, counter, T);
-        Some(())
+        Ok(())
     }
 
     pub(super) fn extend_budget(
@@ -139,8 +141,8 @@ impl Builder<'_> {
         };
         // Any branch to this PC must use a separate, fully checked entry.
         // Leave the slot empty for the ordinary linear pass.
-        self.code[1 + pc as usize / 2] = 0;
-        self.code[block.site] = 0x13;
+        self.code.set_entry(index(pc), None);
+        self.code[block.site] = Word::NOP;
         self.erase_guard(block.guard);
         self.reserve_suffix(&mut head, block.cost, block.guard);
         let mode = variant.placement();
@@ -210,41 +212,54 @@ impl Builder<'_> {
         let mut address = None;
         let mut i = head.guard + 1;
         for at in head.site + 2..self.code.len() {
-            let w = self.code[at];
-            let op = w & 127;
-            if op == 0x63 && self.guards.get(i).is_some_and(|g| g.site == at) {
-                let key = if w == 0x63 | FRAME << 15 {
-                    Some(FRAME)
-                } else if w == 0x7063 | EA << 15 | LIMIT << 20
-                    && self.guards[i].recovery.rom_probe.is_none()
-                {
-                    address
-                } else {
-                    None
+            let word = self.code[at];
+            if matches!(word.inst(), Inst::Branch { .. })
+                && let Some(guard) = self.guards.get(i).filter(|g| g.site == at)
+            {
+                let key = match word.inst() {
+                    Inst::Branch {
+                        test: Test::Eq,
+                        rs1: FRAME,
+                        rs2: ZERO,
+                        ..
+                    } => Some(FRAME),
+                    Inst::Branch {
+                        test: Test::Geu,
+                        rs1: EA,
+                        rs2: LIMIT,
+                        ..
+                    } if guard.recovery.rom_probe.is_none() => address,
+                    _ => None,
                 };
                 if let Some(reg) = key {
-                    if valid & (1 << reg) != 0 {
+                    if valid & reg.bit() != 0 {
                         self.erase_guard(i);
                         continue;
                     }
-                    valid |= 1 << reg;
+                    valid |= reg.bit();
                 }
                 i += 1;
-            } else if matches!(op, 3 | 0x13 | 0x33 | 0x37) {
-                let rd = w >> 7 & 31;
-                valid &= !(1 << rd);
-                if address == Some(rd) {
+            } else if word.is_plain() {
+                let written = word.writes();
+                valid &= !written;
+                if address.is_some_and(|reg| written & reg.bit() != 0) {
                     address = None;
                 }
-                if rd == EA {
-                    let reg = w >> 15 & 31;
-                    address = (reg >= A && w == 0x40000033 | EA << 7 | reg << 15 | BASE << 20)
-                        .then_some(reg);
+                if written & EA.bit() != 0 {
+                    address = match word.inst() {
+                        Inst::Alu {
+                            op: Alu::Sub,
+                            rs1,
+                            rs2: BASE,
+                            ..
+                        } if A.contains(rs1) => Some(rs1),
+                        _ => None,
+                    };
                 }
-                if matches!(rd, BASE | LIMIT | RAM) {
+                if written & (BASE.bit() | LIMIT.bit() | RAM.bit()) != 0 {
                     break;
                 }
-            } else if op != 0x23 {
+            } else {
                 break;
             }
         }
@@ -261,8 +276,8 @@ mod tests {
             let code = [0xffff, branch, disp as u16, 0xffff].map(u16::to_be_bytes);
             counted(code.as_flattened(), 2)
         };
-        assert_eq!(decode(0x51c8, -4), Some((D, 0)));
-        assert_eq!(decode(0x51cf, 2), Some((D + 7, 6)));
+        assert_eq!(decode(0x51c8, -4), Some((D.at(0), 0)));
+        assert_eq!(decode(0x51cf, 2), Some((D.at(7), 6)));
         assert_eq!(decode(0x57c8, 2), None);
         for disp in [-6, -2, 1, 4] {
             assert_eq!(decode(0x51c8, disp), None);

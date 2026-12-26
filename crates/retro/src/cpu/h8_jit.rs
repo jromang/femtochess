@@ -2,43 +2,66 @@
 //! instruction entry, including words used as immediates on another path.
 //! x16..x23 hold R0..R7 (zero extended) or ER0..ER7 in advanced mode.
 //! Both cores share dispatch, linking, guarded exits and lazy CCR values.
+// A constant or a distance that does not fit must be an error, not another one.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss
+    )
+)]
+
 mod advanced;
 mod original;
-use crate::rv32::exits::{Guard, SideExits};
-use crate::rv32::{Emitter, jal};
+use crate::rv32::{self, Compiled, Seed, slots};
+use femtochess_rv32::{
+    Alu, AluImm, Bank, Code, Constant, Emitter, Error, Extent, Guard, Header, Hole, Imm, Layout,
+    Load, Page, Reg, SideExits, Test, Word,
+};
 
-const SP: u32 = 2;
-const X: u32 = 5;
-const Y: u32 = 6;
-const R: u32 = 7;
-const N: u32 = 8;
-const Z: u32 = 9;
-const FRAME: u32 = 10;
-const RAM: u32 = 11;
-const ROM: u32 = 12;
-const TABLE: u32 = 13;
-const PC: u32 = 14;
-const LEFT: u32 = 15;
-const REG: u32 = 16;
-const V: u32 = 24;
-const C: u32 = 25;
-const H: u32 = 26;
-const T: u32 = 27;
-const A: u32 = 28;
-const U: u32 = 29;
-const W: u32 = 30;
+const ZERO: Reg = Reg::ZERO;
+const SP: Reg = Reg::SP;
+const X: Reg = Reg::new(5);
+const Y: Reg = Reg::new(6);
+const R: Reg = Reg::new(7);
+const N: Reg = Reg::new(8);
+const Z: Reg = Reg::new(9);
+const FRAME: Reg = Reg::new(10);
+const RAM: Reg = Reg::new(11);
+const ROM: Reg = Reg::new(12);
+const TABLE: Reg = Reg::new(13);
+const PC: Reg = Reg::new(14);
+const LEFT: Reg = Reg::new(15);
+const REG: Bank = Bank::new(Reg::new(16), 8);
+const V: Reg = Reg::new(24);
+const C: Reg = Reg::new(25);
+const H: Reg = Reg::new(26);
+const T: Reg = Reg::new(27);
+const A: Reg = Reg::new(28);
+const U: Reg = Reg::new(29);
+const W: Reg = Reg::new(30);
+/// The guest's instructions, counted in the builds that check them.
 #[cfg(feature = "h8-jit-check")]
-const STEPS: u32 = 31;
-const SAVED: [u32; 12] = [8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
-const FLAGS: [u32; 5] = [N, Z, V, C, H];
+const STEPS: Reg = Reg::new(31);
+/// The external bank of the H8/300, or null.
+#[cfg(not(feature = "h8-jit-check"))]
+const WINDOW: Reg = Reg::new(31);
+/// The registers to give back as they were.
+const SAVED: [Reg; 12] = Reg::all([8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
+const FLAGS: [Reg; 5] = [N, Z, V, C, H];
+const HEADER: Header = Header::Address(X);
+/// The words of an image, its table included, before compression.
 const MAX_WORDS: usize = 768 * 1024;
 
 struct Builder<'a, const ADV: bool> {
     rom: &'a [u16],
+    /// The size of the text in bytes.
+    text: u32,
     bank: u32,
     window: u32,
-    code: Vec<u32>,
-    // Unresolved direct jumps and local branches to cold exits.
+    code: Code,
+    /// The direct jumps to resolve, two instructions each, and the entries that they go to.
     links: Vec<(usize, usize)>,
     guards: Vec<Guard<u32>>,
     pc: u32,
@@ -51,142 +74,137 @@ impl<const ADV: bool> SideExits for Builder<'_, ADV> {
     type Recovery = u32;
     const MAX_EXIT_WORDS: usize = 4;
     const FLUSH_AT: usize = 880;
-    fn buffers(&mut self) -> (&mut Vec<u32>, &mut Vec<Guard<Self::Recovery>>) {
-        (&mut self.code, &mut self.guards)
+    fn guards(&mut self) -> &mut Vec<Guard<u32>> {
+        &mut self.guards
     }
-    fn recover(&mut self, state: Self::Recovery) {
+    fn recover(&mut self, state: u32) {
         self.bail(state);
     }
 }
 
 impl<const ADV: bool> Emitter for Builder<'_, ADV> {
-    fn emit(&mut self, w: u32) {
-        self.code.push(w)
+    fn code(&mut self) -> &mut Code {
+        &mut self.code
     }
 }
 
-// The largest ROM can span more than one JAL. AUIPC + JALR keeps
-// distant labels reachable without a guest-controlled host address.
-fn jump(site: usize, to: usize) -> [u32; 2] {
-    let delta = (to as i32 - site as i32) * 4;
-    if (-0x100000..0x100000).contains(&delta) {
-        return [jal(delta), 0x13];
-    }
-    let v = delta as u32;
-    [
-        0x17 | T << 7 | (v.wrapping_add(2048) & !4095),
-        0x67 | T << 15 | v << 20,
-    ]
+/// The entry of a guest address in the table.
+const fn index(pc: u32) -> usize {
+    pc as usize / 2
 }
 
 impl<const ADV: bool> Builder<'_, ADV> {
-    fn goto(&mut self, to: usize) {
-        let [a, b] = jump(self.code.len(), to);
-        self.emit(a);
-        if b != 0x13 {
-            self.emit(b);
-        }
+    /// The guest's registers are halves of the frame's words, or whole ones in advanced mode.
+    const LOAD: Load = if ADV { Load::Lw } else { Load::Lhu };
+
+    // The largest ROM can span more than one JAL. AUIPC + JALR keeps
+    // distant labels reachable without a guest-controlled host address.
+    fn jump(&mut self, to: usize) {
+        self.goto(ZERO, T, to);
     }
     fn bail(&mut self, pc: u32) {
         self.li(PC, pc);
-        self.goto(self.exit);
+        self.jump(self.exit);
     }
     fn link(&mut self, pc: u32) {
-        if pc & 1 != 0 || pc as usize / 2 >= self.rom.len() {
+        if pc & 1 != 0 || pc >= self.text {
             self.bail(pc);
         } else {
-            self.links.push((self.code.len(), pc as usize / 2));
-            self.emit(0);
-            self.emit(0);
+            self.links.push((self.code.len(), index(pc)));
+            self.code.extend([Word::UNRESOLVED; 2]);
         }
     }
-    fn guard(&mut self, cc: u32, a: u32, b: u32) {
-        self.exit_if(cc, a, b, self.pc);
+    fn guard(&mut self, test: Test, a: Reg, b: Reg) {
+        // The guard names the condition to leave.
+        self.exit_if(test, a, b, self.pc);
     }
     fn entry(&mut self) {
-        self.emit(0x17 | X << 7); // auipc x5,0
-        self.emit(jal((self.rom.len() + 1) as i32 * 4));
-        self.code.resize(2 + self.rom.len(), 0);
         // Preserve the optional borrowed external bank (fourth ABI argument)
         // in a private slot before reusing a3 as the dispatch table.
         #[cfg(feature = "h8-jit-check")]
-        self.store(TABLE, FRAME, 76, 2);
+        self.sw(TABLE, FRAME, 76);
         #[cfg(not(feature = "h8-jit-check"))]
         if !ADV {
-            self.mov(31, TABLE);
+            self.mov(WINDOW, TABLE);
         }
         self.mov(TABLE, X);
         // H8S keeps the base of its on-chip RAM resident between blocks.
         if ADV {
-            self.li(W, super::h8s::INTERNAL)
+            self.li(W, super::h8s::INTERNAL);
         }
-        self.imm(SP, SP, (-48i32) as u32);
-        for (i, r) in SAVED.into_iter().enumerate() {
-            self.store(r, SP, 4 * i as u32, 2);
+        self.addi(SP, SP, -48);
+        for (slot, r) in slots(0).zip(SAVED) {
+            self.sw(r, SP, slot);
         }
-        for i in 0..8 {
-            self.i(if ADV { 0x2003 } else { 0x5003 }, REG + i, FRAME, i * 4);
+        for (i, r) in REG.iter() {
+            self.op_load(Self::LOAD, r, FRAME, i * 4);
         }
-        for (i, r) in FLAGS.into_iter().enumerate() {
-            self.i(0x2003, r, FRAME, 32 + i as u32 * 4);
+        for (slot, r) in slots(32).zip(FLAGS) {
+            self.lw(r, FRAME, slot);
         }
-        self.i(if ADV { 0x2003 } else { 0x5003 }, PC, FRAME, 64);
-        self.i(0x2003, LEFT, FRAME, 68);
+        self.op_load(Self::LOAD, PC, FRAME, 64);
+        self.lw(LEFT, FRAME, 68);
         #[cfg(feature = "h8-jit-check")]
-        self.mov(STEPS, 0);
+        self.mov(STEPS, ZERO);
         // Indirect jumps and RTS re-enter here. Check both the lower
         // bit and the unsigned limit before indexing the label table.
         self.dispatch = self.code.len();
-        self.li(U, self.rom.len() as u32 * 2);
-        self.i(0x7013, T, PC, 1);
-        self.skip(1, T, 0, 5);
-        self.skip(7, PC, U, 4);
-        self.i(0x20002033, T, PC, TABLE); // sh1add
-        self.i(0x2003, T, T, 8);
+        self.li(U, self.text);
+        self.andi(T, PC, 1);
+        self.skip(Test::Ne, T, ZERO, 5);
+        self.skip(Test::Geu, PC, U, 4);
+        self.sh1add(T, PC, TABLE);
+        self.lw(T, T, 8);
         self.add(T, T, TABLE);
-        self.i(0x67, 0, T, 0);
+        self.jump_register(T);
         self.exit = self.code.len();
-        for i in 0..8 {
-            self.store(REG + i, FRAME, i * 4, 2);
+        for (i, r) in REG.iter() {
+            self.sw(r, FRAME, i * 4);
         }
-        for (i, r) in FLAGS.into_iter().enumerate() {
-            self.store(r, FRAME, 32 + i as u32 * 4, 2);
+        for (slot, r) in slots(32).zip(FLAGS) {
+            self.sw(r, FRAME, slot);
         }
-        self.store(PC, FRAME, 64, 2);
-        self.store(LEFT, FRAME, 68, 2);
+        self.sw(PC, FRAME, 64);
+        self.sw(LEFT, FRAME, 68);
         #[cfg(feature = "h8-jit-check")]
-        self.store(STEPS, FRAME, 72, 2);
-        for (i, r) in SAVED.into_iter().enumerate() {
-            self.i(0x2003, r, SP, 4 * i as u32);
+        self.sw(STEPS, FRAME, 72);
+        for (slot, r) in slots(0).zip(SAVED) {
+            self.lw(r, SP, slot);
         }
-        self.imm(SP, SP, 48);
-        self.emit(0x8067);
+        self.addi(SP, SP, 48);
+        self.ret();
     }
 
     fn fetch(&mut self) -> Option<u32> {
-        let w = self.rom.get(self.next as usize / 2)?;
+        let w = self.rom.get(index(self.next))?;
         self.next += 2;
         Some(u32::from(*w))
     }
     fn charge(&mut self, n: u32) {
-        self.imm(LEFT, LEFT, 0u32.wrapping_sub(n));
+        self.addi(LEFT, LEFT, n.wrapping_neg());
         #[cfg(feature = "h8-jit-check")]
-        self.imm(STEPS, STEPS, 1);
+        self.addi(STEPS, STEPS, 1);
     }
-    fn zx(&mut self, d: u32, s: u32, word: bool) {
+    fn zx(&mut self, d: Reg, s: Reg, word: bool) {
         if word {
-            self.i(0x08004033, d, s, 0)
+            self.zext_h(d, s)
         } else {
-            self.i(0x7013, d, s, 255)
+            self.andi(d, s, 255)
         }
     }
-    fn bit(&mut self, d: u32, s: u32, k: u32) {
-        self.i(0x5013, d, s, 0x480 | k)
-    } // bexti
-    fn byte(&mut self, d: u32, r: u32) {
-        let s = REG + (r & 7);
+    /// Extends a byte or a word with its sign.
+    fn sx(&mut self, d: Reg, s: Reg, word: bool) {
+        if word {
+            self.sext_h(d, s);
+        } else {
+            self.sext_b(d, s);
+        }
+    }
+    /// Byte register `r`: the guest's high halves first.
+    fn byte(&mut self, d: Reg, r: u32) {
+        let s = REG.at(r);
         if r & 8 == 0 {
-            self.i(0x5013, d, s, 8);
+            self.srli(d, s, 8);
             if ADV {
                 self.zx(d, d, false)
             }
@@ -196,25 +214,25 @@ impl<const ADV: bool> Builder<'_, ADV> {
     }
     // R contains a zero-extended byte.
     fn put(&mut self, r: u32) {
-        let d = REG + (r & 7);
+        let d = REG.at(r);
         if r & 8 == 0 {
             if ADV {
                 self.li(T, !0xff00);
-                self.i(0x7033, d, d, T);
+                self.and(d, d, T);
             } else {
                 self.zx(d, d, false);
             }
-            self.i(0x1013, T, R, 8);
-            self.i(0x6033, d, d, T);
+            self.slli(T, R, 8);
+            self.or(d, d, T);
         } else {
-            self.i(0x7013, d, d, !255);
-            self.i(0x6033, d, d, R);
+            self.andi(d, d, !255);
+            self.or(d, d, R);
         }
     }
-    fn nz(&mut self, s: u32, word: bool) {
-        self.i(0x1013, N, s, 0x604 + u32::from(word)); // sext.b/h
+    fn nz(&mut self, s: Reg, word: bool) {
+        self.sx(N, s, word);
         self.mov(Z, s);
-        self.mov(V, 0);
+        self.mov(V, ZERO);
     }
     fn math(&mut self, word: bool, sub: bool, extend: bool) {
         let bits = if word { 16 } else { 8 };
@@ -230,24 +248,24 @@ impl<const ADV: bool> Builder<'_, ADV> {
                 self.add(R, R, C)
             }
         }
-        self.bit(C, R, bits);
+        self.bexti(C, R, bits);
         self.zx(R, R, word);
-        self.i(0x1013, N, R, 0x604 + u32::from(word));
+        self.sx(N, R, word);
         if extend {
-            self.i(0x6033, Z, Z, R)
+            self.or(Z, Z, R)
         } else {
             self.mov(Z, R)
         }
-        self.i(0x4033, T, X, Y);
-        self.i(0x4033, U, T, R);
-        self.bit(H, U, bits - 4);
-        self.i(0x4033, U, X, R);
-        self.i(if sub { 0x7033 } else { 0x40007033 }, U, U, T);
-        self.bit(V, U, bits - 1);
+        self.xor(T, X, Y);
+        self.xor(U, T, R);
+        self.bexti(H, U, bits - 4);
+        self.xor(U, X, R);
+        self.op(if sub { Alu::And } else { Alu::Andn }, U, U, T);
+        self.bexti(V, U, bits - 1);
     }
     fn branch(&mut self, cond: u32, target: u32) {
         // Skip the direct link when the H8 condition is false.
-        let (cc, a) = match cond >> 1 {
+        let (skip, a) = match cond >> 1 {
             0 => {
                 if cond == 0 {
                     self.link(target);
@@ -255,89 +273,82 @@ impl<const ADV: bool> Builder<'_, ADV> {
                 return;
             }
             1 => {
-                self.i(0x3013, T, Z, 1);
-                self.i(0x6033, T, T, C);
-                (1, T)
+                self.seqz(T, Z);
+                self.or(T, T, C);
+                (Test::Ne, T)
             }
-            2 => (1, C),
-            3 => (0, Z),
-            4 => (1, V),
-            5 => (4, N),
+            2 => (Test::Ne, C),
+            3 => (Test::Eq, Z),
+            4 => (Test::Ne, V),
+            5 => (Test::Lt, N),
             _ => {
-                self.i(0x5013, T, N, 31);
-                self.i(0x4033, T, T, V);
+                self.srli(T, N, 31);
+                self.xor(T, T, V);
                 if cond >= 14 {
-                    self.i(0x3013, U, Z, 1);
-                    self.i(0x6033, T, T, U);
+                    self.seqz(U, Z);
+                    self.or(T, T, U);
                 }
-                (1, T)
+                (Test::Ne, T)
             }
         };
-        let site = self.code.len();
-        self.skip(cc ^ (cond & 1), a, 0, 0);
+        let over = self.code.hole();
         self.link(target);
-        // Out-of-ROM exits may take more than two instructions.
-        self.patch_skip(site);
-    }
-    // Local control flow over a bounded sequence (at most seven RV words).
-    fn patch_skip(&mut self, site: usize) {
-        let size = self.code.len() - site;
-        assert!(size <= 7);
-        self.code[site] = (self.code[site] & !0xf80) | ((size as u32 * 4) << 7);
+        self.code
+            .branch_here(over, skip.when(cond & 1 == 0), a, ZERO);
     }
     // Guest RAM is big-endian. Mask ROM is a native u16 array and
     // needs a byte-lane swap for byte reads on the little-endian P4.
-    fn ram(&mut self, base: u32, off: u32, store: bool, word: bool) {
+    fn ram(&mut self, base: Reg, off: u32, store: bool, word: bool) {
         if store {
             if word {
-                self.i(0x5013, T, R, 0x698); // rev8
-                self.i(0x5013, T, T, 16);
-                self.store(T, base, off, 1);
+                self.rev8(T, R); // rev8
+                self.srli(T, T, 16);
+                self.sh(T, base, off);
             } else {
-                self.store(R, base, off, 0);
+                self.sb(R, base, off);
             }
         } else if word {
-            self.i(0x5003, R, base, off);
-            self.i(0x5013, R, R, 0x698);
-            self.i(0x5013, R, R, 16);
+            self.lhu(R, base, off);
+            self.rev8(R, R);
+            self.srli(R, R, 16);
         } else {
-            self.i(0x4003, R, base, off);
+            self.lbu(R, base, off);
         }
     }
     fn shift(&mut self, op: u32, h: u32, l: u32) {
         self.byte(X, l);
         if op & 1 == 0 {
-            self.i(0x1013, R, X, 1);
+            self.slli(R, X, 1);
             if op == 0x12 {
                 if h == 0 {
                     self.mov(T, C)
                 } else {
-                    self.bit(T, X, 7)
+                    self.bexti(T, X, 7)
                 }
-                self.i(0x6033, R, R, T);
+                self.or(R, R, T);
             }
             self.zx(R, R, false);
-            self.bit(C, X, 7);
+            self.bexti(C, X, 7);
         } else {
-            self.i(0x5013, R, X, 1);
+            self.srli(R, X, 1);
             if op == 0x13 {
                 if h == 0 {
                     self.mov(T, C)
                 } else {
-                    self.bit(T, X, 0)
+                    self.bexti(T, X, 0)
                 }
-                self.i(0x1013, T, T, 7);
-                self.i(0x6033, R, R, T);
+                self.slli(T, T, 7);
+                self.or(R, R, T);
             } else if h != 0 {
-                self.i(0x7013, T, X, 128);
-                self.i(0x6033, R, R, T);
+                self.andi(T, X, 128);
+                self.or(R, R, T);
             }
-            self.bit(C, X, 0);
+            self.bexti(C, X, 0);
         }
         self.nz(R, false);
         if op == 0x10 && h != 0 {
-            self.i(0x4033, T, X, R);
-            self.bit(V, T, 7);
+            self.xor(T, X, R);
+            self.bexti(V, T, 7);
         }
         self.put(l);
     }
@@ -345,47 +356,49 @@ impl<const ADV: bool> Builder<'_, ADV> {
         // X is the bit number. The tested byte is already in R.
         if op <= 0x63 {
             self.byte(X, h);
-            self.i(0x7013, X, X, 7);
+            self.andi(X, X, 7);
         } else {
             self.li(X, h & 7);
         }
         match op {
-            0x60 | 0x70 => self.i(0x28001033, R, R, X),
-            0x61 | 0x71 => self.i(0x68001033, R, R, X),
-            0x62 | 0x72 => self.i(0x48001033, R, R, X),
-            0x63 | 0x73 => self.i(0x48005033, Z, R, X),
+            0x60 | 0x70 => self.bset(R, R, X),
+            0x61 | 0x71 => self.binv(R, R, X),
+            0x62 | 0x72 => self.bclr(R, R, X),
+            0x63 | 0x73 => self.bext(Z, R, X),
             0x67 => {
-                self.i(0x48001033, R, R, X);
-                self.i(0x4013, T, C, h >> 3);
-                self.i(0x1033, T, T, X);
-                self.i(0x6033, R, R, T);
+                self.bclr(R, R, X);
+                self.xori(T, C, h >> 3);
+                self.sll(T, T, X);
+                self.or(R, R, T);
             }
             0x74..=0x77 => {
-                self.i(0x48005033, T, R, X);
+                self.bext(T, R, X);
                 if h & 8 != 0 {
-                    self.i(0x4013, T, T, 1)
+                    self.xori(T, T, 1)
                 }
                 match op {
-                    0x74 => self.i(0x6033, C, C, T),
-                    0x75 => self.i(0x4033, C, C, T),
-                    0x76 => self.i(0x7033, C, C, T),
+                    0x74 => self.or(C, C, T),
+                    0x75 => self.xor(C, C, T),
+                    0x76 => self.and(C, C, T),
                     _ => self.mov(C, T),
                 }
             }
             _ => (),
         }
     }
-    fn translate(&mut self, pc: u32) -> Option<u32> {
-        if self.code.len() + 1024 > MAX_WORDS {
-            return None;
+    /// Translates the instruction at `pc`. Returns where the next one is.
+    fn translate(&mut self, pc: u32) -> Result<u32, Error> {
+        let size = self.code.image_words(HEADER);
+        if size + 1024 > MAX_WORDS {
+            return Err(Error::TooLong(size));
         }
-        self.exits(false)?;
+        self.exits(false);
         let start = self.code.len();
-        self.code[2 + pc as usize / 2] = (start * 4) as u32;
+        self.code.set_entry(index(pc), Some(start));
         self.pc = pc;
         self.next = pc;
         let guards = self.guards.len();
-        self.guard(5, 0, LEFT); // exit when the previous step reached the deadline
+        self.guard(Test::Ge, ZERO, LEFT); // exit when the previous step reached the deadline
         let result = if ADV {
             self.advanced()
         } else {
@@ -395,13 +408,53 @@ impl<const ADV: bool> Builder<'_, ADV> {
             self.code.truncate(start);
             self.guards.truncate(guards);
             self.bail(pc);
-            return Some(pc + 2);
+            return Ok(pc + 2);
         }
-        Some(self.next)
+        Ok(self.next)
+    }
+
+    fn build(mut self) -> Result<Compiled, Error> {
+        self.entry();
+        if !ADV {
+            self.emit_accessors();
+        }
+        let mut pc = 0;
+        while pc < self.text {
+            pc = self.translate(pc)?;
+        }
+        self.bail(pc);
+        // A jump may target a word also used as an immediate. Compile the
+        // missing labels separately without changing linear fallthrough.
+        for pc in (0..self.text).step_by(2) {
+            if self.code.entry(index(pc)).is_none() {
+                let next = self.translate(pc)?;
+                self.link(next);
+            }
+        }
+        self.exits(true);
+        let size = self.code.image_words(HEADER);
+        if size > MAX_WORDS || ADV && size > 512 * 1024 {
+            return Err(Error::TooLong(size));
+        }
+        for (site, entry) in std::mem::take(&mut self.links) {
+            let to = self.code.entry(entry).ok_or(Error::Entry(entry))?;
+            self.code.set_goto(site, to, T);
+        }
+        let layout = Layout {
+            header: HEADER,
+            stride: 2,
+            pc: Some(PC),
+            scratch: T,
+            dispatch: self.dispatch,
+            exit: self.exit,
+        };
+        let seed = Seed::new(&self.code, layout);
+        let binary = rv32::compacted(self.code, HEADER)?;
+        Ok(Compiled { binary, seed })
     }
 }
 
-pub(super) fn compile(rom: &[u16], bank: usize, window: usize) -> Option<crate::rv32::Compiled> {
+pub(super) fn compile(rom: &[u16], bank: usize, window: usize) -> Option<Compiled> {
     if !matches!(window, 16384 | 32768)
         || rom.is_empty()
         || !matches!(bank, 512 | 1024 | 2048)
@@ -409,33 +462,28 @@ pub(super) fn compile(rom: &[u16], bank: usize, window: usize) -> Option<crate::
     {
         return None;
     }
-    build::<false>(rom, bank, window)
+    translated::<false>(rom, bank, window)
 }
 
 // Keep linked code and its offset table within the 2 MiB publication pool.
 // The program can still read the entire ROM and execute cold code outside
 // this region through the interpreter.
 pub(super) const TEXT: usize = 48 * 1024;
-pub(super) fn compile_advanced(rom: &[u16]) -> Option<crate::rv32::Compiled> {
+pub(super) fn compile_advanced(rom: &[u16]) -> Option<Compiled> {
     if rom.len() != 262144 {
         return None;
     }
-    build::<true>(&rom[..TEXT / 2], 8192, 0)
+    translated::<true>(&rom[..TEXT / 2], 8192, 0)
 }
 
-fn build<const ADV: bool>(
-    rom: &[u16],
-    bank: usize,
-    window: usize,
-) -> Option<crate::rv32::Compiled> {
-    let mut code = Vec::new();
-    code.try_reserve_exact(MAX_WORDS.min(rom.len() * 24 + 2048))
-        .ok()?;
-    let mut b = Builder::<ADV> {
+/// The interpreter goes on alone with what cannot be translated.
+fn translated<const ADV: bool>(rom: &[u16], bank: usize, window: usize) -> Option<Compiled> {
+    let builder = Builder::<ADV> {
         rom,
-        bank: bank as u32,
-        window: window as u32,
-        code,
+        text: u32::try_from(rom.len() * 2).ok()?,
+        bank: u32::try_from(bank).ok()?,
+        window: u32::try_from(window).ok()?,
+        code: Code::with_capacity(rom.len(), MAX_WORDS.min(rom.len() * 23 + 2048)).ok()?,
         links: Vec::new(),
         guards: Vec::new(),
         pc: 0,
@@ -444,43 +492,7 @@ fn build<const ADV: bool>(
         dispatch: 0,
         accessors: [[0; 2]; 2],
     };
-    b.entry();
-    if !ADV {
-        b.emit_accessors();
-    }
-    let mut pc = 0;
-    while pc < rom.len() as u32 * 2 {
-        pc = b.translate(pc)?;
-    }
-    b.bail(pc);
-    // A jump may target a word also used as an immediate. Compile the
-    // missing labels separately without changing linear fallthrough.
-    for i in 0..rom.len() {
-        if b.code[2 + i] == 0 {
-            let next = b.translate(i as u32 * 2)?;
-            b.link(next);
-        }
-    }
-    b.exits(true)?;
-    if b.code.len() > MAX_WORDS || ADV && b.code.len() > 512 * 1024 {
-        return None;
-    }
-    for (site, i) in b.links {
-        let target = b.code[2 + i] as usize / 4;
-        b.code[site..site + 2].copy_from_slice(&jump(site, target));
-    }
-    let seed = crate::rv32::hot::Layout {
-        table: 2..2 + rom.len(),
-        table_base: 0,
-        stride: 2,
-        pc: PC,
-        scratch: T,
-        dispatch: b.dispatch,
-        exit: b.exit,
-    }
-    .capture(&b.code);
-    crate::rv32::compact::linked(&mut b.code, rom.len())?;
-    Some((b.code, seed))
+    builder.build().ok()
 }
 
 // N is a sign-extended result, Z a zero-test operand, V/C/H are bits.
@@ -496,17 +508,29 @@ pub(super) fn pack_flags(frame: &mut [u32; 23], ccr: u8) {
 }
 pub(super) fn unpack_flags(frame: &[u32; 23], ccr: u8) -> u8 {
     use super::h8_flags as f;
+    let sign = frame[8] >> 28 & u32::from(f::N);
+    let bits = sign | frame[10] << 1 | frame[11] | frame[12] << 5;
     ccr & !(f::H | f::N | f::Z | f::V | f::C)
-        | ((frame[8] >> 28) as u8 & f::N)
+        | bits.to_le_bytes()[0]
         | if frame[9] == 0 { f::Z } else { 0 }
-        | ((frame[10] as u8) << 1)
-        | frame[11] as u8
-        | ((frame[12] as u8) << 5)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each of the entries of the image is in its code.
+    fn assert_labels(compiled: &Compiled, entries: usize) {
+        let size = u32::try_from(size_of_val(compiled.binary.words())).expect("small");
+        let first = u32::try_from(8 + 4 * entries).expect("small");
+        let mut count = 0;
+        for offset in compiled.binary.addresses(0) {
+            assert_eq!(offset & 1, 0);
+            assert!((first..size).contains(&offset));
+            count += 1;
+        }
+        assert_eq!(count, entries);
+    }
 
     #[test]
     fn rejects_invalid_and_overlapping_memory_maps() {
@@ -522,11 +546,8 @@ mod tests {
         // Last word lacks an extension in the translated region. It must
         // still have a callable label that exits to the interpreter.
         rom[TEXT / 2 - 1] = 0x7a00;
-        let (code, _) = compile_advanced(&rom).expect("48 KiB of text");
-        for &offset in &code[2..2 + TEXT / 2] {
-            assert_eq!(offset & 1, 0);
-            assert!((2 + TEXT / 2..code.len()).contains(&(offset as usize / 4)));
-        }
+        let compiled = compile_advanced(&rom).expect("48 KiB of text");
+        assert_labels(&compiled, TEXT / 2);
         // Filling the region with expensive indexed accesses cannot
         // publish an oversized image or a truncated jump table.
         rom.fill(0x6801);
@@ -546,11 +567,8 @@ mod tests {
     fn every_word_has_a_label_even_inside_an_immediate() {
         let rom = [0x7900, 0x1234, 0x5a00, 2, 0x7901];
         for bank in [512, 1024, 2048] {
-            let (code, _) = compile(&rom, bank, 32768).expect("short image");
-            for &offset in &code[2..2 + rom.len()] {
-                assert_eq!(offset & 1, 0);
-                assert!((2 + rom.len()..code.len()).contains(&(offset as usize / 4)));
-            }
+            let compiled = compile(&rom, bank, 32768).expect("short image");
+            assert_labels(&compiled, rom.len());
         }
     }
 }

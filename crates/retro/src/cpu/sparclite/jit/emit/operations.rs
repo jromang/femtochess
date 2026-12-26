@@ -1,176 +1,171 @@
 //! The instructions that go on to the next one.
 use super::{
-    BASE, Builder, CY, DATA, Emitter, FRAME, GLOBAL, LEFT, MEM, NZ, OV, PC, R, RAM, SideExits, T,
-    TEXT, X, Y, jal, small,
+    BASE, Builder, CY, DATA, Emitter, FRAME, GLOBAL, LEFT, MEM, NZ, OV, PC, R, RAM, Reg, SideExits,
+    T, TEXT, Test, X, Y, ZERO, immediate, small, small_negated,
 };
 use crate::cpu::sparclite::OSA_LOAD;
+use femtochess_rv32::{Alu, AluImm, Extent, Load, Page, Shift, Store};
 
 impl Builder {
     // Standard memory operations only. The RAM is stored as native u32
     // words. The low address bits select big-endian byte and halfword lanes.
-    fn load(&mut self, d: u32, kind: u32, addr: u32, offset: u32) {
+    fn load(&mut self, d: u32, width: Load, addr: Reg, offset: i32) {
         let dst = self.destination(d, R);
-        self.i(3 | kind << 12, dst, addr, offset);
+        self.op_load(width, dst, addr, offset);
         self.write(d, dst);
     }
 
     fn memory(&mut self, w: u32, op: u32, d: u32) -> Option<u32> {
-        // OSA is synchronous: the host pins cannot change during a
-        // slice. Preserve every RTS fall and any STB rise until poll.
         if (op == 16 || op == 20) && w & 0x7ffff == 0x80 {
-            if op == 16 {
-                self.i(0x2003, X, FRAME, 16);
-                self.write(d, X);
-                return Some(OSA_LOAD);
-            }
-            let value = self.read(d, X);
-            self.i(0x2003, Y, FRAME, 20);
-            self.i(0x2003, R, FRAME, 28);
-            self.i(0x40007033, T, Y, value);
-            self.i(0x7013, T, T, 512);
-            self.i(0x5013, T, T, 8);
-            self.add(R, R, T);
-            self.i(0x40007033, T, value, Y);
-            self.i(0x7013, T, T, 256);
-            self.i(0x5013, T, T, 8);
-            self.i(0x6033, R, R, T);
-            self.store(R, FRAME, 28, 2);
-            self.li(Y, 0x80000000);
-            self.i(0x6033, Y, value, Y);
-            self.store(Y, FRAME, 20, 2);
-            self.i(0x5013, Y, value, 1);
-            self.i(0x7013, Y, Y, 256);
-            self.i(0x2003, T, FRAME, 24);
-            self.skip(0, Y, T, 4);
-            self.i(0x2003, R, FRAME, 16);
-            self.i(0x7013, R, R, 255);
-            self.i(0x6033, R, R, Y);
-            self.store(R, FRAME, 16, 2);
-            return Some(OSA_LOAD + 1);
+            return Some(self.pins(op == 20, d));
         }
-        if !matches!(op, 0..=7 | 9 | 10) {
-            return None;
-        }
-        let pair = op & 3 == 3;
-        if pair && d & 1 != 0 {
-            return None;
-        }
-        let lane = match op & 3 {
-            0 | 3 => 0,
-            1 => 3,
-            _ => 2,
-        };
-        let store = op & 4 != 0;
-        let size = match op & 3 {
-            0 | 3 => 2,
-            1 => 0,
-            _ => 1,
-        };
-        let kind = match op {
-            0 | 3 => 2,
-            1 => 4,
-            2 => 5,
-            9 => 0,
-            _ => 1,
-        };
-        let cost = 2 + u32::from(store) + u32::from(pair);
+        let access = Access::decode(op, d)?;
         let window = match (w >> 14) & 31 {
             3 => small(w).map(|k| (GLOBAL, k)),
-            6 if !pair && w & 0x3000 == 0x3000 => Some((DATA, (w & 4095).wrapping_sub(2048))),
+            6 if !access.pair && w & 0x3000 == 0x3000 => Some((DATA, immediate(w) + 2048)),
             _ => None,
         };
         if let Some((base, k)) = window
-            && k & (if pair { 7 } else { 3 - lane }) == 0
+            && k & ((1 << access.align) - 1) == 0
         {
-            self.guard(1, base, 0);
-            let off = k ^ lane;
-            if store {
-                let value = self.read(d, Y);
-                self.store(value, base, off, size);
-                if pair {
-                    let v = self.read(d + 1, Y);
-                    self.store(v, base, off.wrapping_add(4), 2);
-                }
-            } else {
-                self.load(d, kind, base, off);
-                if pair {
-                    self.load(d + 1, 2, base, off.wrapping_add(4));
-                }
-            }
-            return Some(cost);
+            self.guard(Test::Ne, base, ZERO);
+            self.access(access, d, base, k ^ access.lane);
+            return Some(2 + u32::from(access.store) + u32::from(access.pair));
         }
         let a = self.read((w >> 14) & 31, X);
         let addr = if w & 0x3fff == 0 || w & 0x3fff == 8192 {
             a
         } else {
             if let Some(k) = small(w) {
-                self.imm(X, a, k);
+                self.addi(X, a, k);
             } else {
                 let b = self.operand(w);
                 self.add(X, a, b);
             }
             X
         };
-        self.aligned_page(Y, addr, 20, if pair { 3 } else { size });
+        self.checked_access(access, d, addr);
+        Some(match (access.store, access.pair) {
+            (true, true) => 4,
+            (true, false) | (false, true) => 3,
+            (false, false) => 2,
+        })
+    }
+
+    // OSA is synchronous: the host pins cannot change during a
+    // slice. Preserve every RTS fall and any STB rise until poll.
+    fn pins(&mut self, store: bool, d: u32) -> u32 {
+        if !store {
+            self.lw(X, FRAME, 16);
+            self.write(d, X);
+            return OSA_LOAD;
+        }
+        let value = self.read(d, X);
+        self.lw(Y, FRAME, 20);
+        self.lw(R, FRAME, 28);
+        self.andn(T, Y, value);
+        self.andi(T, T, 512);
+        self.srli(T, T, 8);
+        self.add(R, R, T);
+        self.andn(T, value, Y);
+        self.andi(T, T, 256);
+        self.srli(T, T, 8);
+        self.or(R, R, T);
+        self.sw(R, FRAME, 28);
+        self.li(Y, 0x8000_0000u32);
+        self.or(Y, value, Y);
+        self.sw(Y, FRAME, 20);
+        self.srli(Y, value, 1);
+        self.andi(Y, Y, 256);
+        self.lw(T, FRAME, 24);
+        self.skip(Test::Eq, Y, T, 4);
+        self.lw(R, FRAME, 16);
+        self.andi(R, R, 255);
+        self.or(R, R, Y);
+        self.sw(R, FRAME, 16);
+        OSA_LOAD + 1
+    }
+
+    /// The access itself, `offset` after a pointer that was checked.
+    fn access(&mut self, access: Access, d: u32, base: Reg, offset: i32) {
+        if access.store {
+            let value = self.read(d, Y);
+            self.op_store(access.size, value, base, offset);
+            if access.pair {
+                let v = self.read(d + 1, Y);
+                self.sw(v, base, offset + 4);
+            }
+        } else {
+            self.load(d, access.width, base, offset);
+            if access.pair {
+                self.load(d + 1, Load::Lw, base, offset + 4);
+            }
+        }
+    }
+
+    /// An access to the RAM, or to the ROM too for a pair of words that is read.
+    fn checked_access(&mut self, access: Access, d: u32, addr: Reg) {
+        let align = access.align;
         // An indirect jump needs x31 for its target until its delay
         // slot has executed. Other memory guards use the resident tag.
-        let tag = if self.in_jump {
-            self.imm(Y, Y, (RAM >> 20).wrapping_neg());
-            0
+        let page = if self.in_jump {
+            Page::Number(RAM >> 20)
         } else {
-            PC
+            Page::Held(PC)
         };
         let mut rom_path = None;
-        if op == 3 {
-            let ram_path = self.code.len();
-            self.emit(0);
-            self.aligned_page(Y, addr, 18, 3);
-            self.guard(0, Y, 0);
-            self.i(0x2003, Y, FRAME, 48);
+        if access.pair && !access.store {
+            self.aligned_page(Y, addr, 20, align);
+            let tag = self.page_tag(Y, page);
+            let ram_path = self.code.hole();
+            let in_rom = Extent::Page {
+                shift: 18,
+                align,
+                page: Page::Number(0),
+                scratch: Y,
+            };
+            self.mem_guard(addr, in_rom, self.retry());
+            self.lw(Y, FRAME, 48);
             self.add(X, addr, Y);
-            self.imm(LEFT, LEFT, (-2i32) as u32);
-            rom_path = Some(self.code.len());
-            self.emit(0);
-            self.patch(ram_path, 0, Y, tag);
+            self.addi(LEFT, LEFT, -2);
+            rom_path = Some(self.code.hole());
+            self.code.branch_here(ram_path, Test::Eq, Y, tag);
         } else {
-            self.guard(0, Y, tag);
+            let in_ram = Extent::Page {
+                shift: 20,
+                align,
+                page,
+                scratch: Y,
+            };
+            self.mem_guard(addr, in_ram, self.retry());
         }
-        if store {
+        if access.store {
             // The copied program fits a single aligned 64 KiB page.
             // Writes to its unused tail also go through the checked bus.
             const {
                 assert!(BASE & 0xffff == 0 && TEXT <= 0x10000);
             }
-            self.i(0x5013, Y, addr, 16);
-            self.imm(Y, Y, (BASE >> 16).wrapping_neg());
-            self.guard(1, Y, 0);
+            let outside = Extent::Outside {
+                shift: 16,
+                first: BASE >> 16,
+                count: 1,
+                scratch: Y,
+            };
+            self.mem_guard(addr, outside, self.retry());
         }
-        if lane != 0 {
-            self.i(0x4013, X, addr, lane);
+        if access.lane != 0 {
+            self.xori(X, addr, access.lane);
             self.add(X, X, MEM);
         } else {
             self.add(X, addr, MEM);
         }
         if let Some(at) = rom_path {
-            self.code[at] = jal((self.code.len() - at) as i32 * 4);
+            self.code.jump_here(at);
         }
-        if store {
-            let value = self.read(d, Y);
-            self.store(value, X, 0, size);
-            if pair {
-                let v = self.read(d + 1, Y);
-                self.store(v, X, 4, 2);
-            }
-            Some(if pair { 4 } else { 3 })
-        } else {
-            self.load(d, kind, X, 0);
-            if pair {
-                self.load(d + 1, 2, X, 4);
-            }
-            Some(if pair { 3 } else { 2 })
-        }
+        self.access(access, d, X, 0);
     }
 
+    /// An instruction that goes on to the next one. Returns its clocks.
     pub(super) fn simple(&mut self, w: u32) -> Option<u32> {
         let d = w >> 25 & 31;
         let op = w >> 19 & 63;
@@ -181,147 +176,173 @@ impl Builder {
                     self.li(dst, w << 10);
                     self.write(d, dst);
                 }
-                return Some(1);
+                Some(1)
             }
-            3 => return self.memory(w, op, d),
-            2 if op == 60 || op == 61 => {
-                let a = self.read(w >> 14 & 31, X);
-                let b = self.operand(w);
-                self.add(R, a, b);
-                self.i(0x2003, X, FRAME, 32);
-                self.imm(Y, X, if op == 60 { u32::MAX } else { 1 });
-                self.i(0x7013, Y, Y, 7);
-                self.i(0x2003, T, FRAME, 36);
-                self.i(0x5033, T, T, Y);
-                self.i(0x7013, T, T, 1);
-                self.guard(0, T, 0);
-                self.store(OV, FRAME, 4, 2);
-                // JAL writes the actual return PC after RV32C relaxation.
-                self.emit(jal((self.rotate as i32 - self.code.len() as i32) * 4) | T << 7);
-                self.write(d, R);
-                return Some(1);
-            }
-            2 if matches!(op, 10 | 11 | 26 | 27 | 40 | 44 | 48) => {
-                let a = self.read(w >> 14 & 31, X);
-                let b = self.operand(w);
-                match op {
-                    40 => self.i(0x2003, R, FRAME, 52), // RDY
-                    48 => {
-                        self.i(0x4033, R, a, b);
-                        self.store(R, FRAME, 52, 2);
-                        return Some(1);
-                    }
-                    44 => {
-                        // SCAN returns 63 if no bit differs.
-                        self.i(0x40005013, R, b, 1);
-                        self.i(0x4033, R, R, a);
-                        self.i(0x1013, R, R, 0x600);
-                        self.i(0x3013, T, R, 32);
-                        self.skip(1, T, 0, 1);
-                        self.li(R, 63);
-                    }
-                    _ => {
-                        // MUL[SU] writes the high half to Y. Account for
-                        // the multiplier width before overwriting either input.
-                        self.i(0x5013, T, b, 8);
-                        self.i(0x3033, T, 0, T);
-                        self.sub(LEFT, LEFT, T);
-                        self.i(0x5013, T, b, 16);
-                        self.i(0x3033, T, 0, T);
-                        self.sub(LEFT, LEFT, T);
-                        self.sub(LEFT, LEFT, T);
-                        self.i(if op & 1 != 0 { 0x02001033 } else { 0x02003033 }, T, a, b);
-                        self.store(T, FRAME, 52, 2);
-                        self.i(0x02000033, R, a, b);
-                        if op & 16 != 0 {
-                            self.mov(NZ, R);
-                            self.mov(OV, 0);
-                            self.mov(CY, 0);
-                        }
-                        self.write(d, R);
-                        return Some(2);
-                    }
+            3 => self.memory(w, op, d),
+            2 => match op {
+                60 | 61 => {
+                    self.rotate_window(w, d);
+                    Some(1)
                 }
-                self.write(d, R);
-                return Some(1);
-            }
-            2 if matches!(op,0..=8|12|16..=23|37..=39) => (),
-            _ => return None,
+                10 | 11 | 26 | 27 => {
+                    self.product(w, d);
+                    Some(2)
+                }
+                40 | 44 | 48 => {
+                    self.special(w, d);
+                    Some(1)
+                }
+                0..=8 | 12 | 16..=23 | 37..=39 => {
+                    let a = self.read(w >> 14 & 31, X);
+                    if !self.immediate_sum(w, a, d) {
+                        self.sum(w, a, d);
+                    }
+                    Some(1)
+                }
+                _ => None,
+            },
+            _ => None,
         }
+    }
+
+    /// SAVE and RESTORE.
+    fn rotate_window(&mut self, w: u32, d: u32) {
         let a = self.read(w >> 14 & 31, X);
-        if matches!(op, 37..=39) && w & 8192 != 0 {
-            let code = match op {
-                37 => 0x1013,
-                38 => 0x5013,
-                _ => 0x40005013,
-            };
-            let dst = self.destination(d, R);
-            self.i(code, dst, a, w & 31);
-            self.write(d, dst);
-            return Some(1);
-        }
-        if op == 4
-            && let Some(k) = small(w)
-            && k != (-2048i32) as u32
-        {
-            let dst = self.destination(d, R);
-            self.imm(dst, a, k.wrapping_neg());
-            self.write(d, dst);
-            return Some(1);
-        }
-        if matches!(op, 2 | 18) && a == 0 && w & 8192 == 0 {
-            let value = self.read(w & 31, Y);
-            if op == 18 {
-                self.mov(NZ, value);
-                self.mov(CY, 0);
-                self.mov(OV, 0);
+        let b = self.operand(w);
+        self.add(R, a, b);
+        self.lw(X, FRAME, 32);
+        self.addi(Y, X, if w >> 19 & 63 == 60 { -1 } else { 1 });
+        self.andi(Y, Y, 7);
+        self.lw(T, FRAME, 36);
+        self.srl(T, T, Y);
+        self.andi(T, T, 1);
+        self.guard(Test::Eq, T, ZERO);
+        self.sw(OV, FRAME, 4);
+        // JAL writes the actual return PC after RV32C relaxation.
+        self.jump_and_link(T, self.rotate);
+        self.write(d, R);
+    }
+
+    /// RDY, WRY and SCAN.
+    fn special(&mut self, w: u32, d: u32) {
+        let a = self.read(w >> 14 & 31, X);
+        let b = self.operand(w);
+        match w >> 19 & 63 {
+            40 => self.lw(R, FRAME, 52),
+            48 => {
+                self.xor(R, a, b);
+                self.sw(R, FRAME, 52);
+                return;
             }
-            self.write(d, value);
-            return Some(1);
-        }
-        // SUBcc immediate. Only the sign bit of OV is live. For a
-        // positive subtrahend overflow means negative input and positive
-        // result, and vice versa for a negative subtrahend.
-        if op == 20
-            && let Some(k) = small(w)
-            && k != (-2048i32) as u32
-        {
-            self.imm(NZ, a, k.wrapping_neg());
-            self.i(0x3013, CY, a, k);
-            if k as i32 >= 0 {
-                self.i(0x40007033, OV, a, NZ);
-            } else {
-                self.i(0x40007033, OV, NZ, a);
+            _ => {
+                // SCAN returns 63 if no bit differs.
+                self.srai(R, b, 1);
+                self.xor(R, R, a);
+                self.clz(R, R);
+                self.sltiu(T, R, 32);
+                self.skip(Test::Ne, T, ZERO, 1);
+                self.li(R, 63);
             }
-            self.write(d, NZ);
-            return Some(1);
         }
-        if op == 18 && w & 0x3fff == 0 {
-            self.mov(NZ, a);
-            self.mov(CY, 0);
-            self.mov(OV, 0);
-            self.write(d, a);
-            return Some(1);
+        self.write(d, R);
+    }
+
+    // MUL[SU] writes the high half to Y. Account for
+    // the multiplier width before overwriting either input.
+    fn product(&mut self, w: u32, d: u32) {
+        let op = w >> 19 & 63;
+        let a = self.read(w >> 14 & 31, X);
+        let b = self.operand(w);
+        self.srli(T, b, 8);
+        self.snez(T, T);
+        self.sub(LEFT, LEFT, T);
+        self.srli(T, b, 16);
+        self.snez(T, T);
+        self.sub(LEFT, LEFT, T);
+        self.sub(LEFT, LEFT, T);
+        self.op(if op & 1 != 0 { Alu::Mulh } else { Alu::Mulhu }, T, a, b);
+        self.sw(T, FRAME, 52);
+        self.mul(R, a, b);
+        if op & 16 != 0 {
+            self.mov(NZ, R);
+            self.mov(OV, ZERO);
+            self.mov(CY, ZERO);
         }
-        if let Some(k) = small(w)
-            && matches!(op,0..=3|17..=19)
-        {
-            let r = self.destination(d, if op & 16 != 0 { NZ } else { R });
-            let code = match op & 3 {
-                0 => 0x13,
-                1 => 0x7013,
-                2 => 0x6013,
-                _ => 0x4013,
-            };
-            self.i(code, r, a, k);
-            if op & 16 != 0 {
-                self.mov(NZ, r);
-                self.mov(OV, 0);
-                self.mov(CY, 0);
+        self.write(d, R);
+    }
+
+    /// The forms that take fewer instructions than two operands in registers.
+    /// Whether this is one, and it is written.
+    fn immediate_sum(&mut self, w: u32, a: Reg, d: u32) -> bool {
+        let op = w >> 19 & 63;
+        let result = match op {
+            37..=39 if w & 8192 != 0 => {
+                let shift = match op {
+                    37 => Shift::Slli,
+                    38 => Shift::Srli,
+                    _ => Shift::Srai,
+                };
+                let dst = self.destination(d, R);
+                self.op_shift(shift, dst, a, w & 31);
+                dst
             }
-            self.write(d, r);
-            return Some(1);
-        }
+            4 if let Some(k) = small_negated(w) => {
+                let dst = self.destination(d, R);
+                self.addi(dst, a, -k);
+                dst
+            }
+            2 | 18 if a == ZERO && w & 8192 == 0 => {
+                let value = self.read(w & 31, Y);
+                if op == 18 {
+                    self.mov(NZ, value);
+                    self.mov(CY, ZERO);
+                    self.mov(OV, ZERO);
+                }
+                value
+            }
+            // SUBcc immediate. Only the sign bit of OV is live. For a
+            // positive subtrahend overflow means negative input and positive
+            // result, and vice versa for a negative subtrahend.
+            20 if let Some(k) = small_negated(w) => {
+                self.addi(NZ, a, -k);
+                self.sltiu(CY, a, k);
+                if k >= 0 {
+                    self.andn(OV, a, NZ);
+                } else {
+                    self.andn(OV, NZ, a);
+                }
+                NZ
+            }
+            18 if w & 0x3fff == 0 => {
+                self.mov(NZ, a);
+                self.mov(CY, ZERO);
+                self.mov(OV, ZERO);
+                a
+            }
+            0..=3 | 17..=19 if let Some(k) = small(w) => {
+                let r = self.destination(d, if op & 16 != 0 { NZ } else { R });
+                let operation = match op & 3 {
+                    0 => AluImm::Addi,
+                    1 => AluImm::Andi,
+                    2 => AluImm::Ori,
+                    _ => AluImm::Xori,
+                };
+                self.op_imm(operation, r, a, k);
+                if op & 16 != 0 {
+                    self.mov(NZ, r);
+                    self.mov(OV, ZERO);
+                    self.mov(CY, ZERO);
+                }
+                r
+            }
+            _ => return false,
+        };
+        self.write(d, result);
+        true
+    }
+
+    fn sum(&mut self, w: u32, a: Reg, d: u32) {
+        let op = w >> 19 & 63;
         let b = self.operand(w);
         // ADDcc/SUBcc still need both inputs for overflow and carry,
         // even when one of them aliases the output. NZ is independent.
@@ -330,47 +351,88 @@ impl Builder {
         } else {
             self.destination(d, if op & 16 != 0 { NZ } else { R })
         };
-        match op & 15 {
-            0 | 8 => {
-                self.add(dst, a, b);
-                if op == 8 {
-                    self.add(dst, dst, CY)
-                }
-            }
-            1 => self.i(0x7033, dst, a, b),
-            2 => self.i(0x6033, dst, a, b),
-            3 => self.i(0x4033, dst, a, b),
-            4 | 12 => {
-                self.sub(dst, a, b);
-                if op == 12 {
-                    self.sub(dst, dst, CY)
-                }
-            }
-            5 if op == 37 => self.i(0x1033, dst, a, b),
-            6 if op == 38 => self.i(0x5033, dst, a, b),
-            7 if op == 39 => self.i(0x40005033, dst, a, b),
-            5 => self.i(0x40007033, dst, a, b),
-            6 => self.i(0x40006033, dst, a, b),
-            _ => self.i(0x40004033, dst, a, b),
+        let operation = match op {
+            37 => Alu::Sll,
+            38 => Alu::Srl,
+            39 => Alu::Sra,
+            _ => match op & 15 {
+                0 | 8 => Alu::Add,
+                1 => Alu::And,
+                2 => Alu::Or,
+                3 => Alu::Xor,
+                4 | 12 => Alu::Sub,
+                5 => Alu::Andn,
+                6 => Alu::Orn,
+                _ => Alu::Xnor,
+            },
+        };
+        self.op(operation, dst, a, b);
+        if op == 8 || op == 12 {
+            self.op(operation, dst, dst, CY);
         }
         if op & 16 != 0 {
             self.mov(NZ, dst);
             if op == 16 || op == 20 {
-                self.i(0x4033, T, a, b);
-                self.i(0x4033, OV, a, dst);
+                self.xor(T, a, b);
+                self.xor(OV, a, dst);
                 if op == 16 {
-                    self.i(0x40007033, OV, OV, T);
-                    self.i(0x3033, CY, dst, a);
+                    self.andn(OV, OV, T);
+                    self.sltu(CY, dst, a);
                 } else {
-                    self.i(0x7033, OV, OV, T);
-                    self.i(0x3033, CY, a, b);
+                    self.and(OV, OV, T);
+                    self.sltu(CY, a, b);
                 }
             } else {
-                self.mov(CY, 0);
-                self.mov(OV, 0);
+                self.mov(CY, ZERO);
+                self.mov(OV, ZERO);
             }
         }
         self.write(d, dst);
-        Some(1)
+    }
+}
+
+/// A load or a store.
+#[derive(Clone, Copy)]
+struct Access {
+    store: bool,
+    /// Two registers at once.
+    pair: bool,
+    size: Store,
+    width: Load,
+    align: u32,
+    /// What finds a byte or a half of a big-endian word in the native one.
+    lane: i32,
+}
+
+impl Access {
+    fn decode(op: u32, d: u32) -> Option<Self> {
+        if !matches!(op, 0..=7 | 9 | 10) {
+            return None;
+        }
+        let pair = op & 3 == 3;
+        if pair && d & 1 != 0 {
+            return None;
+        }
+        let (size, align, lane) = match op & 3 {
+            0 => (Store::Sw, 2, 0),
+            3 => (Store::Sw, 3, 0),
+            1 => (Store::Sb, 0, 3),
+            _ => (Store::Sh, 1, 2),
+        };
+        let width = match op {
+            0 | 3 => Load::Lw,
+            1 => Load::Lbu,
+            2 => Load::Lhu,
+            9 => Load::Lb,
+            _ => Load::Lh,
+        };
+        Some(Self {
+            store: op & 4 != 0,
+            pair,
+            size,
+            width,
+            align,
+            lane,
+        })
     }
 }

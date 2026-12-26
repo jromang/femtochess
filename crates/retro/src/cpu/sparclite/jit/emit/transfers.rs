@@ -2,36 +2,36 @@
 #[cfg(feature = "sparc-jit-check")]
 use super::COUNT;
 use super::{
-    BASE, Builder, CY, Emitter, FRAME, GLOBAL, LEFT, NZ, OV, PC, SideExits, T, TEXT, X, Y,
-    movable_slot, small,
+    BASE, Builder, CALLER, CY, Emitter, FRAME, GLOBAL, LEFT, NZ, OV, PC, Reg, T, TEXT, Test, X, Y,
+    ZERO, branch_distance, movable_slot, small,
 };
 
 impl Builder {
     // RV32 condition for the untaken path. The original flags remain
     // live for the delay slot and subsequent branches.
-    fn untaken(&mut self, cond: u32) -> (u32, u32, u32) {
-        let (cc, r) = match cond & 7 {
-            0 => (0, 0),
-            1 => (1, NZ),
+    fn untaken(&mut self, cond: u32) -> (Test, Reg) {
+        let (test, r) = match cond & 7 {
+            0 => (Test::Eq, ZERO),
+            1 => (Test::Ne, NZ),
             2 | 3 => {
-                self.i(0x4033, X, NZ, OV);
+                self.xor(X, NZ, OV);
                 if cond & 7 == 2 {
-                    self.i(0x3013, Y, NZ, 1);
-                    self.sub(Y, 0, Y);
-                    self.i(0x6033, X, X, Y);
+                    self.seqz(Y, NZ);
+                    self.sub(Y, ZERO, Y);
+                    self.or(X, X, Y);
                 }
-                (5, X)
+                (Test::Ge, X)
             }
             4 => {
-                self.i(0x3013, X, NZ, 1);
-                self.i(0x6033, X, X, CY);
-                (0, X)
+                self.seqz(X, NZ);
+                self.or(X, X, CY);
+                (Test::Eq, X)
             }
-            5 => (0, CY),
-            6 => (5, NZ),
-            _ => (5, OV),
+            5 => (Test::Eq, CY),
+            6 => (Test::Ge, NZ),
+            _ => (Test::Ge, OV),
         };
-        (cc ^ ((cond >> 3) & 1), r, 0)
+        (test.when(cond & 8 == 0), r)
     }
 
     // A poll is one or two loads of ordinary RAM, each followed by a
@@ -73,50 +73,54 @@ impl Builder {
             return false;
         }
         let dual = code[3] != 0x01000000;
-        let i = if dual { 3 } else { 0 };
-        let branch = code[i + 2];
-        if code[i + 3] != 0x01000000 || branch & 0x3fffff != 0x400000 - (i as u32 + 2) {
+        // What the last branch goes back over, and all of the loop.
+        let (back, last) = if dual {
+            (5, &code[5..])
+        } else {
+            (2, &code[2..])
+        };
+        let steps = back + 2;
+        let branch = last[0];
+        if last[1] != 0x01000000 || branch & 0x3fffff != 0x400000 - back {
             return false;
         }
         let alt = self
             .pc
             .wrapping_add(8)
-            .wrapping_add(((code[2] << 10) as i32 >> 8) as u32);
+            .wrapping_add(branch_distance(code[2]));
         if dual && (!test(code[3], code[4], branch) || code[2] & (1 << 29) != 0 || alt >= TEXT) {
             return false;
         }
         let cycles = if dual { 9 } else { 5 };
         self.li(T, cycles);
-        self.guard(5, LEFT, T);
-        self.guard(1, GLOBAL, 0);
+        self.guard(Test::Ge, LEFT, T);
+        self.guard(Test::Ne, GLOBAL, ZERO);
         self.simple(code[0]);
         self.simple(code[1]);
         if dual {
             self.simple(code[3]);
-            let (cc, r, z) = self.untaken(code[2] >> 25);
-            let at = self.code.len();
-            self.emit(0);
+            let (untaken, r) = self.untaken(code[2] >> 25);
+            let over = self.code.hole();
             self.charge(6, 4);
             self.link(alt);
-            self.patch(at, cc, r, z);
+            self.code.branch_here(over, untaken, r, ZERO);
             self.simple(code[4]);
         }
-        let (cc, r, z) = self.untaken(branch >> 25);
-        let at = self.code.len();
-        self.emit(0);
+        let (untaken, r) = self.untaken(branch >> 25);
+        let over = self.code.hole();
         self.li(X, cycles);
         #[cfg(feature = "sparc-jit-check")]
         {
-            self.i(0x02005033, Y, LEFT, X); // DIVU
-            self.li(T, i as u32 + 4);
-            self.i(0x02000033, Y, Y, T);
+            self.divu(Y, LEFT, X);
+            self.li(T, steps);
+            self.mul(Y, Y, T);
             self.add(COUNT, COUNT, Y);
         }
-        self.i(0x02007033, LEFT, LEFT, X); // REMU
+        self.remu(LEFT, LEFT, X);
         self.link(self.pc);
-        self.patch(at, cc, r, z);
-        self.charge(cycles, i as u32 + 4 - ((branch >> 29) & 1));
-        self.link(self.pc + 4 * (i as u32 + 4));
+        self.code.branch_here(over, untaken, r, ZERO);
+        self.charge(cycles, steps - ((branch >> 29) & 1));
+        self.link(self.pc + 4 * steps);
         true
     }
 
@@ -127,9 +131,8 @@ impl Builder {
             let cost = self.simple(slot);
             debug_assert_eq!(cost, Some(1));
         }
-        let (cc, a, b) = self.untaken(w >> 25 & 15);
-        let untaken = self.code.len();
-        self.emit(0);
+        let (untaken, r) = self.untaken(w >> 25 & 15);
+        let over = self.code.hole();
         // Only a taken branch executes an annulled delay slot. Its
         // operands may overwrite the flags consulted by the branch.
         if annul && slot != 0x01000000 {
@@ -137,10 +140,10 @@ impl Builder {
             debug_assert_eq!(cost, Some(1));
         }
         self.link(dest);
-        self.patch(untaken, cc, a, b);
+        self.code.branch_here(over, untaken, r, ZERO);
         #[cfg(feature = "sparc-jit-check")]
         if w & (1 << 29) != 0 {
-            self.imm(COUNT, COUNT, u32::MAX);
+            self.addi(COUNT, COUNT, -1);
         }
         self.link(after);
     }
@@ -158,11 +161,7 @@ impl Builder {
         }
         let cond = if branch { w >> 25 & 15 } else { 8 };
         let annul = branch && w & (1 << 29) != 0;
-        let off = if branch {
-            ((w << 10) as i32 >> 8) as u32
-        } else {
-            w << 2
-        };
+        let off = if branch { branch_distance(w) } else { w << 2 };
         let dest = self.pc.wrapping_add(off);
         if (!jump && dest >= TEXT) || self.pc + 8 >= TEXT {
             return false;
@@ -170,24 +169,21 @@ impl Builder {
         // An empty delay slot costs one cycle even when annulled.
         if branch && delay == Some(0x01000000) && cond != 8 {
             self.li(T, 1);
-            self.guard(4, T, LEFT);
+            self.guard(Test::Lt, T, LEFT);
             self.charge(2, 2);
             self.fixed_branch(w, dest, self.pc + 8, 0x01000000);
             return true;
         }
-        let (cc, a, b) = self.untaken(cond);
-        let at = self.code.len();
-        if cond != 8 {
-            self.emit(0)
-        }
+        let (untaken, r) = self.untaken(cond);
+        let over = (cond != 8).then(|| self.code.hole());
         if jump {
             let a = self.read(w >> 14 & 31, X);
             let b = self.operand(w);
             self.add(PC, a, b);
             self.li(T, BASE);
             self.sub(PC, PC, T);
-            self.i(0x7013, Y, PC, 3);
-            self.guard(0, Y, 0);
+            self.andi(Y, PC, 3);
+            self.guard(Test::Eq, Y, ZERO);
         }
         if annul && cond == 8 {
             self.charge(2, 1);
@@ -198,10 +194,10 @@ impl Builder {
 
             let cost = if jump { 2 } else { 1 };
             self.li(T, cost);
-            self.guard(4, T, LEFT);
+            self.guard(Test::Lt, T, LEFT);
             if call {
-                self.store(self.resident(15), FRAME, 44, 2);
-                self.li(self.resident(15), BASE + self.pc);
+                self.sw(CALLER, FRAME, 44);
+                self.li(CALLER, BASE + self.pc);
             }
             self.in_call = call;
             self.in_jump = jump;
@@ -212,12 +208,12 @@ impl Builder {
             self.charge(cost + extra, 2);
         }
         if jump {
-            self.goto(self.dispatch)
+            self.jump_to(self.dispatch);
         } else {
             self.link(dest)
         }
-        if cond != 8 {
-            self.patch(at, cc, a, b);
+        if let Some(over) = over {
+            self.code.branch_here(over, untaken, r, ZERO);
             if annul {
                 self.charge(2, 1);
                 self.link(self.pc + 8)

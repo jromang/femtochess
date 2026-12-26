@@ -17,6 +17,7 @@ mod rv32;
 mod translate;
 
 use crate::bus68k::{self, Bus68k};
+use femtochess_rv32::Binary;
 use m68k::{Cpu, Processor};
 use std::sync::{Arc, OnceLock};
 
@@ -206,14 +207,14 @@ pub const MAX_WORDS: usize = 256;
 /// Only the emitter can construct a program. The platform supplies the
 /// executable storage and calls it with the RV32 C ABI documented below.
 #[derive(Debug)]
-pub struct Program(Vec<u32>);
+pub struct Program(Binary);
 
 impl Program {
     /// Little-endian RV32 with Zbb. Arguments: D0..D7 as eight native u32s,
     /// the work RAM (word aligned), and a positive iteration count. Returns
     /// the X flag in bit 4 if updated. Only the two supplied arrays may change.
     pub fn words(&self) -> &[u32] {
-        &self.0
+        self.0.words()
     }
 }
 

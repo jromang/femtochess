@@ -1,9 +1,7 @@
 //! An image owns its counters and both generations. A snapshot can share
 //! translated code but never transfers its profile to different guest text.
-use super::{
-    Bounds, INSTALL, Image, Native,
-    hot::{Hot, Layout},
-};
+use super::{Bounds, COMPRESSED, INSTALL, Image, Native};
+use femtochess_rv32::{Binary, Code, Error, Hot, Layout};
 use std::sync::{
     Arc, Mutex, OnceLock,
     atomic::{AtomicU32, Ordering},
@@ -64,10 +62,10 @@ pub(crate) enum Plan {
 }
 
 #[derive(Debug)]
-#[cfg_attr(test, derive(Clone))]
 pub(crate) struct Seed {
     layout: Layout,
-    raw: Vec<u32>,
+    /// The code before it was compressed.
+    raw: Code,
     #[cfg(all(feature = "rv32-bench", target_os = "linux"))]
     guest: Option<(Box<[u8]>, u32, u32)>,
     // Absolute Tier 1 addresses, filled by the publisher after relaxation.
@@ -81,7 +79,7 @@ pub(crate) struct Seed {
 impl Image {
     pub(crate) fn with_guest(mut self, text: &[u8], base: u32, anchor: Option<u32>) -> Self {
         if let Some(anchor) = anchor
-            && let Some(Plan::Warm(seed)) = &mut self.2
+            && let Some(Plan::Warm(seed)) = &mut self.plan
         {
             seed.guest = Some((text.into(), base, anchor));
         }
@@ -90,7 +88,7 @@ impl Image {
 
     /// Exact 68k text, address and guarded A5 value for the Linux bench.
     pub fn aot_guest(&self) -> Option<(&[u8], u32, u32)> {
-        let Some(Plan::Warm(seed)) = &self.2 else {
+        let Some(Plan::Warm(seed)) = &self.plan else {
             return None;
         };
         let (text, base, anchor) = seed.guest.as_ref()?;
@@ -99,59 +97,60 @@ impl Image {
 
     /// Pre-relaxation words and control-flow boundaries for the offline
     /// 68040 experiment. The board does not expose a native code loader.
-    pub fn aot_source(&self) -> Option<(&[u32], usize, usize)> {
-        let Some(Plan::Warm(seed)) = &self.2 else {
+    pub fn aot_source(&self) -> Option<(Vec<u32>, usize, usize)> {
+        let Some(Plan::Warm(seed)) = &self.plan else {
             return None;
         };
-        (self.1.cpu == "68k"
-            && self.1.text == 0x4000
-            && self.1.bank == 0x8000
-            && self.1.window_bytes == 0x100000
-            && self.1.rom_bytes == 0x20000)
-            .then_some((&seed.raw, seed.layout.dispatch, seed.layout.exit))
+        let fidelity = self.bounds.cpu == "68k"
+            && self.bounds.text == 0x4000
+            && self.bounds.bank == 0x8000
+            && self.bounds.window_bytes == 0x100000
+            && self.bounds.rom_bytes == 0x20000;
+        if !fidelity {
+            return None;
+        }
+        // The header and the table are before the first instruction.
+        let raw = seed
+            .raw
+            .duplicate()
+            .and_then(|raw| raw.finish(seed.layout.header));
+        let raw = raw.ok()?.words().to_vec();
+        let first = raw.len() - seed.raw.len();
+        let layout = seed.layout;
+        Some((raw, first + layout.dispatch, first + layout.exit))
     }
 }
 
-impl Layout {
+impl Seed {
     /// Keep a fallible, pre-relaxation copy only during warmup. Code with
     /// live PC-relative long transfers is checked again during extraction.
-    pub(crate) fn capture(self, code: &[u32]) -> Option<Plan> {
-        if !super::compact::COMPRESSED {
+    pub(crate) fn new(code: &Code, layout: Layout) -> Option<Self> {
+        let bytes = code.entries().checked_mul(layout.stride as usize)?;
+        if !COMPRESSED || bytes > 65536 || code.entries() >= 0x8000 || layout.exit >= code.len() {
             return None;
         }
-        let bytes = self.table.len().checked_mul(self.stride as usize)?;
-        if bytes > 65536 || self.table.len() >= 0x8000 || self.exit >= code.len() {
-            return None;
-        }
-        let mut raw = Vec::new();
-        raw.try_reserve_exact(code.len()).ok()?;
-        raw.extend_from_slice(code);
+        // Without the memory for it there is no second translation.
+        let raw = code.duplicate().ok()?;
         let mut cold = Vec::new();
-        cold.try_reserve_exact(self.table.len()).ok()?;
         let mut heat = Vec::new();
-        heat.try_reserve_exact(bytes.div_ceil(64)).ok()?;
+        cold.try_reserve_exact(code.entries())
+            .and_then(|()| heat.try_reserve_exact(bytes.div_ceil(64)))
+            .ok()?;
         heat.resize(bytes.div_ceil(64), 0);
-        Some(Plan::Warm(Seed {
+        Some(Self {
             #[cfg(all(feature = "rv32-bench", target_os = "linux"))]
             guest: None,
-            layout: self,
+            layout,
             raw,
             cold,
             heat,
             calls: 0,
             clocks: 0,
-        }))
+        })
     }
-}
 
-impl Seed {
-    pub(super) fn link(&mut self, image: u32, packed: &[u32]) {
-        let base = image.wrapping_add(self.layout.table_base);
-        self.cold.extend(
-            packed[self.layout.table.clone()]
-                .iter()
-                .map(|&off| base.wrapping_add(off)),
-        );
+    pub(super) fn link(&mut self, image: u32, binary: &Binary) {
+        self.cold.extend(binary.addresses(image));
     }
 
     fn observe(&mut self, (pc, left): (u32, u32), frame: &[u32; 23]) -> bool {
@@ -175,49 +174,52 @@ impl Seed {
     }
 
     fn promote(self, bounds: Bounds) -> Option<Promotion> {
-        let layout = &self.layout;
-        if self.cold.len() != layout.table.len() || self.clocks < 4096 {
+        if self.cold.len() != self.raw.entries() || self.clocks < 4096 {
             return None;
         }
-        let mut ranges = Vec::new();
-        ranges.try_reserve_exact(self.heat.len()).ok()?;
-        ranges.extend(
-            self.heat
-                .iter()
-                .enumerate()
-                .filter(|(_, count)| **count > 0)
-                .map(|(i, _)| (i * 64) as u16),
-        );
-        ranges.sort_unstable_by_key(|pc| std::cmp::Reverse(self.heat[usize::from(*pc) / 64]));
-        ranges.truncate(6);
-        let mut hot = loop {
-            if ranges.is_empty() {
-                return None;
-            }
-            if let Some(hot) = layout.build(&self.raw, &self.cold, &ranges, 14) {
-                break hot;
-            }
-            ranges.truncate(ranges.len() / 2);
-        };
-        hot.stats.samples = self.calls;
-        hot.stats.ranges = ranges.len() as u32;
-        // Recreate the original prologue and its AUIPC/table geometry.
-        // Every cold slot initially points to the still-owned Tier 1 body.
-        let end = layout.exit + self.raw[layout.exit..].iter().position(|&w| w == 0x8067)? + 1;
-        let mut entry = Vec::new();
-        entry.try_reserve_exact(end).ok()?;
-        entry.extend_from_slice(&self.raw[..end]);
-        entry[layout.table.clone()].copy_from_slice(&self.cold);
-        // The table is already absolute. Compress only the new entry
-        // sequence and its private exits, keeping the AUIPC base fixed.
-        super::compact::pack(&mut entry, 0, layout.table.end, 0)?;
+        // The first translation goes on alone if there is no second one.
+        let (hot, entry) = self.hottest().ok()?;
         let mut pages = [0u32; 32];
-        for (slot, _) in &hot.labels {
-            let page = (*slot - layout.table.start) * layout.stride as usize / 64;
+        for (index, _) in hot.labels() {
+            let page = index * self.layout.stride as usize / 64;
             pages[page / 32] |= 1 << (page % 32);
         }
-        let mapping = INSTALL.get()?(&mut Image(entry, bounds, Some(Plan::Ready(hot))))?;
+        let mut image = Image {
+            binary: entry,
+            bounds,
+            plan: Some(Plan::Ready(hot)),
+        };
+        let mapping = INSTALL.get()?(&mut image)?;
         Some(Promotion { mapping, pages })
+    }
+
+    /// The second translation of the six busiest ranges, or of as many of them as fit, and its
+    /// entry.
+    fn hottest(&self) -> Result<(Hot, Binary), Error> {
+        let mut ranges = Vec::new();
+        ranges.try_reserve_exact(self.heat.len())?;
+        ranges.extend(
+            (0..=u16::MAX)
+                .step_by(64)
+                .zip(&self.heat)
+                .filter(|(_, count)| **count > 0)
+                .map(|(pc, _)| pc),
+        );
+        ranges.sort_unstable_by_key(|&pc| std::cmp::Reverse(self.heat[usize::from(pc) / 64]));
+        ranges.truncate(6);
+        let mut hot = loop {
+            match self.layout.second(&self.raw, &self.cold, &ranges, 14) {
+                Ok(hot) => break hot,
+                Err(error) if ranges.len() < 2 => return Err(error),
+                Err(_) => ranges.truncate(ranges.len() / 2),
+            }
+        };
+        hot.stats.samples = self.calls;
+        hot.stats.ranges = ranges.len().try_into().unwrap_or(u32::MAX);
+        // Recreate the original prologue and its table's geometry. Every
+        // cold slot initially points to the still-owned Tier 1 body.
+        let entry = self.layout.entry(&self.raw, &self.cold)?;
+        Ok((hot, entry))
     }
 }
 
@@ -239,9 +241,16 @@ impl Seed {
     /// The profile of a search that spent its time in `parts` alone, each a little less than the
     /// one before.
     pub(super) fn busy(&self, parts: std::ops::Range<usize>) -> Self {
-        let mut seed = self.clone();
-        seed.calls = 4096;
-        seed.clocks = 125_000;
+        let mut seed = Self {
+            layout: self.layout,
+            raw: self.raw.duplicate().expect("room"),
+            #[cfg(all(feature = "rv32-bench", target_os = "linux"))]
+            guest: None,
+            cold: self.cold.clone(),
+            heat: self.heat.clone(),
+            calls: 4096,
+            clocks: 125_000,
+        };
         for (heat, part) in (1..=1000).rev().zip(parts) {
             if let Some(slot) = seed.heat.get_mut(part) {
                 *slot = heat;
@@ -353,20 +362,19 @@ impl Tier {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use femtochess_rv32::{Header, Reg, Word};
     fn seed() -> Seed {
         let layout = Layout {
-            table: 1..65,
-            table_base: 4,
+            header: Header::Jump,
             stride: 2,
-            pc: 1,
-            scratch: 8,
-            dispatch: 65,
-            exit: 66,
+            pc: Some(Reg::RA),
+            scratch: Reg::new(8),
+            dispatch: 0,
+            exit: 1,
         };
-        let Some(Plan::Warm(seed)) = layout.capture(&[0; 67]) else {
-            panic!("missing profile")
-        };
-        seed
+        let mut code = Code::with_capacity(64, 2).expect("room");
+        code.extend([Word::NOP; 2]);
+        Seed::new(&code, layout).expect("a profile")
     }
     #[test]
     fn search_scopes_are_nested_and_thread_local() {

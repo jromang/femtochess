@@ -1,6 +1,6 @@
 //! MC68000 ROM execution. The original bus takes two transfers per long,
 //! has a two-word prefetch queue and charges internal clocks separately.
-use super::{Bounds, Image, Linked, display, emit};
+use super::{Bounds, Linked, display, emit};
 use crate::bus68k::Bus68k;
 use m68k::m68000::{Cpu, RunState};
 use std::sync::Arc;
@@ -9,8 +9,8 @@ const TEXT: usize = 0x8000;
 
 #[derive(Clone, Copy)]
 pub(super) struct Map {
-    pub(super) ram: usize,
-    pub(super) rom: usize,
+    pub(super) ram: u32,
+    pub(super) rom: u32,
     pub(super) count_steps: bool,
 }
 
@@ -87,8 +87,8 @@ impl Classic {
                 && c.count_steps == count_steps
         }) {
             let map = Map {
-                ram: bus.ram.len(),
-                rom: bus.rom.len(),
+                ram: bus.ram.len() as u32,
+                rom: bus.rom.len() as u32,
                 count_steps,
             };
             let code = emit::compile(
@@ -100,19 +100,17 @@ impl Classic {
                 0,
                 Some(map),
             )
-            .and_then(|(words, seed)| {
-                Image(
-                    words,
-                    Bounds {
-                        text: len as u32,
-                        bank: bus.ram.len(),
-                        rom_bytes: bus.rom.len(),
-                        window_bytes: 0,
-                        cpu: "68000",
-                    },
-                    seed,
-                )
-                .publish()
+            // The interpreter goes on alone with what cannot be translated.
+            .ok()
+            .and_then(|compiled| {
+                let bounds = Bounds {
+                    text: len as u32,
+                    bank: bus.ram.len(),
+                    rom_bytes: bus.rom.len(),
+                    window_bytes: 0,
+                    cpu: "68000",
+                };
+                compiled.image(bounds).publish()
             });
             *cache = Some(Self {
                 rom: retain(),

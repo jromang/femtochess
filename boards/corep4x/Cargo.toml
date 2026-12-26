@@ -167,6 +167,10 @@ opt-level = 3
 [profile.release.package.femtochess-m68k]
 opt-level = 3
 
+# The JITs translate while the machine is thinking.
+[profile.release.package.femtochess-rv32]
+opt-level = 3
+
 [profile.dev]
 debug = true
 opt-level = "z"

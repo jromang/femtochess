@@ -3,29 +3,71 @@
 //! followed by writable RAM, read-only ROM and a nullable pointer to a
 //! borrowed secondary bank or V5 worker handoff. Only the compilers create images. The platform
 //! publishes them. Linked validates every call before platform dispatch.
+use femtochess_rv32::{Binary, Code, Error, Header, Inst, Stats};
 use std::sync::{Arc, OnceLock};
 
-pub(crate) mod compact;
-#[cfg(any(
-    feature = "m68k-jit",
-    feature = "h8-jit",
-    feature = "sparc-jit",
-    feature = "arm-jit"
-))]
-pub(crate) mod exits;
-pub(crate) mod hot;
-mod ir;
-mod optimize;
 #[cfg(feature = "rv32-bench")]
 mod profile;
 mod tier;
+pub(crate) use tier::Seed;
 #[cfg(feature = "board-bench")]
 pub use tier::replay;
 #[cfg(feature = "m68k-jit")]
 pub(crate) use tier::searching;
 pub use tier::with_search;
-#[cfg(any(feature = "m68k-jit", feature = "h8-jit", feature = "avr-jit"))]
-pub(crate) type Compiled = (Vec<u32>, Option<tier::Plan>);
+
+/// Whether the target has the compressed instructions. A PC runs emitted code in the tests alone,
+/// where it stands for the board.
+pub(crate) const COMPRESSED: bool = cfg!(any(target_feature = "c", test));
+
+/// The translation of a program: what a processor's compiler returns.
+#[derive(Debug)]
+pub(crate) struct Compiled {
+    pub(crate) binary: Binary,
+    /// What a second translation needs, if it can be worth its while.
+    pub(crate) seed: Option<Seed>,
+}
+
+impl Compiled {
+    /// The image for memories of these extents, for which the code was compiled.
+    pub(crate) fn image(self, bounds: Bounds) -> Image {
+        Image {
+            binary: self.binary,
+            bounds,
+            plan: self.seed.map(tier::Plan::Warm),
+        }
+    }
+}
+
+/// The code compressed, unless one of its jumps takes two instructions, which would have to
+/// change together.
+#[cfg(any(feature = "arm-jit", feature = "h8-jit", feature = "sparc-jit"))]
+pub(crate) fn compacted(code: Code, header: Header) -> Result<Binary, Error> {
+    let is_far = |word: &femtochess_rv32::Word| matches!(word.inst(), Inst::Auipc { .. });
+    if COMPRESSED && !code.iter().any(is_far) {
+        code.finish_compact(header, |_, _| {})
+    } else {
+        code.finish(header)
+    }
+}
+
+/// The offsets of consecutive words, from `first` on.
+pub(crate) fn slots(first: u32) -> impl Iterator<Item = u32> {
+    (first..).step_by(4)
+}
+
+/// The lowest byte of a guest's instruction word, with its sign.
+#[cfg(any(feature = "m68k-jit", feature = "h8-jit"))]
+pub(crate) fn signed_byte(bits: u32) -> i32 {
+    i32::from(bits.to_le_bytes()[0].cast_signed())
+}
+
+/// The lowest half of a guest's instruction word, with its sign.
+#[cfg(any(feature = "m68k-jit", feature = "h8-jit"))]
+pub(crate) fn signed_half(bits: u32) -> i32 {
+    let [low, high, ..] = bits.to_le_bytes();
+    i32::from(i16::from_le_bytes([low, high]))
+}
 
 /// Immutable executable mapping owned by the platform. Snapshots share it.
 pub trait Native: Send + Sync + std::fmt::Debug {
@@ -172,13 +214,24 @@ impl RomCache {
     }
 }
 
-/// Only the region compiler can construct an executable image.
+/// A translation for the platform to publish and run.
+///
+/// **What the platform may rely on.** [`Compiled::image`] alone makes one, in this crate, out of
+/// a [`Binary`], whose words are instructions that a compiler of this crate asked for one by one.
+/// Called through [`Linked`], which checks the memories against [`Bounds`] first, the code reads
+/// and writes nothing but the frame, the memories of the [`Call`], and its own stack frame: each
+/// access to an address of the guest comes after a [`mem_guard`] or is at an offset that its
+/// compiler checked against the same bounds. It goes nowhere but to its own instructions, to the
+/// first translation's from a second one, and back to its caller, whose registers it gives back.
+/// The tests run it in memories that it cannot leave (`femtochess-rv32-sim`).
+///
+/// [`mem_guard`]: femtochess_rv32::SideExits::mem_guard
 #[derive(Debug)]
-pub struct Image(
-    pub(crate) Vec<u32>,
-    pub(crate) Bounds,
-    pub(crate) Option<tier::Plan>,
-);
+pub struct Image {
+    binary: Binary,
+    bounds: Bounds,
+    plan: Option<tier::Plan>,
+}
 
 /// Memory extents baked into this image. The call gate must check both
 /// before dispatching to a label and before using direct RAM accesses.
@@ -207,21 +260,18 @@ impl Bounds {
 
 impl Image {
     pub(crate) fn publish(mut self) -> Option<Linked> {
-        if self.0.is_empty() {
-            return None;
-        }
         Some(Linked {
             mapping: INSTALL.get()?(&mut self)?,
-            bounds: self.1,
-            tier: tier::Tier::new(self.2),
+            bounds: self.bounds,
+            tier: tier::Tier::new(self.plan),
             #[cfg(feature = "rv32-bench")]
-            profile: profile::Profile::new(self.1),
+            profile: profile::Profile::new(self.bounds),
         })
     }
     /// Optional second code section, allocated alongside the new table.
     pub fn hot_words(&self) -> Option<&[u32]> {
-        match &self.2 {
-            Some(tier::Plan::Ready(hot)) => Some(&hot.words),
+        match &self.plan {
+            Some(tier::Plan::Ready(hot)) => Some(hot.words()),
             _ => None,
         }
     }
@@ -240,24 +290,11 @@ impl Image {
     /// Resolve addresses exactly once, before publishing any entry point.
     /// The caller retains both immutable mappings throughout execution.
     pub fn bind(&mut self, image: u32, sram: Option<u32>) -> Option<()> {
-        match &mut self.2 {
-            Some(tier::Plan::Warm(seed)) => seed.link(image, &self.0),
+        match &mut self.plan {
+            Some(tier::Plan::Warm(seed)) => seed.link(image, &self.binary),
             Some(tier::Plan::Ready(hot)) => {
-                let base = image.wrapping_add(hot.base);
-                let address = if let Some(addr) = sram {
-                    addr
-                } else {
-                    let at = image.wrapping_add(size_of_val(self.0.as_slice()) as u32);
-                    self.0.try_reserve_exact(hot.words.len()).ok()?;
-                    self.0.extend_from_slice(&hot.words);
-                    at
-                };
-                for slot in &mut self.0[hot.table.clone()] {
-                    *slot = slot.wrapping_sub(base);
-                }
-                for &(slot, offset) in &hot.labels {
-                    self.0[slot] = address.wrapping_sub(base).wrapping_add(offset);
-                }
+                // Without room for the code the first translation goes on alone.
+                return hot.install(&mut self.binary, image, sram).ok();
             }
             None => {}
         }
@@ -266,28 +303,27 @@ impl Image {
     /// Guest byte offsets redirected by the second compilation.
     #[cfg(feature = "rv32-bench")]
     pub fn optimized_pcs(&self) -> Vec<u32> {
-        if let Some(tier::Plan::Ready(hot)) = &self.2 {
-            let stride = self.1.text / hot.table.len() as u32;
-            return hot
-                .labels
-                .iter()
-                .map(|(i, _)| (i - hot.table.start) as u32 * stride)
-                .collect();
-        }
-        Vec::new()
+        let Some(tier::Plan::Ready(hot)) = &self.plan else {
+            return Vec::new();
+        };
+        let entries = self.binary.addresses(0).count();
+        let stride = self.bounds.text as usize / entries;
+        hot.labels()
+            .filter_map(|(entry, _)| u32::try_from(entry * stride).ok())
+            .collect()
     }
-    pub fn optimization(&self) -> Option<&ir::Stats> {
-        match &self.2 {
+    pub fn optimization(&self) -> Option<&Stats> {
+        match &self.plan {
             Some(tier::Plan::Ready(hot)) => Some(&hot.stats),
             _ => None,
         }
     }
 
     pub fn cpu(&self) -> &'static str {
-        self.1.cpu
+        self.bounds.cpu
     }
     pub fn words(&self) -> &[u32] {
-        &self.0
+        self.binary.words()
     }
 }
 
@@ -297,61 +333,6 @@ pub(crate) static INSTALL: OnceLock<Install> = OnceLock::new();
 /// Register a platform capable of publishing a whole linked region.
 pub fn install_regions(install: Install) {
     let _ = INSTALL.set(install);
-}
-
-pub(crate) fn jal(delta: i32) -> u32 {
-    let v = delta as u32;
-    0x6f | (v & 0x100000) << 11 | (v & 0x7fe) << 20 | (v & 0x800) << 9 | (v & 0xff000)
-}
-
-/// RV32 instruction encodings shared by the guest register allocators.
-pub(crate) trait Emitter {
-    fn emit(&mut self, w: u32);
-    fn i(&mut self, op: u32, d: u32, s: u32, k: u32) {
-        self.emit(op | d << 7 | s << 15 | k << 20)
-    }
-    fn add(&mut self, d: u32, s: u32, t: u32) {
-        self.i(0x33, d, s, t)
-    }
-    fn sub(&mut self, d: u32, s: u32, t: u32) {
-        self.i(0x40000033, d, s, t)
-    }
-    fn imm(&mut self, d: u32, s: u32, k: u32) {
-        self.i(0x13, d, s, k)
-    }
-    fn mov(&mut self, d: u32, s: u32) {
-        if d != s {
-            self.imm(d, s, 0)
-        }
-    }
-    fn li(&mut self, d: u32, k: u32) {
-        let hi = k.wrapping_add(2048) & !4095;
-        if hi != 0 {
-            self.emit(hi | d << 7 | 0x37)
-        }
-        if hi == 0 || k & 4095 != 0 {
-            self.imm(d, if hi == 0 { 0 } else { d }, k)
-        }
-    }
-    fn store(&mut self, s: u32, at: u32, off: u32, size: u32) {
-        self.emit(0x23 | size << 12 | s << 20 | at << 15 | (off & 31) << 7 | (off & 0xfe0) << 20)
-    }
-    /// Fold the misalignment bits into the page number. Comparing the
-    /// result with a valid page checks alignment and bounds together.
-    #[cfg(any(feature = "arm-jit", feature = "m68k-jit", feature = "sparc-jit"))]
-    fn aligned_page(&mut self, out: u32, addr: u32, shift: u32, align: u32) {
-        debug_assert!(align <= shift && shift < 32);
-        let source = if align == 0 {
-            addr
-        } else {
-            self.i(0x5013, out, addr, 0x600 | align); // rori
-            out
-        };
-        self.i(0x5013, out, source, shift - align);
-    }
-    fn skip(&mut self, cc: u32, a: u32, b: u32, words: u32) {
-        self.emit(0x63 | cc << 12 | a << 15 | b << 20 | ((words + 1) * 4) << 7)
-    }
 }
 
 #[cfg(test)]

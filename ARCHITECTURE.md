@@ -67,6 +67,10 @@ the board, one file per machine (or family) wires a core to its chips, keys and 
 makes a machine play a game: it enters the moves on the machine's own board and reads its answer.
 `rom` is the catalogue of known ROMs. No ROM is in the repository.
 
+The JITs write their code with `rv32`. No other crate can make an instruction out of a number, and one
+that cannot be encoded is an error, for which the interpreter goes on alone. An `Image` is what the
+board publishes and runs: its documentation (`src/rv32.rs`) says what the board's `unsafe` relies on.
+
 The simulator is built without the JITs, whose code only the board can run. The tests run it on the
 PC: `rv32-sim` interprets it, confined to the memories that the machine lends, and the `jit-check`
 feature replays each entry through the processor's own interpreter and compares the two states

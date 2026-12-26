@@ -2,14 +2,14 @@
 //! RAM. Other flag results may be elided only when overwritten before use.
 //! BSR/RTS are paired at translation time. Their stack writes remain visible.
 
-use super::{Map, Trace, rv32::Emitter};
+use super::{Map, Trace, rv32::Loop};
 use m68k::Cpu;
 use std::ops::Range;
 use std::sync::Arc;
 
 #[derive(Default)]
 struct Builder {
-    code: Emitter,
+    code: Loop,
     guards: Vec<(u32, Vec<u8>)>,
     writes: Vec<Range<u32>>,
     stack: Vec<(u32, u32)>,
@@ -91,9 +91,9 @@ pub(super) fn compile(c: &Cpu, map: &Map<'_>) -> Option<Trace> {
     let mut writes_x = false;
     for steps in 1..=48 {
         let op = b.fetch(map, &mut pc)?;
-        let reg = u32::from(op & 7);
-        let dn = u32::from(op >> 9 & 7);
-        let count = if dn == 0 { 8 } else { dn };
+        let reg = usize::from(op & 7);
+        let dn = usize::from(op >> 9 & 7);
+        let count = u32::from((op >> 9).wrapping_sub(1) & 7) + 1;
         match op {
             0x4e75 => {
                 // RTS, only to the matching BSR
@@ -139,7 +139,7 @@ pub(super) fn compile(c: &Cpu, map: &Map<'_>) -> Option<Trace> {
             _ if op & 0xfff8 == 0x4a68 => {
                 // TST.W d16(An)
                 let disp = b.fetch(map, &mut pc)? as i16;
-                let addr = if reg == 7 { sp } else { c.a[reg as usize] };
+                let addr = if reg == 7 { sp } else { c.a[reg] };
                 let word = b.guard(map, addr.wrapping_add_signed(disp as i32), 2)?;
                 flags = Some(if word == 0 {
                     4
@@ -152,7 +152,7 @@ pub(super) fn compile(c: &Cpu, map: &Map<'_>) -> Option<Trace> {
             _ if op & 0xfff8 == 0x4228 || matches!(op & 0xf1f8, 0x5068 | 0xd168) => {
                 // CLR.B / ADDQ.W #n,d16(An). CLR only writes on the 020 and later.
                 let disp = b.fetch(map, &mut pc)? as i16;
-                let addr = if reg == 7 { sp } else { c.a[reg as usize] };
+                let addr = if reg == 7 { sp } else { c.a[reg] };
                 let addr = addr.wrapping_add_signed(disp as i32);
                 if b.stack
                     .iter()
@@ -180,7 +180,7 @@ pub(super) fn compile(c: &Cpu, map: &Map<'_>) -> Option<Trace> {
             _ if op & 0xf1f8 == 0x1028 || op & 0xfff8 == 0x4a28 => {
                 // MOVE.B / TST.B d16(An)
                 let disp = b.fetch(map, &mut pc)? as i16;
-                let addr = if reg == 7 { sp } else { c.a[reg as usize] };
+                let addr = if reg == 7 { sp } else { c.a[reg] };
                 let byte = b.guard(map, addr.wrapping_add_signed(disp as i32), 1)? as u8;
                 if op >> 12 == 1 {
                     b.code.constant(dn, byte as u32, 0);
@@ -208,7 +208,7 @@ pub(super) fn compile(c: &Cpu, map: &Map<'_>) -> Option<Trace> {
                 // MOVE.W d16(An) <-> Dn
                 let write = op & 0x100 != 0;
                 let (an, data) = if write { (dn, reg) } else { (reg, dn) };
-                let base = if an == 7 { sp } else { c.a[an as usize] };
+                let base = if an == 7 { sp } else { c.a[an] };
                 let disp = b.fetch(map, &mut pc)? as i16;
                 let address = base.wrapping_add_signed(disp as i32);
                 let off = b.access(map, address, 2, write)?;
@@ -235,10 +235,10 @@ pub(super) fn compile(c: &Cpu, map: &Map<'_>) -> Option<Trace> {
                     }
                     0xb140 => b.code.word_op(op, dn, reg),
                     0x5040 => {
-                        b.code.word_op(op, reg, count);
+                        b.code.add_quick(reg, count);
                         writes_x = true;
                     }
-                    0xe058 | 0xe158 => b.code.word_op(op, reg, count),
+                    0xe058 | 0xe158 => b.code.rotate(reg, count, op & 256 != 0),
                     _ => return None,
                 }
                 flags = None;

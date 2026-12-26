@@ -1,265 +1,321 @@
 //! Represent selected address registers as wrapping offsets from BASE
 //! between the ABI save and restore. Translate all paths together, including
 //! cold copies, ROM retries and the exits that store absolute guest state.
-use super::{A, BASE, EA, MAX_WORDS, TraceMode, jal};
-use crate::rv32::compact::{branch, branch_offset, jump_offset};
+use super::{A, BASE, Code, EA, Inst, MAX_WORDS, Reg, TraceMode, Word};
+use femtochess_rv32::{Alu, AluImm};
 
+/// The registers, a bit for each.
 pub(super) fn registers(mode: TraceMode) -> Option<u32> {
-    let board = 1 << (A + 4);
-    let stack = 1 << (A + 7);
+    let board = A.at(4).bit();
+    let stack = A.at(7).bit();
     match mode {
         TraceMode::RelBoard => Some(board),
         TraceMode::RelStack => Some(stack),
-        TraceMode::RelSet => Some(board | stack | 1 << (A + 1)),
+        TraceMode::RelSet => Some(board | stack | A.at(1).bit()),
         _ => None,
     }
 }
 
-fn base_op(d: u32, a: u32, subtract: bool) -> u32 {
-    0x33 | d << 7 | a << 15 | BASE << 20 | u32::from(subtract) << 30
-}
-
-fn adjust(out: &mut Vec<u32>, mut mask: u32, subtract: bool) {
-    while mask != 0 {
-        let reg = mask.trailing_zeros();
-        out.push(base_op(reg, reg, subtract));
-        mask &= mask - 1;
+fn base_op(rd: Reg, rs1: Reg, subtract: bool) -> Word {
+    Inst::Alu {
+        op: if subtract { Alu::Sub } else { Alu::Add },
+        rd,
+        rs1,
+        rs2: BASE,
     }
+    .encode()
 }
 
-fn target(i: usize, w: u32) -> Option<usize> {
-    let d = if w & 127 == 0x63 {
-        branch_offset(w)
-    } else {
-        jump_offset(w)
-    };
-    (d & 3 == 0).then_some(())?;
-    i.checked_add_signed((d as i32 / 4) as isize)
+fn adjust(out: &mut Vec<Word>, mask: u32, subtract: bool) {
+    let registers = (0..32).map(Reg::new).filter(|reg| mask & reg.bit() != 0);
+    out.extend(registers.map(|reg| base_op(reg, reg, subtract)));
+}
+
+fn target(at: usize, word: Word) -> Option<usize> {
+    let words = word.offset()?;
+    (words & 3 == 0).then_some(())?;
+    at.checked_add_signed((words / 4).try_into().ok()?)
 }
 
 // Through an indexed addition and optional signed displacement there is
 // exactly one copy of BASE to cancel. No independent entry can bypass it.
-fn relative_span(code: &[u32], labels: &[u32]) -> Option<usize> {
-    let mut n = 1;
-    if code
-        .get(n)
-        .is_some_and(|w| w & 0xfffff == 0x13 | EA << 7 | EA << 15)
-    {
-        n += 1;
-    }
+fn relative_span(code: &[Word], labels: &[usize]) -> Option<usize> {
+    let adds_offset = |word: &Word| {
+        matches!(
+            word.inst(),
+            Inst::AluImm {
+                op: AluImm::Addi,
+                rd: EA,
+                rs1: EA,
+                ..
+            }
+        )
+    };
+    let n = if code.get(1).is_some_and(adds_offset) {
+        2
+    } else {
+        1
+    };
     (code.get(n) == Some(&base_op(EA, EA, true)) && labels[1..=n].iter().all(|&x| x == 0))
         .then_some(n)
 }
 
-// Keep the original linked image intact until every new displacement fits.
-// Reuse each label marker for its new word index once it has been visited.
+/// Whether the sum or the difference has the same copies of BASE as its result.
+fn keeps_one_base(inst: Inst, mask: u32) -> bool {
+    match inst {
+        Inst::AluImm {
+            op: AluImm::Addi, ..
+        } => true,
+        Inst::Alu {
+            op: Alu::Add,
+            rs1,
+            rs2,
+            ..
+        } => rs1 != rs2 && ((rs1.bit() | rs2.bit()) & mask).is_power_of_two(),
+        Inst::Alu {
+            op: Alu::Sub, rs2, ..
+        } => mask & rs2.bit() == 0,
+        _ => false,
+    }
+}
+
+// Keep the original linked code intact until every new displacement fits.
+// Reuse each label marker for its new index once it has been visited.
 pub(super) fn rewrite(
-    code: &mut Vec<u32>,
-    table: usize,
+    code: &mut Code,
     start: usize,
     restore: std::ops::Range<usize>,
     mask: u32,
-) -> Option<Vec<u32>> {
-    let mut map = Vec::new();
-    map.try_reserve_exact(code.len() + 1).ok()?;
-    map.resize(code.len() + 1, 0);
-    for slot in &code[1..=table] {
-        let index = 1 + (*slot / 4) as usize;
-        if index < start || slot & 3 != 0 {
-            return None;
-        }
-        *map.get_mut(index)? = 1;
+) -> Option<Vec<usize>> {
+    let mut map = vec![0; code.len() + 1];
+    for entry in 0..code.entries() {
+        let at = code.entry(entry).filter(|&at| at >= start)?;
+        *map.get_mut(at)? = 1;
     }
-    for (i, &w) in code.iter().enumerate().skip(start) {
-        if matches!(w & 127, 0x63 | 0x6f) {
-            let index = target(i, w)?;
-            if index < start {
-                return None;
-            }
-            *map.get_mut(index)? = 1;
+    for (at, &word) in code.iter().enumerate().skip(start) {
+        if word.offset().is_some() {
+            let to = target(at, word).filter(|&to| to >= start)?;
+            *map.get_mut(to)? = 1;
         }
     }
 
-    let mut out = Vec::new();
-    out.try_reserve_exact(code.len() + code.len() / 32).ok()?;
-    out.extend_from_slice(&code[..start]);
+    let mut out = code[..start].to_vec();
     let mut i = start;
     while i < code.len() {
-        let w = code[i];
-        let op = w & 127;
-        let (d, a, b) = (w >> 7 & 31, w >> 15 & 31, w >> 20 & 31);
-        map[i] = out.len() as u32;
+        let word = code[i];
+        let inst = word.inst();
+        map[i] = out.len();
         // The ABI restore loads the caller's s registers, including s9
         // (also used for guest A1). It is outside the guest register map.
-        if restore.contains(&i) {
-            out.try_reserve(1).ok()?;
-            out.push(w);
+        let (src, dst) = (word.reads() & mask, word.writes() & mask);
+        if restore.contains(&i) || src | dst == 0 {
+            out.push(word);
             i += 1;
             continue;
         }
-        let (read, write) = match op {
-            0x03 | 0x13 => (1 << a, 1 << d),
-            0x33 => (1 << a | 1 << b, 1 << d),
-            0x37 | 0x6f => (0, 1 << d),
-            0x23 | 0x63 => (1 << a | 1 << b, 0),
-            0x67 => (1 << a, 1 << d),
-            // Xespv copies use EA and V only.
-            0x1f => (0, 0),
-            _ => return None,
-        };
-        let (src, dst) = (read & mask, write & mask);
-        out.try_reserve(6).ok()?;
-        if src | dst == 0 {
-            out.push(w);
-        } else if matches!(op, 0x63 | 0x67 | 0x6f) {
+        if !word.is_plain() {
             return None;
-        } else if w & 0xfff0_707f == 0x13 && src == 0 {
-            out.push(base_op(d, a, true));
-        } else if w == base_op(d, a, true) && dst == 0 {
-            out.push(0x13 | d << 7 | a << 15);
-        } else {
-            let one_base = w & 0x707f == 0x13
-                || w & 0xfe00_707f == 0x33 && a != b && src.count_ones() == 1
-                || w & 0xfe00_707f == 0x4000_0033 && mask & (1 << b) == 0;
-            if one_base && src != 0 && dst != 0 {
-                out.push(w);
-            } else if one_base
-                && d == EA
-                && let Some(n) = relative_span(&code[i..], &map[i..])
+        }
+        let one_base = keeps_one_base(inst, mask);
+        match inst {
+            Inst::AluImm {
+                op: AluImm::Addi,
+                rd,
+                rs1,
+                value,
+            } if value.value() == 0 && src == 0 => out.push(base_op(rd, rs1, true)),
+            Inst::Alu {
+                op: Alu::Sub,
+                rd,
+                rs1,
+                rs2: BASE,
+            } if dst == 0 => out.push(Inst::copy(rd, rs1).encode()),
+            _ if one_base && src != 0 && dst != 0 => out.push(word),
+            _ if one_base
+                && word.writes() == EA.bit()
+                && let Some(n) = relative_span(&code[i..], &map[i..]) =>
             {
                 out.extend_from_slice(&code[i..i + n]);
                 i += n;
-            } else if w == 0x13 | d << 7 | a << 15 && dst == 0 {
-                out.push(base_op(d, a, false));
-            } else {
+            }
+            Inst::AluImm {
+                op: AluImm::Addi,
+                rd,
+                rs1,
+                value,
+            } if value.value() == 0 && dst == 0 => out.push(base_op(rd, rs1, false)),
+            _ => {
                 // A less common use such as MOVEM, comparison, or a long
                 // index consumes the original bits. No branch can observe
                 // these registers until the representation is restored.
                 adjust(&mut out, src, false);
-                out.push(w);
+                out.push(word);
                 adjust(&mut out, src | dst, true);
             }
         }
         i += 1;
     }
-    if out.len() > MAX_WORDS {
+    if out.len() + code.entries() + 1 > MAX_WORDS {
         return None;
     }
-    map[i] = out.len() as u32;
-    for slot in &mut out[1..=table] {
-        *slot = (map[1 + (*slot / 4) as usize] - 1) * 4;
-    }
-    for (i, &w) in code.iter().enumerate().skip(start) {
-        if !matches!(w & 127, 0x63 | 0x6f) {
-            continue;
+    map[i] = out.len();
+    for (at, &word) in code.iter().enumerate().skip(start) {
+        if let Some(to) = target(at, word) {
+            let distance = i32::try_from(map[to]).ok()? - i32::try_from(map[at]).ok()?;
+            out[map[at]] = word.with_offset(distance * 4).ok()?;
         }
-        let at = map[i];
-        let delta = (map[target(i, w)?] as i32 - at as i32) * 4;
-        out[at as usize] = if w & 127 == 0x63 {
-            if !(-4096..4096).contains(&delta) {
-                return None;
-            }
-            branch(w, delta as u32)
-        } else {
-            jal(delta) | w & 0xf80
-        };
     }
-    *code = out;
+    code.truncate(0);
+    code.extend(out);
+    for entry in 0..code.entries() {
+        let at = code.entry(entry).map(|at| map[at]);
+        code.set_entry(entry, at);
+    }
     Some(map)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    const R: u32 = A + 4;
-    const INDEX: u32 = 0x33 | EA << 7 | R << 15 | 8 << 20;
-    const STEP: u32 = 0xffc0_0013 | EA << 7 | EA << 15;
-    const SAVE: u32 = 0x2023 | 8 << 15 | R << 20;
-    const RET: u32 = 0x8067;
+    use femtochess_rv32::{Emitter, Test};
+
+    const R: Reg = A.at(4);
+    const S0: Reg = Reg::new(8);
+
+    /// Code whose first two instructions are not to change, with its entries.
+    fn code(entries: &[usize], write: impl FnOnce(&mut Code)) -> Code {
+        let mut code = Code::with_capacity(entries.len(), 16).expect("room");
+        code.extend([Word::NOP; 2]);
+        write(&mut code);
+        for (entry, &at) in entries.iter().enumerate() {
+            code.set_entry(entry, Some(at));
+        }
+        code
+    }
+
+    fn index(code: &mut Code) {
+        code.add(EA, R, S0);
+    }
+    fn step(code: &mut Code) {
+        code.addi(EA, EA, -4);
+    }
+    fn unbase(code: &mut Code) {
+        code.push(base_op(EA, EA, true));
+    }
+    fn save(code: &mut Code) {
+        code.sw(R, S0, 0);
+    }
+    fn change(code: &mut Code, subtract: bool) {
+        code.push(base_op(R, R, subtract));
+    }
 
     #[test]
     fn guest_a1_is_relative_but_the_callers_saved_s9_stays_absolute() {
-        let s9 = A + 1;
-        let load = 0x2003 | s9 << 7 | 2 << 15 | 40 << 20;
-        let mut code = vec![jal(8), 4, load, load, RET];
-        let map = rewrite(&mut code, 1, 2, 3..5, 1 << s9).unwrap();
+        let s9 = A.at(1);
+        let load = |code: &mut Code| code.lw(s9, Reg::SP, 40);
+        let mut before = code(&[2], |code| {
+            load(code);
+            load(code);
+            code.ret();
+        });
+        let map = rewrite(&mut before, 2, 3..5, s9.bit()).expect("in reach");
         assert_eq!(map[3], 4);
-        assert_eq!(code[2..], [load, base_op(s9, s9, true), load, RET]);
+        let after = code(&[2], |code| {
+            load(code);
+            code.push(base_op(s9, s9, true));
+            load(code);
+            code.ret();
+        });
+        assert_eq!(before[..], after[..]);
     }
 
     #[test]
     fn folds_one_base_and_relocates_both_edges() {
-        let sub = base_op(EA, EA, true);
-        let mut code = vec![
-            jal(12),
-            8,
-            28,
-            branch(0x63, 20),
-            INDEX,
-            STEP,
-            sub,
-            SAVE,
-            jal(-20),
-        ];
-        let map = rewrite(&mut code, 2, 3, 0..0, 1 << R).unwrap();
-        assert_eq!(map[8], 9);
-        assert_eq!(
-            code,
-            [
-                jal(12),
-                8,
-                32,
-                branch(0x63, 24),
-                INDEX,
-                STEP,
-                base_op(R, R, false),
-                SAVE,
-                base_op(R, R, true),
-                jal(-24)
-            ]
-        );
+        let mut before = code(&[2, 7], |code| {
+            code.branch_to(Test::Eq, Reg::ZERO, Reg::ZERO, 7);
+            index(code);
+            step(code);
+            unbase(code);
+            save(code);
+            code.jump_to(2);
+        });
+        let map = rewrite(&mut before, 2, 0..0, R.bit()).expect("in reach");
+        assert_eq!(map[7], 8);
+        let after = code(&[2, 8], |code| {
+            code.branch_to(Test::Eq, Reg::ZERO, Reg::ZERO, 8);
+            index(code);
+            step(code);
+            change(code, false);
+            save(code);
+            change(code, true);
+            code.jump_to(2);
+        });
+        assert_eq!(before[..], after[..]);
+        assert_eq!(before.entry(1), after.entry(1));
     }
 
     #[test]
     fn never_skips_a_dispatch_or_branch_entry() {
-        let sub = base_op(EA, EA, true);
-        for (entry, tail) in [
-            (12, RET),
-            (16, RET),
-            (8, jal(-8)),
-            (8, branch(0x63, (-4i32) as u32)),
-        ] {
-            let mut code = vec![jal(12), 8, entry, INDEX, STEP, sub, tail];
-            let map = rewrite(&mut code, 2, 3, 0..0, 1 << R).unwrap();
-            assert_eq!(
-                code[3..8],
-                [base_op(R, R, false), INDEX, base_op(R, R, true), STEP, sub]
-            );
-            assert_eq!(map[5], 7);
+        type Write = fn(&mut Code);
+        let cases: [(usize, Write); 4] = [
+            (3, |code| code.ret()),
+            (4, |code| code.ret()),
+            (2, |code| code.jump_to(3)),
+            (2, |code| code.branch_to(Test::Eq, Reg::ZERO, Reg::ZERO, 4)),
+        ];
+        for (entry, tail) in cases {
+            let mut before = code(&[2, entry], |code| {
+                index(code);
+                step(code);
+                unbase(code);
+                tail(code);
+            });
+            let map = rewrite(&mut before, 2, 0..0, R.bit()).expect("in reach");
+            let after = code(&[], |code| {
+                change(code, false);
+                index(code);
+                change(code, true);
+                step(code);
+                unbase(code);
+            });
+            assert_eq!(before[..7], after[..]);
+            assert_eq!(map[4], 6);
         }
     }
 
     #[test]
     fn a_second_relative_operand_still_needs_both_absolute_inputs() {
-        let sub = base_op(EA, EA, true);
-        for b in [R, A + 1] {
-            let add = 0x33 | EA << 7 | R << 15 | b << 20;
-            let mut code = vec![jal(8), 4, add, sub, RET];
-            let map = rewrite(&mut code, 1, 2, 0..0, 1 << R | 1 << b).unwrap();
-            assert_eq!(code[map[3] as usize], sub);
-            assert_eq!(map[3], if b == R { 5 } else { 7 });
+        for other in [R, A.at(1)] {
+            let mut before = code(&[2], |code| {
+                code.add(EA, R, other);
+                unbase(code);
+                code.ret();
+            });
+            let mask = R.bit() | other.bit();
+            let map = rewrite(&mut before, 2, 0..0, mask).expect("in reach");
+            assert_eq!(before[map[3]], base_op(EA, EA, true));
+            assert_eq!(map[3], if other == R { 5 } else { 7 });
         }
     }
 
     #[test]
     fn leave_original_intact_on_a_long_branch_or_unsupported_transfer() {
-        let mut distant = vec![jal(8), 4, branch(0x63, 4092)];
-        distant.resize(1025, SAVE);
-        distant.push(RET);
-        for mut code in [distant, vec![jal(8), 4, SAVE, 0x63 | R << 15, RET]] {
-            let original = code.clone();
-            assert!(rewrite(&mut code, 1, 2, 0..0, 1 << R).is_none());
-            assert_eq!(code, original);
+        let distant = code(&[2], |code| {
+            code.branch_to(Test::Eq, Reg::ZERO, Reg::ZERO, 2 + 1023);
+            for _ in 0..1022 {
+                save(code);
+            }
+            code.ret();
+        });
+        let transfer = code(&[2], |code| {
+            save(code);
+            code.branch_to(Test::Eq, R, Reg::ZERO, 2);
+            code.ret();
+        });
+        for mut code in [distant, transfer] {
+            let original = code.to_vec();
+            assert!(rewrite(&mut code, 2, 0..0, R.bit()).is_none());
+            assert_eq!(code[..], original);
         }
     }
 }

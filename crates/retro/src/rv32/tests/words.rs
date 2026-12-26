@@ -59,22 +59,21 @@ impl Native for Declined {
 
 fn publish(image: &mut Image) -> Option<Arc<dyn Native>> {
     let mut words = image.words().to_vec();
-    if let Some(Plan::Ready(hot)) = &image.2 {
+    if let Some(Plan::Ready(hot)) = &image.plan {
         if !SECOND.get() {
             return Some(Arc::new(Declined));
         }
-        words.extend(&hot.words);
-        let slot = |label: usize| (label - hot.table.start) as u32;
-        words.extend(hot.labels.iter().flat_map(|&(label, at)| [slot(label), at]));
+        words.extend(hot.words());
+        words.extend(hot.labels().flat_map(|(entry, at)| [entry as u32, at]));
     }
     SEEN.with_borrow_mut(|seen| seen.push(words));
     image.bind(FIRST, None)?;
-    if let Some(Plan::Warm(seed)) = &image.2
+    if let Some(Plan::Warm(seed)) = &image.plan
         && FIRSTS.replace(FIRSTS.get() + 1) < TWICE
     {
         SECOND.set(true);
         for first in (0..seed.parts()).step_by(PARTS) {
-            seed.busy(first..first + PARTS).publish(image.1);
+            seed.busy(first..first + PARTS).publish(image.bounds);
         }
         SECOND.set(false);
     }

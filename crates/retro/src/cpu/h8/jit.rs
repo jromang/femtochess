@@ -1,7 +1,7 @@
 //! Translate the immutable mask ROM once per machine, shared by its snapshots.
 //! Side-effecting I/O, sleep and IRQ boundaries stay in the interpreter.
 use super::{Cpu, I};
-use crate::rv32::{Bounds, Image, Linked, RomCache};
+use crate::rv32::{Bounds, Linked, RomCache};
 use std::sync::Arc;
 
 #[cfg(feature = "h8-jit-check")]
@@ -29,18 +29,14 @@ impl Cache {
                     return None;
                 }
                 let window_bytes = window();
-                let (words, seed) = emit::compile(&cpu.rom, bank, window_bytes)?;
-                Some(Image(
-                    words,
-                    Bounds {
-                        text: size as u32,
-                        bank,
-                        window_bytes,
-                        rom_bytes: size,
-                        cpu: "H8",
-                    },
-                    seed,
-                ))
+                let compiled = emit::compile(&cpu.rom, bank, window_bytes)?;
+                Some(compiled.image(Bounds {
+                    text: size as u32,
+                    bank,
+                    window_bytes,
+                    rom_bytes: size,
+                    cpu: "H8",
+                }))
             })
             .cloned()
     }

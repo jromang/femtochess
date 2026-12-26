@@ -1,12 +1,11 @@
 //! Linked native code for zero-wait primary RAM. Every branch lands on a compiler label or returns to the CPU.
 //! Data addresses are checked before any guest state is committed.
 use super::{Bus68k, Cpu, eligible};
-use crate::rv32::{Bounds, INSTALL, Image, Linked};
+use crate::rv32::{Bounds, INSTALL, Linked};
 use std::sync::Arc;
-pub(crate) mod classic;
-use crate::rv32::compact;
 #[cfg(feature = "m68k-jit-check")]
 mod check;
+pub(crate) mod classic;
 mod display;
 mod emit;
 #[cfg(feature = "m68k-jit-check")]
@@ -103,19 +102,16 @@ impl Region {
             None
         };
         let window_bytes = hash.map_or(0, |(_, len)| len);
-        let (words, seed) =
-            emit::compile(text, base, bus.ram_base, rom, anchor, window_bytes, None)?;
-        let native = Image(
-            words,
-            Bounds {
-                text: text.len() as u32,
-                bank: bus.ram.len(),
-                rom_bytes,
-                window_bytes,
-                cpu: "68k",
-            },
-            seed,
-        );
+        // The interpreter goes on alone with what cannot be translated.
+        let compiled =
+            emit::compile(text, base, bus.ram_base, rom, anchor, window_bytes, None).ok()?;
+        let native = compiled.image(Bounds {
+            text: text.len() as u32,
+            bank: bus.ram.len(),
+            rom_bytes,
+            window_bytes,
+            cpu: "68k",
+        });
         #[cfg(all(feature = "rv32-bench", target_os = "linux"))]
         let native = native.with_guest(text, base, anchor);
         let native = native.publish()?;
@@ -590,6 +586,6 @@ mod tests {
     #[test]
     fn oversized_unrolled_image_falls_back() {
         let copies = 0x22d8u16.to_be_bytes().repeat(TEXT / 2);
-        assert!(emit::compile(&copies, 0x8000_0000, 0x8000_0000, false, None, 0, None).is_none());
+        assert!(emit::compile(&copies, 0x8000_0000, 0x8000_0000, false, None, 0, None).is_err());
     }
 }

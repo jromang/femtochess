@@ -1,5 +1,5 @@
 //! Guarded links for frequent indirect branches on top of Pairs.
-use super::{A, Builder, Emitter, P, Resume, T, TraceMode, V};
+use super::{A, Builder, Emitter, Imm, P, Reg, Resume, T, Test, TraceMode, V};
 
 // Relative entry and destination offsets from V11 1.Na3. These hints
 // only affect the ordered copy. The loaded instruction decides whether
@@ -36,7 +36,7 @@ pub(super) fn targets(mode: TraceMode, entry: u16) -> &'static [u16] {
 
 impl Builder<'_> {
     fn candidates(&self) -> impl Iterator<Item = u32> + use<> {
-        let len = self.text.len() as u32;
+        let len = self.end;
         self.predictions
             .iter()
             .copied()
@@ -46,8 +46,8 @@ impl Builder<'_> {
 
     // A miss must refund the current instruction and retry it without
     // predictions. Nothing has been popped or committed at this point.
-    fn miss_guard(&mut self, value: u32) {
-        self.require_or_resume(0, value, T, Resume::Cold(self.pc));
+    fn miss_guard(&mut self, value: Reg) {
+        self.require_or_resume(Test::Eq, value, T, Resume::Cold(self.pc));
     }
 
     pub(super) fn predict_return(&mut self) -> bool {
@@ -63,9 +63,9 @@ impl Builder<'_> {
             if last {
                 self.miss_guard(V);
             } else {
-                self.skip(1, V, T, 2);
+                self.skip(Test::Ne, V, T, 2);
             }
-            self.imm(A + 7, A + 7, 4);
+            self.addi(A.at(7), A.at(7), 4);
             self.link(pc);
             if last {
                 return true;
@@ -83,8 +83,8 @@ impl Builder<'_> {
         let mut candidates = self.candidates().peekable();
         while let Some(pc) = candidates.next() {
             let delta = pc.wrapping_sub(previous);
-            if previous != 0 && (-2048..2048).contains(&(delta as i32)) {
-                self.imm(T, T, delta);
+            if previous != 0 && Imm::fits(delta) {
+                self.addi(T, T, delta);
             } else {
                 self.li(T, pc);
             }
@@ -93,7 +93,7 @@ impl Builder<'_> {
                 self.link(pc);
                 return true;
             }
-            self.conditional(1, P, T, pc);
+            self.conditional(Test::Ne, P, T, pc);
             previous = pc;
         }
         false
@@ -122,7 +122,7 @@ mod tests {
                 mode.select();
                 let result = emit::compile(&image, base, base, true, Some(base + 0x4ce0), 0, None);
                 saved.select();
-                result.unwrap().0
+                result.expect("an image").binary.words().to_vec()
             };
             assert!(!targets(mode, entry).is_empty());
             assert!(compile(op, mode).len() > compile(op, Pairs).len());

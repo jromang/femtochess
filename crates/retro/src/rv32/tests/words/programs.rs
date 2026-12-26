@@ -569,7 +569,7 @@ fn sparclite() {
         }
         words.resize(TEXT, 0);
         if text < 2 {
-            // Polling loops that count in a byte: `cpu/sparclite/jit/counter.rs`.
+            // Polling loops that count in a byte: `cpu/sparclite/jit/emit/counter.rs`.
             for at in (64..TEXT / 2).step_by(64) {
                 words[at..at + 7].copy_from_slice(&[
                     0xd408_e241,

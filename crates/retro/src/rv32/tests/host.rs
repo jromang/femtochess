@@ -101,9 +101,9 @@ fn publish(image: &mut Image) -> Option<Arc<dyn Native>> {
     let mut space = SPACE.lock().unwrap_or_else(PoisonError::into_inner);
     // The table of a second tier still holds the addresses of its first one, where the code goes
     // back for all that is not hot. No other image is within its reach.
-    let first = match &image.2 {
-        Some(Plan::Ready(hot)) => {
-            let target = image.0[hot.table.start];
+    let first = match &image.plan {
+        Some(Plan::Ready(_)) => {
+            let target = image.binary.table()[0];
             Some(space.at(target).expect("the first tier of a second one"))
         }
         _ => None,

@@ -1,30 +1,41 @@
 //! Test a freshly loaded byte directly. 68040 MOVE.B and TST.B leave
 //! a signed result in NZ, but BEQ and BNE need only the zero predicate.
 //! Materialize the signed result only for guards that leave the run.
-use super::super::{CV, Flags, NZ, V};
-use super::{Guard, NOP, Recovery, inputs};
+use super::super::{CV, Flags, Inst, NZ, V, ZERO};
+use super::{Guard, Recovery, Word};
+use femtochess_rv32::{Load, Test, Unary};
 
-const SIGN: u32 = 0x6040_1013 | NZ << 7 | V << 15;
-const CLEAR: u32 = 0x13 | CV << 7;
+const SIGN: Word = Inst::Unary {
+    op: Unary::SextB,
+    rd: NZ,
+    rs1: V,
+}
+.encode();
+const CLEAR: Word = Inst::copy(CV, ZERO).encode();
 
-fn dest(w: u32) -> u32 {
-    if matches!(w & 127, 0x23 | 0x63) {
-        0
-    } else {
-        w >> 7 & 31
-    }
+/// Whether it leaves if NZ is zero, or if it is not, and does nothing else with it.
+fn tests_nz(word: Word) -> bool {
+    matches!(
+        word.inst(),
+        Inst::Branch {
+            test: Test::Eq | Test::Ne,
+            rs1: NZ,
+            rs2: ZERO,
+            ..
+        }
+    )
 }
 
 // The caller has already checked that every branch is a recorded exit.
 // ROM probes can rejoin, but preserve V and both flag registers.
-pub(super) fn run(code: &mut [u32], guards: &mut [Guard<Recovery>], start: usize) {
+pub(super) fn run(code: &mut [Word], guards: &mut [Guard<Recovery>], start: usize) {
     let mut byte = false;
     for i in start..code.len() {
-        let w = code[i];
-        if dest(w) == V {
-            byte = w & 0x707f == 0x4003;
+        let word = code[i];
+        if word.writes() & V.bit() != 0 {
+            byte = matches!(word.inst(), Inst::Load { op: Load::Lbu, .. });
         }
-        if !byte || w != SIGN {
+        if !byte || word != SIGN {
             continue;
         }
         let first = guards.partition_point(|g| g.site < i);
@@ -32,10 +43,9 @@ pub(super) fn run(code: &mut [u32], guards: &mut [Guard<Recovery>], start: usize
         let mut cleared = false;
         let mut available = true;
         for &next in &code[i + 1..] {
-            if next & 127 == 0x63 {
+            if matches!(next.inst(), Inst::Branch { .. }) {
                 let g = &guards[end];
-                let test = next & !0x1000 == 0x63 | NZ << 15;
-                if !available || !test && inputs(next) & (1 << NZ) != 0 {
+                if !available || !tests_nz(next) && next.reads() & NZ.bit() != 0 {
                     break;
                 }
                 match g.recovery.flags {
@@ -44,22 +54,22 @@ pub(super) fn run(code: &mut [u32], guards: &mut [Guard<Recovery>], start: usize
                     _ => break,
                 }
                 end += 1;
-            } else if inputs(next) & (1 << NZ) != 0 {
+            } else if next.reads() & NZ.bit() != 0 {
                 break;
-            } else if dest(next) == NZ {
+            } else if next.writes() & NZ.bit() != 0 {
                 if first != end {
-                    code[i] = NOP;
+                    code[i] = Word::NOP;
                     for g in &mut guards[first..end] {
-                        if code[g.site] & !0x1000 == 0x63 | NZ << 15 {
-                            code[g.site] ^= (NZ ^ V) << 15;
+                        if tests_nz(code[g.site]) {
+                            code[g.site] = code[g.site].with_registers(|d| d, |_| V, |b| b);
                         }
                         g.recovery.flags = Some(Flags::Logical(V, 0));
                     }
                 }
                 break;
-            } else if dest(next) == V {
+            } else if next.writes() & V.bit() != 0 {
                 available = false;
-            } else if dest(next) == CV {
+            } else if next.writes() & CV.bit() != 0 {
                 cleared = next == CLEAR;
             }
         }

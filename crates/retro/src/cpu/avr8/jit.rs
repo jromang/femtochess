@@ -2,7 +2,7 @@
 //! Return before I/O, sleep or interrupt-mask changes. Each entry checks
 //! the earlier of the next timer event and the board slice deadline.
 use super::{Cpu, DATA_SIZE, Decoded, FLASH_WORDS};
-use crate::rv32::{Bounds, Image, Linked, RomCache};
+use crate::rv32::{Bounds, Linked, RomCache};
 use std::sync::Arc;
 
 mod emit;
@@ -25,18 +25,15 @@ impl Cache {
                 if self.flash.as_ptr().addr() & 3 != 0 {
                     return None;
                 }
-                let (words, seed) = emit::compile(decoded)?;
-                Some(Image(
-                    words,
-                    Bounds {
-                        text: FLASH_WORDS as u32 * 2,
-                        bank: DATA_SIZE,
-                        window_bytes: 0,
-                        rom_bytes: FLASH_WORDS * 2,
-                        cpu: "AVR8",
-                    },
-                    seed,
-                ))
+                // The interpreter goes on alone with what cannot be translated.
+                let compiled = emit::compile(decoded).ok()?;
+                Some(compiled.image(Bounds {
+                    text: FLASH_WORDS as u32 * 2,
+                    bank: DATA_SIZE,
+                    window_bytes: 0,
+                    rom_bytes: FLASH_WORDS * 2,
+                    cpu: "AVR8",
+                }))
             })
             .map(Arc::as_ref)
     }

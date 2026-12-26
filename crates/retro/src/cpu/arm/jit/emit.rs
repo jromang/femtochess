@@ -1,28 +1,55 @@
 //! The code of a region: its blocks, each paid for as a whole, and its instructions.
+// A constant or a distance that does not fit must be an error, not another one.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss
+    )
+)]
+
 use super::{MIXED, PAGE};
 use crate::cpu::arm::{PC, ROM, word};
-use crate::rv32::exits::{Guard, SideExits};
-use crate::rv32::{Bounds, Emitter, Image, Linked, compact, jal};
+use crate::rv32::{self, Bounds, Compiled, Linked, Seed, slots};
+use femtochess_rv32::{
+    Alu, AluImm, Bank, Code, Emitter, Error, Extent, Guard, Header, Imm, Layout, Load, Page, Reg,
+    SideExits, Store, Test, Word,
+};
 
 // x5 is the image base, x6..9 scratch, x10..12 the checked frame,
 // RAM and code-page bitmap, x13 the remaining clocks. Keep R0..R14
 // resident even across branch targets. NZ is the last result, C/V bits.
-const BASE: u32 = 5;
-const A: u32 = 6;
-const B: u32 = 7;
-const D: u32 = 8;
-const T: u32 = 9;
-const FRAME: u32 = 10;
-const RAM: u32 = 11;
-const MAP: u32 = 12;
-const LEFT: u32 = 13;
-const NZ: u32 = 29;
-const CY: u32 = 30;
-const OV: u32 = 31;
-fn reg(n: u32) -> u32 {
-    14 + (n & 15)
+const ZERO: Reg = Reg::ZERO;
+const SP: Reg = Reg::SP;
+const BASE: Reg = Reg::new(5);
+const A: Reg = Reg::new(6);
+const B: Reg = Reg::new(7);
+const D: Reg = Reg::new(8);
+const T: Reg = Reg::new(9);
+const FRAME: Reg = Reg::new(10);
+const RAM: Reg = Reg::new(11);
+const MAP: Reg = Reg::new(12);
+const LEFT: Reg = Reg::new(13);
+/// R0 to R14, by the lowest bits of what holds their number. R15 is never one of them.
+const GUEST: Bank = Bank::new(Reg::new(14), 16);
+const NZ: Reg = Reg::new(29);
+const CY: Reg = Reg::new(30);
+const OV: Reg = Reg::new(31);
+const SAVE: [Reg; 12] = Reg::all([8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
+/// Where the other registers are in the frame.
+const STATE: [(Reg, u32); 5] = [(A, 64), (LEFT, 68), (NZ, 76), (CY, 80), (OV, 84)];
+
+const HEADER: Header = Header::Address(BASE);
+
+/// The entry of a place of the text in the table.
+const fn index(offset: u32) -> usize {
+    offset as usize / 4
 }
-const SAVE: [u32; 12] = [8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
+
+const fn page_of(offset: u32) -> usize {
+    (offset >> PAGE) as usize
+}
 
 // Only straight-line instructions with the same cycle count on every
 // path can precede the terminal instruction. A failed guard retries the
@@ -43,7 +70,8 @@ fn prefix_cost(w: u32) -> Option<u32> {
 pub(super) struct Compiler<'a> {
     pages: &'a [u8],
     mem: &'a [u8],
-    code: Vec<u32>,
+    code: Code,
+    /// The jumps to resolve, and the guest's addresses that they go to.
     edges: Vec<(usize, u32)>,
     guards: Vec<Guard<(u32, u32)>>,
     exit: usize,
@@ -56,8 +84,8 @@ pub(super) struct Compiler<'a> {
     prepaid: u32,
 }
 impl Emitter for Compiler<'_> {
-    fn emit(&mut self, w: u32) {
-        self.code.push(w)
+    fn code(&mut self) -> &mut Code {
+        &mut self.code
     }
 }
 impl SideExits for Compiler<'_> {
@@ -65,65 +93,84 @@ impl SideExits for Compiler<'_> {
     type Recovery = (u32, u32);
     const MAX_EXIT_WORDS: usize = 4;
     const FLUSH_AT: usize = 896;
-    fn buffers(&mut self) -> (&mut Vec<u32>, &mut Vec<Guard<Self::Recovery>>) {
-        (&mut self.code, &mut self.guards)
+    fn guards(&mut self) -> &mut Vec<Guard<Self::Recovery>> {
+        &mut self.guards
     }
     fn recover(&mut self, (pc, refund): Self::Recovery) {
         if refund != 0 {
-            self.imm(LEFT, LEFT, refund)
+            self.addi(LEFT, LEFT, refund)
         }
         self.finish(pc);
     }
 }
 impl<'a> Compiler<'a> {
-    fn jump(&mut self, target: usize) {
-        self.emit(jal((target as i32 - self.code.len() as i32) * 4))
-    }
     fn finish(&mut self, pc: u32) {
         self.li(A, pc);
-        self.jump(self.exit);
+        self.jump_to(self.exit);
     }
-    fn guard(&mut self, cc: u32, a: u32, b: u32) {
-        self.exit_if(cc ^ 1, a, b, (self.pc, self.prepaid * self.scale));
+    /// What the interpreter needs to run the current instruction.
+    fn retry(&self) -> (u32, u32) {
+        (self.pc, self.prepaid * self.scale)
+    }
+    /// Leaves for the interpreter unless `test` passes.
+    fn guard(&mut self, test: Test, a: Reg, b: Reg) {
+        self.exit_if(test.inverse(), a, b, self.retry());
+    }
+    /// The access to `address` is aligned, and in the RAM.
+    fn in_ram(&mut self, address: Reg, align: u32) {
+        let ram = Extent::Page {
+            shift: self.shift,
+            align,
+            page: Page::Number(0),
+            scratch: T,
+        };
+        self.mem_guard(address, ram, self.retry());
+    }
+    /// A direct jump to a guest address, to be resolved.
+    fn edge(&mut self, to: u32) {
+        self.edges.push((self.code.len(), to));
+        self.code.push(Word::UNRESOLVED);
     }
     fn charge(&mut self, n: u32) {
-        self.imm(LEFT, LEFT, 0u32.wrapping_sub(n * self.scale));
+        self.addi(LEFT, LEFT, (n * self.scale).wrapping_neg());
     }
     fn header(&mut self) {
-        self.imm(2, 2, (-48i32) as u32);
-        for (i, r) in SAVE.into_iter().enumerate() {
-            self.store(r, 2, i as u32 * 4, 2)
+        self.addi(SP, SP, -48);
+        for (slot, r) in slots(0).zip(SAVE) {
+            self.sw(r, SP, slot);
         }
-        for i in 0..15 {
-            self.i(0x2003, reg(i), FRAME, i * 4)
+        for (i, r) in GUEST.iter().take(15) {
+            self.lw(r, FRAME, i * 4);
         }
-        for (r, slot) in [(A, 16), (LEFT, 17), (NZ, 19), (CY, 20), (OV, 21)] {
-            self.i(0x2003, r, FRAME, slot * 4)
+        for (r, slot) in STATE {
+            self.lw(r, FRAME, slot);
         }
         self.dispatch = self.code.len();
         self.add(B, BASE, A);
-        self.i(0x2003, B, B, 8);
+        self.lw(B, B, 8);
         self.add(B, BASE, B);
-        self.i(0x67, 0, B, 0);
+        self.jump_register(B);
         // Missing table entries arrive with the offset still in A.
-        let missing = self.code.len() as u32 * 4;
-        self.code[2..2 + self.size as usize / 4].fill(missing);
+        let missing = self.code.len();
+        for entry in 0..self.code.entries() {
+            self.code.set_entry(entry, Some(missing));
+        }
         if self.base != 0 {
             self.li(B, self.base);
-            self.add(A, A, B)
+            self.add(A, A, B);
         }
         self.exit = self.code.len();
-        for i in 0..15 {
-            self.store(reg(i), FRAME, i * 4, 2)
+        for (i, r) in GUEST.iter().take(15) {
+            self.sw(r, FRAME, i * 4);
         }
-        for (r, slot) in [(A, 16), (LEFT, 17), (NZ, 19), (CY, 20), (OV, 21)] {
-            self.store(r, FRAME, slot * 4, 2)
+        for (r, slot) in STATE {
+            self.sw(r, FRAME, slot);
         }
-        for (i, r) in SAVE.into_iter().enumerate() {
-            self.i(0x2003, r, 2, i as u32 * 4)
+        for (slot, r) in slots(0).zip(SAVE) {
+            self.lw(r, SP, slot);
         }
-        self.imm(2, 2, 48);
-        self.i(0x67, 0, 1, 0);
+        self.addi(SP, SP, 48);
+        self.ret();
     }
     pub(super) fn build(
         mem: &'a [u8],
@@ -133,13 +180,33 @@ impl<'a> Compiler<'a> {
         rom: bool,
         scale: u32,
     ) -> Option<(u32, Linked)> {
-        let size = (((pages.iter().rposition(|p| matches!(*p, 1 | 2))? + 1) << PAGE).min(mem.len())
-            & !3) as u32;
-        let table = size as usize / 4;
+        let last = pages.iter().rposition(|p| matches!(*p, 1 | 2))?;
+        let size = ((last + 1) << PAGE).min(mem.len()) & !3;
+        let size = u32::try_from(size).ok()?;
+        // The interpreter goes on alone with what cannot be translated.
+        let compiled = Self::translate(mem, pages, precise, ram, rom, scale, size).ok()?;
+        let bounds = Bounds {
+            text: size,
+            bank: ram,
+            window_bytes: 0,
+            rom_bytes: ram >> PAGE,
+            cpu: "ARM26",
+        };
+        Some((size, compiled.image(bounds).publish()?))
+    }
+    fn translate(
+        mem: &'a [u8],
+        pages: &'a [u8],
+        precise: &[bool],
+        ram: usize,
+        rom: bool,
+        scale: u32,
+        size: u32,
+    ) -> Result<Compiled, Error> {
         let mut c = Self {
             pages,
             mem,
-            code: Vec::new(),
+            code: Code::with_capacity(index(size), 512)?,
             edges: Vec::new(),
             guards: Vec::new(),
             exit: 0,
@@ -151,179 +218,183 @@ impl<'a> Compiler<'a> {
             pc: 0,
             prepaid: 0,
         };
-        c.code.try_reserve_exact(table + 512).ok()?;
-        c.code.resize(table + 2, 0);
-        c.code[0] = 0x17 | BASE << 7;
-        c.code[1] = jal(size as i32 + 4);
         c.header();
-        // Direct branch targets start blocks, even when discovered later.
-        // Each page also has cold entry points for indirect jumps.
-        let mut targets = Vec::new();
-        targets.try_reserve_exact(table).ok()?;
-        targets.resize(table, false);
-        if !rom {
-            for (i, p) in pages.iter().enumerate() {
-                if !matches!(*p, 1 | 2) {
-                    continue;
-                }
-                for offset in ((i as u32) << PAGE..size.min(((i + 1) as u32) << PAGE)).step_by(4) {
-                    let w = word(mem, offset);
-                    if w >> 25 & 7 == 5 {
-                        let dest = (offset + 8).wrapping_add(w << 2) & PC;
-                        if dest < size {
-                            targets[dest as usize / 4] = true
-                        }
-                    }
-                }
-            }
-        }
+        let targets = c.targets()?;
         let mut last = None;
-        for (i, p) in pages.iter().enumerate() {
+        for ((start, p), &precise) in (0..).step_by(1 << PAGE).zip(pages).zip(precise) {
             if *p == 0 || *p == MIXED {
                 continue;
             }
-            c.code.try_reserve(4096).ok()?;
-            c.edges.try_reserve(64).ok()?;
-            c.guards.try_reserve(256).ok()?;
-            let mut offset = (i as u32) << PAGE;
-            let limit = size.min(((i + 1) as u32) << PAGE);
             if let Some(prev) = last
-                && prev != c.base + offset
+                && prev != c.base + start
             {
-                c.finish(prev)
+                c.finish(prev);
             }
-            let mut interior = [(0usize, 0u32, 0usize); 64];
-            let mut n = 0;
-            while offset < limit {
-                c.pc = c.base + offset;
-                c.code[2 + offset as usize / 4] = c.code.len() as u32 * 4;
-                // One signed budget test for a fixed-cost prefix and
-                // its last instruction. The latter can branch or take
-                // a variable number of cycles as long as it can start.
-                let mut end = offset;
-                if !rom && !precise[i] {
-                    while end + 4 < limit && end - offset < 28 && !targets[end as usize / 4 + 1] {
-                        let Some(cost) = prefix_cost(word(mem, end)) else {
-                            break;
-                        };
-                        c.prepaid += cost;
-                        end += 4;
-                    }
-                }
-                if c.prepaid != 0 {
-                    c.charge(c.prepaid)
-                }
-                c.guard(4, 0, LEFT);
-                let first = offset;
-                while offset <= end {
-                    if offset != first {
-                        interior[n] = (2 + offset as usize / 4, c.prepaid, c.code.len());
-                        n += 1;
-                    }
-                    c.pc = c.base + offset;
-                    c.instruction(word(mem, offset));
-                    c.exits(false)?;
-                    offset += 4;
-                }
-                debug_assert_eq!(c.prepaid, 0);
-                if c.code.len() >= 258_000 {
-                    return None;
-                }
-            }
-            c.exits(true)?;
-            // Indirect branches and interpreter retries may land in
-            // the middle of a block. Enter with only the suffix prepaid.
-            if n > 0 {
-                let over = c.code.len();
-                c.emit(0);
-                let short = c.code.len();
-                c.jump(c.exit);
-                for &(slot, clocks, body) in &interior[..n] {
-                    c.code[slot] = c.code.len() as u32 * 4;
-                    if clocks == 0 {
-                        let delta = (short as i32 - c.code.len() as i32) * 4;
-                        c.emit(compact::branch(0x5063 | LEFT << 20, delta as u32));
-                    } else {
-                        c.imm(T, LEFT, clocks.wrapping_neg());
-                        let delta = (short as i32 - c.code.len() as i32) * 4;
-                        c.emit(compact::branch(0x5063 | T << 20, delta as u32));
-                        c.mov(LEFT, T);
-                    }
-                    c.jump(body);
-                }
-                c.code[over] = jal((c.code.len() - over) as i32 * 4);
-            }
+            let limit = size.min(start + (1 << PAGE));
+            c.page(start, limit, rom || precise, &targets)?;
             last = Some(c.base + limit);
         }
-        c.finish(last?);
-        for &(at, target) in &c.edges {
-            let slot = target.wrapping_sub(c.base) as usize / 4;
-            let dst = c.code[2 + slot] as i32;
-            c.code[at] = jal(dst - at as i32 * 4);
+        c.finish(last.ok_or(Error::NothingSelected)?);
+        c.linked()
+    }
+    /// The places that a direct branch goes to. They start blocks, even when
+    /// discovered later. Each page also has cold entry points for indirect
+    /// jumps. The ROM has no blocks.
+    fn targets(&self) -> Result<Vec<bool>, Error> {
+        let mut targets = Vec::new();
+        targets.try_reserve_exact(index(self.size))?;
+        targets.resize(index(self.size), false);
+        if self.base == ROM {
+            return Ok(targets);
         }
-        let tier = if !rom && size <= 65536 {
-            crate::rv32::hot::Layout {
-                table: 2..2 + table,
-                table_base: 0,
-                stride: 4,
-                pc: A,
-                scratch: B,
-                dispatch: c.dispatch,
-                exit: c.exit,
+        for (start, p) in (0..).step_by(1 << PAGE).zip(self.pages) {
+            if !matches!(*p, 1 | 2) {
+                continue;
             }
-            .capture(&c.code)
+            for offset in (start..self.size.min(start + (1 << PAGE))).step_by(4) {
+                let w = word(self.mem, offset);
+                let dest = (offset + 8).wrapping_add(w << 2) & PC;
+                if w >> 25 & 7 == 5 && dest < self.size {
+                    targets[index(dest)] = true;
+                }
+            }
+        }
+        Ok(targets)
+    }
+    /// The code of a page, each instruction a block of its own if they are to
+    /// be `precise`.
+    fn page(
+        &mut self,
+        start: u32,
+        limit: u32,
+        precise: bool,
+        targets: &[bool],
+    ) -> Result<(), Error> {
+        self.code.reserve(4096)?;
+        self.edges.try_reserve(64)?;
+        self.guards.try_reserve(256)?;
+        // The entry, the clocks still to pay and the code of each.
+        let mut interior = Vec::new();
+        let mut offset = start;
+        while offset < limit {
+            self.pc = self.base + offset;
+            self.code.set_entry(index(offset), Some(self.code.len()));
+            // One signed budget test for a fixed-cost prefix and
+            // its last instruction. The latter can branch or take
+            // a variable number of cycles as long as it can start.
+            let mut end = offset;
+            if !precise {
+                while end + 4 < limit && end - offset < 28 && !targets[index(end) + 1] {
+                    let Some(cost) = prefix_cost(word(self.mem, end)) else {
+                        break;
+                    };
+                    self.prepaid += cost;
+                    end += 4;
+                }
+            }
+            if self.prepaid != 0 {
+                self.charge(self.prepaid);
+            }
+            self.guard(Test::Lt, ZERO, LEFT);
+            let first = offset;
+            while offset <= end {
+                if offset != first {
+                    interior.push((index(offset), self.prepaid, self.code.len()));
+                }
+                self.pc = self.base + offset;
+                self.instruction(word(self.mem, offset));
+                self.exits(false);
+                offset += 4;
+            }
+            debug_assert_eq!(self.prepaid, 0);
+            let size = self.code.image_words(HEADER);
+            if size >= 258_000 {
+                return Err(Error::TooLong(size));
+            }
+        }
+        self.exits(true);
+        self.suffixes(&interior);
+        Ok(())
+    }
+    // Indirect branches and interpreter retries may land in
+    // the middle of a block. Enter with only the suffix prepaid.
+    fn suffixes(&mut self, interior: &[(usize, u32, usize)]) {
+        if interior.is_empty() {
+            return;
+        }
+        let over = self.code.hole();
+        let short = self.code.len();
+        self.jump_to(self.exit);
+        for &(entry, clocks, body) in interior {
+            self.code.set_entry(entry, Some(self.code.len()));
+            if clocks == 0 {
+                self.branch_to(Test::Ge, ZERO, LEFT, short);
+            } else {
+                self.addi(T, LEFT, clocks.wrapping_neg());
+                self.branch_to(Test::Ge, ZERO, T, short);
+                self.mov(LEFT, T);
+            }
+            self.jump_to(body);
+        }
+        self.code.jump_here(over);
+    }
+    fn linked(mut self) -> Result<Compiled, Error> {
+        for (at, target) in std::mem::take(&mut self.edges) {
+            let entry = index(target.wrapping_sub(self.base));
+            let to = self.code.entry(entry).ok_or(Error::Entry(entry))?;
+            self.code.set_jump(at, to);
+        }
+        let layout = Layout {
+            header: HEADER,
+            stride: 4,
+            pc: Some(A),
+            scratch: B,
+            dispatch: self.dispatch,
+            exit: self.exit,
+        };
+        let seed = if self.base != ROM && self.size <= 65536 {
+            Seed::new(&self.code, layout)
         } else {
             None
         };
-        compact::linked(&mut c.code, table)?;
-        let image = Image(
-            c.code,
-            Bounds {
-                text: size,
-                bank: ram,
-                window_bytes: 0,
-                rom_bytes: ram >> PAGE,
-                cpu: "ARM26",
-            },
-            tier,
-        );
-        Some((size, image.publish()?))
+        let binary = rv32::compacted(self.code, HEADER)?;
+        Ok(Compiled { binary, seed })
     }
     // Return the RV branch that skips the instruction when its condition fails.
-    fn condition(&mut self, cond: u32) -> (u32, u32, u32) {
-        let (cc, a, b) = match cond >> 1 {
-            0 => (1, NZ, 0),
-            1 => (0, CY, 0),
-            2 => (5, NZ, 0),
-            3 => (0, OV, 0),
+    fn condition(&mut self, cond: u32) -> (Test, Reg, Reg) {
+        let (skip, a, b) = match cond >> 1 {
+            0 => (Test::Ne, NZ, ZERO),
+            1 => (Test::Eq, CY, ZERO),
+            2 => (Test::Ge, NZ, ZERO),
+            3 => (Test::Eq, OV, ZERO),
             4 => {
-                self.i(0x3033, A, 0, NZ);
-                self.i(0x7033, A, A, CY);
-                (0, A, 0)
+                self.snez(A, NZ);
+                self.and(A, A, CY);
+                (Test::Eq, A, ZERO)
             }
             5 => {
-                self.i(0x5013, A, NZ, 31);
-                (1, A, OV)
+                self.srli(A, NZ, 31);
+                (Test::Ne, A, OV)
             }
             6 => {
-                self.i(0x5013, A, NZ, 31);
-                self.i(0x4033, A, A, OV);
-                self.i(0x3013, B, NZ, 1);
-                self.i(0x6033, A, A, B);
-                (1, A, 0)
+                self.srli(A, NZ, 31);
+                self.xor(A, A, OV);
+                self.seqz(B, NZ);
+                self.or(A, A, B);
+                (Test::Ne, A, ZERO)
             }
-            _ => (0, 0, 0),
+            _ => (Test::Eq, ZERO, ZERO),
         };
-        (cc ^ (cond & 1), a, b)
+        (skip.when(cond & 1 == 0), a, b)
     }
     fn instruction(&mut self, w: u32) {
         let cond = w >> 28;
 
         #[cfg(feature = "arm-jit-check")]
         {
-            self.i(0x2003, T, FRAME, 72);
-            self.imm(T, T, 1);
-            self.store(T, FRAME, 72, 2);
+            self.lw(T, FRAME, 72);
+            self.addi(T, T, 1);
+            self.sw(T, FRAME, 72);
         }
         if cond == 15 {
             self.charge(1);
@@ -331,9 +402,7 @@ impl<'a> Compiler<'a> {
         }
         let skip = if cond != 14 {
             let branch = self.condition(cond);
-            let at = self.code.len();
-            self.emit(0);
-            Some((at, branch))
+            Some((self.code.hole(), branch))
         } else {
             None
         };
@@ -353,11 +422,10 @@ impl<'a> Compiler<'a> {
                 let dest = (self.pc + 8).wrapping_add(w << 2) & PC;
                 let offset = dest.wrapping_sub(self.base);
                 if offset < self.size {
-                    if !matches!(self.pages[(offset >> PAGE) as usize], 1 | 2) {
+                    if !matches!(self.pages[page_of(offset)], 1 | 2) {
                         self.li(A, offset)
                     }
-                    self.edges.push((self.code.len(), dest));
-                    self.emit(0)
+                    self.edge(dest);
                 } else {
                     self.finish(dest)
                 }
@@ -369,13 +437,13 @@ impl<'a> Compiler<'a> {
             // Discard any guard sites in the abandoned instruction too.
             self.code.truncate(start);
             self.guards.truncate(guards);
-            self.recover((self.pc, self.prepaid * self.scale));
+            self.recover(self.retry());
             0
         });
         if self.prepaid != 0 {
             self.prepaid -= prefix_cost(w).expect("fixed-cost prefix");
-            if let Some((at, (cc, a, b))) = skip {
-                self.patch(at, cc, a, b)
+            if let Some((hole, (test, a, b))) = skip {
+                self.code.branch_here(hole, test, a, b);
             }
             return;
         }
@@ -385,31 +453,31 @@ impl<'a> Compiler<'a> {
                 self.charge(n)
             }
         }
-        if let Some((at, (cc, a, b))) = skip {
-            self.patch(at, cc, a, b);
+        if let Some((hole, (test, a, b))) = skip {
+            self.code.branch_here(hole, test, a, b);
             self.charge(1);
         }
     }
     fn link(&mut self) {
-        self.status_word(reg(14), self.pc + 4);
+        self.status_word(GUEST.at(14), self.pc + 4);
     }
-    fn status_word(&mut self, d: u32, pc: u32) {
+    fn status_word(&mut self, d: Reg, pc: u32) {
         self.li(d, pc);
-        self.i(0x2003, T, FRAME, 60);
-        self.i(0x6033, d, d, T);
-        self.i(0x5013, T, NZ, 31);
-        self.i(0x3013, B, NZ, 1);
+        self.lw(T, FRAME, 60);
+        self.or(d, d, T);
+        self.srli(T, NZ, 31);
+        self.seqz(B, NZ);
         for r in [B, CY, OV] {
-            self.i(0x20002033, T, T, r)
+            self.sh1add(T, T, r)
         }
-        self.i(0x1013, T, T, 28);
-        self.i(0x6033, d, d, T);
+        self.slli(T, T, 28);
+        self.or(d, d, T);
     }
-    fn indirect(&mut self, src: u32, cost: u32) {
+    fn indirect(&mut self, src: Reg, cost: u32) {
         self.charge(cost);
-        self.i(0x1013, A, src, 6);
-        self.i(0x5013, A, A, 8);
-        self.i(0x1013, A, A, 2);
+        self.slli(A, src, 6);
+        self.srli(A, A, 8);
+        self.slli(A, A, 2);
         if self.base != 0 {
             self.li(B, self.base);
             self.sub(D, A, B)
@@ -417,29 +485,29 @@ impl<'a> Compiler<'a> {
             self.mov(D, A)
         }
         self.li(B, self.size);
-        self.skip(6, D, B, 1);
-        self.jump(self.exit);
+        self.skip(Test::Ltu, D, B, 1);
+        self.jump_to(self.exit);
         self.mov(A, D);
-        self.jump(self.dispatch)
+        self.jump_to(self.dispatch);
     }
-    fn shift(&mut self, w: u32, d: u32) -> Option<u32> {
+    fn shift(&mut self, w: u32, d: Reg) -> Option<Reg> {
         if w & 16 != 0 || w & 15 == 15 {
             return None;
         }
-        let x = reg(w);
+        let x = GUEST.at(w);
         let n = w >> 7 & 31;
         match (w >> 5 & 3, n) {
             (0, 0) => return Some(x),
-            (0, _) => self.i(0x1013, d, x, n),
-            (1, 0) => return Some(0),
-            (1, _) => self.i(0x5013, d, x, n),
-            (2, _) => self.i(0x5013, d, x, 0x400 | if n == 0 { 31 } else { n }),
+            (0, _) => self.slli(d, x, n),
+            (1, 0) => return Some(ZERO),
+            (1, _) => self.srli(d, x, n),
+            (2, _) => self.srai(d, x, if n == 0 { 31 } else { n }),
             (_, 0) => {
-                self.i(0x5013, d, x, 1);
-                self.i(0x1013, T, CY, 31);
-                self.i(0x6033, d, d, T)
+                self.srli(d, x, 1);
+                self.slli(T, CY, 31);
+                self.or(d, d, T)
             }
-            _ => self.i(0x5013, d, x, 0x600 | n),
+            _ => self.rori(d, x, n),
         }
         Some(d)
     }
@@ -448,51 +516,51 @@ impl<'a> Compiler<'a> {
         if rd == 15 || w & 15 == 15 || w >> 8 & 15 == 15 || w >> 12 & 15 == 15 {
             return None;
         }
-        let rs = reg(w >> 8);
+        let rs = GUEST.at(w >> 8);
         // ARM2 early termination consumes one iteration per two bits.
-        self.i(0x1013, A, rs, 0x600); // clz
-        self.i(0x5013, A, A, 1);
+        self.clz(A, rs);
+        self.srli(A, A, 1);
         self.li(B, 15);
-        self.i(0x0a005033, A, A, B); // minu
+        self.minu(A, A, B);
         if self.scale > 1 {
             self.li(B, self.scale);
-            self.i(0x02000033, A, A, B)
+            self.mul(A, A, B)
         }
         self.add(LEFT, LEFT, A);
-        self.i(0x02000033, D, reg(w), rs);
+        self.mul(D, GUEST.at(w), rs);
         if w & 0x200000 != 0 {
-            self.add(D, D, reg(w >> 12))
+            self.add(D, D, GUEST.at(w >> 12))
         }
-        self.mov(reg(rd), D);
+        self.mov(GUEST.at(rd), D);
         if w & 0x100000 != 0 {
             self.mov(NZ, D)
         }
         Some(17)
     }
-    fn valid_status(&mut self, r: u32) {
-        self.i(0x5013, T, r, 30);
-        self.imm(T, T, (-3i32) as u32);
-        self.guard(1, T, 0);
+    fn valid_status(&mut self, r: Reg) {
+        self.srli(T, r, 30);
+        self.addi(T, T, -3);
+        self.guard(Test::Ne, T, ZERO);
     }
     fn user(&mut self) {
-        self.i(0x2003, T, FRAME, 60);
-        self.i(0x7013, T, T, 3);
-        self.guard(0, T, 0);
+        self.lw(T, FRAME, 60);
+        self.andi(T, T, 3);
+        self.guard(Test::Eq, T, ZERO);
     }
     fn restore(&mut self) {
         // A user-mode return only restores NZCV. Interrupt returns and
         // changes of register bank stay on the exception path.
-        self.i(0x5013, NZ, D, 30);
-        self.imm(NZ, NZ, !0);
-        self.sub(NZ, 0, NZ);
-        self.i(0x5013, CY, D, 0x480 | 29);
-        self.i(0x5013, OV, D, 0x480 | 28);
+        self.srli(NZ, D, 30);
+        self.addi(NZ, NZ, -1);
+        self.sub(NZ, ZERO, NZ);
+        self.bexti(CY, D, 29);
+        self.bexti(OV, D, 28);
     }
     fn alu(&mut self, w: u32) -> Option<u32> {
         if w & 0x0fff_fff0 == 0x01b0_f000 && w & 15 != 15 {
             self.user();
-            self.valid_status(reg(w));
-            self.mov(D, reg(w));
+            self.valid_status(GUEST.at(w));
+            self.mov(D, GUEST.at(w));
             self.restore();
             self.indirect(D, 3);
             return Some(0);
@@ -508,14 +576,14 @@ impl<'a> Compiler<'a> {
             self.li(A, self.pc + 8);
             A
         } else {
-            reg(rn)
+            GUEST.at(rn)
         };
         let d = if s {
             NZ
         } else if rd == 15 {
             D
         } else {
-            reg(rd)
+            GUEST.at(rd)
         };
         if op == 10 && w & 0x0200_00ff == 0x0200_0000 {
             // CMP Rn,#0 cannot overflow or borrow.
@@ -524,115 +592,28 @@ impl<'a> Compiler<'a> {
             self.li(OV, 0);
             return Some(1);
         }
-        let logical = matches!(op, 0 | 1 | 8 | 9 | 12..=15);
-        let variable = w & 0x2000010 == 16;
-        // Rotated immediates often fit the signed RV32 I field.
-        if w & 0x2000000 != 0 && !s && rd != 15 {
-            let value = (w & 255).rotate_right(w >> 7 & 30);
-            if op == 13 || op == 15 {
-                self.li(d, if op == 13 { value } else { !value });
-                return Some(1);
-            }
-            let imm = match op {
-                2 => value.wrapping_neg(),
-                14 => !value,
-                _ => value,
-            };
-            if (-2048..2048).contains(&(imm as i32)) {
-                let opcode = match op {
-                    0 | 14 => Some(0x7013),
-                    1 => Some(0x4013),
-                    2 | 4 => Some(0x13),
-                    12 => Some(0x6013),
-                    _ => None,
-                };
-                if let Some(opcode) = opcode {
-                    self.i(opcode, d, a, imm);
-                    return Some(1);
-                }
-            }
+        if w & 0x2000000 != 0 && !s && rd != 15 && self.short_immediate(w, d, a) {
+            return Some(1);
         }
-        let b = if variable {
-            if w & 128 != 0 || w & 15 == 15 || w >> 8 & 15 == 15 || rn == 15 || logical && s {
-                return None;
-            }
-            self.i(0x7013, T, reg(w >> 8), 255);
-            let mode = w >> 5 & 3;
-            if mode != 3 {
-                self.i(0x3013, B, T, 32);
-                self.guard(1, B, 0);
-            }
-            self.i(
-                [0x1033, 0x5033, 0x40005033, 0x60005033][mode as usize],
-                B,
-                reg(w),
-                T,
-            );
-            B
-        } else if w & 0x2000000 != 0 {
-            let rotate = w >> 7 & 30;
-            let v = (w & 255).rotate_right(rotate);
-            if logical && s && rotate != 0 {
-                self.li(CY, v >> 31)
-            }
-            if v == 0 {
-                0
-            } else {
-                self.li(B, v);
-                B
-            }
-        } else {
-            let value = self.shift(w, B)?;
-            if logical && s && w & 0xff0 != 0 {
-                let n = w >> 7 & 31;
-                let bit = if w & 0x60 == 0 {
-                    32 - n
-                } else if w & 0x60 == 0x60 && n == 0 {
-                    0
-                } else {
-                    n.wrapping_sub(1) & 31
-                };
-                self.i(0x5013, CY, reg(w), 0x480 | bit);
-            }
-            value
-        };
+        let b = self.second_operand(w)?;
         match op {
-            0 | 8 => self.i(0x7033, d, a, b),
-            1 | 9 => self.i(0x4033, d, a, b),
-            2 | 3 | 4 | 10 | 11 => {
-                let (x, y) = if op == 3 { (b, a) } else { (a, b) };
-                let add = matches!(op, 4 | 11);
-                if add {
-                    self.add(d, x, y)
-                } else {
-                    self.sub(d, x, y)
-                }
-                if s {
-                    if add {
-                        self.i(0x3033, CY, d, x)
-                    } else {
-                        self.i(0x3033, CY, x, y);
-                        self.i(0x4013, CY, CY, 1)
-                    }
-                    self.i(0x4033, T, x, y);
-                    self.i(0x4033, OV, x, d);
-                    self.i(if add { 0x40007033 } else { 0x7033 }, OV, OV, T);
-                    self.i(0x5013, OV, OV, 31);
-                }
-            }
-            12 => self.i(0x6033, d, a, b),
+            0 | 8 => self.and(d, a, b),
+            1 | 9 => self.xor(d, a, b),
+            3 => self.sum(d, b, a, false, s),
+            2 | 4 | 10 | 11 => self.sum(d, a, b, matches!(op, 4 | 11), s),
+            12 => self.or(d, a, b),
             13 => self.mov(d, b),
-            14 => self.i(0x40007033, d, a, b),
-            15 => self.i(0x4013, d, b, !0),
+            14 => self.andn(d, a, b),
+            15 => self.not(d, b),
             _ => return None,
         }
         if s {
             self.mov(NZ, d);
             if !(8..=11).contains(&op) {
-                self.mov(reg(rd), d)
+                self.mov(GUEST.at(rd), d)
             }
         }
-        let cost = 1 + u32::from(variable);
+        let cost = 1 + u32::from(w & 0x2000010 == 16);
         if rd == 15 {
             self.indirect(d, cost + 2);
             Some(0)
@@ -640,24 +621,113 @@ impl<'a> Compiler<'a> {
             Some(cost)
         }
     }
-    fn allowed_store(&mut self, address: u32) {
-        self.i(0x5013, T, address, PAGE);
+    /// Rotated immediates often fit the signed RV32 I field. Whether this one
+    /// did, and the instruction is written.
+    fn short_immediate(&mut self, w: u32, d: Reg, a: Reg) -> bool {
+        let op = w >> 21 & 15;
+        let value = (w & 255).rotate_right(w >> 7 & 30);
+        if op == 13 || op == 15 {
+            self.li(d, if op == 13 { value } else { !value });
+            return true;
+        }
+        let (short, value) = match op {
+            0 => (AluImm::Andi, value),
+            14 => (AluImm::Andi, !value),
+            1 => (AluImm::Xori, value),
+            2 => (AluImm::Addi, value.wrapping_neg()),
+            4 => (AluImm::Addi, value),
+            12 => (AluImm::Ori, value),
+            _ => return false,
+        };
+        if !Imm::fits(value) {
+            return false;
+        }
+        self.op_imm(short, d, a, value);
+        true
+    }
+    /// The second operand of an operation, in B if it is not a register's own
+    /// value. Its carry goes to the flag if a logical operation sets them.
+    fn second_operand(&mut self, w: u32) -> Option<Reg> {
+        let sets_carry = w & 0x100000 != 0 && matches!(w >> 21 & 15, 0 | 1 | 8 | 9 | 12..=15);
+        if w & 0x2000010 == 16 {
+            let by_pc = w & 15 == 15 || w >> 8 & 15 == 15 || w >> 16 & 15 == 15;
+            if w & 128 != 0 || by_pc || sets_carry {
+                return None;
+            }
+            self.andi(T, GUEST.at(w >> 8), 255);
+            let mode = w >> 5 & 3;
+            if mode != 3 {
+                self.sltiu(B, T, 32);
+                self.guard(Test::Ne, B, ZERO);
+            }
+            let shift = match mode {
+                0 => Alu::Sll,
+                1 => Alu::Srl,
+                2 => Alu::Sra,
+                _ => Alu::Ror,
+            };
+            self.op(shift, B, GUEST.at(w), T);
+            return Some(B);
+        }
+        if w & 0x2000000 != 0 {
+            let rotate = w >> 7 & 30;
+            let v = (w & 255).rotate_right(rotate);
+            if sets_carry && rotate != 0 {
+                self.li(CY, v >> 31);
+            }
+            if v == 0 {
+                return Some(ZERO);
+            }
+            self.li(B, v);
+            return Some(B);
+        }
+        let value = self.shift(w, B)?;
+        if sets_carry && w & 0xff0 != 0 {
+            let n = w >> 7 & 31;
+            let bit = if w & 0x60 == 0 {
+                32 - n
+            } else if w & 0x60 == 0x60 && n == 0 {
+                0
+            } else {
+                n.wrapping_sub(1) & 31
+            };
+            self.bexti(CY, GUEST.at(w), bit);
+        }
+        Some(value)
+    }
+    /// The sum or the difference of `x` and `y`, with its flags if `s` is set.
+    fn sum(&mut self, d: Reg, x: Reg, y: Reg, add: bool, s: bool) {
+        self.op(if add { Alu::Add } else { Alu::Sub }, d, x, y);
+        if !s {
+            return;
+        }
+        if add {
+            self.sltu(CY, d, x);
+        } else {
+            self.sltu(CY, x, y);
+            self.xori(CY, CY, 1);
+        }
+        self.xor(T, x, y);
+        self.xor(OV, x, d);
+        self.op(if add { Alu::Andn } else { Alu::And }, OV, OV, T);
+        self.srli(OV, OV, 31);
+    }
+    fn allowed_store(&mut self, address: Reg) {
+        self.srli(T, address, PAGE);
         self.add(T, T, MAP);
-        self.i(0x4003, T, T, 0);
-        self.guard(0, T, 0)
+        self.lbu(T, T, 0);
+        self.guard(Test::Eq, T, ZERO)
     }
     fn address(&mut self, byte: bool, load: bool, bytes: u32) {
         // Fold word alignment into the range test with RORI. Unaligned
         // ARM word loads rotate on the reference path.
-        self.aligned_page(T, A, self.shift, if byte { 0 } else { 2 });
-        self.guard(0, T, 0);
+        self.in_ram(A, if byte { 0 } else { 2 });
         if !load {
             self.allowed_store(A)
         }
         if bytes > 4 {
-            self.imm(B, A, bytes - 4);
-            self.i(0x5013, T, B, self.shift);
-            self.guard(0, T, 0);
+            self.addi(B, A, bytes - 4);
+            self.in_ram(B, 0);
             if !load {
                 self.allowed_store(B)
             }
@@ -674,119 +744,35 @@ impl<'a> Compiler<'a> {
         if writeback && rn == 15 || !load && rd == 15 {
             return None;
         }
-        let up = w & 0x800000 != 0;
-        // Only fold literals inside immutable ROM. RAM literals can be
-        // patched between calls even when the load instruction is unchanged.
-        if self.base == ROM && rn == 15 && !writeback && load && w & 0x2000000 == 0 {
-            let off = w & 4095;
-            let address = if up {
-                self.pc + 8 + off
-            } else {
-                self.pc + 8 - off
-            };
-            if (ROM..ROM + self.mem.len() as u32).contains(&address) {
-                let value = word(self.mem, address - ROM).rotate_right((address & 3) * 8);
-                let value = if byte { value & 255 } else { value };
-                if rd == 15 {
-                    self.charge(5);
-                    let dest = value & PC;
-                    let offset = dest.wrapping_sub(self.base);
-                    if offset < self.size && matches!(self.pages[(offset >> PAGE) as usize], 1 | 2)
-                    {
-                        self.edges.push((self.code.len(), dest));
-                        self.emit(0)
-                    } else {
-                        self.finish(dest)
-                    }
-                    return Some(0);
-                }
-                self.li(reg(rd), value);
-                return Some(3);
-            }
+        if rn == 15
+            && !writeback
+            && load
+            && w & 0x2000000 == 0
+            && let Some(cost) = self.literal(w)
+        {
+            return Some(cost);
         }
         let base = if rn == 15 {
             self.li(A, self.pc + 8);
             A
         } else {
-            reg(rn)
+            GUEST.at(rn)
         };
-        let dest = if writeback { D } else { A };
-        if w & 0x2000000 == 0 {
-            let off = w & 4095;
-            if off < 2048 {
-                self.imm(dest, base, if up { off } else { 0u32.wrapping_sub(off) })
-            } else {
-                self.li(B, off);
-                if up {
-                    self.add(dest, base, B)
-                } else {
-                    self.sub(dest, base, B)
-                }
-            }
-        } else {
-            let off = self.shift(w, B)?;
-            if up {
-                self.add(dest, base, off)
-            } else {
-                self.sub(dest, base, off)
-            }
-        }
+        self.offset_address(w, if writeback { D } else { A }, base)?;
         if writeback {
             self.mov(A, if pre { D } else { base });
         }
         if self.shift == 20 && rn == 12 && byte && rd != 15 {
-            // ChessMachine data is mirrored every four bytes. The ARM
-            // increments IP between reads as it refreshes the DRAM.
-            // No host access is possible inside this call. Keep the output
-            // in bit 1 of the frame until the slice returns to the host.
-            self.i(0x5013, T, A, 0x602);
-            self.i(0x5013, T, T, 20);
-            self.imm(T, T, !0);
-            let at = self.code.len();
-            self.emit(0);
-            if load {
-                if writeback {
-                    self.mov(reg(rn), D)
-                }
-                self.i(0x2003, reg(rd), FRAME, 88);
-                self.i(0x7013, reg(rd), reg(rd), 0x81);
-            } else {
-                self.i(0x7013, T, reg(rd), 1);
-                self.i(0x2003, B, FRAME, 88);
-                self.i(0x7013, B, B, 0x81);
-                self.i(0x20002033, T, T, B); // sh1add
-                self.store(T, FRAME, 88, 2);
-                if writeback {
-                    self.mov(reg(rn), D)
-                }
-            }
-            let done = self.code.len();
-            self.emit(0);
-            self.patch(at, 1, T, 0);
-            self.address(byte, load, 4);
-            if !load {
-                self.store(reg(rd), A, 0, 0)
-            }
-            if writeback {
-                self.mov(reg(rn), D)
-            }
-            if load {
-                self.i(0x4003, reg(rd), A, 0)
-            }
-            self.code[done] = jal((self.code.len() - done) as i32 * 4);
-            return Some(if load { 3 } else { 2 });
+            let back = writeback.then(|| GUEST.at(rn));
+            return Some(self.latch_or_ram(GUEST.at(rd), load, back));
         }
         self.address(byte, load, 4);
         if load {
             if writeback {
-                self.mov(reg(rn), D)
+                self.mov(GUEST.at(rn), D)
             }
-            self.i(
-                if byte { 0x4003 } else { 0x2003 },
-                if rd == 15 { D } else { reg(rd) },
-                A,
-                0,
-            );
+            let width = if byte { Load::Lbu } else { Load::Lw };
+            self.op_load(width, if rd == 15 { D } else { GUEST.at(rd) }, A, 0);
             if rd == 15 {
                 self.indirect(D, 5);
                 Some(0)
@@ -794,12 +780,108 @@ impl<'a> Compiler<'a> {
                 Some(3)
             }
         } else {
-            self.store(reg(rd), A, 0, if byte { 0 } else { 2 });
+            let width = if byte { Store::Sb } else { Store::Sw };
+            self.op_store(width, GUEST.at(rd), A, 0);
             if writeback {
-                self.mov(reg(rn), D)
+                self.mov(GUEST.at(rn), D)
             }
             Some(2)
         }
+    }
+    /// A load from a place that the instruction knows. Only fold literals inside
+    /// immutable ROM. RAM literals can be patched between calls even when the
+    /// load instruction is unchanged.
+    fn literal(&mut self, w: u32) -> Option<u32> {
+        if self.base != ROM {
+            return None;
+        }
+        let off = w & 4095;
+        let address = if w & 0x800000 != 0 {
+            self.pc + 8 + off
+        } else {
+            self.pc + 8 - off
+        };
+        let offset = address.checked_sub(ROM)?;
+        if offset as usize >= self.mem.len() {
+            return None;
+        }
+        let value = word(self.mem, offset).rotate_right((address & 3) * 8);
+        let value = if w & 0x400000 != 0 {
+            value & 255
+        } else {
+            value
+        };
+        let rd = w >> 12 & 15;
+        if rd != 15 {
+            self.li(GUEST.at(rd), value);
+            return Some(3);
+        }
+        self.charge(5);
+        let dest = value & PC;
+        let offset = dest.wrapping_sub(self.base);
+        if offset < self.size && matches!(self.pages[page_of(offset)], 1 | 2) {
+            self.edge(dest);
+        } else {
+            self.finish(dest);
+        }
+        Some(0)
+    }
+    /// The base and the offset of an access.
+    fn offset_address(&mut self, w: u32, dest: Reg, base: Reg) -> Option<()> {
+        let up = w & 0x800000 != 0;
+        let off = if w & 0x2000000 != 0 {
+            self.shift(w, B)?
+        } else {
+            let off = w & 4095;
+            if off < 2048 {
+                self.addi(dest, base, if up { off } else { off.wrapping_neg() });
+                return Some(());
+            }
+            self.li(B, off);
+            B
+        };
+        self.op(if up { Alu::Add } else { Alu::Sub }, dest, base, off);
+        Some(())
+    }
+    // ChessMachine data is mirrored every four bytes. The ARM
+    // increments IP between reads as it refreshes the DRAM.
+    // No host access is possible inside this call. Keep the output
+    // in bit 1 of the frame until the slice returns to the host.
+    fn latch_or_ram(&mut self, rd: Reg, load: bool, back: Option<Reg>) -> u32 {
+        self.rori(T, A, 2);
+        self.srli(T, T, 20);
+        self.addi(T, T, -1);
+        let to_ram = self.code.hole();
+        if load {
+            if let Some(rn) = back {
+                self.mov(rn, D);
+            }
+            self.lw(rd, FRAME, 88);
+            self.andi(rd, rd, 0x81);
+        } else {
+            self.andi(T, rd, 1);
+            self.lw(B, FRAME, 88);
+            self.andi(B, B, 0x81);
+            self.sh1add(T, T, B);
+            self.sw(T, FRAME, 88);
+            if let Some(rn) = back {
+                self.mov(rn, D);
+            }
+        }
+        let done = self.code.hole();
+        self.code.branch_here(to_ram, Test::Ne, T, ZERO);
+        self.address(true, load, 4);
+        if !load {
+            self.sb(rd, A, 0);
+        }
+        if let Some(rn) = back {
+            self.mov(rn, D);
+        }
+        if load {
+            self.lbu(rd, A, 0);
+        }
+        self.code.jump_here(done);
+        if load { 3 } else { 2 }
     }
     fn multiple(&mut self, w: u32) -> Option<u32> {
         let rn = w >> 16 & 15;
@@ -820,18 +902,18 @@ impl<'a> Compiler<'a> {
         let delta = if up {
             count * 4
         } else {
-            0u32.wrapping_sub(count * 4)
+            (count * 4).wrapping_neg()
         };
         let start = if up { 0 } else { delta };
         let off = start.wrapping_add(if up == (w & 0x1000000 != 0) { 4 } else { 0 });
-        self.imm(A, reg(rn), off);
+        self.addi(A, GUEST.at(rn), off);
         self.address(false, load, count * 4);
         if status {
-            self.i(0x2003, D, A, count * 4 - 4);
+            self.lw(D, A, count * 4 - 4);
             self.valid_status(D);
         }
         if writeback {
-            self.imm(reg(rn), reg(rn), delta)
+            self.addi(GUEST.at(rn), GUEST.at(rn), delta)
         }
         let cost = count + 1 + u32::from(load);
         let mut pos = 0;
@@ -840,11 +922,11 @@ impl<'a> Compiler<'a> {
             list &= list - 1;
             if i == 15 && !load {
                 self.status_word(D, self.pc + 12);
-                self.store(D, A, pos, 2);
+                self.sw(D, A, pos);
                 break;
             }
             if i == 15 {
-                self.i(0x2003, D, A, pos);
+                self.lw(D, A, pos);
                 if status {
                     self.restore()
                 }
@@ -852,9 +934,9 @@ impl<'a> Compiler<'a> {
                 return Some(0);
             }
             if load {
-                self.i(0x2003, reg(i), A, pos)
+                self.lw(GUEST.at(i), A, pos)
             } else {
-                self.store(reg(i), A, pos, 2)
+                self.sw(GUEST.at(i), A, pos)
             }
             pos += 4;
         }

@@ -258,7 +258,15 @@ impl Hands for Machine {
             .cycles()
             .saturating_add((longest * CLOCK as f64) as u64);
         while self.cpu.cycles() < deadline {
-            let data = self.report(deadline, stop)?;
+            let data = match self.report(deadline, stop) {
+                // Nothing came by the deadline, and the program runs on: it thinks.
+                Err(Halt::Crashed)
+                    if self.cpu.cycles() >= deadline && self.cpu.state() == State::Running =>
+                {
+                    return Err(FollowError::Silent);
+                }
+                data => data?,
+            };
             if self.cpu.cycles() > deadline {
                 return Err(FollowError::Silent);
             }

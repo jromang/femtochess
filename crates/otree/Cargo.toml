@@ -13,5 +13,16 @@ femtochess-polyglot.workspace = true
 shakmaty.workspace = true
 thiserror.workspace = true
 
+[dev-dependencies]
+# For its feature: the tests of this crate make trees.
+femtochess-otree = { path = ".", features = ["builder"] }
+
+[features]
+# Writing the file (src/builder.rs): for the PC's tools and the tests, never the boards'.
+builder = []
+
 [lints]
 workspace = true
+
+[package.metadata.cargo-shear]
+ignored = ["femtochess-otree"]

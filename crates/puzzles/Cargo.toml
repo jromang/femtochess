@@ -16,7 +16,12 @@ shakmaty.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+femtochess-puzzles = { path = ".", features = ["builder"] }
 femtochess-test-support.workspace = true
+
+[features]
+# Writing the file (src/builder.rs): for the PC's tools and the tests, never the boards'.
+builder = []
 
 [lints]
 workspace = true

@@ -14,7 +14,8 @@ fn until<T>(what: &str, mut find: impl FnMut() -> Option<T>) -> T {
             return found;
         }
         assert!(Instant::now() < deadline, "never seen: {what}");
-        std::thread::yield_now();
+        // The threads want the locks that `find` takes.
+        std::thread::park_timeout(Duration::from_millis(1));
     }
 }
 

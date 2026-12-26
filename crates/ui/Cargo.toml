@@ -27,6 +27,7 @@ slint = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+allocation-counter.workspace = true
 femtochess-ui-model = { workspace = true, features = ["samples"] }
 png.workspace = true
 

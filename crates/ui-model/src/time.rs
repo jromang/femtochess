@@ -461,17 +461,16 @@ impl Ui {
         let lang = self.language();
         let utc = self.time.utc;
         let offset = |zone: &Zone| utc.map_or_else(|| zone.rule().standard, |t| zone.offset_at(t));
-        let mut zones: Vec<(usize, &Zone)> = ZONES
-            .iter()
-            .enumerate()
-            .filter(|(_, z)| z.region == region)
+        let of_region = ZONES.iter().enumerate().filter(|(_, z)| z.region == region);
+        let mut zones: Vec<(i32, String, usize, &Zone)> = of_region
+            .map(|(i, zone)| (offset(zone), text::city(lang, zone), i, zone))
             .collect();
-        zones.sort_by_cached_key(|&(_, z)| (offset(z), text::city(lang, z)));
+        zones.sort_by(|(at, city, ..), (other, name, ..)| (at, city).cmp(&(other, name)));
         let chosen = self.zone().name;
+        let shown = zones.iter().position(|(.., zone)| zone.name == chosen);
         let items = zones
-            .iter()
-            .map(|&(i, zone)| {
-                let offset = offset(zone);
+            .into_iter()
+            .map(|(offset, city, i, zone)| {
                 let detail = match utc {
                     Some(t) => format!(
                         "{} · {}",
@@ -482,7 +481,7 @@ impl Ui {
                 };
                 let selected = zone.name == chosen;
                 VintageItem::Row(VintageRow {
-                    name: text::city(lang, zone),
+                    name: city,
                     detail,
                     elo: String::new(),
                     side: if selected {
@@ -507,7 +506,7 @@ impl Ui {
                 })
                 .collect(),
             items,
-            chosen: zones.iter().position(|(_, z)| z.name == chosen),
+            chosen: shown,
         }
     }
 

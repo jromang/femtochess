@@ -1,6 +1,7 @@
 //! FemtoChess Web's study: variations, comparisons and reviews on the device's engines, training
 //! on the e-board, the player's progress; the game stays as it is.
 
+use femtochess_core::commands::Mode;
 use femtochess_core::estimate::{self, Estimate};
 use femtochess_core::exercise::Stage;
 use femtochess_core::preferences::{Opponent, Preferences};
@@ -448,4 +449,42 @@ fn web_variations_keep_the_game_and_reject_late_results() {
     let trial = number(device.order(try_out(None, true)));
     assert_eq!(device.order(end(trial)), Ok(Reply::Done));
     assert!(device.session().suspended());
+}
+
+/// What a browser may start follows what the device does: a judgement of a position while nothing
+/// is played, an exercise on the board while no game would suffer from it.
+#[test]
+fn what_a_browser_may_start_follows_what_the_device_does() {
+    let ready = |device: &mut Device| {
+        let state = device.state();
+        (state.review_ready, state.practice_ready)
+    };
+    let card = Card::new("web-activity");
+    let mut device = study(&card);
+    assert_eq!(ready(&mut device), (Some(true), Some(true)), "the start");
+    device.touch(Command::OpenSetup);
+    assert_eq!(ready(&mut device), (Some(false), Some(true)), "paused");
+    device.touch(Command::CloseSetup);
+    device.cast.hold("Gaia");
+    device.touch(Command::Hint);
+    assert_eq!(ready(&mut device), (Some(false), Some(false)), "a hint");
+    let fen = device.anchor().fen;
+    assert_eq!(device.order(review(None, &fen)), Err(WebError::BoardBusy));
+    assert_eq!(
+        device.order(explore(None, &fen, None, false)),
+        Err(WebError::BoardBusy)
+    );
+    device.cast.release("Gaia");
+    device.until(|device| device.ui().hint_move(device.session()).is_some());
+    assert_eq!(ready(&mut device), (Some(true), Some(true)), "given");
+    device.touch(Command::SetMode(Mode::Analysis));
+    assert_eq!(ready(&mut device), (Some(false), Some(false)), "watching");
+    device.touch(Command::SetMode(Mode::Normal));
+    device.until(Device::players_turn);
+    assert_eq!(ready(&mut device), (Some(true), Some(true)), "back");
+    device.play("e2e4");
+    device.until(Device::engine_moved);
+    assert_eq!(ready(&mut device), (Some(false), Some(false)), "a game");
+    device.touch(Command::OpenSetup);
+    assert_eq!(ready(&mut device), (Some(false), Some(false)), "suspended");
 }

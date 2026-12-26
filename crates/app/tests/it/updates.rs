@@ -4,11 +4,13 @@
 use std::time::Duration;
 
 use femtochess_app::{CONFIRM_AFTER, POWER_DELAY};
+use femtochess_core::shakmaty::Board;
 use femtochess_platform::WallClock;
 use femtochess_ui_model::{Command, Power, UpdateState, View, text};
 
 use crate::support::{
-    Card, DEC_15_2330, FakeUpdate, IMAGE, NOTES, Releases, Setup, TestClock, connected, updating,
+    Card, DEC_15_2330, Device, FakeUpdate, IMAGE, NOTES, Releases, Setup, TestClock, connected,
+    updating,
 };
 
 pub(crate) fn available(state: &UpdateState) -> bool {
@@ -169,4 +171,47 @@ fn a_failed_install_is_said_once() {
     let said = device.ui().language().text(failure.id());
     assert_eq!(device.ui().notice(device.now()), Some(said.as_str()));
     assert_eq!(*device.ui().update_state(), UpdateState::Failed(failure));
+}
+
+/// The day's check waits for the end of the game: none by itself while one is played.
+#[test]
+fn no_check_by_itself_during_a_game() {
+    let card = Card::new("update-game");
+    card.add_engines();
+    let releases = Releases::publish();
+    let firmware = FakeUpdate::of("0.1.0");
+    let mut device = connected(updating(&card, &releases, &firmware), &releases);
+    device.show(&Board::new());
+    device.play("e2e4");
+    device.until(Device::engine_moved);
+    assert_eq!(releases.asked(), 0);
+    assert_eq!(*device.ui().update_state(), UpdateState::Idle);
+    device.end_the_game();
+    device.tick();
+    device.until_update(available);
+}
+
+/// A device that cannot install what it downloaded says so, and does not restart.
+#[test]
+fn an_install_that_fails_is_said_and_nothing_restarts() {
+    let card = Card::new("update-no-install");
+    let releases = Releases::publish();
+    let firmware = FakeUpdate::that_installs_nothing("0.1.0");
+    let mut device = connected(updating(&card, &releases, &firmware), &releases);
+    device.tick();
+    device.until_update(available);
+    for command in [
+        Command::OpenSettings,
+        Command::OpenUpdates,
+        Command::DownloadUpdate,
+    ] {
+        device.touch(command);
+    }
+    device.until_update(|state| *state == UpdateState::Ready { firmware: true });
+    device.touch(Command::RestartToUpdate);
+    device.ticks(2);
+    assert_eq!(firmware.asked().len(), 1, "{:?}", firmware.asked());
+    let failure = femtochess_update::Failure::Install;
+    assert_eq!(*device.ui().update_state(), UpdateState::Failed(failure));
+    assert_eq!(device.power(), None);
 }

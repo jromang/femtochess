@@ -8,6 +8,7 @@ mod opponents;
 mod osa;
 mod phone;
 mod profiles;
+mod roster;
 mod screens;
 mod sound;
 mod support;

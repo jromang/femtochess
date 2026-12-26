@@ -98,7 +98,7 @@ impl Ui {
         }
     }
 
-    /// The player's rating, within Maia's range ([`Standing::rating`]).
+    /// The player's rating, within Maia's range ([`femtochess_core::standing::Standing::rating`]).
     pub fn player_rating(&self) -> PlayerRating {
         self.rating.rating(self.known())
     }

@@ -43,7 +43,7 @@ pub fn updates_available(lang: Language, release: &str) -> String {
     message!(lang, "updates-available", release = release)
 }
 
-/// "Downloading 45 %": `percent` as [`percent`] writes it.
+/// "Downloading 45 %": `percent` as [`super::percent`] writes it.
 pub fn updates_downloading(lang: Language, percent: &str) -> String {
     message!(lang, "updates-downloading", percent = percent)
 }

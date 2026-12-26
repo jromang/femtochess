@@ -1,9 +1,11 @@
 //! Runs an engine on its own thread (on the board: the second core), built there or before.
 
+use std::error::Error;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use log::warn;
 use shakmaty::{Chess, Move};
 
 use crate::{Analysis, Engine, EngineError, Limits, SearchResult, StopFlag};
@@ -51,8 +53,29 @@ enum Request<Id> {
     },
 }
 
-/// Why an engine to be built on its thread never was: the thread ended first.
-const ENDED: &str = "the engine's thread ended";
+/// Why an engine was not built.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum BuildError {
+    /// Its worker was closed meanwhile.
+    #[error("given up")]
+    GivenUp,
+    /// It panicked.
+    #[error("the engine's thread ended")]
+    Ended,
+    /// In the terms of what builds it.
+    #[error(transparent)]
+    Engine(#[from] Box<dyn Error + Send + Sync>),
+}
+
+impl BuildError {
+    pub fn engine(cause: impl Into<Box<dyn Error + Send + Sync>>) -> BuildError {
+        BuildError::Engine(cause.into())
+    }
+}
+
+/// An engine built on its thread: its name, and the time it took.
+type Built = (String, Duration);
 
 /// A search to run.
 struct Search<Id> {
@@ -67,7 +90,7 @@ struct Search<Id> {
 /// What builds an engine on its worker's thread: the engine, or why it could not be built. The
 /// flag is raised when the worker is closed meanwhile: an engine that can give up its
 /// construction (Maia between two of its weights' reads) may.
-pub type Make = Box<dyn FnOnce(&StopFlag) -> Result<Box<dyn Engine>, String> + Send>;
+pub type Make = Box<dyn FnOnce(&StopFlag) -> Result<Box<dyn Engine>, BuildError> + Send>;
 
 /// An engine running on its own thread, asked by requests that each have an id.
 #[derive(Debug)]
@@ -77,9 +100,8 @@ pub struct EngineWorker<Id = u64> {
     /// is cancelled.
     current: Option<(Id, StopFlag, StopFlag)>,
     name: String,
-    /// The engine's name and the time it took once built on the thread, or why it was not:
-    /// until it is read.
-    built: Option<Receiver<Result<(String, Duration), String>>>,
+    /// Once built on the thread, or why it was not: until it is read.
+    built: Option<Receiver<Result<Built, BuildError>>>,
     /// Raised to have the engine being built on the thread give up.
     building: StopFlag,
     thread: Option<JoinHandle<()>>,
@@ -125,6 +147,7 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
         let given_up = building.clone();
         let thread = start(Box::new(move || {
             let started = Instant::now();
+            // Whoever closed the worker meanwhile does not wait for the outcome.
             match make(&given_up) {
                 Ok(mut engine) => {
                     let _ = told.send(Ok((engine.name().to_string(), started.elapsed())));
@@ -147,9 +170,9 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
 
     /// Waits for the engine to be built on the thread ([`EngineWorker::build_on`]): its name,
     /// or why it could not be built. At once for an engine built before.
-    pub fn wait_built(&mut self) -> Result<&str, String> {
+    pub fn wait_built(&mut self) -> Result<&str, BuildError> {
         if let Some(built) = self.built.take() {
-            let outcome = built.recv().unwrap_or_else(|_| Err(ENDED.into()));
+            let outcome = built.recv().unwrap_or_else(|_| Err(BuildError::Ended));
             self.name = outcome?.0;
         }
         Ok(&self.name)
@@ -157,10 +180,10 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
 
     /// The engine built on the thread, without waiting: the time its construction took, or why
     /// it could not be built, once (`None` before, and after).
-    pub fn try_built(&mut self) -> Option<Result<Duration, String>> {
+    pub fn try_built(&mut self) -> Option<Result<Duration, BuildError>> {
         let outcome = match self.built.as_ref()?.try_recv() {
             Err(TryRecvError::Empty) => return None,
-            Err(TryRecvError::Disconnected) => Err(ENDED.into()),
+            Err(TryRecvError::Disconnected) => Err(BuildError::Ended),
             Ok(outcome) => outcome,
         };
         self.built = None;
@@ -190,8 +213,20 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
         self.cancel();
         // No more requests: the thread ends after the one it serves.
         drop(std::mem::replace(&mut self.requests, mpsc::channel().0));
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+        if let Some(thread) = self.thread.take()
+            && thread.join().is_err()
+        {
+            warn!("engine {:?}: its thread panicked", self.name);
+        }
+    }
+
+    /// Hands a request to the thread.
+    fn ask(&self, request: Request<Id>) {
+        if self.requests.send(request).is_err() {
+            warn!(
+                "engine {:?}: its thread has ended, a request goes unanswered",
+                self.name
+            );
         }
     }
 
@@ -199,8 +234,7 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
     /// previous one.
     pub fn search(&mut self, id: Id, position: Chess, history: Vec<Chess>, limits: Limits) {
         let search = self.start(id, position, history, limits);
-        // A send error means the thread is gone; there is nobody left to reply.
-        let _ = self.requests.send(Request::Search(search, None));
+        self.ask(Request::Search(search, None));
     }
 
     /// As [`EngineWorker::search`], the engine telling what it sees as it goes deeper to `infos`
@@ -214,7 +248,7 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
         infos: Sender<Info<Id>>,
     ) {
         let search = self.start(id, position, history, limits);
-        let _ = self.requests.send(Request::Search(search, Some(infos)));
+        self.ask(Request::Search(search, Some(infos)));
     }
 
     /// The moves players rated `rating` play in `position` against `opponent`'s rating, with
@@ -229,9 +263,7 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
         replies: Sender<Policy<Id>>,
     ) {
         let search = self.start(id, position, history, Limits::default());
-        let _ = self
-            .requests
-            .send(Request::Policy(search, ratings, replies));
+        self.ask(Request::Policy(search, ratings, replies));
     }
 
     /// The previous request cancelled, the next one's, with a stop flag of its own.
@@ -275,7 +307,7 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
 
     /// Sets an engine option (applied between searches).
     pub fn set_option(&mut self, name: &str, value: &str) {
-        let _ = self.requests.send(Request::SetOption {
+        self.ask(Request::SetOption {
             name: name.to_string(),
             value: value.to_string(),
         });
@@ -293,6 +325,7 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
         infos: Sender<Info<Id>>,
     ) {
         self.analyze_with(id, position, history, limits, lines, move |info| {
+            // Nobody reads the analysis any more: its stop comes.
             let _ = infos.send(info);
         });
     }
@@ -309,15 +342,13 @@ impl<Id: Copy + Send + Sync + 'static> EngineWorker<Id> {
         report: impl FnMut(Info<Id>) + Send + 'static,
     ) {
         let search = self.start(id, position, history, limits);
-        let _ = self
-            .requests
-            .send(Request::Analyze(search, lines.max(1), Box::new(report)));
+        self.ask(Request::Analyze(search, lines.max(1), Box::new(report)));
     }
 
     /// Tells the engine a new game starts.
     pub fn new_game(&mut self) {
         self.cancel();
-        let _ = self.requests.send(Request::NewGame);
+        self.ask(Request::NewGame);
     }
 }
 
@@ -404,6 +435,7 @@ fn serve<Id: Copy + Send + Sync>(
                     let stop = stop.clone();
                     move |analysis: Analysis| {
                         if !stop.is_stopped() {
+                            // Nobody reading its lines, the search still owes its reply.
                             let _ = infos.send(Info { id, analysis });
                         }
                     }
@@ -702,7 +734,7 @@ mod tests {
             vec![Chess::default()],
             Limits::default(),
         );
-        assert_eq!(worker.wait_built(), Ok("busy"));
+        assert!(matches!(worker.wait_built(), Ok("busy")));
         let reply = rx.recv_timeout(Duration::from_secs(5)).expect("a reply");
         assert_eq!(reply.id, 9);
         let name = built_on.lock().map(|n| n.clone()).unwrap_or_default();
@@ -815,17 +847,31 @@ mod tests {
         assert_eq!(worker.current_id(), None);
     }
 
+    /// Why a test's engine cannot be built.
+    #[derive(Debug, PartialEq, Eq, thiserror::Error)]
+    #[error("{0} missing")]
+    struct Missing(&'static str);
+
+    /// What `error` says is missing.
+    fn missing(error: &BuildError) -> Option<&Missing> {
+        match error {
+            BuildError::Engine(cause) => cause.downcast_ref(),
+            _ => None,
+        }
+    }
+
     /// An engine that cannot be built says why, waited for or not; one whose construction can be
     /// given up gives it up when its worker is closed.
     #[test]
     fn an_engine_not_built_says_why_or_gives_up() {
         let (tx, _rx) = mpsc::channel();
-        let make: Make = Box::new(|_| Err("no weights".to_string()));
+        let make: Make = Box::new(|_| Err(BuildError::engine(Missing("weights"))));
         let mut worker: EngineWorker =
             EngineWorker::build_on(make, tx.clone(), |run| thread::Builder::new().spawn(run))
                 .expect("thread");
-        assert_eq!(worker.wait_built(), Err("no weights".to_string()));
-        let make: Make = Box::new(|_| Err("no network".to_string()));
+        let error = worker.wait_built().expect_err("no weights");
+        assert_eq!(missing(&error), Some(&Missing("weights")));
+        let make: Make = Box::new(|_| Err(BuildError::engine(Missing("network"))));
         let mut worker: EngineWorker =
             EngineWorker::build_on(make, tx.clone(), |run| thread::Builder::new().spawn(run))
                 .expect("thread");
@@ -834,20 +880,38 @@ mod tests {
             outcome = worker.try_built();
             outcome.is_some()
         }));
-        assert_eq!(outcome, Some(Err("no network".to_string())));
-        assert_eq!(worker.try_built(), None, "told once");
+        let error = outcome.expect("told").expect_err("no network");
+        assert_eq!(missing(&error), Some(&Missing("network")));
+        assert!(worker.try_built().is_none(), "told once");
         // A long construction, given up when the worker is closed.
         let make: Make = Box::new(|stop| {
             let started = Instant::now();
             while !stop.is_stopped() && started.elapsed() < Duration::from_secs(30) {
                 thread::sleep(Duration::from_millis(1));
             }
-            Err("given up".to_string())
+            Err(BuildError::GivenUp)
         });
         let worker = EngineWorker::build_on(make, tx, |run| thread::Builder::new().spawn(run))
             .expect("thread");
         let closing = Instant::now();
         worker.close();
         assert!(closing.elapsed() < Duration::from_secs(5));
+    }
+
+    /// A thread that ends before the engine is built: that is why, and what is asked of it next is
+    /// logged as unanswered.
+    #[test]
+    fn a_thread_that_ended_is_told_and_logged() {
+        let (tx, _rx) = mpsc::channel();
+        let make: Make = Box::new(|_| Err(BuildError::GivenUp));
+        // The thread never runs what it is given.
+        let mut worker: EngineWorker = EngineWorker::build_on(make, tx, |run| {
+            drop(run);
+            thread::Builder::new().spawn(|| {})
+        })
+        .expect("thread");
+        assert!(matches!(worker.wait_built(), Err(BuildError::Ended)));
+        let ((), logged) = femtochess_test_support::warnings(|| worker.new_game());
+        assert_eq!(logged.len(), 1, "{logged:?}");
     }
 }

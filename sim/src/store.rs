@@ -36,7 +36,13 @@ impl FolderStore {
 
 impl Store for FolderStore {
     fn get(&self, key: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.path(key).ok()?).ok()
+        let kept = self.path(key).and_then(std::fs::read);
+        if let Err(e) = &kept
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            eprintln!("the store's {key}: {e}");
+        }
+        kept.ok()
     }
 
     fn set(&mut self, key: &str, value: &[u8]) -> io::Result<()> {

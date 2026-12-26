@@ -347,7 +347,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -508,8 +508,8 @@ impl Sensory for Machine {
     }
 
     /// The program always promotes to a queen (Ronco's interfaces).
-    fn promotion(&mut self, _to: Square) -> Option<Role> {
-        Some(Role::Queen)
+    fn promotion(&mut self, _to: Square) -> Result<Option<Role>, Halt> {
+        Ok(Some(Role::Queen))
     }
 }
 
@@ -528,7 +528,7 @@ impl Hands for Machine {
     /// be given to it.
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.promotion().is_some_and(|role| role != Role::Queen) {
-            return Err(Halt::Stopped);
+            return Err(Halt::Refused);
         }
         self.rook.expect(position);
         sensory::play(self, position, m, stop)
@@ -546,7 +546,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         self.rook.expect(position);
         sensory::answer(self, position, longest, stop)
     }

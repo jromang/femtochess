@@ -79,7 +79,7 @@ use femtochess_platform::{
 };
 use femtochess_ui::{DeviceWindow, Screen};
 use femtochess_ui_model::{Command, HostEvent, LinkStatus, Power, Ui};
-use log::{info, warn};
+use log::info;
 
 use activity::Activity;
 use board_io::BoardIo;
@@ -87,7 +87,7 @@ use clocks::Clocks;
 pub use engines::engine_limits;
 pub use femtochess_storage::{FolderFiles, FreeSpace, Storage};
 use journal::log_announcement;
-pub use makers::{MaiaWeights, MakeGaia, MakeMaia, Makers};
+pub use makers::{EngineBuildError, MaiaWeights, MakeGaia, MakeMaia, Makers};
 pub use news::NewsFrom;
 use phone::Phone;
 use records::Records;
@@ -96,6 +96,7 @@ use roster::EngineRoster;
 use screens::changes_preferences;
 use services::Services;
 use sound::Sound;
+pub use start::StartError;
 use updates::UpdateFlow;
 
 /// How often the host feeds the session and redraws the screen.
@@ -360,9 +361,8 @@ impl App {
             && let Some(network) = self.services.waiting()
         {
             info!("Wi-Fi: its services start");
-            match self.services.remote(network) {
-                Ok(remote) => self.roster.set_remote(remote),
-                Err(e) => warn!("the computers of the network: {e}"),
+            if let Some(remote) = self.services.remote(network) {
+                self.roster.set_remote(remote);
             }
             self.services
                 .start(&mut self.updates, &self.threads, self.records.files());

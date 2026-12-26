@@ -6,7 +6,7 @@ use crate::{
     cpu::h8::{Board, Core, Part},
     devices::board::Magnets,
     devices::leds::{self, LedMatrix},
-    follow::{Clocked, Halt, Hands, Shown},
+    follow::{Clocked, FollowError, Halt, Hands, Shown},
     opponent::{Program, square_named},
     player::sensory::{self, Sensory},
     rom::VerifiedSet,
@@ -183,8 +183,8 @@ impl Sensory for Machine {
         let d = self.core.board.leds.look(now);
         leds::squares(|file, rank| d.lit(rank, file, 0.01))
     }
-    fn promotion(&mut self, _: Square) -> Option<Role> {
-        self.piece
+    fn promotion(&mut self, _: Square) -> Result<Option<Role>, Halt> {
+        Ok(self.piece)
     }
 }
 impl Clocked for Machine {
@@ -214,7 +214,12 @@ impl Hands for Machine {
         self.core.board.mode = 5;
         self.core.run(0.5, stop)
     }
-    fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
+    fn answer_within(
+        &mut self,
+        p: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, p, longest, stop)
     }
 }

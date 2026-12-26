@@ -85,7 +85,13 @@ fn scan(
     let cache = !scripted && (cfg!(target_os = "espidf") || card.is_plain_or_free(INDEX));
     let old = if cache {
         // Its programs and their cartridges.
-        read_index(card, 2 * programs.len()).unwrap_or_default()
+        read_index(card, 2 * programs.len()).unwrap_or_else(|e| {
+            // The first start with this card.
+            if e.kind() != io::ErrorKind::NotFound {
+                warn!("ROM cache not read ({e}): every archive is checked");
+            }
+            BTreeSet::new()
+        })
     } else {
         BTreeSet::new()
     };

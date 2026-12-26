@@ -270,7 +270,7 @@ const LEVEL_LEDS: [u8; 12] = [1, 2, 4, 8, 16, 32, 64, 128, 192, 96, 48, 24];
 
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, LOOK, PressureBoard};
 
 /// A short look, for the LEDs that flash.
@@ -356,10 +356,10 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
-        fidel::extra_pieces(self, position, m, stop).ok()?;
-        Some(Shown { m, at })
+        fidel::extra_pieces(self, position, m, stop)?;
+        Ok(Shown { m, at })
     }
 }
 

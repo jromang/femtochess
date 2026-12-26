@@ -60,12 +60,11 @@ impl Ui {
         self.progress.as_ref()
     }
 
-    /// The puzzles' tile on Home: the player's rating, or why there are none.
-    pub(crate) fn puzzles_tile(&self) -> Result<String, String> {
-        match &self.progress {
-            Some(progress) => Ok(rating_text(progress.rating)),
-            None => Err(text::puzzles_missing(self.language())),
-        }
+    /// The player's rating, for the puzzles' tile on Home: `None` without puzzles on the card.
+    pub(crate) fn puzzles_rating(&self) -> Option<String> {
+        self.progress
+            .as_ref()
+            .map(|progress| rating_text(progress.rating))
     }
 
     /// A puzzle is being set up or solved: the clock at rest stays away.
@@ -582,7 +581,7 @@ mod tests {
     fn without_puzzles() {
         let mut s = Session::new(Settings::default());
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-        assert_eq!(ui.puzzles_tile(), Err(text::puzzles_missing(EN)));
+        assert_eq!(ui.puzzles_rating(), None);
         ui.apply(&mut s, Command::OpenPuzzles, t(0));
         assert!(matches!(view(&s, &ui, "Maia", t(0)), View::Home(_)));
     }
@@ -590,7 +589,7 @@ mod tests {
     #[test]
     fn what_to_train() {
         let (mut s, mut ui) = with_puzzles(None);
-        assert_eq!(ui.puzzles_tile(), Ok("1500?".into()));
+        assert_eq!(ui.puzzles_rating(), Some("1500?".into()));
         ui.apply(&mut s, Command::OpenPuzzles, t(0));
         ui.apply(&mut s, Command::PuzzleLevel(2), t(0));
         ui.apply(&mut s, Command::PuzzleFew(true), t(0));

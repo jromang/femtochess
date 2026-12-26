@@ -11,11 +11,11 @@ use femtochess_engines::provisional::Provisional;
 use femtochess_engines::uci::{info_line, parse_position};
 use femtochess_engines::{Engine, EngineError, Limits, Line, SearchResult, StopFlag};
 use femtochess_platform::{MemorySecrets, Secrets as _, ThreadClass};
-use femtochess_remote::LineReader;
 use femtochess_remote::client::{Board, RemoteEngine, RemoteError, RemoteOrLocal, pair};
 use femtochess_remote::secret::Token;
 use femtochess_remote::server::{self, Admission, Answer, admit, prepare, relay};
-use femtochess_test_support::{NoRoomFor, StdThreads};
+use femtochess_remote::{LineReader, Refusal};
+use femtochess_test_support::{NoRoomFor, StdThreads, warnings};
 use shakmaty::{Chess, Position};
 
 /// What the fake engine was told.
@@ -227,9 +227,15 @@ fn strangers_are_refused() {
         &mut |code| assert_eq!(code.len(), 6),
         &StopFlag::new(),
     );
-    assert!(matches!(refused, Err(RemoteError::Refused(why)) if why == "not accepted"));
+    assert!(matches!(
+        refused,
+        Err(RemoteError::Refused(Refusal::NotAccepted))
+    ));
     let unknown = RemoteEngine::connect(connection(bridge.port), &board(), &guess());
-    assert!(matches!(unknown, Err(RemoteError::Refused(why)) if why == "not paired"));
+    assert!(matches!(
+        unknown,
+        Err(RemoteError::Refused(Refusal::NotPaired))
+    ));
 }
 
 /// The computer off: the board's own engine plays, and says why.
@@ -252,7 +258,8 @@ fn the_boards_engine_takes_over() {
     assert!(engine.trouble().is_some());
 }
 
-/// The computer off, and no engine on the board: a failure, which is no resignation.
+/// The computer off, and no engine on the board: a failure, which is no resignation. It is
+/// logged once, however often the computer is asked.
 #[test]
 fn a_computer_out_of_reach_is_a_failure() {
     let connect = Box::new(|| {
@@ -262,11 +269,18 @@ fn a_computer_out_of_reach_is_a_failure() {
     });
     let mut engine = RemoteOrLocal::new(connect, None);
     let start = Chess::default();
-    let result = engine.go(&start, std::slice::from_ref(&start), &Limits::default());
+    let (result, logged) = warnings(|| {
+        engine.new_game();
+        engine.go(&start, std::slice::from_ref(&start), &Limits::default())
+    });
     assert!(result.is_none());
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    let Some(EngineError::Unreachable(cause)) = engine.failure() else {
+        panic!("out of reach")
+    };
     assert!(matches!(
-        engine.failure(),
-        Some(EngineError::Unreachable(_))
+        cause.downcast_ref(),
+        Some(RemoteError::Io(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused
     ));
 }
 
@@ -283,7 +297,7 @@ impl Engine for Broken {
     }
 
     fn failure(&self) -> Option<EngineError> {
-        Some(EngineError::NoSearch("no thread".into()))
+        Some(EngineError::no_search("no thread"))
     }
 }
 
@@ -299,10 +313,7 @@ fn the_boards_engine_failing_is_a_failure() {
     let start = Chess::default();
     let result = engine.go(&start, std::slice::from_ref(&start), &Limits::default());
     assert!(result.is_none());
-    assert_eq!(
-        engine.failure(),
-        Some(EngineError::NoSearch("no thread".into()))
-    );
+    assert!(matches!(engine.failure(), Some(EngineError::NoSearch(_))));
 }
 
 /// The connection cut during a search: the engine says why it has no move.
@@ -320,7 +331,7 @@ fn a_connection_cut_during_a_search_is_a_failure() {
     let cut = conn.try_clone().expect("the same connection");
     let mut engine =
         RemoteEngine::connect(Box::new(conn), &board(), &paired.token).expect("admitted");
-    assert_eq!(engine.failure(), None);
+    assert!(engine.failure().is_none());
     cut.shutdown(std::net::Shutdown::Both).expect("cut");
     let start = Chess::default();
     let result = engine.go(&start, std::slice::from_ref(&start), &Limits::default());
@@ -458,7 +469,7 @@ fn without_room_for_its_thread_nothing_is_waited_for() {
     service.send(Request::Pair("b1d9e".into()));
     let failed = next();
     assert!(
-        matches!(&failed, Event::NotPaired { id, why: NotPaired::Failed(_) } if id == "b1d9e"),
+        matches!(&failed, Event::NotPaired { id, why: NotPaired::NoAnswer } if id == "b1d9e"),
         "{failed:?}"
     );
 }
@@ -519,5 +530,49 @@ fn a_pairing_that_fails_says_why() {
     assert_eq!(why(port, false), NotPaired::NotABridge);
     server.join().expect("the server");
     // Its port is closed since.
-    assert!(matches!(why(port, false), NotPaired::Failed(_)));
+    assert_eq!(why(port, false), NotPaired::NoAnswer);
+    let busy = bridge(|| Answer::Busy);
+    assert_eq!(why(busy.port, false), NotPaired::Busy);
+}
+
+/// Secrets that cannot be written, as on a board whose NVS is full.
+struct ReadOnly;
+
+impl femtochess_platform::Secrets for ReadOnly {
+    fn get(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn set(&mut self, _key: &str, _value: &str) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::StorageFull.into())
+    }
+
+    fn remove(&mut self, _key: &str) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Without its id, which it cannot keep, the board pairs with nobody: the player is told why.
+#[test]
+fn a_board_that_keeps_no_secret_does_not_pair() {
+    use femtochess_remote::service::{Event, NotPaired, Request, Service};
+    let bridge = bridge(|| Answer::Accepted);
+    let network = Arc::new(Here(bridge.port));
+    let service =
+        Service::start(Arc::new(StdThreads), network, Box::new(ReadOnly)).expect("the service");
+    service.send(Request::Pair("b1d9e".into()));
+    let event = loop {
+        if let Some(event) = service.poll() {
+            break event;
+        }
+        std::thread::yield_now();
+    };
+    let why = NotPaired::NotKept;
+    assert_eq!(
+        event,
+        Event::NotPaired {
+            id: "b1d9e".into(),
+            why
+        }
+    );
 }

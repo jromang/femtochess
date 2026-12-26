@@ -210,7 +210,7 @@ impl Machine {
 
 use shakmaty::{CastlingSide, Chess, File, Move, Rank, Role, Square};
 
-use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, FollowError, Hands, Shown, move_from_to};
 
 /// Where the program keeps what the interface reads (Ronco's interface): the last move's two
 /// squares (file and rank, 0 to 7, as the board is shown), the cursor's square, the move
@@ -282,7 +282,7 @@ impl Machine {
             self.press(button, TAP, stop)?;
         }
         if (self.ram(CURSOR_FILE), self.ram(CURSOR_RANK)) != (x, y) {
-            return Err(Halt::Crashed);
+            return Err(Halt::Refused);
         }
         self.press(Button::A, FINGER, stop)
     }
@@ -389,7 +389,7 @@ impl Hands for Machine {
     /// passant: it goes astray after one): the machine cannot follow the game.
     fn play(&mut self, _position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if m.is_en_passant() || m.promotion().is_some_and(|role| role != Role::Queen) {
-            return Err(Halt::Stopped);
+            return Err(Halt::Refused);
         }
         match m {
             Move::Castle { king, rook } => {
@@ -452,25 +452,25 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let start = self.seconds();
         let mut steady = Steady::new(STEADY, start);
         let mut changed = 0;
         while self.seconds() - start < longest {
-            self.run(LOOK, stop).ok()?;
+            self.run(LOOK, stop)?;
             if self.ram(MOVES) != self.moves {
                 changed += 1;
             }
             let shown = self.shown_move(position);
             if let Some((m, at)) = steady.look(shown, self.seconds()) {
                 self.moves = self.ram(MOVES);
-                return Some(Shown { m, at });
+                return Ok(Shown { m, at });
             }
             if changed > 4 * STEADY && shown.is_none() {
-                return None;
+                return Err(FollowError::Illegal);
             }
         }
-        None
+        Err(FollowError::Silent)
     }
 }
 

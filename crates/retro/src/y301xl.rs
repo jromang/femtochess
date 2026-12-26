@@ -218,7 +218,7 @@ impl Machine {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 /// An LED on for this share of a look is lit.
@@ -278,7 +278,7 @@ impl PressureBoard for Machine {
         if role == Role::Queen {
             Ok(())
         } else {
-            Err(Halt::Crashed)
+            Err(Halt::Refused)
         }
     }
 
@@ -322,10 +322,10 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         let Shown { m, at } = pressure::answer(self, position, longest, stop)?;
-        self.taken_pawn(m, stop).ok()?;
-        Some(Shown { m, at })
+        self.taken_pawn(m, stop)?;
+        Ok(Shown { m, at })
     }
 }
 

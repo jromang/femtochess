@@ -8,6 +8,7 @@ use std::time::UNIX_EPOCH;
 
 use femtochess_bounded::read_whole;
 use femtochess_platform::{Files, ReadSeek};
+use log::warn;
 
 /// The card's free space, in bytes, as the host can tell it: the board's file system's (FAT's),
 /// the PC's folder's.
@@ -168,7 +169,9 @@ impl Files for FolderFiles {
     fn list(&self, path: &str) -> std::io::Result<Vec<String>> {
         match std::fs::read_dir(self.resolve(path)?) {
             Ok(entries) => Ok(entries
-                .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+                .filter_map(|entry| entry.inspect_err(|e| warn!("{path}: {e}")).ok())
+                // A path is text here: another name cannot be asked for.
+                .filter_map(|entry| entry.file_name().into_string().ok())
                 .collect()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
             Err(e) => Err(e),

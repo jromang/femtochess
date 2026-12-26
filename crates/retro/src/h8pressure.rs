@@ -7,7 +7,7 @@ use crate::{
     cpu::h8::{Board, Core, Part},
     devices::board::Buttons,
     devices::leds::{self, LedMatrix},
-    follow::{Clocked, Halt, Hands, Shown},
+    follow::{Clocked, FollowError, Halt, Hands, Shown},
     opponent::{Program, number_in, square_named},
     player::pressure::{self, PAUSE, PressureBoard},
     rom::VerifiedSet,
@@ -423,7 +423,12 @@ impl Hands for Machine {
             Prisma => self.key(2, 2, stop),
         }
     }
-    fn answer_within(&mut self, p: &Chess, longest: f64, stop: &dyn Fn() -> bool) -> Option<Shown> {
+    fn answer_within(
+        &mut self,
+        p: &Chess,
+        longest: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Shown, FollowError> {
         pressure::answer(self, p, longest, stop)
     }
 }

@@ -34,7 +34,7 @@ fn main() {
         let (mut total, mut longest, mut moves) = (0.0f64, 0.0f64, 0);
         while moves < 40 && !position.is_game_over() {
             let start = Instant::now();
-            let Some(m) = micro.find(&position, &history, &StopFlag::new()) else {
+            let Ok(Some(m)) = micro.find(&position, &history, &StopFlag::new()) else {
                 break;
             };
             let took = start.elapsed().as_secs_f64();

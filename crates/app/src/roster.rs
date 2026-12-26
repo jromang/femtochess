@@ -10,7 +10,7 @@ use femtochess_platform::{ThreadClass, Threads};
 use femtochess_storage::FolderFiles;
 use log::{info, warn};
 
-use crate::engines::{Computer, EngineBook, Engines, Error, OpponentSpec, Plan, Ready};
+use crate::engines::{Computer, EngineBook, Engines, OpponentSpec, Plan, Ready};
 use crate::request::{EngineWorker, Info, Policy, Reply, RequestId};
 
 /// What an engine is there for.
@@ -128,7 +128,7 @@ impl EngineRoster {
         pace: Pace,
         together: bool,
         prefs: &Preferences,
-    ) -> Result<EngineRoster, Error> {
+    ) -> std::io::Result<EngineRoster> {
         let spec = OpponentSpec::of(prefs, engines.plays(prefs.opponent));
         let replies = Inbox::default();
         let plan = engines.build(&spec, prefs.elo);

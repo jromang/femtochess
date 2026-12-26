@@ -383,7 +383,7 @@ fn piece_of(code: u8) -> Option<Role> {
 
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Hands, Shown};
+use crate::follow::{Clocked, FollowError, Hands, Shown};
 use crate::player::sensory::{self, FINGER, Sensory};
 
 /// An LED on for this share of a look is lit.
@@ -402,8 +402,7 @@ impl Level {
     fn parse(model: Model, text: &str) -> Option<Level> {
         let text = text.trim().to_ascii_lowercase();
         if !model.forte() {
-            let n: u8 = text.parse().ok()?;
-            return (1..=14).contains(&n).then_some(Level::Number(n));
+            return crate::opponent::number_in(&text, 1..=14).map(Level::Number);
         }
         let (square, controls) = text.split_once(' ').unwrap_or((&text, ""));
         let mut chars = square.chars();
@@ -590,12 +589,12 @@ impl Sensory for Machine {
     }
 
     /// The Expert's piece in its board in RAM; the Forte's on its LCD (Ronco's interfaces).
-    fn promotion(&mut self, to: Square) -> Option<Role> {
-        if self.model.forte() {
+    fn promotion(&mut self, to: Square) -> Result<Option<Role>, Halt> {
+        Ok(if self.model.forte() {
             seg7::piece(self.lcd()[4] & 0x7f)
         } else {
             self.program_piece(to)
-        }
+        })
     }
 }
 
@@ -624,7 +623,7 @@ impl Hands for Machine {
         position: &Chess,
         longest: f64,
         stop: &dyn Fn() -> bool,
-    ) -> Option<Shown> {
+    ) -> Result<Shown, FollowError> {
         sensory::answer(self, position, longest, stop)
     }
 }

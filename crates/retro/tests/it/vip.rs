@@ -106,7 +106,7 @@ fn every_level_is_taken() {
             m.run(1.0, &NEVER).expect("runs");
             m.press(Key::Level, 0.6, &NEVER).expect("runs");
             m.run(1.0, &NEVER).expect("runs");
-            assert_eq!(m.shown_level(), Some(n), "{model:?} {name}");
+            assert_eq!(m.shown_level(), Ok(Some(n)), "{model:?} {name}");
         }
     }
 }

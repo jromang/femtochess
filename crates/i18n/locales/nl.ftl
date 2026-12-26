@@ -718,6 +718,14 @@ could-not-join = Verbinden met “{ $ssid }” mislukt: { $why }.
 own-network = { $network } · wachtwoord { $password }
 page-address = Geen pagina? Open { $address }
 
+## Settings › FemtoChess Web
+
+web-enable = Aan
+web-disable = Uit
+web-trusted = Alleen op een vertrouwd lokaal netwerk
+web-paired = Gekoppeld
+web-restart = Herstart om te koppelen
+
 ## Settings › Date and time, the time zones, the time set by hand, the clock at rest
 
 date-and-time = Datum en tijd

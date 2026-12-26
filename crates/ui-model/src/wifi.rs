@@ -4,7 +4,7 @@
 use femtochess_platform::WifiFailure;
 use femtochess_wifi::service::{Setup, State};
 
-use crate::{Action, Command, Language, Qr, text};
+use crate::{Action, Command, Language, Qr, Ui, text};
 
 /// The Wi-Fi screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,14 +22,14 @@ pub struct WifiView {
 }
 
 /// The settings list's line.
-pub(crate) fn summary(lang: Language, ui: &crate::Ui) -> String {
-    if let Some(ip) = ui.ethernet {
-        return format!("Ethernet · {ip}");
+pub(crate) fn summary(lang: Language, ui: &Ui) -> String {
+    if let Some(ip) = ui.network.ethernet {
+        return format!("{} · {ip}", text::ETHERNET);
     }
-    if !ui.has_radio {
+    if !ui.network.has_radio {
         return text::offline(lang);
     }
-    match &ui.wifi {
+    match &ui.network.wifi {
         State::Starting => text::checking_wifi(lang),
         State::NotSetUp => text::not_set_up(lang),
         State::Offline {
@@ -69,95 +69,40 @@ fn view(
     }
 }
 
-pub(crate) fn wifi_view(lang: Language, ui: &crate::Ui) -> WifiView {
-    if !ui.has_radio {
-        return view(lang, "Ethernet", summary(lang, ui), Vec::new());
+pub(crate) fn wifi_view(lang: Language, ui: &Ui) -> WifiView {
+    if !ui.network.has_radio {
+        return view(lang, text::ETHERNET, summary(lang, ui), Vec::new());
     }
-    let mut page = station_view(lang, &ui.wifi);
-    if ui.ethernet.is_some() && !matches!(ui.wifi, State::SettingUp(_)) {
+    let mut page = station_view(lang, &ui.network.wifi);
+    if ui.network.ethernet.is_some() && !matches!(ui.network.wifi, State::SettingUp(_)) {
         page.detail = summary(lang, ui);
     }
     page
 }
 
-pub(crate) fn web_view(
-    lang: Language,
-    url: Option<&str>,
-    code: Option<&str>,
-    error: bool,
-) -> WifiView {
-    let (enable, disable, hint, paired, expired) = match lang {
-        Language::En => (
-            "Enable",
-            "Disable",
-            "Trusted local network only",
-            "Paired",
-            "Restart to pair",
-        ),
-        Language::Fr => (
-            "Activer",
-            "Désactiver",
-            "Réseau local de confiance uniquement",
-            "Associé",
-            "Relancer pour associer",
-        ),
-        Language::De => (
-            "Aktivieren",
-            "Deaktivieren",
-            "Nur im vertrauten lokalen Netz",
-            "Verbunden",
-            "Zum Koppeln neu starten",
-        ),
-        Language::It => (
-            "Attiva",
-            "Disattiva",
-            "Solo su una rete locale fidata",
-            "Associato",
-            "Riavvia per associare",
-        ),
-        Language::Es => (
-            "Activar",
-            "Desactivar",
-            "Solo en una red local de confianza",
-            "Vinculado",
-            "Reinicia para vincular",
-        ),
-        Language::Nl => (
-            "Aan",
-            "Uit",
-            "Alleen op een vertrouwd lokaal netwerk",
-            "Gekoppeld",
-            "Herstart om te koppelen",
-        ),
+fn web_view(lang: Language, url: Option<&str>, code: Option<&str>, error: bool) -> WifiView {
+    let headline = match (url, code) {
+        (None, _) => text::FEMTOCHESS_WEB.into(),
+        (Some(_), Some("")) => text::web_paired(lang),
+        (Some(_), Some(_)) => text::QR_PIN.into(),
+        (Some(_), None) => text::web_restart(lang),
     };
-    let mut page = view(
-        lang,
-        if url.is_some() {
-            match code {
-                Some("") => paired,
-                Some(_) => "QR / PIN",
-                None => expired,
-            }
-        } else {
-            "FemtoChess Web"
-        },
-        url.map_or_else(
-            || {
-                if error {
-                    text::offline(lang)
-                } else {
-                    hint.into()
-                }
-            },
-            str::to_owned,
-        ),
-        vec![Action::new(
-            if url.is_some() { disable } else { enable },
-            Command::ToggleWeb,
-        )],
-    );
-    page.title = "FemtoChess Web".into();
-    page.problem = error;
+    let words = match url {
+        Some(url) => url.into(),
+        None if error => text::offline(lang),
+        None => text::web_trusted(lang),
+    };
+    let button = if url.is_some() {
+        text::web_disable(lang)
+    } else {
+        text::web_enable(lang)
+    };
+    let actions = vec![Action::new(button, Command::ToggleWeb)];
+    let mut page = WifiView {
+        title: text::FEMTOCHESS_WEB.into(),
+        problem: error,
+        ..view(lang, headline, words, actions)
+    };
     if let (Some(url), Some(pin)) = (url, code)
         && !pin.is_empty()
     {
@@ -238,15 +183,82 @@ fn setting_up(lang: Language, setup: &Setup) -> WifiView {
     v
 }
 
+/// The network as the board has it.
+#[derive(Clone, Debug)]
+pub(crate) struct Network {
+    pub(crate) ethernet: Option<std::net::Ipv4Addr>,
+    pub(crate) has_radio: bool,
+    /// Where the board stands with Wi-Fi.
+    pub(crate) wifi: State,
+    /// FemtoChess Web's page.
+    pub(crate) web: Option<WifiView>,
+}
+
+impl Default for Network {
+    fn default() -> Network {
+        Network {
+            ethernet: None,
+            has_radio: true,
+            wifi: State::default(),
+            web: None,
+        }
+    }
+}
+
+impl Ui {
+    pub(crate) fn web_page(&self) -> WifiView {
+        let closed = || web_view(self.language(), None, None, false);
+        self.network.web.clone().unwrap_or_else(closed)
+    }
+
+    /// News from the Wi-Fi.
+    pub fn on_wifi(&mut self, state: State) {
+        self.network.wifi = state;
+    }
+
+    pub fn on_ethernet(&mut self, ip: Option<std::net::Ipv4Addr>, has_radio: bool) {
+        self.network.ethernet = ip;
+        self.network.has_radio = has_radio;
+    }
+
+    pub fn online(&self) -> bool {
+        self.network.ethernet.is_some() || matches!(self.network.wifi, State::Connected { .. })
+    }
+
+    pub fn wifi(&self) -> &State {
+        &self.network.wifi
+    }
+
+    pub fn web_status(&mut self, url: Option<&str>, code: Option<&str>, error: bool) {
+        if let Some(view) = &self.network.web
+            && view.qr.is_none()
+            && url == Some(view.text.as_str())
+        {
+            return;
+        }
+        self.network.web = Some(web_view(self.language(), url, code, error));
+    }
+
+    /// The network has an address but the local server failed to start.
+    pub fn web_start_error(&mut self, ip: std::net::IpAddr, error: &std::io::Error) {
+        let mut view = web_view(self.language(), None, None, true);
+        view.text = error.to_string();
+        view.detail = ip.to_string();
+        self.network.web = Some(view);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Ui, View, view as screen};
+    use crate::{View, view as screen};
     use femtochess_core::preferences::{Opponent, Preferences};
     use femtochess_core::session::{Session, Settings};
     use femtochess_wifi::service::Request;
     use std::net::{IpAddr, Ipv4Addr};
     use std::time::Duration;
+
+    const EN: Language = Language::En;
 
     fn setup(phone: bool) -> State {
         State::SettingUp(Box::new(Setup {
@@ -276,7 +288,7 @@ mod tests {
             .iter()
             .find(|r| r.command == Command::OpenWifi)
             .expect("a Wi-Fi row");
-        assert_eq!(row.value, "Not set up");
+        assert_eq!(row.value, text::not_set_up(EN));
 
         ui.apply(&mut s, Command::OpenWifi, t);
         let View::Wifi(page) = screen(&s, &ui, "Maia", t) else {
@@ -284,7 +296,7 @@ mod tests {
         };
         assert_eq!(page.actions[0].command, Command::WifiSetup);
         let applied = ui.apply(&mut s, Command::WifiSetup, t);
-        assert_eq!(applied.wifi, [Request::Setup(Language::En)]);
+        assert_eq!(applied.wifi, [Request::Setup(EN)]);
 
         // The QR code until a phone is on the page; then the page's address and what failed.
         ui.on_wifi(setup(false));
@@ -292,16 +304,17 @@ mod tests {
             panic!("wifi")
         };
         assert!(page.qr.is_some());
-        assert_eq!(page.detail, "FemtoChess-A1B2 · password 48213977");
+        assert_eq!(
+            page.detail,
+            text::own_network(EN, "FemtoChess-A1B2", "48213977")
+        );
         ui.on_wifi(setup(true));
         let View::Wifi(page) = screen(&s, &ui, "Maia", t) else {
             panic!("wifi")
         };
         assert!(page.qr.is_none() && page.problem);
-        assert!(
-            page.text
-                .starts_with("Could not join “Home”: wrong password.")
-        );
+        let why = text::could_not_join(EN, "Home", &text::wrong_password(EN));
+        assert!(page.text.starts_with(&why));
 
         // Leaving the screen closes the board's network.
         let applied = ui.apply(&mut s, Command::CloseSettings, t);
@@ -317,8 +330,11 @@ mod tests {
             panic!("wifi")
         };
         assert_eq!(
-            (page.headline.as_str(), page.text.as_str()),
-            ("Home", "Connected · 192.168.1.20")
+            (page.headline.as_str(), page.text),
+            (
+                "Home",
+                format!("{} · 192.168.1.20", text::wifi_connected(EN))
+            )
         );
         let applied = ui.apply(&mut s, Command::WifiForget, t);
         assert_eq!(applied.wifi, [Request::Forget("Home".into())]);

@@ -44,8 +44,8 @@ i = s.index('        _ => &[],\n    }\n}', i)
 s = s[:i] + arms + s[i:]
 open(p, 'w').write(s)
 
-# text.rs
-p = f'{repo}/crates/ui-model/src/text.rs'
+# machines.rs
+p = f'{repo}/crates/ui-model/src/text/machines.rs'
 s = open(p).read()
 i = s.index('        _ => "Turochamp 1948",')
 add = ''.join(f'        "{m["set"]}" => {rust_str(m["name"])},\n' for m in machines)

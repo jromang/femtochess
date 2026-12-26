@@ -519,7 +519,7 @@ impl<R: Read + Seek> Puzzles<R> {
         wanted: &Wanted,
         board: &Board,
         seen: &dyn Fn(&[u8]) -> bool,
-        random: &mut u64,
+        random: &mut Xorshift64,
     ) -> Result<Option<Puzzle>, Error> {
         let mut read = [false; STEPS];
         // The closest: seen last, the pieces to handle; its record.
@@ -538,8 +538,7 @@ impl<R: Read + Seek> Puzzles<R> {
                 && candidates < ENOUGH
                 && bytes_read < if candidates == 0 { LAST } else { BUDGET }
             {
-                *random = Xorshift64::after(*random).draw();
-                let step = steps.swap_remove((*random % steps.len() as u64) as usize);
+                let step = steps.swap_remove((random.draw() % steps.len() as u64) as usize);
                 read[step] = true;
                 bytes_read += self.each_record(step, &mut chunk, |bytes| {
                     let Some(raw) = Raw::new(bytes) else {
@@ -661,7 +660,7 @@ mod tests {
 
     fn pick(wanted: Wanted, board: &Board) -> Option<Puzzle> {
         file()
-            .pick(&wanted, board, &|_| false, &mut 7)
+            .pick(&wanted, board, &|_| false, &mut Xorshift64::new(7))
             .expect("read")
     }
 
@@ -722,11 +721,11 @@ mod tests {
         let first = pick(any, &Board::new()).expect("a puzzle").id;
         let seen = |id: &[u8]| id == first.as_bytes();
         let other = file()
-            .pick(&any, &Board::new(), &seen, &mut 7)
+            .pick(&any, &Board::new(), &seen, &mut Xorshift64::new(7))
             .expect("read")
             .expect("a puzzle");
         assert_ne!(other.id, first);
-        let all = file().pick(&any, &Board::new(), &|_| true, &mut 7);
+        let all = file().pick(&any, &Board::new(), &|_| true, &mut Xorshift64::new(7));
         assert!(all.expect("read").is_some());
     }
 
@@ -806,7 +805,7 @@ mod tests {
         };
         let ids = std::cell::RefCell::new(std::collections::BTreeSet::new());
         let seen = |id: &[u8]| !ids.borrow_mut().insert(id.to_vec());
-        let picked = puzzles.pick(&wanted, &Board::new(), &seen, &mut 7);
+        let picked = puzzles.pick(&wanted, &Board::new(), &seen, &mut Xorshift64::new(7));
         assert!(picked.expect("read").is_some());
         assert_eq!(ids.borrow().len(), 4001);
     }

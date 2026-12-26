@@ -7,11 +7,13 @@
 
 use std::time::Duration;
 
-use femtochess_core::session::Session;
+use femtochess_core::session::{NOTE_DURATION, Session};
 use femtochess_platform::Part;
 use femtochess_update::{Available, Failure, Request, State};
 
-use crate::{Action, Command, Language, Ui, View, text};
+use crate::command::UpdateCommand;
+use crate::navigation::Touch;
+use crate::{Action, Command, Language, Power, Ui, View, text};
 
 /// How long the news of a release, or of an update done, stays on Home.
 pub(crate) const NEWS: Duration = Duration::from_secs(10);
@@ -211,7 +213,147 @@ fn rows(lang: Language, updates: &Updates) -> Vec<UpdateRow> {
     rows
 }
 
+/// The page, as the updates stand.
+fn page(lang: Language, updates: &Updates) -> UpdatesView {
+    let version = updates.version.as_str();
+    let check = Action::new(text::updates_check_now(lang), Command::CheckUpdates);
+    let bytes = updates.bytes();
+    let download = Action::new(
+        text::updates_download(lang, &size(lang, bytes)),
+        Command::DownloadUpdate,
+    );
+    // The release under way; the firmware that runs, when it was not found by this board.
+    let release = updates
+        .found
+        .as_ref()
+        .map_or_else(|| version.to_string(), |found| found.release.to_string());
+    let mut view = UpdatesView {
+        title: text::updates(lang),
+        headline: text::updates_firmware(lang, version),
+        text: String::new(),
+        problem: false,
+        progress: None,
+        // The chosen items remain visible (read only) during the transfer.
+        rows: match updates.state {
+            State::Available(_) | State::Failed(_) | State::Downloading { .. } => {
+                rows(lang, updates)
+            }
+            _ => Vec::new(),
+        },
+        actions: Vec::new(),
+    };
+    match &updates.state {
+        State::Idle => {
+            view.text = text::updates_text_not_checked(lang);
+            view.actions = vec![check];
+        }
+        State::Checking => {
+            view.text = text::updates_text_checking(lang);
+        }
+        State::UpToDate { version: release } => {
+            view.text = text::updates_text_up_to_date(lang, &release.to_string());
+            view.actions = vec![check];
+        }
+        State::Available(found) if found.changes() => {
+            view.headline = text::updates_release(lang, &found.release.to_string());
+            view.text = text::updates_text_available(lang, version);
+            view.actions = vec![download, check];
+        }
+        // Items offered, nothing else: a download once one is taken.
+        State::Available(found) => {
+            view.text = text::updates_text_offered(lang, &found.release.to_string());
+            view.actions = if bytes > 0 {
+                vec![download, check]
+            } else {
+                vec![check]
+            };
+        }
+        State::Downloading { done, total, file } => {
+            view.headline = text::updates_downloading_release(lang, &release);
+            view.text = text::updates_progress(lang, &size(lang, *done), &size(lang, *total));
+            if !file.is_empty() {
+                view.text.push_str(" · ");
+                view.text.push_str(file_name(file));
+            }
+            view.progress = Some(((*done as f64) / (*total).max(1) as f64).min(1.0) as f32);
+            view.actions = vec![Action::new(text::cancel(lang), Command::CancelUpdate)];
+        }
+        State::Ready { firmware: true } => {
+            view.headline = text::updates_ready_headline(lang, &release);
+            view.text = text::updates_text_ready(lang);
+            view.actions = vec![Action::new(
+                text::updates_restart_to_install(lang),
+                Command::RestartToUpdate,
+            )];
+        }
+        State::Ready { firmware: false } => {
+            view.headline = text::updates_ready_files_headline(lang);
+            view.text = text::updates_text_ready_files(lang);
+            view.actions = vec![Action::new(
+                text::updates_restart_to_use(lang),
+                Command::RestartToUpdate,
+            )];
+        }
+        State::Installing => {
+            view.headline = text::updates_installing(lang, &release);
+            view.text = text::updates_text_installing(lang);
+        }
+        State::Failed(failure) => {
+            view.text = failed(lang, failure);
+            view.problem = true;
+            // A download that failed is tried again; else the check.
+            view.actions = if updates.release().is_some() || !updates.taken().is_empty() {
+                vec![
+                    Action::new(text::try_again(lang), Command::DownloadUpdate),
+                    check,
+                ]
+            } else {
+                vec![Action::new(text::try_again(lang), Command::CheckUpdates)]
+            };
+        }
+    }
+    view
+}
+
 impl Ui {
+    pub(crate) fn update_command(&mut self, command: UpdateCommand, touch: &mut Touch<'_>) {
+        let (session, applied) = (&*touch.session, &mut touch.applied);
+        match command {
+            UpdateCommand::CheckUpdates => {
+                if self.update_idle() && !self.game_in_progress(session) {
+                    applied.update.push(Request::Check);
+                }
+            }
+            UpdateCommand::ToggleOffer(at) => self.toggle_offer(at),
+            UpdateCommand::DownloadUpdate => {
+                applied.update.extend(self.download_update(session));
+            }
+            UpdateCommand::CancelUpdate => {
+                if matches!(self.updates.state, State::Downloading { .. }) {
+                    applied.update.push(Request::Cancel);
+                }
+            }
+            UpdateCommand::RestartToUpdate => {
+                if let State::Ready { firmware } = self.updates.state
+                    && !self.game_in_progress(session)
+                {
+                    if firmware {
+                        self.updates.state = State::Installing;
+                        applied.install = true;
+                    } else {
+                        applied.power = Some(Power::Restart);
+                        let notice = text::restarting(self.language());
+                        self.notice = Some((notice, touch.now + NOTE_DURATION));
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn update_summary(&self) -> String {
+        summary(self.language(), &self.updates)
+    }
+
     /// The firmware's version, which the settings show.
     pub fn set_firmware_version(&mut self, version: impl Into<String>) {
         self.updates.version = version.into();
@@ -349,121 +491,21 @@ impl Ui {
     }
 
     /// Share the device's choices and explanations without changing its language.
-    #[expect(clippy::too_many_lines, reason = "to be split by #287")]
     pub fn updates_view_in(&self, session: &Session, lang: Language) -> UpdatesView {
-        let updates = &self.updates;
-        let version = updates.version.as_str();
-        let in_game = self.game_in_progress(session);
+        let mut view = page(lang, &self.updates);
+        // What the device or the moment does not allow: said in place of the buttons.
         let no_wifi = crate::device::missing(lang, &self.capabilities, Part::Wifi);
         let no_card = crate::device::missing(lang, &self.capabilities, Part::Card);
-        let check = Action::new(text::updates_check_now(lang), Command::CheckUpdates);
-        let bytes = updates.bytes();
-        let download = Action::new(
-            text::updates_download(lang, &size(lang, bytes)),
-            Command::DownloadUpdate,
-        );
-        let firmware_headline = text::updates_firmware(lang, version);
-        let mut view = UpdatesView {
-            title: text::updates(lang),
-            headline: firmware_headline.clone(),
-            text: String::new(),
-            problem: false,
-            progress: None,
-            // The chosen items remain visible (read only) during the transfer.
-            rows: match updates.state {
-                State::Available(_) | State::Failed(_) | State::Downloading { .. } => {
-                    rows(lang, updates)
-                }
-                _ => Vec::new(),
-            },
-            actions: Vec::new(),
-        };
-        match &updates.state {
-            State::Idle => {
-                view.text = text::updates_text_not_checked(lang);
-                view.actions = vec![check];
-            }
-            State::Checking => {
-                view.text = text::updates_text_checking(lang);
-            }
-            State::UpToDate { version: release } => {
-                view.text = text::updates_text_up_to_date(lang, &release.to_string());
-                view.actions = vec![check];
-            }
-            State::Available(found) if found.changes() => {
-                view.headline = text::updates_release(lang, &found.release.to_string());
-                view.text = text::updates_text_available(lang, version);
-                view.actions = vec![download, check];
-            }
-            // Items offered, nothing else: a download once one is taken.
-            State::Available(found) => {
-                view.text = text::updates_text_offered(lang, &found.release.to_string());
-                view.actions = if bytes > 0 {
-                    vec![download, check]
-                } else {
-                    vec![check]
-                };
-            }
-            State::Downloading { done, total, file } => {
-                let release = updates.found.as_ref().map(|f| f.release.to_string());
-                view.headline =
-                    text::updates_downloading_release(lang, release.as_deref().unwrap_or(version));
-                view.text = text::updates_progress(lang, &size(lang, *done), &size(lang, *total));
-                if !file.is_empty() {
-                    view.text.push_str(" · ");
-                    view.text.push_str(file_name(file));
-                }
-                view.progress = Some(((*done as f64) / (*total).max(1) as f64).min(1.0) as f32);
-                view.actions = vec![Action::new(text::cancel(lang), Command::CancelUpdate)];
-            }
-            State::Ready { firmware: true } => {
-                let release = updates.found.as_ref().map(|f| f.release.to_string());
-                view.headline =
-                    text::updates_ready_headline(lang, release.as_deref().unwrap_or(version));
-                view.text = text::updates_text_ready(lang);
-                view.actions = vec![Action::new(
-                    text::updates_restart_to_install(lang),
-                    Command::RestartToUpdate,
-                )];
-            }
-            State::Ready { firmware: false } => {
-                view.headline = text::updates_ready_files_headline(lang);
-                view.text = text::updates_text_ready_files(lang);
-                view.actions = vec![Action::new(
-                    text::updates_restart_to_use(lang),
-                    Command::RestartToUpdate,
-                )];
-            }
-            State::Installing => {
-                let release = updates.found.as_ref().map(|f| f.release.to_string());
-                view.headline =
-                    text::updates_installing(lang, release.as_deref().unwrap_or(version));
-                view.text = text::updates_text_installing(lang);
-            }
-            State::Failed(failure) => {
-                view.text = failed(lang, failure);
-                view.problem = true;
-                // A download that failed is tried again; else the check.
-                view.actions = if updates.release().is_some() || !updates.taken().is_empty() {
-                    vec![
-                        Action::new(text::try_again(lang), Command::DownloadUpdate),
-                        check,
-                    ]
-                } else {
-                    vec![Action::new(text::try_again(lang), Command::CheckUpdates)]
-                };
-            }
-        }
-        // What the device or the moment does not allow: said in place of the buttons.
+        let after_the_game = self
+            .game_in_progress(session)
+            .then(|| text::updates_after_the_game(lang));
         let blocked = |action: &Action| match action.command {
-            Command::CheckUpdates => no_wifi
-                .clone()
-                .or_else(|| in_game.then(|| text::updates_after_the_game(lang))),
+            Command::CheckUpdates => no_wifi.clone().or_else(|| after_the_game.clone()),
             Command::DownloadUpdate => no_wifi
                 .clone()
                 .or_else(|| no_card.clone())
-                .or_else(|| in_game.then(|| text::updates_after_the_game(lang))),
-            Command::RestartToUpdate => in_game.then(|| text::updates_after_the_game(lang)),
+                .or_else(|| after_the_game.clone()),
+            Command::RestartToUpdate => after_the_game.clone(),
             _ => None,
         };
         if let Some(why) = view.actions.iter().find_map(blocked) {
@@ -476,423 +518,4 @@ impl Ui {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Power, UpdateRequest, View, view};
-    use femtochess_core::board::{Orientation, codes_from_board};
-    use femtochess_core::preferences::{Opponent, Preferences};
-    use femtochess_core::session::Settings;
-    use femtochess_core::shakmaty::{Board, Square};
-    use femtochess_platform::Capabilities;
-    use femtochess_update::{NewFile, NewFirmware, Offer, Version};
-
-    const T: Duration = Duration::ZERO;
-
-    fn version(text: &str) -> Version {
-        Version::parse(text).expect("a version")
-    }
-
-    /// Release 0.2.0: its firmware, Maia's new weights, two voices, a file withdrawn, the Dutch
-    /// voices offered.
-    fn release() -> Available {
-        let file = |item: &str, path: &str, size| NewFile {
-            item: item.into(),
-            path: path.into(),
-            size,
-        };
-        Available {
-            release: version("0.2.0"),
-            firmware: Some(NewFirmware {
-                version: version("0.2.0"),
-                size: 13_885_488,
-            }),
-            files: vec![
-                file(
-                    "Maia-3 5M",
-                    "engines/maia3/maia3-5m-int8.safetensors",
-                    5_363_496,
-                ),
-                file("English voices", "voices/en-al.opus", 812_000),
-                file("English voices", "voices/en-al.json", 4_000),
-            ],
-            bytes: 13_885_488 + 5_363_496 + 812_000 + 4_000,
-            removed: 1,
-            offered: vec![Offer {
-                id: "voice-nl".into(),
-                title: "Dutch voices".into(),
-                detail: "Christina, Dirk-Jan, Henri".into(),
-                size: 2_400_000,
-            }],
-        }
-    }
-
-    fn ui() -> (Session, Ui) {
-        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-        ui.set_firmware_version("0.1.0");
-        (Session::new(Settings::default()), ui)
-    }
-
-    /// The settings list's last row: Updates.
-    fn row(s: &Session, ui: &Ui) -> (String, String) {
-        let View::Settings(list) = view(s, ui, "Maia", T) else {
-            panic!("the settings")
-        };
-        let row = list.rows.last().expect("a row");
-        assert_eq!(row.command, Command::OpenUpdates);
-        (row.label.clone(), row.value.clone())
-    }
-
-    fn page(s: &Session, ui: &Ui) -> UpdatesView {
-        match view(s, ui, "Maia", T) {
-            View::Updates(page) => page,
-            other => panic!("not the updates' page: {other:?}"),
-        }
-    }
-
-    fn labels(actions: &[Action]) -> Vec<&str> {
-        actions.iter().map(|a| a.label.as_str()).collect()
-    }
-
-    /// The settings' last row: the firmware's version, and where its updates stand.
-    #[test]
-    fn the_row_says_the_version_and_where_the_updates_stand() {
-        let (mut s, mut ui) = ui();
-        ui.apply(&mut s, Command::OpenSettings, T);
-        assert_eq!(
-            row(&s, &ui),
-            ("Updates".to_string(), "0.1.0 · not checked".to_string())
-        );
-        for (state, value) in [
-            (State::Checking, "0.1.0 · checking…"),
-            (
-                State::UpToDate {
-                    version: version("0.1.0"),
-                },
-                "0.1.0 · up to date",
-            ),
-            (State::Available(Box::new(release())), "0.2.0 available"),
-            (
-                State::Downloading {
-                    done: 9_000_000,
-                    total: 20_000_000,
-                    file: "voices/en-al.opus".into(),
-                },
-                "Downloading 45%",
-            ),
-            (State::Ready { firmware: true }, "0.2.0 ready to install"),
-            (State::Ready { firmware: false }, "New files ready"),
-            (State::Failed(Failure::Cut), "0.1.0 · not updated"),
-        ] {
-            ui.on_update(state, T);
-            assert_eq!(row(&s, &ui).1, value);
-        }
-        // A release that only offers items: up to date.
-        let mut offers = release();
-        offers.firmware = None;
-        offers.files.clear();
-        offers.removed = 0;
-        ui.on_update(State::Available(Box::new(offers)), T);
-        assert_eq!(row(&s, &ui).1, "0.1.0 · up to date");
-        // In French.
-        ui.apply(&mut s, Command::SetLanguage(Language::Fr), T);
-        ui.on_update(
-            State::Downloading {
-                done: 9_000_000,
-                total: 20_000_000,
-                file: String::new(),
-            },
-            T,
-        );
-        assert_eq!(row(&s, &ui).1, "Téléchargement\u{a0}: 45\u{a0}%");
-    }
-
-    /// A release found: said on Home and under its Settings tile; its page lists what it brings,
-    /// the offered items to tick; the download asked with them, its progress, its cancel; then
-    /// the install, as the player says.
-    #[test]
-    fn a_release_from_its_news_to_its_install() {
-        let (mut s, mut ui) = ui();
-        ui.on_update(
-            State::Available(Box::new(release())),
-            Duration::from_secs(5),
-        );
-        assert_eq!(
-            ui.notice(Duration::from_secs(14)),
-            Some("FemtoChess 0.2.0 is available: Settings › Updates")
-        );
-        assert_eq!(ui.notice(Duration::from_secs(15)), None, "for a while");
-        let View::Home(home) = view(&s, &ui, "Maia", T) else {
-            panic!("Home")
-        };
-        assert_eq!(home.tiles[5].detail, "0.2.0 available");
-        // The same release again: no news.
-        ui.on_update(
-            State::Available(Box::new(release())),
-            Duration::from_secs(20),
-        );
-        assert_eq!(ui.notice(Duration::from_secs(21)), None);
-
-        ui.apply(&mut s, Command::OpenSettings, T);
-        ui.apply(&mut s, Command::OpenUpdates, T);
-        let shown = page(&s, &ui);
-        assert_eq!(shown.title, "Updates");
-        assert_eq!(shown.headline, "FemtoChess 0.2.0 is available");
-        assert_eq!(
-            shown.text,
-            "You have 0.1.0. Nothing changes until you restart."
-        );
-        let rows: Vec<(&str, &str, Option<bool>)> = shown
-            .rows
-            .iter()
-            .map(|r| (r.label.as_str(), r.value.as_str(), r.ticked))
-            .collect();
-        assert_eq!(
-            rows,
-            [
-                ("Firmware 0.2.0", "13.9 MB", None),
-                ("Maia-3 5M", "maia3-5m-int8.safetensors · 5.4 MB", None),
-                ("English voices", "2 files · 0.82 MB", None),
-                ("Withdrawn", "One file goes from the card", None),
-                (
-                    "Dutch voices",
-                    "2.4 MB · Christina, Dirk-Jan, Henri",
-                    Some(false)
-                ),
-            ]
-        );
-        assert_eq!(labels(&shown.actions), ["Download 20.1 MB", "Check now"]);
-        // The Dutch voices taken: in the download, and its size.
-        let tick = shown.rows[4].command.expect("its touch");
-        ui.apply(&mut s, tick, T);
-        let shown = page(&s, &ui);
-        assert_eq!(shown.rows[4].ticked, Some(true));
-        assert_eq!(shown.actions[0].label, "Download 22.5 MB");
-        let applied = ui.apply(&mut s, Command::DownloadUpdate, T);
-        assert_eq!(
-            applied.update,
-            [UpdateRequest::Download {
-                accepted: vec!["voice-nl".into()]
-            }]
-        );
-        // Under way: its progress, Cancel.
-        ui.on_update(
-            State::Downloading {
-                done: 3_100_000,
-                total: 22_464_984,
-                file: "engines/maia3/maia3-5m-int8.safetensors".into(),
-            },
-            T,
-        );
-        let shown = page(&s, &ui);
-        assert_eq!(shown.headline, "Downloading FemtoChess 0.2.0");
-        assert_eq!(shown.text, "3.1 MB of 22.5 MB · maia3-5m-int8.safetensors");
-        assert!(shown.progress.is_some_and(|p| (p - 0.138).abs() < 0.001));
-        assert_eq!(labels(&shown.actions), ["Cancel"]);
-        // Ticks wait for the end; a check too.
-        ui.apply(&mut s, tick, T);
-        assert_eq!(page(&s, &ui).rows[4].ticked, Some(true));
-        assert!(ui.apply(&mut s, Command::CheckUpdates, T).update.is_empty());
-        let applied = ui.apply(&mut s, Command::CancelUpdate, T);
-        assert_eq!(applied.update, [UpdateRequest::Cancel]);
-        // Ready: the install, as the player says; then the board restarts.
-        ui.on_update(State::Ready { firmware: true }, T);
-        let shown = page(&s, &ui);
-        assert_eq!(shown.headline, "FemtoChess 0.2.0 is ready");
-        assert!(shown.rows.is_empty());
-        assert_eq!(labels(&shown.actions), ["Restart to install"]);
-        let applied = ui.apply(&mut s, Command::RestartToUpdate, T);
-        assert!(applied.install && applied.power.is_none());
-        let shown = page(&s, &ui);
-        assert_eq!(shown.headline, "Installing FemtoChess 0.2.0");
-        assert!(shown.actions.is_empty());
-        assert!(!ui.update_idle());
-    }
-
-    /// The card's new files alone: Restart to use them, which restarts the board.
-    #[test]
-    fn the_cards_files_alone_are_used_after_a_restart() {
-        let (mut s, mut ui) = ui();
-        ui.apply(&mut s, Command::OpenSettings, T);
-        ui.apply(&mut s, Command::OpenUpdates, T);
-        ui.on_update(State::Ready { firmware: false }, T);
-        let shown = page(&s, &ui);
-        assert_eq!(shown.headline, "The new files are on the card");
-        assert_eq!(labels(&shown.actions), ["Restart to use them"]);
-        let applied = ui.apply(&mut s, Command::RestartToUpdate, T);
-        assert_eq!(applied.power, Some(Power::Restart));
-        assert!(!applied.install);
-    }
-
-    /// Not checked, checked, a failure: the version, the check, what went wrong and the way to
-    /// try again; the sizes as the language writes them.
-    #[test]
-    fn checks_and_failures() {
-        let (mut s, mut ui) = ui();
-        ui.apply(&mut s, Command::OpenSettings, T);
-        ui.apply(&mut s, Command::OpenUpdates, T);
-        let shown = page(&s, &ui);
-        assert_eq!(
-            (shown.headline.as_str(), shown.text.as_str()),
-            ("FemtoChess 0.1.0", "Not checked yet.")
-        );
-        assert_eq!(labels(&shown.actions), ["Check now"]);
-        let applied = ui.apply(&mut s, Command::CheckUpdates, T);
-        assert_eq!(applied.update, [UpdateRequest::Check]);
-        ui.on_update(State::Checking, T);
-        assert!(page(&s, &ui).actions.is_empty());
-        ui.on_update(State::Failed(Failure::Offline), T);
-        let shown = page(&s, &ui);
-        assert!(shown.problem);
-        assert_eq!(labels(&shown.actions), ["Try again"]);
-        assert_eq!(shown.actions[0].command, Command::CheckUpdates);
-        ui.on_update(
-            State::UpToDate {
-                version: version("0.1.0"),
-            },
-            T,
-        );
-        assert_eq!(
-            page(&s, &ui).text,
-            "Up to date: release 0.1.0 is the latest."
-        );
-        // A download that failed: tried again.
-        ui.on_update(State::Available(Box::new(release())), T);
-        ui.on_update(
-            State::Failed(Failure::Space {
-                needed: 21_100_000,
-                free: 900_000,
-            }),
-            T,
-        );
-        let shown = page(&s, &ui);
-        assert_eq!(
-            shown.text,
-            "Not enough room on the card: 21.1 MB needed, 0.90 MB free."
-        );
-        assert_eq!(labels(&shown.actions), ["Try again", "Check now"]);
-        assert_eq!(shown.actions[0].command, Command::DownloadUpdate);
-        assert_eq!(shown.rows.len(), 5, "what it was to bring");
-        ui.on_update(State::Failed(Failure::File("voices/en-al.opus".into())), T);
-        assert_eq!(
-            page(&s, &ui).text,
-            "A file was not the right one (en-al.opus): nothing changed."
-        );
-        ui.apply(&mut s, Command::SetLanguage(Language::De), T);
-        ui.on_update(
-            State::Failed(Failure::Space {
-                needed: 21_100_000,
-                free: 900_000,
-            }),
-            T,
-        );
-        assert_eq!(
-            page(&s, &ui).text,
-            "Zu wenig Platz auf der Karte: 21,1\u{a0}MB nötig, 0,90\u{a0}MB frei."
-        );
-    }
-
-    /// Without Wi-Fi, no check (the row still says the version); without a card, no download;
-    /// during a game, neither, nor an install.
-    #[test]
-    fn what_the_device_or_the_game_does_not_allow() {
-        let (mut s, mut ui) = ui();
-        let mut capabilities: Capabilities = crate::device::everything();
-        capabilities.set(Part::Wifi, false);
-        ui.set_capabilities(capabilities.clone());
-        ui.apply(&mut s, Command::OpenSettings, T);
-        assert_eq!(row(&s, &ui).1, "0.1.0 · not checked");
-        ui.apply(&mut s, Command::OpenUpdates, T);
-        let shown = page(&s, &ui);
-        assert_eq!(shown.text, "No Wi-Fi on this device");
-        assert!(shown.actions.is_empty());
-        assert!(ui.apply(&mut s, Command::CheckUpdates, T).update.is_empty());
-        // No card: the check, not the download.
-        capabilities.set(Part::Wifi, true);
-        capabilities.set(Part::Card, false);
-        ui.set_capabilities(capabilities);
-        ui.on_update(State::Available(Box::new(release())), T);
-        let shown = page(&s, &ui);
-        assert_eq!(shown.text, "No SD card");
-        assert_eq!(labels(&shown.actions), ["Check now"]);
-        assert!(
-            ui.apply(&mut s, Command::DownloadUpdate, T)
-                .update
-                .is_empty()
-        );
-        // A game in progress: nothing until it is over.
-        ui.set_capabilities(crate::device::everything());
-        let board = |b: &Board| codes_from_board(b, Orientation::WhiteBottom);
-        s.on_board(&board(&Board::new()), T);
-        let mut moved = Board::new();
-        if let Some(pawn) = moved.remove_piece_at(Square::E2) {
-            moved.set_piece_at(Square::E4, pawn);
-        }
-        s.on_board(&board(&moved), Duration::from_secs(1));
-        assert!(ui.game_in_progress(&s));
-        let shown = page(&s, &ui);
-        assert_eq!(shown.text, "Updates wait until the game is over.");
-        assert!(shown.actions.is_empty());
-        assert!(
-            ui.apply(&mut s, Command::DownloadUpdate, T)
-                .update
-                .is_empty()
-        );
-        assert!(ui.apply(&mut s, Command::CheckUpdates, T).update.is_empty());
-        ui.on_update(State::Ready { firmware: true }, T);
-        let applied = ui.apply(&mut s, Command::RestartToUpdate, T);
-        assert!(!applied.install);
-        assert_eq!(*ui.update_state(), State::Ready { firmware: true });
-    }
-
-    /// After an update: said on Home, for a while.
-    #[test]
-    fn an_update_done_is_said_on_home() {
-        let (s, mut ui) = ui();
-        ui.updated("0.2.0", T);
-        let View::Home(home) = view(&s, &ui, "Maia", Duration::from_secs(9)) else {
-            panic!("Home")
-        };
-        assert_eq!(home.notice, "Updated to FemtoChess 0.2.0");
-        assert_eq!(home.tiles[5].detail, "Wi-Fi, voice…");
-    }
-
-    /// The board's own screen while it writes a new firmware: in the preferences' language,
-    /// English for a code it does not have; its bar where the board says.
-    #[test]
-    fn the_install_screen_speaks_the_preferences_language() {
-        let View::Updates(fr) = installing_view("fr", "0.2.0", 0.0) else {
-            panic!("the updates' page")
-        };
-        assert_eq!(fr.headline, "Installation de FemtoChess 0.2.0");
-        assert_eq!(
-            fr.text,
-            "N'éteignez pas l'échiquier. Il redémarre de lui-même dans une minute environ."
-        );
-        assert_eq!(fr.progress, Some(0.0));
-        assert!(fr.actions.is_empty() && fr.rows.is_empty() && !fr.problem);
-        let View::Updates(en) = installing_view("xx", "0.2.0", 2.0) else {
-            panic!("the updates' page")
-        };
-        assert_eq!(en.headline, "Installing FemtoChess 0.2.0");
-        assert_eq!(
-            en.text,
-            "Do not switch the board off. It restarts by itself in about a minute."
-        );
-        assert_eq!(en.progress, Some(1.0));
-    }
-
-    /// A firmware the board did not install, or went back from: said on Home and on the page.
-    #[test]
-    fn a_failed_install_is_said_on_home_and_on_the_page() {
-        let (mut s, mut ui) = ui();
-        ui.install_failed(T);
-        let View::Home(home) = view(&s, &ui, "Maia", Duration::from_secs(9)) else {
-            panic!("Home")
-        };
-        assert_eq!(home.notice, "The new firmware could not be installed.");
-        ui.apply(&mut s, Command::OpenUpdates, T);
-        let shown = page(&s, &ui);
-        assert_eq!(shown.text, "The new firmware could not be installed.");
-        assert!(shown.problem);
-    }
-}
+mod tests;

@@ -1,0 +1,372 @@
+# The room each message has on the device's screen, in its narrowest place there. A message has one
+# line of this file, by its name, or by its family's (city-*); a new one fails the test that reads
+# this, crates/ui-model/tests/fit.rs, until it has.
+#
+# The places, their width and their text's size in pixels, its weight, regular (400), semibold
+# (600) or bold (700) of Noto Sans:
+#
+#   alone 448 × 24 regular × 2 · where      each message alone, wrapped over two lines at most
+#   joined 448 × 24 regular · where         the messages of a line of the file, " · " between them
+#   row 448 × 24 semibold · where           those of a line, side by side, 8 pixels between them
+#   bar 480 × 24 regular · where            buttons side by side, their texts over two lines at
+#                                           most, with a margin of 12 pixels
+#
+# The test measures every message in the six languages. A variable counts with a usual value,
+# which the test gives; what stands beside a message is taken off its width.
+
+alone 480 × 21 regular × 1 · Starting: the stage under the bar
+    boot-tables boot-engine boot-openings
+alone 390 × 21 regular × 1 · Starting: before "25/25"
+    boot-roms
+
+alone 404 × 32 semibold × 1 · The title bar, beside its back button
+    settings language date-and-time time-zone set-the-time updates opening-book wifi custom-clock
+    challenge computer-engine playing-profiles repertoire set-up-title puzzle-theme
+    set-up-position lichess-ai voice-agreement voice-you voice-reviewing voice-asked voice-paused
+alone 288 × 32 semibold × 1 · The sounds' title, beside Try
+    sound-and-voice
+alone 240 × 32 semibold × 1 · A title beside a button
+    clock new-game-title
+alone 230 × 32 semibold × 1 · The rating's title, beside Start over
+    your-rating
+alone 175 × 32 semibold × 1 · The machines' title, beside how many the card has
+    vintage
+alone 216 × 24 regular × 1 · At the right of a title
+    signed-in on-card by-year
+alone 260 × 32 semibold × 1 · The phone app's title, beside its state
+    phone-app
+alone 180 × 24 regular × 1 · Beside it
+    phone-app-connected
+alone 160 × 24 regular × 1 · The button at the right of the rating's title
+    rating-start-over rating-sure
+alone 98 × 24 regular × 1 · Try, before its arrow
+    try-voice
+
+alone 155 × 28 semibold × 1 · Home: a tile's name
+    analyse games-title online puzzles openings settings-tile
+alone 155 × 24 regular × 1 · Home: under a tile's name
+    openings-detail games-detail settings-detail no-gaia puzzles-missing updates-available
+    part-absent-short-card part-absent-short-wifi part-failed-short-card part-failed-short-wifi
+alone 368 × 48 bold × 1 · Home: the Play card
+    play-card
+alone 368 × 24 regular × 1 · Home: under Play
+    or-set-up
+alone 368 × 24 regular × 2 · Home: news, in place of the Play card's lines
+    updates-notice updates-updated files-damaged
+alone 448 × 24 regular × 1 · News in a line, under the game's move
+    setting-chosen maia-level-chosen engine-chosen mode-chosen mode-unavailable mode-needs-gaia
+    full-strength switching-off restarting book-chosen book-chosen-not-for-maia
+    tutor-notice-no-gaia tutor-notice-no-room tutor-notice-tree-only tutor-dubious
+    tutor-players-share
+
+alone 416 × 24 regular × 4 · The set-up screen, over its button
+    set-up-hint board-lost-set-up link-*
+alone 448 × 24 regular × 1 · A button across the screen
+    set-up-a-position-button undo-my-move switch-back sign-in sign-out try-again
+
+alone 432 × 24 regular × 1 · The clock at rest, at its foot
+    board-ready move-or-touch
+alone 432 × 24 regular × 2 · The clock at rest, without a time
+    sets-itself
+alone 480 × 32 regular × 1 · The clock at rest, under the time
+    date-long time-not-set
+alone 240 × 24 regular × 1 · Its button
+    set-it-by-hand
+alone 190 × 24 regular × 1 · The top bar, between the time and the icons
+    date-short
+alone 60 × 24 regular × 1 · After an hour
+    time-am time-pm
+
+row 456 × 24 semibold · The time zones' tabs
+    region-europe region-americas region-asia region-other
+alone 400 × 32 regular × 1 · A city in its list
+    city-*
+alone 448 × 24 regular × 1 · The time set by hand: its date
+    date-full
+row 448 × 24 semibold · Its fields
+    time-field-hour time-field-minute time-field-day time-field-month time-field-year
+alone 448 × 32 bold × 1 · The blue button across the screen
+    set start voice-go-on voice-accept voice-carry-on
+alone 200 × 48 bold × 1 · A month in the time set by hand
+    month-short-*
+
+alone 448 × 24 regular × 1 · Over and under the game's move
+    you-play-white you-play-black you-played played best-move thinking engine-lost note-*
+    board-lost board-lost-online game-end-draw game-end-aborted hint-move draw-offered
+    opponent-gone claim-hint confirm-resign-hint reconnecting
+joined 448 × 24 regular · The end of a game
+    game-end-checkmate outcome-you-lose
+    game-end-stalemate outcome-draw
+    game-end-insufficient-material outcome-draw
+    game-end-timeout outcome-you-win
+    game-end-resignation outcome-you-win
+    game-end-abandoned outcome-you-win
+alone 230 × 32 semibold × 1 · The player's line, beside their clock
+    you guest
+joined 247 × 24 regular · Under it
+    white to-move
+    black to-move
+alone 310 × 24 regular × 1 · The game over: why the player's rating does not move
+    not-counted
+bar 414 × 24 regular · Under a game, beside its menu's three dots
+    hint undo new-game
+    move-now undo new-game
+bar 480 × 24 regular · Under a game over, an online game, a game that Gaia watches
+    home undo new-game set-up
+    offer-draw resign abort
+    offer-draw confirm-resign abort
+    accept-draw resign
+    claim-victory offer-draw resign
+    undo new-game play
+    home undo new-game play
+    home analysis undo play
+    close
+alone 400 × 28 semibold × 1 · Who played the game over
+    who-played
+alone 400 × 24 regular × 1 · Under it
+    who-played-detail
+alone 200 × 28 bold × 1 · Its two buttons
+    who-me who-guest
+alone 280 × 28 semibold × 1 · The game's menu
+    switch-sides guest-plays
+alone 356 × 24 regular × 1 · Under a line of it
+    takes-white takes-black set-up-detail
+alone 280 × 24 regular × 1 · Under the line that turns on and off
+    guest-detail
+alone 230 × 24 semibold × 1 · The opponent's move: who plays
+    plays
+alone 210 × 24 regular × 1 · Beside it
+    clocks-paused
+alone 260 × 24 regular × 1 · Beside it, online
+    your-clock
+alone 144 × 24 regular × 4 · Beside a board of 288 pixels
+    spoken-* now-white now-black app-asks put clear interrupted-detail
+alone 144 × 24 regular × 7 · Under it
+    interrupted-hint
+alone 230 × 24 semibold × 1 · A title beside the state of the clocks
+    fix-the-board
+alone 448 × 24 semibold × 1 · A title alone
+    interrupted-title
+alone 448 × 24 regular × 2 · Under a board
+    fix-the-board-hint phone-hint phone-lights
+alone 216 × 24 regular × 1 · One button of two
+    resume
+
+alone 240 × 32 semibold × 1 · The tutor's screen: the mark's name, beside the evaluation
+    tutor-blunder tutor-mistake
+alone 144 × 24 regular × 3 · Beside its board
+    tutor-allows-mate tutor-misses-mate tutor-loses-* tutor-better-move tutor-threat tutor-better
+alone 204 × 32 bold × 2 · Its two buttons
+    tutor-take-back tutor-keep
+
+row 448 × 24 semibold · A choice
+    human-like strong vintage
+    white random black
+    recent strength maker
+    sounds-off essential all
+    opponents both-sides
+    casual rated
+    puzzle-easier puzzle-mine puzzle-harder
+    puzzle-pieces-any puzzle-pieces-few
+    opening-from-memory opening-show
+    rating-automatic rating-by-hand
+    maia-as-set maia-follows
+    custom-exactly custom-on-average
+    field-minutes field-increment
+    field-moves unit-minutes field-then unit-seconds
+    clock-mode-game clock-mode-tournament clock-mode-move clock-mode-depth clock-mode-nodes
+    voice-yes voice-no
+    voice-woman voice-man voice-skip
+    voice-age-1 voice-age-2 voice-age-3 voice-age-4
+row 456 × 24 semibold · The two tabs of a list
+    games-played games-files
+    games-files repertoire-books
+alone 448 × 24 regular × 1 · Over a choice
+    puzzle-level puzzle-pieces opening-side opening-moves rating-from rating-maia sounds
+    moves-said to-move-label castling voice-native voice-age voice-gender
+
+alone 448 × 20 regular × 2 · New game: under Gaia's name
+    gaia-about
+alone 272 × 20 regular × 1 · Between − and +, under Maia's level
+    you-rated your-level
+alone 272 × 32 semibold × 1 · A machine's level
+    level
+alone 272 × 24 regular × 1 · Under it
+    vintage-pace-*
+alone 420 × 22 regular × 1 · Its cartridge
+    vintage-module vintage-no-module
+alone 448 × 24 regular × 3 · In place of a machine's level
+    rom-missing vintage-about-turochamp
+alone 220 × 24 regular × 1 · New game's clock, over its value
+    per-move depth nodes
+alone 60 × 24 regular × 1 · A unit beside a number
+    elo
+
+row 448 × 24 regular · The clock's values: under their numbers, four in a line
+    speed-bullet speed-blitz speed-blitz speed-rapid
+    speed-rapid speed-classical speed-classical speed-classical
+    a-move a-move a-move a-move
+    depth-unit depth-unit depth-unit depth-unit
+    nodes-unit nodes-unit nodes-unit nodes-unit
+alone 130 × 24 regular × 1 · The clock's title: the player's own
+    custom
+alone 440 × 24 regular × 2 · The player's own clock, in words
+    custom-game custom-sudden custom-tournament custom-tournament-increment custom-exact
+    custom-average custom-depth custom-nodes
+alone 440 × 32 bold × 1 · Its button
+    custom-use
+
+alone 90 × 24 regular × 1 · The strength's picker: before the Elo
+    near
+alone 448 × 24 semibold × 1 · A heading in a list
+    other-makers not-on-card puzzle-mates puzzle-tactics puzzle-stages
+alone 448 × 24 regular × 3 · A note in a list
+    not-affiliated no-recent no-games-played no-games-files repertoire-no-files
+alone 400 × 32 regular × 1 · A line of a list
+    several-games unreadable-game more-games puzzle-any theme-*
+alone 388 × 24 regular × 1 · Under it
+    puzzle-any-about theme-*-about repertoire-new
+joined 388 × 24 regular · Under a maker's name
+    maker-programs maker-programs-on-card
+alone 300 × 24 regular × 1 · Under a machine's name, after its year
+    recommended
+alone 230 × 24 regular × 1 · Under a recorded game's name, before its opening
+    game-date
+joined 448 × 24 regular · Over a repertoire's name
+    repertoire repertoire-known
+
+alone 288 × 24 semibold × 1 · Over an exercise or a replay, beside its place
+    replay-set-up replay-play replay-end puzzle-set-up puzzle-wrong puzzle-right puzzle-solved
+    puzzle-over opening-set-up opening-next-set-up opening-your-move opening-wrong opening-done
+    board-disconnected white-to-move black-to-move
+alone 160 × 24 regular × 1 · Over the move beside its board, up to the screen's edge
+    puzzle-white-played puzzle-black-played puzzle-rated opening-missed puzzle-streak
+alone 144 × 24 regular × 6 · Under it
+    puzzle-find puzzle-look puzzle-wrong-text opening-other opening-again
+alone 448 × 24 regular × 2 · In place of its buttons
+    replay-cut replay-set-up-note opening-from-start opening-back-reply opening-back-move
+bar 304 × 24 semibold · A replay's buttons, beside its two arrows
+    replay analyse
+bar 448 × 24 semibold · An exercise's buttons, and a replay's on the board
+    puzzle-another
+    hint puzzle-solution
+    analyse puzzle-next
+    hint opening-show
+    opening-leave
+    opening-play-on opening-next
+    take-over
+alone 448 × 24 regular × 2 · In place of Start
+    puzzle-none repertoire-no-line repertoire-unreadable
+
+alone 216 × 24 regular × 5 · Beside the board of the position set up
+    setup-hint position-*
+alone 216 × 24 regular × 1 · Its button
+    flip
+
+alone 448 × 32 semibold × 2 · A page's headline
+    scan checking not-signed-in cannot-sign-in looking starting updates-firmware updates-release
+    updates-downloading-release updates-ready-headline updates-ready-files-headline
+    updates-installing on-your-phone not-set-up offline web-paired web-restart voice-quiet
+    voice-table voice-thanks
+alone 448 × 24 regular × 3 · Under a page's headline
+    scan-hint ready-online lichess-* updates-text-* updates-progress update-failed-*
+    updates-after-the-game none-in-range wifi-why could-not-join choose-on-phone
+    try-again-on-phone connecting checking-wifi web-trusted scan-wifi-hint voice-distance
+    voice-hint-* voice-paused-text voice-problem voice-on-card
+alone 448 × 24 regular × 5 · Under it, nothing below
+    updates-text-ready
+alone 448 × 24 regular × 2 · An address, or a name and its password
+    or-open own-network page-address
+bar 480 × 24 regular · Under a page
+    another-network forget
+    set-up-a-network
+    cancel
+    web-enable
+    web-disable
+    updates-download updates-check-now
+    try-again updates-check-now
+    updates-restart-to-install
+    updates-restart-to-use
+alone 170 × 24 regular × 1 · The state before an address
+    wifi-connected
+alone 444 × 28 regular × 1 · What a release brings
+    updates-firmware-row updates-withdrawn
+alone 444 × 24 regular × 1 · Under it
+    updates-files updates-removed
+alone 120 × 24 regular × 1 · A size
+    megabytes
+
+alone 230 × 32 semibold × 1 · Lichess's AI over the game
+    ai-level
+alone 448 × 24 regular × 2 · Under the lobby
+    no-engine-help
+alone 448 × 28 regular × 1 · A seek or a challenge: with whom
+    lichess-ai-level anonymous
+alone 448 × 24 regular × 1 · A challenge's colours
+    random-colours
+alone 216 × 28 regular × 1 · One of its two buttons
+    decline
+alone 216 × 28 bold × 1 · The other
+    accept
+
+alone 176 × 24 regular × 1 · The analysis: after "Gaia · "
+    thinking-short
+joined 448 × 22 regular · Lichess's part of it
+    lichess-cloud depth-value
+alone 200 × 22 regular × 1 · After "Players 1400–1599 · "
+    games
+alone 120 × 22 regular × 1 · Before it
+    players
+alone 76 × 24 regular × 1 · A share
+    percent
+
+alone 420 × 32 regular × 1 · A line of the settings
+    maias-time vintage-time format-label time screen-off clock-at-rest in-the-top-bar board-only
+    pairing search-again profile-save voice-off tutor-level-* tutor voice mode voice-title
+    pairing-code
+alone 427 × 24 regular × 1 · Under it
+    human-time instant vintage-live vintage-real vintage-fast rating-lichess rating-none
+    language-in-use language-name-* mode-* tutor-about-* tutor-in-use no-voices voice-in-use man
+    woman no-books-on-card in-use in-use-not-found no-computer tap-to-pair tap-to-pair-again
+    tap-to-cancel not-paired accept-on part-absent-* part-failed-* signed-in-as
+    no-network-in-range setting-up wifi-failed connecting-to time-and-date bar-off
+    time-format-* clock-at-rest-after never voice-summary updates-not-checked updates-checking
+    updates-up-to-date updates-downloading updates-ready updates-ready-files updates-failed
+    profile-missing profile-failed kept-unused no-book
+joined 427 × 24 regular · Under it, in two parts
+    essential no-voice
+    tutor-level-mistakes tutor-row-no-room
+    tutor-level-players tutor-row-no-gaia
+    tutor-level-players tutor-row-tree-only
+alone 330 × 24 regular × 1 · Under it, after an hour or a name
+    from-network set-by-hand not-set not-for-maia on-it paired
+alone 350 × 32 regular × 1 · A profile, before its number
+    playing-profile
+
+alone 448 × 24 regular × 1 · The rating's page: where it comes from
+    rating-from-lichess rating-settling rating-games rating-beside rating-set
+alone 120 × 24 regular × 1 · A game's result
+    result-*
+
+alone 448 × 24 regular × 7 · The voice recorder's long texts
+    voice-intro voice-restarts voice-agree voice-parent voice-send
+alone 370 × 24 regular × 2 · Its switch
+    voice-publish
+bar 480 × 24 regular · Its buttons
+    voice-redo voice-pause voice-next
+    voice-again voice-all-good voice-redo-red
+    voice-stop voice-all-good voice-redo-red
+    voice-play voice-erase
+    voice-play voice-erase-sure
+alone 130 × 24 regular × 1 · Its button that plays
+    voice-listen
+alone 200 × 22 regular × 1 · Beside a line badly heard
+    voice-faint voice-too-loud voice-short
+
+# Not on the screen by themselves: pages of the phone, comments of the saved games, pieces of other
+# messages, and what no game or device of today shows (a machine with levels shows them, not what it
+# is).
+elsewhere
+    wifi-page-* signin-page-* sides-switched-* tutor-pgn-better weekday-* month-* piece-*
+    wrong-password not-in-range no-address pairing-* cadence-* vintage-level speed-ultra-bullet
+    part-absent-short-* part-failed-short-* vintage-about-*

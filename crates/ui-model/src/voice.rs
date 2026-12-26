@@ -4,8 +4,8 @@
 
 use femtochess_platform::Presence;
 
-use crate::settings::SettingsRow;
-use crate::{Choice, Command, Part, Qr, Ui};
+use crate::settings::{SettingsPage, SettingsRow};
+use crate::{Choice, Command, Part, Qr, Ui, text};
 
 /// A touch on the recorder's screens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +78,12 @@ pub struct VoiceView {
 }
 
 impl Ui {
+    /// Its page, when its row is not greyed.
+    pub(crate) fn voice_page(&self) -> Option<SettingsPage> {
+        let row = self.voice_row()?;
+        row.enabled.then_some(SettingsPage::Voice)
+    }
+
     /// The settings' row; none on a device without microphones.
     pub(crate) fn voice_row(&self) -> Option<SettingsRow> {
         let lang = self.language();
@@ -88,8 +94,8 @@ impl Ui {
             .missing(Part::Microphone)
             .or_else(|| self.missing(Part::Card));
         let row = SettingsRow::new(
-            lang.text("voice-title"),
-            lang.text("voice-summary"),
+            text::voice_title(lang),
+            text::voice_summary(lang),
             Command::OpenVoiceRecorder,
         );
         Some(row.unless(why))
@@ -99,10 +105,10 @@ impl Ui {
     pub(crate) fn voice_view(&self) -> VoiceView {
         let lang = self.language();
         VoiceView {
-            title: lang.text("voice-title"),
-            text: lang.text("voice-intro"),
-            note: lang.text("voice-restarts"),
-            main: lang.text("voice-go-on"),
+            title: text::voice_title(lang),
+            text: text::voice_intro(lang),
+            note: text::voice_restarts(lang),
+            main: text::voice_go_on(lang),
             ..VoiceView::default()
         }
     }

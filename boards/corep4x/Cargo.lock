@@ -1837,6 +1837,7 @@ dependencies = [
  "femtochess-otree",
  "femtochess-platform",
  "femtochess-puzzles",
+ "femtochess-random",
  "femtochess-remote",
  "femtochess-update",
  "femtochess-wifi",

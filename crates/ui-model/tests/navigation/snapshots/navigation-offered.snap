@@ -1,0 +1,284 @@
+---
+source: crates/ui-model/tests/navigation/main.rs
+---
+home: Home
+  → Games · CloseGames [GamesFiles]: OpenGames
+  → Lichess: OpenLichess
+  → NewGame: OpenNewGame
+  → SetUp: SetUpPieces
+  → Settings · OpenLanguages: OpenSettings
+  → Setup: Analyse
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
+home-notice: Home
+  → Games · CloseGames [GamesFiles]: OpenGames
+  → Lichess: OpenLichess
+  → NewGame: OpenNewGame
+  → SetUp: SetUpPieces
+  → Settings · OpenLanguages: OpenSettings
+  → Setup: Analyse
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
+home-damaged: Home
+  → Games · CloseGames [GamesFiles]: OpenGames
+  → Lichess: OpenLichess
+  → NewGame: OpenNewGame
+  → SetUp: SetUpPieces
+  → Settings · OpenLanguages: OpenSettings
+  → Setup: Analyse
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
+home-damaged-two: Home
+  → Games · CloseGames [GamesFiles]: OpenGames
+  → Lichess: OpenLichess
+  → NewGame: OpenNewGame
+  → SetUp: SetUpPieces
+  → Settings · OpenLanguages: OpenSettings
+  → Setup: Analyse
+  → Training · CloseOpenings [RepertoireFiles]: OpenOpenings
+  → Training · ClosePuzzles: OpenPuzzles
+set-up: SetUp
+  → Home: Home
+  → Setup: OpenSetup
+rest: Rest
+interrupted: Interrupted
+  → FixBoard [Persist, Announce, Announce]: ResumeInterrupted
+  → Home [Persist, Announce]: ForgetInterrupted
+new-game: NewGame
+  → Clock: OpenClock
+  → Game [Announce]: Start
+  → Home: CloseNewGame
+  → Lichess: OpenLichess
+new-game-gaia: NewGame
+  → Clock: OpenClock
+  → Game [Search, Announce, preferences]: Start
+  → Home: CloseNewGame
+  → Lichess: OpenLichess
+new-game-vintage: NewGame
+  → Game [Announce, preferences]: Start
+  → Home: CloseNewGame
+  → Lichess: OpenLichess
+  → Vintage · Tabs: OpenVintagePicker
+vintage-picker: Vintage · Tabs
+  → NewGame: CloseVintagePicker
+  → NewGame [preferences]: PickVintage(0)
+  → stays [preferences]: ToggleFavourite(0)
+vintage-makers: Vintage · Tabs
+  → NewGame: CloseVintagePicker
+  → Vintage · Maker: OpenVintageMaker(0)
+clock: Clock
+  → Custom: OpenCustom
+  → NewGame: CloseClock, PickClock(1)
+clock-custom: Custom
+  → Clock: CloseCustom
+  → NewGame [preferences]: UseCustom
+game-start: Game
+  → Game · menu: OpenMore
+  → Home: Home
+  → NewGame: OpenNewGame
+  → stays [Hint]: Hint
+game: Game
+  → FixBoard [Persist, Announce, Announce]: Undo
+  → Game · menu: OpenMore
+  → NewGame: OpenNewGame
+  → stays [Hint]: Hint
+game-thinking: Game
+  → FixBoard [CancelSearch, Persist, Announce, Announce]: Undo
+  → Game · menu: OpenMore
+  → NewGame: OpenNewGame
+  → stays [MoveNow]: MoveNow
+game-engine-lost: Game
+  → FixBoard [Persist, Announce, Announce]: Undo
+  → Game · menu: OpenMore
+  → NewGame: OpenNewGame
+engine-move: EngineMove
+  → FixBoard [Persist, Announce, Announce]: Undo
+fix-board: FixBoard
+game-over: Game · over
+  → FixBoard [Persist, Announce, Announce]: Undo
+  → Home: Home
+  → NewGame: OpenNewGame
+  → Setup: OpenSetup
+board-lost: Game
+  → Game · menu: OpenMore
+  → Home [Persist, Announce]: Undo
+  → NewGame: OpenNewGame
+  → stays [Hint]: Hint
+tutor-verdict: Tutor
+  → FixBoard [CancelSearch, Persist, Announce, Announce]: Undo
+  → Game: KeepMove
+setup: Setup
+  → Game [Announce]: StartFromSetup
+  → Home: CloseSetup
+setup-wrong: Setup
+  → Home: CloseSetup
+analysis: Analysis
+  → Game [Analyze, preferences]: SetMode(Observe)
+  → Game [StopAnalysis, preferences]: SetMode(Normal)
+  → Home [StopAnalysis, Announce]: Home
+  → NewGame: OpenNewGame
+  → stays [preferences]: SetMode(Analysis)
+analysis-lichess: Analysis
+  → Game [Analyze, preferences]: SetMode(Observe)
+  → Game [StopAnalysis, preferences]: SetMode(Normal)
+  → Home [StopAnalysis, Announce]: Home
+  → NewGame: OpenNewGame
+  → stays [preferences]: SetMode(Analysis)
+analysis-cloud: Analysis
+  → Game [Analyze, preferences]: SetMode(Observe)
+  → Game [StopAnalysis, preferences]: SetMode(Normal)
+  → Home [StopAnalysis, Announce]: Home
+  → NewGame: OpenNewGame
+  → stays [preferences]: SetMode(Analysis)
+games: Games · CloseGames
+  → Home: CloseGames
+  → Replay · CloseGames: PickGame(0)
+  → stays [GamesFirsts]: GamesTab(Files)
+replay: Replay · CloseGames
+  → Analysis [Analyze]: AnalyseFromHere
+  → Games · CloseGames: CloseGames
+  → stays [Announce]: ReplayOnBoard
+replay-stepped: Replay · CloseGames
+  → Analysis [Analyze, Persist]: AnalyseFromHere
+  → Games · CloseGames: CloseGames
+  → stays [Announce]: ReplayOnBoard
+puzzles: Training · ClosePuzzles
+  → Games · ClosePuzzles: OpenThemes
+  → Home: ClosePuzzles
+  → Replay · ClosePuzzles: NextPuzzle
+  → stays [puzzles]: PuzzleLevel(2), PuzzleFew(true)
+puzzles-themes: Games · ClosePuzzles
+  → Training · ClosePuzzles: ClosePuzzles
+  → Training · ClosePuzzles [puzzles]: PickTheme(None), PickTheme(Some(0))
+puzzle: Replay · ClosePuzzles
+  → Training · ClosePuzzles [Announce]: ClosePuzzles
+openings: Training · CloseOpenings
+  → Games · CloseOpenings: ChooseRepertoire
+  → Home: CloseOpenings
+  → Replay · CloseOpenings: NextLine
+  → stays [repertoires]: OpeningSide(Black), OpeningShown(true)
+openings-repertoires: Games · CloseOpenings
+  → Training · CloseOpenings: CloseOpenings
+  → Training · CloseOpenings [RepertoireOpen, repertoires]: PickRepertoire(0)
+opening-line: Replay · CloseOpenings
+  → Training · CloseOpenings [Announce]: CloseOpenings
+more: Game · menu
+  → Game: CloseMore
+  → Game [Search, Persist]: SwitchSides
+  → Game [preferences]: ToggleGuest
+  → Setup: OpenSetup
+observe: Game
+  → Analysis: ShowAnalysis
+  → Analysis [Analyze, Persist, preferences]: SetMode(Analysis)
+  → FixBoard [StopAnalysis, Analyze, Persist, Announce, Announce]: Undo
+  → stays [StopAnalysis, Persist, preferences]: SetMode(Normal)
+  → stays [preferences]: SetMode(Observe)
+lichess-sign-in: Lichess
+  → Home [CancelSignIn, Listen]: CloseLichess
+lichess-account: Lichess
+  → Home [Listen]: CloseLichess
+  → stays [SignOut]: LichessAction
+lichess-lobby: Lobby
+  → Ai: OpenAi
+  → Home [Listen]: CloseLichess
+  → Lichess: OpenLichessAccount
+  → Seeking [Seek]: Seek(0)
+  → stays [preferences]: ToggleRated
+lichess-ai: Ai
+  → Lobby: CloseLichess
+  → Seeking [ChallengeAi]: StartAi
+  → stays [preferences]: AiLevel(3), AiColor(Black)
+lichess-seeking: Seeking
+  → Home [CancelSeek, Listen]: CloseLichess
+  → Lobby [CancelSeek]: CancelSeek
+lichess-challenge: Challenge
+  → Home [Listen]: CloseLichess
+  → Lobby [DeclineChallenge]: DeclineChallenge
+  → Seeking [AcceptChallenge]: AcceptChallenge
+lichess-game: Game
+  → stays [Abort]: Abort
+  → stays [Draw]: OfferDraw
+lichess-draw-offered: Game
+  → stays [Abort]: Abort
+  → stays [Draw]: OfferDraw
+phone-app: PhoneApp
+settings: Settings · OpenLanguages
+  → Books: OpenBooks
+  → Home: CloseSettings
+  → Lichess: OpenLichessAccount
+  → Rating: OpenRating
+  → Settings · OpenTimeZones: OpenDateTime
+  → Settings · SaveProfile: OpenProfiles
+  → Settings · SetLanguage: OpenLanguages
+  → Settings · SetTutor: OpenTutor
+  → Settings · SetVoice: OpenVoices
+  → Settings · UseComputer [ComputersFind]: OpenComputers
+  → Sound: OpenSoundSettings
+  → Updates: OpenUpdates
+  → Voice: OpenVoiceRecorder
+  → Wifi · ToggleWeb: OpenWeb
+  → Wifi · WifiSetup: OpenWifi
+  → stays [Ponder, preferences]: NextMode
+  → stays [preferences]: ToggleHumanTime, NextVintageSpeed
+languages: Settings · SetLanguage
+  → Settings · OpenLanguages: CloseSettings
+  → Settings · OpenLanguages [preferences]: SetLanguage(Fr)
+sound: Sound
+  → Settings · OpenLanguages: CloseSettings
+  → stays [preferences]: SetSound(All), SetSpeak(Both)
+  → stays [try voice]: TryVoice
+books: Books
+  → Settings · OpenLanguages: CloseSettings
+  → Settings · OpenLanguages [preferences]: PickBook(1)
+profiles: Settings · SaveProfile
+  → Settings · OpenLanguages: CloseSettings
+tutor: Settings · SetTutor
+  → Settings · OpenLanguages: CloseSettings
+  → Settings · OpenLanguages [preferences]: SetTutor(Mistakes)
+wifi: Wifi · WifiSetup
+  → Settings · OpenLanguages: CloseSettings
+  → stays [WifiForget]: WifiForget
+  → stays [WifiSetup]: WifiSetup
+wifi-setup: Wifi · WifiCancel
+  → Settings · OpenLanguages [WifiCancel]: CloseSettings
+  → stays [WifiCancel]: WifiCancel
+wifi-failed: Wifi · WifiCancel
+  → Settings · OpenLanguages [WifiCancel]: CloseSettings
+  → stays [WifiCancel]: WifiCancel
+web: Wifi · ToggleWeb
+  → Settings · OpenLanguages: CloseSettings
+computers: Settings · CancelPairing
+  → Settings · OpenLanguages [ComputersCancelPairing]: CloseSettings
+  → Settings · UseComputer [ComputersCancelPairing]: CancelPairing
+  → stays [ComputersFind]: FindComputers
+  → stays [preferences]: UseComputer(None)
+date-time: Settings · OpenTimeZones
+  → SetTime: OpenSetTime
+  → Settings · OpenLanguages: CloseSettings
+  → TimeZones: OpenTimeZones
+  → stays [preferences]: NextTimeFormat, NextClockAtRest, NextScreenOff, ToggleTimeInBar
+time-zones: TimeZones
+  → Settings · OpenTimeZones: CloseSettings
+  → Settings · OpenTimeZones [preferences]: PickTimeZone(3)
+set-time: SetTime
+  → Settings · OpenTimeZones: CloseSettings
+  → Settings · OpenTimeZones [set clock]: SaveTime
+rating: Rating
+  → Settings · OpenLanguages: CloseSettings
+  → stays [preferences]: RatingByHand(true), MaiaFollows(true)
+voice-recorder: Voice
+  → Settings · OpenLanguages: Voice(Back)
+  → stays [Restart, voice recorder]: Voice(Main)
+updates: Updates
+  → Settings · OpenLanguages: CloseSettings
+  → stays [UpdateCheck]: CheckUpdates
+updates-available: Updates
+  → Settings · OpenLanguages: CloseSettings
+  → stays [UpdateCheck]: CheckUpdates
+  → stays [UpdateDownload]: DownloadUpdate
+updates-downloading: Updates
+  → Settings · OpenLanguages: CloseSettings
+  → stays [UpdateCancel]: CancelUpdate
+updates-ready: Updates
+  → Settings · OpenLanguages: CloseSettings
+  → stays [install]: RestartToUpdate

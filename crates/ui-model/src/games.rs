@@ -20,11 +20,15 @@ use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Color, Move, Position, Square};
 
 use crate::analysis::line_text;
+use crate::board::{board_view, squares_of};
+use crate::command::{GamesCommand, ReplayCommand};
+use crate::game::fix_view;
+use crate::navigation::Touch;
 use crate::rating::{GUEST, PLAYER};
 use crate::vintage::{RowSide, VintageItem, VintageRow};
 use crate::{
-    Action, BoardView, Choice, Command, CorrectionLine, Language, Mark, Ui, board_view, figurine,
-    fix_view, squares_of, text,
+    Account, Action, BoardView, Choice, Command, CorrectionLine, Language, Mark, Ui, View,
+    figurine, text,
 };
 
 /// How many rows are read at a time.
@@ -269,6 +273,35 @@ impl Library {
         (!next.is_empty()).then_some(GamesRequest::Firsts(next))
     }
 
+    /// A row touched: its game, from its first position, or its file's games to read. `account`
+    /// tells which side was the player's.
+    fn pick(&mut self, i: usize, account: &Account) -> Option<GamesRequest> {
+        let entry = self.entries().get(i)?.clone();
+        if entry.several && self.file.is_none() {
+            self.file = Some(OpenFile {
+                name: entry.file,
+                entries: Vec::new(),
+                next: Some(0),
+            });
+            return self.more();
+        }
+        let record = entry.record?;
+        let black = record.tags.black.as_str();
+        let user = matches!(account, Account::SignedIn { user } if user == black);
+        let facing = if [PLAYER, GUEST].contains(&black) || user {
+            Color::Black
+        } else {
+            Color::White
+        };
+        self.open = Some(Open {
+            record,
+            ply: 0,
+            facing,
+            on_board: false,
+        });
+        None
+    }
+
     fn entries(&self) -> &[Entry] {
         self.file.as_ref().map_or(&self.entries, |f| &f.entries)
     }
@@ -278,7 +311,7 @@ impl Ui {
     /// The card's answer to a [`GamesRequest`]: what to read next, if anything.
     pub fn on_games(&mut self, news: GamesNews) -> Option<GamesRequest> {
         // The opening's name of the games whose PGN does not give it.
-        let openings = &self.openings;
+        let openings = &self.card.openings;
         let named = |mut entry: Entry| {
             if let Some(record) = entry.record.as_mut().map(Arc::make_mut)
                 && record.tags.opening.is_none()
@@ -288,7 +321,7 @@ impl Ui {
             }
             entry
         };
-        let library = self.games.as_mut()?;
+        let library = self.stack.games.as_mut()?;
         match news {
             GamesNews::Files { played, others } => {
                 // Nothing saved yet, but files copied: those.
@@ -310,79 +343,86 @@ impl Ui {
         None
     }
 
-    /// Whether the command is one of these screens', done here.
-    pub(crate) fn games_command(
-        &mut self,
-        session: &mut Session,
-        command: Command,
-        now: Duration,
-    ) -> (Vec<Effect>, Option<GamesRequest>) {
-        let mut effects = Vec::new();
-        let mut request = None;
+    /// A command of the games' screens, while they are open.
+    pub(crate) fn games_command(&mut self, command: GamesCommand, touch: &mut Touch<'_>) {
+        let (session, now) = (&mut *touch.session, touch.now);
+        let applied = &mut touch.applied;
+        let gaia = self.offers(Opponent::Strong);
+        let Some(library) = self.stack.games.as_mut() else {
+            return;
+        };
         match command {
-            Command::OpenGames => {
-                self.games = Some(Library::default());
-                request = Some(GamesRequest::Files);
-            }
-            Command::CloseGames => effects = self.close_games(session, now),
-            Command::GamesTab(tab) => {
-                if let Some(library) = self.games.as_mut()
-                    && library.tab != tab
-                {
+            GamesCommand::GamesTab(tab) => {
+                if library.tab != tab {
                     library.tab = tab;
                     library.entries.clear();
-                    request = library.more();
+                    applied.games = library.more();
                 }
             }
-            Command::MoreGames => request = self.games.as_ref().and_then(Library::more),
-            Command::PickGame(i) => request = self.pick_game(i),
-            Command::StepBack | Command::StepForward => {
-                if let Some(open) = self.open_game() {
-                    open.ply = if command == Command::StepBack {
-                        open.ply.saturating_sub(1)
-                    } else {
-                        (open.ply + 1).min(open.record.game.ply_count())
-                    };
+            GamesCommand::MoreGames => applied.games = library.more(),
+            GamesCommand::PickGame(i) => applied.games = library.pick(i, &self.lichess.account),
+            GamesCommand::StepBack => {
+                if let Some(open) = library.open.as_mut() {
+                    open.ply = open.ply.saturating_sub(1);
                 }
             }
-            Command::ReplayOnBoard => {
+            GamesCommand::StepForward => {
+                if let Some(open) = library.open.as_mut() {
+                    open.ply = (open.ply + 1).min(open.record.game.ply_count());
+                }
+            }
+            GamesCommand::ReplayOnBoard => {
                 if !session.board_lost()
-                    && let Some(open) = self.open_game()
+                    && let Some(open) = library.open.as_mut()
                 {
                     // From the last move there is nothing to replay: from the first.
                     if open.ply == open.record.game.ply_count() {
                         open.ply = 0;
                     }
                     open.on_board = true;
-                    effects = session.start_replay(&open.record.game, open.ply, open.facing, now);
-                    self.home = None;
+                    applied.effects =
+                        session.start_replay(&open.record.game, open.ply, open.facing, now);
+                    self.show_game();
                 }
             }
-            Command::AnalyseFromHere => {
-                if self.offers(Opponent::Strong)
-                    && let Some(open) = self.open_game().cloned()
+            GamesCommand::AnalyseFromHere => {
+                if gaia
+                    && let Some(open) = library.open.clone()
                     && !open.record.game.positions()[open.ply]
                         .legal_moves()
                         .is_empty()
                 {
-                    self.games = None;
-                    effects =
+                    self.stack.games = None;
+                    applied.effects =
                         self.analyse_game(session, &open.record.game, open.ply, open.facing, now);
                 }
             }
-            Command::TakeOver if session.replaying() && session.game().end().is_none() => {
-                let mode = match self.prefs.mode {
-                    mode if mode.watching() => Mode::Normal,
-                    mode => mode,
-                };
-                session.set_cadence(self.prefs.game_cadence());
-                effects = session.take_over(mode, now);
-                self.games = None;
-                self.home = None;
-            }
-            _ => {}
         }
-        (effects, request)
+    }
+
+    /// A command to the game replayed on the board, whether the card's lists are open under it
+    /// or not (a browser replays one too).
+    pub(crate) fn replay_command(&mut self, command: ReplayCommand, touch: &mut Touch<'_>) {
+        let (session, now) = (&mut *touch.session, touch.now);
+        touch.applied.effects = match command {
+            ReplayCommand::CloseGames => self.close_games(session, now),
+            ReplayCommand::TakeOver if session.replaying() && session.game().end().is_none() => {
+                session.set_cadence(self.prefs.game_cadence());
+                let effects = session.take_over(self.playing_mode(), now);
+                self.stack.games = None;
+                self.show_game();
+                effects
+            }
+            ReplayCommand::TakeOver => Vec::new(),
+        };
+    }
+
+    /// The preferences' mode for a game against the engine: Gaia watching gives way to playing.
+    pub(crate) fn playing_mode(&self) -> Mode {
+        match self.prefs.mode {
+            mode if mode.watching() => Mode::Normal,
+            mode => mode,
+        }
     }
 
     /// Gaia analyses a position of `game` for once, as Home's Analyse does, without its pieces.
@@ -395,13 +435,9 @@ impl Ui {
         now: Duration,
     ) -> Vec<Effect> {
         self.analysing_once = session.mode() != Mode::Analysis;
-        self.show_analysis = false;
-        self.home = None;
+        self.close_analysis();
+        self.show_game();
         session.analyse_from(game, ply, facing, now)
-    }
-
-    fn open_game(&mut self) -> Option<&mut Open> {
-        self.games.as_mut()?.open.as_mut()
     }
 
     /// Back: from the board to the screen, from a game to its list, from a file's games to the
@@ -410,7 +446,7 @@ impl Ui {
         if session.replaying() {
             // Where the board was in the game.
             let ply = session.game().ply_count();
-            if let Some(open) = self.open_game() {
+            if let Some(open) = self.stack.games.as_mut().and_then(|l| l.open.as_mut()) {
                 open.ply = ply;
                 open.on_board = false;
             }
@@ -418,67 +454,35 @@ impl Ui {
             self.enter_home(session);
             return effects;
         }
-        if let Some(library) = self.games.as_mut()
+        if let Some(library) = self.stack.games.as_mut()
             && library.open.take().is_none()
             && library.file.take().is_none()
         {
-            self.games = None;
+            self.stack.games = None;
         }
         Vec::new()
-    }
-
-    /// A row touched: its game, from its first position, or its file's games.
-    fn pick_game(&mut self, i: usize) -> Option<GamesRequest> {
-        let user = match &self.lichess {
-            crate::Account::SignedIn { user } => Some(user.clone()),
-            _ => None,
-        };
-        let library = self.games.as_mut()?;
-        let entry = library.entries().get(i)?.clone();
-        if entry.several && library.file.is_none() {
-            library.file = Some(OpenFile {
-                name: entry.file,
-                entries: Vec::new(),
-                next: Some(0),
-            });
-            return library.more();
-        }
-        let record = entry.record?;
-        let black = record.tags.black.as_str();
-        let facing = if [PLAYER, GUEST].contains(&black) || user.is_some_and(|u| u == black) {
-            Color::Black
-        } else {
-            Color::White
-        };
-        library.open = Some(Open {
-            record,
-            ply: 0,
-            facing,
-            on_board: false,
-        });
-        None
     }
 
     /// The board was read: a game started or played on it shows, the lists closed; so does the
     /// new game that replaces one replayed.
     pub(crate) fn games_on_board(&mut self, session: &Session) {
         let replayed = self
+            .stack
             .games
             .as_ref()
             .and_then(|l| l.open.as_ref())
             .is_some_and(|open| open.on_board);
         if !session.replaying() && (replayed || self.game_in_progress(session)) {
-            self.games = None;
+            self.stack.games = None;
         }
     }
 
     /// The lists, or the game stepped through on the screen.
-    pub(crate) fn games_view(&self, session: &Session) -> Option<crate::View> {
-        let library = self.games.as_ref()?;
-        Some(match &library.open {
-            Some(open) => crate::View::Replay(Box::new(self.step_view(session, open))),
-            None => crate::View::Games(self.list_view(library)),
-        })
+    pub(crate) fn games_screen(&self, library: &Library, session: &Session) -> View {
+        match &library.open {
+            Some(open) => View::Replay(Box::new(self.step_view(session, open))),
+            None => View::Games(self.list_view(library)),
+        }
     }
 
     fn list_view(&self, library: &Library) -> GamesView {
@@ -611,7 +615,8 @@ impl Ui {
                 .map(|c| c.replace('→', "›"))
                 .or_else(|| (at_end && !record.complete).then(|| text::replay_cut(lang)))
                 .or_else(|| {
-                    self.openings
+                    self.card
+                        .openings
                         .of_game(&game.positions()[..=open.ply])
                         .map(|o| o.name.clone())
                 })
@@ -627,7 +632,7 @@ impl Ui {
     /// right, or the end.
     pub(crate) fn replay_view(&self, session: &Session) -> ReplayView {
         let lang = self.language();
-        let open = self.games.as_ref().and_then(|l| l.open.as_ref());
+        let open = self.stack.games.as_ref().and_then(|l| l.open.as_ref());
         let game = session.game();
         let position = game.current();
         let plies = game.ply_count();
@@ -735,309 +740,4 @@ fn detail(lang: Language, record: &Record) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{View, view};
-    use femtochess_core::board::{Orientation, codes_from_board};
-    use femtochess_core::preferences::Preferences;
-    use femtochess_core::session::Settings;
-    use femtochess_core::shakmaty::Board;
-
-    const T: Duration = Duration::ZERO;
-    const GAME: &str = "[White \"Player\"]\n[Black \"Maia 1500\"]\n[Date \"2026.12.23\"]\n\
-        [Opening \"Ruy Lopez\"]\n[Result \"0-1\"]\n\n\
-        { A lesson. } 1. e4 e5 2. Nf3 Nc6 3. Bc4 $6 { Better: Bb5. } Nf6 0-1";
-
-    fn entry(file: &str, pgn: &str, several: bool) -> Entry {
-        Entry {
-            file: file.into(),
-            record: Record::read(pgn.as_bytes()).map(Arc::new),
-            several,
-        }
-    }
-
-    fn start(gaia: bool) -> (Session, Ui) {
-        let mut available = vec![Opponent::HumanLike];
-        if gaia {
-            available.push(Opponent::Strong);
-        }
-        let mut s = Session::new(Settings::default());
-        let mut ui = Ui::new(Preferences::default(), available, 1);
-        read(&mut s, &mut ui, &Board::new());
-        (s, ui)
-    }
-
-    fn read(s: &mut Session, ui: &mut Ui, board: &Board) -> Vec<Effect> {
-        let effects = s.on_board(&codes_from_board(board, Orientation::WhiteBottom), T);
-        ui.on_board(s);
-        effects
-    }
-
-    /// The lists open, `files` saved by the board, all of them holding `GAME`.
-    fn listed(s: &mut Session, ui: &mut Ui, files: usize) {
-        let asked = ui.apply(s, Command::OpenGames, T).games;
-        assert_eq!(asked, Some(GamesRequest::Files));
-        let played = (0..files).map(|i| format!("games/{i}.pgn")).collect();
-        let others = vec!["games/many.pgn".into()];
-        let next = ui.on_games(GamesNews::Files { played, others });
-        answer(ui, next);
-    }
-
-    fn answer(ui: &mut Ui, request: Option<GamesRequest>) {
-        let news = match request {
-            Some(GamesRequest::Firsts(files)) => GamesNews::Firsts(
-                files
-                    .iter()
-                    .map(|f| entry(f, GAME, f.contains("many")))
-                    .collect(),
-            ),
-            Some(GamesRequest::Of { file, from, count }) => GamesNews::Of {
-                entries: (0..count).map(|_| entry(&file, GAME, false)).collect(),
-                next: (from == 0).then_some(900),
-            },
-            other => panic!("{other:?}"),
-        };
-        assert_eq!(ui.on_games(news), None);
-    }
-
-    fn list(s: &Session, ui: &Ui) -> GamesView {
-        match view(s, ui, "Maia 1500", T) {
-            View::Games(v) => v,
-            other => panic!("not the lists: {other:?}"),
-        }
-    }
-
-    fn replay(s: &Session, ui: &Ui) -> ReplayView {
-        match view(s, ui, "Maia 1500", T) {
-            View::Replay(v) => *v,
-            other => panic!("not a replay: {other:?}"),
-        }
-    }
-
-    fn commands(v: &ReplayView) -> Vec<Command> {
-        v.actions.iter().map(|a| a.command).collect()
-    }
-
-    /// Rows a few at a time, the rest on demand; a file of several games opens their list; Back
-    /// goes up one screen at a time, to Home.
-    #[test]
-    fn the_lists() {
-        let (mut s, mut ui) = start(false);
-        listed(&mut s, &mut ui, 15);
-        let shown = list(&s, &ui);
-        assert_eq!(shown.items.len(), ROWS + 1);
-        let VintageItem::Row(row) = &shown.items[0] else {
-            panic!("a row")
-        };
-        assert_eq!(
-            (row.name.as_str(), row.detail.as_str(), row.elo.as_str()),
-            ("Player – Maia 1500", "23 Dec 2026 · Ruy Lopez", "0-1")
-        );
-        let more = ui.apply(&mut s, Command::MoreGames, T).games;
-        answer(&mut ui, more);
-        assert_eq!(list(&s, &ui).items.len(), 15, "all read: no more to ask");
-
-        let files = ui
-            .apply(&mut s, Command::GamesTab(GamesTab::Files), T)
-            .games;
-        answer(&mut ui, files);
-        assert_eq!(list(&s, &ui).items.len(), 1);
-        let games = ui.apply(&mut s, Command::PickGame(0), T).games;
-        answer(&mut ui, games);
-        let shown = list(&s, &ui);
-        assert_eq!((shown.title.as_str(), shown.tabs.len()), ("many", 0));
-        assert_eq!(shown.items.len(), ROWS + 1);
-        let more = ui.apply(&mut s, Command::MoreGames, T).games;
-        answer(&mut ui, more);
-        assert_eq!(list(&s, &ui).items.len(), 2 * ROWS);
-        ui.apply(&mut s, Command::PickGame(3), T);
-        assert_eq!(replay(&s, &ui).title, "Player – Maia 1500");
-        ui.apply(&mut s, Command::CloseGames, T);
-        assert_eq!(list(&s, &ui).title, "many");
-        ui.apply(&mut s, Command::CloseGames, T);
-        assert_eq!(list(&s, &ui).tabs.len(), 2);
-        ui.apply(&mut s, Command::CloseGames, T);
-        assert!(matches!(view(&s, &ui, "Maia", T), View::Home(_)));
-    }
-
-    /// No game: a note; the copied files first when they are the only ones; a file that is no
-    /// game greyed, its touch without effect.
-    #[test]
-    fn empty_and_unreadable() {
-        let (mut s, mut ui) = start(false);
-        ui.apply(&mut s, Command::OpenGames, T);
-        ui.on_games(GamesNews::Files {
-            played: Vec::new(),
-            others: Vec::new(),
-        });
-        assert!(matches!(list(&s, &ui).items[..], [VintageItem::Note(_)]));
-        ui.apply(&mut s, Command::OpenGames, T);
-        let next = ui.on_games(GamesNews::Files {
-            played: Vec::new(),
-            others: vec!["games/bad.pgn".into()],
-        });
-        assert_eq!(
-            next,
-            Some(GamesRequest::Firsts(vec!["games/bad.pgn".into()]))
-        );
-        ui.on_games(GamesNews::Firsts(vec![entry("games/bad.pgn", "", false)]));
-        let shown = list(&s, &ui);
-        assert!(shown.tabs[1].selected);
-        let VintageItem::Row(row) = &shown.items[0] else {
-            panic!("a row")
-        };
-        assert!(row.missing && row.name == "bad");
-        ui.apply(&mut s, Command::PickGame(0), T);
-        assert_eq!(list(&s, &ui), shown);
-    }
-
-    /// On the screen: the moves one by one within the game, the comments and the marks; the
-    /// buttons the device allows.
-    #[test]
-    fn a_game_step_by_step() {
-        let (mut s, mut ui) = start(true);
-        listed(&mut s, &mut ui, 1);
-        ui.apply(&mut s, Command::PickGame(0), T);
-        let first = replay(&s, &ui);
-        assert_eq!(
-            (first.text.as_str(), first.status.as_str(), first.steps),
-            ("A lesson.", "0-1", Some((false, true)))
-        );
-        ui.apply(&mut s, Command::StepBack, T);
-        assert_eq!(replay(&s, &ui), first);
-        for _ in 0..5 {
-            ui.apply(&mut s, Command::StepForward, T);
-        }
-        let fifth = replay(&s, &ui);
-        assert_eq!(
-            (
-                fifth.caption.as_str(),
-                fifth.headline.as_str(),
-                fifth.mark.as_str(),
-                fifth.text.as_str()
-            ),
-            ("5 / 6", "3.♗c4", "?!", "Better: Bb5.")
-        );
-        assert_eq!(
-            commands(&fifth),
-            [Command::ReplayOnBoard, Command::AnalyseFromHere]
-        );
-        for _ in 0..9 {
-            ui.apply(&mut s, Command::StepForward, T);
-        }
-        assert_eq!(replay(&s, &ui).caption, "6 / 6");
-        assert_eq!(replay(&s, &ui).steps, Some((true, false)));
-        // Without the board nor Gaia: the screen alone.
-        let (mut s, mut ui) = start(false);
-        s.on_board_lost(T);
-        listed(&mut s, &mut ui, 1);
-        ui.apply(&mut s, Command::PickGame(0), T);
-        assert!(replay(&s, &ui).actions.is_empty());
-    }
-
-    /// On the board: each move to play, Back to the screen where the board was; taken over, the
-    /// game against the opponent.
-    #[test]
-    fn a_game_on_the_board() {
-        let (mut s, mut ui) = start(false);
-        listed(&mut s, &mut ui, 1);
-        ui.apply(&mut s, Command::PickGame(0), T);
-        ui.apply(&mut s, Command::ReplayOnBoard, T);
-        let to_play = replay(&s, &ui);
-        assert_eq!(
-            (
-                to_play.tone,
-                to_play.headline.as_str(),
-                to_play.from_to.as_str(),
-                to_play.status.as_str()
-            ),
-            (Tone::Play, "e4", "e2 → e4", "1 / 6")
-        );
-        let game = Record::read(GAME.as_bytes()).expect("a game").game;
-        for position in &game.positions()[1..=3] {
-            read(&mut s, &mut ui, position.board());
-        }
-        assert_eq!(replay(&s, &ui).headline, "♞c6");
-        ui.apply(&mut s, Command::CloseGames, T);
-        assert!(!s.replaying());
-        assert_eq!(replay(&s, &ui).caption, "3 / 6");
-
-        // Again from there: the pieces are in place.
-        ui.apply(&mut s, Command::ReplayOnBoard, T);
-        assert_eq!(replay(&s, &ui).tone, Tone::Play);
-        read(&mut s, &mut ui, game.positions()[4].board());
-        let effects = ui.apply(&mut s, Command::TakeOver, T).effects;
-        assert!(
-            effects
-                .iter()
-                .any(|e| matches!(e, Effect::Persist(Some(_))))
-        );
-        assert_eq!((s.phase(), s.human()), (Phase::HumanToMove, Color::White));
-        assert!(matches!(view(&s, &ui, "Maia", T), View::Game(_)));
-    }
-
-    /// The position of a later move to set up first; to the end, then the starting position: a
-    /// new game, which shows.
-    #[test]
-    fn set_up_first_and_a_new_game_after() {
-        let (mut s, mut ui) = start(false);
-        listed(&mut s, &mut ui, 1);
-        ui.apply(&mut s, Command::PickGame(0), T);
-        for _ in 0..5 {
-            ui.apply(&mut s, Command::StepForward, T);
-        }
-        ui.apply(&mut s, Command::ReplayOnBoard, T);
-        let set_up = replay(&s, &ui);
-        assert_eq!(set_up.tone, Tone::Fix);
-        assert!(!set_up.fixes.is_empty() && set_up.actions.is_empty());
-        let game = Record::read(GAME.as_bytes()).expect("a game").game;
-        read(&mut s, &mut ui, game.positions()[5].board());
-        read(&mut s, &mut ui, game.positions()[6].board());
-        let end = replay(&s, &ui);
-        assert_eq!(
-            (end.headline.as_str(), commands(&end)),
-            ("0-1", vec![Command::TakeOver])
-        );
-        read(&mut s, &mut ui, &Board::new());
-        assert!(matches!(view(&s, &ui, "Maia", T), View::Game(_)));
-        assert!(ui.games.is_none());
-    }
-
-    /// Analysed from the screen: Gaia's view at once, Home after it with the mode as it was.
-    #[test]
-    fn analysed_from_here() {
-        let (mut s, mut ui) = start(true);
-        listed(&mut s, &mut ui, 1);
-        ui.apply(&mut s, Command::PickGame(0), T);
-        ui.apply(&mut s, Command::StepForward, T);
-        let effects = ui.apply(&mut s, Command::AnalyseFromHere, T).effects;
-        assert!(effects.iter().any(|e| matches!(e, Effect::Analyze { .. })));
-        s.on_tick(Duration::from_secs(60));
-        assert!(matches!(view(&s, &ui, "Maia", T), View::Analysis(_)));
-        let effects = ui.apply(&mut s, Command::Home, T).effects;
-        assert!(!effects.iter().any(|e| matches!(e, Effect::GameFinished(_))));
-        assert_eq!(s.mode(), Mode::Normal);
-        assert!(matches!(view(&s, &ui, "Maia", T), View::Home(_)));
-    }
-
-    /// The tutor does not judge a replay, nor the recorded moves of the game taken over.
-    #[test]
-    fn the_tutor_leaves_recorded_moves_alone() {
-        use femtochess_core::preferences::TutorLevel;
-        let (mut s, mut ui) = start(true);
-        ui.apply(&mut s, Command::SetTutor(TutorLevel::Mistakes), T);
-        listed(&mut s, &mut ui, 1);
-        ui.apply(&mut s, Command::PickGame(0), T);
-        ui.apply(&mut s, Command::ReplayOnBoard, T);
-        assert!(!ui.tutor_on(&s));
-        let game = Record::read(GAME.as_bytes()).expect("a game").game;
-        for position in &game.positions()[1..=4] {
-            read(&mut s, &mut ui, position.board());
-            ui.tutor_follow(&s, T);
-        }
-        ui.apply(&mut s, Command::TakeOver, T);
-        ui.tutor_follow(&s, T);
-        assert!(ui.tutor_on(&s));
-        assert!((0..4).all(|ply| !ui.tutor_judging(ply)));
-    }
-}
+mod tests;

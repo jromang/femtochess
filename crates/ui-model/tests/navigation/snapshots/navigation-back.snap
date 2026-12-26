@@ -1,0 +1,71 @@
+---
+source: crates/ui-model/tests/navigation/main.rs
+---
+home: Home → 
+home-notice: Home → 
+home-damaged: Home → 
+home-damaged-two: Home → 
+set-up: SetUp → Home
+rest: Rest → Home
+interrupted: Interrupted → Home
+new-game: NewGame → Home
+new-game-gaia: NewGame → Home
+new-game-vintage: NewGame → Home
+vintage-picker: Vintage · Tabs → NewGame → Home
+vintage-makers: Vintage · Tabs → NewGame → Home
+clock: Clock → NewGame → Home
+clock-custom: Custom → Clock → NewGame → Home
+game-start: Game → 
+game: Game → 
+game-thinking: Game → 
+game-engine-lost: Game → 
+engine-move: EngineMove → 
+fix-board: FixBoard → 
+game-over: Game · over → 
+board-lost: Game → 
+tutor-verdict: Tutor → Game
+setup: Setup → Home
+setup-wrong: Setup → Home
+analysis: Analysis → Home
+analysis-lichess: Analysis → Home
+analysis-cloud: Analysis → Home
+games: Games · CloseGames → Home
+replay: Replay · CloseGames → Games · CloseGames → Home
+replay-stepped: Replay · CloseGames → Games · CloseGames → Home
+puzzles: Training · ClosePuzzles → Home
+puzzles-themes: Games · ClosePuzzles → Training · ClosePuzzles → Home
+puzzle: Replay · ClosePuzzles → Training · ClosePuzzles → Home
+openings: Training · CloseOpenings → Home
+openings-repertoires: Games · CloseOpenings → Training · CloseOpenings → Home
+opening-line: Replay · CloseOpenings → Training · CloseOpenings → Home
+more: Game · menu → 
+observe: Game → 
+lichess-sign-in: Lichess → Home
+lichess-account: Lichess → Home
+lichess-lobby: Lobby → Home
+lichess-ai: Ai → Lobby → Home
+lichess-seeking: Seeking → Home
+lichess-challenge: Challenge → Home
+lichess-game: Game → 
+lichess-draw-offered: Game → 
+phone-app: PhoneApp → 
+settings: Settings · OpenLanguages → Home
+languages: Settings · SetLanguage → Settings · OpenLanguages → Home
+sound: Sound → Settings · OpenLanguages → Home
+books: Books → Settings · OpenLanguages → Home
+profiles: Settings · SaveProfile → Settings · OpenLanguages → Home
+tutor: Settings · SetTutor → Settings · OpenLanguages → Home
+wifi: Wifi · WifiSetup → Settings · OpenLanguages → Home
+wifi-setup: Wifi · WifiCancel → Settings · OpenLanguages → Home
+wifi-failed: Wifi · WifiCancel → Settings · OpenLanguages → Home
+web: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+computers: Settings · CancelPairing → Settings · OpenLanguages → Home
+date-time: Settings · OpenTimeZones → Settings · OpenLanguages → Home
+time-zones: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+set-time: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+rating: Rating → Settings · OpenLanguages → Home
+voice-recorder: Voice → Settings · OpenLanguages → Home
+updates: Updates → Settings · OpenLanguages → Home
+updates-available: Updates → Settings · OpenLanguages → Home
+updates-downloading: Updates → Settings · OpenLanguages → Home
+updates-ready: Updates → Settings · OpenLanguages → Home

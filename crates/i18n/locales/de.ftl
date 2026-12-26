@@ -793,6 +793,14 @@ own-network = { $network } · Passwort { $password }
 # For a phone whose page did not open by itself.
 page-address = Keine Seite? Öffnen Sie { $address }
 
+## Settings › FemtoChess Web
+
+web-enable = Aktivieren
+web-disable = Deaktivieren
+web-trusted = Nur im vertrauten lokalen Netz
+web-paired = Verbunden
+web-restart = Zum Koppeln neu starten
+
 ## Settings › Date and time, the time zones, the time set by hand, the clock at rest
 
 date-and-time = Datum und Uhrzeit

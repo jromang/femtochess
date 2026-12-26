@@ -1,10 +1,10 @@
 //! What goes out: an answer's head, and the content after it.
 
-use std::fs::File;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::time::{Duration, Instant};
 
+use femtochess_storage::Opened;
 use serde::Serialize;
 
 use crate::api::{ErrorBody, WebError};
@@ -23,7 +23,7 @@ pub(crate) enum Content {
     Json(Vec<u8>),
     Bytes(Vec<u8>),
     /// A file of games, sent as it is read.
-    Games(File),
+    Games(Opened),
 }
 
 impl Content {
@@ -73,8 +73,7 @@ pub(crate) fn answer(stream: &mut TcpStream, outcome: Result<Content, WebError>)
         Ok(Content::Json(data)) => reply(stream, "200 OK", "application/json", &data),
         Ok(Content::Bytes(data)) => reply(stream, "200 OK", "application/octet-stream", &data),
         Ok(Content::Games(mut file)) => {
-            let length = file.metadata()?.len();
-            let head = head("200 OK", "application/x-chess-pgn", length, PRIVATE);
+            let head = head("200 OK", "application/x-chess-pgn", file.length(), PRIVATE);
             stream.write_all(&head)?;
             io::copy(&mut file, stream).map(drop)
         }

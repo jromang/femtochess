@@ -13,13 +13,13 @@ use femtochess_core::repertoire::Tree;
 use femtochess_http_server::Head;
 use femtochess_platform::{ThreadClass, Threads};
 use femtochess_random::secret;
+use femtochess_storage::FolderFiles;
 use http::Content;
 pub use personal::{RecordData, StagedRecord};
 use routes::{Body, Call};
 use std::{
     io::{self, Write},
     net::{IpAddr, SocketAddr, TcpListener, TcpStream},
-    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -143,12 +143,12 @@ impl Server {
             .ok()
             .filter(|r| Instant::now() < r.deadline)
     }
-    /// Listens on `port`, with a worker from `threads`; `card` is its root, if there is one.
+    /// Listens on `port`, with a worker from `threads`; `card`, if there is one, is what it shows of.
     pub fn start(
         threads: &dyn Threads,
         ip: IpAddr,
         port: u16,
-        card: Option<PathBuf>,
+        card: Option<FolderFiles>,
     ) -> io::Result<Self> {
         let socket_error = |e| io::Error::other(format!("TCP {port} · {e}"));
         let listener = TcpListener::bind((ip, port)).map_err(socket_error)?;
@@ -199,7 +199,7 @@ struct Worker {
     locked: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     tx: SyncSender<Request>,
-    card: Option<PathBuf>,
+    card: Option<FolderFiles>,
     clients: Vec<(WebSocket<TcpStream>, bool)>,
     connections: Connections,
 }
@@ -209,8 +209,8 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl Worker {
-    fn card(&self) -> Option<&Path> {
-        self.card.as_deref()
+    fn card(&self) -> Option<&FolderFiles> {
+        self.card.as_ref()
     }
 
     /// Has the application do a job.
@@ -400,7 +400,7 @@ fn is_ours(h: &Head<'_>, local: io::Result<SocketAddr>) -> bool {
 mod tests {
     use super::*;
     use api::{Folder, Upload};
-    use femtochess_test_support::StdThreads;
+    use femtochess_test_support::{NoRoomFor, StdThreads};
     use serde_json::Value;
     use std::io::Read as _;
 
@@ -416,28 +416,15 @@ mod tests {
         s.read_to_string(&mut reply).expect("reply");
         reply
     }
-    /// A device whose memory is taken.
-    struct NoRoom;
-
-    impl Threads for NoRoom {
-        fn spawn(
-            &self,
-            _: ThreadClass,
-            _: Box<dyn FnOnce() + Send>,
-        ) -> io::Result<thread::JoinHandle<()>> {
-            Err(io::ErrorKind::OutOfMemory.into())
-        }
-    }
-
     #[test]
     fn reports_socket_and_worker_start_failures_separately() {
         let ip = IpAddr::from([127, 0, 0, 1]);
         let listener = TcpListener::bind((ip, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
-        let err = Server::start(&NoRoom, ip, port, None).unwrap_err();
+        let err = Server::start(&NoRoomFor(&[ThreadClass::Web]), ip, port, None).unwrap_err();
         assert!(err.to_string().contains(&format!("TCP {port}")));
         drop(listener);
-        let err = Server::start(&NoRoom, ip, port, None).unwrap_err();
+        let err = Server::start(&NoRoomFor(&[ThreadClass::Web]), ip, port, None).unwrap_err();
         assert!(err.to_string().contains("Web task"));
         let _retry = Server::start(&StdThreads, ip, port, None).unwrap();
     }
@@ -608,7 +595,12 @@ mod tests {
             answer
         });
         let (mut s, _) = listener.accept().expect("connection");
-        let file = library::open(Some(&root), Folder::Games, "a.pgn").map(Content::Games);
+        let file = library::open(
+            Some(&FolderFiles::new(root.clone())),
+            Folder::Games,
+            "a.pgn",
+        )
+        .map(Content::Games);
         http::answer(&mut s, file).expect("sent");
         drop(s);
         let answer = reader.join().expect("reader");
@@ -707,7 +699,8 @@ mod tests {
         }
         let mut names = vec![];
         for (start, count) in [(0, 64), (64, 3), (128, 0)] {
-            let page = library::list(Some(&root), Folder::Games, start).expect("list");
+            let page = library::list(Some(&FolderFiles::new(root.clone())), Folder::Games, start)
+                .expect("list");
             assert_eq!(page.len(), count);
             names.extend(page);
         }
@@ -721,7 +714,13 @@ mod tests {
             .map(|chip| chip.size)
             .sum();
         assert_eq!(
-            library::install_rom(Some(&root), set, size, &mut io::repeat(0), &stop),
+            library::install_rom(
+                Some(&FolderFiles::new(root.clone())),
+                set,
+                size,
+                &mut io::repeat(0),
+                &stop
+            ),
             Err(WebError::InvalidRom)
         );
         assert_eq!(
@@ -820,7 +819,14 @@ mod tests {
         let stop = AtomicBool::new(false);
         let upload = |name: &str, n: usize, mut data: &[u8]| {
             let import = Upload::Import { name: name.into() };
-            library::upload(Some(&dir), Folder::Games, &import, n, &mut data, &stop)
+            library::upload(
+                Some(&FolderFiles::new(dir.clone())),
+                Folder::Games,
+                &import,
+                n,
+                &mut data,
+                &stop,
+            )
         };
         let data = b"[White \"Alice\"]\n\n1. e4 e5 *\n\n[White \"Bob\"]\n\n1. d4 *\n";
         assert_eq!(
@@ -831,7 +837,10 @@ mod tests {
             upload("x", data.len() + 1, data),
             Err(WebError::TransferFailed)
         );
-        assert_eq!(library::list(Some(&dir), Folder::Games, 0), Ok(vec![]));
+        assert_eq!(
+            library::list(Some(&FolderFiles::new(dir.clone())), Folder::Games, 0),
+            Ok(vec![])
+        );
         assert_eq!(upload("abc", data.len(), data).expect("ok").games, 2);
         assert_eq!(
             std::fs::read_dir(dir.join("games")).expect("dir").count(),

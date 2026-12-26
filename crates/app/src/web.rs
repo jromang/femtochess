@@ -111,7 +111,7 @@ impl App {
             return;
         };
         let files = self.records.files();
-        let card = self.records.has_card().then(|| files.root().to_path_buf());
+        let card = self.records.has_card().then(|| files.clone());
         match Server::start(self.threads.as_ref(), ip, self.web.port, card) {
             Ok(server) => {
                 let news = WebNews::Open {

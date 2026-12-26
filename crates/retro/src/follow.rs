@@ -1400,6 +1400,14 @@ pub(crate) use crate::cpu::linked::{entry as linked_entry, step as linked_step};
 #[cfg(feature = "bench-waits")]
 static WAITS: std::sync::Mutex<[[u64; 4]; 2]> = std::sync::Mutex::new([[0; 4]; 2]);
 
+/// The counts, whole even after a panic: they are only added to.
+#[cfg(feature = "bench-waits")]
+fn waits() -> std::sync::MutexGuard<'static, [[u64; 4]; 2]> {
+    WAITS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[cfg(feature = "bench-waits")]
 pub(crate) fn reset_cycles() {
     LOCAL.set([0; 4]);
@@ -1417,7 +1425,7 @@ pub(crate) fn record_cycles(index: usize, start: u32, wait: u32) {
 #[cfg(feature = "bench-waits")]
 pub(crate) fn collect_cycles(role: usize) {
     let sample = LOCAL.replace([0; 4]);
-    for (total, value) in WAITS.lock().unwrap()[role].iter_mut().zip(sample) {
+    for (total, value) in waits()[role].iter_mut().zip(sample) {
         *total += value;
     }
 }
@@ -1434,7 +1442,7 @@ pub(crate) fn start_time() -> (Instant, Option<[u64; 15]>) {
     #[cfg(feature = "bench-waits")]
     {
         crate::cpu::linked::reset();
-        *WAITS.lock().unwrap() = [[0; 4]; 2];
+        *waits() = [[0; 4]; 2];
     }
     (Instant::now(), COUNTERS.get().map(|sample| sample(true)))
 }
@@ -1476,7 +1484,7 @@ pub(crate) fn report_time(
         if entries != 0 || steps != 0 {
             println!("P4LINKED {phase} {entries} {early} {steps}");
         }
-        let samples = *WAITS.lock().unwrap();
+        let samples = *waits();
         if samples != [[0; 4]; 2] {
             for (role, [work, native, rust, fallback]) in
                 ["primary", "secondary"].into_iter().zip(samples)

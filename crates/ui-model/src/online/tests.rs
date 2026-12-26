@@ -2,6 +2,7 @@ use super::*;
 use crate::{Command, LichessEvent, OnlineRequest, View, view};
 use femtochess_core::board::Orientation;
 use femtochess_core::board::codes_from_board;
+use femtochess_core::game::GameEnd;
 use femtochess_core::preferences::{Opponent, Preferences};
 use femtochess_core::session::Settings;
 use femtochess_core::shakmaty::{Board, Square};
@@ -23,49 +24,6 @@ fn game(message: GameMessage) -> Event {
         id: "g1".into(),
         message,
     }
-}
-
-#[test]
-fn maps_the_ends() {
-    let end = |status: &str, winner: &str| {
-        let extra = if winner.is_empty() {
-            String::new()
-        } else {
-            format!(r#","winner":"{winner}""#)
-        };
-        let GameMessage::GameState(s) = state("", status, &extra) else {
-            panic!()
-        };
-        game_end(&s)
-    };
-    assert_eq!(end("started", ""), None);
-    assert_eq!(
-        end("mate", "white"),
-        Some(GameEnd::Checkmate {
-            winner: Color::White
-        })
-    );
-    assert_eq!(
-        end("resign", "white"),
-        Some(GameEnd::Resignation {
-            loser: Color::Black
-        })
-    );
-    assert_eq!(
-        end("outoftime", "black"),
-        Some(GameEnd::Timeout {
-            loser: Color::White
-        })
-    );
-    assert_eq!(end("outoftime", ""), Some(GameEnd::Draw));
-    assert_eq!(end("draw", ""), Some(GameEnd::Draw));
-    assert_eq!(end("aborted", ""), Some(GameEnd::Aborted));
-    assert_eq!(
-        end("timeout", "black"),
-        Some(GameEnd::Abandoned {
-            loser: Color::White
-        })
-    );
 }
 
 #[test]

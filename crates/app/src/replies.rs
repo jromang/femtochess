@@ -1,42 +1,93 @@
 //! What the engines answer: the opponent's moves, the hints, the end of the tutor's searches.
 
+use std::time::Duration;
+
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::{CastlingMode, Position};
-use femtochess_engines::worker::{EngineWorker, Reply};
+use femtochess_ui_model::{EngineNews, HostEvent};
 use log::{info, warn};
 
-use crate::{ASK_AGAIN, App};
+use crate::request::{Reply, RequestId};
+use crate::roster::Role;
+use crate::{App, MIN_THINKING};
+
+/// How long after an engine failed it is asked for its move again.
+const ASK_AGAIN: Duration = Duration::from_secs(5);
+
+/// What the game waits for from its engines.
+#[derive(Debug, Default)]
+pub(crate) struct Answers {
+    /// The opponent's answer, given to the game from this time on ([`MIN_THINKING`]).
+    kept: Option<(u64, Reply)>,
+    from: Duration,
+    /// When the opponent, which failed, is asked for its move again.
+    ask_again: Option<Duration>,
+    /// The last hint asked for, until it is answered ([`App::hinting`]): the tutor's judge waits
+    /// for it on the same Gaia.
+    pub(crate) hint: Option<u64>,
+}
+
+impl Answers {
+    /// A search starts: its answer is not given at once.
+    pub(crate) fn wait(&mut self, now: Duration) {
+        self.from = now + MIN_THINKING;
+    }
+
+    /// The player wants the answer as soon as it comes.
+    pub(crate) fn hurry(&mut self, now: Duration) {
+        self.from = now;
+    }
+
+    /// The answer that may be given now.
+    fn due(&mut self, now: Duration) -> Option<(u64, Reply)> {
+        let from = self.from;
+        self.kept.take_if(|_| now >= from)
+    }
+
+    /// The opponent failed: it is asked for its move again a little later.
+    pub(crate) fn failed(&mut self, now: Duration) {
+        self.ask_again = Some(now + ASK_AGAIN);
+    }
+
+    /// Whether the opponent, which failed, is to be asked again now: once.
+    pub(crate) fn asks_again(&mut self, now: Duration) -> bool {
+        self.ask_again.take_if(|at| now >= *at).is_some()
+    }
+}
 
 impl App {
     /// Follows the engines' answers.
     pub(super) fn follow_replies(&mut self) {
-        while let Ok(reply) = self.replies.try_recv() {
-            // The tutor's own searches answer nobody.
-            if self.tutor.owns(reply.id) {
-                self.tutor_searched(reply.id);
-                continue;
-            }
-            if self.hinting == Some(reply.id) {
-                self.hinting = None;
+        while let Some(reply) = self.roster.next_reply() {
+            let id = match reply.id {
+                RequestId::Session(id) => id,
+                // The tutor's own searches answer nobody, a trial's analysis neither.
+                RequestId::Tutor(_) => {
+                    self.tutor_searched(reply.id);
+                    continue;
+                }
+                RequestId::Trial(_) => continue,
+            };
+            if self.answers.hint == Some(id) {
+                self.answers.hint = None;
             }
             // A hint, not a move of the game.
-            if self.session.hint_id() == Some(reply.id) {
-                self.give_hint(&reply);
+            if self.session.hint_id() == Some(id) {
+                self.give_hint(id, &reply);
             } else {
-                self.answer = Some(reply);
+                self.answers.kept = Some((id, reply));
             }
         }
         let now = self.now();
-        if let Some(reply) = self.answer.take_if(|_| now >= self.answer_from) {
+        if let Some((id, reply)) = self.answers.due(now) {
             // Its search was cancelled meanwhile, or its engine put away: nobody waits for it.
-            let asked = self.engine.as_ref().and_then(EngineWorker::current_id);
-            if asked == Some(reply.id) {
-                self.give_answer(reply);
+            if self.roster.has(Role::Opponent, reply.id) {
+                self.give_answer(id, reply);
             }
         }
     }
 
-    fn give_hint(&mut self, reply: &Reply) {
+    fn give_hint(&mut self, id: u64, reply: &Reply) {
         match &reply.result {
             Ok(Some(result)) => {
                 let position = self.session.game().current();
@@ -47,30 +98,31 @@ impl App {
                         result.best.to_uci(CastlingMode::Standard)
                     );
                 }
-                self.ui.on_hint(&self.session, reply.id, result.best);
+                let best = result.best;
+                self.tell(HostEvent::Engine(EngineNews::Hint { id, best }));
             }
             Ok(None) => {}
             Err(e) => warn!("hint: {e}"),
         }
         // The hint given: Maia, put away for it, comes back while the player thinks.
         if !self.session.watching() {
-            self.bring_back();
+            self.roster.bring_back(self.maia_settings());
         }
     }
 
     /// The opponent's answer, given to the game.
-    fn give_answer(&mut self, reply: Reply) {
+    fn give_answer(&mut self, id: u64, reply: Reply) {
         let now = self.now();
-        self.show_who_answers(reply.engine);
+        self.roster.show_who_answers(reply.engine);
         let effects = match reply.result {
-            Ok(Some(result)) => self.session.on_engine_move(reply.id, result.best, now),
+            Ok(Some(result)) => self.session.on_engine_move(id, result.best, now),
             // No move in a position that has some: the engine gives up.
-            Ok(None) => self.session.on_engine_gave_up(reply.id, now),
+            Ok(None) => self.session.on_engine_gave_up(id, now),
             // The computer it runs on does not answer: the game waits for it.
             Err(e) => {
                 warn!("engine: {e}");
-                if self.session.on_engine_failed(reply.id, now) {
-                    self.ask_again = Some(now + ASK_AGAIN);
+                if self.session.on_engine_failed(id, now) {
+                    self.answers.failed(now);
                 }
                 return;
             }

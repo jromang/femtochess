@@ -9,6 +9,7 @@ mod osa;
 mod phone;
 mod profiles;
 mod recovery;
+mod roster;
 mod screens;
 mod sound;
 mod support;

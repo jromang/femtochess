@@ -2,13 +2,15 @@
 
 use femtochess_core::preferences::CADENCES;
 use femtochess_core::vintage::PROGRAMS;
+use femtochess_core::zones;
+use femtochess_platform::Files as _;
 use femtochess_retro::{cartridge, rom};
+use femtochess_ui_model::{Command, HostEvent, Language, Restored, text};
 use femtochess_web::Outcome;
 use femtochess_web::api::{Answer, Choice, Program, Reply, Settings, WebError};
 
 use super::words;
-use crate::ui_model::{Language, text};
-use crate::{App, Command, Files, zones};
+use crate::App;
 
 /// Pairs what the device keeps with the names it shows.
 fn choices<'a>(pairs: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<Choice> {
@@ -44,16 +46,20 @@ impl App {
         let books = self.ui.books();
         Settings {
             version: self.version().to_owned(),
-            network: self.web.as_ref().map(|server| server.address.clone()),
-            lights: self.board_requests.is_some()
+            network: self
+                .web
+                .server
+                .as_ref()
+                .map(|server| server.address.clone()),
+            lights: self.board.listens()
                 && !self.session.board_lost()
                 && !self.ui.game_in_progress(&self.session),
-            wifi: self.wifi.is_some(),
-            lichess: self.lichess.is_some(),
-            computers: self.computers.is_some(),
+            wifi: self.services.wifi().is_some(),
+            lichess: self.services.lichess().is_some(),
+            computers: self.services.computers().is_some(),
             audio: self.capabilities.audio_out,
-            card: self.card,
-            free: self.files.free_space().ok(),
+            card: self.records.has_card(),
+            free: self.records.files().free_space().ok(),
             language: language.code().to_owned(),
             zone: p.time_zone.clone(),
             zones: zones::ZONES.iter().map(|z| z.name.to_owned()).collect(),
@@ -103,15 +109,14 @@ impl App {
         if self.ui.books().position(file).is_none() {
             return Err(WebError::NotOffered);
         }
-        self.ui.activity(self.now());
+        self.tell(HostEvent::Activity);
         let mut preferences = self.ui.preferences().clone();
         if preferences.book.as_deref() != Some(file) {
             // A book that the player chooses wins over the one the device was started with.
-            if let Some(book) = self.book.as_mut() {
-                book.fixed = false;
-            }
+            self.roster.book_chosen();
             preferences.book = Some(file.to_owned());
-            self.ui.restore_preferences(preferences);
+            let restored = Restored::Preferences(Box::new(preferences));
+            self.tell(HostEvent::Restored(restored));
             self.preferences_changed();
         }
         Ok(Reply::Done)
@@ -135,7 +140,7 @@ impl App {
                 modules: cartridge::options(program.set)
                     .iter()
                     .copied()
-                    .filter(|module| self.cartridges.contains(module))
+                    .filter(|module| self.web.cartridges.contains(module))
                     .collect(),
             })
             .collect()

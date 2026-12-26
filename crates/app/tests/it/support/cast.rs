@@ -42,8 +42,13 @@ struct State {
     most: usize,
     /// The searches and analyses asked of each, by name.
     asked: BTreeMap<&'static str, usize>,
+    /// The options each was given last, by its name and the option's.
+    options: BTreeMap<(&'static str, String), String>,
     /// The names of those the test holds.
     held: BTreeSet<&'static str>,
+    /// The names of those whose next construction the test holds, and the constructions held.
+    unbuilt: BTreeSet<&'static str>,
+    building: BTreeMap<usize, &'static str>,
     /// What each engine and each job does now, by its number.
     doing: BTreeMap<usize, Doing>,
     next: usize,
@@ -57,8 +62,20 @@ enum Doing {
     Working,
     /// Nothing was left to do after the call of [`Cast::settle`] of this number.
     Idle { since: usize },
-    /// The test holds its search, which this stops.
-    Held(StopFlag),
+    /// The test holds the search or the construction of the engine of this name, which this
+    /// stops.
+    Held(&'static str, StopFlag),
+}
+
+impl State {
+    /// What the test held of `name` is waited for, even before its thread wakes.
+    fn go_on(&mut self, name: &str) {
+        for doing in self.doing.values_mut() {
+            if matches!(doing, Doing::Held(held, _) if *held == name) {
+                *doing = Doing::Working;
+            }
+        }
+    }
 }
 
 impl Doing {
@@ -67,7 +84,7 @@ impl Doing {
             Doing::Working => false,
             Doing::Idle { since } => *since >= round,
             // Stopped, it goes on at once: its end is waited for.
-            Doing::Held(stop) => !stop.is_stopped(),
+            Doing::Held(_, stop) => !stop.is_stopped(),
         }
     }
 }
@@ -88,11 +105,11 @@ impl Cast {
         Makers {
             maia: Arc::new(move |_, _, _| {
                 let engine = maia();
-                for_maia.make("Maia", Box::new(|_| Ok(Box::new(engine))))
+                for_maia.make("Maia", Told::GivesUp, Box::new(|_| Ok(Box::new(engine))))
             }),
             gaia: Arc::new(move |_| {
                 let engine = gaia();
-                for_gaia.make("Gaia", Box::new(|_| Ok(Box::new(engine))))
+                for_gaia.make("Gaia", Told::Finishes, Box::new(|_| Ok(Box::new(engine))))
             }),
             is_network: Arc::new(std::path::Path::exists),
         }
@@ -105,18 +122,24 @@ impl Cast {
         let (maia, gaia) = (real.maia, real.gaia);
         Makers {
             maia: Arc::new(move |weights, elo, seed| {
-                for_maia.make("Maia", maia(weights, elo, seed))
+                for_maia.make("Maia", Told::Finishes, maia(weights, elo, seed))
             }),
-            gaia: Arc::new(move |network| for_gaia.make("Gaia", gaia(network))),
+            gaia: Arc::new(move |network| for_gaia.make("Gaia", Told::Finishes, gaia(network))),
             is_network: real.is_network,
         }
     }
 
     /// `build`, whose engine is waited for from now on.
-    fn make(&self, name: &'static str, build: Make) -> Make {
+    fn make(&self, name: &'static str, told: Told, build: Make) -> Make {
         let place = self.place();
         let cast = self.clone();
         Box::new(move |stop| {
+            if !place.builds(name, stop) && told == Told::GivesUp {
+                locked(&cast.0.state)
+                    .events
+                    .push(format!("{name} given up"));
+                return Err("given up".into());
+            }
             let engine = build(stop)?;
             {
                 let mut state = locked(&cast.0.state);
@@ -164,22 +187,42 @@ impl Cast {
             .unwrap_or_default()
     }
 
+    /// What `name` was last told of an option.
+    pub(crate) fn option(&self, name: &'static str, option: &str) -> Option<String> {
+        let state = locked(&self.0.state);
+        state.options.get(&(name, option.into())).cloned()
+    }
+
     /// From now on `name` keeps what it finds beyond its first sight, until released or stopped.
     pub(crate) fn hold(&self, name: &'static str) {
         locked(&self.0.state).held.insert(name);
     }
 
     pub(crate) fn release(&self, name: &str) {
-        locked(&self.0.state).held.remove(name);
+        let mut state = locked(&self.0.state);
+        state.held.remove(name);
+        state.go_on(name);
         self.0.changed.notify_all();
     }
 
-    /// Whether an engine is in a search that the test holds.
+    /// The next construction of `name` waits until released, or until it is told to stop.
+    pub(crate) fn hold_building(&self, name: &'static str) {
+        locked(&self.0.state).unbuilt.insert(name);
+    }
+
+    pub(crate) fn release_building(&self, name: &str) {
+        let mut state = locked(&self.0.state);
+        state.building.retain(|_, held| *held != name);
+        state.go_on(name);
+        self.0.changed.notify_all();
+    }
+
+    /// Whether an engine is in a search, or being built, that the test holds.
     pub(crate) fn holds_one(&self) -> bool {
         locked(&self.0.state)
             .doing
             .values()
-            .any(|doing| matches!(doing, Doing::Held(_)))
+            .any(|doing| matches!(doing, Doing::Held(..)))
     }
 
     /// Waits until every engine has done what it was asked, or is held; and until the
@@ -197,6 +240,15 @@ impl Cast {
             .expect("no engine panicked");
         assert!(!waited.timed_out(), "an engine is stuck: {state:?}");
     }
+}
+
+/// What a construction held by the test does once told to stop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Told {
+    /// As Maia, between two reads of its weights.
+    GivesUp,
+    /// As Gaia, which is built all the same.
+    Finishes,
 }
 
 /// The threads the application asks for: std's, its jobs on the card waited for.
@@ -226,11 +278,32 @@ impl Place {
     }
 
     /// Waits while the test holds the engine `name`, or until `stop`: whether it goes on.
-    fn pass(&self, name: &str, stop: &StopFlag) -> bool {
+    fn pass(&self, name: &'static str, stop: &StopFlag) -> bool {
+        self.wait(name, stop, |state| state.held.contains(name))
+    }
+
+    /// The same for the construction of `name`, if the test holds this one.
+    fn builds(&self, name: &'static str, stop: &StopFlag) -> bool {
+        {
+            let mut state = locked(&self.cast.0.state);
+            if !state.unbuilt.remove(name) {
+                return true;
+            }
+            state.building.insert(self.number, name);
+        }
+        self.wait(name, stop, |state| {
+            state.building.contains_key(&self.number)
+        })
+    }
+
+    /// Waits while the test `holds`, or until `stop`: whether it goes on.
+    fn wait(&self, name: &'static str, stop: &StopFlag, holds: impl Fn(&State) -> bool) -> bool {
         let shared = &self.cast.0;
         let mut state = locked(&shared.state);
-        while state.held.contains(name) && !stop.is_stopped() {
-            state.doing.insert(self.number, Doing::Held(stop.clone()));
+        while holds(&state) && !stop.is_stopped() {
+            state
+                .doing
+                .insert(self.number, Doing::Held(name, stop.clone()));
             shared.changed.notify_all();
             state = shared
                 .changed
@@ -276,6 +349,10 @@ impl Engine for StandIn {
 
     fn set_option(&mut self, name: &str, value: &str) {
         self.worked = true;
+        let option = (self.name, name.to_string());
+        let mut state = locked(&self.place.cast.0.state);
+        state.options.insert(option, value.into());
+        drop(state);
         self.engine.set_option(name, value);
     }
 

@@ -314,7 +314,8 @@ mod tests {
         // Another (no game yet, Home's set-up screen): drawn again, as `render` draws it.
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
         let mut waiting = Session::new(Settings::default());
-        ui.apply(&mut waiting, ui_model::Command::SetUpPieces, Duration::ZERO);
+        let set_up = ui_model::HostEvent::Command(ui_model::Command::SetUpPieces);
+        ui.on(&mut waiting, set_up, Duration::ZERO);
         screen.show(ui_model::view(&waiting, &ui, "Maia", Duration::ZERO));
         assert!(render_if_needed(window, &mut frame).is_some());
         assert_ne!(checksum(&frame), game);
@@ -381,7 +382,8 @@ mod tests {
         let waiting = |screen: &Screen| {
             let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
             let mut session = Session::new(Settings::default());
-            ui.apply(&mut session, ui_model::Command::SetUpPieces, Duration::ZERO);
+            let set_up = ui_model::HostEvent::Command(ui_model::Command::SetUpPieces);
+            ui.on(&mut session, set_up, Duration::ZERO);
             screen.show(ui_model::view(&session, &ui, "Maia", Duration::ZERO));
         };
         let boot = |stage| -> Change {

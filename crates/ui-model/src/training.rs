@@ -74,7 +74,7 @@ pub(crate) fn said(news: &News) -> Option<Announcement> {
         News::Wrong | News::Misplaced => Announcement::BoardWrong,
         News::Reply(played) => Announcement::EngineMove(played.clone()),
         News::Solved => Announcement::TrainingDone,
-        News::Replied | News::Scored(_) => return None,
+        News::Unread(_) | News::Replied | News::Scored(_) => return None,
     })
 }
 

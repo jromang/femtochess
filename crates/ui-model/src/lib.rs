@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use femtochess_core::preferences::{Opponent, Preferences};
 use femtochess_core::session::{Effect, Session};
+use femtochess_core::standing::Standing;
 use femtochess_platform::{Capabilities, Part};
 use femtochess_random::Xorshift64;
 
@@ -27,6 +28,7 @@ mod gaia;
 mod game;
 mod games;
 mod home;
+mod host;
 mod lichess;
 mod more;
 mod navigation;
@@ -70,20 +72,25 @@ pub use femtochess_update::{
     Available, Failure as UpdateFailure, Request as UpdateRequest, State as UpdateState,
 };
 pub use femtochess_wifi::service::{Request as WifiRequest, State as WifiState};
-pub use gaia::SharedTree;
+pub use gaia::{TreeFor, TreeNews, TreeRequest};
 pub use game::{
     EngineMoveView, FixView, GameView, InterruptedView, MORE, MenuIcon, MenuRow, PlayerLine,
     format_clock,
 };
 pub use games::{Entry, GamesNews, GamesRequest, GamesTab, GamesView, ReplayView, Tone};
 pub use home::{HomeTile, HomeView, SetUpView};
+pub use host::{
+    EngineNews, Found, HostEffect, HostEvent, NetworkNews, PhoneNews, ProfileNews, Restored,
+    UpdateNews, WebNews,
+};
 pub use new_game::NewGameView;
 pub use online::{AiView, ChallengeView, LichessView, LobbyView, OnlineTags, SeekingView, Tile};
 pub use phone::PhoneView;
 pub use profiles::{MAX_PROFILES, PlayingProfile};
-pub use puzzles::SharedPuzzles;
 pub use rating::{PlayerRating, RatingSource, RatingView, Told, WhoView, lichess_pool};
-pub use repertoire::{Opened, RepertoireNews, RepertoireRequest, RepertoireTab};
+pub use repertoire::{
+    BookNews, BookRequest, Opened, RepertoireNews, RepertoireRequest, RepertoireTab,
+};
 pub use settings::{CardVoice, SettingsRow, SettingsView, SoundView};
 pub use setup::SetupView;
 pub use time::{Light, RestView, SetTimeView, StatusBar, TimeField, TimeZoneView};
@@ -105,47 +112,52 @@ use home::HomeAt;
 use lichess::Lichess;
 use navigation::{Asked, Cover, GamePage, HomePage, Root, Stack, Touch};
 use profiles::Profiles;
-use rating::Rating;
 use time::TimeState;
 use updates::Updates;
 use wifi::Network;
 
-/// What a command changed, beyond the session's effects.
+/// What a command changed: the host gets it as [`HostEffect`]s.
 #[derive(Debug, Default)]
-pub struct Applied {
-    pub effects: Vec<Effect>,
+pub(crate) struct Applied {
+    pub(crate) effects: Vec<Effect>,
     /// The preferences changed: save them and apply them (engine level, sounds).
-    pub preferences_changed: bool,
+    pub(crate) preferences_changed: bool,
     /// For the network side.
-    pub online: Vec<OnlineRequest>,
+    pub(crate) online: Vec<OnlineRequest>,
     /// For the Wi-Fi.
-    pub wifi: Vec<WifiRequest>,
+    pub(crate) wifi: Vec<WifiRequest>,
     /// For the computers of the network.
-    pub computers: Vec<ComputerRequest>,
+    pub(crate) computers: Vec<ComputerRequest>,
     /// Say a sample move with the voice.
-    pub try_voice: bool,
+    pub(crate) try_voice: bool,
     /// The board asked to be switched off or restarted.
-    pub power: Option<Power>,
+    pub(crate) power: Option<Power>,
     /// The next start is the voice recorder's (with `power`: a restart).
-    pub voice_recorder: bool,
+    pub(crate) voice_recorder: bool,
     /// The time set by hand, for the wall clock: seconds since 1970, UTC.
-    pub set_clock: Option<u64>,
+    pub(crate) set_clock: Option<u64>,
+    /// For the card: its answer is [`HostEvent::Tree`].
+    pub(crate) tree: Option<TreeRequest>,
+    /// For the card: its answer is [`HostEvent::Puzzle`].
+    pub(crate) puzzle: Option<femtochess_puzzles::Request>,
     /// For the updates' service.
-    pub update: Vec<UpdateRequest>,
+    pub(crate) update: Vec<UpdateRequest>,
     /// The player said yes to the firmware downloaded: install it, then restart.
-    pub install: bool,
-    /// For the card: its answer goes to [`Ui::on_games`].
-    pub games: Option<GamesRequest>,
+    pub(crate) install: bool,
+    /// For the card: its answer is [`HostEvent::Games`].
+    pub(crate) games: Option<GamesRequest>,
     /// The player's progress in the puzzles changed: keep it ([`Ui::puzzle_progress`]).
-    pub puzzles_changed: bool,
-    /// For the card: its answer goes to [`Ui::on_repertoire`].
-    pub repertoire: Option<RepertoireRequest>,
+    pub(crate) puzzles_changed: bool,
+    /// For the card: its answer is [`HostEvent::Repertoire`].
+    pub(crate) repertoire: Option<RepertoireRequest>,
+    /// For the card: its answer is [`HostEvent::Book`].
+    pub(crate) book: Option<BookRequest>,
     /// The player's progress in their openings changed: keep it ([`Ui::repertoires`]).
-    pub repertoires_changed: bool,
+    pub(crate) repertoires_changed: bool,
     /// The player's rating by their games changed: keep it ([`Ui::estimate`]).
-    pub estimate_changed: bool,
+    pub(crate) estimate_changed: bool,
     /// Who played the game over changed: save it again.
-    pub save_again: bool,
+    pub(crate) save_again: bool,
 }
 
 /// What the set-up screen says of the link to the e-board (the host's news of it).
@@ -206,7 +218,7 @@ pub struct Ui {
     gaia: Watched,
     /// The tutor's verdicts on the game's moves, and its screen.
     tutor: tutor::Tutor,
-    rating: Rating,
+    rating: Standing,
     /// The player's progress in the card's puzzles, and in their openings.
     progress: Option<femtochess_core::puzzle::Progress>,
     repertoires: femtochess_core::repertoire::Progress,
@@ -242,7 +254,7 @@ impl Ui {
             lichess: Lichess::default(),
             gaia: Watched::default(),
             tutor: tutor::Tutor::default(),
-            rating: Rating::default(),
+            rating: Standing::default(),
             progress: None,
             repertoires: femtochess_core::repertoire::Progress::default(),
             profiles: Profiles::default(),
@@ -254,7 +266,12 @@ impl Ui {
 
     /// Applies a command to the screens and the session; one that needs a part the device lacks
     /// does nothing (its entry is greyed).
-    pub fn apply(&mut self, session: &mut Session, command: Command, now: Duration) -> Applied {
+    pub(crate) fn apply(
+        &mut self,
+        session: &mut Session,
+        command: Command,
+        now: Duration,
+    ) -> Applied {
         let mut touch = Touch {
             session,
             now,
@@ -320,26 +337,8 @@ impl Ui {
         &self.prefs
     }
 
-    pub fn restore_preferences(&mut self, prefs: Preferences) {
-        self.prefs = prefs;
-    }
-
-    pub fn restore_puzzles(&mut self, progress: femtochess_core::puzzle::Progress) {
-        if self.card.puzzles.is_some() {
-            self.progress = Some(progress);
-        }
-    }
-
-    pub fn restore_openings(&mut self, progress: femtochess_core::repertoire::Progress) {
-        self.repertoires = progress;
-    }
-
-    pub fn restore_rating(&mut self, rating: femtochess_core::estimate::Estimate) {
-        self.rating.estimate = rating;
-    }
-
     /// Says on Home that files of the player's were damaged: `copies` are kept beside them.
-    pub fn kept_aside(&mut self, copies: &[String], now: Duration) {
+    pub(crate) fn kept_aside(&mut self, copies: &[String], now: Duration) {
         let Some(first) = copies.first() else {
             return;
         };

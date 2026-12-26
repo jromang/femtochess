@@ -28,7 +28,7 @@ impl News {
 
 impl Ui {
     /// Says on Home that the last start crashed, why, and what this one does about it.
-    pub fn recovered(&mut self, recovery: &Recovery, now: Duration) {
+    pub(crate) fn recovered(&mut self, recovery: &Recovery, now: Duration) {
         let from = self
             .notice
             .as_ref()

@@ -13,8 +13,8 @@ use femtochess_lichess::service::{Account, Event as LichessEvent, Failure};
 use femtochess_platform::Part;
 use femtochess_ui_model::samples::{self, Table, lichess_game};
 use femtochess_ui_model::{
-    Applied, Command, GamesTab, Language, Region, RepertoireTab, TimeField, View, VintageTab,
-    VoiceTouch,
+    Command, Found, GamesTab, HostEffect, HostEvent, Language, PhoneNews, Region, RepertoireTab,
+    TimeField, View, VintageTab, VoiceTouch, WebNews,
 };
 
 mod any_order;
@@ -247,33 +247,38 @@ fn screen(view: &View) -> String {
     part.map_or(kind.clone(), |part| format!("{kind} · {part}"))
 }
 
-/// What a command asked of the application.
-fn asked(applied: &Applied) -> String {
-    let mut asked: Vec<String> = applied.effects.iter().map(name).collect();
-    asked.extend(applied.online.iter().map(name));
-    asked.extend(applied.wifi.iter().map(|r| format!("Wifi{}", name(r))));
-    let computers = applied.computers.iter();
-    asked.extend(computers.map(|r| format!("Computers{}", name(r))));
-    asked.extend(applied.update.iter().map(|r| format!("Update{}", name(r))));
-    asked.extend(applied.games.iter().map(|r| format!("Games{}", name(r))));
-    let repertoire = applied.repertoire.iter();
-    asked.extend(repertoire.map(|r| format!("Repertoire{}", name(r))));
-    asked.extend(applied.power.iter().map(name));
-    for (flag, what) in [
-        (applied.preferences_changed, "preferences"),
-        (applied.puzzles_changed, "puzzles"),
-        (applied.repertoires_changed, "repertoires"),
-        (applied.estimate_changed, "estimate"),
-        (applied.save_again, "save again"),
-        (applied.try_voice, "try voice"),
-        (applied.voice_recorder, "voice recorder"),
-        (applied.install, "install"),
-        (applied.set_clock.is_some(), "set clock"),
-    ] {
-        if flag {
-            asked.push(what.into());
+/// What a command asked of the host, with its place in the list.
+fn asked_of_the_host(effect: &HostEffect) -> Option<(u8, String)> {
+    Some(match effect {
+        HostEffect::Session(effect) => (0, name(effect)),
+        // What answers it is seen, not that it was asked.
+        HostEffect::ReadBook(_) | HostEffect::ReadTree(_) | HostEffect::PickPuzzle(_) => {
+            return None;
         }
-    }
+        HostEffect::Online(request) => (1, name(request)),
+        HostEffect::Wifi(request) => (2, format!("Wifi{}", name(request))),
+        HostEffect::Computers(request) => (3, format!("Computers{}", name(request))),
+        HostEffect::Update(request) => (4, format!("Update{}", name(request))),
+        HostEffect::Games(request) => (5, format!("Games{}", name(request))),
+        HostEffect::Repertoire(request) => (6, format!("Repertoire{}", name(request))),
+        HostEffect::Power(power) => (7, name(power)),
+        HostEffect::Preferences => (8, "preferences".into()),
+        HostEffect::KeepPuzzles => (9, "puzzles".into()),
+        HostEffect::KeepOpenings => (10, "repertoires".into()),
+        HostEffect::KeepRating => (11, "estimate".into()),
+        HostEffect::SaveAgain => (12, "save again".into()),
+        HostEffect::TryVoice => (13, "try voice".into()),
+        HostEffect::VoiceRecorder => (14, "voice recorder".into()),
+        HostEffect::Install => (15, "install".into()),
+        HostEffect::SetClock(_) => (16, "set clock".into()),
+        HostEffect::Say(_) => (17, "say".into()),
+    })
+}
+
+fn asked(effects: &[HostEffect]) -> String {
+    let mut asked: Vec<_> = effects.iter().filter_map(asked_of_the_host).collect();
+    asked.sort_by_key(|(place, _)| *place);
+    let asked: Vec<String> = asked.into_iter().map(|(_, what)| what).collect();
     asked.join(", ")
 }
 
@@ -302,9 +307,9 @@ fn leads(kept: impl Fn(&str, &[String]) -> bool) -> String {
                 continue;
             }
             let mut table = table.clone();
-            let applied = table.run(command);
+            let effects = table.run(command);
             let to = screen(&table.view());
-            let asked = asked(&applied);
+            let asked = asked(&effects);
             if to == from && asked.is_empty() {
                 continue;
             }
@@ -346,7 +351,7 @@ fn every_command_that_a_screen_does_not_offer() {
 fn new_game_opens_on_its_own_screen() {
     for name in ["clock", "clock-custom", "vintage-picker"] {
         let mut table = sample(name);
-        table.ui.show_web_game();
+        table.tell(HostEvent::Web(WebNews::Game));
         assert!(matches!(table.view(), View::Home(_) | View::Game(_)));
         table.run(Command::OpenNewGame);
         assert!(matches!(table.view(), View::NewGame(_)), "after {name}");
@@ -404,8 +409,7 @@ fn back_to_the_root(table: &mut Table) -> Vec<String> {
         };
         table.run(command);
         // The host wakes the screen at any touch.
-        let now = table.now;
-        table.ui.activity(now);
+        table.tell(HostEvent::Activity);
         way.push(screen(&table.view()));
     }
     panic!("no way back: {way:?}")
@@ -447,19 +451,17 @@ const HAPPENINGS: [Happening; 13] = [
         t.session.on_board_lost(now);
     }),
     ("a phone app", |t| {
-        let now = t.now;
-        t.ui.phone_connected(&mut t.session, now);
+        t.tell(HostEvent::Phone(PhoneNews::Connected));
     }),
     ("a phone app, come and gone", |t| {
-        let now = t.now;
-        t.ui.phone_connected(&mut t.session, now);
-        t.ui.phone_disconnected(&mut t.session, now);
+        t.tell(HostEvent::Phone(PhoneNews::Connected));
+        t.tell(HostEvent::Phone(PhoneNews::Disconnected));
     }),
     ("an hour", |t| {
         t.now += Duration::from_hours(1);
-        let now = t.now;
-        t.ui.set_rest_after(Some(Duration::from_mins(2)));
-        t.ui.rest(&t.session, now);
+        let delay = Some(Duration::from_mins(2));
+        t.tell(HostEvent::Found(Found::RestAfter(delay)));
+        t.tell(HostEvent::Tick);
     }),
     ("an online game", |t| {
         let user = "Tester".into();
@@ -474,13 +476,15 @@ const HAPPENINGS: [Happening; 13] = [
     }),
     ("Wi-Fi lost for good", |t| lose(t, Part::Wifi)),
     ("the sound lost for good", |t| lose(t, Part::AudioOut)),
-    ("the game shown to a browser", |t| t.ui.show_web_game()),
+    ("the game shown to a browser", |t| {
+        t.tell(HostEvent::Web(WebNews::Game));
+    }),
 ];
 
 fn lose(table: &mut Table, part: Part) {
     let mut capabilities = table.ui.capabilities().clone();
     capabilities.set(part, false);
-    table.ui.set_capabilities(capabilities);
+    table.tell(HostEvent::Capabilities(capabilities));
 }
 
 /// What happens while each screen shows: the screen after it, and the way back from there.

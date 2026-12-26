@@ -1,14 +1,12 @@
 use super::*;
-use crate::{Opponent, view};
+use crate::{Found, Opponent, Restored, view};
 use femtochess_core::board::codes_from_board;
 use femtochess_core::books::Books;
 use femtochess_core::openings::Openings;
 use femtochess_core::preferences::Preferences;
-use femtochess_core::repertoire::BookMoves;
 use femtochess_core::session::{Announcement, Settings};
 use femtochess_core::shakmaty::san::San;
 use femtochess_core::shakmaty::{Chess, Move};
-use std::sync::Mutex;
 
 const EN: Language = Language::En;
 
@@ -20,16 +18,11 @@ fn t(s: u64) -> Duration {
 }
 
 /// A book of one move, for White.
-#[derive(Debug)]
-struct One;
-
-impl BookMoves for One {
-    fn moves(&mut self, position: &Chess) -> Vec<(Move, u16)> {
-        let e4 = "e4".parse::<San>().expect("san");
-        let start = position == &Chess::default();
-        let m = e4.to_move(position).ok().filter(|_| start);
-        m.into_iter().map(|m| (m, 1)).collect()
-    }
+fn one_move(position: &Chess) -> Vec<(Move, u16)> {
+    let e4 = "e4".parse::<San>().expect("san");
+    let start = position == &Chess::default();
+    let m = e4.to_move(position).ok().filter(|_| start);
+    m.into_iter().map(|m| (m, 1)).collect()
 }
 
 struct Table {
@@ -44,16 +37,16 @@ impl Table {
     fn new(side: Orientation) -> Table {
         let available = vec![Opponent::HumanLike, Opponent::Strong];
         let mut ui = Ui::new(Preferences::default(), available, 1);
-        ui.set_books(Books::from_ini(
+        ui.found(Found::Books(Books::from_ini(
             "[a-nobook.bin]\nlarge = No_book\n[h-varied.bin]\nlarge = Varied\n",
-        ));
-        ui.set_openings(
+        )));
+        ui.found(Found::Openings(
             Openings::from_tsv(
                 "C50\tItalian Game\t1. e4 e5 2. Nf3 Nc6 3. Bc4\n\
                  C55\tItalian Game: Two Knights Defense\t1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6\n",
             )
             .0,
-        );
+        ));
         let mut table = Table {
             s: Session::new(Settings::default()),
             ui,
@@ -69,6 +62,7 @@ impl Table {
     fn run(&mut self, command: Command, files: &[&str]) {
         let applied = self.ui.apply(&mut self.s, command, t(self.at));
         self.changed += u32::from(applied.repertoires_changed);
+        self.read_the_book(applied.book);
         let mut request = applied.repertoire;
         while let Some(asked) = request {
             request = self.ui.on_repertoire(match asked {
@@ -82,12 +76,25 @@ impl Table {
                             let tree = Tree::read(ITALIAN.as_bytes()).expect("read");
                             Opened::File(Arc::new(tree))
                         }
-                        Source::Book(_) => Opened::Book(Arc::new(Mutex::new(One))),
+                        Source::Book(_) => Opened::Book,
                     };
                     RepertoireNews::Opened(source, opened)
                 }
             });
         }
+    }
+
+    /// The book's answers, as long as something is to be read of it.
+    fn read_the_book(&mut self, mut asked: Option<BookRequest>) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        while let Some(request) = asked {
+            let moves = one_move(&request.position);
+            let news = BookNews { request, moves };
+            let applied = self.ui.on_book(&mut self.s, news, t(self.at));
+            effects.extend(applied.effects);
+            asked = applied.book;
+        }
+        effects
     }
 
     /// The board shows this, for a while.
@@ -97,9 +104,10 @@ impl Table {
         let mut effects = self.s.on_board(&codes, t(self.at));
         self.ui.on_board(&self.s);
         for _ in 0..2 {
-            let (more, changed) = self.ui.opening_follow(&mut self.s, t(self.at));
-            effects.extend(more);
-            self.changed += u32::from(changed);
+            let applied = self.ui.opening_follow(&mut self.s, t(self.at));
+            effects.extend(applied.effects);
+            self.changed += u32::from(applied.repertoires_changed);
+            effects.extend(self.read_the_book(applied.book));
             self.at += 5;
         }
         effects
@@ -203,7 +211,7 @@ fn what_to_train() {
 
     // Nothing at all on the card: the list says what to do.
     let mut table = Table::new(Orientation::WhiteBottom);
-    table.ui.set_books(Books::default());
+    table.ui.found(Found::Books(Books::default()));
     table.run(Command::OpenOpenings, &[]);
     assert!(matches!(table.list().items[..], [VintageItem::Note(_)]));
     table.run(Command::CloseOpenings, &[]);
@@ -311,7 +319,8 @@ fn lines_on_the_board() {
     assert_eq!(table.line().game().ply_count(), 0);
     let kept = table.ui.repertoires().to_toml();
     let mut again = Table::new(Orientation::WhiteBottom);
-    again.ui.restore_openings(Progress::from_toml(&kept).0);
+    let (kept, _) = Progress::from_toml(&kept);
+    again.ui.restored(Restored::Openings(kept));
     assert_eq!(again.ui.repertoires(), table.ui.repertoires());
 
     // Back to what to train, then Home: no game started.

@@ -354,11 +354,6 @@ impl Ui {
         summary(self.language(), &self.updates)
     }
 
-    /// The firmware's version, which the settings show.
-    pub fn set_firmware_version(&mut self, version: impl Into<String>) {
-        self.updates.version = version.into();
-    }
-
     /// Identifies a choice shared by the touchscreen and paired browsers.
     /// Progress alone leaves the same download cancellable.
     pub fn update_revision(&self) -> u32 {
@@ -366,7 +361,7 @@ impl Ui {
     }
 
     /// Mark queued work immediately, before the worker reports its first event.
-    pub fn update_requested(&mut self, request: &Request) {
+    pub(crate) fn update_requested(&mut self, request: &Request) {
         let state = match request {
             Request::Check => State::Checking,
             Request::Download { .. } => State::Downloading {
@@ -380,7 +375,7 @@ impl Ui {
     }
 
     /// News from the updates' service. A release found says so on Home for a while.
-    pub fn on_update(&mut self, state: State, now: Duration) {
+    pub(crate) fn on_update(&mut self, state: State, now: Duration) {
         if !matches!(
             (&self.updates.state, &state),
             (State::Downloading { .. }, State::Downloading { .. })
@@ -426,13 +421,13 @@ impl Ui {
     }
 
     /// Says on Home that the firmware was updated, to `version`.
-    pub fn updated(&mut self, version: &str, now: Duration) {
+    pub(crate) fn updated(&mut self, version: &str, now: Duration) {
         self.notice = Some((text::updates_updated(self.language(), version), now + NEWS));
     }
 
     /// Says on Home, and on the updates' page, that the new firmware could not be installed: the
     /// board refused its image before writing it, or went back to the firmware before it.
-    pub fn install_failed(&mut self, now: Duration) {
+    pub(crate) fn install_failed(&mut self, now: Duration) {
         let failure = Failure::Install;
         self.notice = Some((failed(self.language(), &failure), now + NEWS));
         self.on_update(State::Failed(failure), now);

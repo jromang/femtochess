@@ -306,5 +306,5 @@ fn the_tutor_leaves_recorded_moves_alone() {
     ui.apply(&mut s, Command::TakeOver, T);
     ui.tutor_follow(&s, T);
     assert!(ui.tutor_on(&s));
-    assert!((0..4).all(|ply| !ui.tutor_judging(ply)));
+    assert!((0..4).all(|ply| ui.tutor.moved(ply).is_none()));
 }

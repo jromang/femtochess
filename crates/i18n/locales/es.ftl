@@ -897,7 +897,7 @@ month-short-december = dic
 ## Settings › Lend your voice, and the voice recorder's screens
 
 voice-title = Prestar mi voz
-voice-summary = Ayude a FemtoChess a entender la voz
+voice-summary = Ayude a entender la voz
 voice-intro = FemtoChess aprende a entender las jugadas dichas en voz alta. Lea 89 líneas cortas: se tarda unos diez minutos.
 voice-restarts = El aparato se reinicia para grabar. Los archivos se quedan en la tarjeta SD: los envía usted.
 voice-go-on = Continuar
@@ -958,12 +958,12 @@ updates = Actualizaciones
 updates-not-checked = { $version } · sin comprobar
 updates-checking = { $version } · comprobando…
 updates-up-to-date = { $version } · al día
-updates-available = { $release } disponible
+updates-available = Nueva: { $release }
 updates-downloading = Descargando { $percent }
 updates-ready = { $release } lista para instalar
 updates-ready-files = Archivos nuevos listos
 updates-failed = { $version } · sin actualizar
-updates-notice = FemtoChess { $release } está disponible: Ajustes › Actualizaciones
+updates-notice = FemtoChess { $release } disponible: Ajustes › Actualizaciones
 updates-updated = Actualizado a FemtoChess { $version }
 # Home, at the start: a file of the player's on the card could not be read whole.
 files-damaged = Archivo dañado, copia guardada: { $files }

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::io::{ErrorKind, Read};
 use std::ops::ControlFlow;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use femtochess_random::Xorshift64;
 use pgn_reader::{RawComment, RawTag, Reader, SanPlus, Skip, Visitor};
@@ -20,7 +20,7 @@ use shakmaty::fen::Fen;
 use shakmaty::zobrist::Zobrist64;
 use shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Move, Position};
 
-use crate::exercise::{Exercise, Script};
+use crate::exercise::{Exercise, Script, Unread};
 use crate::game::Game;
 use crate::personal::{Problem, Record, by_name};
 use crate::record::words;
@@ -142,6 +142,12 @@ impl Tree {
     /// The file's games that start from another position, left out.
     pub fn others(&self) -> u32 {
         self.others
+    }
+
+    /// Whether `side` can be trained in the whole of it: nothing was left out, and it has a move
+    /// to find.
+    pub fn trains(&self, side: Color) -> bool {
+        !self.cut && self.others == 0 && !self.lines(side).is_empty()
     }
 
     /// The side the file says it is for.
@@ -546,75 +552,99 @@ impl Lines {
     }
 }
 
-/// An opening book's moves, with their weights.
-pub trait BookMoves: Debug + Send {
-    fn moves(&mut self, position: &Chess) -> Vec<(Move, u16)>;
-}
-
-/// A book, read a position at a time.
-pub type SharedBook = Arc<Mutex<dyn BookMoves>>;
-
 /// A line drawn from a book as it is played: the replies by their weights, any of the book's
-/// moves accepted from the player.
+/// moves accepted from the player. The book is elsewhere: what it lacks of it, it says
+/// ([`Unread`]), and is told ([`FromBook::learn`]).
 #[derive(Clone, Debug)]
 pub struct FromBook {
-    book: SharedBook,
     side: Color,
     chance: Xorshift64,
     /// The book's moves for the player, the best first.
     right: Vec<Move>,
+    /// The positions read since the last reply, with the book's moves and their weights, the best
+    /// first.
+    read: Vec<(Chess, Vec<(Move, u16)>)>,
 }
 
 impl FromBook {
-    /// A line of `book`; none when it has no move for `side`. After another one, whose moves are
-    /// `before`, it starts from another reply on the way.
-    pub fn start(
-        book: SharedBook,
-        side: Color,
-        seed: u64,
-        before: Option<&Game>,
-        shown: bool,
-    ) -> Option<Exercise<Guide>> {
-        let mut script = FromBook {
-            book,
+    /// For `side`, which plays the moves to find.
+    pub fn new(side: Color, seed: u64) -> FromBook {
+        FromBook {
             side,
             chance: Xorshift64::new(seed),
             right: Vec::new(),
-        };
-        let game = match before.and_then(|before| script.elsewhere(before)) {
-            Some(game) => game,
-            None => {
-                let game = Game::new();
-                script.right = script.moves(game.current()).iter().map(|m| m.0).collect();
-                let any = if side.is_white() {
-                    !script.right.is_empty()
-                } else {
-                    script.clone().draw(&game, None).is_some()
-                };
-                any.then_some(game)?
-            }
-        };
-        Some(Exercise::start(game, side, Guide::Book(script), shown))
+            read: Vec::new(),
+        }
     }
 
-    /// The book's moves, the best first; those of no weight are not to be played, but when there
-    /// are no others.
-    fn moves(&self, position: &Chess) -> Vec<(Move, u16)> {
-        let Ok(mut book) = self.book.lock() else {
-            return Vec::new();
-        };
-        let mut moves = book.moves(position);
+    /// The book's moves in `position`, with their weights: those of no weight are not to be
+    /// played, but when there are no others.
+    pub fn learn(&mut self, position: Chess, mut moves: Vec<(Move, u16)>) {
         moves.sort_by_key(|m| std::cmp::Reverse(m.1));
         if moves.first().is_some_and(|m| m.1 > 0) {
             moves.retain(|m| m.1 > 0);
         }
-        moves
+        self.read.push((position, moves));
+    }
+
+    /// A line of the book; none when it has no move for the side. After another one, whose moves
+    /// are `before`, it starts from another reply on the way. Asked again once what it lacks is
+    /// learnt, it draws the same.
+    pub fn start(
+        &self,
+        before: Option<&Game>,
+        shown: bool,
+    ) -> Result<Option<Exercise<Guide>>, Unread> {
+        let mut script = self.clone();
+        let elsewhere = match before {
+            Some(before) => script.elsewhere(before)?,
+            None => None,
+        };
+        let game = match elsewhere {
+            Some(game) => game,
+            None => {
+                let game = Game::new();
+                script.right = script.moves(game.current())?.iter().map(|m| m.0).collect();
+                let any = if script.side.is_white() {
+                    !script.right.is_empty()
+                } else {
+                    script.clone().draw(&game, None)?.is_some()
+                };
+                if !any {
+                    return Ok(None);
+                }
+                game
+            }
+        };
+        let side = script.side;
+        Ok(Some(Exercise::start(
+            game,
+            side,
+            Guide::Book(script),
+            shown,
+        )))
+    }
+
+    /// The book's moves, the best first.
+    fn moves(&self, position: &Chess) -> Result<Vec<(Move, u16)>, Unread> {
+        let read = self.read.iter().find(|(read, _)| read == position);
+        read.map(|(_, moves)| moves.clone())
+            .ok_or_else(|| Unread(Box::new(position.clone())))
+    }
+
+    /// The opponent's move, once what it takes to draw it is read.
+    fn reply(&mut self, game: &Game) -> Result<Option<Move>, Unread> {
+        let mut script = self.clone();
+        let reply = script.draw(game, None)?;
+        script.read.clear();
+        *self = script;
+        Ok(reply)
     }
 
     /// The opponent's move, drawn among those after which the book has one for the player; not
     /// `but`.
-    fn draw(&mut self, game: &Game, but: Option<Move>) -> Option<Move> {
-        let mut moves = self.moves(game.current());
+    fn draw(&mut self, game: &Game, but: Option<Move>) -> Result<Option<Move>, Unread> {
+        let mut moves = self.moves(game.current())?;
         moves.retain(|m| Some(m.0) != but);
         while !moves.is_empty() {
             // One more each: a book without weights has them all alike.
@@ -626,20 +656,23 @@ impl FromBook {
                 target = target.saturating_sub(weight);
                 here
             });
-            let (m, _) = moves.remove(place?);
+            let Some(place) = place else {
+                break;
+            };
+            let (m, _) = moves.remove(place);
             let mut after = game.current().clone();
             after.play_unchecked(m);
-            let right = self.moves(&after);
+            let right = self.moves(&after)?;
             if !right.is_empty() {
                 self.right = right.iter().map(|m| m.0).collect();
-                return Some(m);
+                return Ok(Some(m));
             }
         }
-        None
+        Ok(None)
     }
 
     /// `before` up to one of the opponent's moves, another one played there.
-    fn elsewhere(&mut self, before: &Game) -> Option<Game> {
+    fn elsewhere(&mut self, before: &Game) -> Result<Option<Game>, Unread> {
         let mut plies: Vec<usize> = (0..before.ply_count())
             .filter(|ply| before.positions()[*ply].turn() != self.side)
             .collect();
@@ -648,12 +681,12 @@ impl FromBook {
             let ply = plies.remove(place as usize);
             let mut game = before.clone();
             game.undo(before.ply_count() - ply);
-            if let Some(m) = self.draw(&game, before.moves().get(ply).copied()) {
+            if let Some(m) = self.draw(&game, before.moves().get(ply).copied())? {
                 game.play(m);
-                return Some(game);
+                return Ok(Some(game));
             }
         }
-        None
+        Ok(None)
     }
 }
 
@@ -683,21 +716,34 @@ impl Script for Guide {
         }
     }
 
-    fn reply(&mut self, game: &Game) -> Option<Move> {
+    fn reply(&mut self, game: &Game) -> Result<Option<Move>, Unread> {
         match self {
-            Guide::File(lines) => lines.reply(game),
+            Guide::File(lines) => Ok(lines.reply(game)),
             Guide::Book(book) => {
                 let theirs = usize::from(!book.side.is_white());
                 let found = (game.ply_count() + 1 - theirs) / 2;
-                (found < BOOK_MOVES).then(|| book.draw(game, None))?
+                if found < BOOK_MOVES {
+                    book.reply(game)
+                } else {
+                    Ok(None)
+                }
             }
         }
     }
 }
 
+impl Guide {
+    /// The book's moves in `position`, as [`FromBook::learn`]; a file is known whole.
+    pub fn learn(&mut self, position: Chess, moves: Vec<(Move, u16)>) {
+        if let Guide::Book(book) = self {
+            book.learn(position, moves);
+        }
+    }
+}
+
 impl Exercise<Guide> {
-    /// The same line from its first move, the starting position being on the board; a book's is
-    /// drawn again.
+    /// The same line from its first move, the starting position being on the board; none for a
+    /// book's, to be drawn again.
     pub fn from_the_start(&self, shown: bool) -> Option<Exercise<Guide>> {
         match self.script() {
             Guide::File(lines) => {
@@ -709,13 +755,7 @@ impl Exercise<Guide> {
                 let guide = Guide::File(script);
                 Some(Exercise::start(Game::new(), self.player(), guide, shown))
             }
-            Guide::Book(book) => FromBook::start(
-                book.book.clone(),
-                book.side,
-                book.chance.last(),
-                None,
-                shown,
-            ),
+            Guide::Book(_) => None,
         }
     }
 
@@ -1119,14 +1159,23 @@ mod tests {
     struct Player {
         e: Exercise<Guide>,
         at: u64,
+        /// What a line drawn from a book reads.
+        book: Few,
     }
 
     impl Player {
         fn show(&mut self, board: &Board) -> Vec<News> {
-            self.at += 5;
-            let mut news = self.e.follow(board, Duration::from_secs(self.at));
-            self.at += 5;
-            news.extend(self.e.follow(board, Duration::from_secs(self.at)));
+            let mut news = Vec::new();
+            for _ in 0..2 {
+                self.at += 5;
+                news.extend(self.e.follow(board, Duration::from_secs(self.at)));
+                while let Some(News::Unread(position)) = news.last() {
+                    let position = position.clone();
+                    news.pop();
+                    let moves = self.book.moves(&position);
+                    news.extend(self.e.told(|guide| guide.learn(position, moves)));
+                }
+            }
             news
         }
 
@@ -1169,6 +1218,7 @@ mod tests {
         Player {
             e: e.expect("a line"),
             at: 0,
+            book: Few(tree.clone()),
         }
     }
 
@@ -1320,6 +1370,7 @@ mod tests {
         let mut again = Player {
             e: next.e.from_the_start(false).expect("the line"),
             at: 0,
+            book: next.book,
         };
         again.right();
         again.finish();
@@ -1334,8 +1385,9 @@ mod tests {
     fn the_moves_shown() {
         let tree = tree(ITALIAN);
         let all = Arc::new(tree.lines(Color::White));
+        let book = Few(tree.clone());
         let e = Lines::start(tree, Color::White, all, vec![0], None, true).expect("a line");
-        let mut p = Player { e, at: 0 };
+        let mut p = Player { e, at: 0, book };
         p.right();
         assert_eq!((p.e.help(), p.e.lights().len()), (Help::Move, 2));
         assert!(matches!(p.play("a3")[..], [News::Wrong]));
@@ -1405,11 +1457,11 @@ mod tests {
     }
 
     /// A book of a few moves, by position.
-    #[derive(Debug)]
+    #[derive(Clone, Debug)]
     struct Few(Arc<Tree>);
 
-    impl BookMoves for Few {
-        fn moves(&mut self, position: &Chess) -> Vec<(Move, u16)> {
+    impl Few {
+        fn moves(&self, position: &Chess) -> Vec<(Move, u16)> {
             let tree = &self.0;
             let key = key(position);
             let mut moves: Vec<(Move, u16)> = Vec::new();
@@ -1423,18 +1475,34 @@ mod tests {
             }
             moves
         }
+
+        /// A line drawn, the book read as it goes.
+        fn draw(&self, side: Color, seed: u64, before: Option<&Game>) -> Option<Player> {
+            let mut script = FromBook::new(side, seed);
+            loop {
+                match script.start(before, false) {
+                    Err(Unread(position)) => {
+                        let moves = self.moves(&position);
+                        script.learn(*position, moves);
+                    }
+                    Ok(line) => {
+                        return Some(Player {
+                            e: line?,
+                            at: 0,
+                            book: self.clone(),
+                        });
+                    }
+                }
+            }
+        }
     }
 
     #[test]
     fn lines_from_a_book() {
-        let book: SharedBook = Arc::new(Mutex::new(Few(tree(ITALIAN))));
+        let book = Few(tree(ITALIAN));
         let lines = texts(&tree(ITALIAN), Color::White);
         for seed in 1..20 {
-            let e = FromBook::start(book.clone(), Color::White, seed, None, false);
-            let mut p = Player {
-                e: e.expect("a line"),
-                at: 0,
-            };
+            let mut p = book.draw(Color::White, seed, None).expect("a line");
             p.right();
             // Any of the book's moves.
             p.play("e4");
@@ -1450,29 +1518,27 @@ mod tests {
             // Another reply on the way; there is one in these lines after 2. Nf3 or 2. Bc4 only
             // when the game went through it.
             let before = p.e.game().clone();
-            let next = FromBook::start(book.clone(), Color::White, seed, Some(&before), false);
+            let next = book.draw(Color::White, seed, Some(&before));
             let next = next.expect("a line");
-            assert_ne!(next.game().moves(), before.moves());
+            assert_ne!(next.e.game().moves(), before.moves());
         }
         assert!(!lines.is_empty());
-        let e = FromBook::start(book, Color::Black, 5, None, false).expect("a line");
-        let mut p = Player { e, at: 0 };
+        let mut p = book.draw(Color::Black, 5, None).expect("a line");
         p.right();
         p.finish();
         assert_eq!(p.moves().split(' ').count() % 2, 0);
-        let nothing: SharedBook = Arc::new(Mutex::new(Few(tree("1. e4 *"))));
-        assert!(FromBook::start(nothing.clone(), Color::Black, 1, None, false).is_none());
-        assert!(FromBook::start(nothing, Color::White, 1, None, false).is_some());
+        let nothing = Few(tree("1. e4 *"));
+        assert!(nothing.draw(Color::Black, 1, None).is_none());
+        assert!(nothing.draw(Color::White, 1, None).is_some());
     }
 
     /// A book goes on longer than a line: ten moves of the player's.
     #[test]
     fn a_long_book() {
         let shuffle = "Nf3 Nf6 Ng1 Ng8 ".repeat(8);
-        let book: SharedBook = Arc::new(Mutex::new(Few(tree(&format!("{shuffle} *")))));
+        let book = Few(tree(&format!("{shuffle} *")));
         for side in Color::ALL {
-            let e = FromBook::start(book.clone(), side, 1, None, false).expect("a line");
-            let mut p = Player { e, at: 0 };
+            let mut p = book.draw(side, 1, None).expect("a line");
             p.right();
             p.finish();
             assert_eq!(p.e.score(), (BOOK_MOVES, 0));

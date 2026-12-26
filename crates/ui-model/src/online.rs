@@ -1,19 +1,16 @@
-//! Lichess on the screens: the lobby, the AI's choices, a seek, and a game's messages turned
-//! into the session's online moves, clocks and end.
+//! Lichess on the screens: the lobby, the AI's choices, a seek, and the news of the account and
+//! of the game followed ([`Followed`]).
 
 use std::time::Duration;
 
 use femtochess_core::clock::TimeControl;
-use femtochess_core::game::GameEnd;
 use femtochess_core::preferences::{AI_LEVELS, ColorChoice, ONLINE_TIMES};
 use femtochess_core::session::{Effect, Phase, Session};
-use femtochess_core::shakmaty::fen::Fen;
-use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move};
+use femtochess_core::shakmaty::{Color, Move};
 use femtochess_lichess::board::{
-    Challenge, ChallengeClock, ColorWish, GameFull, GameMessage, GameState, GameStatus, Player,
-    Side,
+    Challenge, ChallengeClock, ColorWish, GameFull, GameMessage, Player,
 };
+use femtochess_lichess::play::Followed;
 use femtochess_lichess::service::{Account, Event, Request};
 
 use crate::lichess::Waiting;
@@ -28,72 +25,6 @@ pub(crate) enum LichessPage {
     Lobby,
     /// The Lichess AI's level, colour and clock.
     Ai,
-}
-
-/// The game followed on Lichess.
-#[derive(Clone, Debug)]
-pub(crate) struct OnlineGame {
-    pub id: String,
-    pub human: Color,
-    pub rated: bool,
-    pub control: TimeControl,
-    pub white: String,
-    pub black: String,
-    pub white_rating: Option<u32>,
-    pub black_rating: Option<u32>,
-    /// The opponent on the screens (shorter than in the PGN for the AI).
-    pub opponent: String,
-    pub opponent_offers_draw: bool,
-    pub opponent_gone: bool,
-    /// When the win can be claimed (the opponent left).
-    pub claim_at: Option<Duration>,
-}
-
-impl OnlineGame {
-    pub(crate) fn opponent(&self) -> &str {
-        &self.opponent
-    }
-
-    pub(crate) fn rating(&self, color: Color) -> Option<u32> {
-        match color {
-            Color::White => self.white_rating,
-            Color::Black => self.black_rating,
-        }
-    }
-}
-
-/// Lichess's kinds of games, by their clock.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Speed {
-    UltraBullet,
-    Bullet,
-    Blitz,
-    Rapid,
-    Classical,
-}
-
-impl Speed {
-    /// From the clock's estimated length: its base and 40 increments.
-    pub(crate) fn of(tc: TimeControl) -> Speed {
-        match tc.base.as_secs() + 40 * tc.increment.as_secs() {
-            0..29 => Speed::UltraBullet,
-            29..179 => Speed::Bullet,
-            179..479 => Speed::Blitz,
-            479..1499 => Speed::Rapid,
-            _ => Speed::Classical,
-        }
-    }
-
-    /// As Lichess writes it in a PGN's event: a tag, never translated.
-    fn tag(self) -> &'static str {
-        match self {
-            Speed::UltraBullet => "ultrabullet",
-            Speed::Bullet => "bullet",
-            Speed::Blitz => "blitz",
-            Speed::Rapid => "rapid",
-            Speed::Classical => "classical",
-        }
-    }
 }
 
 /// What a saved online game's PGN says.
@@ -184,10 +115,6 @@ pub struct SeekingView {
     pub cancel: Option<String>,
 }
 
-fn ms(millis: u64) -> Duration {
-    Duration::from_millis(millis)
-}
-
 fn player_name(lang: Language, player: &Player) -> String {
     match (&player.name, player.ai_level) {
         (Some(name), _) => name.clone(),
@@ -196,77 +123,56 @@ fn player_name(lang: Language, player: &Player) -> String {
     }
 }
 
-/// How Lichess says a game ended.
-pub(crate) fn game_end(state: &GameState) -> Option<GameEnd> {
-    let winner = state.winner.map(|side| match side {
-        Side::White => Color::White,
-        Side::Black => Color::Black,
-    });
-    let lost = |make: fn(Color) -> GameEnd| winner.map_or(GameEnd::Draw, |w| make(!w));
-    Some(match state.status {
-        GameStatus::Created | GameStatus::Started => return None,
-        GameStatus::Mate => winner.map_or(GameEnd::Draw, |winner| GameEnd::Checkmate { winner }),
-        GameStatus::Resign => lost(|loser| GameEnd::Resignation { loser }),
-        GameStatus::Stalemate => GameEnd::Stalemate,
-        GameStatus::OutOfTime => lost(|loser| GameEnd::Timeout { loser }),
-        GameStatus::Draw => GameEnd::Draw,
-        GameStatus::InsufficientMaterialClaim => GameEnd::InsufficientMaterial,
-        GameStatus::Aborted | GameStatus::NoStart => GameEnd::Aborted,
-        GameStatus::Timeout
-        | GameStatus::Cheat
-        | GameStatus::UnknownFinish
-        | GameStatus::VariantEnd
-        | GameStatus::Other(_) => lost(|loser| GameEnd::Abandoned { loser }),
-    })
-}
-
-fn moves(state: &GameState) -> Vec<UciMove> {
-    state.moves().filter_map(|m| m.parse().ok()).collect()
+/// The opponent on the screens (the AI's name is shorter than in the PGN).
+pub(crate) fn opponent_name(lang: Language, game: &Followed) -> String {
+    let them = game.player(!game.human);
+    match them.ai_level {
+        Some(level) => text::ai_short(lang, level),
+        None => player_name(lang, them),
+    }
 }
 
 impl Ui {
     /// The online game in progress, if any.
-    pub(crate) fn online_in_progress(&self, session: &Session) -> Option<&OnlineGame> {
+    pub(crate) fn online_in_progress(&self, session: &Session) -> Option<&Followed> {
         self.lichess.online.as_ref().filter(|_| {
             session.remote() && !matches!(session.phase(), Phase::Over(_) | Phase::WaitingForStart)
         })
     }
 
     /// The followed game, while the session plays it (in progress or just over).
-    pub(crate) fn online_game(&self, session: &Session) -> Option<&OnlineGame> {
+    pub(crate) fn online_game(&self, session: &Session) -> Option<&Followed> {
         self.lichess.online.as_ref().filter(|_| session.remote())
     }
 
     /// The player's move, for the server (from [`Effect::SendMove`]).
-    pub fn send_move(&self, m: Move) -> Option<Request> {
-        self.lichess.online.as_ref().map(|game| Request::Play {
-            game: game.id.clone(),
-            uci: UciMove::from_standard(m).to_string(),
-        })
+    pub(crate) fn send_move(&self, m: Move) -> Option<Request> {
+        self.lichess.online.as_ref().map(|game| game.play(m))
     }
 
     /// The PGN tags of the online game the session plays, if it does.
     pub fn online_tags(&self, session: &Session) -> Option<OnlineTags> {
         let game = self.online_game(session)?;
-        let rated = if game.rated { "Rated" } else { "Casual" };
+        // For the PGN tags, in English.
+        let name = |color| player_name(Language::En, game.player(color));
         Some(OnlineTags {
-            // Lichess's own words, in English: PGN tags are not translated.
-            event: format!("{rated} {} game", Speed::of(game.control).tag()),
-            site: format!("https://lichess.org/{}", game.id),
-            white: game.white.clone(),
-            black: game.black.clone(),
-            white_elo: game.white_rating,
-            black_elo: game.black_rating,
-            time_control: format!(
-                "{}+{}",
-                game.control.base.as_secs(),
-                game.control.increment.as_secs()
-            ),
+            event: game.event(),
+            site: game.site(),
+            white: name(Color::White),
+            black: name(Color::Black),
+            white_elo: game.white.rating,
+            black_elo: game.black.rating,
+            time_control: game.time_control(),
         })
     }
 
     /// News from Lichess: the account, a seek, the followed game's messages.
-    pub fn on_lichess(&mut self, session: &mut Session, event: Event, now: Duration) -> Applied {
+    pub(crate) fn on_lichess(
+        &mut self,
+        session: &mut Session,
+        event: Event,
+        now: Duration,
+    ) -> Applied {
         let mut applied = Applied::default();
         match event {
             Event::Account(account) => {
@@ -311,23 +217,21 @@ impl Ui {
                 GameMessage::GameFull(full) => {
                     applied.effects = self.game_full(session, *full, now);
                 }
-                GameMessage::GameState(state)
-                    if self.lichess.online.as_ref().is_some_and(|g| g.id == id) =>
-                {
-                    applied.effects = self.game_state(session, &state, now);
+                GameMessage::GameState(state) => {
+                    let online = self.lichess.online.as_mut().filter(|game| game.id == id);
+                    if let Some(game) = online {
+                        applied.effects = game.follow(&state, session, now);
+                    }
                 }
                 GameMessage::OpponentGone {
                     gone,
                     claim_win_in_seconds,
                 } => {
                     if let Some(game) = self.lichess.online.as_mut().filter(|g| g.id == id) {
-                        game.opponent_gone = gone;
-                        game.claim_at = claim_win_in_seconds
-                            .filter(|_| gone)
-                            .map(|s| now + Duration::from_secs(u64::from(s)));
+                        game.opponent_gone(gone, claim_win_in_seconds, now);
                     }
                 }
-                _ => {}
+                GameMessage::Other => {}
             },
             Event::GameClosed { .. } => {
                 let seeking = self.lichess.waiting == Some(Waiting::Seek);
@@ -340,69 +244,22 @@ impl Ui {
     }
 
     fn game_full(&mut self, session: &mut Session, full: GameFull, now: Duration) -> Vec<Effect> {
-        let lang = self.language();
         // Sent again after a reconnection: the same game goes on.
-        if session.remote()
-            && self
-                .lichess
-                .online
-                .as_ref()
-                .is_some_and(|g| g.id == full.id)
-        {
+        let online = self
+            .lichess
+            .online
+            .as_mut()
+            .filter(|game| game.id == full.id);
+        if let Some(game) = online.filter(|_| session.remote()) {
             self.lichess.connection_lost = false;
-            return self.game_state(session, &full.state, now);
+            return game.follow(&full.state, session, now);
         }
         let user = match &self.lichess.account {
             Account::SignedIn { user } => user.as_str(),
             _ => "",
         };
-        let is_me = |p: &Player| {
-            p.id.as_deref()
-                .is_some_and(|id| id.eq_ignore_ascii_case(user))
-                || p.name.as_deref() == Some(user)
-        };
-        let human = if !is_me(&full.white) && is_me(&full.black) {
-            Color::Black
-        } else {
-            Color::White
-        };
-        let start = match full.initial_fen.as_str() {
-            "" | "startpos" => Chess::default(),
-            fen => fen
-                .parse::<Fen>()
-                .ok()
-                .and_then(|f| f.into_position(CastlingMode::Standard).ok())
-                .unwrap_or_default(),
-        };
-        let control = full
-            .clock
-            .map_or(TimeControl::fischer(15, 10), |c| TimeControl {
-                base: ms(c.initial),
-                increment: ms(c.increment),
-            });
-        let them = match human {
-            Color::White => &full.black,
-            Color::Black => &full.white,
-        };
-        let opponent = match them.ai_level {
-            Some(level) => text::ai_short(lang, level),
-            None => player_name(lang, them),
-        };
-        self.lichess.online = Some(OnlineGame {
-            id: full.id.clone(),
-            opponent,
-            human,
-            rated: full.rated,
-            control,
-            // For the PGN tags, in English.
-            white: player_name(Language::En, &full.white),
-            black: player_name(Language::En, &full.black),
-            white_rating: full.white.rating,
-            black_rating: full.black.rating,
-            opponent_offers_draw: false,
-            opponent_gone: false,
-            claim_at: None,
-        });
+        let (game, effects) = Followed::start(full, user, session, now);
+        self.lichess.online = Some(game);
         self.lichess.connection_lost = false;
         self.lichess.waiting = None;
         self.lichess.problem = None;
@@ -414,29 +271,6 @@ impl Ui {
         };
         if self.asked == Asked::Resign {
             self.asked = Asked::Nothing;
-        }
-        let mut effects = session.start_remote(start, &moves(&full.state), human, control, now);
-        effects.extend(self.game_state(session, &full.state, now));
-        effects
-    }
-
-    fn game_state(
-        &mut self,
-        session: &mut Session,
-        state: &GameState,
-        now: Duration,
-    ) -> Vec<Effect> {
-        let Some(game) = self.lichess.online.as_mut() else {
-            return Vec::new();
-        };
-        let mut effects = session.on_remote_moves(&moves(state), now);
-        session.on_remote_clock(ms(state.wtime), ms(state.btime), now);
-        game.opponent_offers_draw = match game.human {
-            Color::White => state.bdraw,
-            Color::Black => state.wdraw,
-        };
-        if let Some(end) = game_end(state) {
-            effects.extend(session.on_remote_end(end, now));
         }
         effects
     }

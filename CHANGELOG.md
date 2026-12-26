@@ -57,6 +57,10 @@ on GitHub (`tools/release.sh`), so its links are whole addresses.
   ROMs) is refused and named in the log. Some could restart the device (#272).
 - The name of the network that the board opens to set Wi-Fi up no longer gives part of its password away
   (#283).
+- Choosing the time zone in FemtoChess Web no longer opens the settings on the device (#287).
+- Maia plays against your rating on Lichess as soon as Lichess gives it (#288).
+- Texts that were cut short have room: a new release under Home's Settings, in five languages, and a few
+  others in Spanish, French, Italian and Dutch (#291).
 
 ## [0.2.9] - 2026-12-25
 

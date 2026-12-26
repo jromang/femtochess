@@ -1,11 +1,11 @@
 use super::*;
-use crate::{Command, Language, View, view};
+use crate::{Command, Found, Language, TreeNews, View, view};
 use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::preferences::{Opponent, Preferences};
 use femtochess_core::session::{Effect, FinishedGame, Settings};
-use femtochess_core::shakmaty::Color;
 use femtochess_core::shakmaty::uci::UciMove;
-use femtochess_engines::Line;
+use femtochess_core::shakmaty::{Chess, Color, Move, Position};
+use femtochess_engines::{Analysis, Line, Score};
 use femtochess_test_support::position;
 
 const T: Duration = Duration::from_secs(1);
@@ -14,6 +14,15 @@ const EN: Language = Language::En;
 
 /// The mock-up's position: the Ruy Lopez, White to play its fifth move.
 const RUY: &str = "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 5";
+
+/// What Maia expects in the position at `ply`.
+fn policy(ui: &mut Ui, ply: usize, position: &Chess, moves: Vec<(Move, f32)>) {
+    ui.tutor.hear(News {
+        ply,
+        position: position.clone(),
+        heard: Heard::Policy(moves),
+    });
+}
 
 fn uci(position: &Chess, text: &str) -> Move {
     text.parse::<UciMove>()
@@ -83,7 +92,11 @@ fn judged_ruy(ui: &mut Ui, ruy: &Chess) {
             line(ruy, 20, &["b1c3"]),
         ],
     );
-    ui.on_tutor_lines(0, ruy, shallow, Lines::Many);
+    ui.tutor.hear(News {
+        ply: 0,
+        position: ruy.clone(),
+        heard: Heard::Lines(Lines::Many, shallow),
+    });
     let deep = analysis(
         12,
         vec![
@@ -92,7 +105,11 @@ fn judged_ruy(ui: &mut Ui, ruy: &Chess) {
             line(ruy, -140, &["a4c6", "d7c6", "f3e5"]),
         ],
     );
-    ui.on_tutor_lines(0, ruy, deep, Lines::Many);
+    ui.tutor.hear(News {
+        ply: 0,
+        position: ruy.clone(),
+        heard: Heard::Lines(Lines::Many, deep),
+    });
 }
 
 /// "20% of players at 1500 play it".
@@ -242,7 +259,12 @@ fn a_blunder_then_take_back() {
     );
     judged_ruy(&mut ui, &ruy);
     let nxe5 = uci(&ruy, "f3e5");
-    ui.on_tutor_policy(0, &ruy, vec![(uci(&ruy, "e1g1"), 0.5), (nxe5, 0.06)]);
+    policy(
+        &mut ui,
+        0,
+        &ruy,
+        vec![(uci(&ruy, "e1g1"), 0.5), (nxe5, 0.06)],
+    );
     let effects = play(&mut s, &mut ui, "f3e5", T);
     assert!(effects.iter().any(|e| matches!(e, Effect::Search { .. })));
     assert!(
@@ -263,7 +285,11 @@ fn a_blunder_then_take_back() {
     // Its score: Black's knight takes back, +2.6 for Black at depth 12.
     let after = s.game().current().clone();
     let reply = analysis(12, vec![line(&after, 260, &["c6e5", "d2d4"])]);
-    ui.on_tutor_lines(1, &after, reply, Lines::One);
+    ui.tutor.hear(News {
+        ply: 1,
+        position: after.clone(),
+        heard: Heard::Lines(Lines::One, reply),
+    });
     ui.tutor_follow(&s, T);
     let verdict = ui.tutor_verdict(0).expect("a verdict");
     assert_eq!(verdict.mark, Some(Mark::Blunder));
@@ -292,7 +318,7 @@ fn a_blunder_then_take_back() {
     let actions: Vec<_> = screen.actions.iter().map(|a| a.command).collect();
     assert_eq!(actions, [Command::Undo, Command::KeepMove]);
     // The voice: its mark, the threat, the better move.
-    let said = ui.take_tutor_said();
+    let said = ui.tutor.take_said();
     assert_eq!(said.len(), 1);
     assert_eq!(said[0].mark, Mark::Blunder);
     assert_eq!(
@@ -369,7 +395,8 @@ fn the_players_share_in_the_news() {
     let (mut s, mut ui) = game(RUY, TutorLevel::Players);
     let ruy = s.game().current().clone();
     judged_ruy(&mut ui, &ruy);
-    ui.on_tutor_policy(
+    policy(
+        &mut ui,
         0,
         &ruy,
         vec![(uci(&ruy, "e1g1"), 0.42), (uci(&ruy, "b1c3"), 0.2)],
@@ -411,12 +438,14 @@ fn never_online_nor_with_the_phone_app_nor_in_analysis() {
     );
     assert!(!ui.tutor_on(&s));
     assert_eq!(ui.tutor_work(&s), TutorWork::default());
-    ui.on_tutor_lines(
-        0,
-        &Chess::default(),
-        analysis(12, vec![line(&Chess::default(), 30, &["d2d4"])]),
-        Lines::Many,
-    );
+    ui.tutor.hear(News {
+        ply: 0,
+        position: Chess::default().clone(),
+        heard: Heard::Lines(
+            Lines::Many,
+            analysis(12, vec![line(&Chess::default(), 30, &["d2d4"])]),
+        ),
+    });
     play(&mut s, &mut ui, "f2f3", T);
     assert!(ui.tutor_verdict(0).is_none());
     assert!(!ui.tutor_hears_opponent(&s));
@@ -577,14 +606,18 @@ fn the_opening_tree_goes_first() {
     }
     let mut file = Vec::new();
     builder.write(&mut file, 1, "tests").expect("written");
-    let source: Box<dyn femtochess_platform::ReadSeek> = Box::new(std::io::Cursor::new(file));
+    let mut tree = Tree::open(std::io::Cursor::new(file)).expect("a tree");
     let (mut s, mut ui) = game(
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
         TutorLevel::Players,
     );
-    ui.set_tree(Tree::open(source).expect("a tree"));
-    ui.tutor_follow(&s, T);
-    ui.on_tutor_policy(
+    ui.found(Found::Tree(tree.header().clone()));
+    let request = ui.tutor_follow(&s, T).expect("the position to read");
+    assert_eq!(ui.tutor_follow(&s, T), None, "asked once");
+    let moves = tree.moves(&request.position).expect("read");
+    ui.on_tree(&s, TreeNews { request, moves }, T);
+    policy(
+        &mut ui,
         0,
         &start,
         vec![(uci(&start, "d2d4"), 0.4), (uci(&start, "g2g4"), 0.02)],
@@ -595,6 +628,18 @@ fn the_opening_tree_goes_first() {
     // The news on one line, at the player's own rating; the band on the tutor's screen.
     assert_eq!(ui.notice(T), Some(players(25.0, 0, "1500").as_str()));
     assert_eq!(players_text(EN, share), players(25.0, 0, "1400–1599"));
+    // A move played before the card's answer waits for it.
+    let (mut s, mut ui) = game(
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        TutorLevel::Players,
+    );
+    ui.found(Found::Tree(tree.header().clone()));
+    let request = ui.tutor_follow(&s, T).expect("the position to read");
+    play(&mut s, &mut ui, "d2d4", T);
+    assert!(ui.tutor.moved(0).is_none());
+    let moves = tree.moves(&request.position).expect("read");
+    ui.on_tree(&s, TreeNews { request, moves }, T);
+    assert_eq!(ui.tutor_share(0).map(|share| share.share), Some(0.25));
     // A move the tree leaves out: Maia's share.
     let (mut s, mut ui) = game(
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -606,10 +651,14 @@ fn the_opening_tree_goes_first() {
     }
     let mut file = Vec::new();
     builder.write(&mut file, 1, "tests").expect("written");
-    let source: Box<dyn femtochess_platform::ReadSeek> = Box::new(std::io::Cursor::new(file));
-    ui.set_tree(Tree::open(source).expect("a tree"));
-    ui.tutor_follow(&s, T);
-    ui.on_tutor_policy(
+    let mut tree = Tree::open(std::io::Cursor::new(file)).expect("a tree");
+    ui.found(Found::Tree(tree.header().clone()));
+    let request = ui.tutor_follow(&s, T).expect("the position to read");
+    assert_eq!(ui.tutor_follow(&s, T), None, "asked once");
+    let moves = tree.moves(&request.position).expect("read");
+    ui.on_tree(&s, TreeNews { request, moves }, T);
+    policy(
+        &mut ui,
         0,
         &start,
         vec![(uci(&start, "e2e4"), 0.4), (uci(&start, "g2g4"), 0.004)],

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{View, view};
+use crate::{Found, View, view};
 use femtochess_core::preferences::Opponent;
 use femtochess_core::session::{Session, Settings};
 use std::time::Duration;
@@ -70,7 +70,7 @@ fn chooses_the_voice_by_its_name() {
         ..Preferences::default()
     };
     let mut ui = Ui::new(prefs, vec![Opponent::HumanLike], 1);
-    ui.set_voices(card());
+    ui.found(Found::Voices(card()));
     let t = Duration::ZERO;
     ui.apply(&mut s, Command::OpenNewGame, t);
     ui.apply(&mut s, Command::OpenSettings, t);
@@ -168,7 +168,7 @@ fn no_voice_on_the_card() {
         "kept for the card"
     );
     // Another voice of the language on the card: the name kept, as a hint.
-    ui.set_voices(card());
+    ui.found(Found::Voices(card()));
     let list = rows(view(&s, &ui, "Maia", t));
     assert_eq!(
         (list[1].1.as_str(), &list[2].1),
@@ -187,7 +187,7 @@ fn chooses_the_language_and_the_voice_follows() {
         ..Preferences::default()
     };
     let mut ui = Ui::new(prefs, vec![Opponent::HumanLike], 1);
-    ui.set_voices(card());
+    ui.found(Found::Voices(card()));
     let t = Duration::ZERO;
     ui.apply(&mut s, Command::OpenSettings, t);
     let list = rows(view(&s, &ui, "Maia", t));

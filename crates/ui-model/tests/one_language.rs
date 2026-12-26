@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use femtochess_core::preferences::{Opponent, Preferences};
 use femtochess_core::session::{Session, Settings};
-use femtochess_ui_model::{Command, Language, Region, Ui, VintageTab, view};
+use femtochess_ui_model::{
+    CardVoice, Command, Found, HostEvent, Language, Region, Ui, VintageTab, view,
+};
 
 #[test]
 fn the_screens_in_french_parse_french_alone() {
@@ -19,14 +21,15 @@ fn the_screens_in_french_parse_french_alone() {
         vec![Opponent::HumanLike, Opponent::Strong, Opponent::Vintage],
         1,
     );
-    ui.set_voices(vec![femtochess_ui_model::CardVoice {
+    let mut s = Session::new(Settings::default());
+    let t = Duration::ZERO;
+    let voices = vec![CardVoice {
         pack: "fr-christina".into(),
         language: "fr".into(),
         name: "Christina".into(),
         woman: Some(true),
-    }]);
-    let mut s = Session::new(Settings::default());
-    let t = Duration::ZERO;
+    }];
+    ui.on(&mut s, HostEvent::Found(Found::Voices(voices)), t);
     let mut shown = Vec::new();
     let mut look = |ui: &Ui, s: &Session| shown.push(format!("{:?}", view(s, ui, "Maia", t)));
     look(&ui, &s);
@@ -69,7 +72,7 @@ fn the_screens_in_french_parse_french_alone() {
         Command::OpenSetup,
         Command::CloseSetup,
     ] {
-        ui.apply(&mut s, command, t);
+        ui.on(&mut s, HostEvent::Command(command), t);
         look(&ui, &s);
     }
     assert!(shown.iter().any(|v| v.contains("Réglages")), "in French");

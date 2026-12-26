@@ -279,7 +279,7 @@ clock = Cadenza
 per-move = Per mossa
 depth = Profondità
 nodes = Nodi
-a-move = per mossa
+a-move = a mossa
 # Under a number in a narrow tile: "profondità" does not fit.
 depth-unit = prof.
 nodes-unit = nodi
@@ -900,7 +900,7 @@ updates = Aggiornamenti
 updates-not-checked = { $version } · non verificato
 updates-checking = { $version } · verifica…
 updates-up-to-date = { $version } · aggiornato
-updates-available = { $release } disponibile
+updates-available = Nuova: { $release }
 updates-downloading = Download { $percent }
 updates-ready = { $release } pronta da installare
 updates-ready-files = Nuovi file pronti

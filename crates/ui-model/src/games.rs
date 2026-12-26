@@ -309,7 +309,7 @@ impl Library {
 
 impl Ui {
     /// The card's answer to a [`GamesRequest`]: what to read next, if anything.
-    pub fn on_games(&mut self, news: GamesNews) -> Option<GamesRequest> {
+    pub(crate) fn on_games(&mut self, news: GamesNews) -> Option<GamesRequest> {
         // The opening's name of the games whose PGN does not give it.
         let openings = &self.card.openings;
         let named = |mut entry: Entry| {

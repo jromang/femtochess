@@ -202,7 +202,7 @@ fn lichess_on_screen() {
 
 mod flows {
     use super::*;
-    use crate::{Command, Ui, View, view};
+    use crate::{Command, Found, OnlineRequest, TreeNews, Ui, View, view};
     use femtochess_core::board::{Orientation, codes_from_board};
     use femtochess_core::commands::{BoardCommand, Mode};
     use femtochess_core::preferences::{Opponent, Preferences};
@@ -328,15 +328,16 @@ mod flows {
         use femtochess_lichess::analysis::{CloudLine, Help};
         let (mut s, mut ui) = started(true);
         assert!(
-            ui.on_analyze(&s, 1).is_none(),
+            ui.on_analyze(&s, 1).online.is_empty(),
             "not playing against the engine"
         );
         let id = analysis_id(
             &ui.apply(&mut s, Command::SetMode(Mode::Analysis), T(10))
                 .effects,
         );
-        let Some(crate::OnlineRequest::Analyse { ask, .. }) = ui.on_analyze(&s, id) else {
-            panic!("a question for Lichess")
+        let asked = ui.on_analyze(&s, id).online;
+        let [OnlineRequest::Analyse { ask, .. }] = asked.as_slice() else {
+            panic!("a question for Lichess: {asked:?}")
         };
         assert!(
             !ask.tablebase && ask.explorer.is_none(),
@@ -394,9 +395,9 @@ mod flows {
         }
         let mut file = Vec::new();
         builder.write(&mut file, 1, "tests").expect("written");
-        let source: Box<dyn femtochess_platform::ReadSeek> = Box::new(std::io::Cursor::new(file));
+        let mut tree = Tree::open(std::io::Cursor::new(file)).expect("a tree");
         let (mut s, mut ui) = started(true);
-        ui.set_tree(Tree::open(source).expect("a tree"));
+        ui.found(Found::Tree(tree.header().clone()));
         ui.on_lichess(
             &mut s,
             crate::LichessEvent::Account(crate::Account::SignedIn { user: "Me".into() }),
@@ -406,8 +407,13 @@ mod flows {
             &ui.apply(&mut s, Command::SetMode(Mode::Analysis), T(10))
                 .effects,
         );
-        let Some(crate::OnlineRequest::Analyse { ask, .. }) = ui.on_analyze(&s, id) else {
-            panic!("a question for Lichess")
+        let asked = ui.on_analyze(&s, id);
+        assert!(asked.online.is_empty(), "the card first");
+        let request = asked.tree.expect("a position to read");
+        let moves = tree.moves(&request.position).expect("read");
+        let asked = ui.on_tree(&s, TreeNews { request, moves }, T(20)).online;
+        let [OnlineRequest::Analyse { ask, .. }] = asked.as_slice() else {
+            panic!("a question for Lichess: {asked:?}")
         };
         assert_eq!(ask.explorer, None, "the tree knows the position");
         let View::Analysis(a) = view(&s, &ui, "Maia", T(30)) else {

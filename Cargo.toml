@@ -43,6 +43,7 @@ femtochess-sdpack = { path = "crates/sdpack", default-features = false }
 femtochess-storage = { path = "crates/storage" }
 femtochess-test-support = { path = "crates/test-support" }
 femtochess-tablebase = { path = "crates/tablebase" }
+femtochess-tutor = { path = "crates/tutor" }
 femtochess-ui = { path = "crates/ui" }
 femtochess-ui-model = { path = "crates/ui-model" }
 femtochess-update = { path = "crates/update" }

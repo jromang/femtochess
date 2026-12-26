@@ -2,7 +2,7 @@
 
 ## The screen
 
-`src/lcd.rs`, `src/display.rs` and `src/touch.rs`, over `components/m5stack_display/`, as the
+`src/ffi/lcd.rs`, `src/display.rs` and `src/touch.rs`, over `components/m5stack_display/`, as the
 factory firmware's `lcd_init()` and `touch_init()` with the values of its
 `m5_corep4_component.h`:
 

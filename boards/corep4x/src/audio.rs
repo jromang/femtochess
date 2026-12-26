@@ -37,8 +37,8 @@ use femtochess_platform::{AudioOut, AudioSource};
 use log::{debug, info, warn};
 
 use crate::board::{self, Board};
-use crate::chips::Output;
-use crate::i2c::Bus;
+use crate::ffi::chips::Output;
+use crate::ffi::i2c::Bus;
 use crate::tasks;
 
 /// The rate of the samples, in Hz: the voices' own (see the module's documentation).

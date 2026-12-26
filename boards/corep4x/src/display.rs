@@ -1,5 +1,5 @@
 //! The screen: the device's UI (`femtochess-ui`) drawn by Slint's software renderer straight into
-//! the LCD's frame buffers ([`crate::lcd`]); without an LCD (its set-up failed), into a frame of
+//! the LCD's frame buffers ([`crate::ffi::lcd`]); without an LCD (its set-up failed), into a frame of
 //! RGB565 pixels in PSRAM, as the simulator's scripted runs draw. The touches go to the window from
 //! the application's loop (`main.rs`, [`crate::touch`]).
 //!
@@ -38,7 +38,7 @@ use femtochess_ui_model::installing_view;
 use log::{info, warn};
 
 use crate::board::{self, Board};
-use crate::lcd::Lcd;
+use crate::ffi::lcd::Lcd;
 
 /// The panel is mounted upside down: its frames are drawn turned by 180°, as the factory
 /// firmware's (and its touches turned the same way, `touch.rs`).
@@ -103,7 +103,7 @@ impl Display {
                 };
                 (output, drawn, checksum)
             }
-            // In PSRAM, as Rust's allocations (`heap.rs`).
+            // In PSRAM, as Rust's allocations (`ffi/heap.rs`).
             None => {
                 let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
                 let drawn = platform::render(window.window(), &mut frame);

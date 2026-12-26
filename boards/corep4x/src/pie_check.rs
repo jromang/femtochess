@@ -1,4 +1,4 @@
-//! The `pie-check` feature (#155, #83): the board's kernels ([`crate::pie`]) checked against their
+//! The `pie-check` feature (#155, #83): the board's kernels ([`crate::ffi::pie`]) checked against their
 //! pure-Rust references on the board, bit for bit, and timed: Maia's int8 kernels (the panel
 //! product on the PIE, a row's quantization and a panel's dequantization on the FPU) against
 //! `femtochess_nn::int8`'s, here; Gaia's P4-B kernels on the PIE against gaiachess's, in
@@ -52,7 +52,8 @@ use log::{error, info};
 use shakmaty::fen::Fen;
 use shakmaty::{CastlingMode, Chess};
 
-use crate::{pie, tasks};
+use crate::ffi::pie;
+use crate::tasks;
 
 mod gaia;
 
@@ -853,7 +854,7 @@ pub fn maia(card: &Path, kernels_equal: bool) {
 fn check_maia(path: &Path) -> bool {
     tasks::report("PIE check: before Maia");
     let loaded = Instant::now();
-    // Its small allocations in the PSRAM, as all of Rust's (`heap.rs`).
+    // Its small allocations in the PSRAM, as all of Rust's (`ffi/heap.rs`).
     let read = File::open(path)
         .map_err(|e| e.to_string())
         .and_then(|f| Model::read_from(&mut BufReader::new(f)).map_err(|e| e.to_string()))

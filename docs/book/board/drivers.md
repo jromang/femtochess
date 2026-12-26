@@ -13,12 +13,12 @@ release, v6.1.1), under the MIT licence:
   for ever (`xfer_timeout_ms` -1); `i2c_timeouts.h`, included before their sources, defines in
   place of their I2C functions the same ones with a 100 ms timeout (their headers define them
   only `#ifndef` their names). `shim.cpp` is our thin C interface to their classes (one instance
-  each, one function per method used), `src/chips.rs` its Rust side, every call under a lock.
+  each, one function per method used), `src/ffi/chips.rs` its Rust side, every call under a lock.
 - **The bus tools and the clock's driver**: `i2c_bus_tools` and `rx8130_tools`, from the factory
   firmware's `components/otool_esp_component` (`otool_i2c_bus`, `otool_ic_rx8130`), as published,
   in `components/m5stack_tools/` with their `LICENSE`; they need `espressif/i2c_bus` (Apache-2.0,
   from Espressif's registry at 1.5.2, the version the factory firmware locks). `shim.cpp` is our
-  thin C interface to them, `src/i2c.rs` and `src/clock.rs` its Rust side.
+  thin C interface to them, `src/ffi/i2c.rs` and `src/clock.rs` its Rust side.
 - **The bring-up** (`src/board.rs`): the order, the pins and the delays of
   github.com/m5stack/M5CoreP4X-UserDemo's `components/m5_corep4_component`
   (`m5_corep4_component.cpp`'s `init()`, `p4_pm1_irq_init()` and setters, `m5_corep4_pinmap.h`)
@@ -38,7 +38,7 @@ release, v6.1.1), under the MIT licence:
   registry. `espressif/esp_lcd_touch` (Apache-2.0) comes from Espressif's registry at 1.2.1, the
   version the factory firmware locks; `espressif/cmake_utilities`, which `esp_lcd_st7102`'s
   `CMakeLists.txt` uses, too. `femtochess_display/shim.c` is our thin C interface to them: the
-  factory firmware's `lcd_init()` and `touch_init()`, with its values; `src/lcd.rs`,
+  factory firmware's `lcd_init()` and `touch_init()`, with its values; `src/ffi/lcd.rs`,
   `src/touch.rs` and `src/display.rs` its Rust side.
 - **The USB host and the e-boards**: Espressif's USB host stack from Espressif's registry (esp-usb,
   Apache-2.0), pinned in `components/femtochess_usb/idf_component.yml`: `espressif/usb` 1.6.1 (the
@@ -90,7 +90,7 @@ before `cargo build`.
 
 ## The I2C bus
 
-`src/i2c.rs`: the factory firmware's `i2c_bus_tools` on port 0 (SDA 11, SCL 9, 400 kHz, internal
+`src/ffi/i2c.rs`: the factory firmware's `i2c_bus_tools` on port 0 (SDA 11, SCL 9, 400 kHz, internal
 pull-ups on), over `espressif/i2c_bus`. Our shim creates ESP-IDF's master bus first with
 the same glitch filter (7). The tools find it on their first lookup, avoiding a misleading
 uninitialised-port error from ESP-IDF. Each scan registers the chips that answer at 400 kHz

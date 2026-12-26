@@ -1,5 +1,5 @@
 //! Gaia's part of the `pie-check` feature (#83): its P4-B kernels on the PIE
-//! ([`crate::pie::GAIA_KERNELS`]) against gaiachess's references
+//! ([`crate::ffi::pie::GAIA_KERNELS`]) against gaiachess's references
 //! (`femtochess_gaia::kernels::reference`), bit for bit, then timed; and, with its network on the
 //! card, whole evaluations and searches to a fixed depth with and without them.
 //!

@@ -18,7 +18,7 @@
 //! NVS, the network's services. Its loop then gives the touches to the window (read on a thread of
 //! their own, `touch.rs`), feeds the session, draws the screen when it changed, sets the clock from
 //! the network's time, carries Improv's requests and logs memory use every
-//! [`REPORT_EVERY`]. Maia's int8 kernels and Gaia's P4-B kernels on the PIE (`pie.rs`) are installed
+//! [`REPORT_EVERY`]. Maia's int8 kernels and Gaia's P4-B kernels on the PIE (`ffi/pie.rs`) are installed
 //! at the start of the application's thread, at every boot: Maia runs in int8 on the board (#155),
 //! beside Gaia, whose network's accumulators and head run on the PIE (#83). Built with the
 //! `pie-check` feature, they are first checked against their references and timed, before the
@@ -49,7 +49,6 @@ mod ble;
 mod board;
 #[cfg(feature = "board-bench")]
 mod board_bench;
-mod chips;
 mod clock;
 mod crash;
 mod display;
@@ -57,18 +56,15 @@ mod display;
 mod emu;
 #[cfg(any(feature = "emu", feature = "faults"))]
 mod fault;
-mod heap;
+mod ffi;
 mod hosted;
 mod https;
-mod i2c;
 mod improv;
 mod install;
 mod jit;
-mod lcd;
 mod localnet;
 mod net;
 mod nvs;
-mod pie;
 #[cfg(feature = "pie-check")]
 mod pie_check;
 mod recorder;
@@ -78,7 +74,6 @@ mod tasks;
 mod touch;
 mod update;
 mod usb;
-mod watchdog;
 mod wifi;
 
 use std::cell::RefCell;
@@ -97,6 +92,8 @@ use femtochess_ui::slint::{self, ComponentHandle};
 use femtochess_ui_model::{LinkStatus, Power};
 use log::{error, info, warn};
 
+use crate::ffi::{pie, watchdog};
+
 /// Where the SD card is mounted.
 const SD: &str = "/sdcard";
 /// Log more often under esp-emu, whose runs are short in emulated time.
@@ -106,7 +103,7 @@ type Error = Box<dyn std::error::Error>;
 
 /// Rust's allocations in PSRAM first, the internal RAM left to the stacks and the drivers.
 #[global_allocator]
-static HEAP: heap::PsramFirst = heap::PsramFirst;
+static HEAP: ffi::heap::PsramFirst = ffi::heap::PsramFirst;
 
 fn main() {
     esp_idf_svc::sys::link_patches();
@@ -125,7 +122,7 @@ fn main() {
     #[cfg(any(feature = "emu", feature = "faults"))]
     fault::announce();
     let (last_crash, progress) = crash::open();
-    heap::log_failures();
+    ffi::heap::log_failures();
     // The installer's questions over USB answered from the start.
     let console = improv::start();
     tasks::report("boot");

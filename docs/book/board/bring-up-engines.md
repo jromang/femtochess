@@ -120,7 +120,7 @@ kernels). In the log:
   against 41,632.
   - An `Illegal instruction` fault in a `femtochess_pie_gaia_…` function: an instruction this chip
     lacks (the disassembly, as for Maia's), or one esp-emu runs but the chip does not: to report
-    in #83, and the hook's kernel left out (`src/pie.rs`, `GAIA_KERNELS`).
+    in #83, and the hook's kernel left out (`src/ffi/pie.rs`, `GAIA_KERNELS`).
 - **After `bring-up 14/19`** and Maia's passes, with the network: `PIE check: Gaia built in …`,
   then `PIE check: Gaia's evaluations: all 9928 equal (within two moves of 12 positions); cycles an
   evaluation …: Rust …, board … (…×)`, for each of four positions `PIE check: Gaia to depth 8 on

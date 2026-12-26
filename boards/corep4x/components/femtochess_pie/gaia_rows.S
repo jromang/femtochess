@@ -19,7 +19,7 @@
  *   int16 range. The reference wraps instead (`wrapping_add`, `wrapping_sub`): the two agree
  *   wherever a result is within the int16 range, which every sum of P4-B's is (below).
  *
- * The caller (src/pie.rs) checks the alignments: the PIE's 128-bit loads and stores clear an
+ * The caller (src/ffi/pie.rs) checks the alignments: the PIE's 128-bit loads and stores clear an
  * address's low four bits (CFG.mis_ld and mis_st are 0, as at reset), so a misaligned pointer
  * would read and write the wrong bytes. gaiachess aligns every array it hands these kernels under
  * `embedded` (its #502).

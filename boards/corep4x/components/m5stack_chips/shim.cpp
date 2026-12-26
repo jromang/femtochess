@@ -1,6 +1,6 @@
 /*
  * FemtoChess's thin C interface to M5Stack's M5PM1 and M5IOE1 drivers (C++ classes), for the
- * firmware's Rust (boards/corep4x/src/chips.rs declares these functions). One instance of each
+ * firmware's Rust (boards/corep4x/src/ffi/chips.rs declares these functions). One instance of each
  * driver, created by its `begin`; each function calls one method of the driver and returns the
  * driver's error code (0: done; the driver not begun: its "not initialised" code). The Rust side
  * holds a lock around every call: the drivers are not thread-safe.

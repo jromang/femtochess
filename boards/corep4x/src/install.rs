@@ -47,9 +47,9 @@ use femtochess_update::image;
 use log::{error, info, warn};
 
 use crate::board::Board;
+use crate::ffi::watchdog::Watchdog;
 use crate::nvs::NvsStore;
 use crate::update::{self, VERSION};
-use crate::watchdog::Watchdog;
 use crate::{SD, display, tasks};
 
 /// The previous image on the card, and its record.
@@ -567,7 +567,7 @@ fn copy_running_image(
     fs::write(card(PREVIOUS_RECORD), record)
 }
 
-/// Reads a whole file into the PSRAM (the allocator's first choice, `heap.rs`), rounded up to a
+/// Reads a whole file into the PSRAM (the allocator's first choice, `ffi/heap.rs`), rounded up to a
 /// word for the flasher's copies: it, its SHA-256, and the time spent hashing. One that does not
 /// fit the partition, of `most` bytes, is not read.
 fn read_image(

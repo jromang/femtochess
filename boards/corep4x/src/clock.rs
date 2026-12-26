@@ -23,7 +23,7 @@ use esp_idf_svc::sys::{EspError, esp, settimeofday, time_t, timeval};
 type Error = Box<dyn std::error::Error>;
 use femtochess_platform::{DateTime, KNOWN_FROM, Store, TimeSource, WallClock};
 
-use crate::i2c::locked;
+use crate::ffi::i2c::locked;
 use crate::nvs::NvsStore;
 
 /// The lost-time flag (`RX8130_BIT_FLAG_VLF`) and the clock's stop bit (`RX8130_BIT_CTRL_STOP`).

@@ -5,7 +5,7 @@
 //! checklist (`docs/book/board/bring-up.md`). A step that fails logs its error and the steps that
 //! need it are skipped; the boot goes on, and the application does without what is missing.
 //!
-//! Then the LCD and the touch panel (steps 13 and 14, `lcd.rs` and `touch.rs`, as the factory
+//! Then the LCD and the touch panel (steps 13 and 14, `ffi/lcd.rs` and `touch.rs`, as the factory
 //! firmware's `lcd_init()` and `touch_init()`); the backlight is turned on by the screen once its
 //! first frame is shown (step 15, `display.rs`); then the USB host for the e-board (step 16,
 //! `usb.rs`); then the sound (step 17, `audio.rs`: the codec, its I2S; the amplifier, kept off
@@ -20,10 +20,10 @@ use std::time::Duration;
 
 use log::{info, warn};
 
-use crate::chips::{ChipError, Expander, Output, Pmic, Voltmeter, ioe1, pm1};
 use crate::clock::{Clock, Reading};
-use crate::i2c::Bus;
-use crate::lcd::Lcd;
+use crate::ffi::chips::{ChipError, Expander, Output, Pmic, Voltmeter, ioe1, pm1};
+use crate::ffi::i2c::Bus;
+use crate::ffi::lcd::Lcd;
 use crate::sdcard::{self, Card};
 use crate::touch::Touch;
 

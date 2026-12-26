@@ -101,7 +101,7 @@ huge pages, as the board's plain heap allocations are):
   aligned on 4 KB) needs a free block of 8.25 MiB (8 MiB's class is 256 KiB wide), and the hole
   it leaves, of its own size, does not take it again. (The heap's "largest block" is rounded down
   to its class's start: 8,388,608 is any block from 8 MiB to 8.25 MiB.) Rust's allocator
-  (`src/heap.rs`) now makes a block of 1 MiB or more aligned beyond 4 bytes from a plain block of
+  (`src/ffi/heap.rs`) now makes a block of 1 MiB or more aligned beyond 4 bytes from a plain block of
   a class's start, with room for the alignment: freed, it leaves a hole that the same block fits
   again, wherever the hole begins. It costs some 3 % of those blocks: about 0.35 MiB for Gaia's
   tables.
@@ -119,7 +119,7 @@ Bluetooth LE up, the PSRAM free (`tasks::report` every 20 s under esp-emu):
 | **The lowest since the boot** | **5,817 KB** | **3,968 KB** |
 
 (the runs of 2026-12-17 with `--pie-check`, gaiachess `cd09e886`, large aligned blocks made with
-room, `src/heap.rs`: some 0.4 MB less free than before, 6,211 KB at the lowest, but blocks of
+room, `src/ffi/heap.rs`: some 0.4 MB less free than before, 6,211 KB at the lowest, but blocks of
 about 4 MB instead of 3.7; five runs gave the same within 200 KB). The internal RAM's lowest
 since the boot is 139 KB, its largest block 104 KB (141 to 148 KB and 110 to 114 KB before the
 touch panel's thread and its 6 KB of stack), but 62 KB in one run (Maia's thread's 64 KB stack
@@ -184,7 +184,7 @@ than at 2.
 | Each search's helper (its stop; an analysis's lines read and reported) | `gaia-helper` | 2.2 KB (15 KB in a debug build) | 32 KB |
 | Maia's weights read; one move | `engine` | 4.3 KB; 5.1 KB | 64 KB |
 
-**Rust's heap in PSRAM first** (`src/heap.rs`, the firmware's global allocator). ESP-IDF's
+**Rust's heap in PSRAM first** (`src/ffi/heap.rs`, the firmware's global allocator). ESP-IDF's
 `malloc` puts every allocation of 1 KB or less in internal RAM first
 (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024`), and Rust makes many of them: the screen's tree of
 Slint items (444 KB of heap besides its frame, 294 KB of it in blocks of 1 KB or less), the

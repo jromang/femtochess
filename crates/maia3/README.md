@@ -157,7 +157,7 @@ products alone were estimated at 1.1 to 1.4 s from the kernel's 0.5 to 0.7 multi
 ## On the board
 
 1. **The kernels** (`boards/corep4x/components/femtochess_pie`, reached from
-   `boards/corep4x/src/pie.rs`, the only crate allowed `unsafe`), in assembly built by ESP-IDF's GCC
+   `boards/corep4x/src/ffi/pie.rs`, the only crate allowed `unsafe`), in assembly built by ESP-IDF's GCC
    (`-march=…_xesploop_xespv`), installed through `crates/nn`'s hook (`int8::install`, a `Kernels`):
    the panel product on the PIE (`esp.zero.qacc`, `esp.vsmulas.s8.qacc.ld.incp` 16 per block of 16
    inputs in a hardware loop, `esp.st.qacc.*`: 1.12 instructions per 16 multiply-accumulates at

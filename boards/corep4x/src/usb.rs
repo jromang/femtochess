@@ -33,7 +33,7 @@ use log::{info, warn};
 
 use crate::ble::{self, Boards};
 use crate::board::{self, Board};
-use crate::chips::Voltmeter;
+use crate::ffi::chips::Voltmeter;
 use crate::tasks;
 
 /// The reader's thread: on the first core with the USB host's tasks, above the application (5),

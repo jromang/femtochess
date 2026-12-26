@@ -9,7 +9,7 @@ use std::ffi::c_int;
 use std::fmt;
 use std::sync::Mutex;
 
-use crate::i2c::Bus;
+use crate::ffi::i2c::Bus;
 
 mod ffi {
     use std::ffi::c_int;

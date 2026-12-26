@@ -32,7 +32,7 @@ use femtochess_ui::touch::transitions;
 use log::{info, warn};
 
 use crate::display::UPSIDE_DOWN;
-use crate::i2c::Bus;
+use crate::ffi::i2c::Bus;
 use crate::tasks;
 
 /// The panel's size, in the window's pixels.

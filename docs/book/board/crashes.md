@@ -65,7 +65,7 @@ point at off the card first.
 ## The watchdog
 
 The application's thread draws the screen, answers the touches and runs the game. ESP-IDF's task
-watchdog watches it (`src/watchdog.rs`): silent for 45 s, the board restarts, and the next start says
+watchdog watches it (`src/ffi/watchdog.rs`): silent for 45 s, the board restarts, and the next start says
 that it had stopped answering. The thread says that it is at work at each tick of its loop, and between the
 steps of what takes long: the ROMs' scan, an install's copies. The voice recorder and the diagnostic
 builds' checks are not watched. The longest known wait is 21 s, for an engine closed while it reads

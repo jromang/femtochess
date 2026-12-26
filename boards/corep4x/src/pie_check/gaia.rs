@@ -44,6 +44,7 @@ use femtochess_gaia::kernels::{
 };
 use femtochess_gaia::{Gaia, NETWORK};
 use femtochess_platform::{GAIA_THREAD, Threads};
+use femtochess_random::Xorshift32;
 use log::{error, info};
 
 use super::{HZ, Random, Tally, first_difference, log_table};
@@ -208,7 +209,7 @@ pub(super) fn check_kernels() -> bool {
     let start = Instant::now();
     let fell_back = pie::GAIA_FALLBACKS.load(Ordering::Relaxed);
     let mut tally = Tally::default();
-    let mut random = Random(0x6a1a_5eed);
+    let mut random = Random(Xorshift32::after(0x6a1a_5eed));
 
     // The rows: every kind of sums by every kind of rows, a few times each.
     for sums in Sums::ROWS {
@@ -365,7 +366,7 @@ pub(super) fn check_kernels() -> bool {
 /// lane compared with the exact sum saturated. Not the check's verdict (no P4-B sum goes there:
 /// `gaia_rows.S`), but whether the PIE does as the TRM says.
 pub(super) fn check_saturation() {
-    let mut random = Random(0x5a7e_0001);
+    let mut random = Random(Xorshift32::after(0x5a7e_0001));
     let (mut lanes_compared, mut saturated, mut wrapped) = (0usize, 0usize, 0usize);
     let mut first = None;
     let mut compare = |kernel: &str, board: &[i16; L1_SIZE], exact: &dyn Fn(usize) -> i32| {
@@ -442,7 +443,7 @@ fn best(run: &mut dyn FnMut()) -> u32 {
 
 /// Each kernel's cycles (the fewest of three runs), the PIE's against Rust's.
 pub(super) fn time_kernels() {
-    let mut random = Random(0x7157_0000);
+    let mut random = Random(Xorshift32::after(0x7157_0000));
     let src = Sums::Reachable.make(&mut random);
     let rows = [
         Rows::Random.make(&mut random),

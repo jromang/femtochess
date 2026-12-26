@@ -317,7 +317,9 @@ fn parts(run: &Runner) -> Outcome {
 }
 
 fn firmware(run: &Runner) -> Outcome {
-    run.cargo_in("boards/corep4x", "clippy --locked -- -D warnings")
+    run.cargo_in("boards/corep4x", "clippy --locked -- -D warnings")?;
+    // The diagnostics' and the emulator's builds, which nobody makes every day.
+    run.cargo_in("boards/corep4x", "check --locked --features pie-check,emu")
 }
 
 fn deps(run: &Runner) -> Outcome {

@@ -390,7 +390,7 @@ impl Ui {
             ..Applied::default()
         };
         let mut effects: Vec<HostEffect> = applied.into();
-        effects.extend(self.take_tutor_said().into_iter().map(HostEffect::Say));
+        effects.extend(self.tutor.take_said().into_iter().map(HostEffect::Say));
         self.rest(session, now);
         effects
     }
@@ -431,7 +431,7 @@ impl Ui {
             EngineNews::Analysing { id } => return self.on_analyze(session, id),
             EngineNews::Analysis { id, analysis } => self.on_analysis(session, id, analysis),
             EngineNews::Hint { id, best } => self.on_hint(session, id, best),
-            EngineNews::Tutor(news) => self.on_tutor(news),
+            EngineNews::Tutor(news) => self.tutor.hear(news),
         }
         Applied::default()
     }

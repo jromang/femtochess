@@ -51,12 +51,13 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 2 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
 | 2 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
 | 2 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
-| 3 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
-| 3 | `release-tool` | Makes, signs and checks a release |
-| 3 | `tools` | Tools on the PC for the card's files (weights, opening tree, puzzles, ROMs) and an e-board (by hand, in the emulator) |
-| 4 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
-| 5 | `app` | The application |
-| 6 | `sim` | The simulator |
+| 3 | `tutor` | The player's moves judged; what players of their rating play |
+| 4 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
+| 4 | `release-tool` | Makes, signs and checks a release |
+| 4 | `tools` | Tools on the PC for the card's files (weights, opening tree, puzzles, ROMs) and an e-board (by hand, in the emulator) |
+| 5 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
+| 6 | `app` | The application |
+| 7 | `sim` | The simulator |
 | – | `test-support`, `rv32-sim` | For the tests: where their external data is; an interpreter of the board's instructions |
 | – | `xtask` | The repository's checks |
 

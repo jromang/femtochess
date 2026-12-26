@@ -1,0 +1,19 @@
+[package]
+name = "femtochess-tutor"
+description = "The tutor: the player's moves judged, what players of their rating play, and what its engines are to work on"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+femtochess-core.workspace = true
+femtochess-engines.workspace = true
+femtochess-otree.workspace = true
+
+[dev-dependencies]
+femtochess-test-support.workspace = true
+
+[lints]
+workspace = true

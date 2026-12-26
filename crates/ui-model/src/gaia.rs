@@ -110,12 +110,11 @@ impl Ui {
         if session.analysis_id() == Some(id) {
             if session.mode() == Mode::Observe && self.tutor_on(session) {
                 let game = session.game();
-                self.on_tutor_lines(
-                    game.ply_count(),
-                    game.current(),
-                    analysis.clone(),
-                    tutor::Lines::Many,
-                );
+                self.tutor.hear(tutor::News {
+                    ply: game.ply_count(),
+                    position: game.current().clone(),
+                    heard: tutor::Heard::Lines(tutor::Lines::Many, analysis.clone()),
+                });
             }
             self.gaia.analysis = Some((id, analysis));
         }

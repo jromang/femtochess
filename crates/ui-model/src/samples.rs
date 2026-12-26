@@ -30,7 +30,7 @@ use femtochess_wifi::service::{Setup, State as WifiState};
 
 use crate::games::{Entry, GamesNews, GamesRequest};
 use crate::repertoire::{Opened, RepertoireNews, RepertoireRequest};
-use crate::tutor::Lines;
+use crate::tutor::{Heard, Lines, News};
 use crate::{Command, Found, HostEffect, HostEvent, Ui, View, VintageTab, view};
 
 /// 25 December 2026, 09:30 UTC.
@@ -610,11 +610,19 @@ const STUDY: [Sample; 17] = [
                 (-140, "a4c6 d7c6 f3e5"),
             ],
         );
-        t.ui.on_tutor_lines(ply, &ruy, judged, Lines::Many);
+        t.ui.tutor.hear(News {
+            ply,
+            position: ruy.clone(),
+            heard: Heard::Lines(Lines::Many, judged),
+        });
         t.play("a4c6");
         let taken = t.session.game().current().clone();
         let answer = analysis(&taken, 12, &[(260, "d7c6 e1g1 c8g4")]);
-        t.ui.on_tutor_lines(ply + 1, &taken, answer, Lines::One);
+        t.ui.tutor.hear(News {
+            ply: ply + 1,
+            position: taken.clone(),
+            heard: Heard::Lines(Lines::One, answer),
+        });
         t.ui.tutor_follow(&t.session, t.now);
         t
     }),

@@ -21,6 +21,7 @@ femtochess-platform.workspace = true
 femtochess-puzzles.workspace = true
 femtochess-random.workspace = true
 femtochess-remote.workspace = true
+femtochess-tutor.workspace = true
 femtochess-update.workspace = true
 femtochess-wifi.workspace = true
 qrcodegen.workspace = true

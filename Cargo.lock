@@ -2300,6 +2300,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-tutor"
+version = "0.2.9"
+dependencies = [
+ "femtochess-core",
+ "femtochess-engines",
+ "femtochess-otree",
+ "femtochess-test-support",
+]
+
+[[package]]
 name = "femtochess-ui"
 version = "0.2.9"
 dependencies = [
@@ -2325,6 +2335,7 @@ dependencies = [
  "femtochess-random",
  "femtochess-remote",
  "femtochess-test-support",
+ "femtochess-tutor",
  "femtochess-ui-model",
  "femtochess-update",
  "femtochess-wifi",

@@ -1,14 +1,12 @@
 //! The engines the tutor uses, by what the device has, and what they should work on now.
 
 use femtochess_core::commands::Mode;
-use femtochess_core::preferences::{ELO_MAX, ELO_MIN, Opponent, TutorLevel};
-use femtochess_core::session::{Phase, Session};
+use femtochess_core::preferences::Opponent;
+use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{Chess, Position};
-use femtochess_platform::Part;
 
-use super::judge::{DEEP_DEPTH, LINES, MIN_DEPTH};
-use super::{Judged, Seen, State};
-use crate::Ui;
+use crate::judge::{DEEP_DEPTH, LINES, MIN_DEPTH};
+use crate::{Around, Judged, Seen, State, Tutor};
 
 /// What the device has for the tutor, as [`sources`] reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,7 +19,7 @@ pub struct Have {
     pub gaia: bool,
     /// A computer of the network serves an engine in Gaia's place (and the network is there).
     pub computer: bool,
-    /// Maia and Gaia fit in memory together (`Capabilities::maia_and_gaia`).
+    /// Maia and Gaia fit in memory together .
     pub together: bool,
     /// Gaia watches (Observe): its analysis of every position is already there.
     pub watching: bool,
@@ -103,11 +101,11 @@ pub fn sources(have: Have) -> Sources {
     Sources { judge, share }
 }
 
-/// What the judge should work on now ([`Ui::tutor_work`]).
+/// What the judge should work on now ([`Tutor::work`]).
 #[derive(Clone, Debug, PartialEq)]
 pub enum JudgeWork {
     /// The best lines of the position the player moves from, the position at `ply` in the game
-    /// (the engine's move to play counted), to [`super::judge::DEEP_DEPTH`] or until stopped.
+    /// (the engine's move to play counted), to [`crate::judge::DEEP_DEPTH`] or until stopped.
     Lines {
         ply: usize,
         position: Chess,
@@ -118,7 +116,7 @@ pub enum JudgeWork {
         depth: u32,
     },
     /// The score of the position after a player's move (at `ply`), for its delayed verdict: one
-    /// line, to [`super::judge::MIN_DEPTH`].
+    /// line, to [`crate::judge::MIN_DEPTH`].
     After {
         ply: usize,
         position: Chess,
@@ -144,53 +142,11 @@ pub struct TutorWork {
     pub share: Option<ShareWork>,
 }
 
-impl Ui {
-    /// The tutor's level.
-    pub fn tutor_level(&self) -> TutorLevel {
-        self.prefs.tutor
-    }
-
-    /// What the device has for the tutor, for the opponent `plays` in `mode`.
-    pub(crate) fn have(&self, plays: Opponent, mode: Mode) -> Have {
-        Have {
-            plays,
-            maia: self.card.maia,
-            gaia: self.card.available.contains(&Opponent::Strong),
-            computer: self.prefs.computer.is_some() && self.missing(Part::Wifi).is_none(),
-            together: self.capabilities.maia_and_gaia,
-            watching: mode == Mode::Observe,
-        }
-    }
-
-    /// The engines the tutor uses in the session's game.
-    pub fn tutor_sources(&self, session: &Session) -> Sources {
-        sources(self.have(self.plays(), session.mode()))
-    }
-
-    /// The player's rating and the opponent's, for Maia's policy: the opponent's is Maia's level,
-    /// a vintage program's catalogue rating, the top of Maia's range for Gaia, else the
-    /// player's own.
-    fn tutor_ratings(&self, session: &Session) -> (u32, u32) {
-        let player = self.player_rating().elo;
-        if session.mode() == Mode::Observe {
-            return (player, player);
-        }
-        let opponent = match self.plays() {
-            Opponent::HumanLike if self.card.maia => self.prefs.elo,
-            Opponent::Strong => ELO_MAX,
-            Opponent::Vintage => femtochess_core::vintage::PROGRAMS
-                .iter()
-                .find(|p| p.set == self.prefs.vintage)
-                .and_then(|p| p.elo)
-                .map_or(player, |elo| u32::from(elo).clamp(ELO_MIN, ELO_MAX)),
-            Opponent::HumanLike => player,
-        };
-        (player, opponent)
-    }
-
+impl Around<'_> {
     /// The position the player moves from next, and its place in the game: the current one on
     /// their turn, the one after the engine's move while it is to be played.
-    pub(super) fn next_position(session: &Session) -> Option<(usize, Chess, Vec<Chess>)> {
+    pub(super) fn next_position(&self) -> Option<(usize, Chess, Vec<Chess>)> {
+        let session = self.session;
         let game = session.game();
         let mut history = game.positions().to_vec();
         let (ply, position) = match session.phase() {
@@ -203,24 +159,27 @@ impl Ui {
             }
             _ => return None,
         };
-        Ui::judges(session, &position).then_some((ply, position, history))
+        self.judges(&position).then_some((ply, position, history))
     }
+}
 
+impl Tutor {
     /// What the tutor's engines should work on now: the judge, the position the player moves
     /// from (or, before it, the position after a move waiting for its verdict); Maia, its
     /// policy there. The application runs it (never while the opponent searches) and stops it.
-    pub fn tutor_work(&self, session: &Session) -> TutorWork {
-        if !self.tutor_on(session) || self.tutor.game != session.game_id() {
+    pub fn work(&self, around: &Around<'_>) -> TutorWork {
+        let session = around.session;
+        if !around.on() || self.game != session.game_id() {
             return TutorWork::default();
         }
-        let sources = self.tutor_sources(session);
+        let sources = around.sources;
         let game = session.game();
         let mut work = TutorWork::default();
         if matches!(sources.judge, Judge::Beside | Judge::Computer) {
             // The latest move waiting for the score after it.
             let waiting = (0..game.ply_count()).rev().find(|&i| {
                 matches!(
-                    self.tutor.judged(i),
+                    self.judged(i),
                     Some(Judged {
                         state: State::Pending { .. },
                         ..
@@ -229,7 +188,7 @@ impl Ui {
             });
             if let Some(i) = waiting {
                 let after = &game.positions()[i + 1];
-                let seen = self.tutor.seen(i + 1, after);
+                let seen = self.seen(i + 1, after);
                 let scored = seen
                     .and_then(Seen::score)
                     .is_some_and(|(_, _, depth)| depth >= MIN_DEPTH);
@@ -243,10 +202,10 @@ impl Ui {
                 }
             }
         }
-        let Some((ply, position, history)) = Ui::next_position(session) else {
+        let Some((ply, position, history)) = around.next_position() else {
             return work;
         };
-        let seen = self.tutor.seen(ply, &position);
+        let seen = self.seen(ply, &position);
         let brain = session.mode() == Mode::Brain;
         let done = seen
             .and_then(|s| s.lines.as_ref())
@@ -274,15 +233,9 @@ impl Ui {
                 ply,
                 position,
                 history,
-                ratings: self.tutor_ratings(session),
+                ratings: around.ratings,
             });
         }
         work
-    }
-
-    /// Whether the opponent's search of the position at `ply` should tell its line to the tutor
-    /// (the opponent judging: the score after the player's move).
-    pub fn tutor_hears_opponent(&self, session: &Session) -> bool {
-        self.tutor_on(session) && self.tutor_sources(session).judge == Judge::Opponent
     }
 }

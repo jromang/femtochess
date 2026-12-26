@@ -6,7 +6,7 @@ use std::path::Path;
 use toml::Table;
 
 /// From the bottom up.
-const LAYERS: [&[&str]; 7] = [
+const LAYERS: [&[&str]; 8] = [
     &["bounded", "http-server", "polyglot", "random"],
     &[
         "eboard-proto",
@@ -32,6 +32,7 @@ const LAYERS: [&[&str]; 7] = [
         "update",
         "wifi",
     ],
+    &["tutor"],
     &[
         "audio",
         "bridge",

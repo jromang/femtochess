@@ -89,7 +89,7 @@ In the log:
   ("Rust's heap in PSRAM first", in [The engines: memory, stacks and load times](memory.md#the-engines-memory-stacks-and-load-times)), with Rust's allocations in the PSRAM.
 
 **The switch is made** (decided on 2026-12-17, before the board arrived, and proved under esp-emu
-only): the kernels installed at every boot (`src/main.rs`), `maia3-5m-int8` Maia's default on the
+only): the kernels installed at every boot (`src/start.rs`), `maia3-5m-int8` Maia's default on the
 board (`femtochess_app::Config::maia_int8`), `maia_and_gaia: true` in `capabilities()`, and the
 int8 file in `tools/installer/sd-pack.json`, on by default. What only the board can tell: the
 `pie-check` run above (the kernels bit for bit on the real chip, and their cycles, #52); Maia's
@@ -120,7 +120,7 @@ kernels). In the log:
   against 41,632.
   - An `Illegal instruction` fault in a `femtochess_pie_gaia_…` function: an instruction this chip
     lacks (the disassembly, as for Maia's), or one esp-emu runs but the chip does not: to report
-    in #83, and the hook's kernel left out (`src/pie.rs`, `GAIA_KERNELS`).
+    in #83, and the hook's kernel left out (`src/ffi/pie.rs`, `GAIA_KERNELS`).
 - **After `bring-up 14/19`** and Maia's passes, with the network: `PIE check: Gaia built in …`,
   then `PIE check: Gaia's evaluations: all 9928 equal (within two moves of 12 positions); cycles an
   evaluation …: Rust …, board … (…×)`, for each of four positions `PIE check: Gaia to depth 8 on

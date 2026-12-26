@@ -193,7 +193,10 @@ pub(super) fn export_rom(card: Option<&FolderFiles>, set: &str) -> Result<Vec<u8
     let archive = read(&dir, &format!("{set}.zip"), MAX_ROM)?;
     rom::load_set(&archive, set)
         .map(rom::VerifiedSet::into_bytes)
-        .ok_or(WebError::InvalidRom)
+        .map_err(|e| {
+            log::warn!("engines/retro/{set}.zip: {e}");
+            WebError::InvalidRom
+        })
 }
 
 /// A record a browser gives back, checked, to put on the card where there is none.

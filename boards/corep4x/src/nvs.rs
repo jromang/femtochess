@@ -8,56 +8,53 @@
 use std::ffi::CString;
 use std::io;
 
-use esp_idf_svc::handle::RawHandle;
-use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
-use esp_idf_svc::sys::{EspError, esp, nvs_commit, nvs_set_blob};
+use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use femtochess_board_logic::nvs::nvs_key;
 use femtochess_platform as platform;
+
+use crate::ffi::flash::{self, Access};
 
 /// The game store's namespace.
 const STORE: &str = "femtochess";
 /// The secrets' namespace.
 const SECRETS: &str = "secrets";
 
-fn io_error(e: EspError) -> io::Error {
-    io::Error::other(e.to_string())
-}
-
-/// A namespace of the NVS, opened for reading and writing.
-struct Namespace(EspNvs<NvsDefault>);
+/// A namespace of the NVS, for a thread that may use the flash.
+struct Namespace(flash::Namespace);
 
 impl Namespace {
     fn open(partition: EspDefaultNvsPartition, name: &str) -> io::Result<Namespace> {
-        EspNvs::new(partition, name, true)
+        flash::Namespace::open(&access()?, partition, name)
             .map(Namespace)
-            .map_err(io_error)
+            .map_err(io::Error::other)
     }
 
+    /// The value of `key`; what cannot be read is said, and is as none.
     fn get(&self, key: &str) -> Option<Vec<u8>> {
-        let key = nvs_key(key);
-        let len = self.0.blob_len(&key).ok()??;
-        let mut value = vec![0; len];
-        let read = self.0.get_blob(&key, &mut value).ok()??.len();
-        value.truncate(read);
-        Some(value)
+        let read = access()
+            .and_then(|access| self.0.get(&access, &nvs_key(key)).map_err(io::Error::other));
+        read.unwrap_or_else(|e| {
+            log::error!("the NVS's {key} not read: {e}");
+            None
+        })
     }
 
-    /// Writes `value` whole or not at all: the NVS keeps the old value until the new one is
-    /// written (`EspNvs::set_blob` erases it first, which a power cut must not catch).
     fn set(&mut self, key: &str, value: &[u8]) -> io::Result<()> {
         let key = CString::new(nvs_key(key)).map_err(io::Error::other)?;
-        let handle = self.0.handle();
-        // SAFETY: `handle` is the namespace's, open as long as `self.0`; `key` is a zero-ended
-        // string and `value` a slice, both alive across the call, which only reads them.
-        esp!(unsafe { nvs_set_blob(handle, key.as_ptr(), value.as_ptr().cast(), value.len()) })
-            .map_err(io_error)?;
-        // SAFETY: as above; the commit only uses the handle.
-        esp!(unsafe { nvs_commit(handle) }).map_err(io_error)
+        self.0
+            .set(&access()?, &key, value)
+            .map_err(io::Error::other)
     }
 
     fn remove(&mut self, key: &str) -> io::Result<()> {
-        self.0.remove(&nvs_key(key)).map(|_| ()).map_err(io_error)
+        self.0
+            .remove(&access()?, &nvs_key(key))
+            .map_err(io::Error::other)
     }
+}
+
+fn access() -> io::Result<Access> {
+    Access::here().map_err(io::Error::other)
 }
 
 /// The game in progress, across a power cut.

@@ -15,7 +15,7 @@ mod verified;
 
 use self::catalogue::{ALIASES, FILES};
 pub use self::catalogue::{CARTRIDGES, KNOWN, MACHINES};
-pub use self::verified::{VerifiedSet, load_set, load_set_with};
+pub use self::verified::{SetError, VerifiedSet, load_set, load_set_with};
 use crate::zip::{LARGEST, entries, unpack};
 pub use crate::zip::{crc32, from_zip};
 
@@ -463,15 +463,24 @@ mod tests {
             let at = zip.len() - 6;
             let dir = u32::from_le_bytes(zip[at..at + 4].try_into().expect("four bytes")) as usize;
             zip[dir + 16..dir + 20].copy_from_slice(&chip.crc32.to_le_bytes());
-            assert!(load_set(&zip, chip.set).is_none());
-            assert!(load_set_with(&zip, chip.set, |_| None).is_none());
+            let error = |sha256: fn(&[u8]) -> Option<[u8; 32]>| {
+                load_set_with(&zip, chip.set, sha256).map(|_| "a set")
+            };
+            assert_eq!(
+                load_set(&zip, chip.set).map(|_| "a set"),
+                Err(SetError::Other(chip.file))
+            );
+            assert_eq!(error(|_| None), Err(SetError::Unchecked(chip.file)));
             let loaded = load_set_with(&zip, chip.set, |bytes| {
                 assert_eq!(bytes, data);
                 Some(chip.sha256)
             });
-            assert_eq!(loaded.map(VerifiedSet::into_bytes), Some(data.clone()));
+            assert_eq!(loaded.map(VerifiedSet::into_bytes), Ok(data.clone()));
             zip[dir + 24..dir + 28].copy_from_slice(&1u32.to_le_bytes());
-            assert!(load_set_with(&zip, chip.set, |_| panic!("wrong size")).is_none());
+            assert_eq!(
+                load_set_with(&zip, chip.set, |_| panic!("wrong size")).map(|_| "a set"),
+                Err(SetError::Missing(chip.file))
+            );
         }
     }
 

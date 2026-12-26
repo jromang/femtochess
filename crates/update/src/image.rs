@@ -119,8 +119,9 @@ pub fn length(
     place(end + digest as u64)
 }
 
-/// Checks an image held whole: as long as its segments say (or padded after), the SHA-256 it ends
-/// with its content's, its description where it belongs. Its length.
+/// Checks an image held whole, as the bootloader will: as long as its segments say (or padded
+/// after), its checksum and the SHA-256 it ends with its content's, its description where it
+/// belongs. Its length.
 pub fn check(image: &[u8]) -> Result<usize, Error> {
     let length = length(|at, into| {
         let part = image
@@ -137,7 +138,9 @@ pub fn check(image: &[u8]) -> Result<usize, Error> {
             held: image.len(),
         });
     }
-    if Header::read(image)?.has_digest {
+    let header = Header::read(image)?;
+    check_checksum(content, header.segments)?;
+    if header.has_digest {
         let (hashed, digest) = content
             .split_last_chunk::<DIGEST>()
             .ok_or(Error::CutShort)?;
@@ -149,13 +152,11 @@ pub fn check(image: &[u8]) -> Result<usize, Error> {
     Ok(length)
 }
 
-/// Checks the checksum that ends the segments of an image held whole. The board leaves it to its
-/// bootloader: the SHA-256 covers more.
-pub fn check_checksum(image: &[u8]) -> Result<(), Error> {
-    let header = Header::read(image)?;
+/// Checks the checksum that ends the `segments` of an image held whole.
+fn check_checksum(image: &[u8], segments: u8) -> Result<(), Error> {
     let mut rest = image.get(HEADER..).ok_or(Error::CutShort)?;
     let mut sum = CHECKSUM_SEED;
-    for _ in 0..header.segments {
+    for _ in 0..segments {
         let (segment, after) = rest
             .split_first_chunk::<SEGMENT_HEADER>()
             .ok_or(Error::CutShort)?;
@@ -224,7 +225,7 @@ mod tests {
     use super::*;
     use femtochess_test_support::esp_image::{self, app_image};
 
-    /// An image of these segments' lengths, its SHA-256 appended.
+    /// An image of these segments' lengths, its checksum and its SHA-256 appended.
     fn image(segments: &[u32]) -> Vec<u8> {
         let mut image = vec![0u8; HEADER];
         image[0] = MAGIC;
@@ -239,6 +240,13 @@ mod tests {
         }
         image[HEADER + SEGMENT_HEADER..][..4].copy_from_slice(&DESCRIPTION);
         image.resize((image.len() + 1).next_multiple_of(16), 0);
+        // What fills the segments cancels out, two by two, but for the description.
+        let odd = segments.iter().sum::<u32>() % 2 == 1;
+        let filled = DESCRIPTION
+            .iter()
+            .fold(CHECKSUM_SEED, |sum, byte| sum ^ byte);
+        let last = image.len() - 1;
+        image[last] = if odd { filled ^ 0x5A } else { filled };
         let digest = Sha256::digest(&image).expect("a SHA-256");
         image.extend(digest);
         image
@@ -313,17 +321,18 @@ mod tests {
         assert!(matches!(Header::read(&[MAGIC; 23]), Err(Error::CutShort)));
     }
 
+    /// The bootloader refuses it, whatever its SHA-256 says: the board would not start again.
     #[test]
-    fn the_checksum_is_the_segments() {
+    fn a_checksum_that_is_not_the_segments() {
         let good = app_image(300, 399, &[b"code", &[7; 1000]]);
-        assert!(check_checksum(&good).is_ok());
-        let mut changed = good.clone();
-        changed[esp_image::DESCRIPTION + 200] ^= 1;
-        assert!(matches!(check_checksum(&changed), Err(Error::Checksum)));
-        let mut long = good.clone();
-        long[HEADER + 4..HEADER + 8].fill(0xFF);
-        assert!(matches!(check_checksum(&long), Err(Error::CutShort)));
-        assert!(check_checksum(&good[..good.len() - DIGEST - 1]).is_err());
+        let content = good.len() - DIGEST;
+        for at in [esp_image::DESCRIPTION + 200, content - 1] {
+            let mut changed = good.clone();
+            changed[at] ^= 1;
+            let digest = Sha256::digest(&changed[..content]).expect("a SHA-256");
+            changed[content..].copy_from_slice(&digest);
+            assert!(matches!(check(&changed), Err(Error::Checksum)), "byte {at}");
+        }
     }
 
     #[test]
@@ -348,14 +357,21 @@ mod tests {
 
     #[test]
     fn content_that_changed() {
-        let mut changed = image(&[40]);
+        let good = image(&[40]);
+        let mut changed = good.clone();
         changed[HEADER + SEGMENT_HEADER + 10] ^= 1;
+        assert!(matches!(check(&changed), Err(Error::Checksum)));
+        // The header is the SHA-256's alone.
+        let mut changed = good.clone();
+        changed[3] ^= 1;
         assert!(matches!(check(&changed), Err(Error::Digest)));
-        let mut other = image(&[40]);
+        let mut other = good;
         other[23] = 0;
         other.truncate(other.len() - DIGEST);
         assert!(check(&other).is_ok(), "no SHA-256 to compare");
+        // Two changes that the checksum does not see.
         other[HEADER + SEGMENT_HEADER] ^= 1;
+        other[HEADER + SEGMENT_HEADER + 10] ^= 1;
         assert!(matches!(check(&other), Err(Error::Description)));
     }
 }

@@ -17,7 +17,7 @@ HTTPS, the local network with mDNS, the network's time), Bluetooth LE through th
 (ESP-IDF's NimBLE over ESP-Hosted's HCI: the Pegasus emulation for phone apps, Chessnut boards),
 Improv Serial on the USB console. The firmware has been used to play chess on a physical CoreP4X.
 Testing of individual drivers and board combinations is still in progress. What the firmware has no driver for yet is declared absent in its
-`Capabilities` (`src/main.rs`), what did not start is declared failed (`Capabilities::failed`),
+`Capabilities` (`src/start.rs`), what did not start is declared failed (`Capabilities::failed`),
 and the application does without; its screens grey what needs it, with the reason, and keep the
 preferences that need it for the next start:
 
@@ -36,6 +36,13 @@ preferences that need it for the next start:
 | The SD card, when none is in the slot or it fails to mount | #48 | finds no file: the provisional engine plays, the default preferences, no books, voices nor ROMs; nothing saved (`Capabilities::card`) |
 
 Files are read and written under `/sdcard` with `std::fs`, as the simulator does in its folder.
+
+Every call to ESP-IDF, to our C components and to the assembly is in one module tree, `src/ffi/`:
+the raw declarations, and safe functions over them. The compiler refuses `unsafe` elsewhere
+(`unsafe_code` in `Cargo.toml`), but in `src/jit.rs`, which enters the code that the vintage
+machines' translators emit. The drivers over that tree (`src/usb.rs`, `src/ble.rs`, `src/wifi.rs`…)
+decide what to call and what to log; what needs no hardware is in `crates/board-logic`, tested on the
+PC.
 
 At boot it starts Improv Serial on the USB console, logs the free heap (internal RAM and PSRAM:
 free, lowest, largest block), brings the board up (`src/board.rs`, each step logged: the

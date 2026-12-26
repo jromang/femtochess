@@ -62,7 +62,7 @@ MOVE = "game: the engine plays {} ({}), to be played on the board"
 def test_the_short_run_ends_with_the_engines_answer(clock: Clock) -> None:
     player, board = play(ShortGame)
     player.line("emu: the e-board on UART1 (GPIO 20 out)")
-    player.line("femtochess: the first screen drawn in 5ms")
+    player.line("femtochess::start: the first screen drawn in 5ms")
     wait(player, clock, 2)
     assert board.sent == ["start\n"], "the game's screen is not there yet"
     wait(player, clock, 2)
@@ -95,12 +95,23 @@ def test_a_step_that_never_comes_ends_the_run_as_failed(clock: Clock) -> None:
     player, _ = play(TutorGame)
     wait(player, clock, 5000)
     assert not player.done, "the boot is bounded by the run's own limit"
-    player.line("femtochess: the first screen drawn in 5ms")
+    player.line("femtochess::start: the first screen drawn in 5ms")
     wait(player, clock, 10)
     wait(player, clock, user.STEP_WAIT)
     assert player.done
     assert not player.finished().passed
     assert player.finished().detail == "step ruy: nothing after 900 s"
+
+
+def test_the_networks_checks_may_end_before_the_first_screen(clock: Clock) -> None:
+    checked = "emu: mDNS: _femtochess-uci._tcp asked for 3s: 0 found"
+    drawn = "femtochess::start: the first screen drawn in 5ms"
+    for lines in ((checked, drawn), (drawn, checked)):
+        player = TutorGame(cast(Process, Wire()), cast(Process, Wire()), 0, True)
+        for line in lines:
+            assert player.step != "ruy"
+            player.line(line)
+        assert player.step == "ruy"
 
 
 def test_a_run_stopped_on_its_way_is_not_finished(clock: Clock) -> None:

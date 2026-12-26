@@ -1,5 +1,5 @@
 //! Gaia's part of the `pie-check` feature (#83): its P4-B kernels on the PIE
-//! ([`crate::pie::GAIA_KERNELS`]) against gaiachess's references
+//! ([`crate::ffi::pie::GAIA_KERNELS`]) against gaiachess's references
 //! (`femtochess_gaia::kernels::reference`), bit for bit, then timed; and, with its network on the
 //! card, whole evaluations and searches to a fixed depth with and without them.
 //!
@@ -32,7 +32,7 @@
 //!   reference's kernels then the board's, every one compared, and their cycles an evaluation;
 //!   then searches to depth [`DEPTH`] of four of them, their nodes and best moves compared, and
 //!   their cycles a node. The board's kernels stay installed whatever the check says
-//!   (`main.rs`).
+//!   (`start.rs`).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -48,7 +48,8 @@ use femtochess_random::Xorshift32;
 use log::{error, info};
 
 use super::{HZ, Random, Tally, first_difference, log_table};
-use crate::{pie, tasks};
+use crate::ffi::pie;
+use crate::tasks;
 
 /// The searches' depth: some thousands of nodes a position.
 const DEPTH: u32 = 8;
@@ -254,12 +255,14 @@ pub(super) fn check_kernels() -> bool {
                 |kernel: &'static str| move || format!("{kernel} to the ends, {rows:?} rows");
             let mut board = A16([0x5a5a; L1_SIZE]);
             let mut rust = A16([-0x5a5b; L1_SIZE]);
-            let src = to_the_ends(&std::array::from_fn(|i| a.0[i] as i16 - s0.0[i] as i16));
+            let src = to_the_ends(&std::array::from_fn(|i| {
+                i16::from(a.0[i]) - i16::from(s0.0[i])
+            }));
             pie::gaia_add_sub(&mut board.0, &src.0, &a.0, &s0.0);
             reference::add_sub(&mut rust.0, &src.0, &a.0, &s0.0);
             tally.record(L1_SIZE, case("add_sub"), lanes(&board.0, &rust.0));
             let src = to_the_ends(&std::array::from_fn(|i| {
-                a.0[i] as i16 - s0.0[i] as i16 - s1.0[i] as i16
+                i16::from(a.0[i]) - i16::from(s0.0[i]) - i16::from(s1.0[i])
             }));
             pie::gaia_add_sub2(&mut board.0, &src.0, &a.0, &s0.0, &s1.0);
             reference::add_sub2(&mut rust.0, &src.0, &a.0, &s0.0, &s1.0);
@@ -374,7 +377,7 @@ pub(super) fn check_saturation() {
             let exact = exact(i);
             let expected = exact.clamp(i16::MIN.into(), i16::MAX.into()) as i16;
             lanes_compared += 1;
-            if expected as i32 != exact {
+            if i32::from(expected) != exact {
                 saturated += 1;
                 wrapped += usize::from(b == exact as i16);
             }
@@ -513,7 +516,7 @@ pub(super) fn time_kernels() {
         "output: activate and forward",
         best(&mut || sum = pie::gaia_output(&params, &values.0, Color::White, 4)),
         best(&mut || {
-            sum = reference::forward(&params, &reference::activate(&values.0, Color::White), 4)
+            sum = reference::forward(&params, &reference::activate(&values.0, Color::White), 4);
         }),
     );
     std::hint::black_box((out, sum, dst.0[0]));
@@ -544,7 +547,7 @@ fn on_gaia_thread<T: Send + 'static>(check: impl FnOnce() -> T + Send + 'static)
 
 /// Gaia's evaluations and searches, Rust's kernels then the board's, after the bring-up (the
 /// card mounted), and the check's verdict with [`check_kernels`]'s (`kernels_equal`). The
-/// board's kernels stay installed either way (`main.rs`).
+/// board's kernels stay installed either way (`start.rs`).
 pub(super) fn run(card: &Path, kernels_equal: bool) {
     let path = card.join(NETWORK);
     let equal = if path.exists() {
@@ -660,7 +663,7 @@ fn check_gaia(path: &Path) -> bool {
             (Some((best, nodes)), Some(on_board))
                 if (best, nodes) == (&on_board.0, &on_board.1) =>
             {
-                info!("PIE check: Gaia to depth {DEPTH} on {fen}: {best}, {nodes} nodes, both")
+                info!("PIE check: Gaia to depth {DEPTH} on {fen}: {best}, {nodes} nodes, both");
             }
             _ => {
                 all_equal = false;

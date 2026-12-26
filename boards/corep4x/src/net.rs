@@ -26,18 +26,21 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use esp_idf_svc::eventloop::EspSystemEventLoop;
-use esp_idf_svc::hal::cpu::Core;
 use esp_idf_svc::sntp::{EspSntp, SntpConf};
+use esp_idf_svc::sys::EspError;
+use femtochess_board_logic::hosted::Versions;
+use femtochess_board_logic::text::address;
 use femtochess_platform::DateTime;
 use log::{info, warn};
 
 use crate::ble;
 use crate::board;
 use crate::clock::BoardClock;
-use crate::hosted::{self, Versions};
+use crate::ffi::ethernet;
+use crate::hosted;
 use crate::https::Https;
 use crate::localnet::{self, LocalNet};
-use crate::tasks;
+use crate::tasks::{self, Driver};
 use crate::wifi::Radio;
 
 /// How long after its start the module's bring-up may take, before the boot goes on without it:
@@ -48,10 +51,29 @@ pub(crate) const LINK_WAIT: Duration = Duration::from_secs(12);
 /// controller's two requests (5 s at most each, when the module does not know them) or NimBLE's
 /// sync (5 s at most); a fraction of a second when all goes well.
 pub(crate) const BLUETOOTH_WAIT: Duration = Duration::from_secs(20);
-/// The radio's thread: what ESP-IDF's and `esp-idf-svc`'s Wi-Fi calls need, a scan's records.
-const RADIO_STACK: usize = 12 * 1024;
 const STEP: u8 = 18;
 const WHAT: &str = "C6 module and Wi-Fi (ESP-Hosted, SDIO slot 1)";
+
+/// Why the module's Wi-Fi is not there.
+#[derive(Debug, thiserror::Error)]
+enum StartError {
+    #[error("the module's reset: {0}")]
+    Reset(EspError),
+    #[error(
+        "no answer from the module {:.1} s after its reset on GPIO {pin} ({error})",
+        after.as_secs_f32()
+    )]
+    NoAnswer {
+        after: Duration,
+        pin: i32,
+        error: EspError,
+    },
+    #[error(
+        "the link is up ({versions}), but the module's Wi-Fi did not start: {error} (no Wi-Fi in \
+         the module's firmware, or a version mismatch)"
+    )]
+    Wifi { versions: Versions, error: EspError },
+}
 
 /// The module's link, up.
 #[expect(clippy::struct_field_names, reason = "the time the link took")]
@@ -77,14 +99,14 @@ struct Up {
 /// The module's bring-up, under way on its thread.
 pub(crate) struct Pending {
     sysloop: EspSystemEventLoop,
-    outcome: Receiver<Result<Up, String>>,
-    bluetooth: Receiver<Result<ble::Up, String>>,
+    outcome: Receiver<Result<Up, StartError>>,
+    bluetooth: Receiver<Result<ble::Up, ble::StartError>>,
     started: Instant,
 }
 
 /// Bluetooth LE's bring-up, under way on the radio's thread after Wi-Fi's.
 pub(crate) struct Bluetooth {
-    outcome: Receiver<Result<ble::Up, String>>,
+    outcome: Receiver<Result<ble::Up, ble::StartError>>,
     started: Instant,
     /// Why it is not waited for (the module was not up in time).
     skipped: Option<&'static str>,
@@ -104,10 +126,7 @@ pub(crate) fn start() -> Option<Pending> {
     let (bluetooth_tx, bluetooth) = mpsc::channel();
     let started = Instant::now();
     let spawned = tasks::spawn(
-        c"radio",
-        Core::Core0,
-        5,
-        RADIO_STACK,
+        Driver::Radio,
         Box::new(move || {
             let (up, linked) = match link() {
                 Ok(link) => (wifi(link, &events), true),
@@ -161,14 +180,13 @@ pub(crate) fn start() -> Option<Pending> {
 
 /// The module's link, on the radio's thread: its reset, the link,
 /// both sides' versions.
-fn link() -> Result<Link, String> {
+fn link() -> Result<Link, StartError> {
     let started = Instant::now();
-    let reset_pin = hosted::reset().map_err(|e| format!("the module's reset: {e}"))?;
-    let versions = hosted::connect().map_err(|e| {
-        format!(
-            "no answer from the module {:.1} s after its reset on GPIO {reset_pin} ({e})",
-            started.elapsed().as_secs_f32()
-        )
+    let reset_pin = hosted::reset().map_err(StartError::Reset)?;
+    let versions = hosted::connect().map_err(|error| StartError::NoAnswer {
+        after: started.elapsed(),
+        pin: reset_pin,
+        error,
     })?;
     if !versions.compatible() {
         warn!("radio: {versions}");
@@ -182,19 +200,17 @@ fn link() -> Result<Link, String> {
 }
 
 /// Start Wi-Fi on the radio thread.
-fn wifi(link: Link, sysloop: &EspSystemEventLoop) -> Result<Up, String> {
+fn wifi(link: Link, sysloop: &EspSystemEventLoop) -> Result<Up, StartError> {
     let Link {
         reset_pin,
         link,
         versions,
         started,
     } = link;
-    let radio = Radio::start(sysloop).map_err(|e| {
-        format!(
-            "the link is up ({versions}), but the module's Wi-Fi did not start: {e} (no Wi-Fi \
-             in the module's firmware, or a version mismatch)"
-        )
-    })?;
+    let radio = match Radio::start(sysloop) {
+        Ok(radio) => radio,
+        Err(error) => return Err(StartError::Wifi { versions, error }),
+    };
     let mac = radio.mac().ok();
     Ok(Up {
         radio,
@@ -208,12 +224,11 @@ fn wifi(link: Link, sysloop: &EspSystemEventLoop) -> Result<Up, String> {
 
 /// SNTP (lwIP's, through `esp-idf-svc`): the system's time set at each synchronisation (at once
 /// when the station gets an address, `wifi.rs`, then every hour), the seconds sent for the clock.
-fn sntp() -> Result<(EspSntp<'static>, Receiver<u64>), String> {
+fn sntp() -> Result<(EspSntp<'static>, Receiver<u64>), EspError> {
     let (tx, times) = mpsc::channel();
     let sntp = EspSntp::new_with_callback(&SntpConf::default(), move |since_1970| {
         let _ = tx.send(since_1970.as_secs());
-    })
-    .map_err(|e| e.to_string())?;
+    })?;
     Ok((sntp, times))
 }
 
@@ -265,10 +280,7 @@ impl Bluetooth {
         let left = BLUETOOTH_WAIT.saturating_sub(self.started.elapsed());
         let outcome = match self.outcome.recv_timeout(left) {
             Ok(outcome) => outcome,
-            Err(RecvTimeoutError::Timeout) => Err(format!(
-                "not up {} s after the radio's start; the boot goes on without it",
-                BLUETOOTH_WAIT.as_secs()
-            )),
+            Err(RecvTimeoutError::Timeout) => Err(ble::StartError::Late(BLUETOOTH_WAIT)),
             Err(RecvTimeoutError::Disconnected) => {
                 board::skipped(ble::STEP, ble::WHAT, "no link to the C6 module (step 18)");
                 return None;
@@ -276,10 +288,6 @@ impl Bluetooth {
         };
         ble::finish(outcome)
     }
-}
-
-unsafe extern "C" {
-    fn fc_ethernet_start(driver: *mut esp_idf_svc::sys::esp_eth_handle_t) -> i32;
 }
 
 /// One default event loop for both uplinks, including when the C6 is absent.
@@ -290,20 +298,10 @@ fn network(up: Option<Up>, sysloop: EspSystemEventLoop) -> (femtochess_app::Netw
         board::step(STEP, WHAT, describe(up, mdns.is_ok(), sntp.is_ok()));
     }
     if let Err(e) = tasks::spawn(
-        c"ethernet",
-        Core::Core0,
-        5,
-        6144,
+        Driver::Ethernet,
         Box::new(|| {
-            let mut driver = std::ptr::null_mut();
-            // SAFETY: single start after network initialization, with a writable handle slot.
-            let result = unsafe { fc_ethernet_start(&raw mut driver) };
-            if let Some(e) = esp_idf_svc::sys::EspError::from(result) {
+            if let Err(e) = ethernet::start() {
                 warn!("ethernet: unavailable ({e})");
-            }
-            #[cfg(feature = "emu-ethernet")]
-            {
-                crate::emu::ETHERNET.store(driver, std::sync::atomic::Ordering::Release);
             }
         }),
     ) {
@@ -332,15 +330,7 @@ fn network(up: Option<Up>, sysloop: EspSystemEventLoop) -> (femtochess_app::Netw
 
 /// Step 18's line: the module's reset and link, the versions, Wi-Fi, mDNS and SNTP.
 fn describe(up: &Up, mdns: bool, sntp: bool) -> String {
-    let mac = up.mac.map_or_else(
-        || "unknown".into(),
-        |m| {
-            m.iter()
-                .map(|b| format!("{b:02x}"))
-                .collect::<Vec<_>>()
-                .join(":")
-        },
-    );
+    let mac = up.mac.map_or_else(|| "unknown".into(), |mac| address(&mac));
     let mdns = if mdns { "mDNS" } else { "NO mDNS" };
     let sntp = if sntp { "SNTP" } else { "NO SNTP" };
     format!(

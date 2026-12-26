@@ -28,10 +28,10 @@ class Opening(Player):
     def line(self, text: str) -> None:
         if "emu: the e-board on UART1" in text:
             self.board("start")
-        elif "femtochess: the application started" in text:
+        elif ": the application started in" in text:
             if self.radio:
                 self.join()
-        elif "femtochess: the first screen drawn" in text:
+        elif ": the first screen drawn in" in text:
             # Play, then Start on New game 2 s later (emulated time); the first move 1.5 s after.
             self.tap(PLAY, "Play")
             self.tap(START, "Start", after_ms=2000)

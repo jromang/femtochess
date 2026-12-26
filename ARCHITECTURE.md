@@ -107,6 +107,15 @@ together. `script` plays a list of steps without a window, for the desktop packa
 pictures of a game; what the application does is tested in `crates/app` and how a screen looks in
 `crates/ui`, not here.
 
+### Inside `boards/corep4x`
+
+`start.rs` goes from the first driver to the interface's loop, a stage after the other;
+`interface.rs` is that loop, which the application runs on, or the voice recorder in its place.
+`ffi/` has every call to ESP-IDF, to our C components and to the assembly, behind functions that any
+code may call. The drivers over it say what to call, when, and what to tell of a failure. A thread is
+started by its class (`tasks.rs`): core, priority and stack are a table of `board-logic`, with what
+else the board decides without its hardware.
+
 ## Invariants
 
 What is absent matters most, because nothing in the code points at it.
@@ -114,6 +123,9 @@ What is absent matters most, because nothing in the code points at it.
 | Invariant | Held by |
 |---|---|
 | The main workspace has no `unsafe`, but for the code Slint generates | `unsafe_code = "deny"`, `cargo xtask policy` |
+| The board's `unsafe` is in `src/ffi`, and in the JITs' entry | `unsafe_code = "deny"` in `boards/corep4x/Cargo.toml` |
+| A thread whose stack is in PSRAM never uses the flash's driver | `ffi::flash::Access`, which such a thread does not get |
+| The host and the board use the same versions of what they share | `cargo xtask policy` |
 | `core` has no clock and does no I/O: time comes in as `now` | `cargo xtask policy` |
 | `ui-model` knows nothing of Slint | `cargo xtask policy` |
 | Hardware is reached only through `platform`'s traits; what goes around them is listed, with why | `cargo xtask policy` (`crates/xtask/src/hardware.rs`) |

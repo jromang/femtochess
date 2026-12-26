@@ -22,7 +22,7 @@ const SCL: c_int = 9;
 const PORT: c_int = 0;
 const HZ: u32 = 400_000;
 
-mod ffi {
+mod raw {
     use std::ffi::c_int;
 
     use esp_idf_svc::sys::{esp_err_t, i2c_master_bus_handle_t};
@@ -71,8 +71,8 @@ impl Bus {
         }
         // SAFETY: the shim's functions, under the tools' lock.
         let handle = locked(|| unsafe {
-            esp!(ffi::fc_i2c_tools_init(SDA, SCL, HZ, PORT))?;
-            Ok::<_, EspError>(ffi::fc_i2c_tools_master())
+            esp!(raw::fc_i2c_tools_init(SDA, SCL, HZ, PORT))?;
+            Ok::<_, EspError>(raw::fc_i2c_tools_master())
         })?;
         if handle.is_null() {
             return Err(EspError::from_infallible::<{ esp_idf_svc::sys::ESP_FAIL }>());
@@ -90,8 +90,8 @@ impl Bus {
     pub(crate) fn scan(&self) -> Result<Vec<u8>, EspError> {
         // SAFETY: the shim's functions, under the tools' lock.
         locked(|| unsafe {
-            esp!(ffi::fc_i2c_tools_scan())?;
-            Ok((1..0x7F).filter(|&a| ffi::fc_i2c_tools_found(a)).collect())
+            esp!(raw::fc_i2c_tools_scan())?;
+            Ok((1..0x7F).filter(|&a| raw::fc_i2c_tools_found(a)).collect())
         })
     }
 }

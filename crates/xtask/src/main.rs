@@ -11,6 +11,7 @@ mod data;
 mod fuzz;
 mod hardware;
 mod layers;
+mod locks;
 mod manifests;
 mod mutants;
 mod ratchet;
@@ -28,9 +29,10 @@ cargo xtask <command>
 
   ci                the whole of what the workflow checks
   fmt               the formatting of the four workspaces
-  policy            the lints reach every crate, the crates depend downwards, no `unsafe` strays,
-                    files and threads go through the platform, the vintage machines' tables are
-                    their manifest's, and the ratcheted counts have not moved
+  policy            the lints reach every crate, the host and the board use the same versions,
+                    the crates depend downwards, no `unsafe` strays, files and threads go
+                    through the platform, the vintage machines' tables are their manifest's, and
+                    the ratcheted counts have not moved
   policy --update   store today's counts
   generate          write the vintage machines' tables from their manifest, catalogue/
   clippy            the lints, warnings denied; the fuzz targets' too
@@ -144,6 +146,7 @@ fn fmt(run: &Runner) -> Outcome {
 fn policy(run: &Runner, update: bool) -> Outcome {
     let files = sources::tracked(&run.root)?;
     manifests::check(&run.root, &files)?;
+    locks::check(&run.root)?;
     layers::check(&run.root, &files)?;
     sources::check_unsafe(&run.root, &files)?;
     hardware::check(&run.root, &files)?;

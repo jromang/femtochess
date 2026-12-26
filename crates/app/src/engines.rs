@@ -458,11 +458,9 @@ pub(crate) fn card_set(card: &FolderFiles, set: &str) -> Option<VerifiedSet> {
             return None;
         }
     };
-    let files = rom::load_set_with(&zip, set, femtochess_sdpack::hash::Sha256::digest);
-    if files.is_none() {
-        warn!("engines/retro/{archive}.zip: missing or invalid ROM");
-    }
-    files
+    rom::load_set_with(&zip, set, femtochess_sdpack::hash::Sha256::digest)
+        .map_err(|e| warn!("engines/retro/{archive}.zip: {e}"))
+        .ok()
 }
 
 /// The cartridges of the machines on the card, among those whose archive verified

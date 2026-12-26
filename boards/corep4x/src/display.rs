@@ -1,7 +1,7 @@
 //! The screen: the device's UI (`femtochess-ui`) drawn by Slint's software renderer straight into
-//! the LCD's frame buffers ([`crate::lcd`]); without an LCD (its set-up failed), into a frame of
+//! the LCD's frame buffers ([`crate::ffi::lcd`]); without an LCD (its set-up failed), into a frame of
 //! RGB565 pixels in PSRAM, as the simulator's scripted runs draw. The touches go to the window from
-//! the application's loop (`main.rs`, [`crate::touch`]).
+//! the application's loop (`start.rs`, [`crate::touch`]).
 //!
 //! # Feeding the panel (#153)
 //!
@@ -38,7 +38,9 @@ use femtochess_ui_model::installing_view;
 use log::{info, warn};
 
 use crate::board::{self, Board};
-use crate::lcd::Lcd;
+use crate::ffi::assets::Unpacked;
+use crate::ffi::flash;
+use crate::ffi::lcd::Lcd;
 
 /// The panel is mounted upside down: its frames are drawn turned by 180°, as the factory
 /// firmware's (and its touches turned the same way, `touch.rs`).
@@ -77,6 +79,7 @@ impl Display {
     pub(crate) fn start(
         lcd: Option<Lcd>,
         board: &Board,
+        _fonts: Unpacked,
     ) -> Result<(Display, DeviceWindow), PlatformError> {
         let free = crate::tasks::heap();
         SoftwarePlatform::install()?;
@@ -103,7 +106,7 @@ impl Display {
                 };
                 (output, drawn, checksum)
             }
-            // In PSRAM, as Rust's allocations (`heap.rs`).
+            // In PSRAM, as Rust's allocations (`ffi/heap.rs`).
             None => {
                 let mut frame = vec![Rgb565Pixel::default(); (WIDTH * HEIGHT) as usize];
                 let drawn = platform::render(window.window(), &mut frame);
@@ -114,8 +117,8 @@ impl Display {
         let took = start.elapsed();
         info!("the start screen {drawn:?} drawn in {took:?}, checksum {checksum:08x}");
         let now = crate::tasks::heap();
-        let internal = free.0.saturating_sub(now.0) / 1024;
-        let psram = free.1.saturating_sub(now.1) / 1024;
+        let internal = free.internal.saturating_sub(now.internal) / 1024;
+        let psram = free.psram.saturating_sub(now.psram) / 1024;
         match &output {
             Output::Panel { lcd, .. } => info!(
                 "the screen takes {internal} KB of internal RAM and {psram} KB of PSRAM, besides \
@@ -226,31 +229,20 @@ impl Display {
     }
 }
 
-/// The install mode's screen (`install.rs`, #58), shown on the panel for the flasher, which keeps
-/// it there while it writes and fills its progress bar.
-pub(crate) struct InstallScreen {
-    /// The frame buffer the panel shows (PSRAM), its progress bar empty.
-    pub frame: *mut Rgb565Pixel,
-    /// The same screen with its bar full, the same way up, for the flasher to copy from.
-    pub full: Vec<Rgb565Pixel>,
-    pub width: u32,
-    pub height: u32,
-    /// Where the two differ; empty without a bar.
-    pub bar: Area,
-}
-
 /// Draws the install's screen ("Installing FemtoChess `version`", not to be switched off, an
 /// empty progress bar) in `language` into the LCD's second frame buffer, shows it, lights the
 /// backlight; and the same screen with its bar full. `None` without an LCD (nothing then shows
-/// the install). Slint's platform is installed here: the start goes no further than the install.
+/// the install): for the flasher, which keeps it there while it writes and fills its bar. Slint's
+/// platform is installed here: the start goes no further than the install.
 pub(crate) fn install_screen(
     lcd: Option<Lcd>,
     board: &Board,
     language: &str,
     version: &str,
-) -> Option<InstallScreen> {
+    _fonts: Unpacked,
+) -> Option<flash::Screen> {
     let mut lcd = lcd?;
-    let drawn = (|| -> Result<InstallScreen, PlatformError> {
+    let drawn = (|| -> Result<flash::Screen, PlatformError> {
         SoftwarePlatform::install()?;
         let window = DeviceWindow::new()?;
         platform::set_size(window.window(), WIDTH, HEIGHT);
@@ -272,18 +264,18 @@ pub(crate) fn install_screen(
             columns: 0..0,
             rows: 0..0,
         });
-        let frame = empty.as_mut_ptr();
         #[expect(
             clippy::mem_forget,
             reason = "the window is never closed: the chip restarts at the install's end"
         )]
         std::mem::forget((screen, window));
-        Ok(InstallScreen {
-            frame,
+        Ok(flash::Screen {
+            shown: lcd.frame(1),
             full,
             width: WIDTH,
             height: HEIGHT,
             bar,
+            reversed: UPSIDE_DOWN,
         })
     })();
     let screen = match drawn {

@@ -19,6 +19,6 @@ fuzz_target!(|data: &[u8]| {
     for (_, bytes) in rom::scan(data, &[known]) {
         assert_eq!(bytes, program);
     }
-    rom::load_set(data, "rebel5");
+    let _ = rom::load_set(data, "rebel5");
     rom::from_zip(data, known.crc32);
 });

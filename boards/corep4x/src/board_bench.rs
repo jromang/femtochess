@@ -6,13 +6,14 @@ use std::{path::Path, sync::mpsc, time::Instant};
 use femtochess_core::preferences::VINTAGE;
 use femtochess_engines::Engine;
 use femtochess_gaia::{Gaia, NETWORK};
+use femtochess_nn::Packed;
 use femtochess_platform::{ThreadClass, Threads};
 use femtochess_retro as retro;
 use femtochess_retro::rom::VerifiedSet;
 use femtochess_ui::{BootData, DeviceWindow, slint::ComponentHandle};
 use shakmaty::{Chess, Position, uci::UciMove};
 
-use crate::{Error, SD, display::Display, tasks::AppThreads};
+use crate::{Error, SD, display::Display, ffi::bench, tasks::AppThreads};
 
 /// The pinned GaiaChess bench, one FEN per line. No network or ROM is embedded.
 const FENS: &str = include_str!(env!("FEMTOCHESS_GAIA_FENS"));
@@ -58,14 +59,16 @@ fn vintage(set: &str) {
         _ => {
             let archive = retro::rom::archive_set(set);
             let path = Path::new(SD).join(format!("engines/retro/{archive}.zip"));
-            let Some(rom) = std::fs::read(path)
-                .ok()
-                .and_then(|b| retro::rom::load_set(&b, set))
-            else {
-                println!("BOARDTEST ERROR ROM {set}");
-                return;
-            };
-            Some(rom)
+            let rom = std::fs::read(path)
+                .map_err(Error::from)
+                .and_then(|zip| Ok(retro::rom::load_set(&zip, set)?));
+            match rom {
+                Ok(rom) => Some(rom),
+                Err(e) => {
+                    println!("BOARDTEST ERROR ROM {set}: {e}");
+                    return;
+                }
+            }
         }
     };
     let openings = option_env!("FEMTOCHESS_BENCH_OPENINGS").unwrap_or("b1a3 g2g4");
@@ -149,7 +152,7 @@ fn vintage(set: &str) {
     }
 }
 
-pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
+pub(crate) fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
     let mut show = |label: String, fraction: f32| {
         window.set_boot(BootData {
             stage: 0,
@@ -159,26 +162,11 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
         display.refresh(window.window());
     };
     #[cfg(feature = "bench-waits")]
-    retro::follow::install_clock(|| {
-        let value: u32;
-        // SAFETY: read the calling core’s cycle counter without changing any CSR.
-        unsafe { core::arch::asm!("rdcycle {}", out(reg) value, options(nostack)) };
-        value
-    });
-    unsafe extern "C" {
-        fn femto_bench_cache_sample(out: *mut u64, start: bool);
-        fn femto_bench_l2_bytes() -> u32;
-    }
-    // SAFETY: returns the L2 size configured in the linked SDK.
-    println!("P4L2 {}", unsafe { femto_bench_l2_bytes() });
+    retro::follow::install_clock(bench::cycles);
+    println!("P4L2 {}", bench::l2_bytes());
     println!("P4V5PSRAM {}", cfg!(esp_idf_cache_l2_cache_256kb));
     println!("P4ENGINEPSRAM {}", cfg!(esp_idf_cache_l2_cache_256kb));
-    retro::follow::install_counters(|start| {
-        let mut sample = [0; 15];
-        // SAFETY: the C side writes exactly fifteen u64 counters synchronously.
-        unsafe { femto_bench_cache_sample(sample.as_mut_ptr(), start) };
-        sample
-    });
+    retro::follow::install_counters(bench::cache_sample);
     let filter = option_env!("FEMTOCHESS_BENCH_SETS");
     if filter.is_none() || option_env!("FEMTOCHESS_BENCH_GAIA") == Some("1") {
         show("Benchmark · GaiaChess".into(), 0.0);
@@ -217,4 +205,25 @@ pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
     thread.join().map_err(|_| "vintage failed")?;
     println!("BOARDTEST FINISHED {count}");
     Ok(())
+}
+
+/// The blocked product of the network's layers: 64 tokens × 256 inputs × 256 outputs (#52).
+/// It takes 1.3 s: not at a normal start.
+pub(crate) fn time_matrix_product() {
+    let (rows, inputs, out) = (64, 256, 256);
+    let weights: Vec<f32> = (0..out * inputs).map(|i| (i % 7) as f32 * 0.01).collect();
+    let layer = Packed::new(&weights, out, None);
+    let x: Vec<f32> = (0..rows * inputs).map(|i| (i % 5) as f32 * 0.1).collect();
+    let mut y = vec![0.0; rows * out];
+    let start = Instant::now();
+    let runs = 10;
+    for _ in 0..runs {
+        layer.apply(&x, &mut y);
+    }
+    let each = start.elapsed() / runs;
+    let macs = (rows * inputs * out) as f64;
+    log::info!(
+        "GEMM {rows}×{inputs}×{out}: {each:?} ({:.2} multiply-adds per cycle at 400 MHz)",
+        macs / (each.as_secs_f64() * 400e6)
+    );
 }

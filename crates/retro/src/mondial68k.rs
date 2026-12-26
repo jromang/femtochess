@@ -20,6 +20,7 @@ use shakmaty::{Bitboard, Square};
 
 use crate::bus68k::{Bus68k, Io68k, Pins};
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
+use crate::devices::pcf2112::Pcf2112;
 pub use crate::follow::Halt;
 use crate::mephisto::{Key, segment_char};
 use crate::opponent::Program;
@@ -64,42 +65,6 @@ fn row_bit(key: Key) -> (usize, u8) {
         Key::H8 => (3, 0x02),
         Key::Pos => (3, 0x04),
         Key::Ent => (3, 0x08),
-    }
-}
-
-/// The PCF2112 LCD driver: 32 segments shifted in serially while DLEN is high (after a
-/// leading 0), loaded into the output latch by a clock pulse once DLEN is low.
-#[derive(Clone, Debug, Default)]
-struct Pcf2112 {
-    shift: u64,
-    count: u32,
-    clb: bool,
-    data: bool,
-    dlen: bool,
-    segments: u32,
-}
-
-impl Pcf2112 {
-    fn clb(&mut self, state: bool) {
-        let rise = state && !self.clb;
-        self.clb = state;
-        if !rise {
-            return;
-        }
-        if self.dlen {
-            if (self.data && self.count == 0) || self.count > 34 {
-                return;
-            }
-            self.shift |= u64::from(self.data) << self.count;
-            self.count += 1;
-        } else {
-            // The load bit selects the one backplane's latch.
-            if self.count == 34 && self.shift & (1 << 33) != 0 {
-                self.segments = (self.shift >> 1) as u32;
-            }
-            self.shift = 0;
-            self.count = 0;
-        }
     }
 }
 
@@ -163,9 +128,9 @@ impl Io {
             self.latch &= !bit;
         }
         match output {
-            0 => self.lcd.clb(state),
-            1 => self.lcd.data = state,
-            2 => self.lcd.dlen = state,
+            0 => self.lcd.set_clb(state),
+            1 => self.lcd.set_data(state),
+            2 => self.lcd.set_dlen(state),
             _ => {}
         }
     }
@@ -305,19 +270,10 @@ impl Machine {
 
     /// The LCD's four digits, left to right, as 7-segment patterns.
     pub fn display(&self) -> [u8; 4] {
-        let data = self.io.lcd.segments & 0x7fff_ffff;
-        [0, 1, 2, 3].map(|i| {
-            let v = (data >> (8 * i)) as u8;
-            // MAME's bitswap<8>(v, 7,4,5,0,1,2,3,6).
-            (v & 0x80)
-                | (v >> 4 & 1) << 6
-                | (v & 0x20)
-                | (v & 1) << 4
-                | (v >> 1 & 1) << 3
-                | (v & 0x04)
-                | (v >> 3 & 1) << 1
-                | (v >> 6 & 1)
-        })
+        let mut digits = self.io.lcd.digits();
+        // The last one has no dot.
+        digits[3] &= 0x7f;
+        digits
     }
 
     /// The display as text: 7-segment patterns read as letters and digits, `?` otherwise.

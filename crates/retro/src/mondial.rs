@@ -31,7 +31,7 @@ use shakmaty::Square;
 use crate::cmos65::{Chip, Core, blank_image, put};
 use crate::devices::led_sampler::LedSampler;
 use crate::devices::leds;
-use crate::devices::pcf2112::Pcf2112;
+use crate::devices::pcf2112::Displays;
 pub use crate::follow::Halt;
 
 /// Cycles between two looks at the LEDs: not a divisor of the ticks, so that the looks fall at
@@ -250,12 +250,11 @@ struct Io {
     leds: u8,
     /// Mondial II's keypad selection (a high bit each).
     keypad: u8,
-    /// The Super Mondials' LCD latch: keypad rows (a low bit each) and the PCF2112s' lines.
-    lcd_latch: u8,
     /// The first Super Mondial's LED and board latches.
     led_latch: u8,
     board_latch: u8,
-    lcds: [Pcf2112; 2],
+    /// The Super Mondials' LCD latch: the keypad's rows (a low bit each) and the displays' lines.
+    displays: Displays,
     /// Modena's LCD shift register.
     lcd: u32,
     /// The square pressed now.
@@ -292,7 +291,7 @@ impl Io {
     fn smondial_input(&self, offset: u16) -> u8 {
         let mut data = 0;
         for i in 0..4 {
-            if self.lcd_latch & (1 << i) == 0 {
+            if self.displays.latch() & (1 << i) == 0 {
                 data |= (self.keys[i] >> (offset & 3)) & 1;
             }
         }
@@ -318,30 +317,6 @@ impl Io {
     fn sample(&mut self) {
         let (rows, columns) = self.led_lines();
         self.samples.sample(u32::from(rows), u32::from(columns));
-    }
-
-    /// The Super Mondials' LCD latch: one output at a time, the PCF2112s' lines among them.
-    fn set_lcd_latch(&mut self, address: u16, value: u8) {
-        let bit = 1u8 << (address & 7);
-        self.lcd_latch = if value & 0x80 != 0 {
-            self.lcd_latch | bit
-        } else {
-            self.lcd_latch & !bit
-        };
-        let on = value & 0x80 != 0;
-        match address & 7 {
-            4 => {
-                self.lcds[0].set_data(on);
-                self.lcds[1].set_data(on);
-            }
-            5 => self.lcds[1].set_dlen(on),
-            6 => {
-                self.lcds[0].set_clb(on);
-                self.lcds[1].set_clb(on);
-            }
-            7 => self.lcds[0].set_dlen(on),
-            _ => {}
-        }
     }
 
     /// A bit of a 74259 latch.
@@ -443,13 +418,13 @@ impl Io65 for Io {
                     self.board_latch = Io::latched(self.board_latch, address, value);
                     self.mux = self.board_latch;
                 }
-                0x6c00..=0x6c07 => self.set_lcd_latch(address, value),
+                0x6c00..=0x6c07 => self.displays.set(address, value & 0x80 != 0),
                 _ => {}
             },
             Board::SmondialB => match address {
                 0x2400 => self.leds = value,
                 0x2800 => self.mux = !value,
-                0x2c00..=0x2c07 => self.set_lcd_latch(address, value),
+                0x2c00..=0x2c07 => self.displays.set(address, value & 0x80 != 0),
                 _ => {}
             },
             Board::Modena => match address {
@@ -502,10 +477,9 @@ impl Machine {
             mux: 0,
             leds: 0,
             keypad: 0,
-            lcd_latch: 0,
             led_latch: 0,
             board_latch: 0,
-            lcds: [Pcf2112::default(); 2],
+            displays: Displays::default(),
             lcd: 0,
             pressed: None,
             keys: [0; 4],
@@ -565,10 +539,7 @@ impl Machine {
     pub fn digits(&self) -> [u8; 8] {
         let io = self.cpu.bus_ref();
         match io.board {
-            Board::SmondialA | Board::SmondialB => {
-                let (a, b) = (io.lcds[0].digits(), io.lcds[1].digits());
-                [a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]]
-            }
+            Board::SmondialA | Board::SmondialB => io.displays.digits(),
             Board::Modena => {
                 let data = if io.leds & 0x10 != 0 { !io.lcd } else { io.lcd };
                 let d = data.to_le_bytes();

@@ -23,7 +23,7 @@ use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
 use crate::devices::led_sampler::LedSampler;
-use crate::devices::pcf2112::Pcf2112;
+use crate::devices::pcf2112::Displays;
 pub use crate::follow::Halt;
 
 /// Cycles between two looks at the LEDs: not a divisor of the ticks.
@@ -135,8 +135,7 @@ struct Io {
     /// The board LEDs' byte.
     leds: u8,
     /// The LCD latch: the keys' banks (a low bit each) and the PCF2112s' lines.
-    lcd_latch: u8,
-    lcds: [Pcf2112; 2],
+    displays: Displays,
     occupied: Bitboard,
     /// Keys held down, by bank.
     keys: [u8; 2],
@@ -156,7 +155,7 @@ impl Io {
             }
         }
         for bank in 0..2 {
-            if self.lcd_latch & (1 << bank) == 0 {
+            if self.displays.latch() & (1 << bank) == 0 {
                 data |= self.keys[bank];
             }
         }
@@ -167,30 +166,6 @@ impl Io {
     fn sample(&mut self) {
         self.samples
             .sample(u32::from(!self.mux), u32::from(self.leds));
-    }
-
-    /// The LCD latch: one output at a time, the PCF2112s' lines among them.
-    fn set_lcd_latch(&mut self, address: u16, value: u8) {
-        let bit = 1u8 << (address & 7);
-        let on = value & 0x80 != 0;
-        self.lcd_latch = if on {
-            self.lcd_latch | bit
-        } else {
-            self.lcd_latch & !bit
-        };
-        match address & 7 {
-            4 => {
-                self.lcds[0].set_data(on);
-                self.lcds[1].set_data(on);
-            }
-            5 => self.lcds[1].set_dlen(on),
-            6 => {
-                self.lcds[0].set_clb(on);
-                self.lcds[1].set_clb(on);
-            }
-            7 => self.lcds[0].set_dlen(on),
-            _ => {}
-        }
     }
 }
 
@@ -214,7 +189,7 @@ impl Io65 for Io {
             0x2000 => mem.pins.set_irq(false),
             0x2800 => self.mux = value,
             0x2c00 => self.leds = value,
-            0x3000..=0x3007 => self.set_lcd_latch(address, value),
+            0x3000..=0x3007 => self.displays.set(address, value & 0x80 != 0),
             _ => {}
         }
     }
@@ -245,8 +220,7 @@ impl Machine {
         let io = Io {
             mux: 0xff,
             leds: 0,
-            lcd_latch: 0,
-            lcds: [Pcf2112::default(); 2],
+            displays: Displays::default(),
             occupied: Bitboard::from_rank(Rank::First)
                 | Bitboard::from_rank(Rank::Second)
                 | Bitboard::from_rank(Rank::Seventh)
@@ -327,9 +301,7 @@ impl Machine {
     /// The displays' digits as 7-segment patterns, as MAME's outputs `digit0` to `digit7`: the
     /// upper display, then the lower.
     pub fn digits(&self) -> [u8; 8] {
-        let io = self.cpu.bus_ref();
-        let (a, b) = (io.lcds[0].digits(), io.lcds[1].digits());
-        [a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]]
+        self.cpu.bus_ref().displays.digits()
     }
 
     /// The digits as text, `?` for a pattern that is no letter or digit.

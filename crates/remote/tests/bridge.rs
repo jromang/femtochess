@@ -439,7 +439,7 @@ fn a_pairing_that_fails_says_why() {
     };
     // Pairs with the computer at `port`, and gives up once the code shows if `cancel`.
     let why = |port: u16, cancel: bool| {
-        let service = Service::start(Arc::new(Here(port)), Box::new(Kept::default()));
+        let service = Service::start(Arc::new(Here(port)), Box::new(MemorySecrets::default()));
         service.send(Request::Find);
         assert!(matches!(next(&service), Event::Found(_)));
         service.send(Request::Pair("b1d9e".into()));

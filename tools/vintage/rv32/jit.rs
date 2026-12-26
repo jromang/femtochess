@@ -127,7 +127,7 @@ impl Drop for Report {
 #[cfg(feature = "jit-check")]
 pub fn game(set: &femtochess_retro::rom::VerifiedSet) {
     use shakmaty::{Chess, Position, uci::UciMove};
-    let mut machine = femtochess_retro::machines::engine(set).unwrap();
+    let mut machine = femtochess_retro::machines::engine(set).expect("a machine of the registry");
     let mut history = vec![Chess::default()];
     for (played, expected) in [("e2e4", "e7e5"), ("d2d4", "e5d4"), ("g1f3", "b8c6")] {
         history.truncate(3);

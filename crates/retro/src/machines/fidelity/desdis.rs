@@ -60,7 +60,7 @@ impl Model {
 
     /// The CPU clock, in the clocks its core counts (the 68020's raised to its speed on the
     /// family engine: 7.35 clocks counted an instruction where it takes 3.4).
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::Designer2000 => 3_000_000,
             Model::Designer2100 | Model::Designer2100B => 6_000_000,
@@ -605,12 +605,12 @@ pub struct Leds {
 
 impl Leds {
     /// The LED of `row` (0 the ranks, 1 the files) and `column` was on all through the look.
-    pub fn steady(&self, row: usize, column: usize) -> bool {
+    pub(crate) fn steady(&self, row: usize, column: usize) -> bool {
         self.look.steady(row, column)
     }
 
     /// The share of the look the LED of `row` and `column` was on.
-    pub fn duty(&self, row: usize, column: usize) -> f32 {
+    pub(crate) fn duty(&self, row: usize, column: usize) -> f32 {
         self.look.duty(row, column)
     }
 

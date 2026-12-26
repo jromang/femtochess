@@ -128,7 +128,7 @@ impl Machine {
         self.run(seconds / 3.0, stop)
     }
 
-    pub fn display(&mut self) -> [u8; 4] {
+    pub(crate) fn display(&mut self) -> [u8; 4] {
         let lit: Lit = self.io.display.take_bright(200, 20);
         std::array::from_fn(|digit| lit.row(digit) as u8)
     }
@@ -153,7 +153,7 @@ fn level_number(model: Model, level: &str) -> Option<u8> {
 
 /// The machine's state of the game: its board turned round or not.
 #[derive(Clone, Debug)]
-pub struct Player {
+pub(crate) struct Player {
     machine: Machine,
     /// The machine plays White, from the top of its board: the board is turned round.
     turned: bool,

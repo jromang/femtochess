@@ -50,13 +50,13 @@ models! {
 }
 
 /// The Z80's clock, 6 MHz, the machine's time unit; the 3870's is a third of it.
-pub const CLOCK: u32 = 6_000_000;
+pub(crate) const CLOCK: u32 = 6_000_000;
 const F8_RATIO: u32 = 3;
 
 impl Model {
     /// The Z80's 48 KB of ROM space and the 3870's 2 KB, from the set's ROM
     /// (`rom::load_set`: the Z80's ROMs, then the 3870's).
-    pub fn image(self, set: &[u8]) -> (Arc<[u8; 0xc000]>, Arc<[u8; 0x800]>) {
+    pub(crate) fn image(self, set: &[u8]) -> (Arc<[u8; 0xc000]>, Arc<[u8; 0x800]>) {
         let z80 = set.len().saturating_sub(0x800);
         let (main, mcu) = set.split_at(z80);
         let low = &main[..main.len().min(0x6000)];
@@ -139,15 +139,15 @@ impl Key {
 
 /// What the two CPUs tell each other where they meet.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Link {
+pub(crate) struct Link {
     /// The Z80 stalled on port `$C0`: the byte it put on the bus, and whether it reads.
     pub request: Option<(u8, bool)>,
     /// The 3870 has the request (its external interrupt raised).
-    pub delivered: bool,
+    pub(crate) delivered: bool,
     /// The 3870 let the Z80's WAIT go: when (in the machine's time) and the bus then.
-    pub released: Option<(u64, u8)>,
+    pub(crate) released: Option<(u64, u8)>,
     /// The 3870 let the Z80's BUSREQ go: when.
-    pub unheld: Option<u64>,
+    pub(crate) unheld: Option<u64>,
     /// The 3870's P1.2, as the Z80 reads it on port `$C4`.
     pub status: bool,
 }
@@ -548,7 +548,7 @@ impl Machine {
 
     /// Touches `square` on the screen for a moment (MAME's sensor delay: 200 ms), then waits
     /// for the rest of `seconds`.
-    pub fn touch(
+    pub(crate) fn touch(
         &mut self,
         square: Square,
         seconds: f64,
@@ -561,7 +561,7 @@ impl Machine {
 
     /// The LCD's segments lit since the last look, a row each (51 bits): MAME's `x.y` for row
     /// x, segment y.
-    pub fn lcd(&mut self) -> [u64; 8] {
+    pub(crate) fn lcd(&mut self) -> [u64; 8] {
         self.mcu_io.lcd.take()
     }
 }
@@ -658,7 +658,7 @@ fn colours_of(position: &Chess) -> [Option<Color>; 64] {
 
 /// A Savant in a game: its board turned round or not.
 #[derive(Clone, Debug)]
-pub struct Player {
+pub(crate) struct Player {
     machine: Machine,
     /// The machine plays White: the LCD shows the board from Black's side.
     turned: bool,

@@ -57,7 +57,7 @@ models! {
 
 impl Model {
     /// The CPU clock.
-    pub fn clock(self) -> u32 {
+    pub(crate) fn clock(self) -> u32 {
         match self {
             Model::Slc1 | Model::Slc1A => 2_500_000,
             Model::Lc80E => 3_300_000 / 2,
@@ -365,7 +365,7 @@ impl Machine {
     /// The display's digits over the look since the last call, as 7-segment patterns (bit 0
     /// segment a … bit 6 g): the move's four (the from square's file and rank, the to
     /// square's), then the SC 2's level on the last.
-    pub fn display(&mut self) -> [u8; 4] {
+    pub(crate) fn display(&mut self) -> [u8; 4] {
         let lit: Lit = self.panel().display.take_bright(50, 4);
         match self.model {
             // The 7442's outputs 6 to 3, left to right.

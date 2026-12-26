@@ -32,7 +32,7 @@ use crate::devices::via6522::{Output, Via6522};
 pub use crate::follow::Halt;
 
 /// The CPU clock: the PAL crystal (4.433619 MHz) divided by 4.
-pub const CLOCK: u64 = 1_108_405;
+pub(crate) const CLOCK: u64 = 1_108_405;
 
 models! {
     pub enum Model {
@@ -222,13 +222,13 @@ const LIT: f32 = 0.03;
 
 /// What the display showed over a look.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Display {
+pub(crate) struct Display {
     duty: Duty<32>,
 }
 
 impl Display {
     /// The four digits, left to right, as 7-segment patterns (bit 0: segment a … bit 6: g).
-    pub fn digits(&self) -> [u8; 4] {
+    pub(crate) fn digits(&self) -> [u8; 4] {
         [0, 1, 2, 3].map(|row| self.duty.row(row, LIT) & 0x7f)
     }
 }
@@ -286,7 +286,7 @@ impl Machine {
     }
 
     /// The display since the last look.
-    pub fn display(&mut self) -> Display {
+    pub(crate) fn display(&mut self) -> Display {
         let now = self.core.cycles();
         Display {
             duty: self.core.io_mut().digits.look(now),
@@ -294,7 +294,7 @@ impl Machine {
     }
 
     /// The display over a look.
-    pub fn look_display(&mut self, stop: &dyn Fn() -> bool) -> Result<Display, Halt> {
+    pub(crate) fn look_display(&mut self, stop: &dyn Fn() -> bool) -> Result<Display, Halt> {
         self.display();
         self.run(LOOK * 2.0, stop)?;
         Ok(self.display())

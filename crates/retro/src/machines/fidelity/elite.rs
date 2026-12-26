@@ -102,7 +102,7 @@ impl Model {
     }
 
     /// The CPU clock.
-    pub fn clock(self) -> u32 {
+    pub(crate) fn clock(self) -> u32 {
         match self {
             Model::EliteAs | Model::EliteAsBudapest => 3_000_000,
             Model::EliteAsBudapestEwc => 3_579_545,
@@ -471,7 +471,7 @@ impl Machine {
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: Square,
         occupied: bool,

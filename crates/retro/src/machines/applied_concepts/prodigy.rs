@@ -32,7 +32,7 @@ use crate::devices::via6522::{Output, Via6522};
 pub use crate::follow::Halt;
 
 /// The CPU clock: 2 MHz.
-pub const CLOCK: u64 = 2_000_000;
+pub(crate) const CLOCK: u64 = 2_000_000;
 
 models! {
     pub enum Model {
@@ -40,37 +40,26 @@ models! {
     }
 }
 
-/// The keys, as MAME's `IN.0` and `IN.1` ports: (port, bit).
+/// The keys that are pressed here, as MAME's `IN.0` and `IN.1` ports: (port, bit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Key {
+pub(crate) enum Key {
     Go,
     /// A1, Pawn.
     A1,
     /// D4, Rook.
     D4,
     G7,
-    Restore,
-    Clear,
     Level,
-    ChangeBoard,
-    Verify,
     Enter,
-    Black,
     /// B2, Knight.
     B2,
     /// E5, Queen.
     E5,
     H8,
-    /// Halt, Hint.
-    Halt,
-    Audio,
-    /// Time, Number.
-    Time,
     /// F6, King.
     F6,
     /// C3, Bishop.
     C3,
-    White,
 }
 
 impl Key {
@@ -80,22 +69,13 @@ impl Key {
             Key::A1 => (0, 0x002),
             Key::D4 => (0, 0x004),
             Key::G7 => (0, 0x008),
-            Key::Restore => (0, 0x010),
-            Key::Clear => (0, 0x020),
             Key::Level => (0, 0x040),
-            Key::ChangeBoard => (0, 0x080),
-            Key::Verify => (0, 0x100),
             Key::Enter => (0, 0x200),
-            Key::Black => (1, 0x001),
             Key::B2 => (1, 0x002),
             Key::E5 => (1, 0x004),
             Key::H8 => (1, 0x008),
-            Key::Halt => (1, 0x010),
-            Key::Audio => (1, 0x020),
-            Key::Time => (1, 0x040),
             Key::F6 => (1, 0x080),
             Key::C3 => (1, 0x100),
-            Key::White => (1, 0x200),
         }
     }
 
@@ -221,18 +201,18 @@ const LIT: f32 = 0.02;
 
 /// What the display showed over a look.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Leds {
+pub(crate) struct Leds {
     duty: Duty<LEDS>,
 }
 
 impl Leds {
     /// The square shown: one rank and one file lit.
-    pub fn square(&self) -> Option<Square> {
+    pub(crate) fn square(&self) -> Option<Square> {
         leds::crossing(self.duty.row(4, LIT), self.duty.row(5, LIT))
     }
 
     /// The four digits, left to right, as 7-segment patterns (bit 7: the dot).
-    pub fn digits(&self) -> [u8; 4] {
+    pub(crate) fn digits(&self) -> [u8; 4] {
         [0, 1, 2, 3].map(|row| self.duty.row(row, LIT))
     }
 }
@@ -273,7 +253,12 @@ impl Machine {
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
-    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    pub(crate) fn press(
+        &mut self,
+        key: Key,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
         let (port, bit) = key.port_bit();
         self.core.io_mut().keys[port] |= bit;
         self.run(seconds * 2.0 / 3.0, stop)?;
@@ -282,7 +267,7 @@ impl Machine {
     }
 
     /// Presses the square `square`, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -295,7 +280,7 @@ impl Machine {
     }
 
     /// The display since the last look.
-    pub fn leds(&mut self) -> Leds {
+    pub(crate) fn leds(&mut self) -> Leds {
         let now = self.core.cycles();
         Leds {
             duty: self.core.io_mut().leds.look(now),
@@ -303,7 +288,7 @@ impl Machine {
     }
 
     /// The display over a look.
-    pub fn look_leds(&mut self, stop: &dyn Fn() -> bool) -> Result<Leds, Halt> {
+    pub(crate) fn look_leds(&mut self, stop: &dyn Fn() -> bool) -> Result<Leds, Halt> {
         self.leds();
         self.run(LOOK * 2.0, stop)?;
         Ok(self.leds())

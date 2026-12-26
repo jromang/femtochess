@@ -47,7 +47,7 @@ models! {
 }
 
 /// The CPU clock: 9.216 MHz halved.
-pub const CLOCK: u64 = 4_608_000;
+pub(crate) const CLOCK: u64 = 4_608_000;
 
 impl Model {
     /// The address space's first 32 KB with the ROM at 0x2000, from the set's ROMs in order

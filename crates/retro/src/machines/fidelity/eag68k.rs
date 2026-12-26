@@ -856,12 +856,12 @@ pub struct Leds {
 
 impl Leds {
     /// The share of the look the LED of `line` and `bit` (of the LED byte) was on.
-    pub fn duty(&self, line: usize, bit: usize) -> f32 {
+    pub(crate) fn duty(&self, line: usize, bit: usize) -> f32 {
         self.look.duty(line, bit)
     }
 
     /// The LED of `line` and `bit` was on all through the look.
-    pub fn steady(&self, line: usize, bit: usize) -> bool {
+    pub(crate) fn steady(&self, line: usize, bit: usize) -> bool {
         self.look.steady(line, bit)
     }
 
@@ -889,7 +889,7 @@ impl Leds {
 
     /// The piece the Elite Avant Garde's row of LEDs beside the board shows (the piece moved,
     /// a promotion's).
-    pub fn piece(&self) -> Option<Role> {
+    pub(crate) fn piece(&self) -> Option<Role> {
         [
             (3, Role::Queen),
             (4, Role::Rook),
@@ -904,7 +904,7 @@ impl Leds {
     }
 
     /// The segments of digit `line` (bit 0 the top segment).
-    pub fn digit(&self, line: usize) -> u8 {
+    pub(crate) fn digit(&self, line: usize) -> u8 {
         self.digits[line & 15]
     }
 

@@ -35,7 +35,7 @@ models! {
 }
 
 /// The CPU clock: 2.25 MHz.
-pub const CLOCK: u64 = 2_250_000;
+pub(crate) const CLOCK: u64 = 2_250_000;
 
 impl Model {
     /// The 4 KB of ROM, from the set's ROM (`rom::load_set`).
@@ -199,7 +199,7 @@ pub struct BoardLeds(Duty<128>);
 
 impl BoardLeds {
     /// The duty of the LED below `file`.
-    pub fn file(&self, file: File) -> f32 {
+    pub(crate) fn file(&self, file: File) -> f32 {
         let f = file as usize;
         if f < 6 {
             self.0.duty(0, f)
@@ -219,7 +219,7 @@ impl BoardLeds {
     }
 
     /// The square shown: one file's LED and one rank's lit (at least a third of the brightest).
-    pub fn square(&self) -> Option<Square> {
+    pub(crate) fn square(&self) -> Option<Square> {
         leds::brightest_crossing(
             File::ALL.map(|f| self.file(f)),
             Rank::ALL.map(|r| self.rank(r)),

@@ -50,7 +50,7 @@ impl Model {
     }
 
     /// The crystal: 8 MHz, 9.8304 MHz on the Super VIP.
-    pub fn crystal(self) -> u64 {
+    pub(crate) fn crystal(self) -> u64 {
         if self.super_vip() {
             9_830_400
         } else {
@@ -244,11 +244,6 @@ impl Machine {
         self.model
     }
 
-    /// Whether the machine is switched off (its CPU in standby).
-    pub fn standby(&self) -> bool {
-        self.core.cpu.standby()
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (row, bit) = key.row_bit();
@@ -259,18 +254,18 @@ impl Machine {
     }
 
     /// The LCD's commons and segments since the last look.
-    pub fn lcd_lights(&mut self) -> Duty<40> {
+    pub(crate) fn lcd_lights(&mut self) -> Duty<40> {
         let now = self.core.cycles();
         self.core.board.lcd.look(now)
     }
 
     /// The speaker's changes since the machine was switched on (a beep is many).
-    pub fn speaker(&self) -> u32 {
+    pub(crate) fn speaker(&self) -> u32 {
         self.core.board.speaker
     }
 
     /// The LCD's four digits since the last look, left to right, as 7-segment patterns.
-    pub fn lcd(&mut self) -> [u8; 4] {
+    pub(crate) fn lcd(&mut self) -> [u8; 4] {
         lcd_digits(&self.lcd_lights(), SEGMENT)
     }
 }

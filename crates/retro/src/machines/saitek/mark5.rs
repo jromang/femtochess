@@ -34,7 +34,7 @@ use crate::cpu::run::m6502::{self, Chip, Core, Hardware};
 pub use crate::follow::Halt;
 
 /// The CPU clock: 19.6608 MHz divided by 10.
-pub const CLOCK: u64 = 1_966_080;
+pub(crate) const CLOCK: u64 = 1_966_080;
 
 /// Cycles between two interrupts: the crystal divided by 10, then by 0x1000 (480 Hz).
 const TICK: u64 = 0x1000;
@@ -295,12 +295,12 @@ impl Machine {
     }
 
     /// The LCD's row 7, as the first driver last showed it (a bit a column).
-    pub fn lcd_row7(&self) -> u32 {
+    pub(crate) fn lcd_row7(&self) -> u32 {
         self.core.io().row7
     }
 
     /// Whether it is thinking: its LCD's row 7, column 11.
-    pub fn thinking(&self) -> bool {
+    pub(crate) fn thinking(&self) -> bool {
         self.lcd_row7() >> 11 & 1 != 0
     }
 

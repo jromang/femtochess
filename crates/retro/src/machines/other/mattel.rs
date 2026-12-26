@@ -30,11 +30,11 @@ models! {
 }
 
 /// The CPU clock: 6 MHz.
-pub const CLOCK: u64 = 6_000_000;
+pub(crate) const CLOCK: u64 = 6_000_000;
 
 impl Model {
     /// The program memory (4 KB), from the set's ROM (`rom::load_set`).
-    pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
+    pub(crate) fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
         crate::image::placed(&[(0, set)])
     }
 }
@@ -278,18 +278,8 @@ impl Machine {
 
     /// The LCD segment of `chip` (0 or 1), `row` (0 to 7) and `column` (0 to 23): MAME's output
     /// `chip.row.column`.
-    pub fn segment(&self, chip: usize, row: usize, column: u32) -> bool {
+    pub(crate) fn segment(&self, chip: usize, row: usize, column: u32) -> bool {
         self.io.lcd[chip & 1].ram[row & 7] >> (column % COLUMNS) & 1 != 0
-    }
-
-    /// The square's five segments, as a number (bit n the segment of column `first + n`).
-    fn square_segments(&self, square: Square) -> u8 {
-        square_segments(&self.lcd(), square)
-    }
-
-    /// The colour of the piece the LCD shows on `square`, if any.
-    pub fn shown_color(&self, square: Square) -> Option<Color> {
-        color_of(self.square_segments(square))
     }
 
     /// The LCD's memory: its segments, a row of 24 bits each.
@@ -339,7 +329,7 @@ const GLIMPSE: f64 = 0.05;
 
 /// The machine with the cursor where its player left it.
 #[derive(Clone, Debug)]
-pub struct Player {
+pub(crate) struct Player {
     machine: Machine,
     /// Where the cursor is (Ronco's interface keeps it at the last square a move touched).
     cursor: Square,
@@ -362,7 +352,7 @@ impl Player {
     }
 
     /// Sets the level: Level until the LCD shows it.
-    pub fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    pub(crate) fn set_level(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         for _ in 0..8 {
             if self.machine.shown_level() == level {
                 break;
@@ -393,10 +383,6 @@ impl Player {
             self.cursor = self.cursor.offset(step).unwrap_or(self.cursor);
         }
         Ok(())
-    }
-
-    pub fn machine(&self) -> &Machine {
-        &self.machine
     }
 }
 

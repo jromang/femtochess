@@ -93,7 +93,7 @@ impl Model {
     }
 
     /// The CPU clock, in Hz.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::Junior => 4_194_304,
             _ if self.is_third() => 6_144_000,
@@ -443,11 +443,6 @@ impl Machine {
         self.run(seconds / 3.0, stop)
     }
 
-    /// The RES key: the CPU reset, memory kept.
-    pub fn reset(&mut self) {
-        self.cpu.reset();
-    }
-
     /// Lifts the piece on `square` (or puts one there) on the ESB 6000 board, then waits
     /// `seconds`.
     pub fn set_square(
@@ -466,7 +461,7 @@ impl Machine {
     }
 
     /// The board's LEDs since the last look: a row a rank, a column a file.
-    pub fn leds(&mut self) -> Option<Duty<128>> {
+    pub(crate) fn leds(&mut self) -> Option<Duty<128>> {
         let now = self.cpu.cycles;
         self.io.esb.as_mut().map(|esb| esb.lamps.look(now))
     }
@@ -483,14 +478,6 @@ impl Machine {
             .iter()
             .map(|&d| seg7::character(d & 0x7f))
             .collect()
-    }
-
-    /// The squares holding a piece, as the board sees them.
-    pub fn occupied(&self) -> Bitboard {
-        self.io
-            .esb
-            .as_ref()
-            .map_or(Bitboard::EMPTY, |esb| esb.occupied)
     }
 }
 

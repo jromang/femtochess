@@ -185,7 +185,7 @@ impl Machine {
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: Square,
         occupied: bool,
@@ -196,11 +196,11 @@ impl Machine {
         self.run(seconds, stop)
     }
 
-    pub fn display(&self) -> [u8; 4] {
+    pub(crate) fn display(&self) -> [u8; 4] {
         self.io.lcd.digits(self.io.now)
     }
     /// The display as text: 7-segment patterns read as letters and digits, `?` otherwise.
-    pub fn display_text(&self) -> String {
+    pub(crate) fn display_text(&self) -> String {
         self.display()
             .iter()
             .map(|&d| seg7::character(d & 0x7f))

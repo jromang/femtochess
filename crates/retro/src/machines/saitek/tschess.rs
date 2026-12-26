@@ -38,7 +38,7 @@ models! {
 }
 
 /// The oscillator: about 400 kHz (MAME's approximation; a resistor sets it).
-pub const OSCILLATOR: u64 = 400_000;
+pub(crate) const OSCILLATOR: u64 = 400_000;
 
 impl Model {
     /// The ROM, from the set's ROM (`rom::load_set`).
@@ -159,29 +159,19 @@ impl Board for Io {
 pub struct BoardLeds(Duty<128>);
 
 impl BoardLeds {
-    /// The duty of the LED of `row` (0: the others, 1: the files, 2: the ranks) and `column`.
-    pub fn duty(&self, row: usize, column: usize) -> f32 {
-        self.0.duty(row, column)
-    }
-
     /// The duty of the LED of the side to move: WHITE (row 0, column 0) or BLACK (column 1).
-    pub fn side(&self, color: Color) -> f32 {
+    pub(crate) fn side(&self, color: Color) -> f32 {
         self.0.duty(0, usize::from(color != Color::White))
     }
 
     /// The duty of the LEDs that light with the side's while the machine thinks (row 0, columns
     /// 2 and 3, not on its panel).
-    pub fn thinking(&self) -> f32 {
+    pub(crate) fn thinking(&self) -> f32 {
         self.0.duty(0, 2)
     }
 
-    /// The duty of the CHECK LED (row 0, column 7); MATE is column 6, SET UP column 4.
-    pub fn check(&self) -> f32 {
-        self.0.duty(0, 7)
-    }
-
     /// The duty of the LED below `file` (row 1, the a-file in column 7).
-    pub fn file(&self, file: File) -> f32 {
+    pub(crate) fn file(&self, file: File) -> f32 {
         self.0.duty(1, 7 - file as usize)
     }
 
@@ -191,7 +181,7 @@ impl BoardLeds {
     }
 
     /// The square shown: one file's LED and one rank's lit (at least a third of the brightest).
-    pub fn square(&self) -> Option<Square> {
+    pub(crate) fn square(&self) -> Option<Square> {
         leds::brightest_crossing(
             File::ALL.map(|f| self.file(f)),
             Rank::ALL.map(|r| self.rank(r)),
@@ -234,14 +224,6 @@ impl Machine {
         self.run(seconds / 3.0, stop)
     }
 
-    /// New Game: the CPU held in reset for two thirds of `seconds`, then let go.
-    pub fn new_game(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.hold_reset(true);
-        self.run(seconds * 2.0 / 3.0, stop)?;
-        self.core.hold_reset(false);
-        self.run(seconds / 3.0, stop)
-    }
-
     /// Presses `square` for a moment, then waits for the rest of `seconds`.
     pub fn press_square(
         &mut self,
@@ -261,7 +243,7 @@ impl Machine {
     }
 
     /// The machine's time since the piezo last sounded.
-    pub fn silent_for(&self) -> f64 {
+    pub(crate) fn silent_for(&self) -> f64 {
         let cycles = self.core.cycles().saturating_sub(self.core.board.sounded);
         cycles as f64 / (OSCILLATOR / 4) as f64
     }

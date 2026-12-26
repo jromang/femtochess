@@ -66,7 +66,7 @@ impl Model {
     }
 
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::SuperSensor4 | Model::Constellation => 2_000_000,
             Model::Constellation36 | Model::Constellation36a => 3_600_000,
@@ -414,7 +414,7 @@ impl Machine {
     }
 
     /// Presses a piece down on `square`, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,

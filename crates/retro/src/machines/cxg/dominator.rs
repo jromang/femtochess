@@ -42,7 +42,7 @@ models! {
 }
 
 /// The CPU clock: 4 MHz.
-pub const CLOCK: u64 = 4_000_000;
+pub(crate) const CLOCK: u64 = 4_000_000;
 
 impl Model {
     /// The Galaxy's LEDs and keys (else the Dominator's).
@@ -51,7 +51,7 @@ impl Model {
     }
 
     /// The Commander's magnet board (else buttons).
-    pub fn magnets(self) -> bool {
+    pub(crate) fn magnets(self) -> bool {
         self == Model::Commander
     }
 
@@ -250,7 +250,7 @@ impl Machine {
     /// Presses `square`, then waits for the rest of `seconds`: a button pressed for a moment;
     /// on the Commander the square's sensor turned over for two thirds of the time, as MAME's
     /// sensor board does when it is told to.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -271,7 +271,7 @@ impl Machine {
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds` (Commander).
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: Square,
         occupied: bool,

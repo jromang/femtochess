@@ -711,11 +711,6 @@ impl Machine {
             .map_or(0, |slot| slot.requests())
     }
 
-    /// Whether the machine is switched off (its CPU in standby).
-    pub fn standby(&self) -> bool {
-        self.core.cpu.standby()
-    }
-
     /// Go: switches a machine in standby back on.
     pub fn go(&mut self) {
         if self.core.cpu.standby() {
@@ -779,7 +774,7 @@ impl Machine {
     }
 
     /// The board's LEDs and the button LEDs (rows 0 and 1, MAME's 8 and 9) since the last look.
-    pub fn leds_and_buttons(&mut self) -> (Duty<256>, Duty<256>) {
+    pub(crate) fn leds_and_buttons(&mut self) -> (Duty<256>, Duty<256>) {
         let now = self.core.cycles();
         let board = &mut self.core.board;
         (board.lamps.look(now), board.buttons.look(now))
@@ -787,7 +782,7 @@ impl Machine {
 
     /// The Renaissance's LCD: whether segment `segment` (0 to 33) of common `common` (0 to 15)
     /// is on (MAME's `s<common>.<segment>`).
-    pub fn lcd_segment(&self, common: usize, segment: usize) -> bool {
+    pub(crate) fn lcd_segment(&self, common: usize, segment: usize) -> bool {
         let lcd = &self.core.board.lcd;
         let bits = u16::from(lcd[(segment & 0x3f) | 0x40]) << 8 | u16::from(lcd[segment & 0x3f]);
         bits >> (common & 15) & 1 != 0
@@ -795,7 +790,7 @@ impl Machine {
 
     /// The Renaissance's four digits of the move, left to right, as 7-segment patterns (bit 0
     /// segment a … bit 6 g), as Ronco's interface reads them.
-    pub fn lcd_digits(&self) -> [u8; 4] {
+    pub(crate) fn lcd_digits(&self) -> [u8; 4] {
         const SEGMENTS: [usize; 7] = [13, 15, 18, 12, 17, 14, 16];
         std::array::from_fn(|n| {
             SEGMENTS
@@ -829,12 +824,6 @@ impl Machine {
             serial.next = now;
         }
         serial.queue.extend(bytes);
-    }
-
-    /// Whether everything sent has reached the machine.
-    pub fn osa_sent(&self) -> bool {
-        let serial = &self.core.board.serial;
-        serial.left == 0 && serial.queue.is_empty()
     }
 
     /// The bytes the machine sent over the link since the last call.

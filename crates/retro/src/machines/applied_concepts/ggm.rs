@@ -138,7 +138,7 @@ enum Key {
 }
 
 #[derive(Clone)]
-pub struct Machine {
+pub(crate) struct Machine {
     model: Model,
     core: Core<Io>,
 }
@@ -146,7 +146,7 @@ pub struct Machine {
 debug_by_time!(Machine);
 
 impl Machine {
-    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+    pub(crate) fn new(model: Model, set: &VerifiedSet) -> Machine {
         let mut mem = Memory::new(Arc::from(set.bytes()), 0x1000);
         for base in [0x0000, 0x1000, 0x2000, 0x3000] {
             mem.map.ram(base, base + 0x7ff, |a| usize::from(a & 0x7ff));

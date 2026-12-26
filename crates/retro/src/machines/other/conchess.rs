@@ -56,7 +56,7 @@ models! {
 
 impl Model {
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::Standard | Model::StandardB => 2_000_000,
             Model::Amsterdam55 => 5_500_000,
@@ -237,24 +237,24 @@ const LIT: f32 = 0.02;
 
 /// What the LEDs showed over a look.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Leds {
+pub(crate) struct Leds {
     duty: Duty<LEDS>,
 }
 
 impl Leds {
     /// The squares lit.
-    pub fn squares(&self) -> Bitboard {
+    pub(crate) fn squares(&self) -> Bitboard {
         leds::squares(|file, rank| self.duty.lit(8 - file, rank, LIT))
     }
 
     /// The status LED `col` of line 0 or 9.
-    pub fn status(&self, line: usize, col: usize) -> bool {
+    pub(crate) fn status(&self, line: usize, col: usize) -> bool {
         self.duty.lit(line, col, LIT)
     }
 
     /// The promotion's piece the status LEDs show (queen 4, rook 3, bishop 2, knight 1 of
     /// line 9), unless they are announcing a mate (LED 6 of line 0 off).
-    pub fn promotion(&self) -> Option<Role> {
+    pub(crate) fn promotion(&self) -> Option<Role> {
         if !self.status(0, 6) {
             return None;
         }
@@ -270,7 +270,7 @@ impl Leds {
     }
 
     /// It waits for Continue after a time limit (LEDs 1 and 7 of line 0).
-    pub fn timeout(&self) -> bool {
+    pub(crate) fn timeout(&self) -> bool {
         self.status(0, 1) && self.status(0, 7)
     }
 }
@@ -321,7 +321,7 @@ impl Machine {
 
     /// A hand on `square`, then a wait for the rest of `seconds`: a piece lifted into the hand,
     /// or the hand's piece put down (on a piece taken, whose square reads empty a moment).
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -336,7 +336,7 @@ impl Machine {
     }
 
     /// The LEDs since the last look.
-    pub fn leds(&mut self) -> Leds {
+    pub(crate) fn leds(&mut self) -> Leds {
         let now = self.core.cycles();
         Leds {
             duty: self.core.io_mut().leds.look(now),
@@ -344,7 +344,7 @@ impl Machine {
     }
 
     /// The LEDs over a look.
-    pub fn look_leds(&mut self, stop: &dyn Fn() -> bool) -> Result<Leds, Halt> {
+    pub(crate) fn look_leds(&mut self, stop: &dyn Fn() -> bool) -> Result<Leds, Halt> {
         self.leds();
         self.run(LOOK * 2.0, stop)?;
         Ok(self.leds())

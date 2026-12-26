@@ -35,7 +35,7 @@ use crate::devices::via6522::{Output, Via6522};
 pub use crate::follow::Halt;
 
 /// The CPU clock: 2 MHz (a 4 MHz crystal halved).
-pub const CLOCK: u64 = 2_000_000;
+pub(crate) const CLOCK: u64 = 2_000_000;
 
 models! {
     /// The machines, by their MAME set.
@@ -320,7 +320,7 @@ impl Machine {
 
     /// The LCD's four digits, left to right, as 7-segment patterns (bit 0: segment a … bit 6:
     /// g).
-    pub fn digits(&self) -> [u8; 4] {
+    pub(crate) fn digits(&self) -> [u8; 4] {
         let io = self.core.io();
         let lcd = io.lcd;
         match self.model {
@@ -346,14 +346,14 @@ impl Machine {
     }
 
     /// Whether it is thinking: the Super System IV's LCD shows it (its row 3, segment 1).
-    pub fn thinking(&self) -> bool {
+    pub(crate) fn thinking(&self) -> bool {
         self.model == Model::SuperSystem4 && self.core.io().lcd >> 25 & 1 != 0
     }
 
     /// The machine's board in memory (from `$67`, a rank every 16 bytes; Ronco's interface):
     /// the piece on `square`, if one of `side`'s (1 pawn, 2 knight, 3 bishop, 4 rook, 5 queen,
     /// 6 king).
-    pub fn piece_at(&self, square: Square, side: Color) -> Option<u8> {
+    pub(crate) fn piece_at(&self, square: Square, side: Color) -> Option<u8> {
         let at = 0x67 + 16 * usize::from(square.rank()) + usize::from(square.file());
         let piece = self.core.mem().ram[at & 0x3ff];
         let colour = if side == Color::White { 0x40 } else { 0x80 };
@@ -521,7 +521,7 @@ impl Program for Machine {
 const DEFAULT_LEVEL: &str = "000010";
 
 /// A level as six digits, `HHMMSS` a move: shorter ones padded with zeros.
-pub fn parse_level(level: &str) -> Option<String> {
+pub(crate) fn parse_level(level: &str) -> Option<String> {
     let level = level.trim();
     (!level.is_empty() && level.len() <= 6 && level.bytes().all(|b| b.is_ascii_digit()))
         .then(|| format!("{level:0>6}"))

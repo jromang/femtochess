@@ -35,7 +35,7 @@ models! {
 
 impl Model {
     /// The CPU clock.
-    pub fn clock(self) -> u32 {
+    pub(crate) fn clock(self) -> u32 {
         match self {
             Model::Sensory12B => 4_000_000,
             Model::Sensory12 => 3_000_000,
@@ -206,7 +206,7 @@ impl Machine {
     }
 
     /// Presses a square, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -216,23 +216,23 @@ impl Machine {
     }
 
     /// The LEDs since the last look.
-    pub fn leds(&mut self) -> Glow {
+    pub(crate) fn leds(&mut self) -> Glow {
         self.m.look()
     }
 
     /// The rank LEDs lit in a look, as a byte: bit 0 for the first rank (its LED is the
     /// 7442's output 7).
-    pub fn rank_bits(glow: &Glow) -> u8 {
+    pub(crate) fn rank_bits(glow: &Glow) -> u8 {
         glow.row(1, LIT).reverse_bits()
     }
 
     /// The file LEDs lit in a look, as a byte: bit 0 for the a-file.
-    pub fn file_bits(glow: &Glow) -> u8 {
+    pub(crate) fn file_bits(glow: &Glow) -> u8 {
         glow.row(0, LIT)
     }
 
     /// The square shown: one rank and one file lit.
-    pub fn square(glow: &Glow) -> Option<Square> {
+    pub(crate) fn square(glow: &Glow) -> Option<Square> {
         leds::crossing(Machine::file_bits(glow), Machine::rank_bits(glow))
     }
 

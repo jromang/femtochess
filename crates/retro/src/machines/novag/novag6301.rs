@@ -11,7 +11,7 @@
 //!   the machine's move shows there, a square at a time, and Set Level shows the level (a bar
 //!   of rank LEDs, and of file LEDs on the Mentor 16);
 //! - the Mentor 16's piezo, which the program reads back on P62 and P63 (a rising level a few
-//!   microseconds late), and its LCD of two clocks ([`Machine::lcd`]).
+//!   microseconds late). Its LCD of two clocks (P1, P3, P4) is not modelled: nothing reads it.
 //!
 //! The Mentor 16's program polls its timer 2 (it takes no interrupt) and takes a square once nine
 //! scans of its rank in a row have seen it, a scan every 16 ms at best: its squares are held
@@ -32,7 +32,6 @@ use crate::cpu::hd6301::{Cpu, Variant};
 use crate::cpu::run::hitachi::{Core, Memories};
 use crate::devices::board::Buttons;
 use crate::devices::leds::{Duty, LedMatrix};
-use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
@@ -56,7 +55,7 @@ impl Model {
     }
 
     /// The crystal (MAME's approximations of the LC oscillators).
-    pub fn crystal(self) -> u64 {
+    pub(crate) fn crystal(self) -> u64 {
         match self {
             Model::ConstellationJr => 4_000_000,
             Model::Accord | Model::Mentor16 => 8_000_000,
@@ -163,10 +162,6 @@ struct Io {
     led_rows: u8,
     led_columns: u8,
     lamps: LedMatrix<256>,
-    /// The Mentor 16's LCD: its segments (P1, P4) and commons (P3), and their on-times.
-    lcd_segments: u16,
-    lcd_commons: u8,
-    lcd: LedMatrix<256>,
     /// The Mentor 16's piezo as read back, and the level its rising edge reaches it at.
     piezo: u8,
     piezo_next: u8,
@@ -186,21 +181,6 @@ impl Io {
             self.piezo = self.piezo_next;
         }
         self.piezo
-    }
-
-    /// The Mentor 16's LCD: the commons P34 to P37 selected, the segments inverted when P30 is
-    /// high (its AC drive).
-    fn update_lcd(&mut self) {
-        let segments = if self.lcd_commons & 1 != 0 {
-            !self.lcd_segments
-        } else {
-            self.lcd_segments
-        };
-        self.lcd.drive(
-            self.now,
-            u32::from(self.lcd_commons >> 4),
-            u32::from(segments),
-        );
     }
 
     fn update_lamps(&mut self) {
@@ -273,18 +253,6 @@ impl Io63 for Io {
                 self.led_rows = !value & 7;
                 self.update_lamps();
             }
-            (Model::Mentor16, 1) => {
-                self.lcd_segments = (self.lcd_segments & 0xff00) | u16::from(value);
-                self.update_lcd();
-            }
-            (Model::Mentor16, 4) => {
-                self.lcd_segments = (self.lcd_segments & 0x00ff) | u16::from(value) << 8;
-                self.update_lcd();
-            }
-            (Model::Mentor16, 3) => {
-                self.lcd_commons = value;
-                self.update_lcd();
-            }
             (Model::Mentor16, 6) => {
                 let level = value >> 2 & 3;
                 // A falling level at once, a rising one a moment later.
@@ -329,9 +297,6 @@ impl Machine {
             led_rows: 0,
             led_columns: 0,
             lamps: LedMatrix::new(16),
-            lcd_segments: 0,
-            lcd_commons: 0,
-            lcd: LedMatrix::new(16),
             piezo: 0,
             piezo_next: 0,
             piezo_at: u64::MAX,
@@ -377,20 +342,9 @@ impl Machine {
         self.run(seconds, stop)
     }
 
-    /// The Mentor 16's eight LCD digits since the last look at them, as 7-segment patterns (bit
-    /// 0 segment a … bit 6 g): MAME's `digit0` to `digit7`.
-    pub fn lcd(&mut self) -> [u8; 8] {
-        let now = self.core.cycles();
-        let board = &mut self.core.board;
-        let lcd = board.lcd.look(now);
-        std::array::from_fn(|n| {
-            seg7::on_four_commons(|common, line| lcd.duty(common, 2 * n + line) > LCD_ON)
-        })
-    }
-
     /// The LEDs since the last look: three rows of eight (Ronco's interfaces: the files' row
     /// and the ranks' row, column n for the n-th file or rank).
-    pub fn leds(&mut self) -> Duty<256> {
+    pub(crate) fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
         self.core.board.lamps.look(now)
     }
@@ -429,7 +383,7 @@ impl Machine {
     }
 
     /// The ranks' LEDs lit (the Constellation Junior shows its level there), 1 for the first.
-    pub fn shown_ranks(&mut self) -> Vec<u8> {
+    pub(crate) fn shown_ranks(&mut self) -> Vec<u8> {
         let leds = self.leds();
         self.lit(&leds).1.into_iter().map(|r| r as u8 + 1).collect()
     }
@@ -444,8 +398,6 @@ use crate::player::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
-/// An LCD segment driven for this share of a look is on (its common is one of four).
-const LCD_ON: f32 = 0.1;
 /// A press while setting a level, as Ronco's interfaces press.
 const TAP: f64 = 0.5;
 /// The time a machine is left after its own move is made on its board.

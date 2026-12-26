@@ -40,7 +40,7 @@ models! {
 
 impl Model {
     /// The CPU clock.
-    pub fn clock(self) -> u32 {
+    pub(crate) fn clock(self) -> u32 {
         match self {
             Model::Sensory9 => 1_950_000,
             Model::Sensory9B | Model::Sensory9C => 1_500_000,
@@ -234,7 +234,7 @@ impl Machine {
 
     /// Presses a square, then waits for the rest of `seconds`: on the Playmatic, its piece
     /// lifted and put back.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -250,12 +250,12 @@ impl Machine {
     }
 
     /// The LEDs since the last look.
-    pub fn leds(&mut self) -> Glow {
+    pub(crate) fn leds(&mut self) -> Glow {
         self.m.look()
     }
 
     /// The squares lit in a look: a row a file, a column a rank (rank 1 in column 7).
-    pub fn squares(glow: &Glow) -> Bitboard {
+    pub(crate) fn squares(glow: &Glow) -> Bitboard {
         leds::squares(|f, r| glow.lit(f, 7 - r, LIT))
     }
 

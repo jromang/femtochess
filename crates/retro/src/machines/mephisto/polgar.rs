@@ -105,7 +105,7 @@ impl Model {
     }
 
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::Polgar10
             | Model::Polgar101
@@ -427,7 +427,7 @@ impl Machine {
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds` (magnet boards).
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: Square,
         occupied: bool,
@@ -439,7 +439,7 @@ impl Machine {
     }
 
     /// Presses a piece down on `square`, then waits for the rest of `seconds` (Milano).
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -451,19 +451,19 @@ impl Machine {
     }
 
     /// The board's LEDs seen lit since the last call (magnet boards).
-    pub fn take_lit(&mut self) -> Bitboard {
+    pub(crate) fn take_lit(&mut self) -> Bitboard {
         Bitboard(std::mem::take(&mut self.cpu.bus().lit))
     }
 
     /// Milano's LEDs since the last call, as the files below the board and the ranks beside it
     /// lit at a tick in eight or more (the two rows take turns).
-    pub fn take_lines(&mut self) -> (u8, u8) {
+    pub(crate) fn take_lines(&mut self) -> (u8, u8) {
         let lit = self.cpu.bus().samples.take(8);
         (lit.row(0) as u8, lit.row(1) as u8)
     }
 
     /// A line of the LCD (0 or 1), its characters as the LCD's codes.
-    pub fn lcd_line(&self, line: usize) -> [u8; 16] {
+    pub(crate) fn lcd_line(&self, line: usize) -> [u8; 16] {
         self.cpu.bus_ref().lcd.line(line)
     }
 

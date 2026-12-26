@@ -33,7 +33,7 @@ use crate::devices::leds::{self, Duty, LedMatrix};
 pub use crate::follow::Halt;
 
 /// The CPU clock, of both: 2 MHz.
-pub const CLOCK: u64 = 2_000_000;
+pub(crate) const CLOCK: u64 = 2_000_000;
 
 models! {
     /// The machines, by their MAME set.
@@ -292,7 +292,7 @@ const LIT: f32 = 0.02;
 
 /// What the LEDs showed over a look.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Leds {
+pub(crate) struct Leds {
     president: bool,
     duty: Duty<LEDS>,
     panel: [u8; 2],
@@ -300,12 +300,12 @@ pub struct Leds {
 
 impl Leds {
     /// The squares lit.
-    pub fn squares(&self) -> Bitboard {
+    pub(crate) fn squares(&self) -> Bitboard {
         leds::squares(|file, rank| self.duty.lit(file, rank, LIT))
     }
 
     /// The level shown on the h file's LEDs: the lowest rank lit, 1 to 8.
-    pub fn level(&self) -> Option<u8> {
+    pub(crate) fn level(&self) -> Option<u8> {
         (0..8)
             .find(|&rank| self.duty.lit(7, rank, LIT))
             .map(|rank| rank as u8 + 1)
@@ -314,7 +314,7 @@ impl Leds {
     /// The promotion's piece shown: on the President Chess's status line (queen 6, rook 2,
     /// bishop 4, knight 3), on the Sensor Chess's keys' LEDs (queen 4, rook 3, bishop 1, knight
     /// 2).
-    pub fn promotion(&self) -> Option<Role> {
+    pub(crate) fn promotion(&self) -> Option<Role> {
         let pieces = if self.president {
             [
                 (6, Role::Queen),
@@ -402,7 +402,7 @@ impl Machine {
 
     /// Presses the square `square`, then waits for the rest of `seconds`: a button pressed, or
     /// on the President Chess's magnets a piece lifted into the hand or put down from it.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -424,7 +424,7 @@ impl Machine {
     }
 
     /// The LEDs since the last look.
-    pub fn leds(&mut self) -> Leds {
+    pub(crate) fn leds(&mut self) -> Leds {
         let now = self.core.cycles();
         let io = self.core.io_mut();
         Leds {
@@ -435,7 +435,7 @@ impl Machine {
     }
 
     /// The level the h file's LEDs show over a look.
-    pub fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
+    pub(crate) fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
         self.leds();
         self.run(LOOK * 2.0, stop)?;
         Ok(self.leds().level())

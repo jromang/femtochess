@@ -237,7 +237,7 @@ impl Board for Io {
 }
 
 #[derive(Clone)]
-pub struct Machine {
+pub(crate) struct Machine {
     model: Model,
     core: Core<Io>,
     ply: usize,
@@ -246,7 +246,7 @@ pub struct Machine {
 debug_by_time!(Machine);
 
 impl Machine {
-    pub fn new(model: Model, set: &VerifiedSet) -> Self {
+    pub(crate) fn new(model: Model, set: &VerifiedSet) -> Self {
         let (part, clock) = match model {
             Sapphire2 | Diamond2 => (Part::H8325, 16_000_000),
             Obsidian => (Part::H83214, 16_000_000),

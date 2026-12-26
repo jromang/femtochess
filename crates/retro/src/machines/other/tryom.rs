@@ -39,7 +39,7 @@ models! {
 }
 
 /// The CPU clock: 2.25 MHz.
-pub const CLOCK: u64 = 2_250_000;
+pub(crate) const CLOCK: u64 = 2_250_000;
 
 impl Model {
     /// The 2 KB of ROM, from the set's ROM (`rom::load_set`).
@@ -121,7 +121,7 @@ impl Key {
     ];
 
     /// The key of a digit, 1 to 8.
-    pub fn digit(n: u8) -> Key {
+    pub(crate) fn digit(n: u8) -> Key {
         Key::DIGITS[usize::from(n.clamp(1, 8) - 1)]
     }
 

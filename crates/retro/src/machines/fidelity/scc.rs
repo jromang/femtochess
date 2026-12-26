@@ -45,7 +45,7 @@ models! {
 }
 
 /// The CPU clock: 3.9 MHz.
-pub const CLOCK: u32 = 3_900_000;
+pub(crate) const CLOCK: u32 = 3_900_000;
 
 impl Model {
     /// The ROM from `$0000`, 32 KB, from the set's ROM (`rom::load_set`): its files in a row.
@@ -425,7 +425,7 @@ impl Machine {
     }
 
     /// The board's LEDs lit over the look since the last call.
-    pub fn leds(&mut self) -> Bitboard {
+    pub(crate) fn leds(&mut self) -> Bitboard {
         let lit: Lit = self.panel().leds.take_bright(50, 4);
         let mut squares = Bitboard::EMPTY;
         for file in 0..8u32 {
@@ -441,7 +441,7 @@ impl Machine {
 
     /// The Voice Sensory's four digits over the look since the last call, left to right, as
     /// 7-segment patterns (bit 0 segment a … bit 6 g).
-    pub fn display(&mut self) -> [u8; 4] {
+    pub(crate) fn display(&mut self) -> [u8; 4] {
         let lit: Lit = self.panel().digits.take_bright(50, 4);
         std::array::from_fn(|digit| lit.row(digit) as u8)
     }

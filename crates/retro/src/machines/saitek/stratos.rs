@@ -570,7 +570,7 @@ const LIT: f32 = 0.02;
 
 /// What the LEDs showed over a look.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Leds {
+pub(crate) struct Leds {
     board: Board,
     squares: Duty<BOARD_LEDS>,
     keys: Duty<KEY_LEDS>,
@@ -580,7 +580,7 @@ pub struct Leds {
 
 impl Leds {
     /// The square shown: one rank and one file lit; on the Corona, one square's own LED.
-    pub fn square(&self) -> Option<Square> {
+    pub(crate) fn square(&self) -> Option<Square> {
         let lit = |row, columns: &[usize]| columns.iter().any(|&c| self.squares.lit(row, c, LIT));
         let (ranks, files): (&[usize], &[usize]) = match self.board {
             Board::Corona => {
@@ -597,7 +597,7 @@ impl Leds {
 
     /// The promotion's piece shown: on the keys' LEDs (queen 6, rook 5, bishop 4, knight 3),
     /// or the Simultano's LCD.
-    pub fn promotion(&self) -> Option<Role> {
+    pub(crate) fn promotion(&self) -> Option<Role> {
         if self.board == Board::Simultano {
             return seg7::piece_symbol(self.piece);
         }
@@ -700,7 +700,7 @@ impl Machine {
     /// Presses the square `square`, then waits for the rest of `seconds`. On the Corona's board,
     /// as MAME's sensor board takes a click: a piece lifted into the hand, or the hand's piece
     /// put down (on a piece taken, whose square reads empty for 200 ms).
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -723,7 +723,7 @@ impl Machine {
     }
 
     /// The LEDs since the last look, as the player sees them.
-    pub fn leds(&mut self) -> Leds {
+    pub(crate) fn leds(&mut self) -> Leds {
         let now = self.core.cycles();
         let io = self.core.io_mut();
         Leds {

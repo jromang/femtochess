@@ -43,7 +43,7 @@ models! {
 
 impl Model {
     /// The crystal: 8 MHz, 16 MHz on the Beluga and the Super Nova.
-    pub fn crystal(self) -> u64 {
+    pub(crate) fn crystal(self) -> u64 {
         match self {
             Model::Primo | Model::Supremo => 8_000_000,
             Model::Beluga | Model::SuperNova | Model::SuperNovaB => 16_000_000,
@@ -327,11 +327,6 @@ impl Machine {
         self.model
     }
 
-    /// Whether the machine is switched off (its CPU in standby).
-    pub fn standby(&self) -> bool {
-        self.core.cpu.standby()
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let (row, bit) = key.row_bit();
@@ -342,7 +337,7 @@ impl Machine {
     }
 
     /// Presses `square` for a moment, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -356,14 +351,14 @@ impl Machine {
 
     /// The LEDs and the LCD since the last look: LED row 0 the ranks (column 0 the eighth),
     /// row 1 the files (column 0 the a-file); the LCD's commons and segments.
-    pub fn leds_and_lcd(&mut self) -> (Duty<256>, Duty<40>) {
+    pub(crate) fn leds_and_lcd(&mut self) -> (Duty<256>, Duty<40>) {
         let now = self.core.cycles();
         let board = &mut self.core.board;
         (board.leds.look(now), board.lcd.look(now))
     }
 
     /// The LCD's four digits since the last look, left to right, as 7-segment patterns.
-    pub fn lcd(&mut self) -> [u8; 4] {
+    pub(crate) fn lcd(&mut self) -> [u8; 4] {
         let (_, lcd) = self.leds_and_lcd();
         lcd_digits(&lcd, LIT)
     }

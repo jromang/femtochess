@@ -695,7 +695,7 @@ impl Machine {
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`; on a board of
     /// buttons, presses the square (or lets it go).
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: shakmaty::Square,
         on: bool,
@@ -707,13 +707,13 @@ impl Machine {
     }
 
     /// The board LEDs seen lit since the last call.
-    pub fn take_lit(&mut self) -> Bitboard {
+    pub(crate) fn take_lit(&mut self) -> Bitboard {
         self.io.lit.take(BOARD_SHARE).squares()
     }
 
     /// The display's two lines, as the display RAM holds them: ASCII, and the program's own
     /// characters below 16 (the pieces).
-    pub fn lines(&self) -> [[u8; 16]; 2] {
+    pub(crate) fn lines(&self) -> [[u8; 16]; 2] {
         [self.io.lcd.line(0), self.io.lcd.line(1)]
     }
 

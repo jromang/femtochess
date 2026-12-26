@@ -51,7 +51,7 @@ impl Model {
     }
 
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         if self == Model::MonteCarlo4Le {
             8_000_000
         } else {
@@ -265,7 +265,7 @@ impl Machine {
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: Square,
         occupied: bool,
@@ -279,7 +279,7 @@ impl Machine {
 
     /// Touches a square as Ronco's interface does to set a level: its piece lifted and put back
     /// (or one put and lifted) in `seconds`.
-    pub fn touch(
+    pub(crate) fn touch(
         &mut self,
         square: Square,
         seconds: f64,
@@ -294,22 +294,14 @@ impl Machine {
 
     /// The board LEDs on in one look of sixteen or more since the last call, as the machine
     /// sees the board.
-    pub fn take_lit(&mut self) -> Bitboard {
+    pub(crate) fn take_lit(&mut self) -> Bitboard {
         self.cpu.bus().samples.take(16).squares()
     }
 
     /// The displays' digits as 7-segment patterns, as MAME's outputs `digit0` to `digit7`: the
     /// upper display, then the lower.
-    pub fn digits(&self) -> [u8; 8] {
+    pub(crate) fn digits(&self) -> [u8; 8] {
         self.cpu.bus_ref().displays.digits()
-    }
-
-    /// The digits as text, `?` for a pattern that is no letter or digit.
-    pub fn display_text(&self) -> String {
-        self.digits()
-            .iter()
-            .map(|&d| seg7::character(d & 0x7f))
-            .collect()
     }
 }
 

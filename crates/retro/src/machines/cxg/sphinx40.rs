@@ -37,7 +37,7 @@ models! {
 
 impl Model {
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         8_000_000
     }
 
@@ -337,7 +337,7 @@ impl Machine {
     }
 
     /// The battery-backed RAM's byte `index` (MAME's `nvram` share).
-    pub fn nvram(&self, index: usize) -> u8 {
+    pub(crate) fn nvram(&self, index: usize) -> u8 {
         self.io.nvram[index & 0x7ff]
     }
 
@@ -366,12 +366,12 @@ pub struct Leds {
 
 impl Leds {
     /// The LED of rank `rank` and `bit` (file a in bit 7) was on all through the look.
-    pub fn steady(&self, rank: usize, bit: usize) -> bool {
+    pub(crate) fn steady(&self, rank: usize, bit: usize) -> bool {
         self.look.steady(rank, bit)
     }
 
     /// The share of the look the LED of `rank` and `bit` was on.
-    pub fn duty(&self, rank: usize, bit: usize) -> f32 {
+    pub(crate) fn duty(&self, rank: usize, bit: usize) -> f32 {
         self.look.duty(rank, bit)
     }
 

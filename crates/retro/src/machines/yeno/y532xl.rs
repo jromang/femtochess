@@ -36,11 +36,11 @@ models! {
 }
 
 /// The CPU clock: 4 MHz.
-pub const CLOCK: u64 = 4_000_000;
+pub(crate) const CLOCK: u64 = 4_000_000;
 
 impl Model {
     /// The 32 KB at `$8000`, from the set's ROM (`rom::load_set`).
-    pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
+    pub(crate) fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
         crate::image::placed(&[(0, set)])
     }
 }
@@ -327,7 +327,7 @@ impl Machine {
     }
 
     /// Presses `square` for a moment, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -339,7 +339,7 @@ impl Machine {
     }
 
     /// The LEDs since the last look: a row a file (8 the side LEDs), a column a rank.
-    pub fn leds(&mut self) -> Duty<128> {
+    pub(crate) fn leds(&mut self) -> Duty<128> {
         let now = self.core.cycles();
         self.core.board().lamps.look(now)
     }

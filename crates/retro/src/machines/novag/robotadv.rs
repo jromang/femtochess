@@ -44,7 +44,7 @@ models! {
 }
 
 /// The CPU clock: 6 MHz.
-pub const CLOCK: u32 = 6_000_000;
+pub(crate) const CLOCK: u32 = 6_000_000;
 /// The CPU's cycles in a microsecond, the arm's unit.
 const US: i32 = 6;
 
@@ -484,12 +484,12 @@ impl Machine {
     }
 
     /// The arm's motors are all still.
-    pub fn arm_still(&self) -> bool {
+    pub(crate) fn arm_still(&self) -> bool {
         self.io.arm.on == 0
     }
 
     /// The LEDs over the look since the last call: three rows of eight.
-    pub fn leds(&mut self) -> [u8; 3] {
+    pub(crate) fn leds(&mut self) -> [u8; 3] {
         let lit: Lit = self.io.leds.take_bright(50, 4);
         std::array::from_fn(|row| lit.row(row) as u8)
     }

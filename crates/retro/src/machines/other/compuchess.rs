@@ -45,7 +45,7 @@ models! {
 
 impl Model {
     /// The CPU clock, in Hz.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::CompuChess | Model::Conic => 2_000_000,
             Model::SecondEdition => 3_579_545,
@@ -368,7 +368,7 @@ impl Machine {
 
     /// Resets the machine, its RAM kept (the L/S switch on and off, Conic's Reset key) for
     /// `seconds`.
-    pub fn reset(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    pub(crate) fn reset(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.core.hold_reset(true);
         self.run(seconds / 2.0, stop)?;
         self.core.hold_reset(false);

@@ -22,7 +22,7 @@ use shakmaty::{Bitboard, Square};
 use crate::cpu::bus68k::{Bus68k, Io68k, Pins};
 use crate::cpu::run::run68k::{Timebase, ranks_of};
 use crate::devices::board::START;
-use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
+use crate::devices::led_sampler::LedSampler;
 use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::machines::mephisto::panel::Key;
@@ -40,7 +40,7 @@ models! {
 
 impl Model {
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::Roma2 => 9_830_400,
             Model::Montreal => 12_288_000,
@@ -254,7 +254,7 @@ impl Machine {
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: Square,
         occupied: bool,
@@ -265,13 +265,8 @@ impl Machine {
         self.run(seconds, stop)
     }
 
-    /// The board LEDs seen lit since the last call.
-    pub fn take_lit(&mut self) -> Bitboard {
-        self.io.lit.take(BOARD_SHARE).squares()
-    }
-
     /// The LCD's four digits, left to right, as 7-segment patterns.
-    pub fn display(&self) -> [u8; 4] {
+    pub(crate) fn display(&self) -> [u8; 4] {
         let data = if self.io.latch & 0x10 != 0 {
             !self.io.lcd
         } else {

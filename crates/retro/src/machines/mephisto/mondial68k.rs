@@ -29,7 +29,7 @@ use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
 /// The CPU clock: 12 MHz.
-pub const CLOCK: u64 = 12_000_000;
+pub(crate) const CLOCK: u64 = 12_000_000;
 
 models! {
     /// The machine, by its MAME set.
@@ -251,7 +251,7 @@ impl Machine {
     }
 
     /// Presses `square`, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -264,13 +264,13 @@ impl Machine {
     }
 
     /// The LEDs seen lit since the last call: files a to h, ranks 1 to 8.
-    pub fn take_lit(&mut self) -> (u8, u8) {
+    pub(crate) fn take_lit(&mut self) -> (u8, u8) {
         let lit = self.io.lit.take(BOARD_SHARE);
         (lit.row(0) as u8, lit.row(1) as u8)
     }
 
     /// The LCD's four digits, left to right, as 7-segment patterns.
-    pub fn display(&self) -> [u8; 4] {
+    pub(crate) fn display(&self) -> [u8; 4] {
         let mut digits = self.io.lcd.digits();
         // The last one has no dot.
         digits[3] &= 0x7f;

@@ -40,7 +40,7 @@ pub use crate::follow::Halt;
 use crate::follow::{Clocked, FollowError, Hands, Shown};
 
 /// The crystal of Rebel 5.0, MM IV and MM V: 4.9152 MHz.
-pub const CLOCK: u64 = 4_915_200;
+pub(crate) const CLOCK: u64 = 4_915_200;
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -153,7 +153,7 @@ impl Model {
     }
 
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::BupP => 2_097_152,
             Model::Mm4Tk => 18_000_000,
@@ -174,7 +174,7 @@ impl Model {
 
     /// The 64 KB the CPU's addresses read, from the set's ROMs in order (`rom::load_set`): its
     /// program at the top of memory, `$FF` elsewhere (an empty slot).
-    pub fn image(self, set: &[u8]) -> Box<[u8; 0x10000]> {
+    pub(crate) fn image(self, set: &[u8]) -> Box<[u8; 0x10000]> {
         let mut image = blank_image(0xff);
         put(&mut image, 0x10000 - set.len().min(0x10000), set);
         image
@@ -419,7 +419,7 @@ impl Machine {
     }
 
     /// Switches the machine off and on (its memory kept: the B&P's and MM II's RES keys).
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.mem.pins.set_irq(false);
         self.cpu.reset(&mut self.mem.bus(&mut self.io));
     }
@@ -447,7 +447,7 @@ impl Machine {
 
     /// The board LEDs on in one sample of sixteen or more since the last call (the
     /// multiplexing's passing glimmers left out).
-    pub fn take_steady(&mut self) -> Bitboard {
+    pub(crate) fn take_steady(&mut self) -> Bitboard {
         self.io.samples.take(16).squares()
     }
 
@@ -457,7 +457,7 @@ impl Machine {
     }
 
     /// The output latch's status LEDs (bits 0 to 5).
-    pub fn status_leds(&self) -> u8 {
+    pub(crate) fn status_leds(&self) -> u8 {
         self.io.latch & 0x3f
     }
 

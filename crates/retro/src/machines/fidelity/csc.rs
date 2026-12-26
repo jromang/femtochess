@@ -49,7 +49,7 @@ impl Model {
     }
 
     /// The CPU clock.
-    pub fn clock(self) -> u32 {
+    pub(crate) fn clock(self) -> u32 {
         match self {
             Model::EliteChampion => 4_000_000,
             Model::EliteChampionTravemunde => 5_000_000,
@@ -406,7 +406,7 @@ impl Machine {
     }
 
     /// Presses a square, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -416,12 +416,12 @@ impl Machine {
     }
 
     /// The LEDs and digits since the last look.
-    pub fn leds(&mut self) -> Glow {
+    pub(crate) fn leds(&mut self) -> Glow {
         self.m.look()
     }
 
     /// The squares lit in a look: the LED of a square, its file's row and its rank's column.
-    pub fn squares(glow: &Glow) -> Bitboard {
+    pub(crate) fn squares(glow: &Glow) -> Bitboard {
         leds::squares(|f, r| glow.lit(f, 8 + r, LIT))
     }
 

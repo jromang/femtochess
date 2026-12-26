@@ -39,7 +39,7 @@ models! {
 
 impl Model {
     /// The crystal: about 4 MHz (an LC oscillator), 7.15909 MHz on the Enterprise.
-    pub fn crystal(self) -> u64 {
+    pub(crate) fn crystal(self) -> u64 {
         if self == Model::EnterpriseS {
             7_159_090
         } else {
@@ -290,7 +290,7 @@ impl Machine {
     }
 
     /// Presses `square` for a moment, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,

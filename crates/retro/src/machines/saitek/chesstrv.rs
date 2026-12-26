@@ -37,7 +37,7 @@ models! {
 
 impl Model {
     /// The CPU clock, in Hz.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::Traveler => 2_250_000,
             Model::Intercontinental => 3_000_000,

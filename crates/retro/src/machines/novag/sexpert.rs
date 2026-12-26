@@ -52,7 +52,7 @@ models! {
 
 impl Model {
     /// The Super Forte: a button board, LEDs beside the board.
-    pub fn forte(self) -> bool {
+    pub(crate) fn forte(self) -> bool {
         matches!(
             self,
             Model::SuperForteA
@@ -65,7 +65,7 @@ impl Model {
     }
 
     /// The CPU clock: 5 MHz for the A versions, 6 MHz for B and C.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::SuperExpertA
             | Model::SuperExpertA2
@@ -435,7 +435,7 @@ impl Machine {
     /// pressed for a moment; on the Super Expert the square's sensor turned over for two thirds
     /// of the time (a piece lifted and put back, or one put and taken away), as MAME's sensor
     /// board does when it is told to.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -456,7 +456,7 @@ impl Machine {
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds` (Super Expert).
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: Square,
         occupied: bool,
@@ -470,13 +470,13 @@ impl Machine {
     /// The LEDs since the last look: on the Super Expert a row a rank (from the first), a
     /// column a file (bit 7 the a-file); on the Super Forte a row a line of the 74145, column 0
     /// its rank's LED, column 1 its file's (h for line 0).
-    pub fn leds(&mut self) -> Duty<128> {
+    pub(crate) fn leds(&mut self) -> Duty<128> {
         let now = self.core.cycles();
         self.core.board().lamps.look(now)
     }
 
     /// The LCD's 16 characters as the HD44780 holds them (two lines of eight).
-    pub fn lcd(&mut self) -> [u8; 16] {
+    pub(crate) fn lcd(&mut self) -> [u8; 16] {
         let lcd = &self.core.board().lcd;
         std::array::from_fn(|i| lcd.ddram(if i < 8 { i } else { 0x40 + i - 8 } as u8))
     }

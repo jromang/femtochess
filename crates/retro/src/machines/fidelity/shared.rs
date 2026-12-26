@@ -103,8 +103,8 @@ pub(crate) struct Clocks {
     /// The CPU's crystal, in Hz.
     pub clock: u32,
     /// The IRQ's frequency (Hz) and pulse (ns).
-    pub irq_hz: u32,
-    pub irq_ns: u32,
+    pub(crate) irq_hz: u32,
+    pub(crate) irq_ns: u32,
     /// The clock divider on A13/A14: 1 (none), 2 or 4.
     pub divider: u32,
 }

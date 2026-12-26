@@ -80,9 +80,9 @@ fn with_search<T>(run: impl FnOnce() -> T) -> T {
 pub const LONGEST: f64 = 4.0 * 3600.0;
 /// How many times a level's time a move the machine may think: the levels' times are averages,
 /// and machines overrun theirs (in twenty plies at a minute a move, some thought six times it).
-pub const OVERRUN: f64 = 10.0;
+pub(crate) const OVERRUN: f64 = 10.0;
 /// What a machine may think beyond its time (seconds of its time).
-pub const MARGIN: f64 = 120.0;
+pub(crate) const MARGIN: f64 = 120.0;
 
 /// How long the machine may think on its move in `position` within `limits` (seconds of its
 /// time) before it is taken for gone astray: [`OVERRUN`] times the time a move, or the side to
@@ -132,7 +132,7 @@ pub enum FollowError {
 impl FollowError {
     /// Whether the machine failed: not when it was stopped, nor when its own program ends the
     /// game.
-    pub fn is_failure(self) -> bool {
+    pub(crate) fn is_failure(self) -> bool {
         !matches!(
             self,
             FollowError::Halted(Halt::Stopped) | FollowError::Illegal
@@ -209,7 +209,7 @@ pub const REAL_TIME: &str = "RealTime";
 
 /// How a machine's time goes with the wall clock's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Speed {
+pub(crate) enum Speed {
     /// As fast as the host allows, switched on only while it is asked for a move.
     #[default]
     Fast,
@@ -222,7 +222,7 @@ pub enum Speed {
 
 impl Speed {
     /// The speed [`REAL_TIME`]'s value names: `off` (or `fast`), `real`, `live`.
-    pub fn parse(value: &str) -> Option<Speed> {
+    pub(crate) fn parse(value: &str) -> Option<Speed> {
         match value.trim().to_ascii_lowercase().as_str() {
             "off" | "fast" => Some(Speed::Fast),
             "real" => Some(Speed::Real),
@@ -246,7 +246,7 @@ const POLL: f64 = 0.01;
 
 /// The host's clock: a wait sleeps, looking at its stop flag every hundredth of a second.
 #[derive(Clone, Copy, Debug)]
-pub struct Wall {
+pub(crate) struct Wall {
     started: Instant,
 }
 
@@ -280,7 +280,7 @@ impl Time for Wall {
 /// How much of its time a live machine runs at once in the background (seconds): it lags the
 /// wall clock by less, and a request waits for no longer (on a host slower than the machine,
 /// that much longer).
-pub const BACKGROUND: f64 = 1.0 / 16.0;
+pub(crate) const BACKGROUND: f64 = 1.0 / 16.0;
 /// The longest [`Follower::idle`] asks to be left alone (seconds): the hands' time it waits out
 /// is a few seconds.
 const LONGEST_IDLE: f64 = 1.0;
@@ -320,7 +320,7 @@ const PROMPT: f64 = 20.0;
 /// The machine after each position of the game so far, and the one live if its [`Speed`] is
 /// [`Speed::Live`].
 #[derive(Clone, Debug)]
-pub struct Follower<M> {
+pub(crate) struct Follower<M> {
     known: Vec<Known<M>>,
     speed: Speed,
     time: Arc<dyn Time>,
@@ -344,23 +344,24 @@ impl<M> Default for Follower<M> {
 impl<M> Follower<M> {
     /// Forgets the game: the next move starts from a machine switched on (a live one switched
     /// off).
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.known.clear();
         self.live = None;
     }
 
     /// The next move's "move now" ([`femtochess_engines::Engine::hurried_by`]), looked at here.
-    pub fn hurried_by(&mut self, hurry: &StopFlag) -> bool {
+    pub(crate) fn hurried_by(&mut self, hurry: &StopFlag) -> bool {
         self.hurry = hurry.clone();
         true
     }
 
-    pub fn speed(&self) -> Speed {
+    #[cfg(test)]
+    fn speed(&self) -> Speed {
         self.speed
     }
 
     /// Sets the machine's speed; a live machine is switched off unless it stays live.
-    pub fn set_speed(&mut self, speed: Speed) {
+    pub(crate) fn set_speed(&mut self, speed: Speed) {
         self.speed = speed;
         if speed != Speed::Live {
             self.live = None;
@@ -369,7 +370,7 @@ impl<M> Follower<M> {
 
     /// Takes the follower's own option, [`REAL_TIME`] (a value it does not know changes
     /// nothing); whether `name` was it.
-    pub fn set_option(&mut self, name: &str, value: &str) -> bool {
+    pub(crate) fn set_option(&mut self, name: &str, value: &str) -> bool {
         if !name.eq_ignore_ascii_case(REAL_TIME) {
             return false;
         }
@@ -381,13 +382,14 @@ impl<M> Follower<M> {
     }
 
     /// The wall clock the machine keeps in step with (the host's by default; a test's).
-    pub fn set_time(&mut self, time: Arc<dyn Time>) {
+    pub(crate) fn set_time(&mut self, time: Arc<dyn Time>) {
         self.time = time;
         self.live = None;
     }
 
     /// A machine is live, running on between two moves.
-    pub fn is_live(&self) -> bool {
+    #[cfg(test)]
+    fn is_live(&self) -> bool {
         self.live.is_some()
     }
 }
@@ -407,7 +409,7 @@ impl<M: Hands> Follower<M> {
     }
 
     /// The live machine's time (seconds); `None` if none is live.
-    pub fn live_seconds(&self) -> Option<f64> {
+    pub(crate) fn live_seconds(&self) -> Option<f64> {
         self.live.as_ref().map(|live| live.machine.seconds())
     }
 
@@ -415,7 +417,7 @@ impl<M: Hands> Follower<M> {
     /// engine worker calls it between two requests): [`BACKGROUND`] of its time at most. How
     /// long until it should run again; `None` if no machine is live (any more: one gone astray
     /// is switched off, the next move found from the copies kept at each ply).
-    pub fn idle(&mut self) -> Option<Duration> {
+    pub(crate) fn idle(&mut self) -> Option<Duration> {
         let live = self.live.as_mut()?;
         let behind = self.time.now() + live.offset - live.machine.seconds();
         if behind < BACKGROUND {
@@ -437,7 +439,7 @@ impl<M: Hands> Follower<M> {
     /// long after this call as it thought (machine time) once the player's move was entered,
     /// and not before; the wait ends at once if `stop` says so. A live machine takes the
     /// player's move if that is all the game has new for it, and runs on once it has answered.
-    pub fn find(
+    pub(crate) fn find(
         &mut self,
         switched_on: impl FnOnce() -> Result<M, Halt>,
         position: &Chess,

@@ -45,7 +45,7 @@ models! {
 }
 
 /// The CPU clock: 8 MHz.
-pub const CLOCK: u64 = 8_000_000;
+pub(crate) const CLOCK: u64 = 8_000_000;
 
 impl Model {
     /// The machine plays on its board (MM I), else by its keys (the Mirage).
@@ -273,7 +273,7 @@ impl Machine {
     }
 
     /// The board's LEDs since the last look: a row a rank, a column a file.
-    pub fn leds(&mut self) -> Duty<128> {
+    pub(crate) fn leds(&mut self) -> Duty<128> {
         let now = self.cpu.cycles;
         self.io.lamps.look(now)
     }
@@ -290,11 +290,6 @@ impl Machine {
             .iter()
             .map(|&d| seg7::character(d & 0x7f))
             .collect()
-    }
-
-    /// The squares holding a piece, as the board sees them.
-    pub fn occupied(&self) -> Bitboard {
-        self.io.occupied
     }
 }
 

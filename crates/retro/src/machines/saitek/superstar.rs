@@ -48,7 +48,7 @@ impl Model {
     }
 
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         if self.turbostar() {
             4_000_000
         } else {
@@ -202,13 +202,13 @@ const LIT: f32 = 0.02;
 
 /// What the LEDs showed over a look.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Leds {
+pub(crate) struct Leds {
     duty: Duty<LEDS>,
 }
 
 impl Leds {
     /// The square shown: one rank and one file lit.
-    pub fn square(&self) -> Option<Square> {
+    pub(crate) fn square(&self) -> Option<Square> {
         leds::crossing(
             eight(|file| self.duty.lit(file, 0, LIT)),
             eight(|rank| self.duty.lit(rank, 1, LIT)),
@@ -216,7 +216,7 @@ impl Leds {
     }
 
     /// The promotion's piece the status LEDs show.
-    pub fn promotion(&self) -> Option<Role> {
+    pub(crate) fn promotion(&self) -> Option<Role> {
         [
             (9, 1, Role::Queen),
             (9, 2, Role::Rook),
@@ -295,7 +295,7 @@ impl Machine {
     }
 
     /// Presses the square `square`, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -309,7 +309,7 @@ impl Machine {
     }
 
     /// The LEDs since the last look, as the machine shows them.
-    pub fn leds(&mut self) -> Leds {
+    pub(crate) fn leds(&mut self) -> Leds {
         let now = self.core.cycles();
         Leds {
             duty: self.core.io_mut().leds.look(now),

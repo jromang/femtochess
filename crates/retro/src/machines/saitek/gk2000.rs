@@ -10,7 +10,7 @@ use crate::rom::VerifiedSet;
 use shakmaty::{Chess, Move, Role, Square};
 
 models! {
-    pub enum Model {
+    pub(crate) enum Model {
         Gk2000 = "gk2000",
         Gk2000a = "gk2000a",
         Gk2100 = "gk2100",
@@ -89,9 +89,9 @@ impl Board for Pins {
     }
 }
 #[derive(Clone, Debug)]
-pub struct Machine(Core<Pins>);
+pub(crate) struct Machine(Core<Pins>);
 impl Machine {
-    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+    pub(crate) fn new(model: Model, set: &VerifiedSet) -> Machine {
         let (part, diodes) = match model {
             Model::Gk2000 | Model::Trainer => (Part::H83212, 0),
             Model::TrainerA => (Part::H8323, 0),

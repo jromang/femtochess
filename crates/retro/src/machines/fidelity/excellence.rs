@@ -56,7 +56,7 @@ models! {
 
 impl Model {
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::ParExcellence | Model::ParExcellence2 => 5_000_000,
             Model::GranitS => 8_000_000,
@@ -255,7 +255,7 @@ impl Leds {
     }
 
     /// The rank LEDs lit, as a byte: bit 0 for the first rank.
-    pub fn rank_bits(&self) -> u8 {
+    pub(crate) fn rank_bits(&self) -> u8 {
         self.duty.row(0, LIT)
     }
 
@@ -356,7 +356,7 @@ impl Machine {
     }
 
     /// Presses a piece down on `square`, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,

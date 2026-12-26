@@ -43,7 +43,7 @@ models! {
 }
 
 /// The CPU clock: 16.2 MHz divided by 3 (the КР1810ГФ84).
-pub const CLOCK: u64 = 5_400_000;
+pub(crate) const CLOCK: u64 = 5_400_000;
 
 /// The periodic interrupt's rate.
 const INTERRUPTS: u32 = 380;
@@ -275,7 +275,7 @@ impl Machine {
 
     /// The LEDs since the last look: a row a column of the latch (1 to 8), a column the rank
     /// LED (0) and the file LED (1).
-    pub fn leds(&mut self) -> Duty<128> {
+    pub(crate) fn leds(&mut self) -> Duty<128> {
         let now = self.cycles;
         self.io.leds.look(now)
     }

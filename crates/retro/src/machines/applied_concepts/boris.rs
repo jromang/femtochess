@@ -42,7 +42,7 @@ models! {
 
 impl Model {
     /// The CPU clock, in Hz.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::Boris | Model::BorisRev00 => 2_000_000,
             Model::Diplomat => 1_500_000,
@@ -320,7 +320,7 @@ impl Machine {
 
     /// Presses Reset (on Boris a switch, on and off again) for two thirds of `seconds`, then
     /// lets it go.
-    pub fn reset(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    pub(crate) fn reset(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.core.hold_reset(true);
         self.run(seconds * 2.0 / 3.0, stop)?;
         self.core.hold_reset(false);

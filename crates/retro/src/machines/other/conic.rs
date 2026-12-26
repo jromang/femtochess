@@ -32,7 +32,7 @@ use crate::devices::pia6821::Pia6821;
 pub use crate::follow::Halt;
 
 /// The CPU clock: about 1 MHz.
-pub const CLOCK: u64 = 1_000_000;
+pub(crate) const CLOCK: u64 = 1_000_000;
 
 models! {
     pub enum Model {
@@ -177,13 +177,13 @@ const LIT: f32 = 0.02;
 
 /// What the LEDs showed over a look.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Leds {
+pub(crate) struct Leds {
     duty: Duty<64>,
 }
 
 impl Leds {
     /// The squares lit, as the machine sees its board.
-    pub fn squares(&self) -> Bitboard {
+    pub(crate) fn squares(&self) -> Bitboard {
         leds::squares(|file, rank| self.duty.lit(rank, file, LIT))
     }
 }
@@ -274,7 +274,7 @@ impl Machine {
     }
 
     /// Reset: the CPU and the PIAs.
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         let io = self.core.io_mut();
         io.pia = [Pia6821::default(); 2];
         self.core.reset();
@@ -291,7 +291,7 @@ impl Machine {
 
     /// A hand on `square`, then a wait for the rest of `seconds`: a piece lifted into the hand,
     /// or the hand's piece put down (on a piece taken, whose square reads empty a moment).
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -307,7 +307,7 @@ impl Machine {
     }
 
     /// The LEDs since the last look.
-    pub fn leds(&mut self) -> Leds {
+    pub(crate) fn leds(&mut self) -> Leds {
         let now = self.core.cycles();
         Leds {
             duty: self.core.io_mut().leds.look(now),

@@ -48,7 +48,7 @@ models! {
 
 impl Model {
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         16_000_000
     }
 
@@ -374,7 +374,7 @@ impl Machine {
     }
 
     /// The LCD's display RAM at `address` (the first line at `$00`, the second at `$40`).
-    pub fn lcd(&self, address: u8) -> u8 {
+    pub(crate) fn lcd(&self, address: u8) -> u8 {
         self.io.lcd.ddram(address)
     }
 
@@ -394,7 +394,7 @@ impl Machine {
     }
 
     /// The LEDs since the last look.
-    pub fn leds(&mut self) -> Leds {
+    pub(crate) fn leds(&mut self) -> Leds {
         self.io.base = self.cycles;
         self.io.elapsed = 0;
         self.io.settle();
@@ -407,30 +407,25 @@ impl Machine {
 
 /// The LEDs over a look.
 #[derive(Clone, Debug)]
-pub struct Leds {
+pub(crate) struct Leds {
     scorpio: bool,
     look: Glow,
 }
 
 impl Leds {
     /// The LED of `line` and `bit` was on all through the look.
-    pub fn steady(&self, line: usize, bit: usize) -> bool {
+    pub(crate) fn steady(&self, line: usize, bit: usize) -> bool {
         self.look.steady(line, bit)
     }
 
-    /// The share of the look the LED of `line` and `bit` was on.
-    pub fn duty(&self, line: usize, bit: usize) -> f32 {
-        self.look.duty(line, bit)
-    }
-
     /// The Diablo's squares lit all through the look: the lines are its ranks, file a in bit 7.
-    pub fn squares(&self) -> Bitboard {
+    pub(crate) fn squares(&self) -> Bitboard {
         leds::squares(|file, rank| self.steady(rank, 7 - file))
     }
 
     /// The Scorpio's square shown: one rank LED (bit 1 of the rank's line) and one file LED
     /// (bit 0 of line 7 for file a … line 0 for file h) lit all through the look.
-    pub fn square(&self) -> Option<Square> {
+    pub(crate) fn square(&self) -> Option<Square> {
         if !self.scorpio {
             return self.squares().single_square();
         }

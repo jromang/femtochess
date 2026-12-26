@@ -30,7 +30,7 @@ use crate::devices::pia6821::Pia6821;
 pub use crate::follow::Halt;
 
 /// The CPU clock: about 1 MHz.
-pub const CLOCK: u64 = 1_000_000;
+pub(crate) const CLOCK: u64 = 1_000_000;
 
 models! {
     pub enum Model {
@@ -38,41 +38,17 @@ models! {
     }
 }
 
-/// The keys, as MAME's `IN.0` and `IN.1` ports: (port, bit).
+/// The keys that are pressed here, as MAME's `IN.0` and `IN.1` ports: (port, bit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Key {
-    Pawn,
-    Knight,
-    Bishop,
-    Queen,
-    King,
-    SwapSides,
-    Color,
-    NewGame,
-    Rook,
+pub(crate) enum Key {
     Play,
-    ClearBoard,
-    TakeBack,
-    MultiMove,
     ChangeLevel,
 }
 
 impl Key {
     fn port_bit(self) -> (usize, u8) {
         match self {
-            Key::Pawn => (0, 0x02),
-            Key::Knight => (0, 0x04),
-            Key::Bishop => (0, 0x08),
-            Key::Queen => (0, 0x10),
-            Key::King => (0, 0x20),
-            Key::SwapSides => (0, 0x40),
-            Key::Color => (0, 0x80),
-            Key::NewGame => (1, 0x02),
-            Key::Rook => (1, 0x04),
             Key::Play => (1, 0x08),
-            Key::ClearBoard => (1, 0x10),
-            Key::TakeBack => (1, 0x20),
-            Key::MultiMove => (1, 0x40),
             Key::ChangeLevel => (1, 0x80),
         }
     }
@@ -157,13 +133,13 @@ const LIT: f32 = 0.02;
 
 /// What the LEDs showed over a look.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Leds {
+pub(crate) struct Leds {
     duty: Duty<LEDS>,
 }
 
 impl Leds {
     /// The square shown: one rank and one file lit.
-    pub fn square(&self) -> Option<Square> {
+    pub(crate) fn square(&self) -> Option<Square> {
         leds::crossing(
             eight(|file| self.duty.lit(file, 0, LIT)),
             eight(|rank| self.duty.lit(rank, 1, LIT)),
@@ -171,7 +147,7 @@ impl Leds {
     }
 
     /// The promotion's piece shown (the third LED of lines 1, 3, 5, 7).
-    pub fn promotion(&self) -> Option<Role> {
+    pub(crate) fn promotion(&self) -> Option<Role> {
         [
             (1, Role::Queen),
             (3, Role::Rook),
@@ -219,7 +195,12 @@ impl Machine {
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
-    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    pub(crate) fn press(
+        &mut self,
+        key: Key,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
         let (port, bit) = key.port_bit();
         self.core.io_mut().keys[port] |= bit;
         self.run(seconds * 2.0 / 3.0, stop)?;
@@ -228,7 +209,7 @@ impl Machine {
     }
 
     /// Presses the square `square`, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -240,7 +221,7 @@ impl Machine {
     }
 
     /// The LEDs since the last look.
-    pub fn leds(&mut self) -> Leds {
+    pub(crate) fn leds(&mut self) -> Leds {
         let now = self.core.cycles();
         Leds {
             duty: self.core.io_mut().leds.look(now),
@@ -248,7 +229,7 @@ impl Machine {
     }
 
     /// The level shown: the rank LED lit (1 to 8).
-    pub fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
+    pub(crate) fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
         self.leds();
         self.run(LOOK * 2.0, stop)?;
         let leds = self.leds();

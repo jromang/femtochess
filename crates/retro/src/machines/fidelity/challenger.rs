@@ -77,7 +77,7 @@ impl Model {
     }
 
     /// The CPU clock.
-    pub fn clock(self) -> u32 {
+    pub(crate) fn clock(self) -> u32 {
         match self.board() {
             Board::Bcc => 3_579_545,
             _ => 4_000_000,
@@ -466,7 +466,7 @@ impl Machine {
 
     /// The display's four digits over the look since the last call, left to right, as
     /// 7-segment patterns (bit 0 segment a … bit 6 g).
-    pub fn display(&mut self) -> [u8; 4] {
+    pub(crate) fn display(&mut self) -> [u8; 4] {
         let lit: Lit = self.panel().display.take_bright(50, 4);
         std::array::from_fn(|digit| lit.row(digit) as u8)
     }

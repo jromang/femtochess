@@ -51,12 +51,12 @@ models! {
 }
 
 /// The CPU clock: 2 MHz (an 18 MHz crystal through an 8224).
-pub const CLOCK: u32 = 2_000_000;
+pub(crate) const CLOCK: u32 = 2_000_000;
 
 impl Model {
     /// The ROM from `$0000`, 16 KB, from the set's ROM (`rom::load_set`): the UCC10's 8 KB
     /// file's halves at `$0000` and `$2000`; `$FF` where there is none.
-    pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
+    pub(crate) fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
         let low = &set[..set.len().min(0x1000)];
         let high = set.get(0x1000..).unwrap_or(&[]);
         crate::image::placed(&[(0, low), (0x2000, high)])
@@ -270,7 +270,7 @@ fn level_number(model: Model, level: &str) -> Option<u8> {
 
 /// The machine's state of the game: its board turned round or not.
 #[derive(Clone, Debug)]
-pub struct Player {
+pub(crate) struct Player {
     machine: Machine,
     /// The machine plays White, from the top of its board: the board is turned round.
     turned: bool,

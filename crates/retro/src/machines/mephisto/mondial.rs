@@ -93,7 +93,7 @@ impl Model {
     }
 
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self.board() {
             Board::Mondial | Board::Mondial2 => 2_000_000,
             Board::Modena => 4_194_304,
@@ -503,7 +503,7 @@ impl Machine {
     }
 
     /// Presses a piece down on `square`, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -517,7 +517,7 @@ impl Machine {
 
     /// The displays' digits as 7-segment patterns, as MAME's outputs `digit0` to `digit7`: the
     /// Super Mondials' upper display, then the lower; Modena's four, its rightmost first.
-    pub fn digits(&self) -> [u8; 8] {
+    pub(crate) fn digits(&self) -> [u8; 8] {
         let io = self.cpu.bus_ref();
         match io.board {
             Board::SmondialA | Board::SmondialB => io.displays.digits(),
@@ -529,20 +529,12 @@ impl Machine {
             _ => [0; 8],
         }
     }
-
-    /// The digits as text, `?` for a pattern that is no letter or digit.
-    pub fn display_text(&self) -> String {
-        self.digits()
-            .iter()
-            .map(|&d| seg7::character(d & 0x7f))
-            .collect()
-    }
 }
 
 /// The LEDs lit in one look of sixteen or more: the files below the board, the ranks beside
 /// it, the status LEDs, a bit each (as the machine sees the board).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Lines {
+pub(crate) struct Lines {
     pub files: u8,
     pub ranks: u8,
     pub status: u8,
@@ -550,14 +542,14 @@ pub struct Lines {
 
 impl Lines {
     /// The square shown: one file and one rank lit.
-    pub fn square(&self) -> Option<Square> {
+    pub(crate) fn square(&self) -> Option<Square> {
         leds::crossing(self.files, self.ranks)
     }
 }
 
 impl Machine {
     /// The LEDs since the last call.
-    pub fn lines(&mut self) -> Lines {
+    pub(crate) fn lines(&mut self) -> Lines {
         let leds = self.cpu.bus().samples.take(16);
         let lit = |row: usize, column: usize| leds.on(row, column);
         let mut lines = Lines::default();

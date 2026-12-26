@@ -38,7 +38,7 @@ models! {
 }
 
 /// The CPU clock: 4 MHz.
-pub const CLOCK: u32 = 4_000_000;
+pub(crate) const CLOCK: u32 = 4_000_000;
 
 impl Model {
     /// The ROM, 16 KB, from the set's ROM (`rom::load_set`): La Régence's three 4 KB ROMs one
@@ -280,7 +280,7 @@ impl Machine {
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: Square,
         occupied: bool,
@@ -307,7 +307,7 @@ impl Machine {
     }
 
     /// The board's LEDs lit over the look since the last call.
-    pub fn leds(&mut self) -> Bitboard {
+    pub(crate) fn leds(&mut self) -> Bitboard {
         let lit = self.lit();
         let mut squares = Bitboard::EMPTY;
         for file in 0..8u32 {

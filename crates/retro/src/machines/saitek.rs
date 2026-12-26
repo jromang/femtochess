@@ -7,7 +7,7 @@ pub mod companion2;
 pub mod cp2000;
 pub mod delta1;
 pub mod exechess;
-pub mod gk2000;
+pub(crate) mod gk2000;
 pub(crate) mod h8pressure;
 pub mod intchess;
 pub mod leonardo;

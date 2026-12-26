@@ -77,7 +77,7 @@ impl Model {
     }
 
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self.board() {
             Board::M68020 => 14_000_000,
             _ => 12_000_000,
@@ -428,7 +428,7 @@ impl Machine {
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: Square,
         occupied: bool,
@@ -445,7 +445,7 @@ impl Machine {
     }
 
     /// The LCD's four digits, left to right, as 7-segment patterns.
-    pub fn display(&self) -> [u8; 4] {
+    pub(crate) fn display(&self) -> [u8; 4] {
         let data = if self.io.common {
             !self.io.lcd
         } else {

@@ -36,7 +36,7 @@ models! {
 }
 
 /// The oscillator: about 400 kHz (MAME's approximation; a resistor sets it).
-pub const OSCILLATOR: u64 = 400_000;
+pub(crate) const OSCILLATOR: u64 = 400_000;
 
 impl Model {
     /// The ROM, from the set's ROM (`rom::load_set`).
@@ -74,7 +74,7 @@ pub enum Key {
 
 impl Key {
     /// The key of a file or rank number, 1 to 8.
-    pub fn number(n: u8) -> Key {
+    pub(crate) fn number(n: u8) -> Key {
         [
             Key::A1,
             Key::B2,
@@ -238,7 +238,7 @@ impl Machine {
 
     /// The piece the machine's board in RAM has on `square`: Ronco's codes, 1 a pawn to 6 a
     /// king, 8 more for Black, 0 none.
-    pub fn piece_at(&self, square: Square) -> u8 {
+    pub(crate) fn piece_at(&self, square: Square) -> u8 {
         self.core
             .cpu
             .ram((square.file() as u8) << 4 | square.rank() as u8)

@@ -328,11 +328,6 @@ impl Machine {
         self.model
     }
 
-    /// Whether the machine is switched off (its CPU in standby).
-    pub fn standby(&self) -> bool {
-        self.core.cpu.standby()
-    }
-
     /// Go: switches a machine in standby back on.
     pub fn go(&mut self) {
         if self.core.cpu.standby() {
@@ -360,7 +355,7 @@ impl Machine {
     }
 
     /// Presses `square` for a moment, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,

@@ -39,7 +39,7 @@ models! {
 }
 
 /// The crystal: 8 MHz.
-pub const CRYSTAL: u64 = 8_000_000;
+pub(crate) const CRYSTAL: u64 = 8_000_000;
 
 impl Model {
     /// The 16 KB of mask ROM at `$C000`, from the set's ROM (`rom::load_set`).
@@ -294,13 +294,8 @@ impl Machine {
         self.model
     }
 
-    /// Whether the machine is switched off (its CPU in standby).
-    pub fn standby(&self) -> bool {
-        self.core.cpu.standby()
-    }
-
     /// ON: switches a machine in standby back on.
-    pub fn switch_on(&mut self) {
+    pub(crate) fn switch_on(&mut self) {
         if self.core.cpu.standby() {
             self.core.reset();
         }
@@ -347,7 +342,7 @@ impl Machine {
 
     /// The Professor's LCD: whether segment `segment` of common `common` is on (MAME's
     /// `s<common>.<segment>`).
-    pub fn lcd_segment(&self, common: usize, segment: usize) -> bool {
+    pub(crate) fn lcd_segment(&self, common: usize, segment: usize) -> bool {
         self.core.board.lcd.segment(common, segment)
     }
 }

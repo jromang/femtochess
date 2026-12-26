@@ -87,7 +87,7 @@ impl Model {
     }
 
     /// The CPU clock, in Hz.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         match self {
             Model::MiniZ8 | Model::AdvancedZ8 | Model::OpeningsZ8 => 8_000_000,
             Model::MiniSensory | Model::Advanced | Model::Sc6 => 11_000_000,
@@ -514,7 +514,7 @@ impl Machine {
     }
 
     /// Presses `square` for a moment, then waits for the rest of `seconds`.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -588,17 +588,11 @@ impl Machine {
 
     /// Whether the LEDs of `square`'s rank and file were both lit since the last look (others may
     /// have been too).
-    pub fn lights(&mut self, square: Square) -> bool {
+    pub(crate) fn lights(&mut self, square: Square) -> bool {
         let (ranks, files) = self.ranks_and_files();
         let seen = self.seen(square);
         ranks & (1 << (u32::from(seen.rank()) & 7)) != 0
             && files & (1 << (u32::from(seen.file()) & 7)) != 0
-    }
-
-    /// The square the LEDs showed since the last look: one rank LED and one file LED lit.
-    pub fn shown_square(&mut self) -> Option<Square> {
-        let (ranks, files) = self.ranks_and_files();
-        self.square_of(ranks, files)
     }
 
     /// The square one rank LED and one file LED show; none if more or fewer are lit.

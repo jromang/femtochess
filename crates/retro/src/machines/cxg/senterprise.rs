@@ -38,7 +38,7 @@ models! {
 }
 
 /// The crystal: 8 MHz.
-pub const CRYSTAL: u64 = 8_000_000;
+pub(crate) const CRYSTAL: u64 = 8_000_000;
 
 impl Model {
     /// The 16 KB of mask ROM at `$C000`, from the set's ROM (`rom::load_set`).

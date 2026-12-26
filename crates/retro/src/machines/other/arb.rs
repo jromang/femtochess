@@ -48,7 +48,7 @@ impl Model {
     }
 
     /// The CPU clock.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         if self.v2() { 16_000_000 } else { 2_000_000 }
     }
 
@@ -100,7 +100,7 @@ impl Model {
     }
 
     /// The levels it offers: 0 to 6, or 0 to 8 played as GMS 4.0.
-    pub fn top_level(self) -> u8 {
+    pub(crate) fn top_level(self) -> u8 {
         if self.gms() { 8 } else { 6 }
     }
 }
@@ -324,7 +324,7 @@ impl Core {
 
 /// The board LEDs over a look: the share of the time each was on.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Leds {
+pub(crate) struct Leds {
     duty: Duty<LEDS>,
 }
 
@@ -338,12 +338,12 @@ impl Leds {
     }
 
     /// The squares lit.
-    pub fn squares(&self) -> Bitboard {
+    pub(crate) fn squares(&self) -> Bitboard {
         leds::squares(|file, rank| self.lit(file, rank))
     }
 
     /// The status LED `column` (the row of the keys' line).
-    pub fn status(&self, column: usize) -> bool {
+    pub(crate) fn status(&self, column: usize) -> bool {
         self.lit(8, column)
     }
 }
@@ -417,7 +417,7 @@ impl Machine {
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds`.
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: Square,
         occupied: bool,
@@ -429,7 +429,7 @@ impl Machine {
     }
 
     /// The LEDs since the last look.
-    pub fn leds(&mut self) -> Leds {
+    pub(crate) fn leds(&mut self) -> Leds {
         let now = self.cpu.cycles();
         Leds {
             duty: self.cpu.io().leds.look(now),

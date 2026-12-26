@@ -30,7 +30,7 @@ use crate::devices::riot6530::Riot6530;
 pub use crate::follow::Halt;
 
 /// The CPU clock: 1 MHz.
-pub const CLOCK: u64 = 1_000_000;
+pub(crate) const CLOCK: u64 = 1_000_000;
 
 models! {
     pub enum Model {
@@ -40,7 +40,7 @@ models! {
 
 /// The keys: (74145 line 4 or 5, bit). A letter and a digit are the same key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Key {
+pub(crate) enum Key {
     /// A to H, 1 to 8: a file or a rank, by its number (1 to 8).
     Square(u8),
     Enter,
@@ -169,25 +169,25 @@ const LIT: f32 = 0.03;
 
 /// What the display showed over a look.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Display {
+pub(crate) struct Display {
     duty: Duty<32>,
     leds: u8,
 }
 
 impl Display {
     /// The four digits, left to right, as 7-segment patterns (bit 0: segment a … bit 6: g).
-    pub fn digits(&self) -> [u8; 4] {
+    pub(crate) fn digits(&self) -> [u8; 4] {
         [0, 1, 2, 3].map(|row| self.duty.row(row, LIT) & 0x7f)
     }
 
     /// The move shown: its two squares.
-    pub fn squares(&self) -> Option<(Square, Square)> {
+    pub(crate) fn squares(&self) -> Option<(Square, Square)> {
         let d = self.digits();
         Some((seg7::square(d[0], d[1])?, seg7::square(d[2], d[3])?))
     }
 
     /// The LED `n` (0 and 1 on port B, 2 the LOSE LED on port A).
-    pub fn led(&self, n: u8) -> bool {
+    pub(crate) fn led(&self, n: u8) -> bool {
         self.leds >> n & 1 != 0
     }
 }
@@ -231,7 +231,12 @@ impl Machine {
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
-    pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    pub(crate) fn press(
+        &mut self,
+        key: Key,
+        seconds: f64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
         let (line, bit) = key.line_bit();
         self.core.io_mut().keys[line] |= bit;
         self.run(seconds * 2.0 / 3.0, stop)?;
@@ -240,7 +245,7 @@ impl Machine {
     }
 
     /// The display since the last look.
-    pub fn display(&mut self) -> Display {
+    pub(crate) fn display(&mut self) -> Display {
         let now = self.core.cycles();
         let io = self.core.io_mut();
         Display {
@@ -250,7 +255,7 @@ impl Machine {
     }
 
     /// The display over a look.
-    pub fn look_display(&mut self, stop: &dyn Fn() -> bool) -> Result<Display, Halt> {
+    pub(crate) fn look_display(&mut self, stop: &dyn Fn() -> bool) -> Result<Display, Halt> {
         self.display();
         self.run(LOOK * 2.0, stop)?;
         Ok(self.display())

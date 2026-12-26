@@ -45,7 +45,7 @@ models! {
 
 impl Model {
     /// The CPU clock.
-    pub fn clock(self) -> u32 {
+    pub(crate) fn clock(self) -> u32 {
         match self {
             Model::ChessMasterA => 2_457_600,
             _ => 4_000_000,
@@ -99,7 +99,7 @@ pub enum Key {
 
 impl Key {
     /// The Chess-Master's number key `n` (0 to 7).
-    pub fn number(n: u8) -> Key {
+    pub(crate) fn number(n: u8) -> Key {
         [
             Key::NewGame,
             Key::Level,
@@ -585,7 +585,7 @@ impl Machine {
 
     /// The Diamond's four digits over the look since the last call, left to right, as
     /// 16-segment patterns in MAME's order (bit 16 the dot).
-    pub fn display(&mut self) -> [u32; 4] {
+    pub(crate) fn display(&mut self) -> [u32; 4] {
         let lit: Lit = self.panel().digits.take_bright(50, 4);
         std::array::from_fn(|digit| lit.row(digit))
     }

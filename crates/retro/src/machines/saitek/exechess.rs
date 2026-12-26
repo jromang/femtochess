@@ -38,7 +38,7 @@ models! {
 }
 
 /// The CPU clock: 2.25 MHz.
-pub const CLOCK: u64 = 2_250_000;
+pub(crate) const CLOCK: u64 = 2_250_000;
 /// The LCD's oscillator: it latches the LCD and interrupts `LCD_HZ` times a second.
 const LCD_HZ: u64 = 310;
 
@@ -271,7 +271,7 @@ const COMPUTING: (usize, usize) = (3, 12);
 
 impl Screen {
     /// The share of the look segment `column` of `row` was on.
-    pub fn segment(&self, row: usize, column: usize) -> f32 {
+    pub(crate) fn segment(&self, row: usize, column: usize) -> f32 {
         if self.frames == 0 {
             return 0.0;
         }
@@ -283,7 +283,7 @@ impl Screen {
     }
 
     /// The piece's colour shown on `square`, if any.
-    pub fn piece(&self, square: Square) -> Option<Color> {
+    pub(crate) fn piece(&self, square: Square) -> Option<Color> {
         let row = FILE_ROW[square.file() as usize];
         let rank = square.rank() as usize;
         if self.lit(row, BLACK[rank]) {
@@ -297,7 +297,7 @@ impl Screen {
 
     /// The piece shown on `square` of the first or the last rank, by its kind (Ronco's
     /// interface reads a promotion so).
-    pub fn piece_on_back_rank(&self, square: Square) -> Option<Role> {
+    pub(crate) fn piece_on_back_rank(&self, square: Square) -> Option<Role> {
         let row = FILE_ROW[square.file() as usize];
         let columns: [(Role, usize); 4] = match square.rank() {
             Rank::First => [
@@ -321,7 +321,7 @@ impl Screen {
     }
 
     /// The machine computes.
-    pub fn computing(&self) -> bool {
+    pub(crate) fn computing(&self) -> bool {
         self.lit(COMPUTING.0, COMPUTING.1)
     }
 
@@ -331,7 +331,7 @@ impl Screen {
     }
 
     /// The board shown: the squares of the white pieces, of the black ones.
-    pub fn board(&self) -> (Bitboard, Bitboard) {
+    pub(crate) fn board(&self) -> (Bitboard, Bitboard) {
         let mut white = Bitboard::EMPTY;
         let mut black = Bitboard::EMPTY;
         for square in Square::ALL {

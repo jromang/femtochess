@@ -40,7 +40,7 @@ models! {
 }
 
 /// The CPU clock: 9.6 MHz.
-pub const CLOCK: u64 = 9_600_000;
+pub(crate) const CLOCK: u64 = 9_600_000;
 
 /// The periodic interrupt's period in cycles.
 const TICK: u64 = 0x10000;
@@ -192,17 +192,8 @@ impl Machine {
     }
 
     /// A byte of RAM.
-    pub fn ram(&self, address: u16) -> u8 {
+    pub(crate) fn ram(&self, address: u16) -> u8 {
         self.io.ram[usize::from(address)]
-    }
-
-    /// The pixel at (`x`, `y`) of the 160×160 LCD: 0 (white) to 3 (black).
-    pub fn pixel(&self, x: usize, y: usize) -> u8 {
-        let offset = (y & 0xff) * 32 + (x & 0xff) / 8;
-        let bit = 7 - (x & 7);
-        let low = self.io.ram[0xc000 + offset] >> bit & 1;
-        let high = self.io.ram[0xe000 + offset] >> bit & 1;
-        low | high << 1
     }
 }
 

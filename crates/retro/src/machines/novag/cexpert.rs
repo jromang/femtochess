@@ -50,7 +50,7 @@ impl Model {
     }
 
     /// The CPU clock: 5 MHz.
-    pub fn clock(self) -> u64 {
+    pub(crate) fn clock(self) -> u64 {
         5_000_000
     }
 
@@ -308,7 +308,7 @@ impl Machine {
     /// Presses `square`, then waits for the rest of `seconds`: on the Forte a button pressed
     /// for a moment; on the Expert the square's sensor turned over for two thirds of the time,
     /// as MAME's sensor board does when it is told to.
-    pub fn press_square(
+    pub(crate) fn press_square(
         &mut self,
         square: Square,
         seconds: f64,
@@ -329,7 +329,7 @@ impl Machine {
     }
 
     /// Lifts the piece on `square` (or puts one there), then waits `seconds` (Expert).
-    pub fn set_square(
+    pub(crate) fn set_square(
         &mut self,
         square: Square,
         occupied: bool,
@@ -350,7 +350,7 @@ impl Machine {
 
     /// The Forte's LCD: its ten digits, left to right, as 7-segment patterns (bit 0 segment a …
     /// bit 6 g, bit 7 the dot): MAME's `digit4` to `digit13`.
-    pub fn lcd(&mut self) -> [u8; 10] {
+    pub(crate) fn lcd(&mut self) -> [u8; 10] {
         let lcd = self.core.board().lcd;
         std::array::from_fn(|i| lcd.digit(i + 1))
     }

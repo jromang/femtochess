@@ -90,7 +90,8 @@ impl App {
             self.ui.web_status(None, None, true);
             return;
         };
-        let card = self.card.then(|| self.files.root().to_path_buf());
+        let files = self.records.files();
+        let card = self.records.has_card().then(|| files.root().to_path_buf());
         match Server::start_with(ip, self.web_port, card, |run| {
             self.threads
                 .spawn(femtochess_platform::WEB_THREAD, run)
@@ -195,7 +196,7 @@ impl App {
     }
 
     fn has_card(&self) -> Result<(), WebError> {
-        if self.card {
+        if self.records.has_card() {
             Ok(())
         } else {
             Err(WebError::NoCard)
@@ -470,10 +471,10 @@ impl App {
 
     fn restore_record(&mut self, staged: StagedRecord) -> Outcome {
         self.may_change_progress()?;
-        if self.scripted {
+        if !self.records.writes() {
             return Err(WebError::NotAvailable);
         }
-        match staged.commit(&mut self.files)? {
+        match staged.commit(self.records.files_mut())? {
             RecordData::Settings(prefs) => {
                 self.ui.restore_preferences(*prefs);
                 self.apply_preferences();

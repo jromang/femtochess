@@ -27,6 +27,7 @@
 //!
 //! The simulator calls it from Slint's event loop, a board from its own.
 
+mod clocks;
 mod engines;
 mod games;
 mod journal;
@@ -34,6 +35,7 @@ mod kept;
 mod makers;
 mod news;
 mod profiles;
+mod records;
 mod repertoires;
 mod replies;
 mod rom_cache;
@@ -46,7 +48,6 @@ pub use femtochess_tablebase::{ListFolder, Listed};
 pub use rom_cache::RomDirectory;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -59,7 +60,6 @@ use femtochess_audio::{Cue, Level};
 use femtochess_core::books::{self, Books};
 use femtochess_core::estimate::{self, Estimate};
 use femtochess_core::game::GameEnd;
-use femtochess_core::interrupted::{self, Interrupted};
 use femtochess_core::movedetect::Correction;
 use femtochess_core::openings::{self, Openings};
 use femtochess_core::pgn;
@@ -78,9 +78,8 @@ use femtochess_engines::worker::{EngineWorker, Info, Policy, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
-    AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
-    LOAD_THREAD, LocalNetwork, MemorySecrets, Part, Secrets, Store, Threads, Update, Uptime,
-    WallClock, Wifi,
+    AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, LOAD_THREAD,
+    LocalNetwork, MemorySecrets, Part, Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
@@ -89,6 +88,7 @@ use femtochess_ui_model::{
 };
 use log::{info, warn};
 
+use clocks::Clocks;
 pub use engines::engine_limits;
 use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
 pub use femtochess_storage::{FolderFiles, FreeSpace};
@@ -96,6 +96,7 @@ use journal::{log_announcement, placement};
 use kept::Reading;
 pub use makers::{MaiaWeights, MakeGaia, MakeMaia, Makers};
 pub use news::NewsFrom;
+use records::{Keeps, Records};
 
 /// How often the host feeds the session and redraws the screen.
 pub const TICK: Duration = Duration::from_millis(50);
@@ -289,20 +290,11 @@ pub struct App {
     engine: Option<EngineWorker>,
     opponent: String,
     opponent_elo: Option<u32>,
-    files: FolderFiles,
-    /// What a power cut must not lose (the game in progress): the board's NVS.
-    store: Box<dyn Store>,
-    /// The wall clock, for the time shown and the games' dates.
-    clock: Box<dyn WallClock>,
-    /// The monotonic clock, and what it said once the application was ready.
-    uptime: Box<dyn Uptime>,
-    started: Duration,
+    /// The player's files on the card, and the store.
+    records: Records,
+    clocks: Clocks,
     secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     threads: Arc<dyn Threads>,
-    /// The file of each game already saved, by the session's game id.
-    saved: HashMap<u64, String>,
-    /// A card to save to (the games, the preferences).
-    card: bool,
     /// The loudspeaker: its cues, and its voice on a thread of its own.
     speaker: Option<Player>,
     level: Level,
@@ -376,7 +368,6 @@ pub struct App {
     web_port: u16,
     web_lights: Duration,
     variations: variations::Explorer,
-    profile_revision: Option<u64>,
     cartridges: std::collections::BTreeSet<&'static str>,
     /// Read the wired lease independently of station scans and phone setup.
     local_network: Option<Arc<dyn LocalNetwork>>,
@@ -863,15 +854,19 @@ impl App {
             voice_override: voice,
             opponent,
             opponent_elo,
-            files,
-            store,
-            clock,
-            started: uptime.elapsed(),
-            uptime,
+            records: Records::new(
+                files,
+                store,
+                if scripted {
+                    Keeps::Nothing
+                } else {
+                    Keeps::Changes
+                },
+                card,
+            ),
+            clocks: Clocks::ready(clock, uptime),
             secrets,
             threads,
-            saved: HashMap::new(),
-            card,
             speaker,
             level,
             engine: Some(engine),
@@ -887,7 +882,6 @@ impl App {
             web_port: web_port.unwrap_or(femtochess_web::PORT),
             web_lights: Duration::ZERO,
             variations: variations::Explorer::default(),
-            profile_revision: None,
             cartridges: offered.modules,
             local_network,
             waiting_network,
@@ -909,7 +903,7 @@ impl App {
         app.apply_preferences();
         // A game a power cut interrupted, offered before the board is read (not in the scripted
         // runs).
-        if !scripted && let Some(kept) = player_files.interrupted(app.store.as_mut(), app.card) {
+        if !scripted && let Some(kept) = player_files.interrupted(&mut app.records) {
             info!("an interrupted game: {} moves", kept.game.ply_count());
             app.session.offer_interrupted(kept);
         }
@@ -926,7 +920,7 @@ impl App {
 
     /// The time since the application started, the session's clock.
     pub fn now(&self) -> Duration {
-        self.uptime.elapsed().saturating_sub(self.started)
+        self.clocks.now()
     }
 
     pub fn session(&self) -> &Session {
@@ -985,7 +979,7 @@ impl App {
                 Err(e) => warn!("the computers of the network: {e}"),
             }
             let update_service = UpdateService {
-                files: self.files.clone(),
+                files: self.records.files().clone(),
                 source: self.update_config.source.clone(),
                 version: self.version.clone(),
                 threads: self.threads.clone(),
@@ -1340,7 +1334,7 @@ impl App {
                     }
                     self.save(&finished);
                 }
-                Effect::Persist(kept) => self.persist(kept),
+                Effect::Persist(kept) => self.records.persist(kept.as_ref()),
                 Effect::Announce(announcement) => {
                     log_announcement(&announcement);
                     if let Some(cue) = femtochess_audio::cue_for(&announcement, self.level) {
@@ -1359,47 +1353,20 @@ impl App {
         }
     }
 
-    /// Keeps the game in progress where a power cut cannot lose it, or forgets it (not in the
-    /// scripted runs).
-    fn persist(&mut self, kept: Option<Interrupted>) {
-        if self.scripted {
-            return;
-        }
-        let done = match kept {
-            Some(kept) => self.store.set(interrupted::KEY, kept.to_text().as_bytes()),
-            None => self.store.remove(interrupted::KEY),
-        };
-        if let Err(e) = done {
-            warn!("could not keep the game in progress: {e}");
-        }
-    }
-
     /// Writes a game to `games/` on the card; a resumed game overwrites its own file.
     fn save(&mut self, finished: &FinishedGame) {
-        // The scripted demos leave the card as they found it.
-        if self.scripted || !self.card {
+        if !self.records.writes() {
             return;
         }
-        let path = match self.saved.get(&finished.id) {
-            Some(path) => path.clone(),
-            None => {
-                let utc = self.clock.now().filter(|&s| s >= KNOWN_FROM);
-                let zone = zones::named(&self.ui.preferences().time_zone);
-                let date = utc.map(|s| zone.local(s));
-                let root = self.files.root().to_path_buf();
-                let path = games::new_path(date.as_ref(), self.store.as_mut(), |p| {
-                    root.join(p).exists()
-                });
-                self.saved.insert(finished.id, path.clone());
-                path
-            }
-        };
+        let zone = zones::named(&self.ui.preferences().time_zone);
+        let date = self.clocks.utc().map(|s| zone.local(s));
+        let path = self.records.game_path(finished.id, date.as_ref());
         // The tutor's verdict on the game's last move too (a move that ends the game is saved at
         // once), and its waiting ones given.
         let now = self.now();
         self.ui.tutor_follow(&self.session, now);
         let text = self.pgn(finished);
-        self.keep(&path, &text);
+        self.records.keep(&path, &text);
     }
 
     /// The game on the board as PGN text, with the tutor's marks and comments, as it would be
@@ -1412,7 +1379,7 @@ impl App {
     /// opening), its moves with the tutor's annotations.
     fn pgn(&self, finished: &FinishedGame) -> String {
         // The local date and time in the player's zone, and UTC's, when the clock knows them.
-        let utc = self.clock.now().filter(|&s| s >= KNOWN_FROM);
+        let utc = self.clocks.utc();
         let zone = zones::named(&self.ui.preferences().time_zone);
         let date = utc.map(|s| zone.local(s));
         let utc = utc.map(DateTime::from_unix);
@@ -1501,13 +1468,19 @@ impl App {
     fn preferences_changed(&mut self) {
         self.apply_preferences();
         let text = self.ui.preferences().to_toml();
-        self.keep(preferences::PATH, &text);
+        self.records.keep(preferences::PATH, &text);
+    }
+
+    /// The wall clock's time, for the screens.
+    fn show_time(&mut self) {
+        let (seconds, source) = self.clocks.wall();
+        self.ui.set_time(seconds, source);
     }
 
     /// What a command or a board command changed.
     fn applied(&mut self, applied: Applied) {
         if applied.voice_recorder
-            && let Err(e) = self.store.set(VOICE_KEY, b"1")
+            && let Err(e) = self.records.ask_next_start(VOICE_KEY)
         {
             warn!("the voice recorder not asked for: {e}");
         }
@@ -1516,11 +1489,11 @@ impl App {
         }
         // The time set by hand: the board's clock, and the screens at once.
         if let Some(seconds) = applied.set_clock {
-            match self.clock.set(seconds) {
+            match self.clocks.set(seconds) {
                 Ok(()) => info!("clock: set by hand"),
                 Err(e) => warn!("clock: the time set by hand not kept: {e}"),
             }
-            self.ui.set_time(self.clock.now(), self.clock.source());
+            self.show_time();
         }
         // The preferences first: a new game's first search goes to its opponent, at its level.
         if self.ui.follow_level(&self.session) || applied.preferences_changed {
@@ -1554,15 +1527,15 @@ impl App {
             self.save_puzzles();
         }
         // The card's games, a few files at a time.
-        let mut request = applied.games.filter(|_| self.card);
+        let mut request = applied.games.filter(|_| self.records.has_card());
         while let Some(asked) = request {
-            let news = games::answer(&mut self.files, asked);
+            let news = games::answer(self.records.files_mut(), asked);
             request = self.ui.on_games(news);
         }
         // Their openings: a file is read whole.
-        let mut request = applied.repertoire.filter(|_| self.card);
+        let mut request = applied.repertoire.filter(|_| self.records.has_card());
         while let Some(asked) = request {
-            let news = repertoires::answer(&mut self.files, asked);
+            let news = repertoires::answer(self.records.files_mut(), asked);
             request = self.ui.on_repertoire(news);
         }
         if applied.repertoires_changed {
@@ -1582,20 +1555,20 @@ impl App {
     fn save_puzzles(&mut self) {
         if let Some(progress) = self.ui.puzzle_progress() {
             let text = progress.to_toml();
-            self.keep(puzzle::PATH, &text);
+            self.records.keep(puzzle::PATH, &text);
         }
     }
 
     /// And in their openings.
     fn save_repertoires(&mut self) {
         let text = self.ui.repertoires().to_toml();
-        self.keep(repertoire::PATH, &text);
+        self.records.keep(repertoire::PATH, &text);
     }
 
     /// And their rating by their games.
     fn save_estimate(&mut self) {
         let text = self.ui.estimate().to_toml();
-        self.keep(estimate::PATH, &text);
+        self.records.keep(estimate::PATH, &text);
     }
 
     /// Engine, level and sounds from the preferences.
@@ -1638,7 +1611,10 @@ impl App {
         if let Some(speaker) = self.speaker.as_mut()
             && wanted != self.voice
         {
-            let opened = match wanted.as_deref().map(|name| open_voice(&self.files, name)) {
+            let opened = match wanted
+                .as_deref()
+                .map(|name| open_voice(self.records.files(), name))
+            {
                 Some(Ok(open)) => speaker.open_voice(open).map(|()| true),
                 Some(Err(e)) => {
                     warn!("no voice {}: {e}", wanted.as_deref().unwrap_or_default());
@@ -1662,7 +1638,10 @@ impl App {
             && book.loaded != prefs.book
         {
             let opened = prefs.book.as_deref().and_then(|name| {
-                engines::open_book(self.files.open(&format!("{}/{name}", books::DIR)), name)
+                engines::open_book(
+                    self.records.files().open(&format!("{}/{name}", books::DIR)),
+                    name,
+                )
             });
             if let Ok(mut slot) = book.slot.lock() {
                 *slot = opened;
@@ -1711,7 +1690,7 @@ impl App {
     /// time for the screens, the clock at rest when it is due.
     #[expect(clippy::too_many_lines, reason = "to be split by #285")]
     pub fn tick(&mut self) {
-        self.ui.set_time(self.clock.now(), self.clock.source());
+        self.show_time();
         while let Ok(event) = self.board_events.try_recv() {
             match event {
                 BoardEvent::Occupancy(fields) => self.occupancy = Some(fields),
@@ -1912,11 +1891,9 @@ impl App {
             info!("updates: the day's check");
             self.request_update(femtochess_update::Request::Check);
             self.checked = Some(now);
-            if let Some(utc) = self.clock.now().filter(|&s| s >= KNOWN_FROM) {
+            if let Some(utc) = self.clocks.utc() {
                 self.checked_utc = Some(utc);
-                if !self.scripted
-                    && let Err(e) = self.store.set(CHECKED_KEY, utc.to_string().as_bytes())
-                {
+                if let Err(e) = self.records.remember(CHECKED_KEY, &utc.to_string()) {
                     warn!("updates: the check's time not kept: {e}");
                 }
             }
@@ -1939,10 +1916,7 @@ impl App {
             return false;
         }
         // A day since the last one, before this start too, when the time is known.
-        match (
-            self.clock.now().filter(|&s| s >= KNOWN_FROM),
-            self.checked_utc,
-        ) {
+        match (self.clocks.utc(), self.checked_utc) {
             (Some(utc), Some(last)) => utc < last || utc - last >= CHECK_EVERY.as_secs(),
             _ => true,
         }
@@ -1958,7 +1932,7 @@ impl App {
         match done {
             Ok(()) if self.first_start => {
                 info!("updates: firmware {} confirmed", self.version);
-                if let Err(e) = self.store.set(RAN_KEY, self.version.as_bytes()) {
+                if let Err(e) = self.records.remember(RAN_KEY, &self.version) {
                     warn!("updates: the version confirmed not kept: {e}");
                 }
             }

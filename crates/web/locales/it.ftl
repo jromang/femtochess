@@ -53,6 +53,20 @@ access-ended = La scacchiera non riconosce più questo browser. Associalo di nuo
 wrong-pin = PIN errato o scaduto
 board-unreachable = La scacchiera non risponde
 request-refused = La scacchiera non può farlo adesso
+no-answer = La scacchiera è occupata. Riprova.
+page-outdated = Questa pagina non corrisponde alla scacchiera. Ricaricala.
+online-game = Non durante una partita online
+phone-in-use = Un’app del telefono sta usando la scacchiera
+interrupted-game = Una partita interrotta attende la tua risposta sul dispositivo
+game-changed = Nel frattempo la partita è cambiata. Riprova.
+game-paused = Riprendi prima la partita
+game-in-progress = Termina prima la partita
+not-on-this-device = Questo dispositivo non lo consente
+choice-gone = Questa scelta non è più disponibile. Riapri la pagina.
+missing-part = Sulla scheda manca un motore, una voce o un libro
+transfer-interrupted = Il trasferimento è stato interrotto
+no-card = Non c’è una scheda nel dispositivo
+card-failed = Impossibile leggere o scrivere la scheda
 
 ## The live game
 
@@ -89,7 +103,8 @@ save-on-device = Salva sul dispositivo
 profiles = Profili
 name-already-used = Nome già usato
 invalid-profile-name = Nome profilo non valido (max. 24 caratteri)
-could-not-save-profile = Salvataggio non riuscito. Riapri e verifica la scheda.
+profiles-changed = I profili sono cambiati. Riapri Nuova partita.
+too-many-profiles = Il dispositivo non può salvare altri profili
 
 ## The library of games
 
@@ -103,6 +118,9 @@ main-line = Linea principale
 files = File
 file-not-found = Questo file non è più sulla scheda
 file-too-large = Questo file è vuoto o troppo grande
+file-exists = La scheda contiene già un file con questo nome
+invalid-file-name = La scheda non accetta questo nome di file
+invalid-games = Una partita di questo file è illeggibile
 choose-a-file = Scegli un file o incolla una partita
 
 ## Lichess
@@ -133,6 +151,9 @@ analysing = Analisi in corso…
 turning-points = Momenti decisivi
 alternative = Alternativa
 analysis-too-long = Analisi limitata a 512 semimosse
+no-analysis-engine = Il motore di analisi non è sulla scheda
+analysis-ended = La scacchiera ha terminato questa analisi
+invalid-moves = Queste mosse non si possono rigiocare
 add-to-training = Aggiungi all’allenamento
 
 ## The position editor
@@ -196,7 +217,6 @@ update-repertoire = Aggiornare questo repertorio?
 delete-moves = Eliminare la mossa e i suoi seguiti?
 start-on-board = Iniziare sulla scacchiera?
 follow-the-board = Segui lo schermo della scacchiera
-training-refused = Verifica che la scacchiera sia libera e ricarica
 repertoire-changed = Aggiornamento non riuscito. Ricarica o salva una copia.
 unsupported-start = Posizione iniziale non supportata
 repertoire-too-long = Repertorio troppo lungo
@@ -302,3 +322,5 @@ conflicts = Conflitti
 contents = Contenuto
 restore-keeps = I file e le modifiche locali esistenti vengono conservati.
 invalid-backup = Questo ZIP non è un backup di FemtoChess
+invalid-record = Queste impostazioni o questi risultati sono illeggibili
+invalid-rom = Questi chip non sono quelli di questa ROM

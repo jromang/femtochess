@@ -44,7 +44,7 @@ fn main() -> Result<(), Failure> {
         ("pgn", vec![("games", GAMES.into())]),
         ("card_records", records()?),
         ("eboards", eboards()),
-        ("web_request", texts(&WEB)),
+        ("web_api", texts(&WEB_API)),
         ("setup_requests", setup()),
         ("request_head", heads()),
         ("lichess_stream", texts(&LICHESS)),
@@ -296,6 +296,30 @@ const WEB: [(&str, &str); 2] = [
     (
         "post",
         "POST /api/v1/games HTTP/1.1\r\nHost: a\r\nOrigin: http://a\r\nX-Name: a.pgn\r\nContent-Length: 4\r\n\r\nbody",
+    ),
+];
+
+/// What a request says: its address, then its body.
+const WEB_API: [(&str, &str); 4] = [
+    (
+        "question",
+        r#"offset=64
+{"updates":{"page":0,"language":"fr"}}"#,
+    ),
+    (
+        "explore",
+        r#"folder=games&name=a.pgn
+{"game":{"id":7,"ply":2,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"},"command":{"explore":{"trial":null,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","compare":{"elo":1600,"band":true},"confirmed":{"paused":false}}}}"#,
+    ),
+    (
+        "profile",
+        r#"as=replacement&name=%C3%89cossaise.pgn&original=ab
+{"game":{"id":7,"ply":2,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"},"command":{"saveProfile":{"revision":1,"name":"Rapide [B90]","replaces":null,"profile":{"engine":"HumanLike","color":"Random","elo":1500,"vintage":"microchess","level":1,"module":"auto","clock":"5+3","voicePack":"","bookFile":"","tutor":"off"}}}}"#,
+    ),
+    (
+        "training",
+        r#"as=import&name=study
+{"game":{"id":7,"ply":2,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"},"name":"study.pgn","digest":"0000000000000000000000000000000000000000000000000000000000000000","side":"white","confirmed":{"paused":true}}"#,
     ),
 ];
 

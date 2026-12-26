@@ -1,4 +1,4 @@
-import { act } from "../api.js";
+import { ask, command } from "../api.js";
 import { askPromotion, correctionText, diagram, draw, figure } from "../board.js";
 import { Chess } from "../chess.js";
 import { button, checkbox, choose, input, node, notice, panel, row, title, wrap } from "../dom.js";
@@ -160,7 +160,7 @@ class PositionEditor {
     } catch {
       return this.fail(t("invalid-position"));
     }
-    const legal = await act("validatePosition", value);
+    const legal = await ask({ isLegal: { fen: value } });
     if (!fen.isConnected || typed !== fen.value) return;
     if (!legal) return this.fail(t("invalid-position"));
     this.error.hidden = true;
@@ -209,7 +209,7 @@ class PositionEditor {
     this.guide.setAttribute("role", "status");
     this.sensor = node("p", t("occupancy-only"), "muted");
     this.resume = button(t("resume"), async () => {
-      await act("resume");
+      await command("resume");
       if (!fen.isConnected) return;
       this.guiding = false;
       this.render(false);
@@ -240,7 +240,7 @@ class PositionEditor {
       if (!this.isShown(value)) return;
       if (!live().paused) {
         if (!confirm(t("pause-to-set-up"))) return;
-        await act("pause");
+        await command("pause");
         if (!fen.isConnected) return;
       }
       this.guiding = true;
@@ -304,7 +304,7 @@ class PositionEditor {
 
   /** What to do with the position. */
   uses() {
-    /** @param {"position" | "analyse"} op */
+    /** @param {"play" | "analyse"} op */
     const replace = (op) =>
       this.checked((position, value) => {
         if (!this.isShown(value)) return;
@@ -318,7 +318,7 @@ class PositionEditor {
         "",
       ),
       button(t("save-as-puzzle"), () => this.checked((_, value) => puzzleEditor({ fen: value }))),
-      button(t("play-from-here"), () => replace("position")),
+      button(t("play-from-here"), () => replace("play")),
       button(t("analyse-on-device"), () => replace("analyse")),
     );
   }

@@ -154,8 +154,8 @@ def smoke(page: Page, url: str) -> None:
         == 403
     )
     assert (
-        spectator.evaluate("""async () => (await fetch('/api/v1/personal', {
-        headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access'), 'X-Collection':'config'}
+        spectator.evaluate("""async () => (await fetch('/api/v1/personal?kind=config', {
+        headers:{Authorization: 'Bearer ' + sessionStorage.getItem('access')}
     })).status""")
         == 403
     )
@@ -842,9 +842,9 @@ def personal_openings(browser: Browser) -> None:
 
         def upload(folder: str, pgn: str) -> None:
             assert page.evaluate(
-                """async ([folder,pgn]) => (await fetch('/api/v1/'+folder, {
-                method:'POST', body:pgn, headers:{'X-Name':'study',
-                Authorization:'Bearer '+sessionStorage.getItem('access')}
+                """async ([folder,pgn]) => (await fetch(`/api/v1/${folder}?as=import&name=study`, {
+                method:'POST', body:pgn,
+                headers:{Authorization:'Bearer '+sessionStorage.getItem('access')}
             })).ok""",
                 [folder, pgn],
             )
@@ -1102,9 +1102,9 @@ def updates(browser: Browser) -> None:
         try:
             page.goto(address)
             button("Réglages").click()
-            page.route("**/api/v1/action", lambda route: route.abort(), times=1)
+            page.route("**/api/v1/ask", lambda route: route.abort(), times=1)
             button("Mises à jour").click()
-            expect(dialog).to_contain_text("Hors ligne")
+            expect(dialog).to_contain_text("L’échiquier ne répond pas")
             expect(dialog).to_contain_text("0.1.0")
             button("Vérifier").click()
             expect(dialog).to_contain_text("Logiciel 0.2.0")
@@ -1274,13 +1274,13 @@ def personal_transfer(browser: Browser) -> None:
                 assert page.evaluate(
                     """async body => {
                     const headers = {Authorization: 'Bearer ' + sessionStorage.getItem('access')};
-                    const r = await fetch('/api/v1/record', {
-                        method:'POST', headers:{...headers,'X-Name':'puzzles.toml'}, body
+                    const r = await fetch('/api/v1/record?name=puzzles.toml', {
+                        method:'POST', headers, body
                     });
-                    const files = await (await fetch('/api/v1/personal', {
-                        headers:{...headers,'X-Collection':'config'}
-                    })).json();
-                    return r.status === 409 && !files.includes('puzzles.toml');
+                    const {code} = await r.json();
+                    const list = await fetch('/api/v1/personal?kind=config', {headers});
+                    const files = await list.json();
+                    return code === 'gameInProgress' && !files.includes('puzzles.toml');
                 }""",
                     progress,
                 )

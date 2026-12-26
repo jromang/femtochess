@@ -119,9 +119,6 @@ export function choose(text, entries, value, change) {
   return { label: wrap("label", "", text, select), select };
 }
 
-/** @param {string[]} list */
-export const indexed = (list) => list.map((name, i) => /** @type {const} */ ([i, name]));
-
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let timer;
 

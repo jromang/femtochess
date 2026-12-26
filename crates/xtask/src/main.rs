@@ -37,6 +37,8 @@ cargo xtask <command>
                     (needs cargo-fuzz)
   doc               the API documentation, warnings denied
   features          every feature on its own
+  web               FemtoChess Web in a browser, served by the application (needs Playwright's
+                    Chromium)
   scripts           the JavaScript, Python and shell tools, the workflows, every file's licence
   book              the documentation's pages and their links
   parts             the lints and tests of the emulator's parts
@@ -66,6 +68,7 @@ fn main() -> ExitCode {
         ["fuzz", rest @ ..] => fuzz::run(&run, rest),
         ["doc"] => doc(&run),
         ["features"] => features(&run),
+        ["web"] => web(&run),
         ["scripts"] => scripts(&run),
         ["book"] => book(&run),
         ["parts"] => parts(&run),
@@ -103,7 +106,8 @@ fn ci(run: &Runner) -> Outcome {
     test(run, Tests::Hermetic)?;
     doc(run)?;
     features(run)?;
-    parts(run)
+    parts(run)?;
+    web(run)
 }
 
 fn fmt(run: &Runner) -> Outcome {
@@ -287,6 +291,23 @@ fn scripts(run: &Runner) -> Outcome {
         &["--offline", "--quiet", ".github"],
     )?;
     run.python("reuse==6.3.0", "reuse", &["lint", "--quiet"])
+}
+
+/// The page's smoke test: a real browser, and the application on hardware in memory.
+fn web(run: &Runner) -> Outcome {
+    run.cargo(&[
+        "build",
+        "--locked",
+        "-p",
+        "femtochess-app",
+        "--example",
+        "web_fixture",
+    ])?;
+    let args = ["run", "--locked", "tools/web/smoke.py"];
+    let device = run.root.join("target/debug/examples/web_fixture");
+    let mut smoke = Command::new("uv");
+    smoke.args(args).env("WEB_FIXTURE_BINARY", device);
+    run.finish(&mut smoke, ".", "uv", &args)
 }
 
 fn book(run: &Runner) -> Outcome {

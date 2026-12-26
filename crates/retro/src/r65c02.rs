@@ -9,6 +9,7 @@
 
 use crate::bus65::{self, Io65, Memory};
 use crate::cpu::m65::{Cpu, R65c02};
+use crate::devices::periodic::Pulse;
 use shakmaty::Square;
 
 use crate::follow::Halt;
@@ -17,67 +18,6 @@ use crate::follow::Halt;
 pub(crate) const SLICE: u64 = 128;
 /// Slices between two looks at the stop flag (at 4 MHz, about 30 a second).
 const STOP_EVERY: u32 = 1024;
-
-/// A periodic interrupt: every `cycles / per` cycles (`clock / hz` for `hz` times a second), the
-/// fraction of a cycle carried from one period to the next; the line held `pulse` cycles each
-/// time.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Ticker {
-    whole: u64,
-    fraction: u32,
-    per: u32,
-    carried: u32,
-    pulse: u64,
-    next: u64,
-    falls: u64,
-    high: bool,
-}
-
-impl Ticker {
-    pub(crate) fn new(cycles: u64, per: u32, pulse: u64) -> Ticker {
-        let per = per.max(1);
-        let whole = cycles / u64::from(per);
-        Ticker {
-            whole,
-            fraction: (cycles % u64::from(per)) as u32,
-            per,
-            carried: 0,
-            pulse: pulse.max(1),
-            next: whole,
-            falls: 0,
-            high: false,
-        }
-    }
-
-    /// The next time the line changes.
-    #[inline]
-    fn deadline(&self) -> u64 {
-        if self.high { self.falls } else { self.next }
-    }
-
-    /// The line's change due at `now`, if any: `Some(level)`. A line raised stays up for at
-    /// least an instruction, however late the instruction before ended: the CPU sees every
-    /// pulse.
-    #[inline]
-    fn update(&mut self, now: u64) -> Option<bool> {
-        if self.high && now >= self.falls {
-            self.high = false;
-            return Some(false);
-        }
-        if !self.high && now >= self.next {
-            self.high = true;
-            self.falls = (self.next + self.pulse).max(now + 1);
-            self.next += self.whole;
-            self.carried += self.fraction;
-            if self.carried >= self.per {
-                self.carried -= self.per;
-                self.next += 1;
-            }
-            return Some(true);
-        }
-        None
-    }
-}
 
 /// The board around the CPU on the shared bus, as the run loop drives it.
 pub(crate) trait Board: Io65 + Clone {
@@ -100,14 +40,15 @@ pub(crate) struct Core<B: Board> {
     cpu: Cpu<R65c02>,
     mem: Memory,
     board: B,
-    ticker: Ticker,
+    interrupt: Pulse,
     pub(crate) clock: u64,
 }
 
 impl<B: Board> Core<B> {
-    /// The CPU reset, on `mem` and `board`, clocked at `clock` Hz, its interrupt from `ticker`.
+    /// The CPU reset, on `mem` and `board`, clocked at `clock` Hz, its interrupt line driven by
+    /// `interrupt`.
     /// A CPU that waits (WAI) idles to the end of the slice.
-    pub(crate) fn new(mut mem: Memory, mut board: B, clock: u64, ticker: Ticker) -> Core<B> {
+    pub(crate) fn new(mut mem: Memory, mut board: B, clock: u64, interrupt: Pulse) -> Core<B> {
         let mut cpu = Cpu::new();
         mem.pins.idle_on_wait = true;
         cpu.reset(&mut mem.bus(&mut board));
@@ -115,7 +56,7 @@ impl<B: Board> Core<B> {
             cpu,
             mem,
             board,
-            ticker,
+            interrupt,
             clock,
         }
     }
@@ -157,7 +98,7 @@ impl<B: Board> Core<B> {
             if now >= end {
                 return Ok(());
             }
-            if let Some(level) = self.ticker.update(now) {
+            if let Some(level) = self.interrupt.update(now) {
                 self.board.set_interrupt(&mut self.mem.pins, level);
             }
             let event = self.board.next_event();
@@ -166,7 +107,7 @@ impl<B: Board> Core<B> {
             }
             let deadline = end
                 .min(now + SLICE)
-                .min(self.ticker.deadline())
+                .min(self.interrupt.at())
                 .min(self.board.next_event().max(now + 1));
             self.board.set_now(now);
             // The lines change only here, between two slices. WAI waits for the next interrupt;

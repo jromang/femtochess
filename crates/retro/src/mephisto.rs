@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 use crate::bus65::{self, Io65, Mem, Memory};
 use crate::cpu::m65::{Cpu, R65c02};
+use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
@@ -439,8 +440,8 @@ pub struct Machine {
     /// The RAM, and the 64 KB the program's addresses read: its ROM, the module in the slot.
     mem: Memory,
     io: Io,
-    next_tick: u64,
-    next_sample: u64,
+    tick: Periodic,
+    look: Periodic,
     /// The B&P's and MM II's piece lit alone, its move not on the display, and for how many
     /// looks.
     alone: Option<(Square, u32)>,
@@ -497,8 +498,8 @@ impl Machine {
             cpu,
             mem,
             io,
-            next_tick: model.tick(),
-            next_sample: SAMPLE,
+            tick: Periodic::every(model.tick()),
+            look: Periodic::every(SAMPLE),
             alone: None,
             lifted: None,
         }
@@ -915,10 +916,9 @@ impl Clocked for Machine {
     /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let (tick, nmi) = (self.model.tick(), self.model.board() == Board::Mm4);
+        let nmi = self.model.board() == Board::Mm4;
         loop {
-            if self.cpu.cycles() >= self.next_tick {
-                self.next_tick += tick;
+            if self.tick.due(self.cpu.cycles()) {
                 if nmi {
                     self.mem.pins.set_nmi(true);
                 } else {
@@ -928,15 +928,14 @@ impl Clocked for Machine {
                     return Err(Halt::Stopped);
                 }
             }
-            if self.cpu.cycles() >= self.next_sample {
-                self.next_sample += SAMPLE;
+            if self.look.due(self.cpu.cycles()) {
                 self.io.sample();
             }
             if self.cpu.cycles() >= end {
                 return Ok(());
             }
             // A CPU that waits (WAI) steps a cycle at a time.
-            self.mem.pins.deadline = end.min(self.next_tick).min(self.next_sample);
+            self.mem.pins.deadline = end.min(self.tick.at()).min(self.look.at());
             let bus = &mut self.mem.bus(&mut self.io);
             let running = if nmi {
                 bus65::run_flat::<_, 0x4000, false>(&mut self.cpu, bus)

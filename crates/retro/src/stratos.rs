@@ -26,6 +26,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Map, Mem, Memory, Pins};
+use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
@@ -34,7 +35,7 @@ use shakmaty::Square;
 use crate::devices::board::{Buttons, Click, Magnets};
 use crate::devices::leds::{self, Duty, LedMatrix, eight};
 pub use crate::follow::Halt;
-use crate::m6502::{self, Chip, Core, Every, Hardware};
+use crate::m6502::{self, Chip, Core, Hardware};
 
 models! {
     /// The machines of this family, by their ROM set.
@@ -113,12 +114,12 @@ impl Model {
     }
 
     /// The periodic interrupt's rate.
-    fn irq_hz(self) -> f64 {
+    fn irq_decihertz(self) -> u32 {
         match self.hardware() {
-            Model::TurboKing2 => 107.0,
-            Model::Cc2150 => 91.6,
-            Model::Corona2 | Model::Corona | Model::CoronaB => 183.0,
-            _ => 76.0,
+            Model::TurboKing2 => 1070,
+            Model::Cc2150 => 916,
+            Model::Corona2 | Model::Corona | Model::CoronaB => 1830,
+            _ => 760,
         }
     }
 
@@ -291,7 +292,7 @@ struct Io {
     keys: [u8; 9],
     buttons: Buttons,
     magnets: Magnets,
-    tick: Every,
+    tick: Periodic,
     now: u64,
     squares: LedMatrix<BOARD_LEDS>,
     key_leds: LedMatrix<KEY_LEDS>,
@@ -650,7 +651,7 @@ impl Machine {
             keys: [0; 9],
             buttons: Buttons::default(),
             magnets: Magnets::start(),
-            tick: Every::new(clock, model.irq_hz()),
+            tick: Periodic::new(10 * clock, model.irq_decihertz()),
             now: 0,
             squares: LedMatrix::new(if model.board() == Board::Corona {
                 8

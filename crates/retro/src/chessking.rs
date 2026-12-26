@@ -26,6 +26,7 @@
 use std::sync::Arc;
 
 use crate::cpu::i86::{Bus, V20};
+use crate::devices::periodic::Periodic;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
@@ -144,7 +145,7 @@ pub struct Machine {
     cpu: V20,
     io: Io,
     cycles: u64,
-    next_tick: u64,
+    tick: Periodic,
     /// The board is turned: the machine plays White.
     turned: bool,
     /// The program's move counter when the last move was made on it.
@@ -170,7 +171,7 @@ impl Machine {
             cpu: V20::new(),
             io,
             cycles: 0,
-            next_tick: TICK,
+            tick: Periodic::every(TICK),
             turned: false,
             moves: 0,
         }
@@ -347,11 +348,10 @@ impl Clocked for Machine {
         let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
         let mut slices = 0u32;
         while self.cycles < end {
-            if self.cycles >= self.next_tick {
+            if self.tick.due(self.cycles) {
                 self.cpu.set_irq(true);
-                self.next_tick += TICK;
             }
-            let budget = (end.min(self.next_tick).min(self.cycles + SLICE) - self.cycles) as u32;
+            let budget = (end.min(self.tick.at()).min(self.cycles + SLICE) - self.cycles) as u32;
             let mut done = 0u32;
             while done < budget {
                 if self.cpu.halted() {

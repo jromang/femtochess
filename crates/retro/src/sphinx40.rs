@@ -20,6 +20,7 @@ use shakmaty::{Bitboard, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
 use crate::devices::leds;
+use crate::devices::periodic::Periodic;
 use crate::devices::pia6821::Pia6821;
 use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
@@ -266,7 +267,7 @@ pub struct Machine {
     pins: Pins,
     io: Io,
     cycles: u64,
-    next_tick: u64,
+    tick: Periodic,
 }
 
 debug_by_time!(Machine);
@@ -312,7 +313,7 @@ impl Machine {
             pins,
             io,
             cycles: 0,
-            next_tick: TICK,
+            tick: Periodic::every(TICK),
         }
     }
 
@@ -527,11 +528,10 @@ impl Clocked for Machine {
         let end = self.cycles + (seconds * self.model.clock() as f64) as u64;
         while self.cycles < end {
             let now = self.cycles;
-            if now >= self.next_tick {
+            if self.tick.due(now) {
                 self.pins.ipl = 4;
-                self.next_tick += TICK;
             }
-            let deadline = end.min(self.next_tick);
+            let deadline = end.min(self.tick.at());
             self.io.base = now;
             let bus = &mut self.mem.bus(&mut self.pins, &mut self.io);
             let used = bus68k::run_slice(&mut self.cpu, bus, (deadline - now).max(1) as u32);

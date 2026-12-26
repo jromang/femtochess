@@ -20,13 +20,14 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::periodic::Periodic;
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
 use crate::devices::leds::{self, Duty, LedMatrix, eight};
 pub use crate::follow::Halt;
-use crate::m6502::{self, Chip, Core, Every, Hardware};
+use crate::m6502::{self, Chip, Core, Hardware};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -133,7 +134,7 @@ struct Io {
     /// A pressed square, and when it lets go.
     pressed: Option<Square>,
     release: u64,
-    tick: Every,
+    tick: Periodic,
     now: u64,
     leds: LedMatrix<LEDS>,
 }
@@ -266,7 +267,7 @@ impl Machine {
             keys: [0; 2],
             pressed: None,
             release: 0,
-            tick: Every::cycles(period),
+            tick: Periodic::every(period),
             now: 0,
             leds: LedMatrix::new(3),
         };

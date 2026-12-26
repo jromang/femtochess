@@ -25,6 +25,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::periodic::Periodic;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
@@ -32,7 +33,7 @@ use shakmaty::{Bitboard, Square};
 use crate::devices::board::{Click, Magnets};
 use crate::devices::leds::{self, Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::m6502::{self, Chip, Core, Every, Hardware};
+use crate::m6502::{self, Chip, Core, Hardware};
 
 models! {
     /// The modules, by their MAME set.
@@ -171,7 +172,7 @@ struct Io {
     mux: u8,
     keys: [u8; 2],
     magnets: Magnets,
-    tick: Every,
+    tick: Periodic,
     now: u64,
     leds: LedMatrix<LEDS>,
 }
@@ -295,7 +296,7 @@ impl Machine {
             mux: 0,
             keys: [0; 2],
             magnets: Magnets::start(),
-            tick: Every::cycles(model.irq_period()),
+            tick: Periodic::every(model.irq_period()),
             now: 0,
             leds: LedMatrix::new(8),
         };

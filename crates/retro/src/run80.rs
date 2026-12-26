@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use crate::bus8::{Bus80, Io80, Map, Pins80};
 use crate::cpu::{Cpu, i8080, z80};
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::follow::Halt;
 
 /// A CPU of the 8080 family as the run loop drives it.
@@ -122,68 +123,21 @@ pub(crate) enum Line {
     Board,
 }
 
-/// The periodic signal: a rising edge `hz` times a second, high for `width` cycles; the
-/// fraction of a cycle carried from one period to the next.
+/// The periodic signal and what it drives.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Signal {
     line: Line,
-    whole: u32,
-    rest: u32,
-    hz: u32,
-    carried: u32,
-    width: u32,
-    rise: u64,
-    fall: u64,
-    high: bool,
+    pulse: Pulse,
 }
 
 impl Signal {
     /// A signal of `hz` on `line`, from a `clock` Hz CPU clock, high `width` cycles each time.
     pub(crate) fn new(line: Line, clock: u32, hz: u32, width: u32) -> Signal {
-        let hz = hz.max(1);
-        let whole = clock / hz;
+        let width = width.clamp(1, (clock / hz.max(1)).max(2) - 1);
         Signal {
             line,
-            whole,
-            rest: clock % hz,
-            hz,
-            carried: 0,
-            width: width.clamp(1, whole.max(2) - 1),
-            rise: u64::from(whole),
-            fall: u64::MAX,
-            high: false,
+            pulse: Pulse::new(Periodic::from_first(u64::from(clock), hz), u64::from(width)),
         }
-    }
-
-    /// When the signal next changes.
-    #[inline]
-    fn deadline(&self) -> u64 {
-        if self.high { self.fall } else { self.rise }
-    }
-
-    /// The edge due at `now`, if any: `Some(level)`.
-    #[inline]
-    fn update(&mut self, now: u64) -> Option<bool> {
-        if self.high {
-            if now < self.fall {
-                return None;
-            }
-            self.high = false;
-            return Some(false);
-        }
-        if now < self.rise {
-            return None;
-        }
-        self.high = true;
-        // High at least an instruction, however late the one before ended.
-        self.fall = (self.rise + u64::from(self.width)).max(now + 1);
-        self.rise += u64::from(self.whole);
-        self.carried += self.rest;
-        if self.carried >= self.hz {
-            self.carried -= self.hz;
-            self.rise += 1;
-        }
-        Some(true)
     }
 }
 
@@ -252,7 +206,7 @@ impl Timebase {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         while self.now < end {
-            let signal = self.signal.map_or(u64::MAX, |s| s.deadline());
+            let signal = self.signal.map_or(u64::MAX, |s| s.pulse.at());
             let deadline = end.min(signal).min(bus.io.next_event().max(self.now + 1));
             let budget = (deadline - self.now).min(u64::from(self.to_sample)) as u32;
             // The board is told the cycle count of each instruction.
@@ -280,7 +234,7 @@ impl Timebase {
                 self.to_sample -= done;
             }
             if let Some(signal) = &mut self.signal
-                && let Some(high) = signal.update(self.now)
+                && let Some(high) = signal.pulse.update(self.now)
             {
                 match signal.line {
                     Line::Irq => cpu.set_irq(high),

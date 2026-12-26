@@ -30,6 +30,7 @@ use shakmaty::{Chess, File, Move, Rank, Role, Square};
 
 use crate::cpu::t11::{Bus, Cpu};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
@@ -72,7 +73,7 @@ impl Model {
 
     /// The periodic interrupt's rate (MAME's: measured on the IM-01, approximated on the
     /// IM-05).
-    fn interrupts(self) -> u64 {
+    fn interrupts(self) -> u32 {
         match self {
             Model::Im05 => 512,
             _ => 177,
@@ -279,11 +280,7 @@ pub struct Machine {
     cpu: Cpu,
     io: Io,
     cycles: u64,
-    /// When the next interrupt comes; the period in whole cycles and the rest over the rate.
-    next_tick: u64,
-    tick: u64,
-    rest: u64,
-    carry: u64,
+    tick: Periodic,
 }
 
 debug_by_time!(Machine);
@@ -304,16 +301,12 @@ impl Machine {
             digits: LedMatrix::new(8),
             now: 0,
         };
-        let rate = model.interrupts();
         Machine {
             model,
             cpu: Cpu::new(0x2000),
             io,
             cycles: 0,
-            next_tick: CLOCK / rate,
-            tick: CLOCK / rate,
-            rest: CLOCK % rate,
-            carry: 0,
+            tick: Periodic::from_first(CLOCK, model.interrupts()),
         }
     }
 
@@ -480,18 +473,11 @@ impl Clocked for Machine {
         let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
         let mut slices = 0u32;
         while self.cycles < end {
-            if self.cycles >= self.next_tick {
+            if self.tick.due(self.cycles) {
                 // CP0, CP1 and CP3: priority 6, vector 0100, dropped when acknowledged.
                 self.cpu.hold_cp(0b1011);
-                self.next_tick += self.tick;
-                self.carry += self.rest;
-                let rate = self.model.interrupts();
-                if self.carry >= rate {
-                    self.carry -= rate;
-                    self.next_tick += 1;
-                }
             }
-            let budget = (end.min(self.next_tick) - self.cycles).min(u64::from(SLICE)) as u32;
+            let budget = (end.min(self.tick.at()) - self.cycles).min(u64::from(SLICE)) as u32;
             let mut done = 0u32;
             while done < budget {
                 if self.cpu.waiting() && self.cpu.cp() == 0 {

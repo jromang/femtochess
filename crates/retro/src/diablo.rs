@@ -24,6 +24,7 @@ use shakmaty::{Bitboard, Rank, Square};
 use crate::bus68k::{self, Bus68k, Io68k, Pins, Shared};
 use crate::devices::hd44780::Hd44780;
 use crate::devices::leds::{self, eight};
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, square_named};
@@ -277,16 +278,14 @@ pub struct Machine {
     /// The hash table's 64 KB, which the machine's snapshots share ([`Shared`]).
     hash: Shared<HASH>,
     cycles: u64,
-    ticks: u64,
-    next_tick: u64,
-    irq_until: u64,
+    irq: Pulse,
     pressed_until: u64,
 }
 
 debug_by_time!(Machine);
 
 /// The interrupt: 32.768 kHz / 128, a pulse of 1.38 µs.
-const TICKS: u64 = 256;
+const TICKS: u32 = 256;
 const PULSE_NS: u64 = 1_380;
 /// How long a pressed square of the Scorpio reads pressed (MAME's sensor board delay).
 const PRESSED_MS: u64 = 150;
@@ -331,9 +330,10 @@ impl Machine {
             io,
             hash,
             cycles: 0,
-            ticks: 0,
-            next_tick: model.clock() / TICKS,
-            irq_until: 0,
+            irq: Pulse::fleeting(
+                Periodic::new(model.clock(), TICKS),
+                model.clock() * PULSE_NS / 1_000_000_000,
+            ),
             pressed_until: 0,
         }
     }
@@ -603,27 +603,17 @@ impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let clock = self.model.clock();
         let end = self.cycles + (seconds * clock as f64) as u64;
-        let pulse = clock * PULSE_NS / 1_000_000_000;
         let shared = self.hash.clone();
         let mut hash = shared.lock();
         while self.cycles < end {
             let now = self.cycles;
-            if now >= self.next_tick {
-                self.pins.ipl = 2;
-                self.irq_until = self.next_tick + pulse;
-                self.ticks += 1;
-                self.next_tick = (self.ticks + 1) * clock / TICKS;
-            }
-            if self.pins.ipl != 0 && now >= self.irq_until {
-                self.pins.ipl = 0;
+            if let Some(level) = self.irq.update(now) {
+                self.pins.ipl = if level { 2 } else { 0 };
             }
             if self.io.pressed.is_some() && now >= self.pressed_until {
                 self.io.pressed = None;
             }
-            let mut deadline = end.min(self.next_tick);
-            if self.pins.ipl != 0 {
-                deadline = deadline.min(self.irq_until);
-            }
+            let mut deadline = end.min(self.irq.at());
             if self.io.pressed.is_some() {
                 deadline = deadline.min(self.pressed_until);
             }

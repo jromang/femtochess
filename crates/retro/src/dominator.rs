@@ -20,12 +20,13 @@ use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Press, Ticker};
+use crate::r65c02::{Board, Core, Press};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -230,7 +231,7 @@ impl Machine {
         // The NMI from a 4020's output: a pulse every 8192 cycles.
         Machine {
             model,
-            core: Core::new(mem, io, CLOCK, Ticker::new(0x2000, 1, 1)),
+            core: Core::new(mem, io, CLOCK, Pulse::new(Periodic::every(0x2000), 1)),
             last: None,
         }
     }

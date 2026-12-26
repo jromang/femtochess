@@ -21,6 +21,7 @@ use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
@@ -28,7 +29,7 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
 pub use crate::novag::Key;
-use crate::r65c02::{Board, Core, Press, Ticker};
+use crate::r65c02::{Board, Core, Press};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -54,11 +55,17 @@ impl Model {
 
     /// The IRQ's period, as a fraction of cycles: 482.5 Hz from the Expert's 555, 256 Hz from
     /// the Forte's 32.768 kHz crystal; and the cycles it is held.
-    fn irq(self) -> Ticker {
+    fn irq(self) -> Pulse {
         if self.forte() {
-            Ticker::new(self.clock(), 256, self.clock() * 11 / 1_000_000)
+            Pulse::new(
+                Periodic::from_first(self.clock(), 256),
+                self.clock() * 11 / 1_000_000,
+            )
         } else {
-            Ticker::new(self.clock() * 2, 965, self.clock() * 152 / 10_000_000)
+            Pulse::new(
+                Periodic::from_first(self.clock() * 2, 965),
+                self.clock() * 152 / 10_000_000,
+            )
         }
     }
 

@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Memory};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Square};
 
 use crate::follow::Halt;
@@ -168,13 +169,9 @@ pub(crate) struct Machine6502<W: Wiring> {
     mem: Memory,
     io: W,
     clock: u64,
-    /// Cycles between two IRQs, and how long the line is held.
-    period: u64,
-    pulse: u64,
+    irq: Pulse,
     /// Cycles a pressed square reads pressed ([`PRESS_MS`]).
     press: u64,
-    next_irq: u64,
-    irq_off: u64,
     /// When the pressed square is let go.
     release: u64,
     pressed: Option<Square>,
@@ -205,11 +202,11 @@ impl<W: Wiring> Machine6502<W> {
             mem,
             io,
             clock,
-            period,
-            pulse: (clock * u64::from(clocks.irq_ns) / 1_000_000_000).max(1),
+            irq: Pulse::fleeting(
+                Periodic::every(period),
+                (clock * u64::from(clocks.irq_ns) / 1_000_000_000).max(1),
+            ),
             press: clock * PRESS_MS / 1000,
-            next_irq: period,
-            irq_off: u64::MAX,
             release: u64::MAX,
             pressed: None,
             check: 0,
@@ -255,14 +252,8 @@ impl<W: Wiring> Machine6502<W> {
         let end = self.cycles() + cycles;
         loop {
             let now = self.cycles();
-            if now >= self.next_irq {
-                self.irq_off = self.next_irq + self.pulse;
-                self.next_irq += self.period;
-                self.mem.pins.set_irq(true);
-            }
-            if now >= self.irq_off {
-                self.irq_off = u64::MAX;
-                self.mem.pins.set_irq(false);
+            if let Some(level) = self.irq.update(now) {
+                self.mem.pins.set_irq(level);
             }
             if now >= self.release {
                 self.release = u64::MAX;
@@ -280,11 +271,7 @@ impl<W: Wiring> Machine6502<W> {
                 return Ok(());
             }
             // The IRQ changes only between two slices.
-            self.mem.pins.deadline = end
-                .min(self.next_irq)
-                .min(self.irq_off)
-                .min(self.release)
-                .min(self.check);
+            self.mem.pins.deadline = end.min(self.irq.at()).min(self.release).min(self.check);
             if !self.cpu.run(&mut self.mem.bus(&mut self.io)) {
                 return Err(Halt::Crashed);
             }

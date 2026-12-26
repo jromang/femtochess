@@ -17,6 +17,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
@@ -201,8 +202,8 @@ impl Io65 for Io {
 pub struct Machine {
     model: Model,
     cpu: Core<Io>,
-    next_tick: u64,
-    next_sample: u64,
+    tick: Periodic,
+    look: Periodic,
     /// The board turned round: the Monte Carlo plays White from the top (its ENT at the start,
     /// as Ronco's interface has it).
     turned: bool,
@@ -237,8 +238,8 @@ impl Machine {
         Machine {
             model,
             cpu: Core::new(chip, mem, io),
-            next_tick: model.tick(),
-            next_sample: SAMPLE,
+            tick: Periodic::every(model.tick()),
+            look: Periodic::every(SAMPLE),
             turned: false,
         }
     }
@@ -481,24 +482,21 @@ impl Clocked for Machine {
     /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let tick = self.model.tick();
         loop {
             let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.next_tick += tick;
+            if self.tick.due(now) {
                 self.cpu.mem().pins.set_irq(true);
                 if stop() {
                     return Err(Halt::Stopped);
                 }
             }
-            if now >= self.next_sample {
-                self.next_sample += SAMPLE;
+            if self.look.due(now) {
                 self.cpu.bus().sample();
             }
             if now >= end {
                 return Ok(());
             }
-            let deadline = end.min(self.next_tick).min(self.next_sample);
+            let deadline = end.min(self.tick.at()).min(self.look.at());
             if !self.cpu.run_until(deadline) {
                 return Err(Halt::Crashed);
             }

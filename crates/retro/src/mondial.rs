@@ -24,6 +24,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
@@ -443,8 +444,8 @@ impl Io65 for Io {
 pub struct Machine {
     model: Model,
     cpu: Core<Io>,
-    next_tick: u64,
-    next_sample: u64,
+    tick: Periodic,
+    look: Periodic,
     pressed_until: u64,
     /// The board turned round: the machine plays White from the top (its PLAY or ENT at the
     /// start, as Ronco's interfaces have it).
@@ -489,8 +490,8 @@ impl Machine {
         Machine {
             model,
             cpu: Core::new(model.chip(), mem, io),
-            next_tick: model.tick(),
-            next_sample: SAMPLE,
+            tick: Periodic::every(model.tick()),
+            look: Periodic::every(SAMPLE),
             pressed_until: 0,
             turned: false,
         }
@@ -837,11 +838,9 @@ impl Clocked for Machine {
     /// Runs the machine for `seconds` of its time; `stop` is looked at every tick.
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let tick = self.model.tick();
         loop {
             let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.next_tick += tick;
+            if self.tick.due(now) {
                 let nmi = self.cpu.bus_ref().leds & 0x40 != 0;
                 let pins = &mut self.cpu.mem().pins;
                 match self.model.board() {
@@ -853,11 +852,10 @@ impl Clocked for Machine {
                     return Err(Halt::Stopped);
                 }
             }
-            if now >= self.next_sample {
-                self.next_sample += SAMPLE;
+            if self.look.due(now) {
                 self.cpu.bus().sample();
             }
-            let mut deadline = end.min(self.next_tick).min(self.next_sample);
+            let mut deadline = end.min(self.tick.at()).min(self.look.at());
             if self.cpu.bus_ref().pressed.is_some() {
                 if now >= self.pressed_until {
                     self.cpu.bus().pressed = None;

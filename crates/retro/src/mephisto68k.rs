@@ -26,6 +26,7 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
+use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::mephisto::Key;
@@ -359,7 +360,7 @@ pub struct Machine {
     pins: Pins,
     io: Io,
     cycles: u64,
-    next_tick: u64,
+    tick: Periodic,
 }
 
 debug_by_time!(Machine);
@@ -409,7 +410,7 @@ impl Machine {
             pins,
             io,
             cycles: 0,
-            next_tick: model.clock() / 50,
+            tick: Periodic::every(model.clock() / 50),
         }
     }
 
@@ -580,20 +581,19 @@ impl SensorBoard for Machine {
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let clock = self.model.clock();
-        let (tick, level) = (clock / 50, self.model.irq_level());
+        let level = self.model.irq_level();
         let end = self.cycles + (seconds * clock as f64) as u64;
         let mut count = 0u32;
         let bus = &mut self
             .mem
             .bus(self.model.board(), &mut self.pins, &mut self.io);
         while self.cycles < end {
-            if self.cycles >= self.next_tick {
-                self.next_tick += tick;
+            if self.tick.due(self.cycles) {
                 bus.pins.ipl = level;
             }
             // A step takes at least four clocks. Keep the original stop
             // check at exactly 50,000 instructions even across a long tick.
-            let budget = ((end.min(self.next_tick) - self.cycles) as u32).min(4 * (50_000 - count));
+            let budget = ((end.min(self.tick.at()) - self.cycles) as u32).min(4 * (50_000 - count));
             let (done, steps) = bus68k::run_cycles(&mut self.cpu, bus, budget);
             self.cycles += u64::from(done);
             if bus68k::halted(&self.cpu) {

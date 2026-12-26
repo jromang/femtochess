@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Mem, Memory};
 use crate::devices::leds::{self, Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::m6502;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
@@ -365,8 +366,7 @@ impl Core {
 pub struct Machine {
     model: Model,
     cpu: Core,
-    next_tick: u64,
-    irq_until: u64,
+    irq: Pulse,
     pressed_until: u64,
 }
 
@@ -404,8 +404,7 @@ impl Machine {
         Machine {
             model,
             cpu,
-            next_tick: TICK,
-            irq_until: 0,
+            irq: Pulse::fleeting(Periodic::every(TICK), model.pulse()),
             pressed_until: 0,
         }
     }
@@ -520,16 +519,12 @@ impl PressureBoard for Machine {
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
-        let pulse = self.model.pulse();
         // Run in slices: the IRQ's edges and the pressed square's release fall between two.
         let mut check = self.cpu.cycles() + m6502::STOP_EVERY;
         while self.cpu.cycles() < end {
             let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.irq_until = self.next_tick + pulse;
-                self.next_tick += TICK;
-            }
-            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
+            self.irq.update(now);
+            let pressed_until = self.pressed_until;
             let io = self.cpu.io();
             if io.pressed.is_some() && now >= pressed_until {
                 io.pressed = None;
@@ -540,14 +535,11 @@ impl Clocked for Machine {
                     return Err(Halt::Stopped);
                 }
             }
-            let mut deadline = end.min(self.next_tick).min(check);
-            if now < irq_until {
-                deadline = deadline.min(irq_until);
-            }
+            let mut deadline = end.min(self.irq.at()).min(check);
             if self.cpu.io().pressed.is_some() {
                 deadline = deadline.min(pressed_until);
             }
-            if !self.cpu.run_until(deadline, now < irq_until) {
+            if !self.cpu.run_until(deadline, self.irq.high()) {
                 return Err(Halt::Crashed);
             }
         }

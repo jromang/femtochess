@@ -20,6 +20,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
@@ -28,7 +29,7 @@ use shakmaty::Square;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::via6522::{Output, Via6522};
 pub use crate::follow::Halt;
-use crate::m6502::{self, Chip, Core, Every, Hardware};
+use crate::m6502::{self, Chip, Core, Hardware};
 
 /// The CPU clock: the PAL crystal (4.433619 MHz) divided by 4.
 pub const CLOCK: u64 = 1_108_405;
@@ -129,8 +130,8 @@ struct Io {
     via: Via6522,
     encoder: Encoder,
     keys: [u8; 4],
-    scan: Every,
-    frame: Every,
+    scan: Periodic,
+    frame: Periodic,
     now: u64,
     /// The digits: four rows (PB0–PB3) of segments (port A).
     digits: LedMatrix<32>,
@@ -259,8 +260,8 @@ impl Machine {
             via: Via6522::default(),
             encoder: Encoder::default(),
             keys: [0; 4],
-            scan: Every::new(CLOCK, 500.0),
-            frame: Every::new(CLOCK, 50.0),
+            scan: Periodic::new(CLOCK, 500),
+            frame: Periodic::new(CLOCK, 50),
             now: 0,
             digits: LedMatrix::new(8),
         };

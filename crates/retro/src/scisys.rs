@@ -22,6 +22,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::periodic::Periodic;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
@@ -29,7 +30,7 @@ use shakmaty::{Bitboard, Square};
 use crate::devices::board::{Buttons, Click, Magnets};
 use crate::devices::leds::{self, Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::m6502::{self, Chip, Core, Every, Hardware};
+use crate::m6502::{self, Chip, Core, Hardware};
 
 /// The CPU clock, of both: 2 MHz.
 pub const CLOCK: u64 = 2_000_000;
@@ -168,7 +169,7 @@ struct Io {
     keys: [u8; 3],
     buttons: Buttons,
     magnets: Magnets,
-    tick: Every,
+    tick: Periodic,
     now: u64,
     leds: LedMatrix<LEDS>,
 }
@@ -376,7 +377,7 @@ impl Machine {
             keys: [0; 3],
             buttons: Buttons::default(),
             magnets: Magnets::start(),
-            tick: Every::new(CLOCK, 100.0),
+            tick: Periodic::new(CLOCK, 100),
             now: 0,
             leds: LedMatrix::new(16),
         };

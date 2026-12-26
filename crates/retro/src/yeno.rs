@@ -18,13 +18,14 @@ use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Press, Ticker};
+use crate::r65c02::{Board, Core, Press};
 
 models! {
     /// The machines of this driver, by their MAME set.
@@ -315,7 +316,7 @@ impl Machine {
         };
         // The NMI: a pulse every 8192 cycles.
         Machine {
-            core: Core::new(mem, io, CLOCK, Ticker::new(0x2000, 1, 1)),
+            core: Core::new(mem, io, CLOCK, Pulse::new(Periodic::every(0x2000), 1)),
         }
     }
 

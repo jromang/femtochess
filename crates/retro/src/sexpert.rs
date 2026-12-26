@@ -22,12 +22,13 @@ use std::sync::Arc;
 use crate::bus65::{Io65, Map, Mem, Memory, Pins};
 use crate::devices::hd44780::Hd44780;
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Press, Ticker};
+use crate::r65c02::{Board, Core, Press};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -410,7 +411,12 @@ impl Machine {
         let clock = model.clock();
         Machine {
             model,
-            core: Core::new(mem, io, clock, Ticker::new(clock, 256, model.pulse())),
+            core: Core::new(
+                mem,
+                io,
+                clock,
+                Pulse::new(Periodic::from_first(clock, 256), model.pulse()),
+            ),
         }
     }
 

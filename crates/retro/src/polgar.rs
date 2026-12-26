@@ -21,6 +21,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::periodic::Periodic;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Rank, Square};
@@ -389,7 +390,7 @@ fn pressed_cycles(model: Model) -> u64 {
 pub struct Machine {
     model: Model,
     cpu: Core<Io>,
-    next_tick: u64,
+    tick: Periodic,
     pressed_until: u64,
 }
 
@@ -417,7 +418,7 @@ impl Machine {
         Machine {
             model,
             cpu: Core::new(model.chip(), mem, io),
-            next_tick: TICK,
+            tick: Periodic::every(TICK),
             pressed_until: 0,
         }
     }
@@ -747,8 +748,7 @@ impl Clocked for Machine {
         let end = self.cpu.cycles() + (seconds * self.model.clock() as f64) as u64;
         loop {
             let now = self.cpu.cycles();
-            if now >= self.next_tick {
-                self.next_tick += TICK;
+            if self.tick.due(now) {
                 let bus = self.cpu.bus();
                 if bus.board == Board::Milano {
                     bus.sample();
@@ -758,7 +758,7 @@ impl Clocked for Machine {
                     return Err(Halt::Stopped);
                 }
             }
-            let mut deadline = end.min(self.next_tick);
+            let mut deadline = end.min(self.tick.at());
             if self.cpu.bus_ref().pressed.is_some() {
                 if now >= self.pressed_until {
                     self.cpu.bus().pressed = None;

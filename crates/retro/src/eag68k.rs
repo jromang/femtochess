@@ -38,6 +38,7 @@ use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins, Shared};
 use crate::devices::leds;
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, square_named};
@@ -865,9 +866,7 @@ pub struct Machine {
     link: Link,
     link_slice: u32,
     cycles: u64,
-    ticks: u64,
-    next_tick: u64,
-    irq_until: u64,
+    irq: Pulse,
     pressed_until: u64,
 }
 
@@ -925,9 +924,10 @@ impl Machine {
             link: Link::default(),
             link_slice: LINK_SLICE,
             cycles: 0,
-            ticks: 0,
-            next_tick: model.clock() / 600,
-            irq_until: 0,
+            irq: Pulse::fleeting(
+                Periodic::new(model.clock(), 600),
+                model.clock() * model.pulse_ns() / 1_000_000_000,
+            ),
             pressed_until: 0,
         }
     }
@@ -944,7 +944,6 @@ impl Machine {
     ) -> Result<(), Halt> {
         let clock = self.model.clock();
         let end = self.cycles + (seconds * clock as f64) as u64;
-        let pulse = clock * self.model.pulse_ns() / 1_000_000_000;
         let shared = self.hash.clone();
         let mut hash = shared.lock();
         // A V5 slice lasts just 64 clocks. Keep both memory maps borrowed
@@ -961,22 +960,13 @@ impl Machine {
         let mut io = bus.device::<Io>();
         while self.cycles < end {
             let now = self.cycles;
-            if now >= self.next_tick {
-                io.irq = true;
-                self.irq_until = self.next_tick + pulse;
-                self.ticks += 1;
-                self.next_tick = (self.ticks + 1) * clock / 600;
-            }
-            if io.irq && now >= self.irq_until {
-                io.irq = false;
+            if let Some(level) = self.irq.update(now) {
+                io.irq = level;
             }
             if io.pressed.is_some() && now >= self.pressed_until {
                 io.pressed = None;
             }
-            let mut deadline = end.min(self.next_tick);
-            if io.irq {
-                deadline = deadline.min(self.irq_until);
-            }
+            let mut deadline = end.min(self.irq.at());
             if io.pressed.is_some() {
                 deadline = deadline.min(self.pressed_until);
             }

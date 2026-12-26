@@ -232,7 +232,7 @@ impl Machine {
             pins,
             io,
             // 0x14000 cycles between two interrupts.
-            time: Timebase::new(model.clock(), model.clock() / 0x1_4000, 5),
+            time: Timebase::new(model.clock(), (model.clock() / 0x1_4000) as u32, 5),
         }
     }
 

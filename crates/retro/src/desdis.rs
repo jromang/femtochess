@@ -22,6 +22,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Map, Mem, Memory};
+use crate::devices::periodic::{Periodic, Pulse};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use m68k::{Processor, Size};
@@ -423,9 +424,7 @@ pub struct Machine {
     model: Model,
     core: Core,
     cycles: u64,
-    ticks: u64,
-    next_tick: u64,
-    irq_until: u64,
+    irq: Pulse,
     pressed_until: u64,
 }
 
@@ -510,9 +509,10 @@ impl Machine {
             model,
             core,
             cycles: 0,
-            ticks: 0,
-            next_tick: model.clock() / 600,
-            irq_until: 0,
+            irq: Pulse::fleeting(
+                Periodic::new(model.clock(), 600),
+                model.clock() * model.pulse_ns() / 1_000_000_000,
+            ),
             pressed_until: 0,
         }
     }
@@ -729,26 +729,15 @@ impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let clock = self.model.clock();
         let end = self.cycles + (seconds * clock as f64) as u64;
-        let pulse = clock * self.model.pulse_ns() / 1_000_000_000;
         while self.cycles < end {
             let now = self.cycles;
-            if now >= self.next_tick {
-                self.panel().irq = true;
-                self.irq_until = self.next_tick + pulse;
-                self.ticks += 1;
-                self.next_tick = (self.ticks + 1) * clock / 600;
-            }
-            let (irq_until, pressed_until) = (self.irq_until, self.pressed_until);
-            let mut deadline = end.min(self.next_tick);
+            self.irq.update(now);
+            let (irq, pressed_until) = (self.irq.high(), self.pressed_until);
+            let mut deadline = end.min(self.irq.at());
             let panel = self.panel();
-            if panel.irq && now >= irq_until {
-                panel.irq = false;
-            }
+            panel.irq = irq;
             if panel.pressed.is_some() && now >= pressed_until {
                 panel.pressed = None;
-            }
-            if panel.irq {
-                deadline = deadline.min(irq_until);
             }
             if panel.pressed.is_some() {
                 deadline = deadline.min(pressed_until);

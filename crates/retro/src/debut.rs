@@ -28,6 +28,7 @@ use shakmaty::{CastlingSide, File, Position, Rank, Role, Square};
 
 use crate::cpu::i86::{Bus, I8086};
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
@@ -45,7 +46,7 @@ models! {
 pub const CLOCK: u64 = 5_400_000;
 
 /// The periodic interrupt's rate.
-const INTERRUPTS: u64 = 380;
+const INTERRUPTS: u32 = 380;
 
 impl Model {
     /// The 16 KB ROM as the CPU sees it at 0x4000, from the set's two 8 KB ROMs in order
@@ -225,9 +226,7 @@ pub struct Machine {
     cpu: I8086,
     io: Io,
     cycles: u64,
-    /// When the next interrupt comes; the period in whole cycles and the rest over the rate.
-    next_tick: u64,
-    carry: u64,
+    tick: Periodic,
 }
 
 debug_by_time!(Machine);
@@ -249,8 +248,7 @@ impl Machine {
             cpu: I8086::new(),
             io,
             cycles: 0,
-            next_tick: CLOCK / INTERRUPTS,
-            carry: 0,
+            tick: Periodic::from_first(CLOCK, INTERRUPTS),
         }
     }
 
@@ -394,20 +392,14 @@ impl Clocked for Machine {
         let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
         let mut slices = 0u32;
         while self.cycles < end {
-            if self.cycles >= self.next_tick {
+            if self.tick.due(self.cycles) {
                 self.cpu.hold_irq();
-                self.next_tick += CLOCK / INTERRUPTS;
-                self.carry += CLOCK % INTERRUPTS;
-                if self.carry >= INTERRUPTS {
-                    self.carry -= INTERRUPTS;
-                    self.next_tick += 1;
-                }
             }
             if self.cycles >= self.io.pressed.next_event() {
                 self.io.pressed.service(self.cycles);
             }
             let deadline = end
-                .min(self.next_tick)
+                .min(self.tick.at())
                 .min(self.io.pressed.next_event().max(self.cycles + 1))
                 .min(self.cycles + SLICE);
             let budget = (deadline - self.cycles) as u32;

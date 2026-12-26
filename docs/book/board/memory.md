@@ -5,12 +5,12 @@
 | Thread | Core | Priority | Stack |
 |---|---|---|---|
 | `main` | | | ESP-IDF's main task (`CONFIG_ESP_MAIN_TASK_STACK_SIZE`, 16 KB): starts `app` and waits |
-| `app`: the screen, the session, the card, the small engines built (a vintage machine's ROM unpacked) | 0 | 5 | 96 KB, internal RAM |
+| `app`: the screen, the session, the card, the small engines built (a vintage machine's ROM unpacked) | 0 | 5 | 80 KB, internal RAM |
 | `engine`: Maia read from the card and playing (5 KB of stack measured for each, on the PC with the firmware's optimisation), the tutor's own Maia beside Gaia, a vintage machine, the provisional engine | 1 | 1 | 64 KB, PSRAM with 256 KiB L2 |
 | `v5-sub`: secondary 68000 for the Fidelity V5 | 0 | 1 | 16 KB, PSRAM with 256 KiB L2 |
 | `gaia`: Gaia built and searching, the opponent's or the analysing one's, and the endgame tables' probes before its searches | 1 | 1 | 768 KB, PSRAM (`femtochess_gaia::STACK`; below) |
 | `gaia-helper`: the threads started from `gaia`, with its core, priority and memory: each search's helper (it stops the search, and reads an analysis's lines), gaiachess's reporter (idle) | 1 | 1 | theirs, in PSRAM: 32 KB (`femtochess_gaia::HELPER_STACK`, 2 KB measured), 64 KB (gaiachess's) |
-| `voice`: the voice's clips read from the card and decoded, clip by clip, for the loudspeaker (`femtochess_audio::player`); started with the first voice | 1 | 6: above the engines, Gaia's search and the services' threads | 96 KB, PSRAM (`opus-pure` keeps its buffers on the stack: 50 KB deep on the board, 62 KB under the emulator) |
+| `voice`: the voice's clips read from the card and decoded, clip by clip, for the loudspeaker (`femtochess_audio::player`); started with the first voice | 1 | 6: above the engines, Gaia's search and the services' threads | 96 KB, PSRAM (`opus-pure` keeps its buffers on the stack: 62 KB deep) |
 | `board-reader`: the e-board's link opened, probed, read with the board's protocol, and opened again (`src/usb.rs`); a Bluetooth board looked for and connected (`src/ble.rs`) | 0 | 6 | 16 KB, internal RAM |
 | `touch`: the touch panel read every 20 ms when its interrupt says it has a report, and while a finger is down; its touches queued for `app` (`src/touch.rs`, `femtochess_ui::touch`) | 0 | 6 | 6 KB, internal RAM (1.6 KB used under esp-emu) |
 | `sound`: the samples taken from the application's mixer and written to the codec, the amplifier switched (`src/audio.rs`); started when the application opens the loudspeaker | 0 | 7 | 8 KB, internal RAM |

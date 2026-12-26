@@ -16,7 +16,7 @@ HEAP = re.compile(
 )
 
 # A fault of the processor's, a panic of Rust's, an abort of C's.
-CRASH = r"Guru Meditation|panicked at|abort\(\) was called"
+CRASH = r"Guru Meditation|panicked at|abort\(\) was called|Stack protection fault"
 
 # The stack `src/tasks.rs` gives the updates' thread.
 UPDATE_STACK = 32 * 1024

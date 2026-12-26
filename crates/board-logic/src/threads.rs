@@ -129,8 +129,9 @@ impl Build {
 
     pub const fn driver(&self, driver: Driver) -> Settings {
         match driver {
-            // 5 is ESP-IDF's default for threads.
-            Driver::App => Settings::new(c"app", FIRST, 5, 96 * KB, INTERNAL),
+            // 5 is ESP-IDF's default for threads. 54 KB deep at the most on the board, in a game
+            // with the tutor.
+            Driver::App => Settings::new(c"app", FIRST, 5, 80 * KB, INTERNAL),
             Driver::Assets => Settings::new(c"assets", SECOND, 5, 32 * KB, INTERNAL),
             Driver::Ethernet => Settings::new(c"ethernet", FIRST, 5, 6 * KB, INTERNAL),
             Driver::Improv => Settings::new(c"improv", FIRST, 4, 8 * KB, INTERNAL),
@@ -158,8 +159,7 @@ impl Build {
                 children: Some(c"gaia-helper"),
                 ..Settings::new(c"gaia", SECOND, 1, self.gaia_stack, PSRAM)
             },
-            // `opus-pure`'s decoder keeps its buffers on the stack: 50 KB deep on the board, 62 KB
-            // under the emulator. Above the engines and the threads that take either core at 5 (the
+            // `opus-pure`'s decoder keeps its buffers on the stack: 62 KB deep. Above the engines and the threads that take either core at 5 (the
             // services'), which it holds up while it decodes a sentence (some 0.2 s), so that a
             // search does not hold the voice up.
             ThreadClass::Voice => Settings::new(c"voice", SECOND, 6, 96 * KB, PSRAM),

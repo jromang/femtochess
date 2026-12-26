@@ -123,8 +123,10 @@ pub(crate) fn report_live(when: &str) {
     } else {
         let free = heap();
         info!(
-            "{when}: internal RAM {} KB free, PSRAM {} KB free",
+            "{when}: internal RAM {} KB free, {} KB of it for the DMA (lowest {} KB), PSRAM {} KB free",
             free.internal / 1024,
+            heap::Memory::Dma.free() / 1024,
+            heap::Memory::Dma.lowest() / 1024,
             free.psram / 1024
         );
     }
@@ -135,6 +137,7 @@ pub(crate) fn report_live(when: &str) {
 pub(crate) fn report(when: &str) {
     for (what, memory) in [
         ("internal RAM", heap::Memory::Internal),
+        ("internal RAM for the DMA", heap::Memory::Dma),
         ("PSRAM", heap::Memory::Psram),
     ] {
         let (free, lowest, largest) = (

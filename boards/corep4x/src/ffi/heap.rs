@@ -22,7 +22,7 @@ use std::alloc::{GlobalAlloc, Layout};
 use std::ffi::{c_char, c_void};
 
 use esp_idf_svc::sys::{
-    MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM, esp_rom_printf,
+    MALLOC_CAP_8BIT, MALLOC_CAP_DMA, MALLOC_CAP_INTERNAL, MALLOC_CAP_SPIRAM, esp_rom_printf,
     heap_caps_aligned_alloc, heap_caps_free, heap_caps_get_free_size,
     heap_caps_get_largest_free_block, heap_caps_get_minimum_free_size, heap_caps_malloc,
     heap_caps_realloc, heap_caps_register_failed_alloc_callback,
@@ -33,6 +33,9 @@ use femtochess_board_logic::heap::{HEAP_ALIGN, aligned_offset, is_roomy, plain_s
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Memory {
     Internal,
+    /// The part of the internal RAM that the DMA reaches: what the drivers' buffers and the stacks
+    /// take, and what runs out first.
+    Dma,
     Psram,
 }
 
@@ -40,6 +43,7 @@ impl Memory {
     fn caps(self) -> u32 {
         match self {
             Memory::Internal => MALLOC_CAP_INTERNAL,
+            Memory::Dma => MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA,
             Memory::Psram => MALLOC_CAP_SPIRAM,
         }
     }

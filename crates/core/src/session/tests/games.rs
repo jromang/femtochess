@@ -234,11 +234,7 @@ fn a_position_set_up_on_the_board_starts_a_game() {
     assert_eq!(s.clock().running(), None);
 
     // While setting up, nothing is a move or an error, not even the start position.
-    let endgame: Chess = "8/8/4k3/8/8/4K3/4P3/8 b - - 0 1"
-        .parse::<shakmaty::fen::Fen>()
-        .expect("fen")
-        .into_position(shakmaty::CastlingMode::Standard)
-        .expect("legal");
+    let endgame = femtochess_test_support::position("8/8/4k3/8/8/4K3/4P3/8 b - - 0 1");
     assert!(work(s.on_board(&codes(&Board::new()), T(30))).is_empty());
     assert!(work(s.on_board(&codes(endgame.board()), T(40))).is_empty());
     s.on_tick(T(9000));

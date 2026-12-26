@@ -6,11 +6,11 @@
 //!
 //!     cargo run --release -p femtochess-retro --example promotion_search -- feas [white] [LEVEL]
 
-use femtochess_retro::rom;
+use femtochess_core::preferences::vintage_levels;
+use femtochess_engines::{Engine, Limits};
+use femtochess_retro::{machines, rom};
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position, Role};
-
-const NEVER: fn() -> bool = || false;
 
 fn uci(m: Move) -> String {
     UciMove::from_standard(m).to_string()
@@ -117,101 +117,57 @@ fn hanging(position: &Chess) -> Move {
         .unwrap_or(moves[0])
 }
 
-/// The set's ROMs from the simulator's card.
-fn set_bytes(set: &str) -> Vec<u8> {
+/// The machine of `set`, its ROMs from the simulator's card.
+fn machine(set: &str, level: Option<&str>) -> Box<dyn Engine> {
     let dir = std::path::PathBuf::from(std::env::var("HOME").expect("HOME"))
         .join(".local/share/femtochess/sd/engines/retro");
-    let zip = std::fs::read(dir.join(format!("{set}.zip"))).expect("the set");
-    rom::load_set(&zip, set).expect("the ROMs")
+    let archive = format!("{}.zip", rom::archive_set(set));
+    let zip = std::fs::read(dir.join(archive)).expect("the set");
+    let files = rom::load_set(&zip, set).expect("the ROMs");
+    let mut machine = machines::engine(&files).expect("a machine's set");
+    let quickest = vintage_levels(set).first().map(|level| level.option);
+    if let Some(level) = level.or(quickest) {
+        machine.set_option("Level", level);
+    }
+    machine
 }
 
-macro_rules! search {
-    // A module of several models.
-    ($module:ident, $engine:ident, $set:expr, $level:expr, $white:expr, $seed:expr) => {{
-        use femtochess_retro::$module::{$engine, Model};
-        let Some(model) = Model::of_set($set) else {
-            return false;
-        };
-        let machine = $engine::new(model, &set_bytes($set), $level);
-        search!(@play machine, $white, $seed)
-    }};
-    // A module of one machine.
-    (single $module:ident, $engine:ident, $set:expr, $level:expr, $white:expr, $seed:expr) => {{
-        use femtochess_retro::$module::{$engine, SET};
-        if $set != SET {
-            return false;
+/// A game against the machine; whether it promoted a pawn as wanted.
+fn search(machine: &mut dyn Engine, white: bool, mut seed: u64) -> bool {
+    let mut position = Chess::default();
+    let mut history = vec![position.clone()];
+    let mut moves = Vec::new();
+    for _ in 0..160 {
+        if position.is_game_over() {
+            println!("over: {}", moves.join(" "));
+            break;
         }
-        let machine = $engine::new(&set_bytes($set), $level);
-        search!(@play machine, $white, $seed)
-    }};
-    (@play $machine:expr, $white:expr, $seed:expr) => {{
-        let mut machine = $machine;
-        let mut position = Chess::default();
-        let mut history = vec![position.clone()];
-        let mut moves = Vec::new();
-        let mut seed: u64 = $seed;
-        for _ in 0..160 {
-            if position.is_game_over() {
-                println!("over: {}", moves.join(" "));
-                break;
-            }
-            let m = if (position.turn() == Color::White) == $white {
-                let Some(m) = machine.find(&position, &history, &NEVER) else {
-                    // Some machines show nothing that reads as a move late in such games.
-                    println!("no move: {}", moves.join(" "));
-                    return false;
-                };
-                if m.is_promotion() {
-                    moves.push(uci(m));
-                    if std::env::var_os("UNDER").is_some() && m.promotion() == Some(Role::Queen) {
-                        println!("queen: {}", moves.join(" "));
-                        return false;
-                    }
-                    println!("{}", moves.join(" "));
-                    return true;
-                }
-                m
-            } else {
-                giving(&position, &mut seed)
+        let m = if (position.turn() == Color::White) == white {
+            let Some(found) = machine.go(&position, &history, &Limits::default()) else {
+                // Some machines show nothing that reads as a move late in such games.
+                println!("no move: {}", moves.join(" "));
+                return false;
             };
-            moves.push(uci(m));
-            position.play_unchecked(m);
-            history.push(position.clone());
-        }
-        println!("none: {}", moves.join(" "));
-        false
-    }};
-}
-
-fn run(set: &str, white: bool, seed: u64, level: Option<&str>) -> bool {
-    let csc = if set == "super9cc" { "a1" } else { "1" };
-    let fidelity = |quickest| level.unwrap_or(quickest);
-    let level = level.unwrap_or("1");
-    (|| search!(elite, Elite, set, fidelity("a1"), white, seed))()
-        || (|| search!(csc, Csc, set, fidelity(csc), white, seed))()
-        || (|| search!(sc9, Sensory9, set, fidelity("1"), white, seed))()
-        || (|| search!(sc12, Sensory12, set, fidelity("1"), white, seed))()
-        || (|| search!(elegance, Elegance, set, fidelity("1"), white, seed))()
-        || (|| search!(chesster, Chesster, set, fidelity("a1"), white, seed))()
-        || (|| search!(single intchess, IntelligentChess, set, level, white, seed))()
-        || (|| search!(single prodigy, Prodigy, set, level, white, seed))()
-        || (|| search!(single companion, Companion, set, level, white, seed))()
-        || (|| search!(single conic, Conic, set, level, white, seed))()
-        || (|| search!(single chessmate, Chessmate, set, level, white, seed))()
-        || (|| search!(stratos, Stratos, set, level, white, seed))()
-        || (|| search!(superstar, Superstar, set, level, white, seed))()
-        || (|| search!(mark5, Mark5, set, level, white, seed))()
-        || (|| search!(scisys, SciSys, set, level, white, seed))()
-        || (|| search!(ssystem3, SuperSystem, set, level, white, seed))()
-        || (|| search!(conchess, Conchess, set, level, white, seed))()
-        || (|| search!(mondial, Mondial, set, level, white, seed))()
-        || (|| search!(dominator, Sphinx, set, level, white, seed))()
-        || (|| search!(sexpert, SuperExpert, set, level, white, seed))()
-        || (|| search!(cexpert, Constellation, set, level, white, seed))()
-        || (|| search!(yeno, Yeno, set, level, white, seed))()
-        || (|| search!(polgar, Polgar, set, level, white, seed))()
-        || (|| search!(montec, MonteCarlo, set, level, white, seed))()
-        || (|| search!(desdis, Designer, set, level, white, seed))()
+            let m = found.best;
+            if m.is_promotion() {
+                moves.push(uci(m));
+                if std::env::var_os("UNDER").is_some() && m.promotion() == Some(Role::Queen) {
+                    println!("queen: {}", moves.join(" "));
+                    return false;
+                }
+                println!("{}", moves.join(" "));
+                return true;
+            }
+            m
+        } else {
+            giving(&position, &mut seed)
+        };
+        moves.push(uci(m));
+        position.play_unchecked(m);
+        history.push(position.clone());
+    }
+    println!("none: {}", moves.join(" "));
+    false
 }
 
 fn main() {
@@ -224,7 +180,7 @@ fn main() {
         .unwrap_or(12);
     for seed in 1..=seeds {
         println!("seed {seed}");
-        if run(&set, white, seed, level.as_deref()) {
+        if search(&mut *machine(&set, level.as_deref()), white, seed) {
             break;
         }
     }

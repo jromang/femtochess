@@ -8,10 +8,13 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+femtochess-http-server.workspace = true
 femtochess-i18n.workspace = true
 femtochess-platform.workspace = true
-getrandom.workspace = true
+femtochess-random = { workspace = true, features = ["secret"] }
+data-encoding.workspace = true
 log.workspace = true
+percent-encoding.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

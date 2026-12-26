@@ -9,6 +9,9 @@ from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from femtotools import MACHINES, machines
+
 DEFAULT_OPENINGS = ("b1a3", "g2g4")
 MOVES = [f"{file}2{file}{rank}" for rank in "34" for file in "abcdefgh"]
 MOVES += ["b1a3", "b1c3", "g1f3", "g1h3"]
@@ -25,32 +28,10 @@ def parse_openings(value: str) -> list[str]:
     return moves
 
 
-SHARED_ARCHIVES = {
-    "feagv2": "feagv4b",
-    "feagv3": "feagv4a",
-    "feagv6": "feagv7b",
-    "feagv6_oc": "feagv7b",
-    "feagv7a_oc": "feagv7a",
-    "feagv7c_oc": "feagv7c",
-    "feagv9": "feagv7",
-    "feagv9_oc": "feagv7",
-    "feagv9a": "feagv7a",
-    "feagv9a_oc": "feagv7a",
-    "feagv9b": "feagv7b",
-    "feagv9b_oc": "feagv7b",
-    "feagv9c": "feagv7c",
-    "feagv9c_oc": "feagv7c",
-    "gen32_oc": "gen32",
-    "gen32a_oc": "gen32a",
-    "gen32l_oc": "gen32l",
-    "berl16l_oc": "berl16l",
-    "osa_maestrod2": "osa_analyst",
-    "osa_analystc1": "osa_maestroc1",
-    "osa_analystc2": "osa_maestroc2",
-    "osa_analystc3": "osa_maestroc3",
-    "osa_analystd1": "osa_maestro",
-    "osa_analystdp": "osa_maestrodp",
-    "osa_analystdpp": "osa_maestrodpp",
+ARCHIVES = {
+    machine["set"]: machine["archive"]
+    for machine in machines(MACHINES.read_text(encoding="utf-8"))
+    if machine["archive"]
 }
 
 
@@ -74,11 +55,7 @@ def measure_phases(
     build: Path, rom: Path, phases: Sequence[str], env: Mapping[str, str] | None
 ) -> tuple[Timings, str | None] | None:
     """Keep raw instruction counts for aggregate or paired measurements."""
-    archive = rom
-    if rom.stem in ("tascr40", "tascr40a", "tascr40b", "tascr40g"):
-        archive = rom.with_name(rom.name.replace("tascr40", "tascr30"))
-    elif rom.stem in SHARED_ARCHIVES:
-        archive = rom.with_name(SHARED_ARCHIVES[rom.stem] + ".zip")
+    archive = rom.with_name(ARCHIVES.get(rom.stem, rom.stem) + ".zip")
     with archive.open("rb") as data:
         run = subprocess.run(
             ["qemu-riscv32", "-plugin", build / "phases.so", build / "bench", rom.stem],

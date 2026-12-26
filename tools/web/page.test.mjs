@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
+import { refusals } from "../../crates/web/assets/errors.js";
 import { crc32, zip } from "../installer/roms.js";
 import { Device, START, watching } from "./device.mjs";
 import { Page } from "./page.mjs";
@@ -136,15 +137,14 @@ test("the game's commands carry the position they are meant for", async (t) => {
     [{}, "{pause}", "pause"],
     [{ paused: true }, "{resume}", "resume"],
     [{ paused: false, ply: 2 }, "{take-back}", "undo"],
-    [{ moveNow: true, phase: "thinking" }, "{move-now}", "now"],
-    [{ switchSides: true, moveNow: false, phase: "turn" }, "{switch-sides}", "switch"],
+    [{ moveNow: true, phase: "thinking" }, "{move-now}", "moveNow"],
+    [{ switchSides: true, moveNow: false, phase: "turn" }, "{switch-sides}", "switchSides"],
   ]) {
     page.device.push(changes);
     await page.settle();
     await page.click(name);
-    const { id, ply, position, ...rest } = page.device.actions.at(-1);
-    assert.equal(rest.op, op);
-    assert.deepEqual([id, ply, position], [7, page.device.state.ply, START]);
+    const game = { id: 7, ply: page.device.state.ply, fen: START };
+    assert.deepEqual(page.device.actions.at(-1), { op, game });
   }
 });
 
@@ -194,7 +194,7 @@ test("the interface speaks the browser's language, else English", async (t) => {
 test("each failure has its own message", async (t) => {
   const page = await open(t);
   page.expected = ["request-refused", "board-unreachable", "choose-a-file", "invalid-backup"];
-  page.device.refused.add("undo");
+  page.device.refused.set("undo", "notNow");
   page.device.push({ ply: 2, phase: "turn" });
   await page.settle();
   await page.click("{take-back}");
@@ -215,6 +215,41 @@ test("each failure has its own message", async (t) => {
   await page.until(() => page.text("#sheet").includes(wanted), "the ZIP should be refused");
 });
 
+test("no two refusals of the board read alike, in any language", async () => {
+  const ids = Object.values(refusals);
+  for (const language of ["en", "fr", "de", "nl", "es", "it"]) {
+    const texts = (await import(`../../crates/web/assets/locale/${language}.js`)).default;
+    assert.equal(new Set(ids.map((id) => texts[id])).size, ids.length, language);
+  }
+});
+
+test("the player reads why the board refuses, whatever the reason", async (t) => {
+  const page = await open(t);
+  page.device.push({ ply: 2, phase: "turn" });
+  await page.settle();
+  for (const [code, id] of Object.entries(refusals)) {
+    page.expected.push(id);
+    page.device.refused.set("undo", code);
+    await page.click("{take-back}");
+    assert.equal(page.text("#notice"), page.words[id]);
+  }
+  // Not one of the API's: another version's, or not a refusal at all.
+  page.expected.push("page-outdated");
+  page.device.refused.set("undo", "novelty");
+  await page.click("{take-back}");
+  page.says("#notice", "{page-outdated}");
+});
+
+test("a profile that the device refuses says why, and stays open", async (t) => {
+  const page = await open(t);
+  page.expected = ["profiles-changed"];
+  await page.click("{new-game}");
+  page.answers.prompt = "Rapid";
+  page.device.refused.set("saveProfile", "staleProfiles");
+  await page.click("{save-on-device}");
+  page.says("#sheet", "{profiles-changed}");
+});
+
 // ---- A new game ----
 
 test("a new game starts with what the dialog shows", async (t) => {
@@ -225,19 +260,20 @@ test("a new game starts with what the dialog shows", async (t) => {
   await page.fill("{side}", "Black");
   await page.fill("Elo", "1700");
   await page.click("{start}");
-  const { op, engine, color, elo, clock, level, module } = page.device.actions.at(-1);
-  assert.deepEqual(
-    { op, engine, color, elo, clock, level, module },
-    {
-      op: "start",
-      engine: "HumanLike",
-      color: "Black",
-      elo: 1700,
-      clock: "5+3",
-      level: 1,
-      module: "auto",
-    },
-  );
+  const { op, profile } = page.device.actions.at(-1);
+  assert.equal(op, "start");
+  assert.deepEqual(profile, {
+    engine: "HumanLike",
+    color: "Black",
+    elo: 1700,
+    vintage: "microchess",
+    level: 1,
+    module: "auto",
+    clock: "5+3",
+    voicePack: "alan",
+    bookFile: "a.bin",
+    tutor: "off",
+  });
   assert.equal(page.$("#modal").open, false);
 });
 
@@ -260,7 +296,7 @@ test("a vintage opponent shows its levels and modules in place of the clock", as
   await page.fill("{level}", "3");
   await page.fill("{module}", "hg440");
   await page.click("{start}");
-  const { vintage, level, module } = page.device.actions.at(-1);
+  const { vintage, level, module } = page.device.actions.at(-1).profile;
   assert.deepEqual({ vintage, level, module }, { vintage: "mm4", level: 3, module: "hg440" });
 });
 
@@ -362,10 +398,10 @@ test("a game is replayed with its notes, and played again from a position", asyn
   await page.click("{end}");
   assert.match(page.text("#panel"), /3 \/ 3/);
   await page.click("{play-from-here}");
-  const { op, value, moves, confirmed } = page.device.actions.findLast((a) => a.op === "position");
+  const { fen, moves, confirmed } = page.device.actions.findLast((a) => a.op === "play");
   assert.deepEqual(
-    { op, value, moves, confirmed },
-    { op: "position", value: START, moves: "e2e4 e7e5 g1f3", confirmed: true },
+    { fen, moves, confirmed },
+    { fen: START, moves: "e2e4 e7e5 g1f3", confirmed: { paused: false } },
   );
   assert.equal(page.asked.length, 1);
 });
@@ -393,7 +429,7 @@ test("a finished game is analysed, and its turning point trained", async (t) => 
   await page.click("{add-to-training}");
   await page.click("{train}", "#panel");
   assert.equal(page.$$("article").length, 1);
-  assert.equal(device.log.filter((op) => op === "endExplore").length, 1);
+  assert.equal(device.log.filter((op) => op === "endTrial").length, 1);
 });
 
 test("results count wins from the player's side", async (t) => {
@@ -473,10 +509,10 @@ test("a repertoire is completed, saved and trained on the board", async (t) => {
     /1\. e4 1\.\.\. c5 \{Sicilian\}/,
   );
   await page.click("{physical-board}");
-  const { op, value, side, confirmed } = page.device.actions.at(-1);
+  const { op, name, side, confirmed } = page.device.actions.at(-1);
   assert.deepEqual(
-    { op, value, side, confirmed },
-    { op: "trainOpening", value: "study.pgn", side: "white", confirmed: true },
+    { op, name, side, confirmed },
+    { op: "train", name: "study.pgn", side: "white", confirmed: { paused: false } },
   );
   await page.click("{back}");
   assert.equal(page.$$("article").length, 2);
@@ -484,7 +520,7 @@ test("a repertoire is completed, saved and trained on the board", async (t) => {
 
 test("unsaved changes to a repertoire are not lost without a question", async (t) => {
   const page = await open(t, { device: withStudy() });
-  page.expected = ["request-refused"];
+  page.expected = ["repertoire-changed"];
   await page.click("{games}");
   await page.fill("{collection}", "repertoires");
   await page.click("{edit-repertoire}");
@@ -542,14 +578,14 @@ test("a diagram is edited, checked by the board and played", async (t) => {
   await page.click("PNG");
   assert.equal(page.downloads[0].name, "FemtoChess.png");
   await page.click("{play-from-here}");
-  assert.equal(page.device.actions.at(-1).op, "position");
+  assert.equal(page.device.actions.at(-1).op, "play");
 });
 
 for (const sensor of ["pieces", "occupancy"])
   test(`the board is set up under guidance, with ${sensor}`, async (t) => {
     const page = await open(t);
     if (sensor === "occupancy")
-      page.device.push({ actual: null, occupied: occupied(START.split(" ")[0]) });
+      page.device.push({ actual: undefined, occupied: occupied(START.split(" ")[0]) });
     await page.click("{analyse}");
     await page.square("e2", "e4");
     assert.match(page.field("FEN").value, / b KQkq e3 0 1$/);
@@ -570,15 +606,15 @@ for (const sensor of ["pieces", "occupancy"])
 
 test("variations are explored beside the game, and the game resumes", async (t) => {
   const device = new Device();
-  device.explored = (fen, { elo }) => ({
+  device.explored = (fen, compare) => ({
     lines: [{ moves: fen === START ? ["e2e4", "e7e5"] : ["g8f6"], score: "+0.3", dtz: null }],
     moves: [{ uci: "e2e4", wins: 1, draws: 0, losses: 0, rating: 1650 }].slice(
       fen === START ? 0 : 1,
     ),
     depth: 12,
     opening: "A00 · Start",
-    ...(elo ? { maia: [{ uci: "d2d4", probability: 0.625 }] } : {}),
-    sample: { source: "fixture", range: [1600, 1799], games: 2 },
+    ...(compare ? { maia: [{ uci: "d2d4", probability: 0.625 }] } : {}),
+    sample: { source: "fixture", range: { from: 1600, to: 1799 }, games: 2 },
   });
   const page = await open(t, { device });
   await page.click("{explore-variations}");
@@ -588,7 +624,8 @@ test("variations are explored beside the game, and the game resumes", async (t) 
   await page.advance(200);
   assert.match(page.text(".report .comparison"), /62[.,]5\s?%/);
   assert.match(page.text(".report .comparison"), /50\s?%/);
-  assert.equal(page.device.actions.findLast((a) => a.op === "explore").elo, 1600);
+  const { compare } = page.device.actions.findLast((a) => a.op === "explore");
+  assert.deepEqual(compare, { elo: 1600, band: false });
   await page.square("e2", "e4");
   await page.square("c7", "c5");
   assert.ok(page.button("1… c5"));
@@ -598,21 +635,18 @@ test("variations are explored beside the game, and the game resumes", async (t) 
   await page.square("d7", "d5");
   assert.equal(page.$$("#board canvas").length, 1);
   await page.click("{return-to-game}");
-  assert.equal(
-    page.device.actions.findLast((a) => a.op === "endExplore").revision,
-    device.revision,
-  );
+  assert.equal(page.device.actions.findLast((a) => a.op === "endTrial").trial, device.revision);
   assert.ok(page.button("{new-game}"));
 });
 
 test("an exploration the board refuses goes back to the game", async (t) => {
   const page = await open(t);
-  page.expected = ["request-refused", "request-refused"];
-  page.device.refused.add("explore");
+  page.expected = ["game-changed", "game-changed"];
+  page.device.refused.set("explore", "staleGame");
   await page.click("{explore-variations}");
   await page.advance(200);
   assert.ok(page.button("{new-game}"));
-  assert.ok(page.shown(page.$("#notice")));
+  page.says("#notice", "{game-changed}");
 });
 
 test("the player's own games answer in the explorer", async (t) => {
@@ -701,7 +735,7 @@ test("a promotion that the sensors cannot tell is asked for", async (t) => {
       ],
     },
   });
-  page.device.push({ actual: null, occupied: occupied(start) });
+  page.device.push({ actual: undefined, occupied: occupied(start) });
   await page.click("{train}");
   await page.click("{puzzle-collections}");
   await page.fill("{collection}", "Promotions");
@@ -760,7 +794,7 @@ test("the player's own words are never translated", async (t) => {
       trainees: { names: ["Black"], current: "Black" },
     },
   });
-  page.device.settings.books = ["Games"];
+  page.device.settings.books = [{ id: "a.bin", name: "Games" }];
   page.device.repertoires.set("White", Buffer.from("not a game e9"));
   await page.click("{train}");
   assert.equal(page.field("{player}").selectedOptions[0].textContent, "Black");
@@ -780,7 +814,7 @@ test("the vintage collection is filtered, and a favourite kept", async (t) => {
   const page = await open(t);
   await page.click("{vintage}");
   assert.equal(page.$$("article").length, 2);
-  await page.fill("{vintage}", "favorites");
+  await page.fill("{vintage}", "favourites");
   assert.match(page.text("article"), /Mark V/);
   await page.click("★");
   assert.equal(page.$$("article").length, 0);
@@ -835,14 +869,22 @@ test("ROMs found nowhere are said, and nothing is sent", async (t) => {
 test("a setting goes to the board as it is chosen", async (t) => {
   const page = await open(t);
   await page.click("{settings}");
-  await page.fill("{tutor}", "1");
-  assert.deepEqual(["tutor", 1], [page.device.actions.at(-1).op, page.device.actions.at(-1).value]);
+  const last = () => {
+    const { game, ...command } = page.device.actions.at(-1);
+    return command;
+  };
+  await page.fill("{tutor}", "mistakes");
+  assert.deepEqual(last(), { op: "setTutor", tutor: "mistakes" });
   await page.fill("{language}", "fr");
-  assert.equal(page.device.actions.at(-1).value, "fr");
-  await page.fill("{book}", "1");
-  assert.equal(page.device.actions.at(-1).op, "book");
+  assert.deepEqual(last(), { op: "setLanguage", language: "fr" });
+  await page.fill("{book}", "b.bin");
+  assert.deepEqual(last(), { op: "setBook", book: "b.bin" });
+  await page.fill("{sound}", "all");
+  assert.deepEqual(last(), { op: "setSound", sound: "all" });
+  await page.fill("{voice}", "");
+  assert.deepEqual(last(), { op: "setVoice", voice: null });
   await page.click("▶");
-  assert.equal(page.device.actions.at(-1).op, "sample");
+  assert.deepEqual(last(), { op: "tryVoice" });
   await page.click("{download}");
   assert.equal(JSON.parse(await page.downloads[0].blob.text()).version, "0.1.0");
 });
@@ -862,21 +904,21 @@ test("updates are chosen, downloaded and handed to the device", async (t) => {
   await page.click("{settings}");
   page.device.offline = true;
   await page.click("{updates}");
-  page.says("#sheet", "{offline}");
+  page.says("#sheet", "{board-unreachable}");
   page.device.offline = false;
   await page.advance(2500);
   assert.match(page.text("#sheet"), /Version 0\.2\.0/);
   await page.fill(page.$("#sheet input[type=checkbox]"), true);
-  const choice = page.device.actions.findLast((a) => a.op === "updateChoice");
-  assert.deepEqual([choice.value, choice.selected, choice.revision], [1, true, 4]);
+  const choice = page.device.actions.findLast((a) => a.op === "chooseOffer");
+  assert.deepEqual([choice.offer, choice.selected, choice.revision], [1, true, 4]);
   await page.click("{next}", "#sheet");
-  assert.equal(page.device.actions.at(-1).value, 1);
+  assert.equal(page.device.actions.at(-1).page, 1);
   await page.click("Download 3 MB");
   assert.ok(page.device.log.includes("downloadUpdate"));
   Object.assign(page.device.updates, { ready: true, download: null, revision: 5 });
   await page.advance(2500);
   await page.click("{open-on-device}");
-  assert.ok(page.device.log.includes("updates"));
+  assert.ok(page.device.log.includes("openUpdates"));
   await page.click("{close}");
   const requests = page.device.actions.length;
   await page.advance(10000);

@@ -3,43 +3,23 @@
 //! decoding and keys follow Sandro Ronco's mame-chessengine interfaces.
 //! The first Ivan executes code from its speech ROM too. Speech is not played.
 use crate::cpu::h8::{Board, Core, Part};
-use crate::follow::{Clocked, Follower, Halt, Hands, Shown, move_from_to};
-use crate::keypad::square_shown;
-use crate::mephisto::{Key, segment_char};
-use crate::sensors::{self, SensorBoard};
-use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{Chess, Move, Position, Role, Square};
-use std::time::Duration;
+use crate::devices::board::START;
+use crate::devices::seg7;
+use crate::follow::{Clocked, Halt, Hands, Shown, move_from_to};
+use crate::opponent::{Program, number_in};
+use crate::player::sensors::{self, SensorBoard};
+use crate::rom::VerifiedSet;
+use shakmaty::{Chess, Move, Role, Square};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Ivanto,
-    Ivant,
-    Igor,
-    Egrandmas,
-}
-impl Model {
-    pub const ALL: [Self; 4] = [Self::Ivanto, Self::Ivant, Self::Igor, Self::Egrandmas];
-    pub fn of_set(set: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|m| m.set() == set)
-    }
-    pub fn set(self) -> &'static str {
-        match self {
-            Self::Ivanto => "ivanto",
-            Self::Ivant => "ivant",
-            Self::Igor => "igor",
-            Self::Egrandmas => "egrandmas",
-        }
-    }
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Ivanto => "Ivan the Terrible 1996",
-            Self::Ivant => "Ivan the Terrible 1997",
-            Self::Igor => "Igor 1997",
-            Self::Egrandmas => "Grandmaster 1997",
-        }
+models! {
+    pub enum Model {
+        Ivanto = "ivanto",
+        Ivant = "ivant",
+        Igor = "igor",
+        Egrandmas = "egrandmas",
     }
 }
+
 #[derive(Clone)]
 struct Io {
     bank: std::sync::Arc<[u8]>,
@@ -203,8 +183,7 @@ impl std::fmt::Debug for Machine {
             .field("model", &self.core.board.model)
             .field("seconds", &self.core.seconds())
             .field("pc", &self.core.cpu.pc)
-            .field("display", &self.display_text())
-            .field("digits", &self.display())
+            .field("digits", &self.core.board.digits())
             .field("lcd", &self.core.board.lcd)
             .field("latch", &self.core.board.latch)
             .field("port", &self.core.board.port)
@@ -212,7 +191,7 @@ impl std::fmt::Debug for Machine {
     }
 }
 impl Machine {
-    pub fn new(model: Model, set: &[u8]) -> Self {
+    pub fn new(model: Model, set: &VerifiedSet) -> Self {
         let (part, clock) = match model {
             Model::Ivanto => (Part::H83256, 10_000_000),
             Model::Ivant => (Part::H83216, 12_000_000),
@@ -220,7 +199,7 @@ impl Machine {
         };
         let mut board = Io {
             bank: if model == Model::Ivanto {
-                set.get(0x8000..).unwrap_or_default().into()
+                set.bytes().get(0x8000..).unwrap_or_default().into()
             } else {
                 std::sync::Arc::default()
             },
@@ -233,15 +212,15 @@ impl Machine {
             pins: (0, 0, 0),
         };
         if model == Model::Egrandmas {
-            board.lines[..8].copy_from_slice(&Chess::default().board().occupied().0.to_le_bytes());
+            board.lines[..8].copy_from_slice(&START.0.to_le_bytes());
         }
         Self {
             core: Core::new(
                 part,
                 if model == Model::Ivanto {
-                    &set[..set.len().min(0x8000)]
+                    &set.bytes()[..set.bytes().len().min(0x8000)]
                 } else {
-                    set
+                    set.bytes()
                 },
                 clock,
                 board,
@@ -251,21 +230,7 @@ impl Machine {
     fn model(&self) -> Model {
         self.core.board.model
     }
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        if self.model() == Model::Egrandmas {
-            return self.core.run(seconds, stop);
-        }
-        // P64-P66 double as IRQ pins. MAME polls the input lines every millisecond.
-        let ms = (seconds * 1000.).round() as u32;
-        for _ in 0..ms {
-            let inputs = self.core.board.inputs();
-            for i in 0..3 {
-                self.core.irq(i, inputs & (16 << i) == 0);
-            }
-            self.core.run(0.001, stop)?;
-        }
-        Ok(())
-    }
+
     fn touch(
         &mut self,
         row: usize,
@@ -305,14 +270,13 @@ impl Machine {
             // The arrows wrap at 100. Look at the LCD after every press. A
             // multiplexed digit may be in transition for one refresh.
             for _ in 0..60 {
-                let [label, _, tens, units] = self.display();
-                let digit = |pattern: u8| {
-                    [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f]
-                        .iter()
-                        .position(|&s| s == pattern)
-                        .map(|n| n as u8)
+                let [label, _, tens, units] = self.core.board.digits();
+                let tens = if tens == 0 {
+                    Some(0)
+                } else {
+                    seg7::digit(tens)
                 };
-                let current = digit(units).zip(if tens == 0 { Some(0) } else { digit(tens) });
+                let current = seg7::digit(units).zip(tens);
                 let Some((u, t)) = current.filter(|_| label == 0x38) else {
                     self.run(0.05, stop)?;
                     continue;
@@ -338,12 +302,6 @@ impl Machine {
     }
 }
 impl SensorBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
-    }
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
     fn set_square(
         &mut self,
         s: Square,
@@ -363,43 +321,6 @@ impl SensorBoard for Machine {
         } else {
             self.touch(s.file() as usize, 128 >> (s.rank() as u8), 1.5, stop)
         }
-    }
-    fn display(&self) -> [u8; 4] {
-        self.core.board.digits()
-    }
-    fn display_text(&self) -> String {
-        self.display().into_iter().map(segment_char).collect()
-    }
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::E5,
-            Role::Bishop => Key::D4,
-            Role::Knight => Key::C3,
-            _ => Key::F6,
-        }
-    }
-    fn promotion_entered(&self) -> bool {
-        false
-    }
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        None
-    }
-    fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let (row, bit) = match (self.model(), key) {
-            (Model::Egrandmas, Key::Cl) => (8, 32),
-            (_, Key::Cl) => (9, 16),
-            (Model::Ivanto, Key::F6) => (9, 2),
-            (Model::Egrandmas, Key::F6) => (9, 8),
-            (_, Key::F6) => (8, 4),
-            (Model::Egrandmas, Key::D4) => (9, 16),
-            (_, Key::D4) => (9, 4),
-            (Model::Ivant | Model::Igor, Key::C3) => (9, 128),
-            (_, Key::C3) => (9, 64),
-            (Model::Ivant | Model::Igor, Key::E5) => (9, 64),
-            (_, Key::E5) => (9, 128),
-            _ => return Err(Halt::Crashed),
-        };
-        self.touch(row, bit, seconds, stop)
     }
     fn promotion_after(
         &mut self,
@@ -421,9 +342,9 @@ impl SensorBoard for Machine {
         }
     }
     fn shown_move(&mut self, pos: &Chess) -> Option<Move> {
-        let [a, b, c, d] = self.display();
-        let from = square_shown(a, b)?;
-        let to = square_shown(c, d)?;
+        let [a, b, c, d] = self.core.board.digits();
+        let from = seg7::square(a, b)?;
+        let to = seg7::square(c, d)?;
         let (row, bits) = match self.model() {
             Model::Ivanto => (1, [9, 7, 6, 4]),
             _ => (0, [14, 16, 17, 19]),
@@ -437,11 +358,40 @@ impl SensorBoard for Machine {
         };
         move_from_to(pos, from, to, role)
     }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let (row, bit) = match (self.model(), role) {
+            (Model::Ivanto, Role::Queen) => (9, 2),
+            (Model::Egrandmas, Role::Queen) => (9, 8),
+            (_, Role::Queen) => (8, 4),
+            (Model::Egrandmas, Role::Bishop) => (9, 16),
+            (_, Role::Bishop) => (9, 4),
+            (Model::Ivant | Model::Igor, Role::Knight) => (9, 128),
+            (_, Role::Knight) => (9, 64),
+            (Model::Ivant | Model::Igor, Role::Rook) => (9, 64),
+            (_, Role::Rook) => (9, 128),
+            _ => return Err(Halt::Crashed),
+        };
+        self.touch(row, bit, sensors::FINGER, stop)
+    }
 }
 impl Clocked for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
+    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if self.model() == Model::Egrandmas {
+            return self.core.run(seconds, stop);
+        }
+        // P64-P66 double as IRQ pins. MAME polls the input lines every millisecond.
+        let ms = (seconds * 1000.).round() as u32;
+        for _ in 0..ms {
+            let inputs = self.core.board.inputs();
+            for i in 0..3 {
+                self.core.set_irq(i, inputs & (16 << i) == 0);
+            }
+            self.core.run(0.001, stop)?;
+        }
+        Ok(())
     }
+
     fn seconds(&self) -> f64 {
         self.core.seconds()
     }
@@ -462,89 +412,20 @@ impl Hands for Machine {
         sensors::answer(self, p, longest, stop)
     }
 }
-#[derive(Clone, Debug)]
-pub struct Ivan {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-fn level_number(level: &str) -> Option<u8> {
-    level.parse().ok().filter(|n| (1..=100).contains(n))
-}
-impl Ivan {
-    pub fn new(model: Model, set: &[u8], level: &str) -> Self {
-        Self {
-            model,
-            fresh: Machine::new(model, set),
-            level: level_number(level).unwrap_or(6),
-            follower: Follower::default(),
-        }
-    }
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.follower.find(
-            || {
-                let mut machine = self.fresh.clone();
-                machine.start(self.level, stop)?;
-                Ok(machine)
-            },
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-impl Engine for Ivan {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if name.eq_ignore_ascii_case("level")
-            && let Some(n) = level_number(value)
-            && n != self.level
-        {
-            self.level = n;
-            self.follower.clear();
-        }
-    }
-    fn new_game(&mut self) {
-        self.follower.clear();
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=100)
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
+    fn first_level(&self) -> u8 {
+        6
     }
 
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start(level, stop)
     }
 }

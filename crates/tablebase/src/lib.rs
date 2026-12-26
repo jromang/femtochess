@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use femtochess_engines::{Analysis, Engine, EngineError, Limits, Line, Score, SearchResult};
-use shakmaty::{CastlingMode, Chess, Move, Position};
+use shakmaty::{Chess, Move, Position};
 use shakmaty_syzygy::filesystem::{Filesystem, OsFilesystem, RandomAccessFile};
 use shakmaty_syzygy::{AmbiguousWdl, Dtz, MaybeRounded, Tablebase};
 
@@ -348,17 +348,10 @@ impl<E: Engine> Engine for WithTablebases<E> {
     }
 }
 
-/// A position from its FEN, for the tests and the tools.
-pub fn position(fen: &str) -> Option<Chess> {
-    fen.parse::<shakmaty::fen::Fen>()
-        .ok()?
-        .into_position(CastlingMode::Standard)
-        .ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use femtochess_test_support::position;
     use shakmaty::uci::UciMove;
 
     /// The three-piece tables.
@@ -402,14 +395,14 @@ mod tests {
         let tables = tables();
         assert!(tables.max_pieces() >= 3, "{tables:?}");
         // King and rook against king: a win for White, a draw without the rook.
-        let krk = position("8/8/8/4k3/8/8/8/R3K3 w - - 0 1").expect("FEN");
+        let krk = position("8/8/8/4k3/8/8/8/R3K3 w - - 0 1");
         let verdict = tables.verdict(&krk).expect("in the tables");
         assert_eq!(verdict.wdl, 2);
         assert!(verdict.dtz.is_some());
-        let kk = position("8/8/8/4k3/8/8/8/4K3 w - - 0 1").expect("FEN");
+        let kk = position("8/8/8/4k3/8/8/8/4K3 w - - 0 1");
         assert_eq!(tables.verdict(&kk).map(|v| v.wdl), Some(0));
         // A black rook left alone next to the white king: taking it draws, all else loses.
-        let hanging = position("7k/8/8/8/8/8/3r4/4K3 w - - 0 1").expect("FEN");
+        let hanging = position("7k/8/8/8/8/8/3r4/4K3 w - - 0 1");
         let moves = tables.moves(&hanging).expect("in the tables");
         assert_eq!(
             (uci(moves[0].0).as_str(), moves[0].1.wdl),
@@ -418,7 +411,7 @@ mod tests {
         );
         assert!(moves[1..].iter().all(|(_, v)| v.wdl == -2));
         // A mate in one comes first, as a win.
-        let mate = position("6k1/8/6K1/8/8/8/8/R7 w - - 0 1").expect("FEN");
+        let mate = position("6k1/8/6K1/8/8/8/8/R7 w - - 0 1");
         let moves = tables.moves(&mate).expect("in the tables");
         assert_eq!((uci(moves[0].0).as_str(), moves[0].1.wdl), ("a1a8", 2));
         // Too many pieces, or castling rights: not in the tables.
@@ -440,7 +433,7 @@ mod tests {
             }
         }
         let mut engine = WithTablebases::new(Nothing, Arc::new(tables));
-        let mate = position("6k1/8/6K1/8/8/8/8/R7 w - - 0 1").expect("FEN");
+        let mate = position("6k1/8/6K1/8/8/8/8/R7 w - - 0 1");
         let result = engine
             .go(&mate, std::slice::from_ref(&mate), &Limits::default())
             .expect("the tables' move");

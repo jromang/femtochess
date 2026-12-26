@@ -1,4 +1,4 @@
-import { act, catalogue, settings } from "../api.js";
+import { catalogue, command, settings } from "../api.js";
 import { button, choose, input, joined, node, page, row, wrap } from "../dom.js";
 import { locale, t } from "../locale.js";
 import { romImporter } from "./roms.js";
@@ -8,7 +8,7 @@ import { setup } from "./setup.js";
 
 /** The vintage chess computers, and the ROMs to add. */
 export async function vintage() {
-  let { favorites } = await settings();
+  let { favourites } = await settings();
   /** @type {Program[]} */
   let machines = [];
   const search = input(t("search")),
@@ -17,7 +17,7 @@ export async function vintage() {
     t("vintage"),
     [
       ["installed", t("installed")],
-      ["favorites", t("favourites")],
+      ["favourites", t("favourites")],
       ["all", t("all")],
     ],
     "installed",
@@ -25,10 +25,10 @@ export async function vintage() {
   );
 
   /** @param {Program} machine */
-  function card({ index, id, name, maker, year, elo, author, installed }) {
-    const star = button(favorites.includes(id) ? "★" : "☆", async () => {
-      await act("favorite", index);
-      ({ favorites } = await settings());
+  function card({ id, name, maker, year, elo, author, installed }) {
+    const star = button(favourites.includes(id) ? "★" : "☆", async () => {
+      await command({ toggleFavourite: { program: id } });
+      ({ favourites } = await settings());
       render();
     });
     const link = node("a", name);
@@ -50,7 +50,7 @@ export async function vintage() {
     const found = machines.filter(
       (m) =>
         (select.value === "all" ||
-          (select.value === "installed" ? m.installed : favorites.includes(m.id))) &&
+          (select.value === "installed" ? m.installed : favourites.includes(m.id))) &&
         Object.values(m).join(" ").toLowerCase().includes(words),
     );
     list.replaceChildren(...found.map(card));

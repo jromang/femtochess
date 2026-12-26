@@ -174,9 +174,7 @@ fn start(n: usize) -> Chess {
         "4k3/7R/6R1/8/8/8/8/4K3 w - - 0 1",
         "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1",
     ][n % 4];
-    let fen: femtochess_core::shakmaty::fen::Fen = fen.parse().expect("FEN");
-    fen.into_position(femtochess_core::shakmaty::CastlingMode::Standard)
-        .expect("legal")
+    femtochess_test_support::position(fen)
 }
 
 impl World {

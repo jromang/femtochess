@@ -24,15 +24,19 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::cpu::i86::{Bus, V20};
+use crate::devices::periodic::Periodic;
 pub use crate::follow::Halt;
+use crate::opponent::{Program, number_in};
+use crate::player::steady::Steady;
+use crate::rom::VerifiedSet;
 
-/// The machines of this driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    ChessKing,
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        ChessKing = "chesskng",
+    }
 }
 
 /// The CPU clock: 9.6 MHz.
@@ -42,26 +46,9 @@ pub const CLOCK: u64 = 9_600_000;
 const TICK: u64 = 0x10000;
 
 impl Model {
-    pub const ALL: [Model; 1] = [Model::ChessKing];
-
-    /// The MAME set, the name on the card (`chesskng.zip`).
-    pub fn set(self) -> &'static str {
-        "chesskng"
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        "Chess King 1994"
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The 256 KB ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x40000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -156,87 +143,39 @@ const SLICE: u64 = 1 << 16;
 /// A Chess King, its time counted in its own cycles.
 #[derive(Clone)]
 pub struct Machine {
-    model: Model,
     cpu: V20,
     io: Io,
     cycles: u64,
-    next_tick: u64,
+    tick: Periodic,
     /// The board is turned: the machine plays White.
     turned: bool,
     /// The program's move counter when the last move was made on it.
     moves: u8,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on (its battery-backed RAM blank), from its set's ROM
     /// (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let ram: Box<[u8]> = vec![0; 0x10000].into_boxed_slice();
         let io = Io {
             ram: ram.try_into().unwrap_or_else(|_| unreachable!("64 KB")),
-            rom: model.image(set),
+            rom: model.image(set.bytes()),
             bank: 0,
             port_3f: 0,
             buttons: 0,
             irq_clear: false,
         };
         Machine {
-            model,
             cpu: V20::new(),
             io,
             cycles: 0,
-            next_tick: TICK,
+            tick: Periodic::every(TICK),
             turned: false,
             moves: 0,
         }
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / CLOCK as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
-        let mut slices = 0u32;
-        while self.cycles < end {
-            if self.cycles >= self.next_tick {
-                self.cpu.set_irq(true);
-                self.next_tick += TICK;
-            }
-            let budget = (end.min(self.next_tick).min(self.cycles + SLICE) - self.cycles) as u32;
-            let mut done = 0u32;
-            while done < budget {
-                if self.cpu.halted() {
-                    done = budget;
-                    break;
-                }
-                done += self.cpu.step(&mut self.io);
-                if self.io.irq_clear {
-                    self.io.irq_clear = false;
-                    self.cpu.set_irq(false);
-                }
-            }
-            if self.cpu.fault() {
-                return Err(Halt::Crashed);
-            }
-            self.cycles += u64::from(done);
-            slices = slices.wrapping_add(1);
-            if slices.is_multiple_of(64) && stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-        Ok(())
     }
 
     /// Presses a button for two thirds of `seconds`, then lets it go for the rest.
@@ -269,10 +208,9 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{CastlingSide, Chess, File, Move, Rank, Role, Square};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
 
 /// Where the program keeps what the interface reads (Ronco's interface): the last move's two
 /// squares (file and rank, 0 to 7, as the board is shown), the cursor's square, the move
@@ -295,15 +233,6 @@ const FINGER: f64 = 0.5;
 const LOOK: f64 = 0.25;
 /// A move read this many looks in a row is the machine's.
 const STEADY: u32 = 3;
-
-/// A level: 1 to 3 (Ronco's interface).
-fn level_number(level: &str) -> Option<u8> {
-    level
-        .trim()
-        .parse::<u8>()
-        .ok()
-        .filter(|n| (1..=3).contains(n))
-}
 
 impl Machine {
     /// Presses `buttons` one after the other, a tap each, the last one longer.
@@ -380,7 +309,7 @@ impl Machine {
     /// Sets the level (1 to 3) through the menu, as Ronco's interface does: SELECT, START, A,
     /// right or left to the level, A, B.
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let Some(n) = level_number(level) else {
+        let Some(n) = number_in(level, 1..=3) else {
             return Ok(());
         };
         let now = self.level();
@@ -417,11 +346,39 @@ impl Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cycles + (seconds.max(0.0) * CLOCK as f64) as u64;
+        let mut slices = 0u32;
+        while self.cycles < end {
+            if self.tick.due(self.cycles) {
+                self.cpu.set_irq(true);
+            }
+            let budget = (end.min(self.tick.at()).min(self.cycles + SLICE) - self.cycles) as u32;
+            let mut done = 0u32;
+            while done < budget {
+                if self.cpu.halted() {
+                    done = budget;
+                    break;
+                }
+                done += self.cpu.step(&mut self.io);
+                if self.io.irq_clear {
+                    self.io.irq_clear = false;
+                    self.cpu.set_irq(false);
+                }
+            }
+            if self.cpu.fault() {
+                return Err(Halt::Crashed);
+            }
+            self.cycles += u64::from(done);
+            slices = slices.wrapping_add(1);
+            if slices.is_multiple_of(64) && stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / CLOCK as f64
     }
 }
 
@@ -497,25 +454,17 @@ impl Hands for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
         let start = self.seconds();
-        let (mut steady, mut changed) = (0, 0);
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
+        let mut changed = 0;
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
             if self.ram(MOVES) != self.moves {
                 changed += 1;
             }
             let shown = self.shown_move(position);
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
+            if let Some((m, at)) = steady.look(shown, self.seconds()) {
                 self.moves = self.ram(MOVES);
-                return shown.map(|m| Shown { m, at: since });
+                return Some(Shown { m, at });
             }
             if changed > 4 * STEADY && shown.is_none() {
                 return None;
@@ -525,111 +474,24 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, its chess game begun and set to `level`.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.start_chess(stop)?;
-    m.set_level(level, stop)?;
-    m.moves = m.ram(MOVES);
-    Ok(m)
-}
-
-/// The Chess King playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct ChessKing {
-    model: Model,
-    fresh: Machine,
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl ChessKing {
-    /// The machine from its set's ROM (`rom::load_set`), at `level` (1 to 3; level 2 if
-    /// `level` is not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> ChessKing {
-        let level = level_number(level).unwrap_or(2).to_string();
-        ChessKing {
-            model,
-            fresh: Machine::new(model, set),
-            level,
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game (an underpromotion of the other side among it), played an illegal move, or was
-    /// stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for ChessKing {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: 1 to 3.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(n) = level_number(value) {
-            let level = n.to_string();
-            if level != self.level {
-                self.level = level;
-                self.follower.clear();
-            }
-        }
+    fn level(&self, text: &str) -> Option<String> {
+        number_in(text, 1..=3).map(|n| n.to_string())
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
+    fn first_level(&self) -> String {
+        "2".to_owned()
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    /// The machine switched on, its chess game begun and set to `level`.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start_chess(stop)?;
+        self.set_level(&level, stop)?;
+        self.moves = self.ram(MOVES);
+        Ok(())
     }
 }

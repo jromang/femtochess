@@ -234,6 +234,7 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-core",
  "femtochess-platform",
+ "femtochess-random",
  "log",
  "opus-pure",
  "rtrb",
@@ -255,7 +256,9 @@ version = "0.2.9"
 dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
+ "femtochess-random",
  "pgn-reader",
+ "serde",
  "shakmaty",
  "toml",
 ]
@@ -268,6 +271,8 @@ version = "0.2.9"
 name = "femtochess-engines"
 version = "0.2.9"
 dependencies = [
+ "femtochess-polyglot",
+ "femtochess-random",
  "shakmaty",
  "thiserror",
 ]
@@ -280,10 +285,12 @@ dependencies = [
  "femtochess-core",
  "femtochess-eboard-proto",
  "femtochess-engines",
+ "femtochess-http-server",
  "femtochess-lichess",
  "femtochess-maia3",
  "femtochess-otree",
  "femtochess-platform",
+ "femtochess-polyglot",
  "femtochess-puzzles",
  "femtochess-remote",
  "femtochess-retro",
@@ -302,6 +309,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-http-server"
+version = "0.2.9"
+dependencies = [
+ "form_urlencoded",
+ "httparse",
+]
+
+[[package]]
 name = "femtochess-i18n"
 version = "0.2.9"
 dependencies = [
@@ -313,10 +328,13 @@ dependencies = [
 name = "femtochess-lichess"
 version = "0.2.9"
 dependencies = [
+ "data-encoding",
+ "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
  "log",
+ "percent-encoding",
  "serde",
  "serde_json",
  "sha2",
@@ -334,6 +352,7 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
  "femtochess-nn",
+ "femtochess-random",
  "serde_json",
  "shakmaty",
  "thiserror",
@@ -351,7 +370,7 @@ name = "femtochess-otree"
 version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
- "femtochess-engines",
+ "femtochess-polyglot",
  "shakmaty",
  "thiserror",
 ]
@@ -361,13 +380,29 @@ name = "femtochess-platform"
 version = "0.2.9"
 
 [[package]]
+name = "femtochess-polyglot"
+version = "0.2.9"
+dependencies = [
+ "shakmaty",
+]
+
+[[package]]
 name = "femtochess-puzzles"
 version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
- "femtochess-engines",
+ "femtochess-polyglot",
+ "femtochess-random",
  "shakmaty",
  "thiserror",
+]
+
+[[package]]
+name = "femtochess-random"
+version = "0.2.9"
+dependencies = [
+ "getrandom",
+ "hex",
 ]
 
 [[package]]
@@ -376,7 +411,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
  "hex",
  "hkdf",
  "hmac",
@@ -405,9 +440,19 @@ version = "0.2.9"
 dependencies = [
  "digest",
  "ed25519-dalek",
+ "hex",
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "femtochess-storage"
+version = "0.2.9"
+dependencies = [
+ "femtochess-bounded",
+ "femtochess-platform",
+ "log",
 ]
 
 [[package]]
@@ -423,8 +468,10 @@ dependencies = [
 name = "femtochess-test-support"
 version = "0.2.9"
 dependencies = [
+ "femtochess-platform",
  "serde_json",
  "sha2",
+ "shakmaty",
 ]
 
 [[package]]
@@ -438,6 +485,7 @@ dependencies = [
  "femtochess-otree",
  "femtochess-platform",
  "femtochess-puzzles",
+ "femtochess-random",
  "femtochess-remote",
  "femtochess-update",
  "femtochess-wifi",
@@ -472,13 +520,19 @@ name = "femtochess-web"
 version = "0.2.9"
 dependencies = [
  "femtochess-core",
+ "femtochess-http-server",
+ "femtochess-platform",
+ "femtochess-random",
  "femtochess-retro",
+ "femtochess-storage",
  "flate2",
- "getrandom",
- "httparse",
+ "form_urlencoded",
+ "log",
+ "serde",
  "serde_json",
  "sha2",
  "subtle",
+ "thiserror",
  "tungstenite",
 ]
 
@@ -486,9 +540,11 @@ dependencies = [
 name = "femtochess-wifi"
 version = "0.2.9"
 dependencies = [
+ "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom",
+ "femtochess-random",
+ "log",
  "serde",
  "serde_json",
 ]
@@ -549,6 +605,15 @@ checksum = "54f0d287c53ffd184d04d8677f590f4ac5379785529e5e08b1c8083acdd5c198"
 dependencies = [
  "memchr",
  "thiserror",
+]
+
+[[package]]
+name = "form_urlencoded"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
+dependencies = [
+ "percent-encoding",
 ]
 
 [[package]]
@@ -733,6 +798,12 @@ name = "opus-pure"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5698f600b1e6ade6b0122e8de6f94c30cb2d15cd74df2e0e34ebaeca3c6ba7f7"
+
+[[package]]
+name = "percent-encoding"
+version = "2.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pgn-reader"

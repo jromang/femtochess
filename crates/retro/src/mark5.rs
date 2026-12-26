@@ -24,9 +24,10 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use shakmaty::{File, Rank, Square};
 
 pub use crate::follow::Halt;
@@ -40,37 +41,15 @@ const TICK: u64 = 0x1000;
 /// Cycles the interrupt is held: 34.61 µs.
 const PULSE: u64 = 68;
 
-/// The machines, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Mark5,
-    Mark6,
+models! {
+    /// The machines, by their MAME set.
+    pub enum Model {
+        Mark5 = "ccmk5",
+        Mark6 = "ccmk6",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 2] = [Model::Mark5, Model::Mark6];
-
-    /// The MAME set, the name on the card (`ccmk5.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Mark5 => "ccmk5",
-            Model::Mark6 => "ccmk6",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Mark5 => "Mark V 1981",
-            Model::Mark6 => "Mark VI/Philidor 1982",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The program's 32 KB at `$8000`, from its set's ROMs in order (`rom::load_set`; the Mark
     /// VI's sensory board's ROM after them left out).
     pub fn image(self, set: &[u8]) -> Vec<u8> {
@@ -272,20 +251,13 @@ pub struct Machine {
     core: Core<Io>,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memories blank), from its set's ROMs in
     /// order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let image: Box<[u8; 0x8000]> = crate::image::exact(model.image(set), 0xff);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let image: Box<[u8; 0x8000]> = crate::image::exact(model.image(set.bytes()), 0xff);
         let mut mem = Memory::new(Arc::<[u8; 0x8000]>::from(image), 0x4000);
         mem.map.ram(0x0000, 0x3fff, usize::from);
         mem.map.rom(0x8000, 0xffff, |a| usize::from(a & 0x7fff));
@@ -311,16 +283,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.cycles() as f64 / CLOCK as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        m6502::run(&mut self.core, (seconds * CLOCK as f64) as u64, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -438,11 +400,10 @@ impl Level {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Color, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad};
+use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key.
 const FINGER: f64 = 0.5;
@@ -487,14 +448,6 @@ fn text_move(text: &[u8; 16], side: Color) -> Option<(Square, Square, Option<Rol
 }
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The move in the program's text, once it is no longer thinking.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         if self.thinking() {
@@ -507,11 +460,11 @@ impl Keypad for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        m6502::run(&mut self.core, (seconds * CLOCK as f64) as u64, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.cycles() as f64 / CLOCK as f64
     }
 }
 
@@ -552,114 +505,30 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, New Game and Yes pressed, and set to `level`.
-fn switched_on(fresh: &Machine, level: &Level, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(2.0, stop)?;
-    m.press(Key::NewGame, FINGER, stop)?;
-    m.run(0.5, stop)?;
-    m.press(Key::Yes, FINGER, stop)?;
-    m.run(0.5, stop)?;
-    m.set_level(level, stop)?;
-    Ok(m)
-}
-
-/// A Mark V or VI playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Mark5 {
-    model: Model,
-    fresh: Machine,
-    level: Level,
-    follower: Follower<Machine>,
-}
-
-impl Mark5 {
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level` ([`Level::parse`];
-    /// ten seconds a move if it is not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Mark5 {
-        Mark5 {
-            model,
-            fresh: Machine::new(model, set),
-            level: Level::parse(level).unwrap_or(Level {
-                mode: 1,
-                digits: "10".to_string(),
-            }),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, &self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Mark5 {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = Level;
 
     /// `Level`: seconds a move, `PROBLEM n`, `SPEED n`, `TOURN …` ([`Level::parse`]).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = Level::parse(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
+    fn level(&self, text: &str) -> Option<Level> {
+        Level::parse(text)
+    }
+
+    fn first_level(&self) -> Level {
+        Level {
+            mode: 1,
+            digits: "10".to_owned(),
         }
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    /// The machine switched on, New Game and Yes pressed, and set to `level`.
+    fn begin(&mut self, level: Level, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(2.0, stop)?;
+        self.press(Key::NewGame, FINGER, stop)?;
+        self.run(0.5, stop)?;
+        self.press(Key::Yes, FINGER, stop)?;
+        self.run(0.5, stop)?;
+        self.set_level(&level, stop)?;
+        Ok(())
     }
 }

@@ -22,54 +22,30 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::cpu::avr8::{self, Bus, Port};
+use crate::devices::hd44780::Hd44780;
+use crate::devices::leds::LedMatrix;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::hd44780::Hd44780;
-use crate::r65c02::Lamps;
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 
-/// The machines of this driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// The AVR-Max board, English.
-    AvrMax,
-    /// The AVR-Max-Schachzwerg, German.
-    AvrMaxG,
-    /// The ATM18 Mini Chess Computer, English.
-    Atm18,
-    /// The CC2-Schachzwerg, German.
-    Cc2,
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        /// The AVR-Max board, English.
+        AvrMax = "avrmax",
+        /// The AVR-Max-Schachzwerg, German.
+        AvrMaxG = "avrmaxg",
+        /// The ATM18 Mini Chess Computer, English.
+        Atm18 = "atm18mcc",
+        /// The CC2-Schachzwerg, German.
+        Cc2 = "cc2schach",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 4] = [Model::AvrMax, Model::AvrMaxG, Model::Atm18, Model::Cc2];
-
-    /// The MAME set, the name on the card (`avrmax.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::AvrMax => "avrmax",
-            Model::AvrMaxG => "avrmaxg",
-            Model::Atm18 => "atm18mcc",
-            Model::Cc2 => "cc2schach",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::AvrMax => "AVR-Max 2009",
-            Model::AvrMaxG => "AVR-Max-Schachzwerg 2009",
-            Model::Atm18 => "ATM18 Mini Chess 2009",
-            Model::Cc2 => "CC2-Schachzwerg 2009",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The CPU clock, in Hz.
     pub fn clock(self) -> u64 {
         if self.lcd() { 16_000_000 } else { 8_000_000 }
@@ -147,7 +123,7 @@ struct Io {
     mux: u8,
     /// The LED digits' segments: port D, active low.
     segments: u8,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     /// The CD4094 shift register and its clock, the LCD's enable.
     shift: u8,
     shift_clock: bool,
@@ -195,7 +171,7 @@ impl Bus for Io {
                 self.mux = !value & 0x0f;
                 if !self.lcd {
                     self.lamps
-                        .drive(self.now, u16::from(self.mux), self.segments);
+                        .drive(self.now, u32::from(self.mux), u32::from(self.segments));
                 }
             }
             Port::D => {
@@ -204,7 +180,7 @@ impl Bus for Io {
                 } else {
                     self.segments = !value;
                     self.lamps
-                        .drive(self.now, u16::from(self.mux), self.segments);
+                        .drive(self.now, u32::from(self.mux), u32::from(self.segments));
                 }
             }
             Port::B => {}
@@ -224,30 +200,22 @@ pub struct Machine {
     cpu: avr8::Cpu,
     io: Io,
     cycles: u64,
-    looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         Machine {
             model,
-            cpu: avr8::Cpu::new(model.image(set)),
+            cpu: avr8::Cpu::new(model.image(set.bytes())),
             io: Io {
                 lcd: model.lcd(),
                 keys: [0; 4],
                 mux: 0,
                 segments: 0,
-                lamps: Lamps::default(),
+                lamps: LedMatrix::new(8),
                 shift: 0,
                 shift_clock: false,
                 enable: false,
@@ -255,45 +223,11 @@ impl Machine {
                 now: 0,
             },
             cycles: 0,
-            looked: 0,
         }
     }
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.cycles + (seconds.max(0.0) * self.model.clock() as f64) as u64;
-        let mut slices = 0u32;
-        while self.cycles < end {
-            // At most SLICE cycles: counted in 32 bits.
-            let budget = (end - self.cycles).min(SLICE) as u32;
-            self.io.now = self.cycles;
-            let mut used = 0u32;
-            while used < budget {
-                #[cfg(feature = "avr-jit")]
-                {
-                    used += self.cpu.run_native(budget - used);
-                    if used >= budget {
-                        break;
-                    }
-                }
-                used += self.cpu.step(&mut self.io);
-            }
-            self.cycles += u64::from(used);
-            slices = slices.wrapping_add(1);
-            if slices.is_multiple_of(STOP_EVERY) && stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-        Ok(())
     }
 
     /// Holds `key` down for `hold` seconds, then lets it go for `after`.
@@ -318,10 +252,8 @@ impl Machine {
             return [0x10, 0x11, 0x12, 0x13].map(|a| self.io.display.ddram(a));
         }
         let now = self.cycles;
-        let since = std::mem::replace(&mut self.looked, now);
-        let leds = self.io.lamps.take(since, now);
-        let lit = crate::fairchild::lit(&leds, 4);
-        [lit[0], lit[1], lit[2], lit[3]]
+        let leds = self.io.lamps.look(now);
+        leds.brightest()
     }
 
     /// The ATM18's LCD, its four lines of 20 characters (printable ones, `?` for the others).
@@ -343,11 +275,10 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, File, Move, Rank, Role, Square};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad};
+use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key, and the pause after it (Ronco's interface).
 const HOLD: f64 = 0.05;
@@ -392,14 +323,6 @@ fn square_of_chars(file: u8, rank: u8) -> Option<Square> {
 }
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The piece's square in the first two digits, the square it goes to in the last two
     /// (Ronco's interface).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
@@ -407,10 +330,7 @@ impl Keypad for Machine {
         let (from, to) = if self.model.lcd() {
             (square_of_chars(d[0], d[1])?, square_of_chars(d[2], d[3])?)
         } else {
-            (
-                keypad::square_shown(d[0], d[1])?,
-                keypad::square_shown(d[2], d[3])?,
-            )
+            (seg7::square(d[0], d[1])?, seg7::square(d[2], d[3])?)
         };
         move_from_to(position, from, to, None)
     }
@@ -418,11 +338,23 @@ impl Keypad for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.cycles + (seconds.max(0.0) * self.model.clock() as f64) as u64;
+        let mut slices = 0u32;
+        while self.cycles < end {
+            // At most SLICE cycles: counted in 32 bits.
+            let budget = (end - self.cycles).min(SLICE) as u32;
+            self.io.now = self.cycles;
+            self.cycles += u64::from(self.cpu.run(&mut self.io, budget)?);
+            slices = slices.wrapping_add(1);
+            if slices.is_multiple_of(STOP_EVERY) && stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / self.model.clock() as f64
     }
 }
 
@@ -462,120 +394,30 @@ impl Hands for Machine {
 /// The level the program starts at.
 const START_LEVEL: u8 = 3;
 
-/// The machine switched on and set to `level` (Ronco's interface: half a second, then the
-/// level if it is not the one the program starts at).
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(0.5, stop)?;
-    if level != START_LEVEL {
-        m.set_level(level, stop)?;
-    }
-    m.run(0.5, stop)?;
-    Ok(m)
-}
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
 
-/// A level, 0 to 9.
-fn level_number(level: &str) -> Option<u8> {
-    let n: u8 = level.trim().parse().ok()?;
-    (n <= 9).then_some(n)
+    /// `Level`: `0` to `9`.
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 0..=9)
+    }
+
+    fn first_level(&self) -> u8 {
+        QUICKEST
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interface: half a second, then the
+    /// level if it is not the one the program starts at).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(0.5, stop)?;
+        if level != START_LEVEL {
+            self.set_level(level, stop)?;
+        }
+        self.run(0.5, stop)?;
+        Ok(())
+    }
 }
 
 /// The quickest level of Randy's table.
 const QUICKEST: u8 = 1;
-
-/// The AVR-Max playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct AvrMax {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-
-impl AvrMax {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`, `0` to `9` (`1`, the
-    /// quickest of the table, if it is not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> AvrMax {
-        AvrMax {
-            model,
-            fresh: Machine::new(model, set),
-            level: level_number(level).unwrap_or(QUICKEST),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for AvrMax {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-
-    /// `Level`: `0` to `9`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(n) = level_number(value)
-            && n != self.level
-        {
-            self.level = n;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
-    }
-}

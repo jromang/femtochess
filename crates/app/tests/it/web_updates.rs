@@ -2,7 +2,8 @@
 
 use femtochess_core::shakmaty::Board;
 use femtochess_ui_model::{Command, Language, UpdateFailure, UpdateState, View};
-use serde_json::{Value, json};
+use femtochess_web::Outcome;
+use femtochess_web::api::{Answer, Command as Asked, Question, Reply, Updates, WebError};
 
 use crate::support::{
     Card, Device, FakeUpdate, IMAGE, NOTES, Releases, Setup, connected, updating,
@@ -16,12 +17,47 @@ fn updater<'a>(card: &'a Card, releases: &Releases, firmware: &FakeUpdate) -> Se
     setup
 }
 
-/// `op` on the release's plan as it stands.
-fn change(device: &mut Device, op: &str) -> Value {
-    let mut request = device.request(op);
-    request["lang"] = json!("fr");
-    request["revision"] = json!(device.ui().update_revision());
-    request
+/// The updates, as a French browser shows them.
+fn status(device: &mut Device) -> Updates {
+    let question = Question::Updates {
+        page: 0,
+        language: "fr".into(),
+    };
+    match device.ask(question) {
+        Ok(Answer::Updates(updates)) => *updates,
+        other => panic!("no updates: {other:?}"),
+    }
+}
+
+/// A command on the release's plan as it stands.
+fn change(device: &mut Device, command: impl Fn(u32) -> Asked) -> Outcome {
+    let command = command(device.ui().update_revision());
+    device.order(command)
+}
+
+fn open(revision: u32) -> Asked {
+    Asked::OpenUpdates { revision }
+}
+
+fn check(revision: u32) -> Asked {
+    Asked::CheckUpdates { revision }
+}
+
+fn download(revision: u32) -> Asked {
+    Asked::DownloadUpdate { revision }
+}
+
+fn cancel(revision: u32) -> Asked {
+    Asked::CancelUpdate { revision }
+}
+
+/// Takes the first item offered.
+fn take(revision: u32) -> Asked {
+    Asked::ChooseOffer {
+        revision,
+        offer: 0,
+        selected: true,
+    }
 }
 
 fn failed(failure: UpdateFailure) -> impl Fn(&UpdateState) -> bool {
@@ -36,84 +72,69 @@ fn web_updates_share_the_selection_and_stop_before_restart() {
     let mut device = connected(updater(&card, &releases, &firmware), &releases);
     device.ticks(2);
     assert_eq!(releases.asked(), 0, "not by itself");
-    let status = json!({"op":"updateStatus","lang":"fr"});
-    assert!(device.guest(&status).is_null());
-    let initial = device.web(&status);
-    assert_eq!(initial["version"], "0.1.0");
+    let initial = status(&mut device);
+    assert_eq!(initial.version, "0.1.0");
     assert_eq!(
-        initial["check"],
-        json!(femtochess_ui_model::text::updates_check_now(Language::Fr))
+        initial.check,
+        Some(femtochess_ui_model::text::updates_check_now(Language::Fr))
     );
     assert_eq!(device.ui().language(), Language::En);
-    let check = change(&mut device, "check");
-    assert!(device.guest(&check).is_null());
-    assert_eq!(device.web(&check), json!(true));
-    assert!(device.web(&check).is_null());
+    let seen = device.ui().update_revision();
+    assert_eq!(device.order(check(seen)), Ok(Reply::Done));
+    assert_eq!(device.order(check(seen)), Err(WebError::StaleUpdate));
     device.until_update(available);
 
     // A failed recheck must not allow a download against the previous plan.
     let url = Releases::signature_url();
     let signature = releases.serve(&url, &[0; 64]).expect("a signature");
-    let check = change(&mut device, "check");
-    assert_eq!(device.web(&check), json!(true));
+    assert_eq!(change(&mut device, check), Ok(Reply::Done));
     device.until_update(failed(UpdateFailure::Signature));
-    let refused = device.web(&status);
-    assert_eq!(refused["problem"], true);
-    assert!(refused["download"].is_null());
-    let download = change(&mut device, "downloadUpdate");
-    assert!(device.web(&download).is_null());
+    let refused = status(&mut device);
+    assert!(refused.problem);
+    assert_eq!(refused.download, None);
+    assert_eq!(change(&mut device, download), Err(WebError::StaleUpdate));
     releases.serve(&url, &signature);
-    let retry = change(&mut device, "check");
-    assert_eq!(device.web(&retry), json!(true));
+    assert_eq!(change(&mut device, check), Ok(Reply::Done));
     device.until_update(available);
-    assert_eq!(device.web(&status)["rows"][1]["selected"], false);
-    let stale = change(&mut device, "downloadUpdate");
+    assert_eq!(status(&mut device).rows[1].selected, Some(false));
+    let stale = download(device.ui().update_revision());
     device.touch(Command::ToggleOffer(0));
-    assert!(device.web(&stale).is_null());
+    assert_eq!(device.order(stale), Err(WebError::StaleUpdate));
     device.touch(Command::ToggleOffer(0));
-    let mut choice = change(&mut device, "updateChoice");
-    choice["value"] = json!(0);
-    choice["selected"] = json!(true);
-    assert_eq!(device.web(&choice), json!(true));
-    assert!(device.web(&choice).is_null());
-    assert_eq!(device.web(&status)["rows"][1]["selected"], true);
+    let seen = device.ui().update_revision();
+    assert_eq!(device.order(take(seen)), Ok(Reply::Done));
+    assert_eq!(device.order(take(seen)), Err(WebError::StaleUpdate));
+    assert_eq!(status(&mut device).rows[1].selected, Some(true));
+    // The same choice again changes nothing, and is no failure.
+    assert_eq!(change(&mut device, take), Ok(Reply::Done));
+    assert_eq!(status(&mut device).rows[1].selected, Some(true));
 
     // Lose the connection halfway through the image. Keep the choice, discard partial files.
     releases.serve(Releases::IMAGE_URL, &IMAGE[..8]);
-    let interrupted = change(&mut device, "downloadUpdate");
-    assert_eq!(device.web(&interrupted), json!(true));
+    assert_eq!(change(&mut device, download), Ok(Reply::Done));
     device.until_update(failed(UpdateFailure::Cut));
-    let cut = device.web(&status);
-    assert_eq!(cut["problem"], true);
-    assert_eq!(cut["rows"][1]["selected"], true);
-    assert!(cut["download"].is_string());
+    let cut = status(&mut device);
+    assert!(cut.problem && cut.download.is_some());
+    assert_eq!(cut.rows[1].selected, Some(true));
     assert!(!card.join("update/femtochess.bin").exists());
     assert!(!card.join("books/notes.txt").exists());
     releases.serve(Releases::IMAGE_URL, IMAGE);
-    let download = change(&mut device, "downloadUpdate");
-    assert_eq!(device.web(&download), json!(true));
-    assert!(device.web(&download).is_null());
+    let seen = device.ui().update_revision();
+    assert_eq!(device.order(download(seen)), Ok(Reply::Done));
+    assert_eq!(device.order(download(seen)), Err(WebError::StaleUpdate));
     device.until_update(|state| *state == UpdateState::Ready { firmware: true });
     let files = card.files();
     assert_eq!(files["update/femtochess.bin"], IMAGE);
     assert_eq!(files["books/notes.txt"], NOTES);
 
-    // Only the device installs.
-    let ready = device.web(&status);
-    assert_eq!(ready["ready"], true);
-    assert!(ready["download"].is_null());
-    for op in [
-        "restartToUpdate",
-        "restart",
-        "install",
-        "downloadUpdate",
-        "check",
-    ] {
-        let request = change(&mut device, op);
-        assert!(device.web(&request).is_null(), "{op}");
+    // Only the device installs: no command of a browser's does.
+    let ready = status(&mut device);
+    assert!(ready.ready);
+    assert_eq!(ready.download, None);
+    for command in [download, check] {
+        assert_eq!(change(&mut device, command), Err(WebError::StaleUpdate));
     }
-    let open = change(&mut device, "updates");
-    assert_eq!(device.web(&open), json!(true));
+    assert_eq!(change(&mut device, open), Ok(Reply::Done));
     assert!(matches!(device.view(), View::Updates(_)));
     device.ticks(2);
     assert!(firmware.asked().is_empty());
@@ -130,43 +151,39 @@ fn web_update_progress_is_cancellable_and_a_game_blocks_changes() {
         updater(&card, &releases, &FakeUpdate::of("0.1.0")),
         &releases,
     );
-    let status = json!({"op":"updateStatus"});
-    let check = change(&mut device, "check");
-    assert_eq!(device.web(&check), json!(true));
+    assert_eq!(change(&mut device, check), Ok(Reply::Done));
     device.until_update(available);
     device.touch(Command::ToggleOffer(0));
     let body = releases.stall(Releases::IMAGE_URL);
-    let download = change(&mut device, "downloadUpdate");
-    assert_eq!(device.web(&download), json!(true));
-    let cancel = change(&mut device, "cancelUpdate");
+    assert_eq!(change(&mut device, download), Ok(Reply::Done));
+    let cancelled = cancel(device.ui().update_revision());
     device.until_update(|state| {
         matches!(state, UpdateState::Downloading { done, total, .. } if (*done, *total) == (4, 16))
     });
     body.until_read();
-    let data = device.web(&status);
-    assert_eq!(data["progress"], 0.25);
-    let told = data.to_string();
+    let data = status(&mut device);
+    assert_eq!(data.progress, Some(0.25));
+    let told = format!("{data:?}");
     assert!(
         !told.contains("books/") && !told.contains("update/"),
         "{told}"
     );
     // The progress alone leaves the same download cancellable.
-    assert_eq!(device.web(&cancel), json!(true));
+    assert_eq!(device.order(cancelled.clone()), Ok(Reply::Done));
     body.cut();
     device.until_update(failed(UpdateFailure::Cut));
-    assert!(device.web(&cancel).is_null());
+    assert_eq!(device.order(cancelled), Err(WebError::StaleUpdate));
 
     device.show(&Board::new());
     device.play("e2e4");
     device.until(|device| device.plies() == 1);
     assert!(device.ui().game_in_progress(device.session()));
     let before = card.files();
-    let active = device.web(&status);
-    assert!(active["check"].is_null());
-    assert_eq!(active["open"], false);
-    for op in ["updates", "check", "downloadUpdate", "updateChoice"] {
-        let request = change(&mut device, op);
-        assert!(device.web(&request).is_null(), "{op}");
+    let active = status(&mut device);
+    assert_eq!(active.check, None);
+    assert!(!active.open);
+    for command in [open, check, download, take] {
+        assert_eq!(change(&mut device, command), Err(WebError::GameInProgress));
     }
     device.ticks(2);
     assert_eq!(

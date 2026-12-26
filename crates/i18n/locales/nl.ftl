@@ -718,6 +718,14 @@ could-not-join = Verbinden met “{ $ssid }” mislukt: { $why }.
 own-network = { $network } · wachtwoord { $password }
 page-address = Geen pagina? Open { $address }
 
+## Settings › FemtoChess Web
+
+web-enable = Aan
+web-disable = Uit
+web-trusted = Alleen op een vertrouwd lokaal netwerk
+web-paired = Gekoppeld
+web-restart = Herstart om te koppelen
+
 ## Settings › Date and time, the time zones, the time set by hand, the clock at rest
 
 date-and-time = Datum en tijd
@@ -869,6 +877,15 @@ updates-ready-files = Nieuwe bestanden klaar
 updates-failed = { $version } · niet bijgewerkt
 updates-notice = FemtoChess { $release } is beschikbaar: Instellingen › Updates
 updates-updated = Bijgewerkt naar FemtoChess { $version }
+# Home, at the start: a file of the player's on the card could not be read whole.
+files-damaged = Beschadigd, kopie bewaard: { $files }
+
+crash-error = Crash bij de vorige start: { $message }
+crash-frozen = Het apparaat reageerde niet meer en is herstart.
+crash-unknown = De vorige start is gecrasht.
+crash-report = Het crashrapport staat op de kaart: { $path }
+crash-card-left-out = Gestart zonder de kaart te lezen. Herstart om te lezen.
+
 updates-firmware = FemtoChess { $version }
 updates-release = FemtoChess { $release } is beschikbaar
 updates-text-not-checked = Nog niet gecontroleerd.

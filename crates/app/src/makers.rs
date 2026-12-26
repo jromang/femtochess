@@ -61,7 +61,7 @@ impl Default for Makers {
             }),
             gaia: Arc::new(|network| {
                 Box::new(move |_stop| {
-                    let gaia = femtochess_gaia::Gaia::new(&network)?;
+                    let gaia = femtochess_gaia::Gaia::new(&network).map_err(|e| e.to_string())?;
                     Ok(Box::new(gaia) as Box<dyn Engine>)
                 })
             }),

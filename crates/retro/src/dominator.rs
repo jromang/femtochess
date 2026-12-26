@@ -17,67 +17,34 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::board::{Buttons, START};
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::periodic::{Periodic, Pulse};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Lamps, Leds, Press, Ticker};
+use crate::r65c02::{Board, Core};
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Galaxy,
-    GalaxyV200,
-    GalaxyV103,
-    Dominator,
-    DominatorV204,
-    Commander,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        Galaxy = "sgalaxy",
+        GalaxyV200 = "sgalaxya",
+        GalaxyV103 = "sgalaxyb",
+        Dominator = "sdtor",
+        DominatorV204 = "sdtora",
+        Commander = "scmder",
+    }
 }
 
 /// The CPU clock: 4 MHz.
 pub const CLOCK: u64 = 4_000_000;
 
 impl Model {
-    pub const ALL: [Model; 6] = [
-        Model::Galaxy,
-        Model::GalaxyV200,
-        Model::GalaxyV103,
-        Model::Dominator,
-        Model::DominatorV204,
-        Model::Commander,
-    ];
-
-    /// The MAME set, the name on the card (`sdtor.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Galaxy => "sgalaxy",
-            Model::GalaxyV200 => "sgalaxya",
-            Model::GalaxyV103 => "sgalaxyb",
-            Model::Dominator => "sdtor",
-            Model::DominatorV204 => "sdtora",
-            Model::Commander => "scmder",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Galaxy => "Galaxy 2.03 1988",
-            Model::GalaxyV200 => "Galaxy 2.00 1988",
-            Model::GalaxyV103 => "Galaxy 1.03 1988",
-            Model::Dominator => "Dominator 2.05 1989",
-            Model::DominatorV204 => "Dominator 2.04 1989",
-            Model::Commander => "Commander 2.00 1989",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The Galaxy's LEDs and keys (else the Dominator's).
     pub fn galaxy(self) -> bool {
         matches!(self, Model::Galaxy | Model::GalaxyV200 | Model::GalaxyV103)
@@ -95,7 +62,7 @@ impl Model {
 
     /// The 64 KB the CPU's addresses read, the set's ROM at `$8000` (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x8000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 
     /// The level New Game leaves it at, as the square pressed after Level (Ronco's interfaces).
@@ -165,8 +132,8 @@ struct Io {
     /// The pieces the magnets see (Commander).
     occupied: Bitboard,
     /// The square pressed now (Dominator, Galaxy).
-    pressed: Press,
-    lamps: Lamps,
+    pressed: Buttons,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -176,7 +143,7 @@ impl Io {
     fn input(&self, offset: u16) -> u8 {
         let data = match offset {
             0..=7 if self.magnets => (self.occupied.0 >> (8 * offset)) as u8,
-            0..=7 => self.pressed.rank(u32::from(offset)),
+            0..=7 => self.pressed.rank(offset as u8),
             8 | 9 => self.keys[usize::from(offset & 1)],
             _ => 0,
         };
@@ -208,7 +175,7 @@ impl Io65 for Io {
         if address & 0xfff0 == 0x4000 {
             let row = address & 0x0f;
             if !self.galaxy || row < 8 {
-                self.lamps.drive(self.now, 1 << row, value);
+                self.lamps.drive(self.now, 1 << row, u32::from(value));
             }
         }
     }
@@ -228,7 +195,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -237,60 +204,38 @@ impl Board for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The LEDs at the last look.
-    last: Option<Leds>,
+    last: Option<Duty<128>>,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let mut mem = Memory::new(model.image(set), 0x2000);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let mut mem = Memory::new(model.image(set.bytes()), 0x2000);
         mem.map.ram(0x0000, 0x1fff, usize::from);
         mem.map.rom(0x8000, 0xffff, |a| usize::from(a & 0x7fff));
         let io = Io {
             galaxy: model.galaxy(),
             magnets: model.magnets(),
             keys: [0; 2],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: Press::default(),
-            lamps: Lamps::default(),
+            occupied: START,
+            pressed: Buttons::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         // The NMI from a 4020's output: a pulse every 8192 cycles.
         Machine {
             model,
-            core: Core::new(mem, io, CLOCK, Ticker::new(0x2000, 1, 1)),
-            looked: 0,
+            core: Core::new(mem, io, CLOCK, Pulse::new(Periodic::every(0x2000), 1)),
             last: None,
         }
     }
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -312,11 +257,11 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if !self.model.magnets() {
-            let until = self.core.cycles() + self.model.delay();
-            self.core.board().pressed = Press {
-                square: Some(square),
-                until,
-            };
+            let now = self.core.cycles();
+            self.core
+                .board()
+                .pressed
+                .press(square, now, self.model.delay());
             return self.run(seconds, stop);
         }
         self.core.board().occupied.toggle(square);
@@ -340,20 +285,18 @@ impl Machine {
     /// The LEDs since the last look: on the Dominator and the Commander a row a rank (8 the
     /// status LEDs), a column a file; on the Galaxy row n has the n-th file's LED in column 4,
     /// the rank n + 1's in column 5, status LEDs in column 6.
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board().lamps.take(since, now)
+        self.core.board().lamps.look(now)
     }
 }
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
-use crate::r65c02::{self, FINGER, LOOK, PAUSE, Sensory};
+use crate::follow::{Clocked, Hands, Shown};
+use crate::player::sensory::{self, FINGER, LOOK, PAUSE, Sensory};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -385,14 +328,6 @@ impl Machine {
 }
 
 impl Sensory for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn magnets(&self) -> bool {
         self.model.magnets()
     }
@@ -490,17 +425,17 @@ impl Sensory for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        self.core.run(seconds, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.seconds()
     }
 }
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// Move: the machine plays the side to move.
@@ -514,113 +449,29 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interfaces: no New Game).
-fn switched_on(fresh: &Machine, level: Square, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    if level != m.model.first_level() {
-        m.set_level(&level.to_string(), stop)?;
-    }
-    Ok(m)
-}
-
-/// A Galaxy, Dominator or Commander playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Sphinx {
-    model: Model,
-    fresh: Machine,
-    level: Square,
-    follower: Follower<Machine>,
-}
-
-impl Sphinx {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`: the square pressed after
-    /// Level (`a2` plays 5 s a move, 10 s on the Galaxy 1.03).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Sphinx {
-        Sphinx {
-            model,
-            fresh: Machine::new(model, set),
-            level: level_square(level).unwrap_or(model.first_level()),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Sphinx {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = Square;
 
     /// `Level`: the square pressed after Level, `a1` to `g8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<Square> {
+        level_square(text)
+    }
+
+    fn first_level(&self) -> Square {
+        self.model.first_level()
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interfaces: no New Game).
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        if level != self.model.first_level() {
+            self.set_level(&level.to_string(), stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = level_square(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

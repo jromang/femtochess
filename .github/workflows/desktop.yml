@@ -73,7 +73,7 @@ jobs:
         run: ${{ matrix.python }} tools/desktop/assets.py
       - name: Test and build the simulator
         run: |
-          cargo test --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim --features desktop-bundle
+          cargo test --locked --release --target "$TARGET" -p femtochess-sim --lib --test scripts --features desktop-bundle
           cargo build --locked --release --target "$TARGET" -p femtochess-sim --bin femtochess-sim --features desktop-bundle
       - name: Build the Intel half of the Mac application
         if: runner.os == 'macOS'

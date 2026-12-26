@@ -1,0 +1,6 @@
+book = "h-varied.bin"
+book_side = "black"
+show_moves = false
+turn = 0
+
+[files]

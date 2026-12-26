@@ -19,28 +19,28 @@
 //! Supply `cncchess2.zip` or `cncchess2x.zip` in `engines/retro` on the card.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Square};
 
-use crate::board::{Click, Magnets};
+use crate::devices::board::{Click, Magnets};
+use crate::devices::leds::{self, Duty, LedMatrix};
+use crate::devices::pia6821::Pia6821;
 pub use crate::follow::Halt;
-use crate::leds::{Duty, Matrix};
 use crate::m6502::{self, Chip, Core, Hardware};
-use crate::pia::{Pia, Written};
 
 /// The CPU clock: about 1 MHz.
 pub const CLOCK: u64 = 1_000_000;
 
-/// The MAME set, the name on the card.
-pub const SET: &str = "cncchess2";
-
-/// CB-Emu's modified program for the same 7012.
-pub const MODIFIED_SET: &str = "cncchess2x";
-
-/// The machine's name for the screens.
-pub const NAME: &str = "Computer Chess (Conic) 1980";
+models! {
+    pub enum Model {
+        Conic = "cncchess2",
+        /// CB-Emu's modified program.
+        Modified = "cncchess2x",
+    }
+}
 
 /// The keys, as MAME's `IN.4` to `IN.7` ports: (port, bit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,7 +87,7 @@ const PLAY: u8 = 0x08;
 /// Everything the CPU sees: memory and the two PIAs.
 #[derive(Clone)]
 struct Io {
-    pia: [Pia; 2],
+    pia: [Pia6821; 2],
     /// The ranks selected (a bit each): LEDs, board and keys.
     mux: u8,
     led_data: u8,
@@ -95,7 +95,7 @@ struct Io {
     keys: [u8; 8],
     magnets: Magnets,
     now: u64,
-    leds: Matrix<64>,
+    leds: LedMatrix<64>,
 }
 
 impl Io {
@@ -129,10 +129,10 @@ impl Io65 for Io {
         match address {
             0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)],
             0x1000..=0x1fff => mem.rom[usize::from(address & 0x0fff)],
-            0x0a00..=0x0aff => self.pia[0].read(address, 0xff, 0),
+            0x0a00..=0x0aff => self.pia[0].read(address, 0xff, 0).0,
             0x0c00..=0x0cff => {
                 let (board, panel) = (self.board(), self.panel());
-                self.pia[1].read(address, board, panel)
+                self.pia[1].read(address, board, panel).0
             }
             _ => 0,
         }
@@ -143,19 +143,17 @@ impl Io65 for Io {
         let address = address & 0x1fff;
         match address {
             0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)] = value,
-            0x0a00..=0x0aff => match self.pia[0].write(address, value) {
-                Written::A(mux) => {
-                    self.mux = mux;
-                    self.leds
-                        .set(self.now, u32::from(mux), u32::from(self.led_data));
+            0x0a00..=0x0aff => {
+                let changed = self.pia[0].write(address, value);
+                if changed.a {
+                    self.mux = self.pia[0].port_a(0xff);
                 }
-                Written::B(data) => {
-                    self.led_data = data;
-                    self.leds
-                        .set(self.now, u32::from(self.mux), u32::from(data));
+                if changed.b {
+                    self.led_data = self.pia[0].port_b(0);
                 }
-                Written::None => {}
-            },
+                self.leds
+                    .drive(self.now, u32::from(self.mux), u32::from(self.led_data));
+            }
             0x0c00..=0x0cff => {
                 self.pia[1].write(address, value);
             }
@@ -186,15 +184,7 @@ pub struct Leds {
 impl Leds {
     /// The squares lit, as the machine sees its board.
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for rank in 0..8u32 {
-            for file in 0..8u32 {
-                if self.duty.lit(rank, file, LIT) {
-                    lit.add(Square::from_coords(File::new(file), Rank::new(rank)));
-                }
-            }
-        }
-        lit
+        leds::squares(|file, rank| self.duty.lit(rank, file, LIT))
     }
 }
 
@@ -240,21 +230,15 @@ pub struct Machine {
     inverted: bool,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces in the starting position, set to play from White's
     /// side, from its set's ROM (`rom::load_set`).
-    pub fn new(set: &[u8]) -> Machine {
+    pub fn new(_: Model, set: &VerifiedSet) -> Machine {
         let mut rom = [0xff; 0x1000];
-        let n = set.len().min(0x1000);
-        rom[..n].copy_from_slice(&set[..n]);
+        let n = set.bytes().len().min(0x1000);
+        rom[..n].copy_from_slice(&set.bytes()[..n]);
         let mut keys = [0; 8];
         keys[0] = PLAY;
         keys[1] = WHITE;
@@ -266,28 +250,18 @@ impl Machine {
                 .rom(base + 0x1000, base + 0x1fff, |a| usize::from(a & 0x0fff));
         }
         let io = Io {
-            pia: [Pia::default(); 2],
+            pia: [Pia6821::default(); 2],
             mux: 0,
             led_data: 0,
             keys,
             magnets: Magnets::start(),
             now: 0,
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
         };
         Machine {
             core: Core::new(Chip::Nmos, mem, io),
             inverted: false,
         }
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.cycles() as f64 / CLOCK as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        m6502::run(&mut self.core, (seconds * CLOCK as f64) as u64, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -302,7 +276,7 @@ impl Machine {
     /// Reset: the CPU and the PIAs.
     pub fn reset(&mut self) {
         let io = self.core.io_mut();
-        io.pia = [Pia::default(); 2];
+        io.pia = [Pia6821::default(); 2];
         self.core.reset();
     }
 
@@ -355,21 +329,12 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
-use crate::pressure::{self, FINGER, PAUSE, PressureBoard};
+use crate::follow::{Clocked, Hands, Shown};
+use crate::player::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -398,11 +363,11 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        m6502::run(&mut self.core, (seconds * CLOCK as f64) as u64, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.cycles() as f64 / CLOCK as f64
     }
 }
 
@@ -479,124 +444,24 @@ impl Machine {
     }
 }
 
-/// The machine switched on and set to `level`.
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(8.0, stop)?;
-    m.press(Key::Clear, FINGER, stop)?;
-    m.set_level(level, stop)?;
-    Ok(m)
-}
-
-/// A level, 1 to 12.
-fn parse_level(level: &str) -> Option<u8> {
-    level
-        .trim()
-        .parse::<u8>()
-        .ok()
-        .filter(|l| (1..=12).contains(l))
-}
-
-/// A Conic Computer Chess playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Conic {
-    name: &'static str,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-
-impl Conic {
-    /// The machine from its set's ROM (`rom::load_set`), at `level` (1 to 12).
-    pub fn new(set: &[u8], level: &str) -> Conic {
-        Conic {
-            name: NAME,
-            fresh: Machine::new(set),
-            level: parse_level(level).unwrap_or(1),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The same machine running CB-Emu's modified ROM.
-    pub fn modified(set: &[u8], level: &str) -> Conic {
-        Conic {
-            name: "Computer Chess (Conic, modified) 1980",
-            ..Self::new(set, level)
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Conic {
-    fn name(&self) -> &str {
-        self.name
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
 
     /// `Level`: 1 to 12.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = parse_level(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=12)
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
+    fn first_level(&self) -> u8 {
+        1
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    /// The machine switched on and set to `level`.
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(8.0, stop)?;
+        self.press(Key::Clear, FINGER, stop)?;
+        self.set_level(level, stop)?;
+        Ok(())
     }
 }

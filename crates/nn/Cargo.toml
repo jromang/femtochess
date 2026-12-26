@@ -10,5 +10,8 @@ license.workspace = true
 [dependencies]
 libm.workspace = true
 
+[dev-dependencies]
+femtochess-random.workspace = true
+
 [lints]
 workspace = true

@@ -7,11 +7,10 @@ use femtochess_engines::Clock;
 use shakmaty::{Bitboard, Square};
 
 use super::*;
-use crate::keypad::{self, Keypad};
-use crate::mephisto::Key;
-use crate::pressure::{self, PressureBoard};
-use crate::r65c02::{self, Sensory};
-use crate::sensors::{self, SensorBoard};
+use crate::player::keypad::{self, Keypad};
+use crate::player::pressure::{self, PressureBoard};
+use crate::player::sensors::{self, SensorBoard};
+use crate::player::sensory::{self, Sensory};
 
 const NEVER: fn() -> bool = || false;
 
@@ -35,32 +34,12 @@ impl Dark {
 }
 
 impl Keypad for Dark {
-    fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.wait(seconds)
-    }
-
-    fn seconds(&self) -> f64 {
-        self.now()
-    }
-
     fn shown_move(&mut self, _position: &Chess) -> Option<Move> {
         None
     }
 }
 
 impl SensorBoard for Dark {
-    fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.wait(seconds)
-    }
-
-    fn seconds(&self) -> f64 {
-        self.now()
-    }
-
-    fn press(&mut self, _key: Key, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.wait(seconds)
-    }
-
     fn set_square(
         &mut self,
         _square: Square,
@@ -71,20 +50,8 @@ impl SensorBoard for Dark {
         self.wait(seconds)
     }
 
-    fn display_text(&self) -> String {
-        String::new()
-    }
-
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    fn promotion_key(&self, _role: Role) -> Key {
-        Key::Ent
-    }
-
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        None
+    fn press_promotion(&mut self, _role: Role, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Ok(())
     }
 
     fn shown_move(&mut self, _position: &Chess) -> Option<Move> {
@@ -93,14 +60,6 @@ impl SensorBoard for Dark {
 }
 
 impl PressureBoard for Dark {
-    fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.wait(seconds)
-    }
-
-    fn seconds(&self) -> f64 {
-        self.now()
-    }
-
     fn press_square(
         &mut self,
         _square: Square,
@@ -120,14 +79,6 @@ impl PressureBoard for Dark {
 }
 
 impl Sensory for Dark {
-    fn run(&mut self, seconds: f64, _stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.wait(seconds)
-    }
-
-    fn seconds(&self) -> f64 {
-        self.now()
-    }
-
     fn magnets(&self) -> bool {
         false
     }
@@ -260,7 +211,7 @@ fn a_machine_that_shows_no_move_gives_up_at_the_deadline() {
     assert_eq!(pressure::answer(&mut dark, &position, 75.0, &NEVER), None);
     gave_up_at(dark.now(), 75.0);
     let mut dark = Dark::default();
-    assert_eq!(r65c02::answer(&mut dark, &position, 75.0, &NEVER), None);
+    assert_eq!(sensory::answer(&mut dark, &position, 75.0, &NEVER), None);
     gave_up_at(dark.now(), 75.0);
 }
 

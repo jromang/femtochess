@@ -27,17 +27,16 @@
 //!
 //! The simulator calls it from Slint's event loop, a board from its own.
 
-mod card;
 mod engines;
 mod games;
 mod journal;
+mod kept;
 mod makers;
 mod news;
 mod profiles;
 mod repertoires;
 mod replies;
 mod rom_cache;
-mod secrets;
 mod tutor;
 mod variations;
 mod view;
@@ -58,7 +57,7 @@ use femtochess_audio::player::{Player, Voice};
 use femtochess_audio::voice;
 use femtochess_audio::{Cue, Level};
 use femtochess_core::books::{self, Books};
-use femtochess_core::estimate;
+use femtochess_core::estimate::{self, Estimate};
 use femtochess_core::game::GameEnd;
 use femtochess_core::interrupted::{self, Interrupted};
 use femtochess_core::movedetect::Correction;
@@ -80,8 +79,9 @@ use femtochess_engines::worker::{EngineWorker, Info, Policy, Reply};
 use femtochess_engines::{Engine, Limits};
 use femtochess_lichess::service::Service;
 use femtochess_platform::{
-    AudioOut, BleEvent, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, KNOWN_FROM,
-    LOAD_THREAD, LocalNetwork, Part, Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
+    AudioOut, BleEvent, BleUart, Capabilities, Content, DateTime, ENGINE_THREAD, Files, Http,
+    KNOWN_FROM, LOAD_THREAD, LocalNetwork, MemorySecrets, NewImage, Part, Recovery, Secrets, Store,
+    Threads, Update, Uptime, WallClock, Wifi,
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
@@ -90,13 +90,13 @@ use femtochess_ui_model::{
 };
 use log::{info, warn};
 
-pub use card::{FolderFiles, FreeSpace};
 pub use engines::engine_limits;
 use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
+pub use femtochess_storage::{FolderFiles, FreeSpace, Storage};
 use journal::{log_announcement, placement};
+use kept::Reading;
 pub use makers::{MaiaWeights, MakeGaia, MakeMaia, Makers};
 pub use news::NewsFrom;
-pub use secrets::MemorySecrets;
 
 /// How often the host feeds the session and redraws the screen.
 pub const TICK: Duration = Duration::from_millis(50);
@@ -147,6 +147,9 @@ pub struct Config {
     pub makers: Makers,
     pub overrides: Overrides,
     pub updates: Updates,
+    /// The start before this one crashed: what Home says of it, and whether this one leaves the
+    /// card's content out.
+    pub recovery: Option<Recovery>,
     /// The port FemtoChess Web listens on: none, [`femtochess_web::PORT`]; 0, any free one.
     pub web_port: Option<u16>,
 }
@@ -452,6 +455,7 @@ impl App {
             makers,
             overrides,
             updates: update_config,
+            recovery,
             web_port,
         } = config;
         let Parts {
@@ -479,17 +483,21 @@ impl App {
             rest_after,
             language,
         } = overrides;
-        let files = FolderFiles::with_free_space(sd.clone(), free_space);
-        let mut prefs = match files.read(preferences::PATH) {
-            Ok(bytes) => {
-                let (prefs, problems) = Preferences::from_toml(&String::from_utf8_lossy(&bytes));
-                for problem in &problems {
-                    warn!("{problem}");
-                }
-                prefs
-            }
-            Err(_) => Preferences::default(),
+        let left_out = recovery
+            .as_ref()
+            .is_some_and(|r| r.content == Content::LeftOut);
+        let (sd, rom_directory, list_folder) = if left_out {
+            warn!("the card's content left out: the starts that read it crashed");
+            capabilities.card = false;
+            (femtochess_storage::nowhere(), None, None)
+        } else {
+            (sd, rom_directory, list_folder)
         };
+        let files = FolderFiles::with_free_space(sd.clone(), free_space);
+        let mut player_files = Reading::new(files.clone(), scripted || left_out);
+        let mut prefs = player_files
+            .read(preferences::PATH, Preferences::from_toml)
+            .unwrap_or_default();
         if let Some(elo) = elo {
             prefs.elo = elo.clamp(preferences::ELO_MIN, preferences::ELO_MAX);
         }
@@ -732,8 +740,8 @@ impl App {
             Err(e) => warn!("{e}"),
         }
         // The player's rating by their games.
-        if let Ok(kept) = files.read(estimate::PATH) {
-            ui.set_estimate(&String::from_utf8_lossy(&kept));
+        if let Some(rating) = player_files.read(estimate::PATH, Estimate::from_toml) {
+            ui.restore_rating(rating);
         }
         // The puzzles, and the player's progress in them.
         match files
@@ -743,18 +751,19 @@ impl App {
         {
             Ok(puzzles) => {
                 info!("puzzles: {} ({})", puzzles.len(), puzzles.source());
-                let kept = files
-                    .read(puzzle::PATH)
-                    .ok()
-                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-                ui.set_puzzles(puzzles, kept.as_deref());
+                ui.set_puzzles(puzzles, |guess| {
+                    player_files.read(puzzle::PATH, |text| {
+                        puzzle::Progress::from_toml(text, guess)
+                    })
+                });
             }
             Err(e) if e.is_missing() => {}
             Err(e) => warn!("{e}"),
         }
         // What the player knows of their openings.
-        if let Ok(kept) = files.read(repertoire::PATH) {
-            ui.set_repertoires(Some(&String::from_utf8_lossy(&kept)));
+        if let Some(openings) = player_files.read(repertoire::PATH, repertoire::Progress::from_toml)
+        {
+            ui.restore_openings(openings);
         }
         let books = files
             .read(books::INI)
@@ -915,22 +924,22 @@ impl App {
         app.apply_preferences();
         // A game a power cut interrupted, offered before the board is read (not in the scripted
         // runs).
-        if !scripted {
-            let kept = app
-                .store
-                .get(interrupted::KEY)
-                .and_then(|bytes| String::from_utf8(bytes).ok())
-                .and_then(|text| Interrupted::parse(&text));
-            if let Some(kept) = kept {
-                info!("an interrupted game: {} moves", kept.game.ply_count());
-                app.session.offer_interrupted(kept);
-            }
+        if !scripted && let Some(kept) = player_files.interrupted(app.store.as_mut(), app.card) {
+            info!("an interrupted game: {} moves", kept.game.ply_count());
+            app.session.offer_interrupted(kept);
         }
         app.timings = Timings {
             engine: engine_time,
             start: begun.elapsed(),
         };
-        app.load_profiles();
+        app.load_profiles(&mut player_files);
+        if !player_files.kept_aside.is_empty() {
+            app.ui.kept_aside(&player_files.kept_aside, Duration::ZERO);
+        }
+        // The last of the start's news: they wait for the others.
+        if let Some(recovery) = &recovery {
+            app.ui.recovered(recovery, Duration::ZERO);
+        }
         Ok(app)
     }
 
@@ -1409,10 +1418,7 @@ impl App {
         let now = self.now();
         self.ui.tutor_follow(&self.session, now);
         let text = self.pgn(finished);
-        match self.files.write(&path, text.as_bytes()) {
-            Ok(()) => info!("saved {path}"),
-            Err(e) => warn!("could not save {path}: {e}"),
-        }
+        self.keep(&path, &text);
     }
 
     /// The game on the board as PGN text, with the tutor's marks and comments, as it would be
@@ -1513,14 +1519,8 @@ impl App {
     /// The preferences changed: applied, and kept.
     fn preferences_changed(&mut self) {
         self.apply_preferences();
-        // The scripted demos leave the card as they found it.
-        if !self.scripted && self.card {
-            let text = self.ui.preferences().to_toml();
-            match self.files.write(preferences::PATH, text.as_bytes()) {
-                Ok(()) => info!("saved {}", preferences::PATH),
-                Err(e) => warn!("could not save {}: {e}", preferences::PATH),
-            }
-        }
+        let text = self.ui.preferences().to_toml();
+        self.keep(preferences::PATH, &text);
     }
 
     /// What a command or a board command changed.
@@ -1575,13 +1575,13 @@ impl App {
         // The card's games, a few files at a time.
         let mut request = applied.games.filter(|_| self.card);
         while let Some(asked) = request {
-            let news = games::answer(&self.files, asked);
+            let news = games::answer(&mut self.files, asked);
             request = self.ui.on_games(news);
         }
         // Their openings: a file is read whole.
         let mut request = applied.repertoire.filter(|_| self.card);
         while let Some(asked) = request {
-            let news = repertoires::answer(&self.files, asked);
+            let news = repertoires::answer(&mut self.files, asked);
             request = self.ui.on_repertoire(news);
         }
         if applied.repertoires_changed {
@@ -1601,37 +1601,20 @@ impl App {
     fn save_puzzles(&mut self) {
         if let Some(progress) = self.ui.puzzle_progress() {
             let text = progress.to_toml();
-            self.save_progress(puzzle::PATH, &text);
+            self.keep(puzzle::PATH, &text);
         }
     }
 
     /// And in their openings.
     fn save_repertoires(&mut self) {
         let text = self.ui.repertoires().to_toml();
-        self.save_progress(repertoire::PATH, &text);
+        self.keep(repertoire::PATH, &text);
     }
 
     /// And their rating by their games.
     fn save_estimate(&mut self) {
         let text = self.ui.estimate().to_toml();
-        self.save_progress(estimate::PATH, &text);
-    }
-
-    /// Keeps a progress, written beside the old one before it takes its place: a power cut loses
-    /// the last puzzle or line at most.
-    fn save_progress(&mut self, path: &str, text: &str) {
-        // The scripted demos leave the card as they found it.
-        if self.scripted || !self.card {
-            return;
-        }
-        let part = format!("{path}.part");
-        let done = self
-            .files
-            .write(&part, text.as_bytes())
-            .and_then(|()| self.files.rename(&part, path));
-        if let Err(e) = done {
-            warn!("could not save {path}: {e}");
-        }
+        self.keep(estimate::PATH, &text);
     }
 
     /// Engine, level and sounds from the preferences.
@@ -2009,9 +1992,13 @@ impl App {
     /// Installs the firmware downloaded, as the player said: made ready, then the board restarts.
     fn install(&mut self) {
         let now = self.now();
-        let done = match self.update.as_mut() {
-            Some(update) => update.install(femtochess_update::FIRMWARE),
-            None => Err(std::io::ErrorKind::Unsupported.into()),
+        let done = match (self.update.as_mut(), self.ui.new_firmware()) {
+            (Some(update), Some(firmware)) => update.install(&NewImage {
+                path: femtochess_update::FIRMWARE,
+                version: &firmware.version.to_string(),
+                sha256: &firmware.sha256,
+            }),
+            _ => Err(std::io::ErrorKind::Unsupported.into()),
         };
         match done {
             Ok(()) => {

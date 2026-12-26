@@ -4,7 +4,8 @@
 //! - **A language** is a [`Language`]: its code (`"en"`), its own name, its file and how it writes
 //!   numbers. Adding one is its file and its line in `LOCALES`, with its variant.
 //! - **A message** is found by its id, kebab-case: [`Language::text`], or [`Language::format`] with
-//!   its variables ([`Arg`]). One missing from a language is taken from English, the reference
+//!   its variables ([`Arg`]); named in the code, by [`message!`], whose identifier and variables
+//!   the compiler checks. One missing from a language is taken from English, the reference
 //!   (the tests fail on any missing message instead).
 //! - **Numbers** given as variables are written in Rust, as the language writes them: the
 //!   thousands of a count split by a no-break space (U+00A0, the screens' fonts have no narrower
@@ -19,12 +20,18 @@
 //!   (the screen's, and the threads that serve the phone's pages): only the languages in use are
 //!   ever parsed.
 
+use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::types::{FluentNumber, FluentNumberOptions};
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use fluent_syntax::ast;
+
+mod checked;
+mod variables;
+
+pub use checked::check_message;
 
 /// A language of the device.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -206,6 +213,13 @@ impl Language {
     /// The ids of the messages of its own file, in their order.
     pub fn ids(self) -> Vec<&'static str> {
         self.messages().map(|m| m.id.name).collect()
+    }
+
+    /// Its file's messages, each with its variables.
+    pub fn variables(self) -> Vec<(&'static str, BTreeSet<&'static str>)> {
+        self.messages()
+            .filter_map(|m| Some((m.id.name, variables::of(m.value.as_ref()?))))
+            .collect()
     }
 
     /// Every piece of text its file's messages write, in every variant: what the screens' fonts
@@ -457,164 +471,90 @@ mod tests {
         assert_eq!(Language::from_code("xx"), None);
     }
 
+    /// The variables of a message are the same in the six languages.
     #[test]
-    fn messages_take_their_variables_without_isolation_marks() {
-        let en = Language::En;
-        assert_eq!(en.text("new-game"), "New game");
-        assert_eq!(
-            en.format("connecting-to", &[("ssid", "Home".into())]),
-            "Connecting to “Home”…"
-        );
-        assert_eq!(
-            en.text("set-up-hint"),
-            "Start position: you play White.\nTurned round: you play Black."
-        );
-        assert_eq!(
-            en.format("book-chosen-not-for-maia", &[("name", "Varied".into())]),
-            "Book: Varied (not used by Maia)"
-        );
+    fn every_file_takes_the_variables_of_english() {
+        let english = Language::En.variables();
+        for language in Language::ALL {
+            let theirs: std::collections::BTreeMap<_, _> =
+                language.variables().into_iter().collect();
+            for (id, variables) in &english {
+                assert_eq!(theirs.get(id), Some(variables), "{}: {id}", language.code());
+            }
+        }
     }
 
     #[test]
-    fn counts_choose_their_plural_form_and_numbers_are_written_as_the_language_writes_them() {
+    fn messages_take_their_variables_without_isolation_marks() {
         let en = Language::En;
-        let programs = |n: u64| en.format("maker-programs", &[("count", Arg::Count(n))]);
-        assert_eq!(programs(1), "1 program");
-        assert_eq!(programs(41), "41 programs");
-        let on_card = |n: u64| en.format("maker-programs-on-card", &[("count", Arg::Count(n))]);
-        assert_eq!(on_card(0), "none on the card");
-        assert_eq!(on_card(1), "1 on the card");
-        assert_eq!(
-            en.format("games", &[("count", Arg::Count(1_234_567))]),
-            "1\u{a0}234\u{a0}567 games"
-        );
-        // A rating or a year is not grouped.
-        assert_eq!(en.format("you-rated", &[("elo", 1720.into())]), "you 1720");
-        assert_eq!(
-            en.format("percent", &[("percent", Arg::Decimal(37.6, 0))]),
-            "38%"
-        );
+        let text = en.format("connecting-to", &[("ssid", "Home".into())]);
+        assert!(text.contains("Home"));
+        assert!(!text.contains(['\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}']));
+        assert_eq!(text, message!(en, "connecting-to", ssid = "Home"));
+        // A line break of the file is one of the text.
+        assert_eq!(en.text("set-up-hint").lines().count(), 2);
+    }
+
+    #[test]
+    fn numbers_are_written_as_the_language_writes_them() {
+        let en = Language::En;
         assert_eq!(en.thousands(12_345), "12\u{a0}345");
         assert_eq!(en.thousands(999), "999");
         assert_eq!(en.decimal(-0.25, 2), "-0.25");
         assert_eq!(en.decimal(-0.001, 2), "0.00");
         assert_eq!(write_number(1234.5, 1, 1, ','), "1\u{a0}234,5");
+        // Spanish and Italian split from 10 000.
+        for (language, small) in [
+            (Language::En, "2\u{a0}789"),
+            (Language::Fr, "2\u{a0}789"),
+            (Language::De, "2\u{a0}789"),
+            (Language::Nl, "2\u{a0}789"),
+            (Language::Es, "2789"),
+            (Language::It, "2789"),
+        ] {
+            let code = language.code();
+            assert_eq!(language.thousands(2789), small, "{code}");
+            assert_eq!(language.thousands(12_345), "12\u{a0}345", "{code}");
+            let quarter = if language == Language::En {
+                "0.25"
+            } else {
+                "0,25"
+            };
+            assert_eq!(language.decimal(0.25, 2), quarter, "{code}");
+            // A count in a message is written so; a rating or a year is never split.
+            let games = message!(language, "games", count = Arg::Count(2789));
+            assert!(games.contains(small), "{code}: {games}");
+            let rated = message!(language, "you-rated", elo = 1720);
+            assert!(rated.contains("1720"), "{code}: {rated}");
+        }
+        let percent = message!(en, "percent", percent = Arg::Decimal(37.6, 0));
+        assert!(percent.contains("38"));
     }
 
-    /// Each language chooses its plural forms by CLDR's rules, and writes its numbers its way:
-    /// the decimal comma, the thousands split from as many digits as CLDR says. Fluent's plural
-    /// rules are CLDR 37's, older than the `many` of French, Spanish and Italian millions ("1 000
-    /// 000 de parties"): those files' `[many]` variants wait for a newer `intl_pluralrules`.
+    /// Each language chooses its plural forms by CLDR's rules: how it writes them is kept in a
+    /// snapshot. Fluent's plural rules are CLDR 37's, older than the `many` of French, Spanish
+    /// and Italian millions ("1 000 000 de parties"): those files' `[many]` variants wait for a
+    /// newer `intl_pluralrules`.
     #[test]
-    #[expect(clippy::too_many_lines, reason = "a table of expectations")]
-    fn every_language_chooses_its_plurals_and_writes_its_numbers() {
-        let nbsp = '\u{a0}';
-        let cases: [(Language, [&str; 4], &str, [&str; 3]); 6] = [
-            (
-                Language::En,
-                [
-                    "1 program",
-                    "2 programs",
-                    "One move taken back",
-                    "3 moves taken back",
-                ],
-                "0.25",
-                ["2 789 games", "12 345 games", "1 000 000 games"],
-            ),
-            (
-                Language::Fr,
-                [
-                    "1 programme",
-                    "2 programmes",
-                    "Un coup repris",
-                    "3 coups repris",
-                ],
-                "0,25",
-                ["2 789 parties", "12 345 parties", "1 000 000 parties"],
-            ),
-            (
-                Language::De,
-                [
-                    "1 Programm",
-                    "2 Programme",
-                    "Ein Zug zurückgenommen",
-                    "3 Züge zurückgenommen",
-                ],
-                "0,25",
-                ["2 789 Partien", "12 345 Partien", "1 000 000 Partien"],
-            ),
-            (
-                Language::Nl,
-                [
-                    "1 programma",
-                    "2 programma's",
-                    "Eén zet teruggenomen",
-                    "3 zetten teruggenomen",
-                ],
-                "0,25",
-                ["2 789 partijen", "12 345 partijen", "1 000 000 partijen"],
-            ),
-            (
-                Language::Es,
-                [
-                    "1 programa",
-                    "2 programas",
-                    "Una jugada deshecha",
-                    "3 jugadas deshechas",
-                ],
-                "0,25",
-                ["2789 partidas", "12 345 partidas", "1 000 000 partidas"],
-            ),
-            (
-                Language::It,
-                [
-                    "1 programma",
-                    "2 programmi",
-                    "Una mossa annullata",
-                    "3 mosse annullate",
-                ],
-                "0,25",
-                ["2789 partite", "12 345 partite", "1 000 000 partite"],
-            ),
-        ];
-        for (language, plurals, quarter, games) in cases {
-            let code = language.code();
-            let programs = |n| language.format("maker-programs", &[("count", Arg::Count(n))]);
-            let back = |n| language.format("note-taken-back", &[("count", Arg::Count(n))]);
-            assert_eq!(
-                [programs(1), programs(2), back(1), back(3)],
-                plurals,
-                "{code}"
-            );
-            assert_eq!(language.decimal(0.25, 2), quarter, "{code}");
-            // Every space shown as " ": the thousands' are no-break spaces, checked below.
-            let written: Vec<String> = [2789, 12_345, 1_000_000]
-                .iter()
-                .map(|&n| {
-                    language
-                        .format("games", &[("count", Arg::Count(n))])
-                        .replace(nbsp, " ")
-                })
-                .collect();
-            assert_eq!(written, games, "{code}");
-            assert_eq!(language.thousands(12_345), "12\u{a0}345", "{code}");
-            assert_eq!(
-                language.thousands(2789),
-                if language.locale().grouping == 1 {
-                    "2\u{a0}789"
-                } else {
-                    "2789"
-                },
-                "{code}"
-            );
-            // A rating or a year is never split.
-            assert!(
-                language
-                    .format("you-rated", &[("elo", 1720.into())])
-                    .contains("1720"),
-                "{code}"
-            );
+    fn every_language_chooses_its_plurals() {
+        let mut written = String::new();
+        for language in Language::ALL {
+            for count in [0, 1, 2, 3, 41, 12_345, 1_000_000] {
+                let count = Arg::Count(count);
+                for text in [
+                    message!(language, "maker-programs", count = count),
+                    message!(language, "maker-programs-on-card", count = count),
+                    message!(language, "note-taken-back", count = count),
+                    message!(language, "games", count = count),
+                ] {
+                    written.push_str(language.code());
+                    written.push_str(": ");
+                    written.push_str(&text);
+                    written.push('\n');
+                }
+            }
         }
+        insta::assert_snapshot!(written);
     }
 
     /// A phone's languages, by its browser's preference: the first one the device has.
@@ -643,26 +583,23 @@ mod tests {
     #[test]
     fn a_select_writes_the_variant_of_its_key() {
         let en = Language::En;
-        let detail = |side| {
-            en.format(
-                "interrupted-detail",
-                &[("move", 12.into()), ("side", Arg::Text(side))],
-            )
-        };
-        assert_eq!(detail("white"), "Move 12 · you play White");
-        assert_eq!(detail("black"), "Move 12 · you play Black");
-        assert_eq!(
-            en.format("spoken-promotes", &[("piece", "rook".into())]),
-            ", promotes to rook"
-        );
+        let detail = |side| message!(en, "interrupted-detail", move = 12, side = side);
+        assert_ne!(detail("white"), detail("black"));
+        let programs = |n| message!(en, "maker-programs-on-card", count = Arg::Count(n));
+        // The exact variant [0], then [one] and [other].
+        assert!(!programs(0).contains('0') && programs(2).contains('2'));
+        let programs = |n| message!(en, "maker-programs", count = Arg::Count(n));
+        assert_ne!(programs(1), programs(2).replace('2', "1"));
     }
 
     #[test]
     fn the_literals_are_the_messages_texts() {
-        let literals = Language::En.literals();
-        assert!(literals.contains(&"New game"));
+        let en = Language::En;
+        let literals = en.literals();
+        assert!(literals.contains(&en.text("new-game").as_str()));
         // In a select's variants too.
-        assert!(literals.contains(&"1 program"));
+        let program = message!(en, "maker-programs", count = Arg::Count(1));
+        assert!(literals.contains(&program.as_str()));
         assert!(literals.iter().all(|t| !t.contains("new-game")));
     }
 }

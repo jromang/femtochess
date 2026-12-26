@@ -21,18 +21,20 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Bitboard, Color, File, Rank, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
-use crate::fairchild::{self, Board, Core};
+use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 
-/// The machines of this driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    ExecutiveChess,
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        ExecutiveChess = "exechess",
+    }
 }
 
 /// The CPU clock: 2.25 MHz.
@@ -41,26 +43,9 @@ pub const CLOCK: u64 = 2_250_000;
 const LCD_HZ: u64 = 310;
 
 impl Model {
-    pub const ALL: [Model; 1] = [Model::ExecutiveChess];
-
-    /// The MAME set, the name on the card (`exechess.zip`).
-    pub fn set(self) -> &'static str {
-        "exechess"
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        "Executive Chess 1981"
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The 4 KB of ROM, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        fairchild::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -363,26 +348,18 @@ impl Screen {
 /// An Executive Chess, its time counted in its own clock cycles.
 #[derive(Clone)]
 pub struct Machine {
-    model: Model,
     core: Core<Io>,
     /// The corner the cursor starts each move from.
     home: Square,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let io = Io {
-            rom: model.image(set),
+            rom: model.image(set.bytes()),
             ram: [0; 0x400],
             ram_address: [0; 2],
             keys: (0, 0),
@@ -390,20 +367,9 @@ impl Machine {
             lcd: Lcd::new(),
         };
         Machine {
-            model,
             core: Core::new(io, CLOCK),
             home: Square::A1,
         }
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -434,11 +400,10 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, target};
-use crate::keypad::{self, Keypad};
+use crate::follow::{Clocked, Hands, Shown, target};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
 const FINGER: f64 = 0.5;
@@ -485,14 +450,6 @@ impl Machine {
 }
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The legal move that leaves the board the LCD shows, once the machine no longer computes.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let screen = self.screen();
@@ -522,11 +479,11 @@ impl Keypad for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        self.core.run(seconds, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.seconds()
     }
 }
 
@@ -582,114 +539,24 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interface).
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    m.set_level(level, stop)?;
-    m.run(0.5, stop)?;
-    Ok(m)
-}
-
-/// A level, 1 to 8.
-fn level_number(level: &str) -> Option<u8> {
-    let n: u8 = level.trim().parse().ok()?;
-    (1..=8).contains(&n).then_some(n)
-}
-
-/// The Executive Chess playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct ExecutiveChess {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-
-impl ExecutiveChess {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`, `1` to `8` (`1` if it is
-    /// not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> ExecutiveChess {
-        ExecutiveChess {
-            model,
-            fresh: Machine::new(model, set),
-            level: level_number(level).unwrap_or(1),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for ExecutiveChess {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
 
     /// `Level`: `1` to `8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(n) = level_number(value)
-            && n != self.level
-        {
-            self.level = n;
-            self.follower.clear();
-        }
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=8)
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
+    fn first_level(&self) -> u8 {
+        1
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    /// The machine switched on and set to `level` (Ronco's interface).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.set_level(level, stop)?;
+        self.run(0.5, stop)?;
+        Ok(())
     }
 }

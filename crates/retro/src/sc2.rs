@@ -20,77 +20,42 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Chess, Move, Role, Square};
 
 use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::z80;
+use crate::devices::led_sampler::{LedSampler, Lit};
+use crate::devices::seg7;
+use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
-use crate::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
-use crate::run80::{Lit, Memories, Sampler, Timebase};
-use crate::z80pio::Z80Pio;
+use crate::opponent::Program;
+use crate::player::keypad::{self, ENTER, KEY, Keypad};
+use crate::rom::VerifiedSet;
+use crate::run80::{Memories, Timebase};
 
 mod trainer;
 use trainer::Trainer;
 
-/// The machines of these drivers, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// Schachcomputer SC 2 (revision E), 1981.
-    Sc2,
-    /// Schachcomputer SC 2, its first program.
-    Sc2a,
-    /// Schach- und Lerncomputer SLC 1, 1989.
-    Slc1,
-    /// Alternative SC 1 v2 BIOS on the SLC 1.
-    Slc1A,
-    /// LC 80 export running SC-80.
-    Lc80E,
-    /// Poly-Computer 880 with the SC 1 chess modification.
-    Poly880S,
+models! {
+    /// The machines of these drivers, by their MAME set.
+    pub enum Model {
+        /// Schachcomputer SC 2 (revision E), 1981.
+        Sc2 = "sc2",
+        /// Schachcomputer SC 2, its first program.
+        Sc2a = "sc2a",
+        /// Schach- und Lerncomputer SLC 1, 1989.
+        Slc1 = "slc1",
+        /// Alternative SC 1 v2 BIOS on the SLC 1.
+        Slc1A = "slc1a",
+        /// LC 80 export running SC-80.
+        Lc80E = "lc80e",
+        /// Poly-Computer 880 with the SC 1 chess modification.
+        Poly880S = "poly880s",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 6] = [
-        Model::Sc2a,
-        Model::Sc2,
-        Model::Slc1,
-        Model::Slc1A,
-        Model::Lc80E,
-        Model::Poly880S,
-    ];
-
-    /// The MAME set, the name on the card (`sc2.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Sc2 => "sc2",
-            Model::Sc2a => "sc2a",
-            Model::Slc1 => "slc1",
-            Model::Slc1A => "slc1a",
-            Model::Lc80E => "lc80e",
-            Model::Poly880S => "poly880s",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Sc2 => "SC 2 E 1981",
-            Model::Sc2a => "SC 2 1981",
-            Model::Slc1 => "SLC 1 1989",
-            Model::Slc1A => "SLC 1 · SC 1 v2",
-            Model::Lc80E => "LC 80 Export · SC-80",
-            Model::Poly880S => "Poly-Computer 880 · SC 1",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        let set = crate::rom::canonical_set(set);
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The CPU clock.
     pub fn clock(self) -> u32 {
         match self {
@@ -105,12 +70,12 @@ impl Model {
     /// at `$0000`, the rest from `$2000`; the first SLC 1 BIOS for the original two-chip archive.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
         match self {
-            Model::Lc80E | Model::Poly880S | Model::Slc1A => crate::r65c02::image(&[(0, set)]),
-            Model::Slc1 => crate::r65c02::image(&[(0, &set[..set.len().min(0x1000)])]),
+            Model::Lc80E | Model::Poly880S | Model::Slc1A => crate::image::placed(&[(0, set)]),
+            Model::Slc1 => crate::image::placed(&[(0, &set[..set.len().min(0x1000)])]),
             _ => {
                 let low = &set[..set.len().min(0x1000)];
                 let high = set.get(0x1000..).unwrap_or(&[]);
-                crate::r65c02::image(&[(0, low), (0x2000, high)])
+                crate::image::placed(&[(0, low), (0x2000, high)])
             }
         }
     }
@@ -184,7 +149,7 @@ impl Key {
 #[derive(Clone, Debug, Default)]
 struct Panel {
     keys: [u8; 4],
-    display: Sampler,
+    display: LedSampler<32, 512>,
 }
 
 // ---- The SC 2 ----
@@ -232,7 +197,7 @@ impl Io80 for Sc2Io {
     fn sample(&mut self) {
         self.panel
             .display
-            .sample(u16::from(!self.mux & 0x0f), u32::from(self.segments & 0x7f));
+            .sample(u32::from(!self.mux & 0x0f), u32::from(self.segments & 0x7f));
     }
 }
 
@@ -336,19 +301,12 @@ pub struct Machine {
     hw: Hardware,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let rom = model.image(set);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom = model.image(set.bytes());
         let time = Timebase::new(model.clock(), None);
         let hw = match model {
             Model::Lc80E | Model::Poly880S => {
@@ -383,16 +341,6 @@ impl Machine {
         Machine { model, hw }
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        with_run!(&self.hw, r => r.time.seconds())
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        with_run!(&mut self.hw, r => r.run(seconds, stop))
-    }
-
     fn panel(&mut self) -> &mut Panel {
         with_run!(&mut self.hw, r => &mut r.io.panel)
     }
@@ -418,7 +366,7 @@ impl Machine {
     /// segment a … bit 6 g): the move's four (the from square's file and rank, the to
     /// square's), then the SC 2's level on the last.
     pub fn display(&mut self) -> [u8; 4] {
-        let lit: Lit = self.panel().display.take(50, 4);
+        let lit: Lit = self.panel().display.take_bright(50, 4);
         match self.model {
             // The 7442's outputs 6 to 3, left to right.
             Model::Lc80E => [3, 2, 1, 0].map(|d| lit.row(d) as u8),
@@ -431,12 +379,7 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
-
-use crate::follow::{Clocked, Follower, Hands, Shown};
-
-/// The SC 2's digits for its levels 1 to 10 (10: `0`), as Ronco's interface reads them.
-const LEVEL_DIGITS: [u8; 10] = [0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x3f];
+use crate::follow::{Clocked, Hands, Shown};
 
 /// Levels reported by each keypad, including the LC 80's level zero.
 fn level_number(model: Model, level: &str) -> Option<u8> {
@@ -464,12 +407,7 @@ impl Machine {
             self.press(Key::Level, KEY, stop)?;
             self.display();
             self.run(keypad::LOOK, stop)?;
-            let wanted = if n == 0 {
-                0x3f
-            } else {
-                RANKS[usize::from(n - 1)]
-            };
-            let shown = self.display()[3] == wanted;
+            let shown = seg7::digit(self.display()[3]) == Some(n);
             self.press(Key::Number(n), KEY, stop)?;
             return Ok(shown);
         }
@@ -479,18 +417,17 @@ impl Machine {
             self.press(Key::Number(n), self.number_time(), stop)?;
             self.display();
             self.run(keypad::LOOK, stop)?;
-            let shown = self.display()[3] == RANKS[usize::from(n - 1)];
+            let shown = seg7::digit(self.display()[3]) == Some(n);
             self.press(Key::Clear, ENTER, stop)?;
             return Ok(shown);
         }
-        let wanted = LEVEL_DIGITS[usize::from(n - 1)];
         self.press(Key::Clear, KEY, stop)?;
         let mut shown = false;
         for _ in 0..12 {
             self.press(Key::Level, KEY, stop)?;
             self.display();
             self.run(keypad::LOOK, stop)?;
-            if self.display()[3] == wanted {
+            if seg7::digit(self.display()[3]) == Some(n % 10) {
                 shown = true;
                 break;
             }
@@ -549,38 +486,30 @@ impl Machine {
 }
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// The move on the display: its squares' file and rank (the SLC 1 shows a g as `G`, the
     /// SC 2 like a 9).
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let d = self.display();
         let files = if matches!(self.model, Model::Sc2 | Model::Sc2a) {
-            &FILES_LOW_G
+            &seg7::FILES_LOW_G
         } else {
-            &keypad::FILES
+            &seg7::FILES
         };
         keypad::move_shown(
             position,
-            keypad::square_in(d[0], d[1], files, &RANKS),
-            keypad::square_in(d[2], d[3], files, &RANKS),
+            seg7::square_in(d[0], d[1], files, &seg7::RANKS),
+            seg7::square_in(d[2], d[3], files, &seg7::RANKS),
         )
     }
 }
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        with_run!(&mut self.hw, r => r.run(seconds, stop))
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        with_run!(&self.hw, r => r.time.seconds())
     }
 }
 
@@ -600,7 +529,7 @@ impl Hands for Machine {
             // Live play may have already covered that time. A recognized first
             // key leaves just the file lit, even if it matches the last reply.
             let file = u8::from(from.file());
-            let expected = [keypad::FILES[usize::from(file)], 0, 0, 0];
+            let expected = [seg7::FILES[usize::from(file)], 0, 0, 0];
             let mut accepted = false;
             for _ in 0..40 {
                 self.press(Key::Number(file + 1), KEY, stop)?;
@@ -647,112 +576,26 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interfaces: a second, the level unless
-/// it is the one the machine starts at, 1).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.start(stop)?;
-    if level_number(m.model, level) != Some(1) {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// An SC 2 or SLC 1 playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Sc2 {
-    model: Model,
-    fresh: Machine,
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Sc2 {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`: `1` (the quickest) to
-    /// `10` on the SC 2, `8` on the SLC 1.
-    pub fn new(model: Model, set: &[u8], level: &str) -> Sc2 {
-        let n = level_number(model, level).unwrap_or(1);
-        Sc2 {
-            model,
-            fresh: Machine::new(model, set),
-            level: n.to_string(),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Sc2 {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level` accepts a number on this machine's keypad.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        level_number(self.model, text).map(|n| n.to_string())
+    }
+
+    fn first_level(&self) -> String {
+        "1".to_owned()
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interfaces: a second, the level unless
+    /// it is the one the machine starts at, 1).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start(stop)?;
+        if level_number(self.model, &level) != Some(1) {
+            self.set_level(&level, stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(n) = level_number(self.model, value) {
-            let level = n.to_string();
-            if level != self.level {
-                self.level = level;
-                self.follower.clear();
-            }
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

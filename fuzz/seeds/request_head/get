@@ -1,0 +1,4 @@
+(GET /api/v1/state HTTP/1.1
+Host: 192.168.1.2:8647
+Authorization: Bearer 0123
+

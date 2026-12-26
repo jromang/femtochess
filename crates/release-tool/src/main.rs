@@ -7,7 +7,7 @@
 //! release-tool release --pack tools/installer/sd-pack.json --firmware app.bin \
 //!     --board corep4x --version 0.2.0 --firmware-url URL [--firmware-version 0.2.0] \
 //!     --out latest.json
-//! release-tool sign --key ~/.config/femtochess/release.key latest.json
+//! release-tool sign --key ~/.config/femtochess/release.key --firmware app.bin latest.json
 //! release-tool verify [--test-key] latest.json
 //! release-tool check-image --bootloader bootloader.bin [--version 0.2.0] app.bin
 //! ```
@@ -18,16 +18,21 @@
 //! - `release` fills in the firmware's size and SHA-256 (`espflash save-image`'s application
 //!   image); its version is the release's unless `--firmware-version` says otherwise. Without
 //!   `--firmware`, the release is card content only.
-//! - `sign` writes `FILE.sig`, the 64 raw bytes of the Ed25519 signature of FILE's bytes.
+//! - `sign` writes `FILE.sig`, the 64 raw bytes of the Ed25519 signature of FILE's bytes. But with
+//!   the test key, it asks for the image that the manifest names, and refuses one built for tests
+//!   (`release_image`).
 //! - `verify` checks it as the boards do: with the release key, and with the test key too after
 //!   `--test-key` (`crates/sdpack/keys/test.key`, for tests and local servers only).
-//! - `check-image` checks an application image (`espflash save-image`) as a board's install mode
-//!   does before it writes one (`boards/corep4x/src/install.rs`): ESP-IDF's image header, its
+//! - `check-image` refuses an image built for tests, then checks it (`espflash save-image`'s
+//!   application image) as a board's install mode does before it writes one (`boards/corep4x/src/install.rs`): ESP-IDF's image header, its
 //!   segments, checksum and appended SHA-256, its application description; and that the chips the
 //!   bootloader of the same build starts start it too: the same chip, the same chip revisions in
 //!   the header (an image saved without that bootloader takes espflash's own bootloader's, which
 //!   the boards refuse). With `--version`, the description's version must be that one.
 
+mod release_image;
+
+use std::collections::HashMap;
 use std::fs::{DirBuilder, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -35,7 +40,8 @@ use std::path::{Path, PathBuf};
 
 use ed25519_dalek::{Signer as _, SigningKey};
 use femtochess_sdpack::{
-    Firmware, Manifest, RELEASE_KEY, SCHEMA, Signer, TEST_KEY, Trusted, Version, hex, parse_key,
+    Firmware, KEY_SET, Manifest, RELEASE_KEY, SCHEMA, Signer, TEST_KEY, Trusted, Version, hex,
+    parse_key,
 };
 use femtochess_update::image::{self, ANY_REVISION, Description, Header};
 use sha2::{Digest, Sha256};
@@ -46,7 +52,7 @@ const USAGE: &str = "usage:
   release-tool keygen --out PATH
   release-tool release --pack sd-pack.json [--firmware IMAGE --board BOARD --firmware-url URL \
 [--firmware-version X.Y.Z]] --version X.Y.Z --out latest.json
-  release-tool sign --key PATH FILE
+  release-tool sign --key PATH [--firmware IMAGE] FILE
   release-tool verify [--test-key] FILE
   release-tool check-image --bootloader BOOTLOADER [--version X.Y.Z] IMAGE";
 
@@ -251,6 +257,7 @@ fn release(pack: &[u8], version: &str, image: Option<Image<'_>>) -> Result<Manif
     let manifest = Manifest {
         schema: SCHEMA,
         release: Some(release),
+        keys: Some(KEY_SET),
         comment: pack.comment,
         firmware,
         items: pack.items,
@@ -266,10 +273,19 @@ fn signature_path(file: &Path) -> PathBuf {
 }
 
 /// Signs the manifest `file` with the key in `key`: the signature's file and the public key.
-fn sign(key: &Path, file: &Path) -> Result<(PathBuf, [u8; 32])> {
+/// Any key but the test key signs what boards install: the manifest's `firmware`, checked.
+fn sign(key: &Path, file: &Path, firmware: Option<&Path>) -> Result<(PathBuf, [u8; 32])> {
     let key = read_signing_key(key)?;
-    let data = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    Manifest::parse(&data).map_err(|e| format!("{}: {e}", file.display()))?;
+    let read = |path: &Path| std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
+    let data = read(file)?;
+    let manifest = Manifest::parse(&data).map_err(|e| format!("{}: {e}", file.display()))?;
+    if key.verifying_key().to_bytes() != TEST_KEY
+        && let Some(named) = &manifest.firmware
+    {
+        let image = firmware.ok_or("--firmware is missing: the image that the manifest names")?;
+        release_image::check_named(named, &read(image)?)
+            .map_err(|e| format!("{}: {e}: not signed", image.display()))?;
+    }
     let signature = key.sign(&data).to_bytes();
     let path = signature_path(file);
     std::fs::write(&path, signature)?;
@@ -308,181 +324,211 @@ fn main() -> std::process::ExitCode {
     }
 }
 
-#[expect(clippy::too_many_lines, reason = "to be split by #292")]
+/// The command line after the command.
+#[derive(Debug, Default)]
+struct Options {
+    named: HashMap<String, String>,
+    files: Vec<PathBuf>,
+    test_key: bool,
+    help: bool,
+}
+
+impl Options {
+    fn read(mut args: impl Iterator<Item = String>) -> Result<Options> {
+        let mut options = Options::default();
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--test-key" => options.test_key = true,
+                "--help" | "-h" => options.help = true,
+                flag if flag.starts_with("--") => {
+                    let value = args
+                        .next()
+                        .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))?;
+                    options.named.insert(flag.to_owned(), value);
+                }
+                _ => options.files.push(PathBuf::from(arg)),
+            }
+        }
+        Ok(options)
+    }
+
+    fn value(&self, name: &str) -> Result<&str> {
+        let value = self.named.get(name).map(String::as_str);
+        Ok(value.ok_or_else(|| format!("{name} is missing\n{USAGE}"))?)
+    }
+
+    /// The one file of the command.
+    fn file(&self) -> Result<&Path> {
+        match self.files.as_slice() {
+            [file] => Ok(file),
+            _ => Err(USAGE.into()),
+        }
+    }
+}
+
 fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let command = args.next().ok_or(USAGE)?;
-    let mut options = std::collections::HashMap::new();
-    let mut files = Vec::new();
-    let mut test_key = false;
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--test-key" => test_key = true,
-            "--help" | "-h" => {
-                println!("{USAGE}");
-                return Ok(());
-            }
-            flag if flag.starts_with("--") => {
-                let value = args
-                    .next()
-                    .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))?;
-                options.insert(flag.to_owned(), value);
-            }
-            _ => files.push(PathBuf::from(arg)),
-        }
+    let options = Options::read(args)?;
+    if options.help {
+        println!("{USAGE}");
+        return Ok(());
     }
-    let option = |name: &str| {
-        options
-            .get(name)
-            .map(String::as_str)
-            .ok_or_else(|| format!("{name} is missing\n{USAGE}"))
-    };
     match command.as_str() {
-        "keygen" => {
-            let out = PathBuf::from(option("--out")?);
-            let public = keygen(&out)?;
-            println!(
-                "private key: {} (readable by you only: never share it)",
-                out.display()
-            );
-            println!("public key:  {}", public_path(&out)?.display());
-            println!("{public}");
-        }
-        "release" => {
-            let pack = std::fs::read(option("--pack")?)?;
-            let image_bytes = match options.get("--firmware") {
-                Some(path) => Some(std::fs::read(path).map_err(|e| format!("{path}: {e}"))?),
-                None => None,
-            };
-            let image = match &image_bytes {
-                Some(bytes) => Some(Image {
-                    bytes,
-                    board: option("--board")?,
-                    url: option("--firmware-url")?,
-                    version: options.get("--firmware-version").map(String::as_str),
-                }),
-                None => None,
-            };
-            let manifest = release(&pack, option("--version")?, image)?;
-            let out = option("--out")?;
-            std::fs::write(out, manifest.to_json())?;
-            let files: u64 = manifest.items.iter().map(|i| i.files.len() as u64).sum();
-            let bytes: u64 = manifest
-                .items
-                .iter()
-                .flat_map(|i| &i.files)
-                .map(|f| f.size)
-                .sum();
-            println!(
-                "{out}: release {}, {} items, {files} files ({})",
-                manifest
-                    .release
-                    .as_ref()
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
-                manifest.items.len(),
-                megabytes(bytes)
-            );
-            match &manifest.firmware {
-                Some(f) => println!(
-                    "firmware {} {}: {}, SHA-256 {}",
-                    f.board,
-                    f.version,
-                    megabytes(f.size),
-                    f.sha256
-                ),
-                None => println!("no firmware: card content only"),
-            }
-        }
-        "sign" => {
-            let [file] = files.as_slice() else {
-                return Err(USAGE.into());
-            };
-            let (signature, public) = sign(Path::new(option("--key")?), file)?;
-            println!(
-                "{}: signed with {} ({})",
-                signature.display(),
-                whose(&public),
-                hex(&public)
-            );
-        }
-        "verify" => {
-            let [file] = files.as_slice() else {
-                return Err(USAGE.into());
-            };
-            let trusted = if test_key {
-                Trusted::ReleaseAndTest
-            } else {
-                Trusted::Release
-            };
-            let (manifest, signer) = verify(file, trusted)?;
-            let signer = match signer {
-                Signer::Release => "the release key",
-                Signer::Test => "the test key",
-            };
-            println!(
-                "{}: good signature, by {signer}; release {}, {}, {} items",
-                file.display(),
-                manifest
-                    .release
-                    .as_ref()
-                    .map_or_else(|| "none".into(), ToString::to_string),
-                match &manifest.firmware {
-                    Some(f) => format!("firmware {} {}", f.board, f.version),
-                    None => "no firmware".into(),
-                },
-                manifest.items.len()
-            );
-        }
-        "check-image" => {
-            let [file] = files.as_slice() else {
-                return Err(USAGE.into());
-            };
-            let read =
-                |path: &Path| std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
-            let image = read(file)?;
-            let bootloader_path = Path::new(option("--bootloader")?);
-            let found = check_image(&image, &read(bootloader_path)?)
-                .map_err(|e| format!("{}: {e}", file.display()))?;
-            if let Some(version) = options.get("--version")
-                && found.description.version != *version
-            {
-                return Err(format!(
-                    "{}: version {}, not {version}",
-                    file.display(),
-                    found.description.version
-                )
-                .into());
-            }
-            let (header, description) = (found.header, &found.description);
-            println!(
-                "{}: an application image for the {}, chip revisions {} to {} (those of {}: {} \
-                 to {}), eFuse blocks {} to {}; {} bytes, {} segments, checksum good{}; {} {}, \
-                 ESP-IDF {}, built {}",
-                file.display(),
-                chip_name(header.chip),
-                revision(header.min_revision),
-                revision(header.max_revision),
-                bootloader_path.display(),
-                revision(found.bootloader.min_revision),
-                revision(found.bootloader.max_revision),
-                revision(description.min_efuse_blocks),
-                revision(description.max_efuse_blocks),
-                found.size,
-                header.segments,
-                if header.has_digest {
-                    ", SHA-256 appended and good"
-                } else {
-                    ""
-                },
-                description.project,
-                description.version,
-                description.idf,
-                description.built
-            );
-        }
-        _ => return Err(USAGE.into()),
+        "keygen" => run_keygen(&options),
+        "release" => run_release(&options),
+        "sign" => run_sign(&options),
+        "verify" => run_verify(&options),
+        "check-image" => run_check_image(&options),
+        _ => Err(USAGE.into()),
     }
+}
+
+fn run_keygen(options: &Options) -> Result<()> {
+    let out = PathBuf::from(options.value("--out")?);
+    let public = keygen(&out)?;
+    println!(
+        "private key: {} (readable by you only: never share it)",
+        out.display()
+    );
+    println!("public key:  {}", public_path(&out)?.display());
+    println!("{public}");
+    Ok(())
+}
+
+fn run_release(options: &Options) -> Result<()> {
+    let pack = std::fs::read(options.value("--pack")?)?;
+    let image_bytes = match options.named.get("--firmware") {
+        Some(path) => Some(std::fs::read(path).map_err(|e| format!("{path}: {e}"))?),
+        None => None,
+    };
+    let image = match &image_bytes {
+        Some(bytes) => Some(Image {
+            bytes,
+            board: options.value("--board")?,
+            url: options.value("--firmware-url")?,
+            version: options.named.get("--firmware-version").map(String::as_str),
+        }),
+        None => None,
+    };
+    let manifest = release(&pack, options.value("--version")?, image)?;
+    let out = options.value("--out")?;
+    std::fs::write(out, manifest.to_json())?;
+    let files: u64 = manifest.items.iter().map(|i| i.files.len() as u64).sum();
+    let bytes: u64 = manifest
+        .items
+        .iter()
+        .flat_map(|i| &i.files)
+        .map(|f| f.size)
+        .sum();
+    println!(
+        "{out}: release {}, {} items, {files} files ({})",
+        manifest
+            .release
+            .as_ref()
+            .map(ToString::to_string)
+            .unwrap_or_default(),
+        manifest.items.len(),
+        megabytes(bytes)
+    );
+    match &manifest.firmware {
+        Some(f) => println!(
+            "firmware {} {}: {}, SHA-256 {}",
+            f.board,
+            f.version,
+            megabytes(f.size),
+            f.sha256
+        ),
+        None => println!("no firmware: card content only"),
+    }
+    Ok(())
+}
+
+fn run_sign(options: &Options) -> Result<()> {
+    let file = options.file()?;
+    let firmware = options.named.get("--firmware").map(Path::new);
+    let (signature, public) = sign(Path::new(options.value("--key")?), file, firmware)?;
+    println!(
+        "{}: signed with {} ({})",
+        signature.display(),
+        whose(&public),
+        hex(&public)
+    );
+    Ok(())
+}
+
+fn run_verify(options: &Options) -> Result<()> {
+    let file = options.file()?;
+    let trusted = if options.test_key {
+        Trusted::ReleaseAndTest
+    } else {
+        Trusted::Release
+    };
+    let (manifest, signer) = verify(file, trusted)?;
+    let signer = match signer {
+        Signer::Release => "the release key",
+        Signer::Test => "the test key",
+    };
+    println!(
+        "{}: good signature, by {signer}; release {}, {}, {} items",
+        file.display(),
+        manifest
+            .release
+            .as_ref()
+            .map_or_else(|| "none".into(), ToString::to_string),
+        match &manifest.firmware {
+            Some(f) => format!("firmware {} {}", f.board, f.version),
+            None => "no firmware".into(),
+        },
+        manifest.items.len()
+    );
+    Ok(())
+}
+
+fn run_check_image(options: &Options) -> Result<()> {
+    let file = options.file()?;
+    let read = |path: &Path| std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
+    let image = read(file)?;
+    release_image::check(&image).map_err(|e| format!("{}: {e}", file.display()))?;
+    let bootloader_path = Path::new(options.value("--bootloader")?);
+    let found = check_image(&image, &read(bootloader_path)?)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    if let Some(version) = options.named.get("--version")
+        && found.description.version != *version
+    {
+        return Err(format!(
+            "{}: version {}, not {version}",
+            file.display(),
+            found.description.version
+        )
+        .into());
+    }
+    let (header, description) = (found.header, &found.description);
+    println!(
+        "{}: an application image for the {}, chip revisions {} to {} (those of {}: {} \
+         to {}), eFuse blocks {} to {}; {} bytes, {} segments, checksum good{}; {} {}, \
+         ESP-IDF {}, built {}",
+        file.display(),
+        chip_name(header.chip),
+        revision(header.min_revision),
+        revision(header.max_revision),
+        bootloader_path.display(),
+        revision(found.bootloader.min_revision),
+        revision(found.bootloader.max_revision),
+        revision(description.min_efuse_blocks),
+        revision(description.max_efuse_blocks),
+        found.size,
+        header.segments,
+        if header.has_digest {
+            ", SHA-256 appended and good"
+        } else {
+            ""
+        },
+        description.project,
+        description.version,
+        description.idf,
+        description.built
+    );
     Ok(())
 }
 
@@ -652,6 +698,7 @@ mod tests {
         .unwrap_or_else(|e| panic!("{e}"));
         let pack = Manifest::parse(SD_PACK).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(manifest.schema, 2);
+        assert_eq!(manifest.keys, Some(KEY_SET));
         assert_eq!(
             manifest
                 .release
@@ -728,7 +775,7 @@ mod tests {
         let manifest = release(SD_PACK, "0.2.0", None).unwrap_or_else(|e| panic!("{e}"));
         std::fs::write(&latest, manifest.to_json()).unwrap_or_else(|e| panic!("{e}"));
         let (signature, public) =
-            sign(Path::new(TEST_PRIVATE_KEY), &latest).unwrap_or_else(|e| panic!("{e}"));
+            sign(Path::new(TEST_PRIVATE_KEY), &latest, None).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(signature, dir.join("latest.json.sig"));
         assert_eq!(
             std::fs::read(&signature)
@@ -753,7 +800,47 @@ mod tests {
         assert!(verify(&latest, Trusted::ReleaseAndTest).is_err());
         // Not a manifest: not signed.
         std::fs::write(&latest, b"{}").unwrap_or_else(|e| panic!("{e}"));
-        assert!(sign(Path::new(TEST_PRIVATE_KEY), &latest).is_err());
+        assert!(sign(Path::new(TEST_PRIVATE_KEY), &latest, None).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What a key of ours signs, boards install: the image is there, the manifest's, and no build
+    /// for the emulator.
+    #[test]
+    fn signs_no_release_of_an_emulators_build() {
+        let dir = folder("emulator");
+        let key = dir.join("release.key");
+        keygen(&key).unwrap_or_else(|e| panic!("{e}"));
+        let latest = dir.join("latest.json");
+        let path = dir.join("app.bin");
+        let publish = |image: &[u8]| {
+            let firmware = Image {
+                bytes: image,
+                board: "corep4x",
+                url: "https://example.org/a.bin",
+                version: None,
+            };
+            let manifest =
+                release(SD_PACK, "0.2.0", Some(firmware)).unwrap_or_else(|e| panic!("{e}"));
+            std::fs::write(&latest, manifest.to_json()).unwrap_or_else(|e| panic!("{e}"));
+            std::fs::write(&path, image).unwrap_or_else(|e| panic!("{e}"));
+        };
+        let error = |firmware: Option<&Path>| {
+            let signed = sign(&key, &latest, firmware);
+            signed.err().map(|e| e.to_string()).unwrap_or_default()
+        };
+
+        let emulators = esp_image::app_image(300, 399, &[image::TEST_BUILD_MARK]);
+        publish(&emulators);
+        assert!(error(Some(&path)).contains("built for tests"));
+        assert!(!signature_path(&latest).exists());
+
+        publish(&app_image(300, 399));
+        assert!(error(None).contains("--firmware is missing"));
+        assert_eq!(error(Some(&path)), "");
+        assert!(signature_path(&latest).exists());
+        std::fs::write(&path, &emulators).unwrap_or_else(|e| panic!("{e}"));
+        assert!(error(Some(&path)).contains("the manifest's"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

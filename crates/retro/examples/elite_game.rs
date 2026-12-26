@@ -4,7 +4,7 @@
 //!     cargo run --release -p femtochess-retro --example elite_game -- feag [level]
 
 use femtochess_retro::elite::{Machine, Model};
-use femtochess_retro::follow::Hands;
+use femtochess_retro::follow::{Clocked, Hands};
 use femtochess_retro::rom;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Color, Move, Position};
@@ -34,7 +34,11 @@ fn main() {
                     let glow = t.leds();
                     let rows: Vec<String> = (0..9)
                         .map(|r| {
-                            format!("{:02x}/{:02x}", glow.digit(r, 0.02), glow.row(r, 0.02) >> 8)
+                            format!(
+                                "{:02x}/{:02x}",
+                                glow.row(r, 0.02) & 0x7f,
+                                glow.wide_row(r, 0.02) >> 8
+                            )
                         })
                         .collect();
                     println!(

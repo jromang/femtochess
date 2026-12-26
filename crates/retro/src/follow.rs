@@ -41,9 +41,7 @@ pub use bench::install_clock;
 #[cfg(feature = "board-bench")]
 pub use bench::install_counters;
 #[cfg(feature = "bench-waits")]
-pub(crate) use bench::{
-    collect_cycles, linked_entry, linked_step, record_cycles, reset_cycles, stamp,
-};
+pub(crate) use bench::{collect_cycles, record_cycles, reset_cycles, stamp};
 #[cfg(feature = "board-bench")]
 pub(crate) use bench::{report_time, start_time};
 
@@ -54,6 +52,7 @@ use std::time::{Duration, Instant};
 use femtochess_engines::{Limits, StopFlag};
 use shakmaty::{CastlingSide, Chess, Color, Move, Position, Role, Square};
 
+pub use crate::cpu::Halt;
 use probe::{Phase, Probe, Watch};
 
 #[cfg(any(
@@ -107,14 +106,6 @@ pub fn longest(limits: &Limits, position: &Chess) -> f64 {
         .chain(by_clock)
         .reduce(f64::max)
         .map_or(LONGEST, |seconds| seconds.min(LONGEST))
-}
-
-/// Why a run stopped early.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Halt {
-    Stopped,
-    /// The CPU met an instruction it cannot run.
-    Crashed,
 }
 
 /// What every machine shares, whatever its board: it runs for some of its time, and tells its

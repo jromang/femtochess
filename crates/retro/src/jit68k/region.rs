@@ -296,7 +296,7 @@ impl Region {
             let left = (budget - now.clocks).min(0x4000_0000);
             let (cost, n) = active.enter(cpu, bus, pc, left);
             #[cfg(feature = "bench-waits")]
-            crate::follow::linked_entry(cost < left);
+            crate::cpu::linked::entry(cost < left);
             now.add((cost, n));
             if now.clocks >= budget {
                 return Next::Stop;
@@ -385,7 +385,7 @@ impl Region {
         let branch = cpu.pc;
         now.add((cpu.step(bus) + std::mem::take(&mut bus.pins.waits), 1));
         #[cfg(feature = "bench-waits")]
-        crate::follow::linked_step();
+        crate::cpu::linked::step();
         if bus.text_written {
             return false;
         }

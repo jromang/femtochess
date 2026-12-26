@@ -4,11 +4,13 @@
 //!
 //! The board is followed by an [`Exercise`], whose script is the puzzle's solution.
 
+use serde::{Deserialize, Serialize};
 use shakmaty::{Chess, Move, Position};
 
 use crate::exercise::{Exercise, Script};
 use crate::game::Game;
-use crate::rating::{Outcome, Rating};
+use crate::personal::{Named, Problem, Record, by_name};
+use crate::rating::{self, Outcome, Rating};
 
 pub use crate::exercise::{Help, News, Stage};
 
@@ -84,6 +86,10 @@ impl Level {
             Level::Harder => 300.0,
         }
     }
+}
+
+impl Named for Level {
+    const ALL: &'static [Level] = &Level::ALL;
 
     fn name(self) -> &'static str {
         match self {
@@ -163,91 +169,82 @@ impl Progress {
     }
 
     pub fn to_toml(&self) -> String {
-        let mut t = toml::Table::new();
-        t.insert("rating".into(), self.rating.rating.into());
-        t.insert("deviation".into(), self.rating.deviation.into());
-        t.insert("volatility".into(), self.rating.volatility.into());
-        t.insert("solved".into(), i64::from(self.solved).into());
-        t.insert("failed".into(), i64::from(self.failed).into());
-        t.insert("streak".into(), i64::from(self.streak).into());
-        if let Some(theme) = &self.theme {
-            t.insert("theme".into(), theme.clone().into());
+        File {
+            rating: Some(self.rating.rating),
+            deviation: Some(self.rating.deviation),
+            volatility: Some(self.rating.volatility),
+            solved: self.solved,
+            failed: self.failed,
+            streak: self.streak,
+            theme: self.theme.clone(),
+            level: self.level,
+            few_pieces: self.few,
+            recent: self.recent.join(" "),
+            history: self.history.clone(),
         }
-        t.insert("level".into(), self.level.name().into());
-        t.insert("few_pieces".into(), self.few.into());
-        t.insert("recent".into(), self.recent.join(" ").into());
-        t.insert(
-            "history".into(),
-            toml::Value::Array(self.history.iter().map(|n| i64::from(*n).into()).collect()),
-        );
-        t.to_string()
+        .to_text()
     }
 
-    /// Reads [`Progress::to_toml`]'s text; what is missing or wrong is as at the beginning.
-    pub fn from_toml(text: &str, guess: u32) -> Progress {
-        let mut progress = Progress::new(guess);
-        let Ok(t) = text.parse::<toml::Table>() else {
-            return progress;
-        };
-        let number = |key: &str, low: f64, high: f64| {
-            t.get(key)
-                .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)))
-                .filter(|v| (low..=high).contains(v))
-        };
-        let count = |key: &str| {
-            t.get(key)
-                .and_then(toml::Value::as_integer)
-                .and_then(|n| u32::try_from(n).ok())
-                .unwrap_or(0)
-        };
-        let text = |key: &str| t.get(key).and_then(toml::Value::as_str);
-        use crate::rating::{LOWEST, SUREST, UNKNOWN};
-        if let (Some(rating), Some(deviation), Some(volatility)) = (
-            number("rating", LOWEST, 4000.0),
-            number("deviation", SUREST, UNKNOWN),
-            number("volatility", 0.001, 1.0),
-        ) {
-            progress.rating = Rating {
+    /// Reads [`Progress::to_toml`]'s text, and the problems found; what is missing or wrong is as
+    /// at the beginning.
+    pub fn from_toml(text: &str, guess: u32) -> (Progress, Vec<Problem>) {
+        let (file, problems) = File::from_text(text);
+        let rating = match (file.rating, file.deviation, file.volatility) {
+            (Some(rating), Some(deviation), Some(volatility)) => Rating {
                 rating,
                 deviation,
                 volatility,
-            };
-        }
-        progress.solved = count("solved");
-        progress.failed = count("failed");
-        progress.streak = count("streak");
-        progress.theme = text("theme").map(str::to_string);
-        progress.level = Level::ALL
-            .into_iter()
-            .find(|l| Some(l.name()) == text("level"))
-            .unwrap_or_default();
-        progress.few = t.get("few_pieces").and_then(toml::Value::as_bool) == Some(true);
-        progress.history = t
-            .get("history")
-            .and_then(toml::Value::as_array)
-            .into_iter()
-            .flatten()
-            .rev()
-            .filter_map(|v| u16::try_from(v.as_integer()?).ok())
-            .filter(|&n| (LOWEST as u16..=4000).contains(&n))
-            .take(HISTORY)
-            .collect();
-        progress.history.reverse();
-        progress.recent = text("recent")
-            .unwrap_or_default()
-            .split_whitespace()
-            .map(str::to_string)
-            .collect();
-        progress
+            },
+            _ => Rating::guess(f64::from(guess)),
+        };
+        let mut history = file.history;
+        history.drain(..history.len().saturating_sub(HISTORY));
+        let progress = Progress {
+            rating,
+            solved: file.solved,
+            failed: file.failed,
+            streak: file.streak,
+            theme: file.theme,
+            level: file.level,
+            few: file.few_pieces,
+            recent: file.recent.split_whitespace().map(String::from).collect(),
+            history,
+        };
+        (progress, problems)
     }
 }
+
+/// The file.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct File {
+    #[serde(deserialize_with = "rating::points")]
+    rating: Option<f64>,
+    #[serde(deserialize_with = "rating::deviation")]
+    deviation: Option<f64>,
+    #[serde(deserialize_with = "rating::volatility")]
+    volatility: Option<f64>,
+    solved: u32,
+    failed: u32,
+    streak: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    theme: Option<String>,
+    #[serde(with = "by_name")]
+    level: Level,
+    few_pieces: bool,
+    /// The ids, separated by spaces.
+    recent: String,
+    #[serde(deserialize_with = "rating::rounded")]
+    history: Vec<u16>,
+}
+
+impl Record for File {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::fen::Fen;
     use shakmaty::uci::UciMove;
-    use shakmaty::{Board, CastlingMode, Role, Square};
+    use shakmaty::{Board, Role, Square};
     use std::time::Duration;
 
     fn t(ms: u64) -> Duration {
@@ -255,11 +252,7 @@ mod tests {
     }
 
     fn solver(fen: &str, moves: &str) -> Option<Solver> {
-        let start: Chess = fen
-            .parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal");
+        let start = femtochess_test_support::position(fen);
         let mut position = start.clone();
         let mut line = Vec::new();
         for uci in moves.split(' ') {
@@ -425,7 +418,10 @@ mod tests {
         p.few = true;
         assert_eq!(p.wanted(), (p.rating.rating + 300.0) as u16);
         assert!(p.done(b"00008") && p.done(b"0000D") && !p.done(b"0000H"));
-        assert_eq!(Progress::from_toml(&p.to_toml(), 900), p);
+        assert_eq!(
+            Progress::from_toml(&p.to_toml(), 900),
+            (p.clone(), Vec::new())
+        );
         // The last ones only.
         for i in 0..1200 {
             p.score(&format!("{i:05}"), 1500, i % 2 == 0);
@@ -433,17 +429,27 @@ mod tests {
         assert!(!p.done(b"00100") && p.done(b"00200") && p.done(b"01199"));
         assert_eq!(p.history.len(), HISTORY);
         assert_eq!(p.history.last(), Some(&(p.rating.rating.round() as u16)));
-        assert_eq!(Progress::from_toml(&p.to_toml(), 900), p);
-        assert!(Progress::from_toml("solved = 100", 900).history.is_empty());
-        // Something else in the file: as at the beginning.
-        assert_eq!(Progress::from_toml("rating = 'x'", 900), Progress::new(900));
-        assert_eq!(Progress::from_toml("no toml", 900), Progress::new(900));
         assert_eq!(
-            Progress::from_toml("rating = nan\ndeviation = 60\nvolatility = 0.06", 900),
-            Progress::new(900)
+            Progress::from_toml(&p.to_toml(), 900),
+            (p.clone(), Vec::new())
         );
+        assert!(
+            Progress::from_toml("solved = 100", 900)
+                .0
+                .history
+                .is_empty()
+        );
+        // Something else in the file: as at the beginning.
+        for odd in [
+            "rating = 'x'",
+            "no toml",
+            "rating = nan\ndeviation = 60\nvolatility = 0.06",
+        ] {
+            let (read, problems) = Progress::from_toml(odd, 900);
+            assert_eq!((read, problems.len()), (Progress::new(900), 1), "{odd}");
+        }
         // Counts at their most stay there.
-        let mut full = Progress::from_toml(
+        let (mut full, _) = Progress::from_toml(
             "solved = 4294967295\nfailed = 4294967295\nstreak = 4294967295",
             900,
         );

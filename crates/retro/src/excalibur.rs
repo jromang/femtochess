@@ -2,55 +2,42 @@
 //! hegenerglaser/excalibur.cpp (BSD-3-Clause, hap). Keys and promotion follow
 //! Sandro Ronco's excal.lua.
 use crate::brikett::Lcd;
-use crate::pia::{Pia, Written};
-use crate::run68k::{Leds, ranks_of};
+use crate::devices::board::START;
+use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
+use crate::devices::pia6821::Pia6821;
+use crate::devices::seg7;
+use crate::mephisto::panel::{Panel, Question};
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 use std::sync::Arc;
-use std::time::Duration;
 
 use m68k::{Processor, Size};
 use shakmaty::{Bitboard, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
 pub use crate::follow::Halt;
-use crate::mephisto::{Key, segment_char};
-use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{Chess, Move, Position, Role};
+use crate::mephisto::Key;
+use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 // MAME's effective clock, allowing for bus arbitration and wait states.
 const CLOCK: u64 = 5_000_000;
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Excal,
-    Excaltm,
-}
-impl Model {
-    pub const ALL: [Self; 2] = [Self::Excal, Self::Excaltm];
-    pub fn of_set(set: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|m| m.set() == set)
-    }
-    pub fn set(self) -> &'static str {
-        match self {
-            Self::Excal => "excal",
-            Self::Excaltm => "excaltm",
-        }
-    }
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Excal => "Mephisto Excalibur 1983",
-            Self::Excaltm => "Mephisto Excalibur WCCC 1983",
-        }
+models! {
+    pub enum Model {
+        Excal = "excal",
+        Excaltm = "excaltm",
     }
 }
+
 #[derive(Clone, Default)]
 struct Io {
     now: u64,
-    pia: Pia,
+    pia: Pia6821,
     lcd: Lcd,
     mux: u8,
     leds: u8,
-    seen: Leds,
+    seen: LedSampler<8, 64>,
     occupied: Bitboard,
     keys: [u8; 4],
     // Both programs use PTM timer 3 in continuous mode, internal clock / 8.
@@ -67,9 +54,9 @@ impl Io {
         }
         data
     }
-    fn read8(&self, a: u32) -> u8 {
+    fn read8(&mut self, a: u32) -> u8 {
         match a {
-            0x05c000..=0x05ffff if a & 1 != 0 => self.pia.read((a >> 1) as u16, 0xff, 0xff),
+            0x05c000..=0x05ffff if a & 1 != 0 => self.pia.read((a >> 1) as u16, 0xff, 0xff).0,
             0x100000..=0x1fffff if a & 1 != 0 => self.sensors(),
             0x400000..=0x4fffff if a & 1 != 0 => {
                 self.keys.iter().enumerate().fold(0, |bits, (i, &k)| {
@@ -93,8 +80,8 @@ impl Io {
                 _ => {}
             },
             0x05c000..=0x05ffff if a & 1 != 0 => {
-                if let Written::A(out) = self.pia.write((a >> 1) as u16, v) {
-                    self.lcd.set_common(now, out & 1 != 0);
+                if self.pia.write((a >> 1) as u16, v).a {
+                    self.lcd.set_common(now, self.pia.port_a(0xff) & 1 != 0);
                 }
             }
             0x200000..=0x2fffff if a & 1 == 0 => self.mux = v,
@@ -131,9 +118,9 @@ impl std::fmt::Debug for Machine {
     }
 }
 impl Machine {
-    pub fn new(set: &[u8]) -> Self {
+    pub fn new(_: Model, set: &VerifiedSet) -> Self {
         let mut bytes = Vec::with_capacity(65536);
-        for pair in set.as_chunks::<0x8000>().0.iter().take(2) {
+        for pair in set.bytes().as_chunks::<0x8000>().0.iter().take(2) {
             let (even, odd) = pair.split_at(0x4000);
             bytes.extend(even.iter().zip(odd).flat_map(|(&e, &o)| [e, o]));
         }
@@ -144,7 +131,7 @@ impl Machine {
             pins: Pins::default(),
             io: Io {
                 mux: 0xff,
-                occupied: Chess::default().board().occupied(),
+                occupied: START,
                 tick: u64::MAX,
                 ..Io::default()
             },
@@ -162,31 +149,7 @@ impl Machine {
                 .rom(0x20000, &self.rom[..], 0),
         )
     }
-    pub fn seconds(&self) -> f64 {
-        self.io.now as f64 / CLOCK as f64
-    }
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let end = self.io.now + (seconds * CLOCK as f64) as u64;
-        while self.io.now < end {
-            if self.io.now >= self.io.tick {
-                self.pins.ipl = 4;
-                self.io.tick = u64::MAX;
-            }
-            let count = (end.min(self.io.tick) - self.io.now).min(4099) as u32;
-            let (cpu, mut bus) = self.bus();
-            self.io.now += u64::from(bus68k::run_slice(cpu, &mut bus, count));
-            self.io.seen.sample(
-                ranks_of(self.io.mux) & u64::from(self.io.leds).wrapping_mul(0x0101010101010101),
-            );
-            if bus68k::halted(&self.cpu) {
-                return Err(Halt::Crashed);
-            }
-            if stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-        Ok(())
-    }
+
     pub fn start(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.run(1., stop)?;
         if level != 3 {
@@ -240,23 +203,21 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 }
-impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
+impl Panel for Machine {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
 
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+}
+
+impl SensorBoard for Machine {
     fn set_square(
         &mut self,
         square: Square,
@@ -267,39 +228,56 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        Machine::display_text(self)
-    }
-
-    fn display(&self) -> [u8; 4] {
-        Machine::display(self)
-    }
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        Some((&[Key::Info, Key::A1], Key::White, Key::Info))
-    }
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::E5,
-            Role::Bishop => Key::D4,
-            Role::Knight => Key::C3,
-            _ => Key::F6,
-        }
-    }
-
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
-        let lit = self.io.seen.take();
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !position.us()).single_square()?;
+        let lit = self.io.seen.take(BOARD_SHARE).squares();
+        let (from, to) = sensors::two_lit(position, lit)?;
         move_from_to(position, from, to, None)
+    }
+
+    fn before_move(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.clear_time(stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.tell_promotion(role, stop)
+    }
+
+    /// INFO, 1, then 0 to the next page, INFO to close (Ronco's interface).
+    fn promotion_asked(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Role>, Halt> {
+        let question = Question {
+            open: &[Key::Info, Key::A1],
+            next: Key::White,
+            close: Key::Info,
+        };
+        self.ask_promotion(&question, stop)
     }
 }
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let end = self.io.now + (seconds * CLOCK as f64) as u64;
+        while self.io.now < end {
+            if self.io.now >= self.io.tick {
+                self.pins.ipl = 4;
+                self.io.tick = u64::MAX;
+            }
+            let count = (end.min(self.io.tick) - self.io.now).min(4099) as u32;
+            let (cpu, mut bus) = self.bus();
+            self.io.now += u64::from(bus68k::run_slice(cpu, &mut bus, count));
+            self.io
+                .seen
+                .sample(u32::from(!self.io.mux), u32::from(self.io.leds));
+            if bus68k::halted(&self.cpu) {
+                return Err(Halt::Crashed);
+            }
+            if stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.io.now as f64 / CLOCK as f64
     }
 }
 
@@ -322,89 +300,20 @@ impl Hands for Machine {
         sensors::answer(self, position, longest, stop)
     }
 }
-#[derive(Clone, Debug)]
-pub struct Excalibur {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-fn level_number(level: &str) -> Option<u8> {
-    level.parse().ok().filter(|n| (0..=9).contains(n))
-}
-impl Excalibur {
-    pub fn new(model: Model, set: &[u8], level: &str) -> Self {
-        Self {
-            model,
-            fresh: Machine::new(set),
-            level: level_number(level).unwrap_or(0),
-            follower: Follower::default(),
-        }
-    }
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.follower.find(
-            || {
-                let mut machine = self.fresh.clone();
-                machine.start(self.level, stop)?;
-                Ok(machine)
-            },
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-impl Engine for Excalibur {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if name.eq_ignore_ascii_case("level")
-            && let Some(n) = level_number(value)
-            && n != self.level
-        {
-            self.level = n;
-            self.follower.clear();
-        }
-    }
-    fn new_game(&mut self) {
-        self.follower.clear();
+
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 0..=9)
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
+    fn first_level(&self) -> u8 {
+        0
     }
 
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.start(level, stop)
     }
 }

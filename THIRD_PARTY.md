@@ -22,7 +22,7 @@ last commit on the day the work was committed here.
 |---|---|---|---|
 | The processor cores, chips and machines of `crates/retro` | [MAME](https://github.com/mamedev/mame): [a revision for each file](crates/retro/UPSTREAM.md) | BSD-3-Clause; the holders are named in each file's header | Written in Rust. [What is adapted and what is independent](crates/retro/UPSTREAM.md#port-or-independent-work) |
 | How the machines are played (`crates/retro`: `follow`, `keypad`, `pressure`, `sensors` and the machines) | [sronco/mame-chessengine](https://github.com/sronco/mame-chessengine), `62881975`, current on 14 December 2026 | BSD-3-Clause, Sandro Ronco | Written in Rust from its Lua interfaces |
-| The machines' levels and Elo ratings (`crates/core/src/vintage.rs`, `preferences.rs`) | [RandyR99/mame_for_picochess](https://github.com/RandyR99/mame_for_picochess), `retro.ini`, `e0c57ef6`, current on 14 December 2026 | GPL-3.0, RandyR99 | Read by `tools/vintage` |
+| The machines' levels and Elo ratings (`catalogue/levels.toml`, `catalogue/machines.toml`) | [RandyR99/mame_for_picochess](https://github.com/RandyR99/mame_for_picochess), `retro.ini`, `e0c57ef6`, current on 14 December 2026 | GPL-3.0, RandyR99 | Kept as TOML; measured on the emulator instead where a comment says so |
 | The 68000 family (`crates/m68k`) | [rc-m68k](https://github.com/elpapimango/retroclawd-core) 0.4.2, `086d36c9` | GPL-3.0-or-later, Mattias Holmertz | [Every divergence](crates/m68k/UPSTREAM.md) |
 | Turochamp (`crates/retro/src/turochamp.rs`) | [mdoege/PyTuroChamp](https://github.com/mdoege/PyTuroChamp), `8a605e3f` | Public domain, by its README | Port to Rust |
 | MicroChess (`crates/retro/src/microchess/microchess.h65`) | [benlo.com](https://benlo.com/microchess/), through [gbraad/Microchess](https://github.com/gbraad/Microchess), `68abb085` | MIT, Copyright 1976 Peter Jennings, by the [author's statement](crates/retro/src/microchess/LICENSE) | None |
@@ -109,6 +109,10 @@ repository, nor used by its tests.
 - `crates/m68k/tests/singlestep-expected.md` comes with rc-m68k. The test vectors it speaks of,
   [SingleStepTests](https://github.com/SingleStepTests/680x0), are fetched
   (`crates/xtask/test-data.toml` pins them).
+- `crates/retro/tests/vectors/` is what MAME 0.289's processors do with made-up instructions, by
+  `tools/vintage/conformance`. No byte of a ROM is in it.
+- The other processors' suites and the programs that exercise them are fetched too: that file names
+  each one's licence. None is in this repository.
 - `crates/retro/tests/it/turochamp.tsv` is what PyTuroChamp plays, by `tools/turochamp/golden.py`.
 - The e-boards' recordings and Maia-3's golden data are listed above.
 

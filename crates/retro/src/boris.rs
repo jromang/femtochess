@@ -18,51 +18,29 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
-use crate::fairchild::{self, Board, Core};
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
+use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
-use crate::r65c02::{Lamps, Leds};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// Boris, revision 01 ("Boris awaits your move").
-    Boris,
-    /// Boris, revision 00 ("Boris plays black").
-    BorisRev00,
-    Diplomat,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        /// Boris, revision 01 ("Boris awaits your move").
+        Boris = "boris",
+        /// Boris, revision 00 ("Boris plays black").
+        BorisRev00 = "borisa",
+        Diplomat = "borisdpl",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::Boris, Model::BorisRev00, Model::Diplomat];
-
-    /// The MAME set, the name on the card (`boris.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Boris => "boris",
-            Model::BorisRev00 => "borisa",
-            Model::Diplomat => "borisdpl",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Boris => "Boris 1978",
-            Model::BorisRev00 => "Boris rev. 00 1978",
-            Model::Diplomat => "Boris Diplomat 1979",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The CPU clock, in Hz.
     pub fn clock(self) -> u64 {
         match self {
@@ -75,8 +53,8 @@ impl Model {
     /// (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
         match self {
-            Model::Diplomat => fairchild::image(&[(0, set), (0x800, set)]),
-            _ => fairchild::image(&[(0, set)]),
+            Model::Diplomat => crate::image::placed(&[(0, set), (0x800, set)]),
+            _ => crate::image::placed(&[(0, set)]),
         }
     }
 }
@@ -179,8 +157,8 @@ struct Io {
     keys: [u8; 4],
     timer: Timer,
     /// The segments' on-times: the low eight, the high eight (Boris).
-    low: Lamps,
-    high: Lamps,
+    low: LedMatrix<128>,
+    high: LedMatrix<128>,
     now: u64,
 }
 
@@ -201,8 +179,8 @@ impl Io {
             } else {
                 Chip::F3853
             }),
-            low: Lamps::default(),
-            high: Lamps::default(),
+            low: LedMatrix::new(8),
+            high: LedMatrix::new(8),
             now: 0,
         }
     }
@@ -211,7 +189,8 @@ impl Io {
     fn update_display(&mut self) {
         if self.diplomat {
             let select = 1u16 << (self.select & 7);
-            self.low.drive(self.now, select, self.segments);
+            self.low
+                .drive(self.now, u32::from(select), u32::from(self.segments));
             return;
         }
         if self.select & 8 != 0 {
@@ -228,8 +207,10 @@ impl Io {
                 | bit(7);
         }
         let select = 1u16 << (!self.select & 7);
-        self.low.drive(self.now, select, !self.segments);
-        self.high.drive(self.now, select, !self.latch);
+        self.low
+            .drive(self.now, u32::from(select), u32::from(!self.segments));
+        self.high
+            .drive(self.now, u32::from(select), u32::from(!self.latch));
     }
 }
 
@@ -315,36 +296,17 @@ impl Board for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROMs (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         Machine {
             model,
-            core: Core::new(Io::new(model, model.image(set)), model.clock()),
-            looked: 0,
+            core: Core::new(Io::new(model, model.image(set.bytes())), model.clock()),
         }
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -366,19 +328,18 @@ impl Machine {
     }
 
     /// The segments since the last look.
-    fn leds(&mut self) -> (Leds, Leds) {
+    fn leds(&mut self) -> (Duty<128>, Duty<128>) {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
         let board = &mut self.core.board;
-        (board.low.take(since, now), board.high.take(since, now))
+        (board.low.look(now), board.high.look(now))
     }
 
     /// The display since the last look, digit 0 to 7 (MAME's `digit0` to `digit7`): Boris's
     /// 16 segments, the Diplomat's 7 and its dot.
     pub fn display(&mut self) -> [u16; 8] {
         let (low, high) = self.leds();
-        let low = fairchild::lit(&low, 8);
-        let high = fairchild::lit(&high, 8);
+        let low = low.brightest::<8>();
+        let high = high.brightest::<8>();
         std::array::from_fn(|n| u16::from(high[n]) << 8 | u16::from(low[n]))
     }
 
@@ -391,11 +352,10 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Color, File, Move, Position, Rank};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to, target};
-use crate::keypad::{self, Keypad};
+use crate::follow::{Clocked, Hands, Shown, move_from_to, target};
+use crate::player::keypad::{self, Keypad};
 
 /// How long a finger stays on a key (Ronco's interfaces), seconds of the machine's time.
 const FINGER: f64 = 0.5;
@@ -450,14 +410,6 @@ impl Machine {
 }
 
 impl Keypad for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// Short: while it thinks, the machine shows its best move so far, flashing.
     fn look_time(&self) -> f64 {
         0.05
@@ -475,10 +427,7 @@ impl Keypad for Machine {
                 if !self.waiting() || d[2] != if white { 0x08 } else { 0x01 } {
                     return None;
                 }
-                (
-                    keypad::square_shown(d[0], d[1])?,
-                    keypad::square_shown(d[3], d[4])?,
-                )
+                (seg7::square(d[0], d[1])?, seg7::square(d[3], d[4])?)
             }
             _ => {
                 if d[5] != if white { 0x30 } else { 0x03 } {
@@ -493,11 +442,11 @@ impl Keypad for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        self.core.run(seconds, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.seconds()
     }
 }
 
@@ -532,116 +481,31 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interfaces): Boris given ten seconds to
-/// greet, the Diplomat reset.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    match m.model {
-        Model::Diplomat => {
-            m.run(0.5, stop)?;
-            m.reset(FINGER, stop)?;
-            m.run(1.0, stop)?;
-        }
-        _ => m.run(10.0, stop)?,
-    }
-    m.set_level(level, stop)?;
-    Ok(m)
-}
-
-/// Boris playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Boris {
-    model: Model,
-    fresh: Machine,
-    /// The time a move, `HHMMSS`.
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Boris {
-    /// The machine from its set's ROMs (`rom::load_set`), at `level`: the time a move, up to
-    /// six digits `HHMMSS` (`000005`, five seconds, if it is not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Boris {
-        Boris {
-            model,
-            fresh: Machine::new(model, set),
-            level: level_digits(level).unwrap_or_else(|| "000005".to_string()),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Boris {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: the time a move, `HHMMSS`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        level_digits(text)
+    }
+
+    fn first_level(&self) -> String {
+        "000005".to_owned()
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interfaces): Boris given ten seconds to
+    /// greet, the Diplomat reset.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        match self.model {
+            Model::Diplomat => {
+                self.run(0.5, stop)?;
+                self.reset(FINGER, stop)?;
+                self.run(1.0, stop)?;
+            }
+            _ => self.run(10.0, stop)?,
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = level_digits(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        self.set_level(&level, stop)?;
+        Ok(())
     }
 }

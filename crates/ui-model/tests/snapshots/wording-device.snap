@@ -1,0 +1,171 @@
+---
+source: crates/ui-model/tests/wording.rs
+---
+## en
+No e-board link on this device
+The e-board port did not start
+No e-board link
+E-board port failed
+No SD card
+The SD card could not be read
+No SD card
+SD card failed
+No Bluetooth on this device
+Bluetooth did not start
+No Bluetooth
+Bluetooth failed
+No Wi-Fi on this device
+The radio module did not start
+No Wi-Fi
+Wi-Fi failed
+No sound on this device
+The sound chip did not start
+No sound
+Sound failed
+No microphone on this device
+The microphones did not start
+No microphone
+Microphones failed
+Study PC · No Wi-Fi on this device
+Waiting for the board on the USB-A port…
+Waiting for the board on the USB-A port or over Bluetooth…
+## fr
+Pas de liaison d'échiquier ici
+Port d'échiquier non démarré
+Pas d'échiquier
+Port USB en panne
+Pas de carte SD
+Impossible de lire la carte SD
+Pas de carte
+Erreur carte
+Pas de Bluetooth sur cet appareil
+Le Bluetooth n'a pas démarré
+Pas de Bluetooth
+Bluetooth en panne
+Pas de Wi-Fi sur cet appareil
+Le module radio n'a pas démarré
+Pas de Wi-Fi
+Erreur Wi-Fi
+Pas de son sur cet appareil
+La puce audio n'a pas démarré
+Pas de son
+Son en panne
+Pas de micro sur cet appareil
+Les micros n'ont pas démarré
+Pas de micro
+Micros en panne
+Study PC · Pas de Wi-Fi sur cet appareil
+En attente de l'échiquier sur le port USB-A…
+En attente de l'échiquier sur le port USB-A ou en Bluetooth…
+## de
+Kein E-Board-Port am Gerät
+Der E-Board-Port startete nicht
+Kein E-Board
+E-Board-Fehler
+Keine SD-Karte
+Die SD-Karte ist nicht lesbar
+Keine Karte
+Kartenfehler
+Kein Bluetooth auf diesem Gerät
+Bluetooth startete nicht
+Kein Bluetooth
+Bluetooth-Fehler
+Kein WLAN auf diesem Gerät
+Das Funkmodul startete nicht
+Kein WLAN
+WLAN-Fehler
+Kein Ton auf diesem Gerät
+Der Audiochip startete nicht
+Kein Ton
+Audiofehler
+Kein Mikrofon auf diesem Gerät
+Die Mikrofone starteten nicht
+Kein Mikrofon
+Mikrofonfehler
+Study PC · Kein WLAN auf diesem Gerät
+Warte auf das Brett am USB-A-Anschluss…
+Warte auf das Brett am USB-A-Anschluss oder über Bluetooth…
+## nl
+Geen bordaansluiting hier
+Bordaansluiting niet gestart
+Geen bordaansluiting
+Bordpoort werkt niet
+Geen SD-kaart
+De SD-kaart kon niet worden gelezen
+Geen kaart
+Kaartfout
+Geen Bluetooth op dit apparaat
+Bluetooth is niet gestart
+Geen Bluetooth
+Bluetooth werkt niet
+Geen Wi-Fi op dit apparaat
+De radiomodule is niet gestart
+Geen Wi-Fi
+Wi-Fi-fout
+Geen geluid op dit apparaat
+De geluidschip is niet gestart
+Geen geluid
+Geluid werkt niet
+Geen microfoon op dit apparaat
+De microfoons zijn niet gestart
+Geen microfoon
+Microfoons werken niet
+Study PC · Geen Wi-Fi op dit apparaat
+Wachten op het bord aan de USB-A-poort…
+Wachten op het bord aan de USB-A-poort of via Bluetooth…
+## es
+Sin puerto para tablero
+El puerto de tablero no arranca
+Sin tablero
+Error del puerto
+Sin tarjeta SD
+No se puede leer la tarjeta SD
+Sin tarjeta SD
+Error de la SD
+Sin Bluetooth en este aparato
+El Bluetooth no arranca
+Sin Bluetooth
+Error de Bluetooth
+Sin Wi-Fi en este aparato
+El módulo de radio no arranca
+Sin Wi-Fi
+Error de Wi-Fi
+Sin sonido en este aparato
+El chip de sonido no arranca
+Sin sonido
+Error de sonido
+Sin micrófono en este aparato
+Los micrófonos no arrancan
+Sin micrófono
+Error de micros
+Study PC · Sin Wi-Fi en este aparato
+Esperando el tablero en el puerto USB-A…
+Esperando el tablero en el puerto USB-A o por Bluetooth…
+## it
+Scacchiera non collegabile
+Porta scacchiera non avviata
+Senza scacchiera
+Errore scacchiera
+Nessuna scheda SD
+Impossibile leggere la scheda SD
+Senza scheda
+Errore SD
+Nessun Bluetooth sul dispositivo
+Il Bluetooth non si è avviato
+Senza Bluetooth
+Errore Bluetooth
+Nessun Wi-Fi sul dispositivo
+Il modulo radio non si è avviato
+Senza Wi-Fi
+Errore Wi-Fi
+Nessun audio sul dispositivo
+Il chip audio non si è avviato
+Senza audio
+Errore audio
+Nessun microfono sul dispositivo
+I microfoni non si sono avviati
+Senza microfono
+Errore microfoni
+Study PC · Nessun Wi-Fi sul dispositivo
+In attesa della scacchiera sulla porta USB-A…
+In attesa della scacchiera sulla porta USB-A o via Bluetooth…

@@ -724,6 +724,14 @@ could-not-join = Impossible de rejoindre « { $ssid } » : { $why }.
 own-network = { $network } · clé { $password }
 page-address = Pas de page ? Ouvrez { $address }
 
+## Settings › FemtoChess Web
+
+web-enable = Activer
+web-disable = Désactiver
+web-trusted = Réseau local de confiance uniquement
+web-paired = Associé
+web-restart = Relancer pour associer
+
 ## Settings › Date and time, the time zones, the time set by hand, the clock at rest
 
 date-and-time = Date et heure
@@ -886,6 +894,15 @@ updates-ready-files = Nouveaux fichiers prêts
 updates-failed = { $version } · pas mis à jour
 updates-notice = FemtoChess { $release } est disponible : Réglages › Mises à jour
 updates-updated = FemtoChess mis à jour en { $version }
+# Home, at the start: a file of the player's on the card could not be read whole.
+files-damaged = Fichier abîmé, copie gardée : { $files }
+
+crash-error = Dernier plantage : { $message }
+crash-frozen = L'appareil ne répondait plus : il a redémarré tout seul.
+crash-unknown = Le dernier démarrage a planté.
+crash-report = Rapport de plantage sur la carte : { $path }
+crash-card-left-out = Démarré sans lire la carte. Redémarrez pour la relire.
+
 updates-firmware = FemtoChess { $version }
 updates-release = FemtoChess { $release } est disponible
 updates-text-not-checked = Pas encore vérifié.

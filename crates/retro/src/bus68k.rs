@@ -1,6 +1,5 @@
 //! What the 68000-family machines share: their one bus ([`Bus68k`]), memories as fixed-size
-//! arrays, a CPU run for a slice of cycles, a hash table shared by a machine's snapshots, and
-//! the on-time of multiplexed LEDs.
+//! arrays, a CPU run for a slice of cycles, and a hash table shared by a machine's snapshots.
 
 use std::sync::{Arc, Mutex};
 
@@ -314,107 +313,5 @@ impl<const N: usize> Shared<N> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-}
-
-/// The time each LED of a multiplexed matrix was on: up to 16 rows (one or more selected at a
-/// time) of 8 LEDs, and the segments each row showed last (for 7-segment digits).
-#[derive(Clone, Debug)]
-#[cfg_attr(any(test, feature = "rv32-bench"), derive(PartialEq, Eq))]
-pub(crate) struct Matrix {
-    /// Cycles each LED was on since the last look: row × 8 + column.
-    on: [u64; 128],
-    /// When each LED was last seen on, and since when it has been on without a gap.
-    last_on: [u64; 128],
-    on_since: [u64; 128],
-    /// A gap longer than this (cycles) between two times an LED is on breaks it: longer than
-    /// the program's scan of its rows.
-    gap: u64,
-    /// The segments each row showed the longest at a time since the last look (the others are
-    /// passing states, between the program's writes), and for how long.
-    pub(crate) digits: [u8; 16],
-    held: [u64; 16],
-    /// When the on-times were last brought up to date, and the last look.
-    since: u64,
-    looked: u64,
-}
-
-/// An LED on for less than this share of a look is a ghost: the LEDs of the line before shown
-/// for a moment on the next, between the program's writes.
-const GHOST: f32 = 0.01;
-
-/// What a look at the LEDs saw.
-#[derive(Clone, Debug)]
-pub(crate) struct Look {
-    /// The share of the look each LED was on (row × 8 + column).
-    pub(crate) duty: [f32; 128],
-    /// The LEDs on all through the look, without a gap.
-    pub(crate) steady: [bool; 128],
-}
-
-impl Matrix {
-    /// An LED off for longer than `gap` cycles has gone off.
-    pub(crate) fn new(gap: u64) -> Self {
-        Matrix {
-            on: [0; 128],
-            last_on: [0; 128],
-            on_since: [0; 128],
-            gap,
-            digits: [0; 16],
-            held: [0; 16],
-            since: 0,
-            looked: 0,
-        }
-    }
-
-    /// Adds the time since the last change to the LEDs that were on: `rows` selected (a bit
-    /// each), `leds` lit in them, `segments` shown on them; `now` in cycles.
-    pub(crate) fn settle(&mut self, now: u64, rows: u16, leds: u8, segments: u8) {
-        let since = self.since;
-        let elapsed = now.saturating_sub(since);
-        self.since = now;
-        if elapsed == 0 {
-            return;
-        }
-        let mut rest = rows;
-        while rest != 0 {
-            let row = rest.trailing_zeros() as usize & 15;
-            rest &= rest - 1;
-            if elapsed >= self.held[row] {
-                self.digits[row] = segments;
-                self.held[row] = elapsed;
-            }
-            if leds == 0 {
-                continue;
-            }
-            for column in 0..8 {
-                if leds & (1 << column) != 0 {
-                    let i = row * 8 + column;
-                    self.on[i] += elapsed;
-                    if since.saturating_sub(self.last_on[i]) > self.gap {
-                        self.on_since[i] = since;
-                    }
-                    self.last_on[i] = now;
-                }
-            }
-        }
-    }
-
-    /// What the LEDs did since the last look, as of `now`; the next look starts.
-    pub(crate) fn look(&mut self, now: u64) -> Look {
-        let start = self.looked;
-        let span = now.saturating_sub(start).max(1) as f32;
-        self.looked = now;
-        self.held = [0; 16];
-        let on = std::mem::replace(&mut self.on, [0; 128]);
-        let duty = on.map(|t| t as f32 / span);
-        let mut steady = [false; 128];
-        for (i, s) in steady.iter_mut().enumerate() {
-            *s = self.on_since[i] <= start
-                && self.last_on[i] > start
-                && now.saturating_sub(self.last_on[i]) <= self.gap
-                && duty[i] > GHOST;
-        }
-        Look { duty, steady }
     }
 }

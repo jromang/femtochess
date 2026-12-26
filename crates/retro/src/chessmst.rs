@@ -19,53 +19,31 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
+use crate::devices::led_sampler::{LedSampler, Lit};
+use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
-use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
-use crate::z80pio::Z80Pio;
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
+use crate::run80::{Line, Memories, Signal, Timebase};
 
-/// The machines of these drivers, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// Chess-Master (model G-5003-501), 1984: two ROMs, 4 MHz.
-    ChessMaster,
-    /// Chess-Master (model G-5003-500): ten ROMs, 2.46 MHz.
-    ChessMasterA,
-    /// Chess-Master Diamond (G-5004-500), 1987.
-    Diamond,
+models! {
+    /// The machines of these drivers, by their MAME set.
+    pub enum Model {
+        /// Chess-Master (model G-5003-501), 1984: two ROMs, 4 MHz.
+        ChessMaster = "chessmst",
+        /// Chess-Master (model G-5003-500): ten ROMs, 2.46 MHz.
+        ChessMasterA = "chessmsta",
+        /// Chess-Master Diamond (G-5004-500), 1987.
+        Diamond = "chessmstdm",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::ChessMasterA, Model::ChessMaster, Model::Diamond];
-
-    /// The MAME set, the name on the card (`chessmst.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::ChessMaster => "chessmst",
-            Model::ChessMasterA => "chessmsta",
-            Model::Diamond => "chessmstdm",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::ChessMaster => "Chess-Master 1984",
-            Model::ChessMasterA => "Chess-Master G-5003-500 1984",
-            Model::Diamond => "Chess-Master Diamond 1987",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The CPU clock.
     pub fn clock(self) -> u32 {
         match self {
@@ -76,7 +54,7 @@ impl Model {
 
     /// The ROM from `$0000`, 16 KB, from the set's ROM (`rom::load_set`): its files in a row.
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x4000]> {
-        crate::r65c02::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -167,9 +145,9 @@ struct Panel {
     files: [u8; 8],
     keys: [u8; 2],
     /// The board's LEDs: a row a file, a column a rank.
-    leds: Sampler,
+    leds: LedSampler<32, 512>,
     /// The Diamond's digits: a row a digit, a column a segment.
-    digits: Sampler,
+    digits: LedSampler<32, 512>,
 }
 
 impl Default for Panel {
@@ -178,8 +156,8 @@ impl Default for Panel {
         Panel {
             files: [0xc3; 8],
             keys: [0; 2],
-            leds: Sampler::default(),
-            digits: Sampler::default(),
+            leds: LedSampler::default(),
+            digits: LedSampler::default(),
         }
     }
 }
@@ -284,7 +262,9 @@ impl Io80 for CmIo {
 
     fn sample(&mut self) {
         let leds = self.led_data[0] | self.led_data[1];
-        self.panel.leds.sample(self.matrix & 0xff, u32::from(leds));
+        self.panel
+            .leds
+            .sample(u32::from(self.matrix & 0xff), u32::from(leds));
     }
 
     fn take_int(&mut self) -> Option<bool> {
@@ -423,10 +403,10 @@ impl Io80 for DmIo {
     fn sample(&mut self) {
         self.panel
             .leds
-            .sample(self.matrix & 0xff, u32::from(self.led_data));
+            .sample(u32::from(self.matrix & 0xff), u32::from(self.led_data));
         self.panel
             .digits
-            .sample(u16::from(self.digit_select), self.segments());
+            .sample(u32::from(self.digit_select), self.segments());
     }
 
     /// The 555 on strobe B; the program's selection written again (MAME's workaround: the
@@ -494,19 +474,12 @@ pub struct Machine {
     hw: Hardware,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let rom = model.image(set);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom = model.image(set.bytes());
         let clock = model.clock();
         let hw = match model {
             Model::Diamond => Hardware::Diamond(Run::new(
@@ -541,25 +514,6 @@ impl Machine {
             )),
         };
         Machine { model, hw }
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        with_run!(&self.hw, r => r.time.seconds())
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        with_run!(&mut self.hw, r => r.run(seconds, stop))?;
-        if let Hardware::Diamond(r) = &mut self.hw
-            && r.io.reset
-        {
-            // Held in reset: the program starts again once MONITOR is let go.
-            r.io.reset = false;
-            r.cpu.reset();
-            r.io.digit_data = 0;
-        }
-        Ok(())
     }
 
     fn panel(&mut self) -> &mut Panel {
@@ -616,7 +570,7 @@ impl Machine {
     /// The board's LEDs lit over the look since the last call: the square a piece goes to is
     /// lit dimly (an eighth of the time of the piece's).
     pub fn leds(&mut self) -> Bitboard {
-        let lit: Lit = self.panel().leds.take(500, 16);
+        let lit: Lit = self.panel().leds.take_bright(500, 16);
         let mut squares = Bitboard::EMPTY;
         for file in 0..8u32 {
             let ranks = lit.row(file as usize);
@@ -632,17 +586,15 @@ impl Machine {
     /// The Diamond's four digits over the look since the last call, left to right, as
     /// 16-segment patterns in MAME's order (bit 16 the dot).
     pub fn display(&mut self) -> [u32; 4] {
-        let lit: Lit = self.panel().digits.take(50, 4);
+        let lit: Lit = self.panel().digits.take_bright(50, 4);
         std::array::from_fn(|digit| lit.row(digit))
     }
 }
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
-
-use crate::follow::{Clocked, Follower, Hands, Shown};
-use crate::r65c02::{self, FINGER, Sensory};
+use crate::follow::{Clocked, Hands, Shown};
+use crate::player::sensory::{self, FINGER, Sensory};
 
 /// The Diamond's digits 0 to 9, as Ronco's interface reads its levels.
 const LEVEL_DIGITS: [u32; 10] = [
@@ -687,14 +639,6 @@ impl Machine {
 }
 
 impl Sensory for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn magnets(&self) -> bool {
         true
     }
@@ -778,17 +722,26 @@ impl Sensory for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        with_run!(&mut self.hw, r => r.run(seconds, stop))?;
+        if let Hardware::Diamond(r) = &mut self.hw
+            && r.io.reset
+        {
+            // Held in reset: the program starts again once MONITOR is let go.
+            r.io.reset = false;
+            r.cpu.reset();
+            r.io.digit_data = 0;
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        with_run!(&self.hw, r => r.time.seconds())
     }
 }
 
 impl Hands for Machine {
     fn play(&mut self, position: &Chess, m: Move, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        r65c02::play(self, position, m, stop)
+        sensory::play(self, position, m, stop)
     }
 
     /// The machine plays White (Ronco's interfaces): Color on the Chess-Master, Enter on the
@@ -808,126 +761,46 @@ impl Hands for Machine {
         longest: f64,
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
-        r65c02::answer(self, position, longest, stop)
+        sensory::answer(self, position, longest, stop)
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interfaces: New Game on the
-/// Chess-Master, a second, the level).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    if m.model != Model::Diamond {
-        m.press(Key::NewGame, 1.0, stop)?;
-        m.run(1.0, stop)?;
-    }
-    m.set_level(level, stop)?;
-    m.run(0.5, stop)?;
-    Ok(m)
-}
-
-/// A Chess-Master playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct ChessMaster {
-    model: Model,
-    fresh: Machine,
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl ChessMaster {
-    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
-        if let Hardware::Diamond(r) = &mut self.fresh.hw {
-            r.io.module = Some(Arc::from(data));
-        }
-        self
-    }
-
-    /// The machine from its set's ROM (`rom::load_set`), at `level`: `0` (the quickest) to `7`
-    /// on the Chess-Master, `9` on the Diamond.
-    pub fn new(model: Model, set: &[u8], level: &str) -> ChessMaster {
-        let n = level_number(model, level).unwrap_or(u8::from(model == Model::Diamond));
-        ChessMaster {
-            model,
-            fresh: Machine::new(model, set),
-            level: n.to_string(),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for ChessMaster {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: `0` to `7` on the Chess-Master, `0` to `9` on the Diamond.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        level_number(self.model, text).map(|n| n.to_string())
+    }
+
+    fn first_level(&self) -> String {
+        if self.model == Model::Diamond {
+            "1"
+        } else {
+            "0"
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
+        .to_owned()
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interfaces: New Game on the
+    /// Chess-Master, a second, the level).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        if self.model != Model::Diamond {
+            self.press(Key::NewGame, 1.0, stop)?;
+            self.run(1.0, stop)?;
         }
-        if let Some(n) = level_number(self.model, value) {
-            let level = n.to_string();
-            if level != self.level {
-                self.level = level;
-                self.follower.clear();
-            }
-        }
+        self.set_level(&level, stop)?;
+        self.run(0.5, stop)?;
+        Ok(())
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        let Hardware::Diamond(r) = &mut self.hw else {
+            return false;
+        };
+        r.io.module = Some(Arc::from(cartridge.bytes()));
+        true
     }
 }

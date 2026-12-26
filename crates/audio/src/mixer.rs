@@ -408,6 +408,7 @@ impl AudioSource for Playback {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use femtochess_random::Xorshift32;
 
     /// The sounds handed over, the voice decoding them one after another, and the loudspeaker.
     struct Rig {
@@ -481,15 +482,11 @@ mod tests {
         }
     }
 
-    /// Numbers drawn from a seed (Marsaglia's xorshift).
-    struct Chance(u32);
+    struct Chance(Xorshift32);
 
     impl Chance {
         fn below(&mut self, n: usize) -> usize {
-            self.0 ^= self.0 << 13;
-            self.0 ^= self.0 >> 17;
-            self.0 ^= self.0 << 5;
-            self.0 as usize % n
+            self.0.draw() as usize % n
         }
 
         /// Up to `most` samples, loud enough for two sounds together to reach the full scale.
@@ -506,7 +503,7 @@ mod tests {
         let mut played = crc32fast::Hasher::new();
         let mut heard = 0;
         for seed in 1..=400 {
-            let mut chance = Chance(seed);
+            let mut chance = Chance(Xorshift32::after(seed));
             let mut rig = Rig::new();
             let take = |rig: &mut Rig, n: usize| {
                 let mut out = vec![0x5555; n];

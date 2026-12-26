@@ -4,6 +4,7 @@
 //!     cargo run --release -p femtochess-retro --example elite_probe -- feas [keys…]
 
 use femtochess_retro::elite::{Key, Machine, Model};
+use femtochess_retro::follow::Clocked;
 use femtochess_retro::rom;
 use std::fmt::Write as _;
 
@@ -11,8 +12,8 @@ fn show(m: &mut Machine) -> String {
     let glow = m.leds();
     let mut s = String::new();
     for row in 0..9 {
-        let digit = glow.digit(row, 0.02);
-        let leds = glow.row(row, 0.02) >> 8;
+        let digit = glow.row(row, 0.02) & 0x7f;
+        let leds = glow.wide_row(row, 0.02) >> 8;
         let _ = write!(s, "{row}:{digit:02x}/{leds:02x} ");
     }
     let _ = write!(s, "{:016x}", m.squares(&glow).0);

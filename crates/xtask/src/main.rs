@@ -4,6 +4,7 @@
 //! developer's machine every cargo command runs with two jobs, inside a memory limit where systemd
 //! offers one: building the emulators otherwise exhausts a small machine.
 
+mod catalogue;
 mod data;
 mod fuzz;
 mod layers;
@@ -24,12 +25,14 @@ cargo xtask <command>
   ci                the whole of what the workflow checks
   fmt               the formatting of the four workspaces
   policy            the lints reach every crate, the crates depend downwards, no `unsafe` strays,
-                    and the ratcheted counts have not moved
+                    the vintage machines' tables are their manifest's, and the ratcheted counts
+                    have not moved
   policy --update   store today's counts
+  generate          write the vintage machines' tables from their manifest, catalogue/
   clippy            the lints, warnings denied; the fuzz targets' too
   test              the tests that need no external data, those of the code that the vintage
                     machines' JITs emit included, and the documentation's
-  data              fetch the data that some tests need and that anyone may download (240 MB)
+  data              fetch the data that some tests need and that anyone may download (600 MB)
   test --data       the tests that need that data
   test --full       every test, those of the vintage machines' ROMs included; fails without them
   fuzz [TARGET] [--seconds N]
@@ -37,6 +40,8 @@ cargo xtask <command>
                     (needs cargo-fuzz)
   doc               the API documentation, warnings denied
   features          every feature on its own
+  web               FemtoChess Web in a browser, served by the application (needs Playwright's
+                    Chromium)
   scripts           the JavaScript, Python and shell tools, the workflows, every file's licence
   book              the documentation's pages and their links
   parts             the lints and tests of the emulator's parts
@@ -58,6 +63,7 @@ fn main() -> ExitCode {
         ["fmt"] => fmt(&run),
         ["policy"] => policy(&run, false),
         ["policy", "--update"] => policy(&run, true),
+        ["generate"] => catalogue::generate(&run.root),
         ["clippy"] => clippy(&run),
         ["data"] => data::fetch(&run.root),
         ["test"] => test(&run, Tests::Hermetic),
@@ -66,6 +72,7 @@ fn main() -> ExitCode {
         ["fuzz", rest @ ..] => fuzz::run(&run, rest),
         ["doc"] => doc(&run),
         ["features"] => features(&run),
+        ["web"] => web(&run),
         ["scripts"] => scripts(&run),
         ["book"] => book(&run),
         ["parts"] => parts(&run),
@@ -103,7 +110,8 @@ fn ci(run: &Runner) -> Outcome {
     test(run, Tests::Hermetic)?;
     doc(run)?;
     features(run)?;
-    parts(run)
+    parts(run)?;
+    web(run)
 }
 
 fn fmt(run: &Runner) -> Outcome {
@@ -118,6 +126,7 @@ fn policy(run: &Runner, update: bool) -> Outcome {
     manifests::check(&run.root, &files)?;
     layers::check(&run.root, &files)?;
     sources::check_unsafe(&run.root, &files)?;
+    catalogue::check(&run.root)?;
     ratchet::check(&run.root, &files, update)
 }
 
@@ -160,7 +169,8 @@ enum Tests {
 /// The packages whose ignored tests need the fetched data and nothing else, and the application's.
 const DATA_PACKAGES: &str = "package(femtochess-audio) | package(femtochess-gaia) \
     | package(femtochess-m68k) | package(femtochess-maia3) | package(femtochess-rv32-sim) \
-    | package(femtochess-tablebase) | test(the_engines_move_is_heard) | test(web_comparison_memory)";
+    | package(femtochess-tablebase) | (package(femtochess-retro) & test(/::conformance::/)) \
+    | test(the_engines_move_is_heard) | test(web_comparison_memory)";
 
 fn test(run: &Runner, tests: Tests) -> Outcome {
     let measures = "test(/(^|::)measure_[a-z0-9_]+$/)";
@@ -242,6 +252,8 @@ fn features(run: &Runner) -> Outcome {
         "femtochess-retro",
         "-p",
         "femtochess-sdpack",
+        "-p",
+        "femtochess-m68k",
     ])
 }
 
@@ -296,6 +308,23 @@ fn scripts(run: &Runner) -> Outcome {
     run.python("reuse==6.3.0", "reuse", &["lint", "--quiet"])
 }
 
+/// The page's smoke test: a real browser, and the application on hardware in memory.
+fn web(run: &Runner) -> Outcome {
+    run.cargo(&[
+        "build",
+        "--locked",
+        "-p",
+        "femtochess-app",
+        "--example",
+        "web_fixture",
+    ])?;
+    let args = ["run", "--locked", "tools/web/smoke.py"];
+    let device = run.root.join("target/debug/examples/web_fixture");
+    let mut smoke = Command::new("uv");
+    smoke.args(args).env("WEB_FIXTURE_BINARY", device);
+    run.finish(&mut smoke, ".", "uv", &args)
+}
+
 fn book(run: &Runner) -> Outcome {
     run.tool(".", "mdbook", &["build", "docs"])?;
     // A link to our own main branch is checked against this tree.
@@ -324,7 +353,9 @@ fn parts(run: &Runner) -> Outcome {
 }
 
 fn firmware(run: &Runner) -> Outcome {
-    run.cargo_in("boards/corep4x", "clippy --locked -- -D warnings")
+    run.cargo_in("boards/corep4x", "clippy --locked -- -D warnings")?;
+    // The diagnostics' and the emulator's builds, which nobody makes every day.
+    run.cargo_in("boards/corep4x", "check --locked --features pie-check,emu")
 }
 
 fn deps(run: &Runner) -> Outcome {

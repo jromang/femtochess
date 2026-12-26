@@ -1,4 +1,4 @@
-import { act, pgn as readPgn, spectatorToken } from "../api.js";
+import { command, pgn as readPgn, spectatorToken } from "../api.js";
 import { correctionText, draw, moveList } from "../board.js";
 import { Chess } from "../chess.js";
 import { $, button, download, input, joined, modal, node, panel, row, title } from "../dom.js";
@@ -10,7 +10,7 @@ import { startReview } from "./replay.js";
 import { setup } from "./setup.js";
 import { exploreVariations } from "./variations.js";
 
-/** @import { Actions, State } from "../api-types.d.ts" */
+/** @import { State } from "../api-types.d.ts" */
 /** @import { MessageId } from "../locale.js" */
 
 /** @type {Record<Exclude<State["phase"], "end">, MessageId>} */
@@ -95,15 +95,15 @@ function position(s) {
 /** What the player may ask of the game. @param {State} s */
 function commands(s) {
   const controls = row();
-  /** @type {(id: MessageId, op: keyof Actions) => HTMLButtonElement} */
-  const command = (id, op) => button(t(id), () => act(op));
-  if (s.paused) controls.append(command("resume", "resume"));
+  /** @type {(id: MessageId, op: "resume" | "pause" | "undo" | "moveNow" | "switchSides") => HTMLButtonElement} */
+  const control = (id, op) => button(t(id), () => command(op));
+  if (s.paused) controls.append(control("resume", "resume"));
   else {
     controls.append(button(t("new-game"), () => setup(), ""));
-    if (s.connected && s.phase !== "end") controls.append(command("pause", "pause"));
-    if (s.ply) controls.append(command("take-back", "undo"));
-    if (s.moveNow) controls.append(command("move-now", "now"));
-    if (s.switchSides) controls.append(command("switch-sides", "switch"));
+    if (s.connected && s.phase !== "end") controls.append(control("pause", "pause"));
+    if (s.ply) controls.append(control("take-back", "undo"));
+    if (s.moveNow) controls.append(control("move-now", "moveNow"));
+    if (s.switchSides) controls.append(control("switch-sides", "switchSides"));
   }
   controls.append(button(t("explore-variations"), () => exploreVariations(s.fen)));
   return controls;

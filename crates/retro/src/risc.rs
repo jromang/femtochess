@@ -5,28 +5,21 @@ use crate::{
     cpu::arm::{Board, Core, Port},
     follow::{Clocked, Halt, Hands, Shown},
     opponent::Program,
-    pressure::{self, PressureBoard},
+    player::pressure::{self, PressureBoard},
+    rom::VerifiedSet,
 };
 use shakmaty::{Chess, Move, Role, Square};
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug)]
-pub enum Model {
-    Saitek,
-    Montreux,
-    R30,
-    R40,
+models! {
+    pub enum Model {
+        Saitek = "risc2500" | "risc2500a",
+        Montreux = "montreux",
+        R30 = "tascr30" | "tascr30a" | "tascr30b" | "tascr30g",
+        R40 = "tascr40" | "tascr40a" | "tascr40b" | "tascr40g",
+    }
 }
 impl Model {
-    pub fn of_set(set: &str) -> Option<Self> {
-        match set {
-            "risc2500" | "risc2500a" => Some(Self::Saitek),
-            "montreux" => Some(Self::Montreux),
-            "tascr30" | "tascr30a" | "tascr30b" | "tascr30g" => Some(Self::R30),
-            "tascr40" | "tascr40a" | "tascr40b" | "tascr40g" => Some(Self::R40),
-            _ => None,
-        }
-    }
     fn image(self, set: &[u8]) -> Arc<[u8]> {
         if matches!(self, Self::R30 | Self::R40) {
             let (low, high) = set.split_at(set.len() / 2);
@@ -38,13 +31,6 @@ impl Model {
                 .collect()
         } else {
             set.into()
-        }
-    }
-    pub(crate) fn size(self) -> usize {
-        if matches!(self, Self::Saitek) {
-            131072
-        } else {
-            262144
         }
     }
 }
@@ -170,7 +156,7 @@ pub struct Machine {
     tick: u64,
 }
 impl Machine {
-    pub fn new(model: Model, set: &[u8]) -> Self {
+    pub fn new(model: Model, set: &VerifiedSet) -> Self {
         let mut panel = Panel::default();
         let (board, clock) = match model {
             Model::R30 => (Board::Tasc30, 30_000_000),
@@ -181,7 +167,7 @@ impl Machine {
             panel.smart = Some(Box::new(SmartBoard::new()));
         }
         Self {
-            core: Core::new(board, model.image(set), panel),
+            core: Core::new(board, model.image(set.bytes()), panel),
             clock,
             elapsed: 0,
             tick: 1,
@@ -224,7 +210,15 @@ impl Machine {
     }
 }
 impl Program for Machine {
-    fn start(&mut self, _: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    type Model = Model;
+    type Level = ();
+
+    /// `Level`: `default`, the one it is switched on at: no other is set here.
+    fn level(&self, text: &str) -> Option<()> {
+        (text.trim() == "default").then_some(())
+    }
+    fn first_level(&self) {}
+    fn begin(&mut self, (): (), stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.advance(
             if self.core.io.smart.is_some() {
                 12.
@@ -244,12 +238,6 @@ impl Clocked for Machine {
     }
 }
 impl PressureBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.advance(s, stop)
-    }
-    fn seconds(&self) -> f64 {
-        Clocked::seconds(self)
-    }
     fn press_square(&mut self, sq: Square, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         if let Some(smart) = &mut self.core.io.smart {
             smart.touch(sq);
@@ -355,6 +343,8 @@ impl std::fmt::Debug for Machine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::Catalogued;
+
     #[test]
     #[ignore = "needs the ROMs"]
     fn r40_programs_use_the_extra_ram_during_search() {
@@ -364,7 +354,7 @@ mod tests {
             let rom = crate::rom::load_set(&zip, set).expect(set);
             let mut board = Machine::new(Model::of_set(set).expect(set), &rom);
             let stop = &|| false;
-            board.start("", stop).expect("boot");
+            board.begin((), stop).expect("boot");
             let mut pos = Chess::default();
             let mv = "b1a3"
                 .parse::<UciMove>()

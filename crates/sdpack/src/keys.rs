@@ -18,9 +18,15 @@ pub const RELEASE_KEY: [u8; 32] = match parse_key(include_bytes!("../keys/releas
     None => panic!("keys/release.pub is not a key file"),
 };
 
+/// The set of release keys that this build trusts, which grows by one when a key is replaced
+/// (`docs/book/board/updates.md`, "Replacing the release key").
+pub const KEY_SET: u32 = 1;
+
 /// The test key, committed with its private half (`keys/test.key`): for the tests, the
 /// simulator's end-to-end runs and the firmware's emulator builds, and only when they ask for it
-/// ([`Trusted::ReleaseAndTest`]). Nothing published is ever signed with it.
+/// ([`Trusted::ReleaseAndTest`]). Nothing published is ever signed with it, and a released firmware
+/// does not have it (the `test-key` feature).
+#[cfg(any(test, feature = "test-key"))]
 pub const TEST_KEY: [u8; 32] = match parse_key(include_bytes!("../keys/test.pub")) {
     Some(key) => key,
     None => panic!("keys/test.pub is not a key file"),
@@ -34,6 +40,7 @@ pub enum Trusted {
     Release,
     /// The release key and the test key: only for a caller that asks for it explicitly (the
     /// tests, the simulator with its option, the firmware's emulator builds).
+    #[cfg(any(test, feature = "test-key"))]
     ReleaseAndTest,
 }
 
@@ -42,6 +49,7 @@ impl Trusted {
     pub fn keys(self) -> &'static [([u8; 32], Signer)] {
         match self {
             Trusted::Release => &[(RELEASE_KEY, Signer::Release)],
+            #[cfg(any(test, feature = "test-key"))]
             Trusted::ReleaseAndTest => &[(RELEASE_KEY, Signer::Release), (TEST_KEY, Signer::Test)],
         }
     }
@@ -51,6 +59,7 @@ impl Trusted {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Signer {
     Release,
+    #[cfg(any(test, feature = "test-key"))]
     Test,
 }
 
@@ -140,13 +149,7 @@ const fn digit(c: u8) -> Option<u8> {
 
 /// Bytes in lowercase hexadecimal (a SHA-256 as the manifest writes it, a key).
 pub fn hex(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(2 * bytes.len());
-    for &b in bytes {
-        out.push(DIGITS[usize::from(b >> 4)] as char);
-        out.push(DIGITS[usize::from(b & 15)] as char);
-    }
-    out
+    hex::encode(bytes)
 }
 
 #[cfg(test)]
@@ -410,10 +413,5 @@ mod tests {
         ] {
             assert_eq!(parse_key(bad.as_bytes()), None, "{bad:?}");
         }
-    }
-
-    #[test]
-    fn writes_hex() {
-        assert_eq!(hex(&[0x00, 0x0f, 0xa5, 0xff]), "000fa5ff");
     }
 }

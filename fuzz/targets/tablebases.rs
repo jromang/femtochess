@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use femtochess_tablebase::Tablebases;
+use femtochess_test_support::position;
 use libfuzzer_sys::fuzz_target;
-use shakmaty::fen::Fen;
-use shakmaty::{CastlingMode, Chess};
+use shakmaty::Chess;
 
 static FOLDER: LazyLock<PathBuf> = LazyLock::new(|| {
     let folder = PathBuf::from(format!("/dev/shm/femtochess-fuzz-{}", std::process::id()));
@@ -23,12 +23,8 @@ static POSITIONS: LazyLock<Vec<Chess>> = LazyLock::new(|| {
         "8/3P4/8/8/3k4/8/8/3K4 w - - 0 1",
         "8/8/8/8/3k4/8/3P4/3K4 b - - 0 1",
     ]
-    .iter()
-    .map(|fen| {
-        let fen: Fen = fen.parse().expect("a FEN");
-        fen.into_position(CastlingMode::Standard).expect("legal")
-    })
-    .collect()
+    .map(position)
+    .to_vec()
 });
 
 fuzz_target!(|data: &[u8]| {

@@ -5,7 +5,8 @@
 use femtochess_core::books::Books;
 use femtochess_core::preferences::{Opponent, Preferences};
 
-use crate::{Choice, ClockTile, Language, text};
+use crate::settings::SettingsPage;
+use crate::{Choice, ClockTile, Language, Ui, text};
 
 /// Books on a page: two columns of four.
 pub(crate) const PER_PAGE: usize = 8;
@@ -87,13 +88,26 @@ pub(crate) fn summary(lang: Language, books: &Books, prefs: &Preferences) -> Str
     }
 }
 
+impl Ui {
+    /// The books' page, on the chosen book's; none without books.
+    pub(crate) fn books_page(&self) -> Option<SettingsPage> {
+        self.books_page_at(page_of(&self.card.books, &self.prefs))
+    }
+
+    pub(crate) fn books_page_at(&self, page: usize) -> Option<SettingsPage> {
+        (page < pages(&self.card.books)).then_some(SettingsPage::Books(page))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Command, Ui, View, view};
+    use crate::{Command, View, view};
     use femtochess_core::commands::BoardCommand;
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;
+
+    const EN: Language = Language::En;
 
     fn picochess_books() -> Books {
         let names = [
@@ -143,7 +157,7 @@ mod tests {
             .iter()
             .find(|r| r.command == Command::OpenBooks)
             .expect("a book row");
-        assert_eq!(row.value, "Varied · not used by Maia");
+        assert_eq!(row.value, format!("Varied · {}", text::not_for_maia(EN)));
 
         // The chosen book's page: the fourth rank.
         ui.apply(&mut s, Command::OpenBooks, t);
@@ -188,7 +202,7 @@ mod tests {
         assert_eq!(ui.preferences().book.as_deref(), Some("02.bin"));
         assert_eq!(
             ui.notice(Duration::from_secs(6)),
-            Some("Book: Flank (not used by Maia)")
+            Some(text::book_chosen(EN, "Flank", true).as_str())
         );
         assert_eq!(ui.notice(Duration::from_secs(9)), None, "a short notice");
         // No book on that square: nothing changes.

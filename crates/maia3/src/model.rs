@@ -1,4 +1,5 @@
-//! The Chessformer network: weights and forward pass.
+//! The Chessformer network: its weights, loaded from their file. The forward pass is in
+//! `forward.rs`.
 //!
 //! In f32, the reference checked against PyTorch by the golden tests and the default; or with
 //! int8 weights and products ([`Int8`], #155), the arithmetic of the ESP32-P4's PIE
@@ -6,177 +7,39 @@
 
 use std::collections::HashMap;
 use std::fmt;
-
-use femtochess_nn::int8::{self as q8, Activations, AttentionScratch, PackedI8, Sums};
-use femtochess_nn::{self as nn, Packed};
-use std::io::{Read, Seek, Write};
+use std::io::{Read, Seek};
 
 use crate::config::INT8_KEY;
 pub use crate::config::{Config, Int8};
-use crate::encode::{PLANES, POLICY, SQUARES};
-use crate::weights::Reader;
-pub use crate::weights::{LoadError, Tensor};
-
-/// Epsilon of PyTorch's `LayerNorm`.
-const LN_EPS: f32 = 1e-5;
-/// Epsilon of PyTorch's `RMSNorm(eps=None)` in float32.
-const RMS_EPS: f32 = f32::EPSILON;
-/// Elo is interpolated between two embeddings over this range.
-const ELO_RANGE: f32 = 5000.0;
-
-/// A fully connected layer: f32 weights in panels (the 4×6 kernel's), or int8 for the PIE.
-#[derive(Debug)]
-pub(crate) enum Layer {
-    F32(Packed),
-    I8(PackedI8),
-}
-
-impl Layer {
-    /// `y = x · wᵀ + b`; an int8 layer quantizes `x` (each row with its scale) into `q` first.
-    fn apply(&self, x: &[f32], y: &mut [f32], q: &mut Quantized) {
-        match self {
-            Layer::F32(layer) => layer.apply(x, y),
-            Layer::I8(layer) => {
-                let k = layer.inputs();
-                q.x.quantize(x, x.len() / k, k, k, 0);
-                layer.apply(&q.x, y, &mut q.sums);
-            }
-        }
-    }
-
-    /// As [`Layer::apply`] on the input the last call quantized: `x` again.
-    fn apply_again(&self, x: &[f32], y: &mut [f32], q: &mut Quantized) {
-        match self {
-            Layer::F32(layer) => layer.apply(x, y),
-            Layer::I8(layer) => layer.apply(&q.x, y, &mut q.sums),
-        }
-    }
-
-    fn bytes_with_panel(&self, panel: usize) -> usize {
-        match self {
-            Layer::F32(layer) => layer.bytes_with_panel(panel),
-            Layer::I8(layer) => layer.bytes(),
-        }
-    }
-
-    fn bytes(&self) -> usize {
-        match self {
-            Layer::F32(layer) => layer.bytes(),
-            Layer::I8(layer) => layer.bytes(),
-        }
-    }
-
-    /// Its weights as a weights file holds them, under `prefix` (`prefix.weight`, its scales
-    /// `prefix.weight_scale` if int8, `prefix.bias`).
-    fn tensors(&self, prefix: &str, out: &mut Vec<(String, Tensor)>) {
-        let bias = match self {
-            Layer::F32(layer) => {
-                let (o, k) = (layer.out(), layer.inputs());
-                let w = (0..o * k).map(|i| layer.weight(i / k, i % k)).collect();
-                out.push((format!("{prefix}.weight"), Tensor::F32(vec![o, k], w)));
-                layer.bias()
-            }
-            Layer::I8(layer) => {
-                int8_tensors(layer, &format!("{prefix}.weight"), out);
-                layer.bias()
-            }
-        };
-        if let Some(b) = bias {
-            out.push((
-                format!("{prefix}.bias"),
-                Tensor::F32(vec![b.len()], b.to_vec()),
-            ));
-        }
-    }
-}
-
-/// An int8 layer's weights and scales, as `name` (`I8`) and `name_scale` (`F32`).
-fn int8_tensors(layer: &PackedI8, name: &str, out: &mut Vec<(String, Tensor)>) {
-    let (o, k) = (layer.out(), layer.inputs());
-    let w = (0..o * k).map(|i| layer.weight(i / k, i % k)).collect();
-    out.push((name.to_string(), Tensor::I8(vec![o, k], w)));
-    out.push((
-        format!("{name}_scale"),
-        Tensor::F32(vec![o], layer.scales().to_vec()),
-    ));
-}
-
-/// The token projection.
-#[derive(Debug)]
-pub(crate) enum Token {
-    /// One product over the squares' planes and the two Elo embeddings, as PyTorch's.
-    F32(Packed),
-    /// In int8, two products: the squares' planes (`planes`, rows of 0 and 1), and the two Elo
-    /// embeddings with the bias (`elo`, the same row for every square: computed once, 1.6 M
-    /// multiply-adds in all instead of 5.8 M). A row with both would share one scale: the planes'
-    /// 1 would leave the embeddings (about 0.2) some 25 steps of int8, one for some 100 Elo
-    /// (measured on the golden positions: three times the divergence from PyTorch).
-    I8 { planes: PackedI8, elo: PackedI8 },
-}
-
-/// A block's normalisation: RMSNorm (weight) or LayerNorm (weight, bias).
-#[derive(Debug)]
-pub(crate) struct Norm {
-    pub(crate) weight: Vec<f32>,
-    pub(crate) bias: Option<Vec<f32>>,
-}
-
-impl Norm {
-    fn apply(&self, x: &mut [f32]) {
-        match &self.bias {
-            None => nn::rms_norm(x, &self.weight, RMS_EPS),
-            Some(bias) => nn::layer_norm(x, &self.weight, bias, LN_EPS),
-        }
-    }
-}
-
-/// The attention-bias generator of one block.
-#[derive(Debug)]
-struct Gab {
-    per_square: Option<Layer>,
-    sm2: Layer,
-    ln1_w: Vec<f32>,
-    ln1_b: Vec<f32>,
-    sm3: Layer,
-    ln2_w: Vec<f32>,
-    ln2_b: Vec<f32>,
-}
-
-#[derive(Debug)]
-struct Block {
-    q: Layer,
-    k: Layer,
-    v: Layer,
-    out_proj: Layer,
-    gab: Gab,
-    lin1: Layer,
-    lin2: Layer,
-    norm1: Norm,
-    norm2: Norm,
-}
+pub use crate::forward::Workspace;
+use crate::layers::{Block, Gab, Layer, Norm, Token};
+use crate::layout::{BlockAt, Layout};
+pub use crate::safetensors::LoadError;
+use crate::safetensors::Reader;
+#[cfg(feature = "builder")]
+pub use crate::safetensors::Tensor;
 
 /// Maia-3 weights.
 pub struct Model {
-    cfg: Config,
-    int8: Int8,
-    /// The architecture's metadata, as read (written again in an int8 file).
-    metadata: HashMap<String, String>,
-    elo_low: Vec<f32>,
-    elo_high: Vec<f32>,
-    token: Token,
+    pub(crate) cfg: Config,
+    pub(crate) int8: Int8,
+    /// The architecture's metadata, as read, to write it again in an int8 file.
+    #[cfg(feature = "builder")]
+    pub(crate) metadata: HashMap<String, String>,
+    pub(crate) elo_low: Vec<f32>,
+    pub(crate) elo_high: Vec<f32>,
+    pub(crate) token: Token,
     /// The attention-bias matrix shared by all blocks, as a layer from the generated values
     /// to the 64 × 64 square pairs.
-    gab_shared: Layer,
-    blocks: Vec<Block>,
-    final_w: Vec<f32>,
-    final_b: Vec<f32>,
-    last_w: Vec<f32>,
-    last_b: Vec<f32>,
-    value_hid: Layer,
-    value: Layer,
-    sq_from: Layer,
-    sq_to: Layer,
-    promo: Vec<f32>,
+    pub(crate) gab_shared: Layer,
+    pub(crate) blocks: Vec<Block>,
+    pub(crate) final_norm: Norm,
+    pub(crate) last_norm: Norm,
+    pub(crate) value_hid: Layer,
+    pub(crate) value: Layer,
+    pub(crate) sq_from: Layer,
+    pub(crate) sq_to: Layer,
+    pub(crate) promo: Vec<f32>,
 }
 
 impl fmt::Debug for Model {
@@ -190,7 +53,7 @@ impl fmt::Debug for Model {
 
 impl Model {
     /// Loads weights written by `tools/maia3/convert.py` (f32), or an int8 file written by
-    /// [`Model::write_safetensors`].
+    /// `Model::write_safetensors` (the `builder` feature).
     pub fn from_safetensors(bytes: &[u8]) -> Result<Model, LoadError> {
         Model::read_from(&mut std::io::Cursor::new(bytes))
     }
@@ -203,92 +66,45 @@ impl Model {
     }
 
     /// Loads an f32 file with the parts `int8` asks for quantized while reading, tensor by
-    /// tensor (the same network as the int8 file [`Model::write_safetensors`] makes of it).
+    /// tensor (the same network as the int8 file written of it).
     pub fn read_quantized<R: Read + Seek>(source: &mut R, int8: Int8) -> Result<Model, LoadError> {
         Model::load(source, Some(int8))
     }
 
     fn load<R: Read + Seek>(source: &mut R, quantize: Option<Int8>) -> Result<Model, LoadError> {
         let (mut r, metadata) = Reader::open(source)?;
-        let meta: HashMap<String, String> = metadata
+        let metadata: HashMap<String, String> = metadata
             .into_iter()
             .filter_map(|(k, v)| v.as_str().map(|v| (k, v.to_string())))
             .collect();
-        let cfg = Config::from_metadata(&meta)?;
-        let int8 = match (meta.get(INT8_KEY), quantize) {
+        let cfg = Config::from_metadata(&metadata)?;
+        let int8 = match (metadata.get(INT8_KEY), quantize) {
             (Some(names), _) => Int8::from_names(names)
                 .ok_or_else(|| LoadError::Format(format!("unknown int8 parts `{names}`")))?,
             (None, Some(int8)) => int8,
             (None, None) => Int8::NONE,
         };
-        let q = int8;
-        let (d, h, e) = (cfg.dim, cfg.head_dim, cfg.dim_emb);
-
-        let mut blocks = Vec::with_capacity(cfg.blocks);
-        for i in 0..cfg.blocks {
-            let p = format!("transformer.layers.{i}");
-            let a = format!("{p}.self_attn");
-            let (sm2_in, per_square) = match cfg.gab_per_square {
-                0 => (d, None),
-                ps => (
-                    SQUARES * ps,
-                    Some(r.layer(&format!("{a}.sm1"), ps, d, true, q.gab)?),
-                ),
-            };
-            let generated = cfg.heads * cfg.gab_gen;
-            let [q_layer, k, v] = r.qkv(&format!("{a}.mha"), d, q.blocks)?;
-            blocks.push(Block {
-                q: q_layer,
-                k,
-                v,
-                out_proj: r.layer(&format!("{a}.mha.out_proj"), d, d, false, q.blocks)?,
-                gab: Gab {
-                    per_square,
-                    sm2: r.layer(&format!("{a}.sm2"), cfg.gab_inter, sm2_in, true, q.gab)?,
-                    ln1_w: r.get(&format!("{a}.ln1.weight"), &[cfg.gab_inter])?,
-                    ln1_b: r.get(&format!("{a}.ln1.bias"), &[cfg.gab_inter])?,
-                    sm3: r.layer(&format!("{a}.sm3"), generated, cfg.gab_inter, true, q.gab)?,
-                    ln2_w: r.get(&format!("{a}.ln2.weight"), &[generated])?,
-                    ln2_b: r.get(&format!("{a}.ln2.bias"), &[generated])?,
-                },
-                lin1: r.layer(&format!("{p}.linear1"), cfg.mlp, d, true, q.blocks)?,
-                lin2: r.layer(&format!("{p}.linear2"), d, cfg.mlp, true, q.blocks)?,
-                norm1: r.norm(&format!("{p}.norm1"), d, cfg.rms_norm)?,
-                norm2: r.norm(&format!("{p}.norm2"), d, cfg.rms_norm)?,
-            });
-        }
-
+        let at = Layout::of(&cfg, int8);
         Ok(Model {
-            elo_low: r.get("elo_embedding_low.weight", &[1, e])?,
-            elo_high: r.get("elo_embedding_high.weight", &[1, e])?,
-            token: r.token(d, cfg.input_dim(), PLANES * cfg.history, q.token)?,
-            gab_shared: {
-                let name = "gab_shared_weight";
-                let rows = SQUARES * SQUARES;
-                if r.is_int8(name, q.gab)? {
-                    Layer::I8(r.int8(name, rows, cfg.gab_gen, None)?)
-                } else {
-                    r.read(name, &[rows, cfg.gab_gen])?;
-                    if q.gab {
-                        let g = cfg.gab_gen;
-                        Layer::I8(PackedI8::quantize(rows, g, None, |o, k| r.float(o * g + k)))
-                    } else {
-                        Layer::F32(Packed::from_le_bytes(&r.bytes, rows, None))
-                    }
-                }
-            },
-            blocks,
-            final_w: r.get("transformer.norm.weight", &[d])?,
-            final_b: r.get("transformer.norm.bias", &[d])?,
-            last_w: r.get("last_ln.weight", &[d])?,
-            last_b: r.get("last_ln.bias", &[d])?,
-            value_hid: r.layer("fc_value_hid", h, d, true, q.value)?,
-            value: r.layer("fc_value", 3, h, true, q.value)?,
-            sq_from: r.layer("proj_sq_from", h, d, false, q.policy)?,
-            sq_to: r.layer("proj_sq_to", h, d, false, q.policy)?,
-            promo: r.get("promo_bias_proj.weight", &[4, h])?,
+            blocks: at
+                .blocks
+                .iter()
+                .map(|at| Block::read(&mut r, at))
+                .collect::<Result<_, _>>()?,
+            elo_low: r.floats(&at.elo_low)?,
+            elo_high: r.floats(&at.elo_high)?,
+            token: r.token(&at.token)?,
+            gab_shared: r.layer(&at.gab_shared)?,
+            final_norm: r.norm(&at.final_norm)?,
+            last_norm: r.norm(&at.last_norm)?,
+            value_hid: r.layer(&at.value_hid)?,
+            value: r.layer(&at.value)?,
+            sq_from: r.layer(&at.sq_from)?,
+            sq_to: r.layer(&at.sq_to)?,
+            promo: r.floats(&at.promo)?,
             int8,
-            metadata: meta,
+            #[cfg(feature = "builder")]
+            metadata,
             cfg,
         })
     }
@@ -302,589 +118,75 @@ impl Model {
         self.int8
     }
 
-    /// The tensors of the network as a weights file holds them, under PyTorch's names: an int8
-    /// layer's weights as `I8`, with their scales as `F32` under the same name and `_scale`
-    /// (`….weight_scale`), the rest `F32`. The token projection in int8 is two layers,
-    /// `token_projection.planes` and `token_projection.elo`; the ponder head, which FemtoChess
-    /// does not read, is left out.
-    pub fn tensors(&self) -> Vec<(String, Tensor)> {
-        let mut out = Vec::new();
-        let f32s = |v: &[f32], shape: Vec<usize>| Tensor::F32(shape, v.to_vec());
-        let (d, e) = (self.cfg.dim, self.cfg.dim_emb);
-        out.push((
-            "elo_embedding_low.weight".into(),
-            f32s(&self.elo_low, vec![1, e]),
-        ));
-        out.push((
-            "elo_embedding_high.weight".into(),
-            f32s(&self.elo_high, vec![1, e]),
-        ));
-        match &self.token {
-            Token::F32(layer) => Layer::F32(layer.clone()).tensors("token_projection", &mut out),
-            Token::I8 { planes, elo } => {
-                int8_tensors(planes, "token_projection.planes.weight", &mut out);
-                int8_tensors(elo, "token_projection.elo.weight", &mut out);
-                if let Some(b) = elo.bias() {
-                    out.push(("token_projection.bias".into(), f32s(b, vec![b.len()])));
-                }
-            }
-        }
-        match &self.gab_shared {
-            Layer::F32(layer) => {
-                let (o, k) = (layer.out(), layer.inputs());
-                let w = (0..o * k).map(|i| layer.weight(i / k, i % k)).collect();
-                out.push(("gab_shared_weight".into(), Tensor::F32(vec![o, k], w)));
-            }
-            Layer::I8(layer) => int8_tensors(layer, "gab_shared_weight", &mut out),
-        }
-        for (i, b) in self.blocks.iter().enumerate() {
-            let p = format!("transformer.layers.{i}");
-            let a = format!("{p}.self_attn");
-            match (&b.q, &b.k, &b.v) {
-                (Layer::I8(q), Layer::I8(k), Layer::I8(v)) => {
-                    let whole = PackedI8::from_quantized(
-                        3 * d,
-                        d,
-                        |o, c| [q, k, v][o / d].weight(o % d, c),
-                        [q, k, v].iter().flat_map(|l| l.scales().to_vec()).collect(),
-                        None,
-                    );
-                    int8_tensors(&whole, &format!("{a}.mha.in_proj_weight"), &mut out);
-                }
-                (Layer::F32(q), Layer::F32(k), Layer::F32(v)) => {
-                    let w = [q, k, v]
-                        .iter()
-                        .flat_map(|l| (0..d * d).map(|i| l.weight(i / d, i % d)))
-                        .collect();
-                    out.push((
-                        format!("{a}.mha.in_proj_weight"),
-                        Tensor::F32(vec![3 * d, d], w),
-                    ));
-                }
-                _ => unreachable!("the query, key and value layers share their type"),
-            }
-            b.out_proj.tensors(&format!("{a}.mha.out_proj"), &mut out);
-            if let Some(sm1) = &b.gab.per_square {
-                sm1.tensors(&format!("{a}.sm1"), &mut out);
-            }
-            b.gab.sm2.tensors(&format!("{a}.sm2"), &mut out);
-            b.gab.sm3.tensors(&format!("{a}.sm3"), &mut out);
-            for (name, v) in [
-                ("ln1.weight", &b.gab.ln1_w),
-                ("ln1.bias", &b.gab.ln1_b),
-                ("ln2.weight", &b.gab.ln2_w),
-                ("ln2.bias", &b.gab.ln2_b),
-            ] {
-                out.push((format!("{a}.{name}"), f32s(v, vec![v.len()])));
-            }
-            b.lin1.tensors(&format!("{p}.linear1"), &mut out);
-            b.lin2.tensors(&format!("{p}.linear2"), &mut out);
-            for (name, norm) in [("norm1", &b.norm1), ("norm2", &b.norm2)] {
-                out.push((
-                    format!("{p}.{name}.weight"),
-                    f32s(&norm.weight, vec![norm.weight.len()]),
-                ));
-                if let Some(bias) = &norm.bias {
-                    out.push((format!("{p}.{name}.bias"), f32s(bias, vec![bias.len()])));
-                }
-            }
-        }
-        for (name, v) in [
-            ("transformer.norm.weight", &self.final_w),
-            ("transformer.norm.bias", &self.final_b),
-            ("last_ln.weight", &self.last_w),
-            ("last_ln.bias", &self.last_b),
-        ] {
-            out.push((name.into(), f32s(v, vec![v.len()])));
-        }
-        self.value_hid.tensors("fc_value_hid", &mut out);
-        self.value.tensors("fc_value", &mut out);
-        self.sq_from.tensors("proj_sq_from", &mut out);
-        self.sq_to.tensors("proj_sq_to", &mut out);
-        let h = self.cfg.head_dim;
-        out.push((
-            "promo_bias_proj.weight".into(),
-            f32s(&self.promo, vec![4, h]),
-        ));
-        out
-    }
-
-    /// Writes the network as a safetensors file (the int8 network: an int8 weights file, some
-    /// 5 MB for Maia-3 5M), its architecture and its int8 parts in the metadata.
-    pub fn write_safetensors<W: Write>(&self, dest: &mut W) -> std::io::Result<()> {
-        let mut tensors = self.tensors();
-        tensors.sort_by(|a, b| a.0.cmp(&b.0));
-        // Sorted, so that the same network always makes the same file.
-        let mut sorted: std::collections::BTreeMap<String, String> = self
-            .metadata
-            .iter()
-            .filter(|(k, _)| k.as_str() != INT8_KEY)
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        if self.int8.any() {
-            sorted.insert(INT8_KEY.into(), self.int8.to_names());
-            sorted.insert(
-                "quantization".into(),
-                "int8 weights per output channel, symmetric (scale = absmax / 127)".into(),
-            );
-        }
-        let meta: serde_json::Map<String, serde_json::Value> =
-            sorted.into_iter().map(|(k, v)| (k, v.into())).collect();
-        let mut header = serde_json::Map::new();
-        header.insert("__metadata__".into(), meta.into());
-        let mut offset = 0usize;
-        let data: Vec<Vec<u8>> = tensors.iter().map(|(_, t)| t.bytes()).collect();
-        for ((name, tensor), bytes) in tensors.iter().zip(&data) {
-            header.insert(
-                name.clone(),
-                serde_json::json!({
-                    "dtype": tensor.dtype(),
-                    "shape": tensor.shape(),
-                    "data_offsets": [offset, offset + bytes.len()],
-                }),
-            );
-            offset += bytes.len();
-        }
-        let mut header = serde_json::to_vec(&header).map_err(std::io::Error::other)?;
-        // The data 8-byte aligned, as safetensors recommends.
-        header.resize(header.len().next_multiple_of(8), b' ');
-        dest.write_all(&(header.len() as u64).to_le_bytes())?;
-        dest.write_all(&header)?;
-        for bytes in &data {
-            dest.write_all(bytes)?;
-        }
-        Ok(())
-    }
-
     /// Bytes taken by the weights (packed layers padded to whole panels).
     pub fn weight_bytes(&self) -> usize {
-        self.weight_bytes_by(Layer::bytes, Packed::bytes)
+        self.weight_bytes_with_panel(femtochess_nn::PANEL)
     }
 
     /// Bytes the weights would take in panels of `panel` outputs: the board's are 6 wide
     /// ([`femtochess_nn::PANEL`] on its target). Int8 layers have their own panels (16).
     pub fn weight_bytes_with_panel(&self, panel: usize) -> usize {
-        self.weight_bytes_by(|l| l.bytes_with_panel(panel), |l| l.bytes_with_panel(panel))
-    }
-
-    fn weight_bytes_by(
-        &self,
-        layer: impl Fn(&Layer) -> usize,
-        packed: impl Fn(&Packed) -> usize,
-    ) -> usize {
-        let floats = |v: &[&Vec<f32>]| v.iter().map(|v| v.len()).sum::<usize>() * 4;
-        let norm = |n: &Norm| (n.weight.len() + n.bias.as_ref().map_or(0, Vec::len)) * 4;
-        let blocks: usize = self
-            .blocks
-            .iter()
-            .map(|b| {
-                let g = &b.gab;
-                [
-                    &b.q,
-                    &b.k,
-                    &b.v,
-                    &b.out_proj,
-                    &b.lin1,
-                    &b.lin2,
-                    &g.sm2,
-                    &g.sm3,
-                ]
-                .iter()
-                .map(|l| layer(l))
-                .sum::<usize>()
-                    + g.per_square.as_ref().map_or(0, &layer)
-                    + floats(&[&g.ln1_w, &g.ln1_b, &g.ln2_w, &g.ln2_b])
-                    + norm(&b.norm1)
-                    + norm(&b.norm2)
-            })
-            .sum();
         let token = match &self.token {
-            Token::F32(l) => packed(l),
+            Token::F32(layer) => layer.bytes_with_panel(panel),
             Token::I8 { planes, elo } => planes.bytes() + elo.bytes(),
         };
-        let layers: usize = [
+        let layers = [
             &self.gab_shared,
             &self.value_hid,
             &self.value,
             &self.sq_from,
             &self.sq_to,
-        ]
-        .iter()
-        .map(|l| layer(l))
-        .sum();
-        blocks
+        ];
+        let floats = [&self.elo_low, &self.elo_high, &self.promo];
+        self.blocks.iter().map(|b| b.bytes(panel)).sum::<usize>()
             + token
-            + layers
-            + floats(&[
-                &self.elo_low,
-                &self.elo_high,
-                &self.final_w,
-                &self.final_b,
-                &self.last_w,
-                &self.last_b,
-                &self.promo,
-            ])
-    }
-
-    /// Scratch memory for [`Model::forward`], allocated once.
-    pub fn workspace(&self) -> Workspace {
-        let c = &self.cfg;
-        let rows = |w: usize| vec![0.0; SQUARES * w];
-        let int8 = self.int8;
-        let width = PLANES * c.history;
-        let input = match self.token {
-            Token::F32(_) => rows(c.input_dim()),
-            Token::I8 { .. } => Vec::new(),
-        };
-        let quantized = if int8.any() {
-            // The largest quantized input of a product: rows × values, padded to 16.
-            let padded = |n: usize| n.div_ceil(q8::LANES) * q8::LANES;
-            let largest = [
-                SQUARES * padded(c.dim.max(c.mlp).max(width)),
-                padded(2 * c.dim_emb),
-                padded(SQUARES * c.gab_per_square.max(1)),
-                c.heads * padded(c.gab_gen),
-                padded(c.gab_inter),
-                SQUARES * padded(c.head_dim),
-            ]
-            .into_iter()
-            .max()
-            .unwrap_or(0);
-            Quantized {
-                x: Activations::with_capacity(1, largest),
-                sums: vec![Sums::default(); SQUARES],
-                attention: if int8.attention {
-                    AttentionScratch::new(SQUARES, c.dim / c.heads)
-                } else {
-                    AttentionScratch::default()
-                },
-                to: if int8.policy_products {
-                    PackedI8::with_capacity(SQUARES, c.head_dim)
-                } else {
-                    PackedI8::default()
-                },
-                elo_in: vec![0.0; 2 * c.dim_emb],
-                elo_out: vec![0.0; c.dim],
-            }
-        } else {
-            Quantized::default()
-        };
-        Workspace {
-            self_emb: vec![0.0; c.dim_emb],
-            oppo_emb: vec![0.0; c.dim_emb],
-            input,
-            x: rows(c.dim),
-            q: rows(c.dim),
-            k: rows(c.dim),
-            v: rows(c.dim),
-            attn: rows(c.dim),
-            tmp: rows(c.dim),
-            ff: rows(c.mlp),
-            scores: vec![0.0; SQUARES],
-            mean: vec![0.0; c.dim],
-            per_square: rows(c.gab_per_square),
-            gab_inter: vec![0.0; c.gab_inter],
-            gab_gen: vec![0.0; c.heads * c.gab_gen],
-            bias: vec![0.0; c.heads * SQUARES * SQUARES],
-            from: rows(c.head_dim),
-            to: rows(c.head_dim),
-            pooled: vec![0.0; c.dim],
-            value_hid: vec![0.0; c.head_dim],
-            quantized,
-            policy: vec![0.0; POLICY],
-            value: [0.0; 3],
-        }
-    }
-
-    fn elo_embedding(&self, elo: f32, out: &mut [f32]) {
-        let low = elo.clamp(0.0, ELO_RANGE) / ELO_RANGE;
-        for ((o, a), b) in out.iter_mut().zip(&self.elo_low).zip(&self.elo_high) {
-            *o = low * a + (1.0 - low) * b;
-        }
-    }
-
-    /// Runs the network on `tokens` (from [`crate::encode::encode`]) for a side to move rated
-    /// `self_elo` against `oppo_elo`. The policy logits (4352) and the loss/draw/win logits are
-    /// left in `ws.policy` and `ws.value`.
-    pub fn forward(&self, tokens: &[f32], self_elo: f32, oppo_elo: f32, ws: &mut Workspace) {
-        self.forward_until(tokens, self_elo, oppo_elo, ws, &|| false);
-    }
-
-    /// As [`Model::forward`], giving up when `stop` says so: it is asked between two of the
-    /// network's products, so that a pass given up ends within one of them (the largest, each of
-    /// a block's two feed-forward products: 64 × 256 × 512 = 8.4 M multiply-adds for Maia-3 5M,
-    /// some 30 to 40 ms on one of the ESP32-P4's cores at the 0.5 to 0.7 multiply-adds a cycle
-    /// its kernel is estimated to reach). Whether it went to its end; if not, `ws` holds nothing
-    /// of use.
-    #[expect(clippy::too_many_lines, reason = "to be split by #302")]
-    pub fn forward_until(
-        &self,
-        tokens: &[f32],
-        self_elo: f32,
-        oppo_elo: f32,
-        ws: &mut Workspace,
-        stop: &dyn Fn() -> bool,
-    ) -> bool {
-        let c = &self.cfg;
-        let (width, e) = (PLANES * c.history, c.dim_emb);
-        let input_dim = c.input_dim();
-        debug_assert_eq!(tokens.len(), SQUARES * width);
-
-        self.elo_embedding(self_elo, &mut ws.self_emb);
-        self.elo_embedding(oppo_elo, &mut ws.oppo_emb);
-        match &self.token {
-            Token::F32(token) => {
-                for (row, t) in ws
-                    .input
-                    .chunks_exact_mut(input_dim)
-                    .zip(tokens.chunks_exact(width))
-                {
-                    row[..width].copy_from_slice(t);
-                    row[width..width + e].copy_from_slice(&ws.self_emb);
-                    row[width + e..].copy_from_slice(&ws.oppo_emb);
-                }
-                token.apply(&ws.input, &mut ws.x);
-            }
-            Token::I8 { planes, elo } => {
-                let q = &mut ws.quantized;
-                q.x.quantize(tokens, SQUARES, width, width, 0);
-                planes.apply(&q.x, &mut ws.x, &mut q.sums);
-                q.elo_in[..e].copy_from_slice(&ws.self_emb);
-                q.elo_in[e..].copy_from_slice(&ws.oppo_emb);
-                q.x.quantize(&q.elo_in, 1, 2 * e, 2 * e, 0);
-                elo.apply(&q.x, &mut q.elo_out, &mut q.sums);
-                for row in ws.x.chunks_exact_mut(c.dim) {
-                    nn::add_assign(row, &q.elo_out);
-                }
-            }
-        }
-
-        for block in &self.blocks {
-            if stop() {
-                return false;
-            }
-            self.attention_bias(&block.gab, ws);
-            if stop() {
-                return false;
-            }
-            block.q.apply(&ws.x, &mut ws.q, &mut ws.quantized);
-            if stop() {
-                return false;
-            }
-            block.k.apply_again(&ws.x, &mut ws.k, &mut ws.quantized);
-            if stop() {
-                return false;
-            }
-            block.v.apply_again(&ws.x, &mut ws.v, &mut ws.quantized);
-            if stop() {
-                return false;
-            }
-            if self.int8.attention {
-                q8::attention(
-                    &ws.q,
-                    &ws.k,
-                    &ws.v,
-                    &ws.bias,
-                    c.heads,
-                    SQUARES,
-                    &mut ws.quantized.attention,
-                    &mut ws.attn,
-                );
-            } else {
-                nn::attention(
-                    &ws.q,
-                    &ws.k,
-                    &ws.v,
-                    &ws.bias,
-                    c.heads,
-                    SQUARES,
-                    &mut ws.scores,
-                    &mut ws.attn,
-                );
-            }
-            block
-                .out_proj
-                .apply(&ws.attn, &mut ws.tmp, &mut ws.quantized);
-            nn::add_assign(&mut ws.x, &ws.tmp);
-            block.norm1.apply(&mut ws.x);
-
-            if stop() {
-                return false;
-            }
-            block.lin1.apply(&ws.x, &mut ws.ff, &mut ws.quantized);
-            nn::gelu(&mut ws.ff);
-            if stop() {
-                return false;
-            }
-            block.lin2.apply(&ws.ff, &mut ws.tmp, &mut ws.quantized);
-            nn::add_assign(&mut ws.x, &ws.tmp);
-            block.norm2.apply(&mut ws.x);
-        }
-        nn::layer_norm(&mut ws.x, &self.final_w, &self.final_b, LN_EPS);
-
-        self.policy_head(ws);
-
-        nn::mean_rows(&ws.x, &mut ws.pooled);
-        nn::layer_norm(&mut ws.pooled, &self.last_w, &self.last_b, LN_EPS);
-        self.value_hid
-            .apply(&ws.pooled, &mut ws.value_hid, &mut ws.quantized);
-        nn::relu(&mut ws.value_hid);
-        self.value
-            .apply(&ws.value_hid, &mut ws.value, &mut ws.quantized);
-        true
-    }
-
-    /// The geometric attention bias of a block, from the block's input `ws.x`, into `ws.bias`.
-    fn attention_bias(&self, gab: &Gab, ws: &mut Workspace) {
-        let q = &mut ws.quantized;
-        match &gab.per_square {
-            None => {
-                nn::mean_rows(&ws.x, &mut ws.mean);
-                gab.sm2.apply(&ws.mean, &mut ws.gab_inter, q);
-            }
-            Some(sm1) => {
-                sm1.apply(&ws.x, &mut ws.per_square, q);
-                gab.sm2.apply(&ws.per_square, &mut ws.gab_inter, q);
-            }
-        }
-        nn::gelu(&mut ws.gab_inter);
-        nn::layer_norm(&mut ws.gab_inter, &gab.ln1_w, &gab.ln1_b, LN_EPS);
-        gab.sm3.apply(&ws.gab_inter, &mut ws.gab_gen, q);
-        nn::gelu(&mut ws.gab_gen);
-        nn::layer_norm(&mut ws.gab_gen, &gab.ln2_w, &gab.ln2_b, LN_EPS);
-        // One row of generated values per head, to 64 × 64 biases per head.
-        self.gab_shared.apply(&ws.gab_gen, &mut ws.bias, q);
-    }
-
-    /// Source–destination scores for every pair, then the promotions.
-    fn policy_head(&self, ws: &mut Workspace) {
-        let h = self.cfg.head_dim;
-        self.sq_from.apply(&ws.x, &mut ws.from, &mut ws.quantized);
-        self.sq_to.apply_again(&ws.x, &mut ws.to, &mut ws.quantized);
-        let scale = 1.0 / (h as f32).sqrt();
-        if self.int8.policy_products {
-            let q = &mut ws.quantized;
-            q.x.quantize(&ws.from, SQUARES, h, h, 0);
-            q.to.quantize_into(SQUARES, h, |j, k| ws.to[j * h + k]);
-            let (to, from, policy) = (&q.to, &q.x, &mut ws.policy);
-            to.for_each_sum(from, &mut q.sums, |i, j, sum| {
-                policy[i * SQUARES + j] =
-                    q8::dequantize(sum, to.scales()[j], from.scale(i), 0.0) * scale;
-            });
-        } else {
-            for (i, from) in ws.from.chunks_exact(h).enumerate() {
-                for (j, to) in ws.to.chunks_exact(h).enumerate() {
-                    ws.policy[i * SQUARES + j] = nn::dot(from, to) * scale;
-                }
-            }
-        }
-        let mut promo_bias = [[0.0f32; 4]; 8];
-        for (to_file, biases) in promo_bias.iter_mut().enumerate() {
-            let to = &ws.to[(56 + to_file) * h..][..h];
-            for (piece, b) in biases.iter_mut().enumerate() {
-                *b = nn::dot(to, &self.promo[piece * h..][..h]) * (h as f32).sqrt();
-            }
-        }
-        for from_file in 0..8 {
-            for (to_file, biases) in promo_bias.iter().enumerate() {
-                let base = ws.policy[(48 + from_file) * SQUARES + 56 + to_file];
-                for (piece, b) in biases.iter().enumerate() {
-                    ws.policy[4096 + (from_file * 8 + to_file) * 4 + piece] = base + b;
-                }
-            }
-        }
+            + layers.iter().map(|l| l.bytes(panel)).sum::<usize>()
+            + floats
+                .iter()
+                .map(|v| size_of_val(v.as_slice()))
+                .sum::<usize>()
+            + self.final_norm.bytes()
+            + self.last_norm.bytes()
     }
 }
 
-/// The int8 network's scratch: a product's quantized input and its sums, the attention's, the
-/// policy head's destination squares as a product's right operand, the token projection's Elo
-/// row. Empty for the f32 network.
-#[derive(Clone, Debug, Default)]
-struct Quantized {
-    x: Activations,
-    sums: Vec<Sums>,
-    attention: AttentionScratch,
-    to: PackedI8,
-    elo_in: Vec<f32>,
-    elo_out: Vec<f32>,
-}
-
-impl Quantized {
-    fn bytes(&self) -> usize {
-        self.x.bytes()
-            + self.sums.capacity() * std::mem::size_of::<Sums>()
-            + self.attention.bytes()
-            + self.to.bytes()
-            + (self.elo_in.capacity() + self.elo_out.capacity()) * 4
+impl Block {
+    fn read<R: Read + Seek>(r: &mut Reader<R>, at: &BlockAt) -> Result<Block, LoadError> {
+        let [q, k, v] = r.stacked(&at.qkv)?;
+        Ok(Block {
+            q,
+            k,
+            v,
+            out_proj: r.layer(&at.out_proj)?,
+            gab: Gab {
+                per_square: at.per_square.as_ref().map(|at| r.layer(at)).transpose()?,
+                sm2: r.layer(&at.sm2)?,
+                ln1: r.norm(&at.ln1)?,
+                sm3: r.layer(&at.sm3)?,
+                ln2: r.norm(&at.ln2)?,
+            },
+            lin1: r.layer(&at.lin1)?,
+            lin2: r.layer(&at.lin2)?,
+            norm1: r.norm(&at.norm1)?,
+            norm2: r.norm(&at.norm2)?,
+        })
     }
-}
 
-/// Scratch memory for one forward pass at a time.
-#[derive(Clone)]
-pub struct Workspace {
-    self_emb: Vec<f32>,
-    oppo_emb: Vec<f32>,
-    input: Vec<f32>,
-    x: Vec<f32>,
-    q: Vec<f32>,
-    k: Vec<f32>,
-    v: Vec<f32>,
-    attn: Vec<f32>,
-    tmp: Vec<f32>,
-    ff: Vec<f32>,
-    scores: Vec<f32>,
-    mean: Vec<f32>,
-    per_square: Vec<f32>,
-    gab_inter: Vec<f32>,
-    gab_gen: Vec<f32>,
-    bias: Vec<f32>,
-    from: Vec<f32>,
-    to: Vec<f32>,
-    pooled: Vec<f32>,
-    value_hid: Vec<f32>,
-    quantized: Quantized,
-    /// Policy logits after [`Model::forward`], indexed as [`crate::encode::move_index`].
-    pub policy: Vec<f32>,
-    /// Loss, draw and win logits for the side to move, after [`Model::forward`].
-    pub value: [f32; 3],
-}
-
-impl Workspace {
-    /// Bytes taken by the scratch buffers.
-    pub fn bytes(&self) -> usize {
-        let vecs = [
-            &self.self_emb,
-            &self.oppo_emb,
-            &self.input,
-            &self.x,
+    fn bytes(&self, panel: usize) -> usize {
+        let gab = &self.gab;
+        let layers = [
             &self.q,
             &self.k,
             &self.v,
-            &self.attn,
-            &self.tmp,
-            &self.ff,
-            &self.scores,
-            &self.mean,
-            &self.per_square,
-            &self.gab_inter,
-            &self.gab_gen,
-            &self.bias,
-            &self.from,
-            &self.to,
-            &self.pooled,
-            &self.value_hid,
-            &self.policy,
+            &self.out_proj,
+            &self.lin1,
+            &self.lin2,
+            &gab.sm2,
+            &gab.sm3,
         ];
-        (vecs.iter().map(|v| v.len()).sum::<usize>() + self.value.len())
-            * std::mem::size_of::<f32>()
-            + self.quantized.bytes()
-    }
-}
-
-impl fmt::Debug for Workspace {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Workspace")
-            .field("value", &self.value)
-            .finish_non_exhaustive()
+        let norms = [&self.norm1, &self.norm2, &gab.ln1, &gab.ln2];
+        let layers = layers.into_iter().chain(&gab.per_square);
+        layers.map(|l| l.bytes(panel)).sum::<usize>()
+            + norms.iter().map(|n| n.bytes()).sum::<usize>()
     }
 }

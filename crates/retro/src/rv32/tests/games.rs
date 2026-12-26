@@ -3,13 +3,14 @@
 
 use super::host;
 use crate::jit68k::Target;
+use crate::rom::VerifiedSet;
 use crate::{machines, rom};
 use femtochess_engines::Limits;
 use shakmaty::{Chess, Position, uci::UciMove};
 
 /// Black's replies to 1.Na3 and 2.d4, and to 2.Nf3 once 2.d4 is taken back.
-fn replies(set: &str, bytes: &[u8]) -> [String; 3] {
-    let mut engine = machines::engine(set, bytes).expect("a machine");
+fn replies(set: &VerifiedSet) -> [String; 3] {
+    let mut engine = machines::engine(set).expect("a machine");
     let mut history = vec![Chess::default()];
     ["b1a3", "d2d4", "g1f3"].map(|played| {
         if played == "g1f3" {
@@ -38,13 +39,13 @@ enum Tiers {
 
 fn plays_the_same_game(set: &str, tiers: Tiers) {
     let archive = femtochess_test_support::rom_archive(rom::archive_set(set));
-    let bytes = rom::load_set(&archive, set).expect("a complete archive");
+    let rom = rom::load_set(&archive, set).expect("a complete archive");
     // Before `install`, the machines find no code to run. (In a process of its own, as nextest
     // gives each test; elsewhere both games may be on the emitted code.)
-    let interpreted = replies(set, &bytes);
+    let interpreted = replies(&rom);
     host::install();
     let before = host::entries();
-    assert_eq!(replies(set, &bytes), interpreted, "{set}");
+    assert_eq!(replies(&rom), interpreted, "{set}");
     let entries = host::entries();
     eprintln!("{set}: {interpreted:?}, {entries:?}");
     assert!(
@@ -97,7 +98,7 @@ fn m68040() {
 fn m68000_pair_on_two_threads() {
     host::install();
     let archive = femtochess_test_support::rom_archive("feagv5");
-    let bytes = rom::load_set(&archive, "feagv5").expect("a complete archive");
-    crate::eag68k::Machine::check_v5_pair(&bytes);
+    let rom = rom::load_set(&archive, "feagv5").expect("a complete archive");
+    crate::eag68k::Machine::check_v5_pair(&rom);
     assert!(host::entries().first > 0);
 }

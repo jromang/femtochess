@@ -1,12 +1,14 @@
 //! The Motorola 68k family: 68000, 68008, 68010, 68020, 68030 and 68040 integer units.
 //!
-//! Two engines behind one `Bus` and one `disassemble`:
+//! Two engines behind one [`Bus`]:
 //!
 //! - [`m68000::Cpu`]: the 68000, exact to the bus cycle, checked against SingleStepTests 68000/v1 (see
-//!   `tests/singlestep-expected.md`). Until version 0.1.1 it was the crate `rc-mc68000`, which is no longer developed.
+//!   `tests/singlestep-expected.md`).
 //!   Its clock accounting is a type parameter, `Cpu<T: m68000::Timing>`; `m68000::BusCycles` (every bus cycle, as the chip)
 //!   is the default and the only timing built.
 //! - [`Cpu`]: every model, instruction-exact.
+//!
+//! The `disassemble` feature, on by default for the tests and off in the machines, adds the disassembler of all models.
 //!
 //! [`Processor`] holds either, for a machine whose model is a setting.
 //!
@@ -22,8 +24,8 @@
 //! translation hooks on `Bus`.
 //!
 //! What is exact: registers, flags, memory results and exceptions of every instruction (the 68000 mode is checked
-//! against the `m68000` module on random programs). What is not modelled: the prefetch queue and cycle timing (`step` returns an estimate
-//! of the clocks), the caches (the control registers are stored), the register restore of a refused access before the 68030 (see `Bus::read`) and
+//! against the `m68000` module on random programs). What is not modelled: the prefetch queue, cycle-exact timing (`step` returns an estimate
+//! of the clocks, closer for the 68020 with [`Cpu::timing`] on), the caches' contents (the control registers are stored), the register restore of a refused access before the 68030 (see `Bus::read`) and
 //! the exact internal state in the stack frames of address errors (the fields are filled in as far as they are known).
 #![forbid(unsafe_code)]
 #![no_std]
@@ -34,6 +36,7 @@ extern crate std;
 
 mod bus;
 mod cpu;
+#[cfg(feature = "disassemble")]
 pub mod disassemble;
 mod ea;
 mod exec;

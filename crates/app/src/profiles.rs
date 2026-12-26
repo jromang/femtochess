@@ -1,288 +1,377 @@
 //! Shared playing profiles on the card. Names, pack IDs and clock text are
 //! stable across restarts, book reordering and device language changes.
-use super::{App, Files, Opponent, preferences, ui_model, warn};
+//!
+//! `config/profiles.json` is a list of [`Kept`] in JSON. That is its version 1: another would be an
+//! object with its `version`. The browser has them as [`Profile`]: either way in, a profile is
+//! checked by [`valid`].
+use super::kept::Reading;
+use super::{App, Opponent, preferences, ui_model, warn};
+use crate::web::words;
 use femtochess_core::{
     clock::Cadence,
+    personal::Problem,
     preferences::{CADENCES, ColorChoice, TutorLevel},
 };
-use serde_json::{Value, json};
+use femtochess_web::Outcome;
+use femtochess_web::api::{DeviceProfile, Engine, Profile, Profiles, Reply, WebError};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ui_model::{MAX_PROFILES, PlayingProfile};
 
 const PATH: &str = "config/profiles.json";
 const MAX_BYTES: usize = 16 * 1024;
+/// How deep the file goes at most: a list of profiles, in a later version's object. Reading deeper
+/// costs stack.
+const DEPTH: usize = 3;
 
-fn name(v: &Value) -> Option<String> {
-    let n = v.as_str()?.trim();
+fn name(v: &str) -> Option<String> {
+    let n = v.trim();
     (!n.is_empty() && n.chars().count() <= 24 && !n.chars().any(char::is_control))
         .then(|| n.to_owned())
 }
 
-#[expect(
-    clippy::option_option,
-    reason = "asked or not, and what for: a type of its own comes with #285"
-)]
-fn asset(v: &Value) -> Option<Option<String>> {
-    let s = v.as_str()?;
-    if s.is_empty() {
-        return Some(None);
-    }
-    (s.len() <= 255
+/// The name of a file of the card, or of a ROM set.
+fn asset(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 255
         && !s.starts_with('.')
         && !s.contains(['/', '\\', ':'])
-        && !s.chars().any(char::is_control))
-    .then(|| Some(s.to_owned()))
+        && !s.chars().any(char::is_control)
 }
 
-fn encode(p: &PlayingProfile) -> Value {
-    json!({"name":p.name,"engine":format!("{:?}",p.opponent),"color":format!("{:?}",p.color),
-        "elo":p.elo,"vintage":p.vintage,"level":p.level,"module":p.module,
-        "clock":p.cadence.text(),"voicePack":p.voice.as_deref().unwrap_or(""),
-        "bookFile":p.book.as_deref().unwrap_or(""),"tutor":p.tutor.name()})
+/// A voice or a book: the empty name is none.
+fn chosen(file: String) -> Option<String> {
+    (!file.is_empty()).then_some(file)
 }
 
-fn decode(data: &Value) -> Option<PlayingProfile> {
-    let opponent = match data["engine"].as_str()? {
-        "HumanLike" => Opponent::HumanLike,
-        "Strong" => Opponent::Strong,
-        "Vintage" => Opponent::Vintage,
-        _ => return None,
-    };
-    let color = match data["color"].as_str()? {
-        "White" => ColorChoice::White,
-        "Black" => ColorChoice::Black,
-        "Random" => ColorChoice::Random,
-        _ => return None,
-    };
-    let elo = u32::try_from(data["elo"].as_u64()?).ok()?;
-    if !(preferences::ELO_MIN..=preferences::ELO_MAX).contains(&elo) {
-        return None;
-    }
-    let vintage = asset(&data["vintage"])??;
-    let module = asset(&data["module"])??;
-    let level = u8::try_from(data["level"].as_u64()?).ok()?;
-    if level == 0
-        || (opponent == Opponent::Vintage
-            && usize::from(level) > preferences::vintage_levels(&vintage).len().max(1))
-    {
-        return None;
-    }
-    let clock = data["clock"].as_str()?;
+fn cadence(clock: &str) -> Option<Cadence> {
     // Bound numeric fields before the minutes-to-seconds conversion.
-    if clock.len() > 48
-        || clock
+    let bounded = clock.len() <= 48
+        && clock
             .split(|c: char| !c.is_ascii_digit())
-            .any(|n| n.len() > 9)
-    {
-        return None;
+            .all(|n| n.len() <= 9);
+    Cadence::parse(clock).filter(|c| bounded && c.text() == clock)
+}
+
+/// The profile, when each value is one the device takes.
+fn valid(mut p: PlayingProfile) -> Option<PlayingProfile> {
+    p.name = name(&p.name)?;
+    let levels = preferences::vintage_levels(&p.vintage).len().max(1);
+    let good = (preferences::ELO_MIN..=preferences::ELO_MAX).contains(&p.elo)
+        && asset(&p.vintage)
+        && asset(&p.module)
+        && p.voice.iter().chain(&p.book).all(|file| asset(file))
+        && p.level > 0
+        && (p.opponent != Opponent::Vintage || usize::from(p.level) <= levels);
+    good.then_some(p)
+}
+
+/// The engines' names in the file.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Opponent")]
+enum EngineName {
+    HumanLike,
+    Strong,
+    Vintage,
+}
+
+/// And the colours'.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "ColorChoice")]
+enum ColorName {
+    White,
+    Black,
+    Random,
+}
+
+/// A profile in the file.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Kept {
+    /// Empty: none.
+    book_file: String,
+    clock: String,
+    #[serde(with = "ColorName")]
+    color: ColorChoice,
+    elo: u32,
+    #[serde(with = "EngineName")]
+    engine: Opponent,
+    level: u8,
+    module: String,
+    name: String,
+    tutor: String,
+    vintage: String,
+    /// Empty: none.
+    voice_pack: String,
+}
+
+impl From<&PlayingProfile> for Kept {
+    fn from(p: &PlayingProfile) -> Kept {
+        Kept {
+            book_file: p.book.clone().unwrap_or_default(),
+            clock: p.cadence.text(),
+            color: p.color,
+            elo: p.elo,
+            engine: p.opponent,
+            level: p.level,
+            module: p.module.clone(),
+            name: p.name.clone(),
+            tutor: p.tutor.name().into(),
+            vintage: p.vintage.clone(),
+            voice_pack: p.voice.clone().unwrap_or_default(),
+        }
     }
-    let cadence = Cadence::parse(clock)?;
-    if cadence.text() != clock {
-        return None;
+}
+
+impl Kept {
+    fn profile(self) -> Option<PlayingProfile> {
+        valid(PlayingProfile {
+            cadence: cadence(&self.clock)?,
+            tutor: TutorLevel::ALL
+                .into_iter()
+                .find(|t| t.name() == self.tutor)?,
+            name: self.name,
+            opponent: self.engine,
+            color: self.color,
+            elo: self.elo,
+            vintage: self.vintage,
+            level: self.level,
+            module: self.module,
+            voice: chosen(self.voice_pack),
+            book: chosen(self.book_file),
+        })
     }
-    let tutor = TutorLevel::ALL
-        .into_iter()
-        .find(|t| Some(t.name()) == data["tutor"].as_str())?;
-    Some(PlayingProfile {
-        name: name(&data["name"])?,
-        opponent,
-        color,
-        elo,
-        vintage,
-        module,
-        level,
-        cadence,
-        tutor,
-        voice: asset(&data["voicePack"])?,
-        book: asset(&data["bookFile"])?,
+}
+
+/// A browser's profile, under this name.
+fn from_browser(p: Profile, name: &str) -> Option<PlayingProfile> {
+    valid(PlayingProfile {
+        name: name.to_owned(),
+        opponent: words::opponent(p.engine),
+        color: words::color_choice(p.color),
+        elo: p.elo,
+        cadence: cadence(&p.clock)?,
+        vintage: p.vintage,
+        level: p.level,
+        module: p.module,
+        tutor: words::tutor_level(p.tutor),
+        voice: chosen(p.voice_pack),
+        book: chosen(p.book_file),
     })
 }
 
-fn load(root: &std::path::Path) -> Option<Vec<PlayingProfile>> {
-    use std::io::Read;
-    let path = root.join(PATH);
-    if root.join("config").is_symlink() || path.is_symlink() {
-        return None;
+fn for_browser(p: &PlayingProfile) -> Profile {
+    Profile {
+        engine: words::engine(p.opponent),
+        color: words::color(p.color),
+        elo: p.elo,
+        vintage: p.vintage.clone(),
+        level: p.level,
+        module: p.module.clone(),
+        clock: p.cadence.text(),
+        voice_pack: p.voice.clone().unwrap_or_default(),
+        book_file: p.book.clone().unwrap_or_default(),
+        tutor: words::tutor(p.tutor),
     }
-    let mut bytes = vec![];
-    match std::fs::File::open(path) {
-        Ok(f) => {
-            f.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes).ok()?;
+}
+
+fn decode(data: Value) -> Option<PlayingProfile> {
+    serde_json::from_value::<Kept>(data).ok()?.profile()
+}
+
+fn encode(profiles: &[PlayingProfile]) -> serde_json::Result<String> {
+    serde_json::to_string(&profiles.iter().map(Kept::from).collect::<Vec<_>>())
+}
+
+/// How deep the lists and the objects go, whatever the strings hold.
+fn depth(json: &str) -> usize {
+    let (mut depth, mut deepest) = (0_usize, 0);
+    let (mut quoted, mut escaped) = (false, false);
+    for byte in json.bytes() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' if quoted => escaped = true,
+            b'"' => quoted = !quoted,
+            b'[' | b'{' if !quoted => {
+                depth += 1;
+                deepest = deepest.max(depth);
+            }
+            b']' | b'}' if !quoted => depth = depth.saturating_sub(1),
+            _ => {}
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(vec![]),
-        Err(_) => return None,
     }
-    if bytes.len() > MAX_BYTES
-        || bytes.iter().filter(|&&b| b == b'[' || b == b'{').count() > MAX_PROFILES + 1
-    {
-        return None;
+    deepest
+}
+
+/// The file's profiles, without those that are not valid, and the problems found.
+fn read(text: &str) -> (Vec<PlayingProfile>, Vec<Problem>) {
+    let unread = |why: String| (Vec::new(), vec![Problem::Unread { why }]);
+    if text.len() > MAX_BYTES || depth(text) > DEPTH {
+        return unread("no list of profiles".into());
     }
-    let entries: Vec<Value> = serde_json::from_slice(&bytes).ok()?;
-    if entries.len() > MAX_PROFILES {
-        return None;
-    }
-    let mut profiles = Vec::new();
-    for entry in entries {
-        let p = decode(&entry)?;
-        if profiles
-            .iter()
-            .any(|other: &PlayingProfile| other.name == p.name)
-        {
-            return None;
+    let entries = match serde_json::from_str(text) {
+        Ok(Value::Array(entries)) => entries,
+        Ok(other) => {
+            return match other["version"].as_i64() {
+                Some(version) => (Vec::new(), vec![Problem::Newer { version }]),
+                None => unread("no list of profiles".into()),
+            };
         }
-        profiles.push(p);
+        Err(e) => return unread(e.to_string()),
+    };
+    let mut profiles: Vec<PlayingProfile> = Vec::new();
+    let mut problems = Vec::new();
+    for (i, entry) in entries.into_iter().enumerate() {
+        let shown = entry.to_string();
+        match decode(entry) {
+            Some(p)
+                if profiles.len() < MAX_PROFILES && profiles.iter().all(|o| o.name != p.name) =>
+            {
+                profiles.push(p);
+            }
+            _ => problems.push(Problem::value(format!("[{i}]"), shown)),
+        }
     }
-    Some(profiles)
+    (profiles, problems)
 }
 
 impl App {
-    pub(super) fn load_profiles(&mut self) {
+    pub(super) fn load_profiles(&mut self, reading: &mut Reading) {
         if self.card && !self.scripted {
-            if let Some(profiles) = load(self.files.root()) {
-                self.ui.set_profiles(profiles);
-                self.profile_revision = Some(0);
-            } else {
-                warn!("could not read {PATH}, kept unchanged");
-            }
+            let profiles = reading.read(PATH, read).unwrap_or_default();
+            self.ui.set_profiles(profiles);
+            self.profile_revision = Some(0);
         }
     }
 
-    fn keep_profiles(&mut self, profiles: Vec<PlayingProfile>) -> Option<()> {
-        let revision = self.profile_revision?;
-        if !self.card || self.scripted || profiles.len() > MAX_PROFILES {
-            return None;
+    /// The list's number: none without a card, and in the scripted runs, which leave the card as
+    /// they found it.
+    fn revision(&self) -> Result<u64, WebError> {
+        self.profile_revision.ok_or(if self.card {
+            WebError::NotAvailable
+        } else {
+            WebError::NoCard
+        })
+    }
+
+    fn keep_profiles(&mut self, profiles: Vec<PlayingProfile>) -> Result<(), WebError> {
+        let revision = self.revision()?;
+        if profiles.len() > MAX_PROFILES {
+            return Err(WebError::TooManyProfiles);
         }
-        let data = profiles.iter().map(encode).collect::<Vec<_>>();
-        let bytes = serde_json::to_vec(&data).ok()?;
-        if bytes.len() > MAX_BYTES
-            || data
-                .iter()
-                .zip(&profiles)
-                .any(|(v, p)| decode(v).as_ref() != Some(p))
-        {
-            return None;
+        let text = encode(&profiles).map_err(std::io::Error::from)?;
+        // Only what the next start reads.
+        if read(&text) != (profiles.clone(), Vec::new()) {
+            return Err(WebError::NotOffered);
         }
-        let dir = self.files.root().join("config");
-        if dir.is_symlink() || dir.join("profiles.json").is_symlink() {
-            return None;
-        }
-        std::fs::create_dir_all(&dir).ok()?;
-        let temp = "config/profiles.json.part";
-        // An interrupted save may leave the staging file behind. Never follow it.
-        if self.files.root().join(temp).is_symlink() {
-            return None;
-        }
-        self.files.remove(temp).ok()?;
-        let mut f = std::fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(self.files.root().join(temp))
-            .ok()?;
-        use std::io::Write;
-        let result = f.write_all(&bytes).and_then(|()| f.flush());
-        drop(f);
-        if result.and_then(|()| self.files.rename(temp, PATH)).is_err() {
-            let _ = self.files.remove(temp);
-            return None;
+        if !self.keep(PATH, &text) {
+            return Err(WebError::CardFailed);
         }
         self.ui.set_profiles(profiles);
         self.profile_revision = Some(revision.wrapping_add(1));
-        Some(())
+        Ok(())
     }
 
     pub(super) fn save_touch_profile(&mut self) {
         if let Some(profile) = self.ui.profile_to_save() {
             let mut list = self.ui.profiles().to_vec();
             list.push(profile);
-            if self.keep_profiles(list).is_none() {
+            if let Err(e) = self.keep_profiles(list) {
+                warn!("the profile is not saved: {e}");
                 self.ui.profile_save_failed();
             }
         }
     }
 
-    pub(super) fn profile_list(&self) -> Value {
-        let items: Vec<_> = self
-            .ui
-            .profiles()
-            .iter()
-            .map(|p| {
-                let mut v = encode(p);
-                v["missing"] = json!(self.ui.profile_missing(p));
-                v
-            })
-            .collect();
-        json!({"revision":self.profile_revision,"limit":MAX_PROFILES,"items":items})
+    pub(super) fn web_profiles(&self) -> Profiles {
+        let items = self.ui.profiles().iter().map(|p| DeviceProfile {
+            name: p.name.clone(),
+            profile: for_browser(p),
+            missing: self.ui.profile_missing(p),
+        });
+        Profiles {
+            revision: self.profile_revision,
+            limit: MAX_PROFILES,
+            items: items.collect(),
+        }
     }
 
     /// Validate the complete draft before changing either the live UI or the card.
-    pub(super) fn web_profile(&self, a: &Value, label: &str) -> Option<PlayingProfile> {
-        let mut data = a.clone();
+    pub(super) fn web_profile(
+        &self,
+        asked: &Profile,
+        name: &str,
+    ) -> Result<PlayingProfile, WebError> {
         let base = self.ui.preferences();
-        data["name"] = json!(label);
-        if data["engine"] != "Vintage" {
-            data["vintage"] = json!(base.vintage);
-            data["module"] = json!(base.vintage_module);
-            data["level"] = json!(base.vintage_level);
-        } else if data.get("module").is_none() {
-            data["module"] = json!("auto");
+        let mut profile = asked.clone();
+        if profile.engine != Engine::Vintage {
+            // The machine chosen before stays, for the next vintage game.
+            profile.vintage.clone_from(&base.vintage);
+            profile.module.clone_from(&base.vintage_module);
+            profile.level = base.vintage_level;
         }
-        if data.get("clock").is_none() {
-            let cadence = if a["cadence"].is_null() {
-                base.cadence
-            } else {
-                *CADENCES
-                    .iter()
-                    .flat_map(|group| group.iter())
-                    .nth(usize::try_from(a["cadence"].as_u64()?).ok()?)?
-            };
-            data["clock"] = json!(cadence.text());
-        }
-        if data.get("voicePack").is_none() {
-            data["voicePack"] = json!("");
-        }
-        if data.get("bookFile").is_none() {
-            data["bookFile"] = json!("");
-        }
-        if data.get("tutor").is_none() {
-            data["tutor"] = json!(base.tutor.name());
-        }
-        let p = decode(&data)?;
-        if p.cadence != base.cadence
-            && !CADENCES.iter().any(|group| group.contains(&p.cadence))
-            && !base.custom_times.contains(&Some(p.cadence))
-            && !self
+        let p = from_browser(profile, name).ok_or(WebError::NotOffered)?;
+        let offered = p.cadence == base.cadence
+            || CADENCES.iter().any(|group| group.contains(&p.cadence))
+            || base.custom_times.contains(&Some(p.cadence))
+            || self
                 .ui
                 .profiles()
                 .iter()
-                .any(|other| other.cadence == p.cadence)
-        {
-            return None;
+                .any(|other| other.cadence == p.cadence);
+        if !offered {
+            return Err(WebError::NotOffered);
         }
-        self.ui.profile_missing(&p).is_none().then_some(p)
+        if self.ui.profile_missing(&p).is_some() {
+            return Err(WebError::MissingPart);
+        }
+        Ok(p)
     }
 
-    pub(super) fn edit_profile(&mut self, a: &Value) -> Option<Value> {
-        if a["revision"].as_u64()? != self.profile_revision? {
-            return None;
+    /// The profiles, for a browser that saw them as they are.
+    fn profiles_at(&self, revision: u64) -> Result<Vec<PlayingProfile>, WebError> {
+        if self.revision()? != revision {
+            return Err(WebError::StaleProfiles);
         }
-        let mut list = self.ui.profiles().to_vec();
-        let label = name(&a["value"])?;
-        if a["op"] == "deleteProfile" {
-            let i = list.iter().position(|p| p.name == label)?;
-            list.remove(i);
-        } else {
-            let profile = self.web_profile(a, &label)?;
-            let previous = a["previous"].as_str().unwrap_or("");
-            if list.iter().any(|p| p.name == label && p.name != previous) {
-                return None;
-            }
-            if previous.is_empty() {
-                list.push(profile);
-            } else {
-                let i = list.iter().position(|p| p.name == previous)?;
-                list[i] = profile;
+        Ok(self.ui.profiles().to_vec())
+    }
+
+    /// Adds a profile, or puts it in place of the one it `replaces`.
+    pub(super) fn save_profile(
+        &mut self,
+        revision: u64,
+        label: &str,
+        replaces: Option<&str>,
+        profile: &Profile,
+    ) -> Outcome {
+        let mut list = self.profiles_at(revision)?;
+        let label = name(label).ok_or(WebError::InvalidProfileName)?;
+        let profile = self.web_profile(profile, &label)?;
+        if list
+            .iter()
+            .any(|p| p.name == label && Some(p.name.as_str()) != replaces)
+        {
+            return Err(WebError::NameTaken);
+        }
+        match replaces {
+            None => list.push(profile),
+            Some(previous) => {
+                let kept = list.iter_mut().find(|p| p.name == previous);
+                *kept.ok_or(WebError::StaleProfiles)? = profile;
             }
         }
         self.keep_profiles(list)?;
-        Some(json!(true))
+        Ok(Reply::Done)
+    }
+
+    pub(super) fn delete_profile(&mut self, revision: u64, label: &str) -> Outcome {
+        let mut list = self.profiles_at(revision)?;
+        let at = list.iter().position(|p| p.name == label);
+        list.remove(at.ok_or(WebError::StaleProfiles)?);
+        self.keep_profiles(list)?;
+        Ok(Reply::Done)
     }
 }
+
+#[cfg(test)]
+mod tests;

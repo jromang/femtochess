@@ -18,41 +18,46 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Magnets;
+use crate::devices::seg7;
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
-use crate::fidel::{self, Chip, Clocks, DIGITS, Glow, Lines, Machine6502, Recent, Squares, Wiring};
+use crate::devices::leds;
+use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Wiring};
 pub use crate::follow::Halt;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// The Prestige Challenger's original program, its six known sets.
-    Prestige,
-    Prestige2,
-    Prestige3,
-    Prestige4,
-    Prestige5,
-    Prestige6,
-    PrestigeBudapest,
-    PrestigeGlasgow,
-    /// The Elite A/S Challenger's original program.
-    EliteAs,
-    EliteAsBudapest,
-    /// The Budapest program on model EWC, at 3.58 MHz.
-    EliteAsBudapestEwc,
-    EliteAsGlasgow,
-    EliteAsGlasgow2,
-    EliteAsGlasgow3,
-    /// The experimental Elite A/S of 1985, a prototype at 5 MHz.
-    EliteAsExperimental,
-    AvantGarde,
-    /// Fidelity Deutschland's conversion of the Avant Garde, its board in a box of its own.
-    PrivateLine,
-    AvantGarde2100,
-    AvantGarde2100b,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        /// The Prestige Challenger's original program, its six known sets.
+        Prestige = "fpres",
+        Prestige2 = "fpresa",
+        Prestige3 = "fpresb",
+        Prestige4 = "fpresc",
+        Prestige5 = "fpresd",
+        Prestige6 = "fprese",
+        PrestigeBudapest = "fpresbu",
+        PrestigeGlasgow = "fpresgla",
+        /// The Elite A/S Challenger's original program.
+        EliteAs = "feas",
+        EliteAsBudapest = "feasbu",
+        /// The Budapest program on model EWC, at 3.58 MHz.
+        EliteAsBudapestEwc = "feasbua",
+        EliteAsGlasgow = "feasgla",
+        EliteAsGlasgow2 = "feasglaa",
+        EliteAsGlasgow3 = "feasglab",
+        /// The experimental Elite A/S of 1985, a prototype at 5 MHz.
+        EliteAsExperimental = "feasx",
+        AvantGarde = "feag",
+        /// Fidelity Deutschland's conversion of the Avant Garde, its board in a box of its own.
+        PrivateLine = "feagpriv",
+        AvantGarde2100 = "feag2100",
+        AvantGarde2100b = "feag2100a",
+    }
 }
 
 /// The boards, by their memory map.
@@ -69,82 +74,6 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 19] = [
-        Model::Prestige,
-        Model::Prestige2,
-        Model::Prestige3,
-        Model::Prestige4,
-        Model::Prestige5,
-        Model::Prestige6,
-        Model::PrestigeBudapest,
-        Model::PrestigeGlasgow,
-        Model::EliteAs,
-        Model::EliteAsBudapest,
-        Model::EliteAsBudapestEwc,
-        Model::EliteAsGlasgow,
-        Model::EliteAsGlasgow2,
-        Model::EliteAsGlasgow3,
-        Model::EliteAsExperimental,
-        Model::AvantGarde,
-        Model::PrivateLine,
-        Model::AvantGarde2100,
-        Model::AvantGarde2100b,
-    ];
-
-    /// The MAME set, the name on the card (`feag.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Prestige => "fpres",
-            Model::Prestige2 => "fpresa",
-            Model::Prestige3 => "fpresb",
-            Model::Prestige4 => "fpresc",
-            Model::Prestige5 => "fpresd",
-            Model::Prestige6 => "fprese",
-            Model::PrestigeBudapest => "fpresbu",
-            Model::PrestigeGlasgow => "fpresgla",
-            Model::EliteAs => "feas",
-            Model::EliteAsBudapest => "feasbu",
-            Model::EliteAsBudapestEwc => "feasbua",
-            Model::EliteAsGlasgow => "feasgla",
-            Model::EliteAsGlasgow2 => "feasglaa",
-            Model::EliteAsGlasgow3 => "feasglab",
-            Model::EliteAsExperimental => "feasx",
-            Model::AvantGarde => "feag",
-            Model::PrivateLine => "feagpriv",
-            Model::AvantGarde2100 => "feag2100",
-            Model::AvantGarde2100b => "feag2100a",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Prestige => "Prestige 1982",
-            Model::Prestige2 => "Prestige (set 2) 1982",
-            Model::Prestige3 => "Prestige (set 3) 1982",
-            Model::Prestige4 => "Prestige (set 4) 1982",
-            Model::Prestige5 => "Prestige (set 5) 1982",
-            Model::Prestige6 => "Prestige (set 6) 1982",
-            Model::PrestigeBudapest => "Prestige Budapest 1983",
-            Model::PrestigeGlasgow => "Prestige Glasgow 1984",
-            Model::EliteAs => "Elite A/S 1983",
-            Model::EliteAsBudapest => "Elite A/S Budapest 1983",
-            Model::EliteAsBudapestEwc => "Elite A/S Budapest EWC 1983",
-            Model::EliteAsGlasgow => "Elite A/S Glasgow 1984",
-            Model::EliteAsGlasgow2 => "Elite A/S Glasgow (set 2) 1984",
-            Model::EliteAsGlasgow3 => "Elite A/S Glasgow (set 3) 1984",
-            Model::EliteAsExperimental => "Elite A/S Experimental 1985",
-            Model::AvantGarde => "Elite Avant Garde 1986",
-            Model::PrivateLine => "Elite Private Line 1986",
-            Model::AvantGarde2100 => "Elite Avant Garde 2100 1986",
-            Model::AvantGarde2100b => "Elite Avant Garde 2100 (set 2) 1986",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn board(self) -> Board {
         match self {
             Model::Prestige
@@ -349,10 +278,9 @@ impl Io {
     /// The board or the keys, low when occupied or held: a file (rank 1 in bit 7) or, on the
     /// Avant Garde, a rank (the a-file in bit 0).
     fn input(&self) -> u8 {
-        let mux = usize::from(self.mux());
-        let data = match mux {
-            0..8 if self.rotated => self.lines.board.rank(mux),
-            0..8 => self.lines.board.file(mux).reverse_bits(),
+        let data = match self.mux() {
+            rank @ 0..8 if self.rotated => self.lines.board.rank(rank),
+            file @ 0..8 => self.lines.board.file(file).reverse_bits(),
             8 => self.lines.keys as u8,
             _ => 0,
         };
@@ -476,26 +404,19 @@ pub struct Machine {
     recent: Recent,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces in the starting position, from its set's ROMs in
     /// order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let (image, bank) = model.image(set);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let (image, bank) = model.image(set.bytes());
         let board = model.board();
         let mut banks = crate::image::exact::<0x8000>(Vec::new(), 0xff);
         fidel::put(&mut banks[..], 0, &bank);
         let io = Io {
             lines: Lines {
-                board: Squares::starting(),
+                board: Magnets::start(),
                 ..Lines::default()
             },
             low_end: match board {
@@ -541,16 +462,6 @@ impl Machine {
         self.m.instructions()
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.m.seconds()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.m.run(seconds, stop)
-    }
-
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
     pub fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let bit = key.bit(self.model.avant_garde());
@@ -576,7 +487,7 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let occupied = self.m.io_ref().lines_ref().board.contains(square);
+        let occupied = self.m.io_ref().lines_ref().board.occupied(square);
         self.set_square(square, !occupied, seconds * 2.0 / 3.0, stop)?;
         self.set_square(square, occupied, seconds / 3.0, stop)
     }
@@ -586,26 +497,16 @@ impl Machine {
         self.m.look()
     }
 
-    /// The board LEDs of a look: row (the 7442's output) and column of `square`.
-    fn led_of(&self, square: Square) -> (usize, usize) {
-        let (f, r) = (usize::from(square.file()), usize::from(square.rank()));
-        if self.model.avant_garde() {
-            (r, 8 + f)
-        } else {
-            (f, 15 - r)
-        }
-    }
-
     /// The squares lit in a look.
     pub fn squares(&self, glow: &Glow) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for square in Square::ALL {
-            let (row, column) = self.led_of(square);
-            if glow.lit(row, column, LIT) {
-                lit.add(square);
+        let avant_garde = self.model.avant_garde();
+        leds::squares(|f, r| {
+            if avant_garde {
+                glow.lit(r, 8 + f, LIT)
+            } else {
+                glow.lit(f, 15 - r, LIT)
             }
-        }
-        lit
+        })
     }
 
     /// The piece of the machine's promotion, on the status LEDs (their columns lit, `status`).
@@ -626,7 +527,7 @@ impl Machine {
     /// LEDs lit in any.
     fn seen(&mut self) -> (Bitboard, u16) {
         let glow = self.leds();
-        let now = (self.squares(&glow), glow.row(8, LIT));
+        let now = (self.squares(&glow), glow.wide_row(8, LIT));
         self.recent.seen(now)
     }
 
@@ -638,12 +539,10 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
-use crate::mephisto::Key as MephistoKey;
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a finger stays on a key or a square while a level is set.
 const TYPING: f64 = 0.5;
@@ -653,7 +552,7 @@ impl Machine {
     fn digit(&mut self, row: usize, stop: &dyn Fn() -> bool) -> Result<u8, Halt> {
         self.leds();
         self.run(0.1, stop)?;
-        Ok(self.leds().digit(row, LIT))
+        Ok(self.leds().row(row, LIT) & 0x7f)
     }
 
     /// Sets a digit of a level's time as Ronco's interface does: the digit's key (ST, TB, LV
@@ -664,9 +563,8 @@ impl Machine {
             2 => (2, Key::Tb),
             _ => (3, Key::Lv),
         };
-        let wanted = DIGITS[usize::from(d.min(9))];
         for _ in 0..12 {
-            if self.digit(row, stop)? == wanted {
+            if seg7::digit(self.digit(row, stop)?) == Some(d.min(9)) {
                 return Ok(true);
             }
             self.press(key, 0.25, stop)?;
@@ -730,33 +628,6 @@ fn level_square(level: &str) -> Option<Square> {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
-    /// The shared moves press CL, and a promotion's piece as the Mephistos name them (F6 the
-    /// queen, E5 the rook, D4 the bishop, C3 the knight), then ENT, which this machine has not.
-    fn press(
-        &mut self,
-        key: MephistoKey,
-        seconds: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
-        let key = match key {
-            MephistoKey::Cl => Key::Cl,
-            MephistoKey::F6 => Key::Pv,
-            MephistoKey::E5 => Key::Tm,
-            MephistoKey::D4 => Key::St,
-            MephistoKey::C3 => Key::Tb,
-            _ => return Machine::run(self, seconds, stop),
-        };
-        Machine::press(self, key, seconds, stop)
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -765,28 +636,6 @@ impl SensorBoard for Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         Machine::set_square(self, square, occupied, seconds, stop)
-    }
-
-    fn display_text(&self) -> String {
-        String::new()
-    }
-
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    fn promotion_key(&self, role: Role) -> MephistoKey {
-        match role {
-            Role::Rook => MephistoKey::E5,
-            Role::Bishop => MephistoKey::D4,
-            Role::Knight => MephistoKey::C3,
-            _ => MephistoKey::F6,
-        }
-    }
-
-    /// No display to ask: the promotion is read on the status LEDs, in `shown_move`.
-    fn promotion_pages(&self) -> Option<(&'static [MephistoKey], MephistoKey, MephistoKey)> {
-        None
     }
 
     /// Two square LEDs lit: a piece of the side to move, and where it goes; a promotion's
@@ -800,19 +649,30 @@ impl SensorBoard for Machine {
             self.unsee();
             return None;
         }
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        let (from, to) = sensors::two_lit(position, lit)?;
         move_from_to(position, from, to, self.promotion(status))
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        let key = match role {
+            Role::Rook => Key::Tm,
+            Role::Bishop => Key::St,
+            Role::Knight => Key::Tb,
+            _ => Key::Pv,
+        };
+        Machine::press(self, key, FINGER, stop)?;
+        // A moment for the machine to take it.
+        Machine::run(self, FINGER, stop)
     }
 }
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        self.m.run(seconds, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.m.seconds()
     }
 }
 
@@ -870,71 +730,31 @@ impl Machine {
     }
 }
 
-/// The machine switched on, its game new, and at `level`.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.new_game(stop)?;
-    if !level.eq_ignore_ascii_case(m.model.first_level()) {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
-/// A machine of the Elite family playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Elite {
-    model: Model,
-    fresh: Machine,
-    /// As Ronco's interfaces take it: a square (`a1`…), then times (`b2 0:05 0:05`).
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Elite {
-    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
-        self.fresh.m.mem().cartridge(0x2000, data);
-        self
+    /// `Level`: a square (`a1` to `a8`, `b1` to `b7`), then times (`b2 0:05 0:05`).
+    fn level(&self, text: &str) -> Option<String> {
+        valid_level(text)
     }
 
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`), at `level`: `a1` to
-    /// `a8`, `b1` to `b7`, some with their times (`b2 0:05 0:05`).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Elite {
-        Elite {
-            model,
-            fresh: Machine::new(model, set),
-            level: valid_level(level).unwrap_or_else(|| model.first_level().to_string()),
-            follower: Follower::default(),
+    fn first_level(&self) -> String {
+        self.model.first_level().to_owned()
+    }
+
+    /// The machine switched on, its game new, and at `level`.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.new_game(stop)?;
+        if !level.eq_ignore_ascii_case(self.model.first_level()) {
+            self.set_level(&level, stop)?;
         }
+        Ok(())
     }
 
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        self.m.mem().cartridge(0x2000, cartridge.bytes());
+        true
     }
 }
 
@@ -945,49 +765,4 @@ fn valid_level(level: &str) -> Option<String> {
     let rest = level.get(2..)?;
     let typed = |c: char| c.is_ascii_digit() || matches!(c, ' ' | ':' | '/');
     rest.chars().all(typed).then_some(level)
-}
-
-impl Engine for Elite {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
-
-    /// `Level`: a square (`a1` to `a8`, `b1` to `b7`), then times (`b2 0:05 0:05`).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = valid_level(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
-    }
 }

@@ -703,8 +703,8 @@ fn machine(set: &str) {
     use shakmaty::{Chess, Position, uci::UciMove};
     install();
     let archive = femtochess_test_support::rom_archive(rom::archive_set(set));
-    let bytes = rom::load_set(&archive, set).expect("a complete archive");
-    let mut engine = machines::engine(set, &bytes).expect("a machine");
+    let rom = rom::load_set(&archive, set).expect("a complete archive");
+    let mut engine = machines::engine(&rom).expect("a machine");
     let start = Chess::default();
     let mut position = start.clone();
     let played: UciMove = "b1a3".parse().expect("a move");

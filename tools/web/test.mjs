@@ -134,52 +134,59 @@ test("the evaluation graph spans every ply and counts losses for the mover", () 
   );
 });
 
-test("cancel while awaiting a revision, release that exact job and resume from the last sample", async () => {
+test("cancel while awaiting a trial's number, release that exact job and resume from the last sample", async () => {
   const controller = new AbortController();
   const calls = [],
     points = [];
-  let rev = 0;
-  async function send(op, value, { revision }) {
-    calls.push([op, value, revision]);
-    if (op === "reviewPosition") {
-      if (value === "b") controller.abort();
-      return ++rev;
-    }
-    return { busy: false, share: 0.6, score: "+1" };
-  }
+  let trials = 0;
+  const analyst = {
+    async review(fen, trial) {
+      calls.push(["review", fen, trial]);
+      if (fen === "b") controller.abort();
+      return ++trials;
+    },
+    async verdict(trial) {
+      calls.push(["verdict", trial]);
+      return { share: 0.6, score: "+1", best: null };
+    },
+    async end(trial) {
+      calls.push(["end", trial]);
+    },
+  };
   assert.equal(
-    await analyseGame(["a", "b"], points, send, controller.signal, () => {}),
+    await analyseGame(["a", "b"], points, analyst, controller.signal, () => {}),
     "analysis-stopped",
   );
   assert.deepEqual(calls, [
-    ["reviewPosition", "a", undefined],
-    ["exploreStatus", undefined, 1],
-    ["reviewPosition", "b", 1],
-    ["endExplore", undefined, 2],
+    ["review", "a", null],
+    ["verdict", 1],
+    ["review", "b", 1],
+    ["end", 2],
   ]);
   assert.equal(points.length, 1);
   calls.length = 0;
   assert.equal(
-    await analyseGame(["a", "b"], points, send, new AbortController().signal, () => {}),
+    await analyseGame(["a", "b"], points, analyst, new AbortController().signal, () => {}),
     "analysis-complete",
   );
   assert.equal(points.length, 2);
-  assert.deepEqual(calls[0], ["reviewPosition", "b", undefined]);
+  assert.deepEqual(calls[0], ["review", "b", null]);
 });
 
 test("an absent score is never graphed as a draw", async () => {
   const points = [],
-    ops = [];
-  const send = async (op) => {
-    ops.push(op);
-    return op === "reviewPosition" ? 12 : { busy: false, share: null };
+    ended = [];
+  const analyst = {
+    review: async () => 12,
+    verdict: async () => ({ share: null, score: "", best: null }),
+    end: async (trial) => ended.push(trial),
   };
   assert.equal(
-    await analyseGame(["a"], points, send, new AbortController().signal, () => {}),
+    await analyseGame(["a"], points, analyst, new AbortController().signal, () => {}),
     "no-analysis-available",
   );
   assert.deepEqual(points, []);
-  assert.equal(ops.at(-1), "endExplore");
+  assert.deepEqual(ended, [12]);
 });
 
 test("variation siblings, transcribed lines and special moves", () => {

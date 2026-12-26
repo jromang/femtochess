@@ -55,13 +55,6 @@ pub const BOARD_OPTIONS: [&str; 7] = [
     "Ponder",
 ];
 
-/// `bytes` random bytes, in hex.
-pub fn random_hex(bytes: usize) -> io::Result<String> {
-    let mut buf = vec![0; bytes];
-    getrandom::fill(&mut buf).map_err(io::Error::other)?;
-    Ok(hex::encode(&buf))
-}
-
 /// "123 456", to be read aloud or compared.
 pub fn spaced(code: &str) -> String {
     match code.len() {
@@ -141,7 +134,6 @@ mod tests {
 
     #[test]
     fn words_and_codes() {
-        assert_eq!(random_hex(16).expect("random").len(), 32);
         assert_eq!(spaced("123456"), "123 456");
         assert!(is_word("a1b2-c3") && !is_word("two words") && !is_word(""));
         assert!(is_word(&"f".repeat(64)) && !is_word(&"f".repeat(65)));

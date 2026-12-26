@@ -17,63 +17,36 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use m68k::{Processor, Size};
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
-use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins, Shared};
+use crate::bus68k::{self, Bus68k, Io68k, Pins, Shared};
+use crate::devices::board::{Buttons, START};
+use crate::devices::hd44780::Hd44780;
+use crate::devices::leds::{self, eight};
+use crate::devices::periodic::{Periodic, Pulse};
+use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
 
 /// The hash table's RAM (MAME's `hashtable` RAM): a cache of the program's searches, shared
 /// by a machine's snapshots.
 const HASH: usize = 0x1_0000;
 
-/// The machines of the driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Diablo,
-    DiabloB,
-    DiabloC,
-    DiabloD,
-    Scorpio,
+models! {
+    /// The machines of the driver, by their MAME set.
+    pub enum Model {
+        Diablo = "diablo68",
+        DiabloB = "diablo68a",
+        DiabloC = "diablo68b",
+        DiabloD = "diablo68c",
+        Scorpio = "scorpio68",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 5] = [
-        Model::Diablo,
-        Model::DiabloB,
-        Model::DiabloC,
-        Model::DiabloD,
-        Model::Scorpio,
-    ];
-
-    /// The MAME set, the name on the card (`diablo68.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Diablo => "diablo68",
-            Model::DiabloB => "diablo68a",
-            Model::DiabloC => "diablo68b",
-            Model::DiabloD => "diablo68c",
-            Model::Scorpio => "scorpio68",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Diablo => "Diablo 68000 1991",
-            Model::DiabloB => "Diablo 68000 (2) 1991",
-            Model::DiabloC => "Diablo 68000 (3) 1991",
-            Model::DiabloD => "Diablo 68000 (4) 1991",
-            Model::Scorpio => "Scorpio 68000 1991",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The CPU clock.
     pub fn clock(self) -> u64 {
         16_000_000
@@ -166,110 +139,6 @@ impl Key {
     }
 }
 
-/// An HD44780 LCD controller, as far as its display RAM goes.
-#[derive(Clone, Debug)]
-struct Hd44780 {
-    ddram: [u8; 128],
-    /// The address counter, and whether it counts up.
-    ac: u8,
-    up: bool,
-    /// Two lines, an 8-bit interface (else 4-bit, a nibble at a time).
-    two_lines: bool,
-    eight_bits: bool,
-    /// The first nibble of a 4-bit transfer.
-    nibble: Option<u8>,
-    /// Writes go to the character RAM (else the display RAM).
-    cgram: bool,
-}
-
-impl Hd44780 {
-    fn new() -> Self {
-        Hd44780 {
-            ddram: [0x20; 128],
-            ac: 0,
-            up: true,
-            two_lines: false,
-            eight_bits: true,
-            nibble: None,
-            cgram: false,
-        }
-    }
-
-    /// The address counter moved one step.
-    fn step(&mut self) {
-        let mask = if self.cgram { 0x3f } else { 0x7f };
-        let mut ac = if self.up {
-            self.ac.wrapping_add(1)
-        } else {
-            self.ac.wrapping_sub(1)
-        } & mask;
-        if !self.cgram && self.two_lines {
-            ac = match (self.up, ac) {
-                (true, 0x28) => 0x40,
-                (true, 0x68) => 0x00,
-                (false, 0x3f) => 0x27,
-                (false, 0x7f) => 0x67,
-                _ => ac,
-            };
-        }
-        self.ac = ac;
-    }
-
-    /// A write: an instruction (`rs` low) or data.
-    fn write(&mut self, rs: bool, data: u8) {
-        let data = if self.eight_bits {
-            data
-        } else {
-            match self.nibble.take() {
-                None => {
-                    self.nibble = Some(data & 0xf0);
-                    return;
-                }
-                Some(high) => high | data >> 4,
-            }
-        };
-        if rs {
-            if !self.cgram {
-                self.ddram[usize::from(self.ac & 0x7f)] = data;
-            }
-            self.step();
-            return;
-        }
-        match data {
-            0x01 => {
-                self.ddram = [0x20; 128];
-                self.ac = 0;
-                self.up = true;
-                self.cgram = false;
-            }
-            0x02..=0x03 => {
-                self.ac = 0;
-                self.cgram = false;
-            }
-            0x04..=0x07 => self.up = data & 2 != 0,
-            0x10..=0x1f if data & 8 == 0 => {
-                let up = self.up;
-                self.up = data & 4 != 0;
-                self.step();
-                self.up = up;
-            }
-            0x20..=0x3f => {
-                self.eight_bits = data & 0x10 != 0;
-                self.two_lines = data & 0x08 != 0;
-            }
-            0x40..=0x7f => {
-                self.ac = data & 0x3f;
-                self.cgram = true;
-            }
-            0x80..=0xff => {
-                self.ac = data & 0x7f;
-                self.cgram = false;
-            }
-            _ => {}
-        }
-    }
-}
-
 /// The memories but the hash table: the ROMs (the program's 64 KB, then the book's), the
 /// battery-backed RAM (the program's).
 #[derive(Clone)]
@@ -310,8 +179,8 @@ struct Io {
     leds: u8,
     keys: [u8; 8],
     occupied: Bitboard,
-    pressed: Option<Square>,
-    matrix: Matrix,
+    pressed: Buttons,
+    matrix: SteadyLeds,
     /// The cycle the slice started at, and the cycles run in it.
     base: u64,
     elapsed: u32,
@@ -336,17 +205,10 @@ impl Io {
 
     /// The selected rank, a low bit per piece (file a in bit 7).
     fn board(&self) -> u8 {
-        let rank = u32::from(self.mux);
         let data = if self.scorpio {
-            self.pressed.map_or(0, |square| {
-                if u32::from(square.rank()) == rank {
-                    0x80 >> u32::from(square.file())
-                } else {
-                    0
-                }
-            })
+            self.pressed.rank(self.mux).reverse_bits()
         } else {
-            ((self.occupied.0 >> (8 * rank)) as u8).reverse_bits()
+            ((self.occupied.0 >> (8 * u32::from(self.mux))) as u8).reverse_bits()
         };
         !data
     }
@@ -410,23 +272,13 @@ pub struct Machine {
     /// The hash table's 64 KB, which the machine's snapshots share ([`Shared`]).
     hash: Shared<HASH>,
     cycles: u64,
-    ticks: u64,
-    next_tick: u64,
-    irq_until: u64,
-    pressed_until: u64,
+    irq: Pulse,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 /// The interrupt: 32.768 kHz / 128, a pulse of 1.38 µs.
-const TICKS: u64 = 256;
+const TICKS: u32 = 256;
 const PULSE_NS: u64 = 1_380;
 /// How long a pressed square of the Scorpio reads pressed (MAME's sensor board delay).
 const PRESSED_MS: u64 = 150;
@@ -436,7 +288,8 @@ const GAP_MS: u64 = 50;
 impl Machine {
     /// The machine switched on for the first time (its memory blank), its pieces in the
     /// starting position (`image`: [`Model::image`]).
-    pub fn new(model: Model, image: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let image = &model.image(set.bytes())[..];
         let mut mem = Memory {
             rom: bus68k::rom(image, 0),
             nvram: bus68k::filled(0xff),
@@ -447,15 +300,12 @@ impl Machine {
             mux: 0,
             lcd_control: 0,
             lcd_data: 0,
-            lcd: Hd44780::new(),
+            lcd: Hd44780::default(),
             leds: 0,
             keys: [0; 8],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: None,
-            matrix: Matrix::new(model.clock() * GAP_MS / 1000),
+            occupied: START,
+            pressed: Buttons::default(),
+            matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
             base: 0,
             elapsed: 0,
         };
@@ -470,62 +320,15 @@ impl Machine {
             io,
             hash,
             cycles: 0,
-            ticks: 0,
-            next_tick: model.clock() / TICKS,
-            irq_until: 0,
-            pressed_until: 0,
+            irq: Pulse::fleeting(
+                Periodic::new(model.clock(), TICKS),
+                model.clock() * PULSE_NS / 1_000_000_000,
+            ),
         }
     }
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let clock = self.model.clock();
-        let end = self.cycles + (seconds * clock as f64) as u64;
-        let pulse = clock * PULSE_NS / 1_000_000_000;
-        let shared = self.hash.clone();
-        let mut hash = shared.lock();
-        while self.cycles < end {
-            let now = self.cycles;
-            if now >= self.next_tick {
-                self.pins.ipl = 2;
-                self.irq_until = self.next_tick + pulse;
-                self.ticks += 1;
-                self.next_tick = (self.ticks + 1) * clock / TICKS;
-            }
-            if self.pins.ipl != 0 && now >= self.irq_until {
-                self.pins.ipl = 0;
-            }
-            if self.io.pressed.is_some() && now >= self.pressed_until {
-                self.io.pressed = None;
-            }
-            let mut deadline = end.min(self.next_tick);
-            if self.pins.ipl != 0 {
-                deadline = deadline.min(self.irq_until);
-            }
-            if self.io.pressed.is_some() {
-                deadline = deadline.min(self.pressed_until);
-            }
-            self.io.base = now;
-            let bus = &mut self.mem.bus(&mut self.pins, &mut self.io, &mut hash);
-            let used = bus68k::run_slice(&mut self.cpu, bus, (deadline - now).max(1) as u32);
-            self.cycles += u64::from(used);
-            if bus68k::halted(&self.cpu) {
-                return Err(Halt::Crashed);
-            }
-            if stop() {
-                return Err(Halt::Stopped);
-            }
-        }
-        Ok(())
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -559,8 +362,8 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if self.io.scorpio {
-            self.io.pressed = Some(square);
-            self.pressed_until = self.cycles + self.model.clock() * PRESSED_MS / 1000;
+            let delay = self.model.clock() * PRESSED_MS / 1000;
+            self.io.pressed.press(square, self.cycles, delay);
             return self.run(seconds, stop);
         }
         let occupied = self.io.occupied.contains(square);
@@ -572,7 +375,7 @@ impl Machine {
 
     /// The LCD's display RAM at `address` (the first line at `$00`, the second at `$40`).
     pub fn lcd(&self, address: u8) -> u8 {
-        self.io.lcd.ddram[usize::from(address & 0x7f)]
+        self.io.lcd.ddram(address)
     }
 
     /// The LCD's two lines of 8 characters.
@@ -606,34 +409,23 @@ impl Machine {
 #[derive(Clone, Debug)]
 pub struct Leds {
     scorpio: bool,
-    look: bus68k::Look,
+    look: Glow,
 }
 
 impl Leds {
     /// The LED of `line` and `bit` was on all through the look.
     pub fn steady(&self, line: usize, bit: usize) -> bool {
-        self.look.steady[(line * 8 + bit) & 127]
+        self.look.steady(line, bit)
     }
 
     /// The share of the look the LED of `line` and `bit` was on.
     pub fn duty(&self, line: usize, bit: usize) -> f32 {
-        self.look.duty[(line * 8 + bit) & 127]
+        self.look.duty(line, bit)
     }
 
     /// The Diablo's squares lit all through the look: the lines are its ranks, file a in bit 7.
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for rank in 0..8 {
-            for bit in 0..8 {
-                if self.steady(rank, bit) {
-                    lit.add(Square::from_coords(
-                        File::new(7 - bit as u32),
-                        Rank::new(rank as u32),
-                    ));
-                }
-            }
-        }
-        lit
+        leds::squares(|file, rank| self.steady(rank, 7 - file))
     }
 
     /// The Scorpio's square shown: one rank LED (bit 1 of the rank's line) and one file LED
@@ -642,32 +434,23 @@ impl Leds {
         if !self.scorpio {
             return self.squares().single_square();
         }
-        let ranks: Vec<u32> = (0..8).filter(|&r| self.steady(r as usize, 1)).collect();
-        let files: Vec<u32> = (0..8).filter(|&l| self.steady(l as usize, 0)).collect();
-        match (ranks.as_slice(), files.as_slice()) {
-            ([rank], [line]) => Some(Square::from_coords(File::new(7 - line), Rank::new(*rank))),
-            _ => None,
-        }
+        leds::crossing(
+            eight(|file| self.steady(7 - file, 0)),
+            eight(|rank| self.steady(rank, 1)),
+        )
     }
 }
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
-use crate::mephisto::Key as MephistoKey;
-use crate::pressure::{self, PressureBoard};
-use crate::sensors::{self, SensorBoard};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::player::pressure::{self, PressureBoard};
+use crate::player::sensors::{self, SensorBoard};
 
 /// How long a finger stays on a key or a square (Ronco's interfaces).
 const FINGER: f64 = 0.6;
-
-/// A level: the square pressed after Set Level (`a1` to `h8`).
-fn level_square(level: &str) -> Option<Square> {
-    level.trim().parse().ok()
-}
 
 /// The piece the LCD's character `c` draws, as the Novags' own characters do.
 fn piece_char(c: u8) -> Option<Role> {
@@ -683,7 +466,7 @@ fn piece_char(c: u8) -> Option<Role> {
 impl Machine {
     /// Sets the level: Set Level, the level's square, Go (Ronco's interfaces).
     pub fn set_level(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let Some(square) = level_square(level) else {
+        let Some(square) = square_named(level) else {
             return Ok(());
         };
         self.press(Key::SetLevel, FINGER, stop)?;
@@ -702,31 +485,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
-    /// The piece keys of a promotion; the others are not needed.
-    fn press(
-        &mut self,
-        key: MephistoKey,
-        seconds: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Result<(), Halt> {
-        let role = match key {
-            MephistoKey::F6 => Role::Queen,
-            MephistoKey::E5 => Role::Rook,
-            MephistoKey::D4 => Role::Bishop,
-            MephistoKey::C3 => Role::Knight,
-            _ => return Machine::run(self, seconds, stop),
-        };
-        Machine::press(self, Machine::piece_key(role), seconds, stop)
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -737,32 +495,10 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        String::new()
-    }
-
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    fn promotion_key(&self, role: Role) -> MephistoKey {
-        match role {
-            Role::Rook => MephistoKey::E5,
-            Role::Bishop => MephistoKey::D4,
-            Role::Knight => MephistoKey::C3,
-            _ => MephistoKey::F6,
-        }
-    }
-
-    fn promotion_pages(&self) -> Option<(&'static [MephistoKey], MephistoKey, MephistoKey)> {
-        None
-    }
-
     /// Two squares lit: a piece of the side to move and where it goes.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         let lit = self.leds().squares();
-        let from = (lit & position.us()).single_square()?;
-        let to = (lit & !Bitboard::from_square(from)).single_square()?;
+        let (from, to) = sensors::two_lit(position, lit)?;
         move_from_to(position, from, to, None)
     }
 
@@ -781,17 +517,15 @@ impl SensorBoard for Machine {
         Machine::press(self, Key::Go, 1.0, stop)?;
         Ok(piece)
     }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        Machine::press(self, Machine::piece_key(role), sensors::FINGER, stop)?;
+        // A moment for the machine to take it.
+        Machine::run(self, sensors::FINGER, stop)
+    }
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -822,11 +556,33 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let clock = self.model.clock();
+        let end = self.cycles + (seconds * clock as f64) as u64;
+        let shared = self.hash.clone();
+        let mut hash = shared.lock();
+        while self.cycles < end {
+            let now = self.cycles;
+            if let Some(level) = self.irq.update(now) {
+                self.pins.ipl = if level { 2 } else { 0 };
+            }
+            self.io.pressed.advance(now);
+            let deadline = end.min(self.irq.at()).min(self.io.pressed.next_event());
+            self.io.base = now;
+            let bus = &mut self.mem.bus(&mut self.pins, &mut self.io, &mut hash);
+            let used = bus68k::run_slice(&mut self.cpu, bus, (deadline - now).max(1) as u32);
+            self.cycles += u64::from(used);
+            if bus68k::halted(&self.cpu) {
+                return Err(Halt::Crashed);
+            }
+            if stop() {
+                return Err(Halt::Stopped);
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / self.model.clock() as f64
     }
 }
 
@@ -864,116 +620,28 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, New Game pressed, and set to `level` (Ronco's interfaces: it starts
-/// at `a1`).
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    m.press(Key::NewGame, FINGER, stop)?;
-    m.run(if m.io.scorpio { 3.0 } else { 1.0 }, stop)?;
-    if level != "a1" {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A Diablo or Scorpio playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Diablo {
-    model: Model,
-    fresh: Machine,
-    /// The square pressed after Set Level (`a1`…).
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Diablo {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into its memory by
-    /// [`Model::image`]), at `level`: the square pressed after Set Level (`a1` to `h8`).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Diablo {
-        let level = match level_square(level) {
-            Some(_) => level.trim().to_ascii_lowercase(),
-            None => "a1".to_string(),
-        };
-        Diablo {
-            model,
-            fresh: Machine::new(model, &model.image(set)),
-            level,
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Diablo {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: the square pressed after Set Level, `a1` to `h8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        square_named(text).map(|_| text.trim().to_ascii_lowercase())
+    }
+
+    fn first_level(&self) -> String {
+        "a1".to_owned()
+    }
+
+    /// The machine switched on, New Game pressed, and set to `level` (Ronco's interfaces: it starts
+    /// at `a1`).
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.press(Key::NewGame, FINGER, stop)?;
+        self.run(if self.io.scorpio { 3.0 } else { 1.0 }, stop)?;
+        if level != "a1" {
+            self.set_level(&level, stop)?;
         }
-        let value = value.trim().to_ascii_lowercase();
-        if name.eq_ignore_ascii_case("level")
-            && level_square(&value).is_some()
-            && value != self.level
-        {
-            self.level = value;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

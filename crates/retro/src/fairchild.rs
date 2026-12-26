@@ -6,11 +6,8 @@
 //! is serviced. The support chip's timer is clocked with every instruction, as it must be to
 //! interrupt the instruction after it times out.
 
-use std::sync::Arc;
-
 use crate::cpu::f8::{Bus, Cpu, Timer};
 use crate::follow::Halt;
-use crate::r65c02::Leds;
 
 /// The longest slice, in clock cycles: the resolution of the LEDs' timing.
 pub(crate) const SLICE: u64 = 128;
@@ -112,34 +109,4 @@ impl<B: Board> Core<B> {
             }
         }
     }
-}
-
-/// The ROM image, `N` bytes (a power of two), from `bytes` placed at `at`; the rest `0xFF`.
-pub(crate) fn image<const N: usize>(parts: &[(usize, &[u8])]) -> Arc<[u8; N]> {
-    crate::r65c02::image(parts)
-}
-
-/// The segments lit on each of the first `digits` rows of `leds` (up to 16) over a look: those
-/// on for at least a third of the time of the brightest segment of the display, so that the
-/// multiplexing's share of the time does not matter. Bit n is column n.
-pub(crate) fn lit(leds: &Leds, digits: usize) -> [u8; 16] {
-    let digits = digits.min(16);
-    let mut brightest = 0f32;
-    for row in 0..digits {
-        for column in 0..8 {
-            brightest = brightest.max(leds.duty(row, column));
-        }
-    }
-    let mut lit = [0u8; 16];
-    if brightest <= 0.0 {
-        return lit;
-    }
-    for (row, segments) in lit.iter_mut().enumerate().take(digits) {
-        for column in 0..8 {
-            if leds.duty(row, column) * 3.0 >= brightest {
-                *segments |= 1 << column;
-            }
-        }
-    }
-    lit
 }

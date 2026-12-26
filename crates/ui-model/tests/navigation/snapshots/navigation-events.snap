@@ -1,0 +1,805 @@
+---
+source: crates/ui-model/tests/navigation/main.rs
+---
+home: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+home-notice: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+home-damaged: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+home-damaged-two: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+home-crash: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+home-crash-report: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+home-frozen: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+home-without-content: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+set-up: SetUp
+  the pieces at the start: SetUp → Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  the board lost: SetUp → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: SetUp → Home
+  an hour: SetUp → Home
+  an online game: Game
+  signed out of Lichess: SetUp → Home
+  Lichess out of reach: SetUp → Home
+  Wi-Fi lost for good: SetUp → Home
+  the sound lost for good: SetUp → Home
+  the game shown to a browser: Home
+rest: Rest
+  the pieces at the start: Rest → Home
+  the board empty, then at the start: Rest → Game
+  a move from the start: Rest → Game
+  the board lost: Rest → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Rest → Home
+  an online game: Rest → Game
+  signed out of Lichess: Rest → Home
+  Lichess out of reach: Rest → Home
+  Wi-Fi lost for good: Rest → Home
+  the sound lost for good: Rest → Home
+  the game shown to a browser: Rest → Home
+interrupted: Interrupted
+  the pieces at the start: Interrupted → Home
+  the board empty, then at the start: Interrupted → Home
+  a move from the start: Interrupted → Home
+  the board lost: Interrupted → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Interrupted → Home
+  an hour: Interrupted → Home
+  an online game: Game
+  signed out of Lichess: Interrupted → Home
+  Lichess out of reach: Interrupted → Home
+  Wi-Fi lost for good: Interrupted → Home
+  the sound lost for good: Interrupted → Home
+  the game shown to a browser: Interrupted → Home
+new-game: NewGame
+  the pieces at the start: NewGame → Home
+  the board empty, then at the start: NewGame → Home
+  a move from the start: NewGame → Game
+  the board lost: NewGame → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: NewGame → Home
+  an online game: Game
+  signed out of Lichess: NewGame → Home
+  Lichess out of reach: NewGame → Home
+  Wi-Fi lost for good: NewGame → Home
+  the sound lost for good: NewGame → Home
+  the game shown to a browser: Game
+new-game-gaia: NewGame
+  the pieces at the start: NewGame → Home
+  the board empty, then at the start: NewGame → Home
+  a move from the start: NewGame → Game
+  the board lost: NewGame → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: NewGame → Home
+  an online game: Game
+  signed out of Lichess: NewGame → Home
+  Lichess out of reach: NewGame → Home
+  Wi-Fi lost for good: NewGame → Home
+  the sound lost for good: NewGame → Home
+  the game shown to a browser: Game
+new-game-vintage: NewGame
+  the pieces at the start: NewGame → Home
+  the board empty, then at the start: NewGame → Home
+  a move from the start: NewGame → Game
+  the board lost: NewGame → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: NewGame → Home
+  an online game: Game
+  signed out of Lichess: NewGame → Home
+  Lichess out of reach: NewGame → Home
+  Wi-Fi lost for good: NewGame → Home
+  the sound lost for good: NewGame → Home
+  the game shown to a browser: Game
+vintage-picker: Vintage · Tabs
+  the pieces at the start: Vintage · Tabs → NewGame → Home
+  the board empty, then at the start: Vintage · Tabs → NewGame → Home
+  a move from the start: Vintage · Tabs → NewGame → Game
+  the board lost: Vintage · Tabs → NewGame → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Vintage · Tabs → NewGame → Home
+  an online game: Game
+  signed out of Lichess: Vintage · Tabs → NewGame → Home
+  Lichess out of reach: Vintage · Tabs → NewGame → Home
+  Wi-Fi lost for good: Vintage · Tabs → NewGame → Home
+  the sound lost for good: Vintage · Tabs → NewGame → Home
+  the game shown to a browser: Game
+vintage-makers: Vintage · Tabs
+  the pieces at the start: Vintage · Tabs → NewGame → Home
+  the board empty, then at the start: Vintage · Tabs → NewGame → Home
+  a move from the start: Vintage · Tabs → NewGame → Game
+  the board lost: Vintage · Tabs → NewGame → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Vintage · Tabs → NewGame → Home
+  an online game: Game
+  signed out of Lichess: Vintage · Tabs → NewGame → Home
+  Lichess out of reach: Vintage · Tabs → NewGame → Home
+  Wi-Fi lost for good: Vintage · Tabs → NewGame → Home
+  the sound lost for good: Vintage · Tabs → NewGame → Home
+  the game shown to a browser: Game
+clock: Clock
+  the pieces at the start: Clock → NewGame → Home
+  the board empty, then at the start: Clock → NewGame → Home
+  a move from the start: Clock → NewGame → Game
+  the board lost: Clock → NewGame → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Clock → NewGame → Home
+  an online game: Game
+  signed out of Lichess: Clock → NewGame → Home
+  Lichess out of reach: Clock → NewGame → Home
+  Wi-Fi lost for good: Clock → NewGame → Home
+  the sound lost for good: Clock → NewGame → Home
+  the game shown to a browser: Game
+clock-custom: Custom
+  the pieces at the start: Custom → Clock → NewGame → Home
+  the board empty, then at the start: Custom → Clock → NewGame → Home
+  a move from the start: Custom → Clock → NewGame → Game
+  the board lost: Custom → Clock → NewGame → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Custom → Clock → NewGame → Home
+  an online game: Game
+  signed out of Lichess: Custom → Clock → NewGame → Home
+  Lichess out of reach: Custom → Clock → NewGame → Home
+  Wi-Fi lost for good: Custom → Clock → NewGame → Home
+  the sound lost for good: Custom → Clock → NewGame → Home
+  the game shown to a browser: Game
+game-start: Game
+  a phone app: PhoneApp
+game: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+game-thinking: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+game-engine-lost: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+engine-move: EngineMove
+  the pieces at the start: Game
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+fix-board: FixBoard
+  the pieces at the start: Game
+  the board empty, then at the start: Game
+  a move from the start: Game
+  the board lost: Game
+  a phone app: PhoneApp
+  a phone app, come and gone: Game
+game-over: Game · over
+  the pieces at the start: Game
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+board-lost: Game
+  a phone app: PhoneApp
+tutor-verdict: Tutor
+  the pieces at the start: Game
+  the board empty, then at the start: Game
+  a move from the start: Game
+  the board lost: Tutor → Game
+  a phone app: PhoneApp
+  a phone app, come and gone: Tutor → Game
+  an hour: Tutor → Game
+  an online game: FixBoard
+  signed out of Lichess: Tutor → Game
+  Lichess out of reach: Tutor → Game
+  Wi-Fi lost for good: Tutor → Game
+  the sound lost for good: Tutor → Game
+  the game shown to a browser: Tutor → Game
+setup: Setup
+  the pieces at the start: Setup → Home
+  the board empty, then at the start: Setup → Home
+  a move from the start: Setup → Game
+  the board lost: Setup → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Setup → Home
+  an online game: Game
+  signed out of Lichess: Setup → Home
+  Lichess out of reach: Setup → Home
+  Wi-Fi lost for good: Setup → Home
+  the sound lost for good: Setup → Home
+  the game shown to a browser: Game
+setup-wrong: Setup
+  the pieces at the start: Setup → Home
+  the board empty, then at the start: Setup → Home
+  a move from the start: Setup → Game
+  the board lost: Setup → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Setup → Home
+  an online game: FixBoard
+  signed out of Lichess: Setup → Home
+  Lichess out of reach: Setup → Home
+  Wi-Fi lost for good: Setup → Home
+  the sound lost for good: Setup → Home
+  the game shown to a browser: Game
+analysis: Analysis
+  the pieces at the start: Analysis → Home
+  the board empty, then at the start: Analysis → Home
+  a move from the start: Analysis → Home
+  the board lost: Analysis → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Analysis → Home
+  an hour: Analysis → Home
+  an online game: Game
+  signed out of Lichess: Analysis → Home
+  Lichess out of reach: Analysis → Home
+  Wi-Fi lost for good: Analysis → Home
+  the sound lost for good: Analysis → Home
+  the game shown to a browser: Analysis → Home
+analysis-lichess: Analysis
+  the pieces at the start: Analysis → Home
+  the board empty, then at the start: Analysis → Home
+  a move from the start: Analysis → Home
+  the board lost: Analysis → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Analysis → Home
+  an hour: Analysis → Home
+  an online game: Game
+  signed out of Lichess: Analysis → Home
+  Lichess out of reach: Analysis → Home
+  Wi-Fi lost for good: Analysis → Home
+  the sound lost for good: Analysis → Home
+  the game shown to a browser: Analysis → Home
+analysis-cloud: Analysis
+  the pieces at the start: Analysis → Home
+  the board empty, then at the start: Analysis → Home
+  a move from the start: Analysis → Home
+  the board lost: Analysis → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Analysis → Home
+  an hour: Analysis → Home
+  an online game: Game
+  signed out of Lichess: Analysis → Home
+  Lichess out of reach: Analysis → Home
+  Wi-Fi lost for good: Analysis → Home
+  the sound lost for good: Analysis → Home
+  the game shown to a browser: Analysis → Home
+games: Games · CloseGames
+  the pieces at the start: Games · CloseGames → Home
+  the board empty, then at the start: Games · CloseGames → Home
+  a move from the start: Game
+  the board lost: Games · CloseGames → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Games · CloseGames → Home
+  an hour: Games · CloseGames → Home
+  an online game: Game
+  signed out of Lichess: Games · CloseGames → Home
+  Lichess out of reach: Games · CloseGames → Home
+  Wi-Fi lost for good: Games · CloseGames → Home
+  the sound lost for good: Games · CloseGames → Home
+  the game shown to a browser: Game
+replay: Replay · CloseGames
+  the pieces at the start: Replay · CloseGames → Games · CloseGames → Home
+  the board empty, then at the start: Replay · CloseGames → Games · CloseGames → Home
+  a move from the start: Game
+  the board lost: Replay · CloseGames → Games · CloseGames → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Replay · CloseGames → Games · CloseGames → Home
+  an hour: Replay · CloseGames → Games · CloseGames → Home
+  an online game: Game
+  signed out of Lichess: Replay · CloseGames → Games · CloseGames → Home
+  Lichess out of reach: Replay · CloseGames → Games · CloseGames → Home
+  Wi-Fi lost for good: Replay · CloseGames → Games · CloseGames → Home
+  the sound lost for good: Replay · CloseGames → Games · CloseGames → Home
+  the game shown to a browser: Game
+replay-stepped: Replay · CloseGames
+  the pieces at the start: Replay · CloseGames → Games · CloseGames → Home
+  the board empty, then at the start: Replay · CloseGames → Games · CloseGames → Home
+  a move from the start: Game
+  the board lost: Replay · CloseGames → Games · CloseGames → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Replay · CloseGames → Games · CloseGames → Home
+  an hour: Replay · CloseGames → Games · CloseGames → Home
+  an online game: Game
+  signed out of Lichess: Replay · CloseGames → Games · CloseGames → Home
+  Lichess out of reach: Replay · CloseGames → Games · CloseGames → Home
+  Wi-Fi lost for good: Replay · CloseGames → Games · CloseGames → Home
+  the sound lost for good: Replay · CloseGames → Games · CloseGames → Home
+  the game shown to a browser: Game
+puzzles: Training · ClosePuzzles
+  the pieces at the start: Training · ClosePuzzles → Home
+  the board empty, then at the start: Training · ClosePuzzles → Home
+  a move from the start: Training · ClosePuzzles → Game
+  the board lost: Training · ClosePuzzles → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Training · ClosePuzzles → Home
+  an online game: Game
+  signed out of Lichess: Training · ClosePuzzles → Home
+  Lichess out of reach: Training · ClosePuzzles → Home
+  Wi-Fi lost for good: Training · ClosePuzzles → Home
+  the sound lost for good: Training · ClosePuzzles → Home
+  the game shown to a browser: Training · ClosePuzzles → Game
+puzzles-themes: Games · ClosePuzzles
+  the pieces at the start: Games · ClosePuzzles → Training · ClosePuzzles → Home
+  the board empty, then at the start: Games · ClosePuzzles → Training · ClosePuzzles → Home
+  a move from the start: Games · ClosePuzzles → Training · ClosePuzzles → Game
+  the board lost: Games · ClosePuzzles → Training · ClosePuzzles → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Games · ClosePuzzles → Training · ClosePuzzles → Home
+  an online game: Game
+  signed out of Lichess: Games · ClosePuzzles → Training · ClosePuzzles → Home
+  Lichess out of reach: Games · ClosePuzzles → Training · ClosePuzzles → Home
+  Wi-Fi lost for good: Games · ClosePuzzles → Training · ClosePuzzles → Home
+  the sound lost for good: Games · ClosePuzzles → Training · ClosePuzzles → Home
+  the game shown to a browser: Games · ClosePuzzles → Training · ClosePuzzles → Game
+puzzle: Replay · ClosePuzzles
+  the pieces at the start: Replay · ClosePuzzles → Training · ClosePuzzles → Home
+  the board empty, then at the start: Replay · ClosePuzzles → Training · ClosePuzzles → Home
+  a move from the start: Replay · ClosePuzzles → Training · ClosePuzzles → Home
+  the board lost: Replay · ClosePuzzles → Training · ClosePuzzles → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Game
+  an hour: Replay · ClosePuzzles → Training · ClosePuzzles → Home
+  an online game: Game
+  signed out of Lichess: Replay · ClosePuzzles → Training · ClosePuzzles → Home
+  Lichess out of reach: Replay · ClosePuzzles → Training · ClosePuzzles → Home
+  Wi-Fi lost for good: Replay · ClosePuzzles → Training · ClosePuzzles → Home
+  the sound lost for good: Replay · ClosePuzzles → Training · ClosePuzzles → Home
+  the game shown to a browser: Replay · ClosePuzzles → Training · ClosePuzzles → Home
+openings: Training · CloseOpenings
+  the pieces at the start: Training · CloseOpenings → Home
+  the board empty, then at the start: Training · CloseOpenings → Home
+  a move from the start: Training · CloseOpenings → Game
+  the board lost: Training · CloseOpenings → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Training · CloseOpenings → Home
+  an online game: Game
+  signed out of Lichess: Training · CloseOpenings → Home
+  Lichess out of reach: Training · CloseOpenings → Home
+  Wi-Fi lost for good: Training · CloseOpenings → Home
+  the sound lost for good: Training · CloseOpenings → Home
+  the game shown to a browser: Training · CloseOpenings → Game
+openings-repertoires: Games · CloseOpenings
+  the pieces at the start: Games · CloseOpenings → Training · CloseOpenings → Home
+  the board empty, then at the start: Games · CloseOpenings → Training · CloseOpenings → Home
+  a move from the start: Games · CloseOpenings → Training · CloseOpenings → Game
+  the board lost: Games · CloseOpenings → Training · CloseOpenings → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Home
+  an hour: Games · CloseOpenings → Training · CloseOpenings → Home
+  an online game: Game
+  signed out of Lichess: Games · CloseOpenings → Training · CloseOpenings → Home
+  Lichess out of reach: Games · CloseOpenings → Training · CloseOpenings → Home
+  Wi-Fi lost for good: Games · CloseOpenings → Training · CloseOpenings → Home
+  the sound lost for good: Games · CloseOpenings → Training · CloseOpenings → Home
+  the game shown to a browser: Games · CloseOpenings → Training · CloseOpenings → Game
+opening-line: Replay · CloseOpenings
+  the pieces at the start: Replay · CloseOpenings → Training · CloseOpenings → Home
+  the board empty, then at the start: Replay · CloseOpenings → Training · CloseOpenings → Home
+  a move from the start: Replay · CloseOpenings → Training · CloseOpenings → Home
+  the board lost: Replay · CloseOpenings → Training · CloseOpenings → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Game
+  an hour: Replay · CloseOpenings → Training · CloseOpenings → Home
+  an online game: Game
+  signed out of Lichess: Replay · CloseOpenings → Training · CloseOpenings → Home
+  Lichess out of reach: Replay · CloseOpenings → Training · CloseOpenings → Home
+  Wi-Fi lost for good: Replay · CloseOpenings → Training · CloseOpenings → Home
+  the sound lost for good: Replay · CloseOpenings → Training · CloseOpenings → Home
+  the game shown to a browser: Replay · CloseOpenings → Training · CloseOpenings → Home
+more: Game · menu
+  the pieces at the start: Game
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+observe: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+lichess-sign-in: Lichess
+  the pieces at the start: Lichess → Home
+  the board empty, then at the start: Lichess → Home
+  a move from the start: Lichess → Game
+  the board lost: Lichess → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Lichess → Home
+  an hour: Lichess → Home
+  an online game: Game
+  signed out of Lichess: Lichess → Home
+  Lichess out of reach: Lichess → Home
+  Wi-Fi lost for good: Home
+  the sound lost for good: Lichess → Home
+  the game shown to a browser: Lichess → Game
+lichess-account: Lichess
+  the pieces at the start: Lichess → Home
+  the board empty, then at the start: Lichess → Home
+  a move from the start: Lichess → Game
+  the board lost: Lichess → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Lichess → Home
+  an hour: Lichess → Home
+  an online game: Game
+  signed out of Lichess: Lichess → Home
+  Lichess out of reach: Lichess → Home
+  Wi-Fi lost for good: Home
+  the sound lost for good: Lichess → Home
+  the game shown to a browser: Lichess → Game
+lichess-lobby: Lobby
+  the pieces at the start: Lobby → Home
+  the board empty, then at the start: Lobby → Home
+  a move from the start: Lobby → Game
+  the board lost: Lobby → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Lobby → Home
+  an hour: Lobby → Home
+  an online game: Game
+  signed out of Lichess: Lichess → Home
+  Lichess out of reach: Lobby → Home
+  Wi-Fi lost for good: Home
+  the sound lost for good: Lobby → Home
+  the game shown to a browser: Lobby → Game
+lichess-ai: Ai
+  the pieces at the start: Ai → Lobby → Home
+  the board empty, then at the start: Ai → Lobby → Home
+  a move from the start: Ai → Lobby → Game
+  the board lost: Ai → Lobby → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Ai → Lobby → Home
+  an hour: Ai → Lobby → Home
+  an online game: Game
+  signed out of Lichess: Lichess → Home
+  Lichess out of reach: Ai → Lobby → Home
+  Wi-Fi lost for good: Home
+  the sound lost for good: Ai → Lobby → Home
+  the game shown to a browser: Ai → Lobby → Game
+lichess-seeking: Seeking
+  the pieces at the start: Seeking → Home
+  the board empty, then at the start: Seeking → Home
+  a move from the start: Seeking → Game
+  the board lost: Seeking → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Seeking → Home
+  an hour: Seeking → Home
+  an online game: Game
+  signed out of Lichess: Lichess → Home
+  Lichess out of reach: Seeking → Home
+  Wi-Fi lost for good: Home
+  the sound lost for good: Seeking → Home
+  the game shown to a browser: Seeking → Game
+lichess-challenge: Challenge
+  the pieces at the start: Challenge → Home
+  the board empty, then at the start: Challenge → Home
+  a move from the start: Challenge → Game
+  the board lost: Challenge → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Challenge → Home
+  an hour: Challenge → Home
+  an online game: Game
+  signed out of Lichess: Lichess → Home
+  Lichess out of reach: Challenge → Home
+  Wi-Fi lost for good: Home
+  the sound lost for good: Challenge → Home
+  the game shown to a browser: Challenge → Game
+lichess-game: Game
+  a phone app: PhoneApp
+lichess-draw-offered: Game
+  a phone app: PhoneApp
+  an online game: FixBoard
+phone-app: PhoneApp
+  a phone app, come and gone: Home
+settings: Settings · OpenLanguages
+  the pieces at the start: Settings · OpenLanguages → Home
+  the board empty, then at the start: Settings · OpenLanguages → Home
+  a move from the start: Settings · OpenLanguages → Game
+  the board lost: Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Settings · OpenLanguages → Home
+  an hour: Settings · OpenLanguages → Home
+  an online game: Settings · OpenLanguages → Game
+  signed out of Lichess: Settings · OpenLanguages → Home
+  Lichess out of reach: Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · OpenLanguages → Home
+  the sound lost for good: Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+languages: Settings · SetLanguage
+  the pieces at the start: Settings · SetLanguage → Settings · OpenLanguages → Home
+  the board empty, then at the start: Settings · SetLanguage → Settings · OpenLanguages → Home
+  a move from the start: Settings · SetLanguage → Settings · OpenLanguages → Game
+  the board lost: Settings · SetLanguage → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Settings · SetLanguage → Settings · OpenLanguages → Home
+  an hour: Settings · SetLanguage → Settings · OpenLanguages → Home
+  an online game: Settings · SetLanguage → Settings · OpenLanguages → Game
+  signed out of Lichess: Settings · SetLanguage → Settings · OpenLanguages → Home
+  Lichess out of reach: Settings · SetLanguage → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · SetLanguage → Settings · OpenLanguages → Home
+  the sound lost for good: Settings · SetLanguage → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+sound: Sound
+  the pieces at the start: Sound → Settings · OpenLanguages → Home
+  the board empty, then at the start: Sound → Settings · OpenLanguages → Home
+  a move from the start: Sound → Settings · OpenLanguages → Game
+  the board lost: Sound → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Sound → Settings · OpenLanguages → Home
+  an hour: Sound → Settings · OpenLanguages → Home
+  an online game: Sound → Settings · OpenLanguages → Game
+  signed out of Lichess: Sound → Settings · OpenLanguages → Home
+  Lichess out of reach: Sound → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Sound → Settings · OpenLanguages → Home
+  the sound lost for good: Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+books: Books
+  the pieces at the start: Books → Settings · OpenLanguages → Home
+  the board empty, then at the start: Books → Settings · OpenLanguages → Home
+  a move from the start: Books → Settings · OpenLanguages → Game
+  the board lost: Books → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Books → Settings · OpenLanguages → Home
+  an hour: Books → Settings · OpenLanguages → Home
+  an online game: Books → Settings · OpenLanguages → Game
+  signed out of Lichess: Books → Settings · OpenLanguages → Home
+  Lichess out of reach: Books → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Books → Settings · OpenLanguages → Home
+  the sound lost for good: Books → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+profiles: Settings · SaveProfile
+  the pieces at the start: Settings · SaveProfile → Settings · OpenLanguages → Home
+  the board empty, then at the start: Settings · SaveProfile → Settings · OpenLanguages → Home
+  a move from the start: Settings · SaveProfile → Settings · OpenLanguages → Game
+  the board lost: Settings · SaveProfile → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Settings · SaveProfile → Settings · OpenLanguages → Home
+  an hour: Settings · SaveProfile → Settings · OpenLanguages → Home
+  an online game: Settings · SaveProfile → Settings · OpenLanguages → Game
+  signed out of Lichess: Settings · SaveProfile → Settings · OpenLanguages → Home
+  Lichess out of reach: Settings · SaveProfile → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · SaveProfile → Settings · OpenLanguages → Home
+  the sound lost for good: Settings · SaveProfile → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+tutor: Settings · SetTutor
+  the pieces at the start: Settings · SetTutor → Settings · OpenLanguages → Home
+  the board empty, then at the start: Settings · SetTutor → Settings · OpenLanguages → Home
+  a move from the start: Settings · SetTutor → Settings · OpenLanguages → Game
+  the board lost: Settings · SetTutor → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Settings · SetTutor → Settings · OpenLanguages → Home
+  an hour: Settings · SetTutor → Settings · OpenLanguages → Home
+  an online game: Settings · SetTutor → Settings · OpenLanguages → Game
+  signed out of Lichess: Settings · SetTutor → Settings · OpenLanguages → Home
+  Lichess out of reach: Settings · SetTutor → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · SetTutor → Settings · OpenLanguages → Home
+  the sound lost for good: Settings · SetTutor → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+wifi: Wifi · WifiSetup
+  the pieces at the start: Wifi · WifiSetup → Settings · OpenLanguages → Home
+  the board empty, then at the start: Wifi · WifiSetup → Settings · OpenLanguages → Home
+  a move from the start: Wifi · WifiSetup → Settings · OpenLanguages → Game
+  the board lost: Wifi · WifiSetup → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Wifi · WifiSetup → Settings · OpenLanguages → Home
+  an hour: Wifi · WifiSetup → Settings · OpenLanguages → Home
+  an online game: Wifi · WifiSetup → Settings · OpenLanguages → Game
+  signed out of Lichess: Wifi · WifiSetup → Settings · OpenLanguages → Home
+  Lichess out of reach: Wifi · WifiSetup → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · OpenLanguages → Home
+  the sound lost for good: Wifi · WifiSetup → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+wifi-setup: Wifi · WifiCancel
+  the pieces at the start: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  the board empty, then at the start: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  a move from the start: Wifi · WifiCancel → Settings · OpenLanguages → Game
+  the board lost: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  an hour: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  an online game: Wifi · WifiCancel → Settings · OpenLanguages → Game
+  signed out of Lichess: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  Lichess out of reach: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · OpenLanguages → Home
+  the sound lost for good: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+wifi-failed: Wifi · WifiCancel
+  the pieces at the start: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  the board empty, then at the start: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  a move from the start: Wifi · WifiCancel → Settings · OpenLanguages → Game
+  the board lost: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  an hour: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  an online game: Wifi · WifiCancel → Settings · OpenLanguages → Game
+  signed out of Lichess: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  Lichess out of reach: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · OpenLanguages → Home
+  the sound lost for good: Wifi · WifiCancel → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+web: Wifi · ToggleWeb
+  the pieces at the start: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  the board empty, then at the start: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  a move from the start: Wifi · ToggleWeb → Settings · OpenLanguages → Game
+  the board lost: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  an hour: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  an online game: Wifi · ToggleWeb → Settings · OpenLanguages → Game
+  signed out of Lichess: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  Lichess out of reach: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · OpenLanguages → Home
+  the sound lost for good: Wifi · ToggleWeb → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+computers: Settings · CancelPairing
+  the pieces at the start: Settings · CancelPairing → Settings · OpenLanguages → Home
+  the board empty, then at the start: Settings · CancelPairing → Settings · OpenLanguages → Home
+  a move from the start: Settings · CancelPairing → Settings · OpenLanguages → Game
+  the board lost: Settings · CancelPairing → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Settings · CancelPairing → Settings · OpenLanguages → Home
+  an hour: Settings · CancelPairing → Settings · OpenLanguages → Home
+  an online game: Settings · CancelPairing → Settings · OpenLanguages → Game
+  signed out of Lichess: Settings · CancelPairing → Settings · OpenLanguages → Home
+  Lichess out of reach: Settings · CancelPairing → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · OpenLanguages → Home
+  the sound lost for good: Settings · CancelPairing → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+date-time: Settings · OpenTimeZones
+  the pieces at the start: Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  the board empty, then at the start: Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  a move from the start: Settings · OpenTimeZones → Settings · OpenLanguages → Game
+  the board lost: Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  an hour: Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  an online game: Settings · OpenTimeZones → Settings · OpenLanguages → Game
+  signed out of Lichess: Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  Lichess out of reach: Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  the sound lost for good: Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+time-zones: TimeZones
+  the pieces at the start: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  the board empty, then at the start: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  a move from the start: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Game
+  the board lost: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  an hour: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  an online game: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Game
+  signed out of Lichess: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  Lichess out of reach: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  the sound lost for good: TimeZones → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+set-time: SetTime
+  the pieces at the start: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  the board empty, then at the start: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  a move from the start: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Game
+  the board lost: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  an hour: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  an online game: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Game
+  signed out of Lichess: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  Lichess out of reach: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  the sound lost for good: SetTime → Settings · OpenTimeZones → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+rating: Rating
+  the pieces at the start: Rating → Settings · OpenLanguages → Home
+  the board empty, then at the start: Rating → Settings · OpenLanguages → Home
+  a move from the start: Rating → Settings · OpenLanguages → Game
+  the board lost: Rating → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Rating → Settings · OpenLanguages → Home
+  an hour: Rating → Settings · OpenLanguages → Home
+  an online game: Rating → Settings · OpenLanguages → Game
+  signed out of Lichess: Rating → Settings · OpenLanguages → Home
+  Lichess out of reach: Rating → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Rating → Settings · OpenLanguages → Home
+  the sound lost for good: Rating → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+voice-recorder: Voice
+  the pieces at the start: Voice → Settings · OpenLanguages → Home
+  the board empty, then at the start: Voice → Settings · OpenLanguages → Home
+  a move from the start: Voice → Settings · OpenLanguages → Game
+  the board lost: Voice → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Voice → Settings · OpenLanguages → Home
+  an hour: Voice → Settings · OpenLanguages → Home
+  an online game: Voice → Settings · OpenLanguages → Game
+  signed out of Lichess: Voice → Settings · OpenLanguages → Home
+  Lichess out of reach: Voice → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Voice → Settings · OpenLanguages → Home
+  the sound lost for good: Voice → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+updates: Updates
+  the pieces at the start: Updates → Settings · OpenLanguages → Home
+  the board empty, then at the start: Updates → Settings · OpenLanguages → Home
+  a move from the start: Updates → Settings · OpenLanguages → Game
+  the board lost: Updates → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Updates → Settings · OpenLanguages → Home
+  an hour: Updates → Settings · OpenLanguages → Home
+  an online game: Updates → Settings · OpenLanguages → Game
+  signed out of Lichess: Updates → Settings · OpenLanguages → Home
+  Lichess out of reach: Updates → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Updates → Settings · OpenLanguages → Home
+  the sound lost for good: Updates → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+updates-available: Updates
+  the pieces at the start: Updates → Settings · OpenLanguages → Home
+  the board empty, then at the start: Updates → Settings · OpenLanguages → Home
+  a move from the start: Updates → Settings · OpenLanguages → Game
+  the board lost: Updates → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Updates → Settings · OpenLanguages → Home
+  an hour: Updates → Settings · OpenLanguages → Home
+  an online game: Updates → Settings · OpenLanguages → Game
+  signed out of Lichess: Updates → Settings · OpenLanguages → Home
+  Lichess out of reach: Updates → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Updates → Settings · OpenLanguages → Home
+  the sound lost for good: Updates → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+updates-downloading: Updates
+  the pieces at the start: Updates → Settings · OpenLanguages → Home
+  the board empty, then at the start: Updates → Settings · OpenLanguages → Home
+  a move from the start: Updates → Settings · OpenLanguages → Game
+  the board lost: Updates → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Updates → Settings · OpenLanguages → Home
+  an hour: Updates → Settings · OpenLanguages → Home
+  an online game: Updates → Settings · OpenLanguages → Game
+  signed out of Lichess: Updates → Settings · OpenLanguages → Home
+  Lichess out of reach: Updates → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Updates → Settings · OpenLanguages → Home
+  the sound lost for good: Updates → Settings · OpenLanguages → Home
+  the game shown to a browser: Game
+updates-ready: Updates
+  the pieces at the start: Updates → Settings · OpenLanguages → Home
+  the board empty, then at the start: Updates → Settings · OpenLanguages → Home
+  a move from the start: Updates → Settings · OpenLanguages → Game
+  the board lost: Updates → Settings · OpenLanguages → Home
+  a phone app: PhoneApp
+  a phone app, come and gone: Updates → Settings · OpenLanguages → Home
+  an hour: Updates → Settings · OpenLanguages → Home
+  an online game: Updates → Settings · OpenLanguages → Game
+  signed out of Lichess: Updates → Settings · OpenLanguages → Home
+  Lichess out of reach: Updates → Settings · OpenLanguages → Home
+  Wi-Fi lost for good: Updates → Settings · OpenLanguages → Home
+  the sound lost for good: Updates → Settings · OpenLanguages → Home
+  the game shown to a browser: Game

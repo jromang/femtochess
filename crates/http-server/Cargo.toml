@@ -1,0 +1,16 @@
+[package]
+name = "femtochess-http-server"
+description = "What the device's small web servers share: a request's head and its limits, answers, connections"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# An address's or a form's fields, from the crates that the network's already have.
+form_urlencoded = "1.2"
+httparse = "1.10"
+
+[lints]
+workspace = true

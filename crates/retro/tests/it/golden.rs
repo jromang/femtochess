@@ -10,7 +10,7 @@
 //! ```
 //!
 //! and read what `git diff` says: a few machines at most. `FEMTOCHESS_SET=stratos` plays the games of
-//! one machine and prints them.
+//! one machine and prints them; `FEMTOCHESS_SET=stratos,conic` checks those of a few.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -48,6 +48,21 @@ fn sets() -> Vec<&'static str> {
     sets
 }
 
+/// The sets to play again: those that `FEMTOCHESS_SET` names, or all of them.
+fn chosen() -> Vec<&'static str> {
+    let Ok(names) = std::env::var("FEMTOCHESS_SET") else {
+        return sets();
+    };
+    let all = sets();
+    names
+        .split(',')
+        .map(|name| {
+            let known = all.iter().find(|&&set| set == name);
+            *known.unwrap_or_else(|| panic!("{name}: no such machine"))
+        })
+        .collect()
+}
+
 fn recorded() -> BTreeMap<String, [String; 2]> {
     let text = std::fs::read_to_string(path()).expect("golden.tsv");
     text.lines()
@@ -69,7 +84,7 @@ fn play(set: &str) -> [String; 2] {
     let roms = roms::load(set);
     [(false, AS_BLACK), (true, AS_WHITE)].map(|(white, plies)| {
         let mut engine: Box<dyn Engine> =
-            machines::engine(set, &roms).unwrap_or_else(|| panic!("{set}: no machine"));
+            machines::engine(&roms).unwrap_or_else(|| panic!("{set}: no machine"));
         // A set the player cannot choose stays at the engine's own first level.
         if let Some(level) = vintage_levels(set).first() {
             engine.set_option("Level", level.option);
@@ -87,7 +102,7 @@ fn play(set: &str) -> [String; 2] {
 
 /// Plays the sets of `share` again.
 fn replay(share: usize) {
-    let mine = sets().into_iter().skip(share).step_by(SHARES);
+    let mine = chosen().into_iter().skip(share).step_by(SHARES);
     if std::env::var_os("FEMTOCHESS_BLESS").is_some() {
         let mut text = String::new();
         for set in mine {
@@ -124,7 +139,7 @@ fn every_level_offered_is_played() {
     for set in ["slegend", "kchal", "kchala", "regency", "prisma", "chessac"] {
         let roms = roms::load(set);
         for level in vintage_levels(set) {
-            let mut engine = machines::engine(set, &roms).expect("a machine");
+            let mut engine = machines::engine(&roms).expect("a machine");
             engine.set_option("Level", level.option);
             let start = Chess::default();
             let found = engine.go(&start, std::slice::from_ref(&start), &Limits::default());
@@ -141,7 +156,7 @@ fn the_legends_go_on_to_the_end() {
     for set in ["slegend", "kchal", "kchala", "regency"] {
         let roms = roms::load(set);
         for (white, shift) in [(true, 14), (true, 28), (false, 7)] {
-            let mut engine = machines::engine(set, &roms).expect("a machine");
+            let mut engine = machines::engine(&roms).expect("a machine");
             let mut position = Chess::default();
             let mut history = vec![position.clone()];
             for ply in 0..60 {

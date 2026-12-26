@@ -33,26 +33,31 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 
 | Layer | Crate | What it is |
 |---|---|---|
-| 0 | `platform` | The hardware traits: `BoardLink`, `Files`, `Threads`, `Http`, `Secrets`, `Store`, `AudioOut`… |
 | 0 | `bounded` | Checked reading of data nobody vouches for: sizes against what is there, lengths against a maximum |
-| 0 | `eboard-proto` | The electronic boards' protocols, bytes in and events out |
-| 0 | `engines` | The `Engine` trait, its worker thread, Polyglot books, the provisional engine |
-| 0 | `i18n` | The texts in six languages (Fluent; English is the reference) |
-| 0 | `m68k` | The Motorola 68k cores, from rc-m68k |
-| 0 | `nn` | Neural-network kernels: f32, and int8 bit for bit as the board computes them |
-| 0 | `rv32` | An assembler of the board's instructions, for `retro`'s JITs: typed operands, checked constants |
-| 0 | `sdpack` | The signed manifest of a release |
-| 1 | `core` | Move detection, game, clocks, `Session`, preferences, PGN |
-| 1 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
-| 1 | `remote`, `lichess` | An engine on another computer; Lichess |
-| 1 | `otree`, `puzzles`, `tablebase` | Files read from the card |
-| 1 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
-| 1 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
-| 2 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
-| 2 | `release-tool` | Makes, signs and checks a release |
-| 3 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
-| 4 | `app` | The application |
-| 5 | `sim` | The simulator, and tools for data files |
+| 0 | `http-server` | What the device's small web servers share: a request's head and its limits, answers, connections |
+| 0 | `polyglot` | Polyglot's numbers for a position and for a move, which the books, the opening tree and the puzzles store |
+| 0 | `random` | Numbers drawn from a seed, the same each time; identifiers and tokens nobody can guess |
+| 1 | `platform` | The hardware traits: `BoardLink`, `Files`, `Threads`, `Http`, `Secrets`, `Store`, `AudioOut`… |
+| 1 | `eboard-proto` | The electronic boards' protocols, bytes in and events out |
+| 1 | `engines` | The `Engine` trait, its worker thread, Polyglot books, the provisional engine |
+| 1 | `i18n` | The texts in six languages (Fluent; English is the reference) |
+| 1 | `m68k` | The Motorola 68k cores, from rc-m68k |
+| 1 | `nn` | Neural-network kernels: f32, and int8 bit for bit as the board computes them |
+| 1 | `rv32` | An assembler of the board's instructions, for `retro`'s JITs: typed operands, checked constants |
+| 1 | `sdpack` | The signed manifest of a release |
+| 2 | `core` | Move detection, game, clocks, `Session`, preferences, PGN |
+| 2 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
+| 2 | `remote`, `lichess` | An engine on another computer; Lichess |
+| 2 | `otree`, `puzzles`, `tablebase` | Files read from the card |
+| 2 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
+| 2 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
+| 2 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
+| 3 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
+| 3 | `release-tool` | Makes, signs and checks a release |
+| 3 | `tools` | Tools on the PC for the card's files (weights, opening tree, puzzles, ROMs) and an e-board (by hand, in the emulator) |
+| 4 | `ui`, `voice-recorder` | The Slint screens; the voice recorder |
+| 5 | `app` | The application |
+| 6 | `sim` | The simulator |
 | – | `test-support`, `rv32-sim` | For the tests: where their external data is; an interpreter of the board's instructions |
 | – | `xtask` | The repository's checks |
 
@@ -62,8 +67,10 @@ Espressif's emulator.
 
 ### Inside `retro`
 
-`cpu/` holds the processor cores, `jit68k/` and the `*/jit*` modules compile guest code to RISC-V on
-the board, one file per machine (or family) wires a core to its chips, keys and lamps, and `follow`
+`cpu/` holds the processor cores, a folder for each: the processor and its lines in `mod.rs`, the
+instructions in `exec.rs`, the timers and ports of the chips that have them in `peripherals.rs`.
+`jit68k/` and the `*/jit*` modules compile guest code to RISC-V on the board; a core asks for it at
+one place (`cpu/accelerator.rs`). One file per machine (or family) wires a core to its chips, keys and lamps, and `follow`
 makes a machine play a game: it enters the moves on the machine's own board and reads its answer.
 `rom` is the catalogue of known ROMs. No ROM is in the repository.
 
@@ -85,6 +92,14 @@ words themselves: a change that leaves them as they are needs no measure on the 
 corner. In Rust, `render/` turns each view into its screen's struct and `touches/` each touch into a
 command. The screens are named once, by `ScreenId`.
 
+### Inside `sim`
+
+A library behind a `main` of a few lines. `args` is the command line, `board` the e-board played on
+and the thread that reads it, `host` the PC's parts behind `platform`'s traits, and `run` puts them
+together. `script` plays a list of steps without a window, for the desktop packages' check and for
+pictures of a game; what the application does is tested in `crates/app` and how a screen looks in
+`crates/ui`, not here.
+
 ## Invariants
 
 What is absent matters most, because nothing in the code points at it.
@@ -96,10 +111,12 @@ What is absent matters most, because nothing in the code points at it.
 | `core` does no I/O, but for `core::reader` | review; #286 moves the reader and adds a lint |
 | `ui-model` knows nothing of Slint | `cargo xtask policy` |
 | Hardware is reached only through `platform`'s traits | review; #286 adds a lint |
+| What the player keeps is written by `storage`, and a file of any release is read | review; `crates/core/tests/released.rs` |
 | Protocol parsers do no I/O: bytes and time are arguments | review |
 | No text for the player is written in Rust or Slint | review; #291 checks the identifiers |
 | The session's rules hold whatever happens (one search at a time, clocks, sides) | `crates/core/tests/session.rs` |
 | Every screen looks as it did | `crates/ui/tests/screens.rs`, `crates/ui-model/tests/snapshots.rs` |
+| The Web page and the board say the same things to each other | `crates/web/src/api`, whose test writes the page's types; `cargo xtask scripts` |
 | Every touch does what it did | `crates/ui/tests/touches.rs` |
 | A screen takes its look from the theme | `crates/ui/tests/theme.rs` |
 | Crates depend downwards only | `cargo xtask policy` |

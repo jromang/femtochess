@@ -2,43 +2,39 @@
 //! newcrest/computachess2 and saitek/electrio (BSD-3-Clause, hap).
 //! Key sequences follow Sandro Ronco's chessengine interfaces.
 use crate::{
-    board::Buttons,
     cpu::hmcs40::{Bus, Part},
+    devices::board::Buttons,
+    devices::leds::LedMatrix,
     follow::{Clocked, Halt, Hands, Shown},
     hmcs::{self, Core},
-    leds::Matrix,
-    opponent::{self, Program},
-    pressure::{self, PressureBoard},
+    opponent::{Program, number_in},
+    player::pressure::{self, PressureBoard},
+    rom::VerifiedSet,
 };
 use shakmaty::{Chess, Move, Role, Square};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Model {
-    Sensor,
-    Early,
-    II,
-    Trio,
-    Mk12,
+models! {
+    pub(crate) enum Model {
+        Sensor = "scpchess",
+        Early = "scpchessa",
+        II = "cpchess2",
+        Trio = "electrio",
+        Mk12 = "mk12",
+    }
 }
 
 impl Model {
-    pub(crate) fn of_set(set: &str) -> Option<Self> {
-        Some(match set {
-            "scpchess" => Model::Sensor,
-            "scpchessa" => Model::Early,
-            "cpchess2" => Model::II,
-            "electrio" => Model::Trio,
-            "mk12" => Model::Mk12,
-            _ => return None,
-        })
-    }
-
     fn hardware(self) -> (Part, u64) {
         match self {
             Self::Sensor | Self::Early => (Part::Cmos, 400_000),
             Self::II => (Part::Hd44840, 650_000),
             Self::Trio | Self::Mk12 => (Part::Hd44868, 600_000),
         }
+    }
+
+    /// The highest level.
+    fn levels(self) -> u8 {
+        if self == Self::Sensor { 16 } else { 8 }
     }
 
     fn scisys(self) -> bool {
@@ -50,7 +46,7 @@ impl Model {
 struct Io {
     model: Model,
     buttons: Buttons,
-    leds: Matrix<16>,
+    leds: LedMatrix<16>,
     keys: [u8; 2],
     mux: u8,
     rows: u8,
@@ -61,7 +57,7 @@ impl Io {
         u8::from(self.keys[0] & self.mux == 0) | (u8::from(self.keys[1] & self.mux == 0) << 1)
     }
     fn display(&mut self) {
-        self.leds.set(self.now, self.rows.into(), self.mux.into());
+        self.leds.drive(self.now, self.rows.into(), self.mux.into());
     }
 }
 impl Bus for Io {
@@ -87,12 +83,7 @@ impl Bus for Io {
         }
         match port {
             2 | 3 => {
-                let mut ranks = 0u8;
-                for i in 0..8 {
-                    if self.mux & (1 << i) != 0 {
-                        ranks |= self.buttons.file(i).reverse_bits();
-                    }
-                }
+                let ranks = self.buttons.on_files(self.mux).reverse_bits();
                 (!ranks >> (4 * (port - 2))) & 15
             }
             4 => {
@@ -111,16 +102,12 @@ impl Bus for Io {
             return u16::MAX;
         }
         let mut data = u16::from(!self.key_lines() & 3) << 6;
-        for i in 0..8 {
-            if self.mux & (1 << i) != 0 {
-                data |= u16::from(self.buttons.file(i ^ 7)) << 8;
-            }
-        }
+        data |= u16::from(self.buttons.on_files(self.mux.reverse_bits())) << 8;
         !data
     }
     fn write_d(&mut self, value: u16) {
         if self.model.scisys() {
-            self.leds.set(self.now, 1, u32::from(!value));
+            self.leds.drive(self.now, 1, u32::from(!value));
         } else {
             self.rows = (!value >> 2) as u8 & 3;
             self.display();
@@ -139,32 +126,25 @@ impl hmcs::Board for Io {
     }
 }
 #[derive(Clone)]
-struct Machine {
+pub(crate) struct Machine {
     core: Core<Io>,
 }
-pub(crate) fn engine(
-    model: Model,
-    set: &str,
-    rom: &[u8],
-) -> Option<Box<dyn femtochess_engines::Engine>> {
-    let (part, clock) = model.hardware();
-    let io = Io {
-        model,
-        buttons: Buttons::default(),
-        leds: Matrix::new(if model.scisys() { 16 } else { 8 }),
-        keys: [0; 2],
-        mux: 0,
-        rows: 0,
-        now: 0,
-    };
-    opponent::engine(
-        set,
-        Machine {
-            core: Core::new(part, hmcs::image(rom), io, clock),
-        },
-    )
-}
 impl Machine {
+    pub(crate) fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let (part, clock) = model.hardware();
+        let io = Io {
+            model,
+            buttons: Buttons::default(),
+            leds: LedMatrix::new(if model.scisys() { 16 } else { 8 }),
+            keys: [0; 2],
+            mux: 0,
+            rows: 0,
+            now: 0,
+        };
+        Machine {
+            core: Core::new(part, hmcs::image(set.bytes()), io, clock),
+        }
+    }
     fn key(&mut self, row: usize, bit: u8, time: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.core.board.keys[row] = bit;
         let pressed = self.core.run(time * 2.0 / 3.0, stop);
@@ -174,27 +154,32 @@ impl Machine {
     }
 }
 impl Program for Machine {
-    fn start(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=self.core.board.model.levels())
+    }
+    fn first_level(&self) -> u8 {
+        1
+    }
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let model = self.core.board.model;
-        let level = level.parse::<usize>().unwrap_or(1);
         // Let the power-on display test finish before the first key or
         // level change. During startup these ROMs overwrite their settings.
         if model.scisys() {
             self.core
                 .run(if model == Model::Trio { 10.0 } else { 8.0 }, stop)?;
             // These ROMs store the zero-based chess level at nibble $18.
-            if (1..=8).contains(&level) {
-                self.core.cpu.set_ram(0x18, level as u8 - 1);
-            }
+            self.core.cpu.set_ram(0x18, level - 1);
             return Ok(());
         }
         self.core
             .run(if model == Model::II { 3.0 } else { 1.0 }, stop)?;
-        let max = if model == Model::Sensor { 16 } else { 8 };
-        if !(2..=max).contains(&level) {
+        if level == 1 {
             return Ok(());
         }
-        for _ in 0..max {
+        for _ in 0..model.levels() {
             self.key(1, 0x80, 0.6, stop)?;
             self.look();
             self.core.run(0.1, stop)?;
@@ -205,7 +190,7 @@ impl Program for Machine {
                 } else {
                     0
                 };
-            if lit == level {
+            if lit == usize::from(level) {
                 return Ok(());
             }
         }
@@ -221,12 +206,6 @@ impl Clocked for Machine {
     }
 }
 impl PressureBoard for Machine {
-    fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(s, stop)
-    }
     fn press_square(&mut self, sq: Square, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.core
             .board
@@ -272,11 +251,15 @@ impl PressureBoard for Machine {
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let d = self.core.board.leds.look(self.core.cycles());
         if self.core.board.model.scisys() {
-            let file = (0..8).find(|&i| d.lit(0, 7 - i, 0.01));
-            let rank = (0..8).find(|&i| d.lit(0, 8 + i, 0.01));
+            let file = (0..8).find(|&i| d.lit(0, 7 - i as usize, 0.01));
+            let rank = (0..8).find(|&i| d.lit(0, 8 + i as usize, 0.01));
             return (file.zip(rank).map(|(f, r)| Square::new(r * 8 + f)), None);
         }
-        let coord = |row| (0..8).find(|&col| d.lit(row, col, 0.01)).map(|i| 7 - i);
+        let coord = |row| {
+            (0..8u32)
+                .find(|&col| d.lit(row, col as usize, 0.01))
+                .map(|col| 7 - col)
+        };
         (
             coord(0).zip(coord(1)).map(|(f, r)| Square::new(r * 8 + f)),
             None,

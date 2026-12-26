@@ -235,10 +235,54 @@ dependencies = [
 ]
 
 [[package]]
+name = "anstream"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85c097ce94629611e0a15ef1078a2fe2ce3b4a0f4b44708e85eeb09dd5f188eb"
+dependencies = [
+ "anstyle",
+ "anstyle-parse",
+ "anstyle-query",
+ "anstyle-wincon",
+ "colorchoice",
+ "is_terminal_polyfill",
+ "utf8parse",
+]
+
+[[package]]
 name = "anstyle"
 version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
+
+[[package]]
+name = "anstyle-parse"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0571a23d2188b4aae7adc1df454cc81d6232cf37674fa717ac119f6c74d0dc1"
+dependencies = [
+ "utf8parse",
+]
+
+[[package]]
+name = "anstyle-query"
+version = "1.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
+dependencies = [
+ "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "anstyle-wincon"
+version = "3.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
+dependencies = [
+ "anstyle",
+ "once_cell_polyfill",
+ "windows-sys 0.101.0",
+]
 
 [[package]]
 name = "anyhow"
@@ -862,6 +906,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "clap"
+version = "4.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50066ca966813ca8957ee15361752f19424a8ff620dbe9c8993d9f99d99b04b3"
+dependencies = [
+ "clap_builder",
+ "clap_derive",
+]
+
+[[package]]
+name = "clap_builder"
+version = "4.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
+dependencies = [
+ "anstream",
+ "anstyle",
+ "clap_lex",
+ "strsim",
+]
+
+[[package]]
+name = "clap_derive"
+version = "4.6.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4c174f11f949b9ca8c60580925e282b9cbd5454750e506f08648b2038080cd7"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "clap_lex"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
+
+[[package]]
 name = "clipboard-win"
 version = "5.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -917,6 +1001,12 @@ name = "color_quant"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
+
+[[package]]
+name = "colorchoice"
+version = "1.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
 
 [[package]]
 name = "combine"
@@ -1836,10 +1926,12 @@ dependencies = [
  "femtochess-maia3",
  "femtochess-otree",
  "femtochess-platform",
+ "femtochess-polyglot",
  "femtochess-puzzles",
  "femtochess-remote",
  "femtochess-retro",
  "femtochess-sdpack",
+ "femtochess-storage",
  "femtochess-tablebase",
  "femtochess-test-support",
  "femtochess-ui",
@@ -1848,6 +1940,7 @@ dependencies = [
  "femtochess-web",
  "femtochess-wifi",
  "log",
+ "serde",
  "serde_json",
  "sha2",
 ]
@@ -1861,6 +1954,7 @@ dependencies = [
  "femtochess-bounded",
  "femtochess-core",
  "femtochess-platform",
+ "femtochess-random",
  "femtochess-test-support",
  "log",
  "opus-pure",
@@ -1874,7 +1968,9 @@ dependencies = [
 name = "femtochess-board-logic"
 version = "0.2.9"
 dependencies = [
+ "crc32fast",
  "femtochess-platform",
+ "femtochess-sdpack",
  "thiserror 2.0.21",
 ]
 
@@ -1891,6 +1987,7 @@ version = "0.2.9"
 dependencies = [
  "eframe",
  "femtochess-engines",
+ "femtochess-random",
  "femtochess-remote",
  "mdns-sd",
  "png",
@@ -1904,8 +2001,11 @@ version = "0.2.9"
 dependencies = [
  "femtochess-eboard-proto",
  "femtochess-platform",
+ "femtochess-random",
+ "femtochess-test-support",
  "pgn-reader",
  "proptest",
+ "serde",
  "shakmaty",
  "toml",
 ]
@@ -1918,6 +2018,9 @@ version = "0.2.9"
 name = "femtochess-engines"
 version = "0.2.9"
 dependencies = [
+ "femtochess-polyglot",
+ "femtochess-random",
+ "femtochess-test-support",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -1930,6 +2033,15 @@ dependencies = [
  "femtochess-test-support",
  "gaiachess",
  "shakmaty",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "femtochess-http-server"
+version = "0.2.9"
+dependencies = [
+ "form_urlencoded",
+ "httparse",
 ]
 
 [[package]]
@@ -1938,16 +2050,20 @@ version = "0.2.9"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
+ "insta",
 ]
 
 [[package]]
 name = "femtochess-lichess"
 version = "0.2.9"
 dependencies = [
+ "data-encoding",
+ "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom 0.4.4",
+ "femtochess-random",
  "log",
+ "percent-encoding",
  "serde",
  "serde_json",
  "sha2",
@@ -1958,6 +2074,7 @@ dependencies = [
 name = "femtochess-m68k"
 version = "0.4.2"
 dependencies = [
+ "femtochess-random",
  "femtochess-test-support",
  "flate2",
  "m68k",
@@ -1972,7 +2089,9 @@ version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
  "femtochess-engines",
+ "femtochess-maia3",
  "femtochess-nn",
+ "femtochess-random",
  "femtochess-test-support",
  "flate2",
  "serde_json",
@@ -1984,6 +2103,7 @@ dependencies = [
 name = "femtochess-nn"
 version = "0.2.9"
 dependencies = [
+ "femtochess-random",
  "libm",
 ]
 
@@ -1992,7 +2112,7 @@ name = "femtochess-otree"
 version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
- "femtochess-engines",
+ "femtochess-polyglot",
  "shakmaty",
  "thiserror 2.0.21",
 ]
@@ -2002,13 +2122,31 @@ name = "femtochess-platform"
 version = "0.2.9"
 
 [[package]]
+name = "femtochess-polyglot"
+version = "0.2.9"
+dependencies = [
+ "femtochess-test-support",
+ "shakmaty",
+]
+
+[[package]]
 name = "femtochess-puzzles"
 version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
- "femtochess-engines",
+ "femtochess-polyglot",
+ "femtochess-random",
+ "femtochess-test-support",
  "shakmaty",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "femtochess-random"
+version = "0.2.9"
+dependencies = [
+ "getrandom 0.4.4",
+ "hex",
 ]
 
 [[package]]
@@ -2029,7 +2167,7 @@ version = "0.2.9"
 dependencies = [
  "femtochess-engines",
  "femtochess-platform",
- "getrandom 0.4.4",
+ "femtochess-random",
  "hex",
  "hkdf",
  "hmac",
@@ -2082,6 +2220,7 @@ dependencies = [
  "curve25519-dalek",
  "digest",
  "ed25519-dalek",
+ "hex",
  "serde",
  "serde_json",
  "sha2",
@@ -2092,8 +2231,8 @@ name = "femtochess-sim"
 version = "0.2.9"
 dependencies = [
  "bluer",
+ "clap",
  "cpal",
- "ed25519-dalek",
  "femtochess-app",
  "femtochess-audio",
  "femtochess-core",
@@ -2102,33 +2241,35 @@ dependencies = [
  "femtochess-gaia",
  "femtochess-lichess",
  "femtochess-maia3",
- "femtochess-nn",
- "femtochess-otree",
  "femtochess-platform",
  "femtochess-puzzles",
- "femtochess-remote",
- "femtochess-retro",
  "femtochess-sdpack",
  "femtochess-ui",
  "femtochess-ui-model",
  "femtochess-update",
  "femtochess-voice-recorder",
- "flate2",
  "fs2",
  "futures",
  "hidapi",
  "log",
  "mdns-sd",
- "pgn-reader",
  "rtrb",
- "serde_json",
  "serialport",
- "sha2",
  "slint",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "toml",
  "ureq",
+]
+
+[[package]]
+name = "femtochess-storage"
+version = "0.2.9"
+dependencies = [
+ "femtochess-bounded",
+ "femtochess-platform",
+ "log",
 ]
 
 [[package]]
@@ -2145,8 +2286,28 @@ dependencies = [
 name = "femtochess-test-support"
 version = "0.2.9"
 dependencies = [
+ "femtochess-platform",
  "serde_json",
  "sha2",
+ "shakmaty",
+]
+
+[[package]]
+name = "femtochess-tools"
+version = "0.2.9"
+dependencies = [
+ "femtochess-core",
+ "femtochess-eboard-proto",
+ "femtochess-maia3",
+ "femtochess-nn",
+ "femtochess-otree",
+ "femtochess-puzzles",
+ "femtochess-retro",
+ "flate2",
+ "pgn-reader",
+ "serde_json",
+ "serialport",
+ "ureq",
 ]
 
 [[package]]
@@ -2172,13 +2333,17 @@ dependencies = [
  "femtochess-otree",
  "femtochess-platform",
  "femtochess-puzzles",
+ "femtochess-random",
  "femtochess-remote",
+ "femtochess-test-support",
  "femtochess-ui-model",
  "femtochess-update",
  "femtochess-wifi",
  "insta",
+ "proptest",
  "qrcodegen",
  "serde_json",
+ "skrifa 0.49.0",
 ]
 
 [[package]]
@@ -2213,13 +2378,20 @@ name = "femtochess-web"
 version = "0.2.9"
 dependencies = [
  "femtochess-core",
+ "femtochess-http-server",
+ "femtochess-platform",
+ "femtochess-random",
  "femtochess-retro",
+ "femtochess-storage",
  "flate2",
- "getrandom 0.4.4",
- "httparse",
+ "form_urlencoded",
+ "log",
+ "serde",
  "serde_json",
  "sha2",
  "subtle",
+ "thiserror 2.0.21",
+ "ts-rs",
  "tungstenite",
 ]
 
@@ -2227,9 +2399,11 @@ dependencies = [
 name = "femtochess-wifi"
 version = "0.2.9"
 dependencies = [
+ "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",
- "getrandom 0.4.4",
+ "femtochess-random",
+ "log",
  "serde",
  "serde_json",
 ]
@@ -2239,6 +2413,8 @@ name = "femtochess-xtask"
 version = "0.2.9"
 dependencies = [
  "anyhow",
+ "hex",
+ "serde",
  "serde_json",
  "sha2",
  "toml",
@@ -3737,6 +3913,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "is_terminal_polyfill"
+version = "1.70.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
+
+[[package]]
 name = "itertools"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4848,6 +5030,12 @@ dependencies = [
  "critical-section",
  "portable-atomic",
 ]
+
+[[package]]
+name = "once_cell_polyfill"
+version = "1.70.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "opus-pure"
@@ -6479,6 +6667,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "termcolor"
+version = "1.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
+dependencies = [
+ "winapi-util",
+]
+
+[[package]]
 name = "text-size"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6746,6 +6943,28 @@ dependencies = [
  "memchr",
  "nom 8.0.0",
  "petgraph",
+]
+
+[[package]]
+name = "ts-rs"
+version = "12.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "756050066659291d47a554a9f558125db17428b073c5ffce1daf5dcb0f7231d8"
+dependencies = [
+ "thiserror 2.0.21",
+ "ts-rs-macros",
+]
+
+[[package]]
+name = "ts-rs-macros"
+version = "12.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38d90eea51bc7988ef9e674bf80a85ba6804739e535e9cab48e4bb34a8b652aa"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+ "termcolor",
 ]
 
 [[package]]
@@ -7018,6 +7237,12 @@ checksum = "af3bd9d3e571c26fcce9d033b87ea5ab061b8d2ffe9b7a5675d810d68f03edf0"
 dependencies = [
  "utf_types",
 ]
+
+[[package]]
+name = "utf8parse"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
 
 [[package]]
 name = "utf_types"

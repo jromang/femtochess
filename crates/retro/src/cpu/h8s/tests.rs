@@ -1,4 +1,14 @@
+mod conformance;
+
 use super::*;
+
+/// What the tests read and set, and no machine does.
+impl Cpu {
+    /// Latch a non-maskable edge (the Star Diamond power switch).
+    fn nmi(&mut self) {
+        self.devices.nmi = true;
+    }
+}
 
 #[derive(Default)]
 struct Pins {
@@ -120,21 +130,21 @@ fn gpio_and_serial_have_separate_data_direction_and_status() {
 
 #[test]
 fn idle_load_stops_at_timer_interrupt_and_rte_restores_status() {
-    // Poll an internal byte until timer 4 sets its top bit. Compare one
-    // large run against an independent instruction boundary at each call.
+    // Poll an internal byte until timer 4 sets its top bit. Compare a run
+    // of each length against an independent instruction boundary at each call.
     let mut rom = vec![0u16; 128];
     rom[1] = 4;
     rom[2..6].copy_from_slice(&[0x6a08, 0xdc00, 0x4afa, 0x0180]);
     rom[56 * 2 + 1] = 240;
     rom[120..124].copy_from_slice(&[0x6a18, 0xdc00, 0x7070, 0x5670]);
-    let mut c = Cpu::new(
+    let mut start = Cpu::new(
         &rom.into_iter()
             .flat_map(u16::to_be_bytes)
             .collect::<Vec<_>>(),
     );
     let mut b = Pins::default();
-    c.er[7] = 0xfffc00;
-    c.exr = 0x78;
+    start.er[7] = 0xfffc00;
+    start.exr = 0x78;
     for (a, x) in [
         (0xffff39, 0x21),
         (0xfffe94, 1),
@@ -142,21 +152,33 @@ fn idle_load_stops_at_timer_interrupt_and_rte_restores_status() {
         (0xfffe99, 120),
         (0xffffc0, 16),
     ] {
-        c.write(&mut b, a, Byte, x);
+        start.write(&mut b, a, Byte, x);
     }
-    let mut reference = c.clone();
-    c.run(&mut b, 200, &|| false).expect("run");
-    while reference.now() < 200 {
-        reference.run(&mut b, 1, &|| false).expect("run");
+    let (mut c, mut reference) = (start.clone(), start.clone());
+    for clocks in 1..=200 {
+        c = start.clone();
+        c.run(&mut b, clocks, &|| false).expect("run");
+        while reference.now() < clocks {
+            reference.run(&mut b, 1, &|| false).expect("run");
+        }
+        assert_eq!(
+            (c.er, c.pc, c.exr, c.ccr, c.now()),
+            (
+                reference.er,
+                reference.pc,
+                reference.exr,
+                reference.ccr,
+                reference.now()
+            ),
+            "{clocks} clocks"
+        );
+        assert_eq!(c.internal, reference.internal, "{clocks} clocks");
     }
     assert!(c.sleeping);
-    assert_eq!(c.er, reference.er);
     assert_eq!(
         (c.er[0], c.er[7], c.pc, c.exr, c.ccr),
         (128, 0xfffc00, 12, 0x78, I | N)
     );
-    assert_eq!(c.internal, reference.internal);
-    assert_eq!(c.now(), reference.now());
 }
 
 #[test]

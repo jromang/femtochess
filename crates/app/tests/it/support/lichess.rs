@@ -1,5 +1,5 @@
-//! A stand-in for Lichess: an account signed in, and a game against its AI, which the player
-//! starts and nobody plays.
+//! A stand-in for Lichess: an account signed in, and a game against its AI, which answers 1. e4
+//! with 1... e5 and lets the player resign.
 
 use std::io::{Cursor, Read};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -19,27 +19,62 @@ const GAME: &str = concat!(
     r#""initialFen":"startpos","clock":{"initial":300000,"increment":0},"#,
     r#""state":{"type":"gameState","moves":"","wtime":300000,"btime":300000,"#,
     r#""winc":0,"binc":0,"status":"started"}}"#,
-    "\n"
+);
+const ANSWERED: &str = concat!(
+    r#"{"type":"gameState","moves":"e2e4 e7e5","wtime":290000,"btime":295000,"#,
+    r#""winc":0,"binc":0,"status":"started"}"#,
+);
+const RESIGNED: &str = concat!(
+    r#"{"type":"gameState","moves":"e2e4 e7e5","wtime":280000,"btime":295000,"#,
+    r#""winc":0,"binc":0,"status":"resign","winner":"black"}"#,
 );
 
 /// Lichess, whose streams stay open until it is dropped.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Lichess(Arc<Mutex<Vec<Sender<()>>>>);
+pub(crate) struct Lichess(Arc<Mutex<Streams>>);
+
+#[derive(Debug, Default)]
+struct Streams {
+    game: Option<Sender<&'static str>>,
+    others: Vec<Sender<&'static str>>,
+}
+
+impl Streams {
+    /// A line on the game's stream.
+    fn tell(&self, line: &'static str) {
+        let game = self.game.as_ref().expect("the game's stream is open");
+        game.send(line).expect("the device follows the game");
+    }
+}
 
 impl Http for Lichess {
     fn send(&self, request: &HttpRequest<'_>) -> std::io::Result<HttpResponse> {
         let path = request.url.strip_prefix(HOST).unwrap_or(request.url);
+        let mut streams = locked(&self.0);
         let whole = |text: &'static str| Box::new(Cursor::new(text)) as Box<dyn Read + Send>;
-        let open = |first: &'static str| {
-            let (stay, closed) = mpsc::channel();
-            locked(&self.0).push(stay);
-            Box::new(Cursor::new(first).chain(Open(closed))) as Box<dyn Read + Send>
-        };
+        let done = || whole(r#"{"ok":true}"#);
         let (status, body) = match path {
             "/api/account" => (200, whole(ACCOUNT)),
             "/api/challenge/ai" => (201, whole(r#"{"id":"g1"}"#)),
-            "/api/stream/event" => (200, open("")),
-            "/api/board/game/stream/g1" => (200, open(GAME)),
+            "/api/stream/event" => {
+                let (stay, lines) = mpsc::channel();
+                streams.others.push(stay);
+                (200, Box::new(Lines::from(lines)) as Box<dyn Read + Send>)
+            }
+            "/api/board/game/stream/g1" => {
+                let (game, lines) = mpsc::channel();
+                streams.game = Some(game);
+                streams.tell(GAME);
+                (200, Box::new(Lines::from(lines)) as Box<dyn Read + Send>)
+            }
+            "/api/board/game/g1/move/e2e4" => {
+                streams.tell(ANSWERED);
+                (200, done())
+            }
+            "/api/board/game/g1/resign" => {
+                streams.tell(RESIGNED);
+                (200, done())
+            }
             _ => (404, whole("")),
         };
         Ok(HttpResponse {
@@ -50,27 +85,51 @@ impl Http for Lichess {
     }
 }
 
-/// A stream on which nothing comes any more, until it is closed.
-struct Open(Receiver<()>);
+/// A stream: the lines it is told, until it is closed.
+struct Lines {
+    told: Receiver<&'static str>,
+    line: Cursor<Vec<u8>>,
+}
 
-impl Read for Open {
-    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-        self.0.recv().expect_err("nothing is ever sent");
-        Ok(0)
+impl From<Receiver<&'static str>> for Lines {
+    fn from(told: Receiver<&'static str>) -> Lines {
+        Lines {
+            told,
+            line: Cursor::default(),
+        }
+    }
+}
+
+impl Read for Lines {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.line.read(out)?;
+        if read > 0 {
+            return Ok(read);
+        }
+        // Closed: its end.
+        let Ok(line) = self.told.recv() else {
+            return Ok(0);
+        };
+        self.line = Cursor::new(format!("{line}\n").into_bytes());
+        self.line.read(out)
     }
 }
 
 impl Device {
     /// Starts a game against Lichess's AI, the player White, once signed in.
     pub(crate) fn play_online(&mut self) {
-        while !matches!(self.ui().lichess(), Account::SignedIn { .. }) {
-            assert!(self.wait_for(NewsFrom::Lichess, HANG), "no sign-in");
-        }
+        self.until_lichess(|device| matches!(device.ui().lichess(), Account::SignedIn { .. }));
         for command in [Command::OpenLichess, Command::OpenAi, Command::StartAi] {
             self.touch(command);
         }
-        while !self.session().remote() {
-            assert!(self.wait_for(NewsFrom::Lichess, HANG), "no game");
+        self.until_lichess(|device| device.session().remote());
+    }
+
+    /// Follows Lichess's news until `done`.
+    #[track_caller]
+    pub(crate) fn until_lichess(&mut self, done: impl Fn(&Device) -> bool) {
+        while !done(self) {
+            assert!(self.wait_for(NewsFrom::Lichess, HANG), "no news of Lichess");
         }
     }
 }

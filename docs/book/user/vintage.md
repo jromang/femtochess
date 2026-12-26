@@ -78,8 +78,7 @@ A card opens the picker: *Recent* (the last
 machines and the starred ones), *Strength* (− and + around an Elo, the nearest machines first)
 and *Maker*; one row per program, its versions a level down. − and + choose the level, shown with
 its pace on the original machine ("Level 3 · 30 s a move"), and the clocks follow that pace, as
-on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) starts with it;
-`--vintage-demo DIR` walks through the picker.
+on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) starts with it.
 
 - **The machines**: Mephisto (Hegener + Glaser: the first Mephistos, MM I to MM V, B&P, Rebel,
   Mondial, Polgar, Academy, Milano, Monte Carlo, Europa, Lang's Amsterdam to London on the
@@ -95,10 +94,10 @@ on the machine. `--engine` with a MAME set (`mm5`, `supercon`, `fexcelp`…) sta
   [7013 Korchnoi](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/korchnoi.md) (level 1 with a simulated controller), the GDR's
   Chess-Master, SC 2, both SLC 1 programs and the [LC 80 and Poly-Computer 880](https://github.com/jromang/femtochess/blob/main/tools/vintage/rv32/u880.md),
   the Soviet Elektronika IM-01 to IM-05 and Debut-M, Elektor's AVR-Max,
-  and more. `preferences::VINTAGE` lists them all; `femtochess_core::vintage` gives each one's
-  maker, author, year and Elo (Randy's catalogue for PicoChess).
+  and more. The [manifest](https://github.com/jromang/femtochess/blob/main/catalogue/machines.toml)
+  lists them all, with each one's maker, author, year and Elo (Randy's catalogue for PicoChess).
 - **Your ROMs**: MAME's sets in `engines/retro/` on the card. The web installer and
-  `cargo run -p femtochess-sim --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]` put them
+  `cargo run -p femtochess-tools --bin femtochess-roms -- FILE|FOLDER|URL [--sd DIR]` put them
   there from whatever you have (a set, a collection, zips within zips); only the files FemtoChess
   knows are kept, each checked by its SHA-256 ([`tools/installer/roms.json`](https://github.com/jromang/femtochess/blob/main/tools/installer/roms.json)).
   For Sensor Chess, import the base ROM with the Strong Play, Classical Style Super Strong or

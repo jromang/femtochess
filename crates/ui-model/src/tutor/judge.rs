@@ -355,9 +355,8 @@ pub fn line_of(analysis: &Analysis, m: Move) -> Option<(Score, &[Move])> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use femtochess_core::shakmaty::CastlingMode;
-    use femtochess_core::shakmaty::fen::Fen;
     use femtochess_core::shakmaty::uci::UciMove;
+    use femtochess_test_support::position;
 
     fn evidence(best: i32, played: i32) -> Evidence {
         Evidence {
@@ -521,13 +520,6 @@ mod tests {
         let longer = evidence(value(Score::Mate(2)), value(Score::Mate(4)));
         assert_eq!(mark(&longer), None);
         assert_eq!(flip(Score::Mate(3)), Score::Mate(-3));
-    }
-
-    fn position(fen: &str) -> Chess {
-        fen.parse::<Fen>()
-            .expect("FEN")
-            .into_position(CastlingMode::Standard)
-            .expect("legal")
     }
 
     fn line(position: &Chess, moves: &[&str]) -> Vec<Move> {

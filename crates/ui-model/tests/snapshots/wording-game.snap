@@ -1,0 +1,129 @@
+---
+source: crates/ui-model/tests/wording.rs
+---
+## en
+Move 12 · you play White
+Move 12 · you play Black
+1 game
+12⍽345 games
+38%
+1 program · none on the card
+41 programs · 22 on the card
+Level 3 · 20 s a move
+depth 12
+5s
+Game Tourn. Move Depth Nodes
+One move taken back
+3 moves taken back
+2 min a move
+40 moves in 2 h
+1 move in 30 min
+5 min a game
+UltraBullet Bullet Blitz Rapid Classical
+Checkmate · you lose
+Stalemate · draw
+## fr
+Coup 12 · vous jouez les Blancs
+Coup 12 · vous jouez les Noirs
+1 partie
+12⍽345 parties
+38⍽%
+1 programme · aucun sur la carte
+41 programmes · 22 sur la carte
+Niveau 3 · 20⍽s par coup
+profondeur 12
+5s
+Partie Tournoi Coup Prof. Nœuds
+Un coup repris
+3 coups repris
+2⍽min par coup
+40⍽coups en 2⍽h
+1⍽coup en 30⍽min
+5⍽min par partie
+UltraBullet Bullet Blitz Rapide Classique
+Mat · vous perdez
+Pat · nulle
+## de
+Zug 12 · Sie spielen Weiß
+Zug 12 · Sie spielen Schwarz
+1 Partie
+12⍽345 Partien
+38⍽%
+1 Programm · keins auf der Karte
+41 Programme · 22 auf der Karte
+Stufe 3 · 20⍽s pro Zug
+Tiefe 12
+5s
+Partie Turnier Zug Tiefe Knoten
+Ein Zug zurückgenommen
+3 Züge zurückgenommen
+2⍽min pro Zug
+40 Züge in 2⍽h
+1 Zug in 30⍽min
+5⍽min pro Partie
+UltraBullet Bullet Blitz Rapid Klassisch
+Matt · Sie verlieren
+Patt · Remis
+## nl
+Zet 12 · u speelt met wit
+Zet 12 · u speelt met zwart
+1 partij
+12⍽345 partijen
+38%
+1 programma · geen op de kaart
+41 programma's · 22 op de kaart
+Niveau 3 · 20 s per zet
+diepte 12
+5s
+Partij Toern. Per zet Diepte Knopen
+Eén zet teruggenomen
+3 zetten teruggenomen
+2 min per zet
+40 zetten in 2 uur
+1 zet in 30 min
+5 min per partij
+UltraBullet Bullet Blitz Rapid Klassiek
+Mat · u verliest
+Pat · remise
+## es
+Jugada 12 · juega con blancas
+Jugada 12 · juega con negras
+1 partida
+12⍽345 partidas
+38⍽%
+1 programa · ninguno en la tarjeta
+41 programas · 22 en la tarjeta
+Nivel 3 · 20 s por jugada
+prof. 12
+5s
+Partida Torneo Jugada Prof. Nodos
+Una jugada deshecha
+3 jugadas deshechas
+2 min por jugada
+40 jugadas en 2 h
+1 jugada en 30 min
+5 min por partida
+UltraBullet Bullet Blitz Rápida Clásica
+Jaque mate · ha perdido
+Ahogado · tablas
+## it
+Mossa 12 · Lei ha il Bianco
+Mossa 12 · Lei ha il Nero
+1 partita
+12⍽345 partite
+38%
+1 programma · nessuno sulla scheda
+41 programmi · 22 sulla scheda
+Livello 3 · 20 s per mossa
+profondità 12
+5s
+Partita Torneo Mossa Prof. Nodi
+Una mossa annullata
+3 mosse annullate
+2 min per mossa
+40 mosse in 2 h
+1 mossa in 30 min
+5 min per partita
+UltraBullet Bullet Blitz Rapid Classica
+Scacco matto · Lei ha perso
+Stallo · patta

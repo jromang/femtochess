@@ -2,29 +2,28 @@
 //! request a byte at a time or never read the answer: until a request is whole, and while a page's
 //! file is sent, the sockets do not block, and the worker goes from one to the next.
 
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-use crate::{TIMEOUT, request};
+use crate::TIMEOUT;
+use femtochess_http_server::{Incoming, Received};
 
 /// The connections kept in each state. The oldest gives its place to a new one.
 const KEPT: usize = 8;
 /// How long a file may take to leave.
 const SENDING: Duration = Duration::from_secs(20);
 
-/// A request whose head is whole: the connection, blocking again, what was read, and where the
-/// head ends in it.
+/// A request whose head is whole, and its connection, blocking again.
 #[derive(Debug)]
 pub(crate) struct Asked {
     pub(crate) stream: TcpStream,
-    pub(crate) read: Vec<u8>,
-    pub(crate) end: usize,
+    pub(crate) received: Received,
 }
 
 struct Waiting {
     stream: TcpStream,
-    read: Vec<u8>,
+    incoming: Incoming,
     since: Instant,
 }
 
@@ -61,7 +60,7 @@ impl Connections {
         }
         self.waiting.push(Waiting {
             stream,
-            read: Vec::new(),
+            incoming: Incoming::default(),
             since: Instant::now(),
         });
         Ok(())
@@ -115,30 +114,16 @@ impl Waiting {
         if self.since.elapsed() > TIMEOUT {
             return Err(io::ErrorKind::TimedOut.into());
         }
-        let mut chunk = [0; 512];
-        loop {
-            let n = match self.stream.read(&mut chunk) {
-                Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-                Ok(n) => n,
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(None),
-                Err(e) => return Err(e),
-            };
-            let from = self.read.len();
-            self.read.extend_from_slice(&chunk[..n]);
-            if let Some(end) = request::end(&self.read, from) {
-                self.stream.set_nonblocking(false)?;
-                self.stream.set_read_timeout(Some(TIMEOUT))?;
-                self.stream.set_write_timeout(Some(TIMEOUT))?;
-                return Ok(Some(Asked {
-                    stream: self.stream.try_clone()?,
-                    read: std::mem::take(&mut self.read),
-                    end,
-                }));
-            }
-            if self.read.len() >= request::LONGEST {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-        }
+        let Some(received) = self.incoming.advance(&mut self.stream)? else {
+            return Ok(None);
+        };
+        self.stream.set_nonblocking(false)?;
+        self.stream.set_read_timeout(Some(TIMEOUT))?;
+        self.stream.set_write_timeout(Some(TIMEOUT))?;
+        Ok(Some(Asked {
+            stream: self.stream.try_clone()?,
+            received,
+        }))
     }
 }
 

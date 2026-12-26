@@ -1,6 +1,6 @@
 [package]
 name = "femtochess-board-logic"
-description = "What a board's drivers decide without its hardware: sizes, keys, leases, redirects"
+description = "What a board's drivers decide without its hardware: sizes, keys, leases, redirects, crashes, updates"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,9 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+crc32fast.workspace = true
 femtochess-platform.workspace = true
+femtochess-sdpack.workspace = true
 thiserror.workspace = true
 
 [lints]

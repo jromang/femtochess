@@ -18,6 +18,9 @@ from harness.update_run import (
     UpdateRun,
 )
 
+# The installs that must be refused, by their order: an image that the bootloader would not start,
+# another release than the one asked for.
+REFUSED = (1, 5)
 STARTED = r"FemtoChess \S+ on the CoreP4X"
 BLOCK = 0x10000
 # The steps of an install mode that has something to do, in order: what the log says of each. The
@@ -27,7 +30,7 @@ KEPT = (
     r"the running image \(\S+, \d+ bytes\) copied)[^\n]*"
 )
 MANIFEST = r"install: the manifest signed by[^\n]*"
-RECORD = r"install: \S+ is the image \S+ records[^\n]*"
+RECORD = r"install: \S+ is the image kept of firmware[^\n]*"
 
 
 def install_steps(rescue: bool) -> list[tuple[str, str]]:
@@ -75,8 +78,8 @@ def install_mode(name: str, part: Log, rescue: bool, may_refuse: bool, cut: bool
 
 def install_modes(log: Log, cut: bool) -> list[Check]:
     """Each start's install mode: the failed starts it counted; and, where it had something to do
-    (an install asked for, or the rescue), its steps. Release 0.1.1's first image is the only one
-    to be refused, and the last install the one cut."""
+    (an install asked for, or the rescue), its steps. Release 0.1.1's first image is refused, and the
+    release put on the card in the place of another; the last install is the one cut."""
     starts = [m.start() for m in re.finditer(r"install: last reset", log.text)]
     counted, checks, installs = [], [], 0
     last_asked = log.text.rfind("install asked: Some(")
@@ -96,13 +99,13 @@ def install_modes(log: Log, cut: bool) -> list[Check]:
         name = f"start {n} ({version[-1] if version else '?'}), "
         name += "the rescue" if rescue else "the install"
         is_cut = cut and at <= last_asked < end
-        checks += install_mode(name, part, rescue, may_refuse=installs == 1, cut=is_cut)
+        checks += install_mode(name, part, rescue, may_refuse=installs in REFUSED, cut=is_cut)
     order = seen("each start's last reset and failed starts in a row", " → ".join(counted) or None)
     return [*checks, order]
 
 
 def log_checks(log: Log, cut: bool) -> list[Check]:
-    """What the four sessions' consoles say."""
+    """What the sessions' consoles say."""
     starts = [start.split()[1] for start in log.all(STARTED)]
     failed = len(log.all(r"this firmware fails at every start on purpose"))
     return [
@@ -124,7 +127,7 @@ def log_checks(log: Log, cut: bool) -> list[Check]:
         log.says("v2 confirms", r"updates: firmware 0\.1\.1 confirmed"),
         log.says("v2 finds 0.1.2", r"updates: 0\.1\.2 available[^\n]*"),
         Check("v3 fails at its starts", failed >= 3, f"{failed} start(s) failed"),
-        log.says("the rescue", r"install: last reset Crash, 3 failed start\(s\)[^\n]*"),
+        log.says("the rescue", r"install: last reset Crash\(\w+\), 3 failed start\(s\)[^\n]*"),
         log.says(
             "v2 again, it says so",
             r"updates: the new firmware was not installed: \S+ failed to start[^\n]*",
@@ -132,6 +135,10 @@ def log_checks(log: Log, cut: bool) -> list[Check]:
         log.says(
             "v2's start confirmed after the rescue",
             r"firmware 0\.1\.1 ran a while: this start confirmed",
+        ),
+        log.says(
+            "v2 refuses the older signed release found on the card",
+            r"install: not installed: the card has firmware 0\.1\.0 [^\n]*",
         ),
         update_stack(log),
         *sha_checks(log),
@@ -182,7 +189,9 @@ def cut_short(data: bytes, new: bytes, old: bytes) -> Check:
     same = next((i for i, (a, b) in enumerate(zip(data, new)) if a != b), len(data))
     block = same // BLOCK
     rest = (block + 1) * BLOCK
-    kept = 0 < same < len(data) and data[rest:] == old[rest : len(data)]
+    # The new image may be the longer: past the old one's end, the partition held anything.
+    end = min(len(data), len(old))
+    kept = 0 < same < len(data) and rest < end and data[rest:end] == old[rest:end]
     return Check(
         "factory partition after-cut",
         kept,

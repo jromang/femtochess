@@ -14,7 +14,9 @@ use femtochess_core::session::{Phase, Session};
 use femtochess_core::zones::{self, Region, ZONES, Zone};
 use femtochess_platform::{DateTime, KNOWN_FROM, Part, TimeSource};
 
-use crate::settings::{SettingsRow, SettingsScreen, SettingsView};
+use crate::command::SetTimeCommand;
+use crate::navigation::{Cover, Touch};
+use crate::settings::{SettingsPage, SettingsRow, SettingsView};
 use crate::{Choice, Command, RowSide, Ui, VintageItem, VintageRow, WifiState, text};
 
 /// A status icon of a top bar.
@@ -111,18 +113,16 @@ impl TimeField {
 /// The years the time can be set to by hand.
 const YEARS: std::ops::RangeInclusive<i32> = 2026..=2099;
 
-/// The time being set by hand: a local date and time, the field changed, and the settings
-/// screen to come back to.
-#[derive(Clone, Debug)]
+/// The time being set by hand: a local date and time, and the field changed.
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct TimeDraft {
     local: DateTime,
     field: TimeField,
-    back: Option<SettingsScreen>,
 }
 
 impl TimeDraft {
     /// From the local time now, else from noon on the first day of 2026; seconds at zero.
-    fn new(now: Option<DateTime>, back: Option<SettingsScreen>) -> TimeDraft {
+    fn new(now: Option<DateTime>) -> TimeDraft {
         let local = now.map_or(
             DateTime {
                 year: *YEARS.start(),
@@ -141,7 +141,6 @@ impl TimeDraft {
         TimeDraft {
             local,
             field: TimeField::Hour,
-            back,
         }
     }
 
@@ -187,9 +186,7 @@ pub(crate) struct TimeState {
     /// UTC, when known.
     utc: Option<u64>,
     source: Option<TimeSource>,
-    pub(crate) draft: Option<TimeDraft>,
-    /// The clock at rest is on the screen.
-    resting: bool,
+    /// The backlight is off.
     screen_off: bool,
     /// The last touch or piece moved.
     active_at: Duration,
@@ -229,8 +226,10 @@ impl Ui {
     /// after the delay.
     pub fn activity(&mut self, now: Duration) {
         self.time.active_at = now;
-        self.time.resting = false;
         self.time.screen_off = false;
+        if self.cover == Cover::Rest {
+            self.cover = Cover::Nothing;
+        }
     }
 
     /// The backlight and the simulator's display should be dark.
@@ -240,7 +239,7 @@ impl Ui {
 
     /// The clock at rest is on the screen.
     pub fn resting(&self) -> bool {
-        self.time.resting
+        self.cover == Cover::Rest
     }
 
     /// Time passes: the clock at rest comes after the delay without a touch or a move, when it
@@ -269,10 +268,10 @@ impl Ui {
             && idle >= delay
         {
             // It wakes to Home (#176).
-            if !self.time.resting {
+            if !self.resting() {
                 self.enter_home(session);
             }
-            self.time.resting = true;
+            self.cover = Cover::Rest;
         }
     }
 
@@ -290,10 +289,10 @@ impl Ui {
             && !analysing
             && !self.puzzle_on_board()
             && !self.opening_on_board()
-            && self.phone.is_none()
-            && self.lichess_screen.is_none()
-            && self.pairing.is_none()
-            && !matches!(self.wifi, WifiState::SettingUp(_))
+            && !self.phone_mode()
+            && self.stack.lichess.is_none()
+            && self.computers.pairing.is_none()
+            && !matches!(self.network.wifi, WifiState::SettingUp(_))
     }
 
     /// The top bar: on Home the time and the date, when the preferences show them; the board's,
@@ -327,7 +326,7 @@ impl Ui {
             } else {
                 Light::Off
             },
-            bluetooth: match (has(Part::Ble), self.phone.is_some()) {
+            bluetooth: match (has(Part::Ble), self.phone_mode()) {
                 (false, _) => Light::Hidden,
                 (true, true) => Light::On,
                 (true, false) => Light::Off,
@@ -518,9 +517,8 @@ impl Ui {
     }
 
     /// Setting the time by hand.
-    pub(crate) fn set_time_view(&self) -> Option<SetTimeView> {
+    pub(crate) fn set_time_view(&self, draft: &TimeDraft) -> SetTimeView {
         let lang = self.language();
-        let draft = self.time.draft.as_ref()?;
         let t = &draft.local;
         let value = match draft.field {
             // "2 PM".
@@ -534,7 +532,7 @@ impl Ui {
             TimeField::Month => text::month_short(lang, t.month),
             TimeField::Year => t.year.to_string(),
         };
-        Some(SetTimeView {
+        SetTimeView {
             title: text::set_the_time(lang),
             time: self.clock_text(t),
             date: text::full_date(lang, t),
@@ -549,43 +547,40 @@ impl Ui {
                 .collect(),
             value,
             save: text::set(lang),
-        })
-    }
-
-    /// Opens the time set by hand, from the settings screen on show (none: the clock at rest's
-    /// button), where it comes back to.
-    pub(crate) fn open_set_time(&mut self) {
-        let back = self.settings;
-        self.time.draft = Some(TimeDraft::new(self.local_now(), back));
-        self.settings = Some(SettingsScreen::SetTime);
-    }
-
-    pub(crate) fn time_field(&mut self, field: TimeField) {
-        if let Some(draft) = self.time.draft.as_mut() {
-            draft.field = field;
         }
     }
 
-    pub(crate) fn time_step(&mut self, up: bool) {
-        if let Some(draft) = self.time.draft.as_mut() {
-            draft.step(up);
+    /// The time set by hand, from the settings' page on show (none: the clock at rest's button),
+    /// where it comes back to.
+    pub(crate) fn set_time_page(&self) -> SettingsPage {
+        let from = match &self.stack.settings {
+            Some(SettingsPage::SetTime { from, .. }) => from.clone(),
+            page => page.clone().map(Box::new),
+        };
+        SettingsPage::SetTime {
+            draft: TimeDraft::new(self.local_now()),
+            from,
         }
     }
 
-    /// The time set by hand: its UTC time, for the wall clock (the screens show it at once), and
-    /// back where it was opened.
-    pub(crate) fn save_time(&mut self) -> Option<u64> {
-        let draft = self.time.draft.take()?;
-        self.settings = draft.back;
-        let utc = self.zone().to_utc(&draft.local)?;
-        self.set_time(Some(utc), Some(TimeSource::Hand));
-        Some(utc)
-    }
-
-    /// Back from the time set by hand, unchanged: where it was opened.
-    pub(crate) fn close_set_time(&mut self) {
-        if let Some(draft) = self.time.draft.take() {
-            self.settings = draft.back;
+    pub(crate) fn set_time_command(&mut self, command: SetTimeCommand, touch: &mut Touch<'_>) {
+        let Some(SettingsPage::SetTime { draft, from }) = &mut self.stack.settings else {
+            return;
+        };
+        match command {
+            SetTimeCommand::TimeField(field) => draft.field = field,
+            SetTimeCommand::TimeDown => draft.step(false),
+            SetTimeCommand::TimeUp => draft.step(true),
+            // For the wall clock; the screens show it at once.
+            SetTimeCommand::SaveTime => {
+                let local = draft.local;
+                self.stack.settings = from.take().map(|page| *page);
+                let utc = self.zone().to_utc(&local);
+                if utc.is_some() {
+                    self.set_time(utc, Some(TimeSource::Hand));
+                }
+                touch.applied.set_clock = utc;
+            }
         }
     }
 
@@ -594,7 +589,7 @@ impl Ui {
         let Some(zone) = ZONES.get(i) else {
             return false;
         };
-        self.settings = Some(SettingsScreen::DateTime);
+        self.stack.settings = Some(SettingsPage::DateTime);
         let changed = self.prefs.time_zone != zone.name;
         self.prefs.time_zone = zone.name.to_string();
         changed
@@ -602,412 +597,4 @@ impl Ui {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Applied, View, view};
-    use femtochess_core::board::{Orientation, codes_from_board};
-    use femtochess_core::preferences::{Opponent, Preferences, TimeFormat};
-    use femtochess_core::session::Settings;
-    use femtochess_core::shakmaty::{Board, Square};
-
-    /// 2026-12-16 13:32 UTC: 14:32 in Paris, a Wednesday.
-    const NOON: u64 = 1_797_427_920;
-
-    fn ui() -> (Session, Ui) {
-        let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-        ui.set_time(Some(NOON), Some(TimeSource::Network));
-        (Session::new(Settings::default()), ui)
-    }
-
-    fn at(s: u64) -> Duration {
-        Duration::from_secs(s)
-    }
-
-    fn settings(ui: &Ui, s: &Session) -> SettingsView {
-        match view(s, ui, "Maia 1500", Duration::ZERO) {
-            View::Settings(v) => v,
-            other => panic!("not the settings: {other:?}"),
-        }
-    }
-
-    /// Home's top bar: the time and the short date, "--:--" while unknown, the name when the time
-    /// is off; the icons as the device is.
-    #[test]
-    fn the_top_bar_shows_the_time_and_the_date() {
-        let (s, mut ui) = ui();
-        let View::Home(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
-            panic!("Home")
-        };
-        assert_eq!(
-            (
-                home.bar.title.as_str(),
-                home.bar.time.as_str(),
-                home.bar.date.as_str()
-            ),
-            ("", "14:32", "Wed 16 Dec")
-        );
-        assert_eq!(
-            (home.bar.board, home.bar.wifi, home.bar.bluetooth),
-            (Light::On, Light::Off, Light::Off)
-        );
-        ui.set_time(None, None);
-        let View::Home(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
-            panic!("Home")
-        };
-        assert_eq!(
-            (home.bar.time.as_str(), home.bar.date.as_str()),
-            ("--:--", "")
-        );
-        // A clock never set says 1970: unknown.
-        ui.set_time(Some(3600), Some(TimeSource::Network));
-        assert_eq!(ui.local_now(), None);
-        ui.prefs.time_in_bar = false;
-        let View::Home(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
-            panic!("Home")
-        };
-        assert_eq!(
-            (home.bar.title.as_str(), home.bar.time.as_str()),
-            ("FemtoChess", "")
-        );
-        // On 12 hours.
-        ui.prefs.time_in_bar = true;
-        ui.prefs.time_format = TimeFormat::H12;
-        ui.set_time(Some(NOON), Some(TimeSource::Network));
-        let View::Home(home) = view(&s, &ui, "Maia 1500", Duration::ZERO) else {
-            panic!("Home")
-        };
-        assert_eq!(home.bar.time, "2:32 PM");
-    }
-
-    /// After the delay without a touch or a move, out of a game, the clock at rest: the time,
-    /// the date, the board's state. A touch or a move wakes it; a move played (a game in progress)
-    /// keeps it away; never, when the preferences say so.
-    #[test]
-    fn the_clock_at_rest_comes_out_of_a_game() {
-        let (mut s, mut ui) = ui();
-        let start = codes_from_board(&Board::new(), Orientation::WhiteBottom);
-        s.on_board(&start, Duration::ZERO);
-        assert_eq!(s.phase(), Phase::HumanToMove);
-        ui.activity(at(0));
-        ui.rest(&s, at(119));
-        assert!(!ui.resting());
-        ui.rest(&s, at(120));
-        assert!(ui.resting());
-        let View::Rest(rest) = view(&s, &ui, "Maia 1500", at(120)) else {
-            panic!("the clock at rest")
-        };
-        assert_eq!(
-            (
-                rest.time.as_str(),
-                rest.date.as_str(),
-                rest.status.as_str(),
-                rest.hint.as_str()
-            ),
-            (
-                "14:32",
-                "Wednesday 16 December",
-                "Board ready · Maia 1500 · 15+10",
-                "Move a piece or touch to start"
-            )
-        );
-        assert_eq!(rest.set_by_hand, None);
-        assert_eq!(rest.bar.bluetooth, Light::Hidden);
-
-        // A touch wakes it to Home (the touch itself does nothing else).
-        let applied: Applied = ui.apply(&mut s, Command::Wake, at(121));
-        assert!(applied.effects.is_empty() && !applied.preferences_changed);
-        ui.activity(at(121));
-        assert!(!ui.resting());
-        assert!(matches!(view(&s, &ui, "Maia 1500", at(121)), View::Home(_)));
-
-        // A move played: a game in progress, no clock at rest.
-        let mut board = Board::new();
-        if let Some(pawn) = board.remove_piece_at(Square::E2) {
-            board.set_piece_at(Square::E4, pawn);
-        }
-        s.on_board(&codes_from_board(&board, Orientation::WhiteBottom), at(122));
-        ui.activity(at(122));
-        assert!(s.game_in_progress().is_some());
-        ui.rest(&s, at(1000));
-        assert!(!ui.resting() && !ui.screen_off());
-
-        // Never.
-        let (s, mut ui) = self::ui();
-        ui.prefs.clock_at_rest = None;
-        ui.prefs.screen_off = None;
-        ui.rest(&s, at(100_000));
-        assert!(!ui.resting());
-        // The host's delay, over the preferences'.
-        ui.set_rest_after(Some(Duration::from_secs(3)));
-        ui.rest(&s, at(100_000));
-        assert!(ui.resting());
-    }
-
-    #[test]
-    fn screen_off_is_independent_of_the_clock() {
-        let (mut s, mut ui) = ui();
-        ui.rest(&s, at(599));
-        assert!(ui.resting() && !ui.screen_off());
-        ui.rest(&s, at(600));
-        assert!(ui.screen_off());
-        ui.activity(at(601));
-        assert!(!ui.resting() && !ui.screen_off());
-        ui.prefs.clock_at_rest = None;
-        ui.rest(&s, at(1200));
-        assert!(!ui.screen_off());
-        ui.rest(&s, at(1201));
-        assert!(ui.screen_off() && !ui.resting());
-        ui.on_update(femtochess_update::State::Checking, at(1202));
-        ui.rest(&s, at(1202));
-        assert!(!ui.screen_off());
-        ui.on_update(femtochess_update::State::Idle, at(1203));
-        ui.rest(&s, at(1203));
-        assert!(!ui.screen_off());
-        ui.prefs.screen_off = None;
-        ui.rest(&s, at(5000));
-        assert!(!ui.screen_off());
-        assert!(
-            ui.apply(&mut s, Command::NextScreenOff, at(5001))
-                .preferences_changed
-        );
-        assert_eq!(ui.prefs.screen_off, Some(1));
-    }
-
-    /// The time unknown: "--:--", that it is not set, how it sets itself, and the way to set it
-    /// by hand, which opens over the clock at rest and comes back to the screen it covered.
-    #[test]
-    fn the_clock_at_rest_without_a_time() {
-        let (mut s, mut ui) = ui();
-        ui.set_time(None, None);
-        ui.rest(&s, at(120));
-        let View::Rest(rest) = view(&s, &ui, "Maia 1500", at(120)) else {
-            panic!("the clock at rest")
-        };
-        assert_eq!(
-            (
-                rest.time.as_str(),
-                rest.date.as_str(),
-                rest.hint.as_str(),
-                rest.known
-            ),
-            (
-                "--:--",
-                "Time not set yet",
-                "It sets itself once Wi-Fi is on",
-                false
-            )
-        );
-        assert_eq!(rest.set_by_hand.as_deref(), Some("Set it by hand"));
-        assert_eq!(rest.status, "");
-
-        ui.activity(at(121));
-        ui.apply(&mut s, Command::OpenSetTime, at(121));
-        let View::SetTime(set) = view(&s, &ui, "Maia 1500", at(121)) else {
-            panic!("the time set by hand")
-        };
-        assert_eq!(
-            (set.time.as_str(), set.date.as_str(), set.value.as_str()),
-            ("12:00", "Thursday 1 January 2026", "12")
-        );
-        // 14:32 on Wednesday 16 December 2026.
-        let steps = [
-            (TimeField::Hour, 2, true),
-            (TimeField::Minute, 32, true),
-            (TimeField::Day, 15, true),
-            (TimeField::Month, 1, false),
-        ];
-        for (field, times, up) in steps {
-            ui.apply(&mut s, Command::TimeField(field), at(122));
-            for _ in 0..times {
-                ui.apply(
-                    &mut s,
-                    if up {
-                        Command::TimeUp
-                    } else {
-                        Command::TimeDown
-                    },
-                    at(122),
-                );
-            }
-        }
-        let View::SetTime(set) = view(&s, &ui, "Maia 1500", at(122)) else {
-            panic!("the time set by hand")
-        };
-        assert_eq!(
-            (set.time.as_str(), set.date.as_str(), set.value.as_str()),
-            ("14:32", "Wednesday 16 December 2026", "Dec")
-        );
-        assert!(set.fields[3].selected);
-        let applied = ui.apply(&mut s, Command::SaveTime, at(123));
-        assert_eq!(applied.set_clock, Some(NOON));
-        assert_eq!(ui.time.source, Some(TimeSource::Hand));
-        // Back to the screen it covered: Home.
-        assert!(matches!(view(&s, &ui, "Maia 1500", at(123)), View::Home(_)));
-    }
-
-    /// Settings › Date and time: its rows, each changing its preference in turn.
-    #[test]
-    fn the_date_and_time_settings() {
-        let (mut s, mut ui) = ui();
-        let t = Duration::ZERO;
-        ui.apply(&mut s, Command::OpenSettings, t);
-        let list = settings(&ui, &s);
-        let row = list
-            .rows
-            .iter()
-            .find(|r| r.label == "Date and time")
-            .expect("the row");
-        assert_eq!(row.value, "14:32 · Paris");
-        ui.apply(&mut s, row.command, t);
-        let page = settings(&ui, &s);
-        assert_eq!(page.title, "Date and time");
-        let values: Vec<(&str, &str)> = page
-            .rows
-            .iter()
-            .map(|r| (r.label.as_str(), r.value.as_str()))
-            .collect();
-        assert_eq!(
-            values,
-            [
-                ("Time zone", "Paris · UTC+1"),
-                ("Time", "14:32 · from the network"),
-                ("Format", "24-hour · as the language"),
-                ("Clock at rest", "After 2 min · not in a game"),
-                ("In the top bar", "Time and date"),
-                ("Turn screen off", "After 10 min · not in a game"),
-            ]
-        );
-        for (row, values) in [
-            (2, ["24-hour", "12-hour", "24-hour · as the language"]),
-            (
-                3,
-                [
-                    "After 5 min · not in a game",
-                    "Never",
-                    "After 1 min · not in a game",
-                ],
-            ),
-            (4, ["Off", "Time and date", "Off"]),
-        ] {
-            for value in values {
-                let command = settings(&ui, &s).rows[row].command;
-                assert!(ui.apply(&mut s, command, t).preferences_changed);
-                assert_eq!(settings(&ui, &s).rows[row].value, value);
-            }
-        }
-        // The time set by hand says so.
-        ui.set_time(Some(NOON), Some(TimeSource::Hand));
-        assert_eq!(settings(&ui, &s).rows[1].value, "14:32 · set by hand");
-        // Back: the settings list.
-        ui.apply(&mut s, Command::CloseSettings, t);
-        assert_eq!(settings(&ui, &s).title, "Settings");
-    }
-
-    /// The zones by region, from the west, each with its offset and its time; the chosen one
-    /// ticked and shown; another chosen, the preferences change and Date and time shows it.
-    #[test]
-    fn the_time_zones() {
-        let (mut s, mut ui) = ui();
-        let t = Duration::ZERO;
-        ui.apply(&mut s, Command::OpenSettings, t);
-        ui.apply(&mut s, Command::OpenDateTime, t);
-        ui.apply(&mut s, Command::OpenTimeZones, t);
-        let View::TimeZones(europe) = view(&s, &ui, "Maia 1500", t) else {
-            panic!("the time zones")
-        };
-        let tabs: Vec<(&str, bool)> = europe
-            .tabs
-            .iter()
-            .map(|c| (c.label.as_str(), c.selected))
-            .collect();
-        assert_eq!(
-            tabs,
-            [
-                ("Europe", true),
-                ("Americas", false),
-                ("Asia", false),
-                ("Other", false)
-            ]
-        );
-        let rows: Vec<&VintageRow> = europe
-            .items
-            .iter()
-            .filter_map(|i| match i {
-                VintageItem::Row(r) => Some(r),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(rows[0].name, "Azores");
-        assert_eq!(rows[0].detail, "UTC−1 · 12:32");
-        let paris = europe.chosen.expect("Paris in Europe");
-        assert_eq!(rows[paris].name, "Paris");
-        assert_eq!(rows[paris].detail, "UTC+1 · 14:32");
-        assert_eq!(rows[paris].side, RowSide::Chosen);
-        assert_eq!(rows.iter().filter(|r| r.side == RowSide::Chosen).count(), 1);
-
-        ui.apply(&mut s, Command::TimeZoneRegion(Region::Asia), t);
-        let View::TimeZones(asia) = view(&s, &ui, "Maia 1500", t) else {
-            panic!("the time zones")
-        };
-        assert_eq!(asia.chosen, None);
-        let kolkata = asia
-            .items
-            .iter()
-            .find_map(|i| match i {
-                VintageItem::Row(r) if r.name == "Kolkata" => Some(r.clone()),
-                _ => None,
-            })
-            .expect("Kolkata");
-        assert_eq!(kolkata.detail, "UTC+5:30 · 19:02");
-        assert!(ui.apply(&mut s, kolkata.command, t).preferences_changed);
-        assert_eq!(ui.preferences().time_zone, "Asia/Kolkata");
-        assert_eq!(settings(&ui, &s).rows[0].value, "Kolkata · UTC+5:30");
-        // Back from the zones: Date and time.
-        ui.apply(&mut s, Command::OpenTimeZones, t);
-        let View::TimeZones(again) = view(&s, &ui, "Maia 1500", t) else {
-            panic!("the time zones")
-        };
-        assert!(again.tabs[2].selected, "on the chosen zone's region");
-        ui.apply(&mut s, Command::CloseSettings, t);
-        assert_eq!(settings(&ui, &s).title, "Date and time");
-    }
-
-    /// The time set by hand turns each field round its range, the day within its month.
-    #[test]
-    fn steps_the_time_set_by_hand() {
-        let mut draft = TimeDraft::new(
-            Some(DateTime {
-                year: 2028,
-                month: 1,
-                day: 31,
-                hour: 23,
-                minute: 59,
-                second: 30,
-            }),
-            None,
-        );
-        assert_eq!(draft.local.second, 0);
-        draft.step(true);
-        assert_eq!(draft.local.hour, 0);
-        draft.field = TimeField::Minute;
-        draft.step(true);
-        assert_eq!(draft.local.minute, 0);
-        draft.field = TimeField::Month;
-        draft.step(true);
-        // February 2028: 29 days.
-        assert_eq!((draft.local.month, draft.local.day), (2, 29));
-        draft.field = TimeField::Year;
-        draft.step(true);
-        assert_eq!((draft.local.year, draft.local.day), (2029, 28));
-        draft.field = TimeField::Day;
-        draft.step(true);
-        assert_eq!(draft.local.day, 1);
-        draft.step(false);
-        assert_eq!(draft.local.day, 28);
-        draft.field = TimeField::Year;
-        for _ in 0..10 {
-            draft.step(false);
-        }
-        assert_eq!(draft.local.year, 2026);
-    }
-}
+mod tests;

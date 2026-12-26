@@ -1,31 +1,26 @@
 //! CXG Pocketchess and Chess King Pocket Micro De-Luxe. Wiring follows MAME
 //! newcrest/pchess and chessking/pmicrodx (BSD-3-Clause, hap). Key sequences
 //! and segment order follow Sandro Ronco's chessengine interfaces.
+use crate::devices::seg7;
 use crate::{
     cpu::hmcs40::{Bus, Part},
+    devices::leds::LedMatrix,
     follow::{Clocked, Halt, Hands, Shown, target},
     hmcs::{self, Core},
-    keypad::{self, Keypad},
-    leds::Matrix,
-    opponent::{self, Program},
+    opponent::{Program, number_in},
+    player::keypad::{self, Keypad},
+    rom::VerifiedSet,
 };
 use shakmaty::{Chess, Move, Role};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Model {
-    Pocket,
-    Deluxe,
+models! {
+    pub(crate) enum Model {
+        Pocket = "pchess",
+        Deluxe = "pmicrodx",
+    }
 }
 
 impl Model {
-    pub(crate) fn of_set(set: &str) -> Option<Self> {
-        Some(match set {
-            "pchess" => Model::Pocket,
-            "pmicrodx" => Model::Deluxe,
-            _ => return None,
-        })
-    }
-
     // LCD segment pins in digit order, a through g.
     fn wiring(self) -> [[u8; 7]; 4] {
         match self {
@@ -52,7 +47,7 @@ struct Io {
     d: u16,
     segments: u64,
     key: Option<(u8, u8)>,
-    lcd: Matrix<28>,
+    lcd: LedMatrix<28>,
 }
 impl Io {
     fn display(&mut self) {
@@ -70,7 +65,7 @@ impl Io {
         for (i, pin) in self.model.wiring().into_iter().flatten().enumerate() {
             visible |= ((pins >> pin) as u32 & 1) << i;
         }
-        self.lcd.set(self.now, 1, visible);
+        self.lcd.drive(self.now, 1, visible);
     }
     fn keys(&self) -> u8 {
         let Some((row, col)) = self.key else { return 0 };
@@ -112,27 +107,23 @@ impl hmcs::Board for Io {
     }
 }
 #[derive(Clone)]
-struct Machine(Core<Io>);
-pub(crate) fn engine(
-    model: Model,
-    set: &str,
-    rom: &[u8],
-) -> Option<Box<dyn femtochess_engines::Engine>> {
-    let (part, hz) = match model {
-        Model::Pocket => (Part::Hd44820, 400_000),
-        Model::Deluxe => (Part::Hd44868, 800_000),
-    };
-    let io = Io {
-        model,
-        now: 0,
-        d: 0,
-        segments: 0,
-        key: None,
-        lcd: Matrix::new(28),
-    };
-    opponent::engine(set, Machine(Core::new(part, hmcs::image(rom), io, hz)))
-}
+pub(crate) struct Machine(Core<Io>);
 impl Machine {
+    pub(crate) fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let (part, hz) = match model {
+            Model::Pocket => (Part::Hd44820, 400_000),
+            Model::Deluxe => (Part::Hd44868, 800_000),
+        };
+        let io = Io {
+            model,
+            now: 0,
+            d: 0,
+            segments: 0,
+            key: None,
+            lcd: LedMatrix::new(28),
+        };
+        Machine(Core::new(part, hmcs::image(set.bytes()), io, hz))
+    }
     fn key(&mut self, row: u8, col: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         let interval = match self.0.board.model {
             Model::Pocket => 0.5,
@@ -151,24 +142,33 @@ impl Machine {
         let d = self.0.board.lcd.look(self.0.cycles());
         std::array::from_fn(|i| {
             (0..7).fold(0, |bits, j| {
-                bits | (u8::from(d.lit(0, 7 * i as u32 + j, 0.05)) << j)
+                bits | (u8::from(d.lit(0, 7 * i + j, 0.05)) << j)
             })
         })
     }
 }
 impl Program for Machine {
-    fn start(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+    type Model = Model;
+    type Level = u8;
+
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=8)
+    }
+    fn first_level(&self) -> u8 {
+        1
+    }
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.0.run(1.0, stop)?;
-        let Ok(level @ 2..=8) = level.parse::<u8>() else {
+        if level == 1 {
             return Ok(());
-        };
+        }
         match self.0.board.model {
             Model::Pocket => {
                 for _ in 0..8 {
                     self.key(0, 4, stop)?;
                     self.digits();
                     self.0.run(0.1, stop)?;
-                    if self.digits()[0] == keypad::RANKS[usize::from(level - 1)] {
+                    if self.digits()[0] == seg7::RANKS[usize::from(level - 1)] {
                         return Ok(());
                     }
                 }
@@ -192,15 +192,9 @@ impl Clocked for Machine {
     }
 }
 impl Keypad for Machine {
-    fn seconds(&self) -> f64 {
-        self.0.seconds()
-    }
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.0.run(s, stop)
-    }
     fn shown_move(&mut self, p: &Chess) -> Option<Move> {
         let [a, b, c, d] = self.digits();
-        keypad::move_shown(p, keypad::square_shown(a, b), keypad::square_shown(c, d))
+        keypad::move_shown(p, seg7::square(a, b), seg7::square(c, d))
     }
 }
 impl Hands for Machine {

@@ -18,59 +18,31 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
-use shakmaty::{Bitboard, File, Rank, Square};
+use crate::devices::board::Buttons;
+use crate::devices::periodic::Periodic;
+use crate::opponent::{Program, square_named};
+use crate::rom::VerifiedSet;
+use shakmaty::Square;
 
+use crate::devices::leds::{self, Duty, LedMatrix, eight};
 pub use crate::follow::Halt;
-use crate::leds::{Duty, Matrix};
-use crate::m6502::{self, Chip, Core, Every, Hardware};
+use crate::m6502::{self, Chip, Core, Hardware};
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Superstar28k,
-    Turbostar432,
-    /// The Turbostar 432's program dumped from a Superstar 36K.
-    Turbostar432B,
-    /// Another dump, a byte apart in the opening book.
-    Turbostar432C,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        Superstar28k = "sstar28k",
+        Turbostar432 = "tstar432",
+        /// The Turbostar 432's program dumped from a Superstar 36K.
+        Turbostar432B = "tstar432a",
+        /// Another dump, a byte apart in the opening book.
+        Turbostar432C = "tstar432b",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 4] = [
-        Model::Superstar28k,
-        Model::Turbostar432,
-        Model::Turbostar432B,
-        Model::Turbostar432C,
-    ];
-
-    /// The MAME set, the name on the card (`tstar432.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Superstar28k => "sstar28k",
-            Model::Turbostar432 => "tstar432",
-            Model::Turbostar432B => "tstar432a",
-            Model::Turbostar432C => "tstar432b",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Superstar28k => "Superstar 28K 1983",
-            Model::Turbostar432 => "Turbostar 432 1985",
-            Model::Turbostar432B => "Turbostar 432 (2) 1985",
-            Model::Turbostar432C => "Turbostar 432 (3) 1985",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn turbostar(self) -> bool {
         self != Model::Superstar28k
     }
@@ -160,12 +132,10 @@ struct Io {
     /// The mux: a file of the board, or the keys (8 and 9); the LEDs' line.
     mux: u8,
     keys: [u8; 2],
-    /// A pressed square, and when it lets go.
-    pressed: Option<Square>,
-    release: u64,
-    tick: Every,
+    pressed: Buttons,
+    tick: Periodic,
     now: u64,
-    leds: Matrix<LEDS>,
+    leds: LedMatrix<LEDS>,
 }
 
 impl Io {
@@ -177,10 +147,7 @@ impl Io {
 
     fn input(&self) -> u8 {
         match self.mux {
-            file @ 0..8 => match self.pressed {
-                Some(square) if u8::from(square.file()) == file => 1 << u8::from(square.rank()),
-                _ => 0,
-            },
+            file @ 0..8 => self.pressed.file(file),
             8 | 9 => self.keys[usize::from(self.mux & 1)],
             _ => 0,
         }
@@ -210,7 +177,7 @@ impl Io65 for Io {
         } else if address == 0x4000 {
             self.mux = value & 0x0f;
             self.leds
-                .set(self.now, 1 << self.mux, u32::from(!value >> 4 & 7));
+                .drive(self.now, 1 << self.mux, u32::from(!value >> 4 & 7));
         }
     }
 }
@@ -218,11 +185,7 @@ impl Io65 for Io {
 impl Hardware for Io {
     fn next_event(&self) -> u64 {
         let tick = self.tick.at();
-        if self.pressed.is_some() {
-            tick.min(self.release)
-        } else {
-            tick
-        }
+        tick.min(self.pressed.next_event())
     }
 
     fn advance(&mut self, pins: &mut Pins, now: u64) {
@@ -230,9 +193,7 @@ impl Hardware for Io {
         if self.tick.due(now) {
             pins.set_nmi(true);
         }
-        if self.pressed.is_some() && now >= self.release {
-            self.pressed = None;
-        }
+        self.pressed.advance(now);
     }
 }
 
@@ -246,27 +207,12 @@ pub struct Leds {
 }
 
 impl Leds {
-    /// The ranks lit beside the board.
-    pub fn ranks(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&r| self.duty.lit(r, 1, LIT))
-            .fold(Bitboard::EMPTY, |b, r| {
-                b | Bitboard::from_rank(Rank::new(r))
-            })
-    }
-
-    /// The files lit below the board.
-    pub fn files(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&f| self.duty.lit(f, 0, LIT))
-            .fold(Bitboard::EMPTY, |b, f| {
-                b | Bitboard::from_file(File::new(f))
-            })
-    }
-
     /// The square shown: one rank and one file lit.
     pub fn square(&self) -> Option<Square> {
-        (self.ranks() & self.files()).single_square()
+        leds::crossing(
+            eight(|file| self.duty.lit(file, 0, LIT)),
+            eight(|rank| self.duty.lit(rank, 1, LIT)),
+        )
     }
 
     /// The promotion's piece the status LEDs show.
@@ -292,19 +238,12 @@ pub struct Machine {
     inverted: bool,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROMs in order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let image: Box<[u8; 0x10000]> = crate::image::exact(model.image(set), 0xff);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let image: Box<[u8; 0x10000]> = crate::image::exact(model.image(set.bytes()), 0xff);
         let period = if model.turbostar() { 0x4000 } else { 0x2000 };
         let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(image), 0x1000);
         mem.map.ram(0x0000, 0x3fff, |a| Io::ram_index(a) & 0x0fff);
@@ -316,11 +255,10 @@ impl Machine {
             rom_start: model.rom_start(),
             mux: 0,
             keys: [0; 2],
-            pressed: None,
-            release: 0,
-            tick: Every::cycles(period),
+            pressed: Buttons::default(),
+            tick: Periodic::every(period),
             now: 0,
-            leds: Matrix::new(3),
+            leds: LedMatrix::new(3),
         };
         let chip = if model.turbostar() {
             Chip::Rockwell
@@ -336,17 +274,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let cycles = (seconds * self.model.clock() as f64) as u64;
-        m6502::run(&mut self.core, cycles, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -377,8 +304,7 @@ impl Machine {
         let square = self.on_board(square);
         let delay = self.model.clock() * 150 / 1000;
         let io = self.core.io_mut();
-        io.pressed = Some(square);
-        io.release = io.now + delay;
+        io.pressed.press(square, io.now, delay);
         self.run(seconds, stop)
     }
 
@@ -393,11 +319,10 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
-use crate::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
+use crate::follow::{Clocked, Hands, Shown};
+use crate::player::pressure::{self, FINGER, LOOK, PAUSE, PressureBoard};
 
 impl Machine {
     /// Sets the level after New Game: Level, its square pressed (and Level again on the
@@ -423,14 +348,6 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -470,11 +387,12 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let cycles = (seconds * self.model.clock() as f64) as u64;
+        m6502::run(&mut self.core, cycles, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.cycles() as f64 / self.model.clock() as f64
     }
 }
 
@@ -505,119 +423,30 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on, New Game pressed and set to `level`.
-fn switched_on(fresh: &Machine, level: Square, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(m.model.boot(), stop)?;
-    m.press(Key::NewGame, FINGER, stop)?;
-    m.run(1.0, stop)?;
-    m.set_level(level, stop)?;
-    Ok(m)
-}
-
-/// A level as the machine's keys set it: a square of the board, `a1` to `h8`.
-pub fn parse_level(level: &str) -> Option<Square> {
-    level.trim().to_ascii_lowercase().parse::<Square>().ok()
-}
-
-/// A Superstar or Turbostar playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Superstar {
-    model: Model,
-    fresh: Machine,
-    level: Square,
-    follower: Follower<Machine>,
-}
-
-impl Superstar {
-    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
-        self.fresh.core.mem_mut().cartridge(0x4000, data);
-        self
-    }
-
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level` (a square, `a1`
-    /// to `h8`; `a1` if it is not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Superstar {
-        Superstar {
-            model,
-            fresh: Machine::new(model, set),
-            level: parse_level(level).unwrap_or(Square::A1),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Superstar {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = Square;
 
     /// `Level`: a square of the board, `a1` to `h8`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = parse_level(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
+    fn level(&self, text: &str) -> Option<Square> {
+        square_named(text)
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
+    fn first_level(&self) -> Square {
+        Square::A1
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
+    /// The machine switched on, New Game pressed and set to `level`.
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(self.model.boot(), stop)?;
+        self.press(Key::NewGame, FINGER, stop)?;
+        self.run(1.0, stop)?;
+        self.set_level(level, stop)?;
+        Ok(())
     }
 
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        self.core.mem_mut().cartridge(0x4000, cartridge.bytes());
+        true
     }
 }

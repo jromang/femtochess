@@ -73,6 +73,7 @@ femtochess-audio = { path = "../crates/audio" }
 femtochess-core = { path = "../crates/core" }
 femtochess-eboard-proto = { path = "../crates/eboard-proto" }
 femtochess-engines = { path = "../crates/engines" }
+femtochess-http-server = { path = "../crates/http-server" }
 femtochess-lichess = { path = "../crates/lichess" }
 femtochess-maia3 = { path = "../crates/maia3" }
 femtochess-otree = { path = "../crates/otree" }
@@ -82,6 +83,7 @@ femtochess-remote = { path = "../crates/remote" }
 femtochess-retro = { path = "../crates/retro" }
 femtochess-sdpack = { path = "../crates/sdpack" }
 femtochess-tablebase = { path = "../crates/tablebase" }
+femtochess-test-support = { path = "../crates/test-support" }
 femtochess-update = { path = "../crates/update" }
 femtochess-voice-recorder = { path = "../crates/voice-recorder" }
 femtochess-web = { path = "../crates/web" }
@@ -92,7 +94,9 @@ sha2 = "0.11"
 shakmaty = "0.30"
 
 [dev-dependencies]
-femtochess-test-support = { path = "../crates/test-support" }
+# The int8 weights' writer, for the seeds.
+femtochess-maia3 = { path = "../crates/maia3", features = ["builder"] }
+femtochess-polyglot = { path = "../crates/polyglot" }
 opus-pure = "0.2.6"
 
 [profile.release]
@@ -186,6 +190,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "request_head"
+path = "targets/request_head.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "rom_archive"
 path = "targets/rom_archive.rs"
 test = false
@@ -221,8 +232,8 @@ doc = false
 bench = false
 
 [[bin]]
-name = "web_request"
-path = "targets/web_request.rs"
+name = "web_api"
+path = "targets/web_api.rs"
 test = false
 doc = false
 bench = false

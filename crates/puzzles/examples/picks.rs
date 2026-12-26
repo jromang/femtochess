@@ -6,6 +6,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::rc::Rc;
 
 use femtochess_puzzles::{Puzzles, THEMES, Wanted, handled};
+use femtochess_random::Xorshift64;
 use shakmaty::{Board, Position};
 
 /// A file that counts what is read of it.
@@ -44,7 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 themes: theme.map_or(0, |i| 1 << i),
                 pieces,
             };
-            let (mut board, mut random) = (Board::new(), 7);
+            let (mut board, mut random) = (Board::new(), Xorshift64::new(7));
             let mut done: Vec<String> = Vec::new();
             let (mut hands, mut most, mut off) = (0, 0, 0);
             for i in 0..21 {

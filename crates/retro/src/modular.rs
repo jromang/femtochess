@@ -3,9 +3,8 @@
 //! Vancouver 1991, Genius 1993, and Richard Lang's London upgrade of 1996), the tournament
 //! machines on a 68030 (TM Lyon, TM Vancouver, TM London…), and the Berlin and Berlin
 //! Professional. The hardware follows MAME's drivers (`src/mame/hegenerglaser/modular.cpp`,
-//! `modular_tm.cpp`, `berlin.cpp`, `mboard.cpp`, `mdisplay2.cpp`, and the HD44780 of
-//! `src/devices/video/hd44780.cpp`; BSD-3-Clause, copyright Dirk Verwiebe, Cowering, Sandro
-//! Ronco, hap):
+//! `modular_tm.cpp`, `berlin.cpp`, `mboard.cpp`, `mdisplay2.cpp`; BSD-3-Clause, copyright Dirk
+//! Verwiebe, Cowering, Sandro Ronco, hap):
 //!
 //! - a 68000 at 12.288 MHz (16 bit modules, Berlin), a 68020 at 12.288 MHz (32 bit modules), a
 //!   68EC020 at 24.576 MHz (Berlin Professional), a 68EC030 at 33.333 or 66.666 MHz (Genius, 20 wait
@@ -42,58 +41,64 @@ pub(crate) use profile::BERLIN_PRO;
 pub(crate) use profile::{GENIUS, MODULE, TOURNAMENT};
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use m68k::{IackResponse, Processor, Size};
-use shakmaty::{Bitboard, Rank};
+use shakmaty::Bitboard;
 
 use crate::bus68k::{Bus68k, Io68k, Pins};
+use crate::devices::board::START;
+use crate::devices::hd44780::Hd44780;
+use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 pub use crate::follow::Halt;
-use crate::run68k::{Leds, Timebase, ranks_of};
+use crate::opponent::Program;
+use crate::player::steady::Steady;
+use crate::rom::VerifiedSet;
+use crate::run68k::{Timebase, ranks_of};
 
-/// The machines of this family, by their ROM set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Alm16,
-    Port32,
-    Port32Oc,
-    Port32a,
-    Port32aOc,
-    Port32b,
-    Port32bOc,
-    Port16,
-    Lyon32,
-    Lyon32Oc,
-    Lyon16,
-    Lyon16a,
-    Van32,
-    Van32Oc,
-    Van16,
-    Gen32,
-    Gen32Oc,
-    Gen32a,
-    Gen32aOc,
-    Gen32l,
-    Gen32lOc,
-    Lond32,
-    Lond32Oc,
-    Lond16,
-    Port32t,
-    Lyon32t,
-    Lyon32t8,
-    Van32t,
-    Van32t8,
-    Berl32t8p,
-    Lond32t,
-    Lond32t8,
-    Berl16,
-    Berl16Oc,
-    Berl16a,
-    Berl16aOc,
-    Berl16l,
-    Berl16lOc,
-    Berlinp,
-    Berlinpl,
+models! {
+    /// The machines of this family, by their ROM set.
+    pub enum Model {
+        Alm16 = "alm16",
+        Port32 = "port32",
+        Port32Oc = "port32_oc",
+        Port32a = "port32a",
+        Port32aOc = "port32a_oc",
+        Port32b = "port32b",
+        Port32bOc = "port32b_oc",
+        Port16 = "port16",
+        Lyon32 = "lyon32",
+        Lyon32Oc = "lyon32_oc",
+        Lyon16 = "lyon16",
+        Lyon16a = "lyon16a",
+        Van32 = "van32",
+        Van32Oc = "van32_oc",
+        Van16 = "van16",
+        Gen32 = "gen32",
+        Gen32Oc = "gen32_oc",
+        Gen32a = "gen32a",
+        Gen32aOc = "gen32a_oc",
+        Gen32l = "gen32l",
+        Gen32lOc = "gen32l_oc",
+        Lond32 = "lond32",
+        Lond32Oc = "lond32_oc",
+        Lond16 = "lond16",
+        Port32t = "port32t",
+        Lyon32t = "lyon32t",
+        Lyon32t8 = "lyon32t8",
+        Van32t = "van32t",
+        Van32t8 = "van32t8",
+        Berl32t8p = "berl32t8p",
+        Lond32t = "lond32t",
+        Lond32t8 = "lond32t8",
+        Berl16 = "berl16",
+        Berl16Oc = "berl16_oc",
+        Berl16a = "berl16a",
+        Berl16aOc = "berl16a_oc",
+        Berl16l = "berl16l",
+        Berl16lOc = "berl16l_oc",
+        Berlinp = "berlinp",
+        Berlinpl = "berlinpl",
+    }
 }
 
 /// The boards the programs run on.
@@ -116,146 +121,6 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 40] = [
-        Model::Alm16,
-        Model::Port32,
-        Model::Port32Oc,
-        Model::Port32a,
-        Model::Port32aOc,
-        Model::Port32b,
-        Model::Port32bOc,
-        Model::Port16,
-        Model::Lyon32,
-        Model::Lyon32Oc,
-        Model::Lyon16,
-        Model::Lyon16a,
-        Model::Van32,
-        Model::Van32Oc,
-        Model::Van16,
-        Model::Gen32,
-        Model::Gen32Oc,
-        Model::Gen32a,
-        Model::Gen32aOc,
-        Model::Gen32l,
-        Model::Gen32lOc,
-        Model::Lond32,
-        Model::Lond32Oc,
-        Model::Lond16,
-        Model::Port32t,
-        Model::Lyon32t,
-        Model::Lyon32t8,
-        Model::Van32t,
-        Model::Van32t8,
-        Model::Berl32t8p,
-        Model::Lond32t,
-        Model::Lond32t8,
-        Model::Berl16,
-        Model::Berl16Oc,
-        Model::Berl16a,
-        Model::Berl16aOc,
-        Model::Berl16l,
-        Model::Berl16lOc,
-        Model::Berlinp,
-        Model::Berlinpl,
-    ];
-
-    /// The ROM set, the name on the card (`van32.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Alm16 => "alm16",
-            Model::Port32 => "port32",
-            Model::Port32Oc => "port32_oc",
-            Model::Port32a => "port32a",
-            Model::Port32aOc => "port32a_oc",
-            Model::Port32b => "port32b",
-            Model::Port32bOc => "port32b_oc",
-            Model::Port16 => "port16",
-            Model::Lyon32 => "lyon32",
-            Model::Lyon32Oc => "lyon32_oc",
-            Model::Lyon16 => "lyon16",
-            Model::Lyon16a => "lyon16a",
-            Model::Van32 => "van32",
-            Model::Van32Oc => "van32_oc",
-            Model::Van16 => "van16",
-            Model::Gen32 => "gen32",
-            Model::Gen32Oc => "gen32_oc",
-            Model::Gen32a => "gen32a",
-            Model::Gen32aOc => "gen32a_oc",
-            Model::Gen32l => "gen32l",
-            Model::Gen32lOc => "gen32l_oc",
-            Model::Lond32 => "lond32",
-            Model::Lond32Oc => "lond32_oc",
-            Model::Lond16 => "lond16",
-            Model::Port32t => "port32t",
-            Model::Lyon32t => "lyon32t",
-            Model::Lyon32t8 => "lyon32t8",
-            Model::Van32t => "van32t",
-            Model::Van32t8 => "van32t8",
-            Model::Berl32t8p => "berl32t8p",
-            Model::Lond32t => "lond32t",
-            Model::Lond32t8 => "lond32t8",
-            Model::Berl16 => "berl16",
-            Model::Berl16Oc => "berl16_oc",
-            Model::Berl16a => "berl16a",
-            Model::Berl16aOc => "berl16a_oc",
-            Model::Berl16l => "berl16l",
-            Model::Berl16lOc => "berl16l_oc",
-            Model::Berlinp => "berlinp",
-            Model::Berlinpl => "berlinpl",
-        }
-    }
-
-    /// The machine's name for the screens: the program, its version or board when the set has
-    /// several, and its year.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Alm16 => "Almeria 16 Bit 1988",
-            Model::Port32 => "Portorose 32 Bit 1989",
-            Model::Port32Oc => "Portorose 32 Bit (v1.04, 24 MHz) 1989",
-            Model::Port32a => "Portorose 32 Bit (v1.03) 1989",
-            Model::Port32aOc => "Portorose 32 Bit (v1.03, 24 MHz) 1989",
-            Model::Port32b => "Portorose 32 Bit (v1.01) 1989",
-            Model::Port32bOc => "Portorose 32 Bit (v1.01, 24 MHz) 1989",
-            Model::Port16 => "Portorose 16 Bit 1989",
-            Model::Lyon32 => "Lyon 32 Bit 1990",
-            Model::Lyon32Oc => "Lyon 32 Bit (24 MHz) 1990",
-            Model::Lyon16 => "Lyon 16 Bit 1990",
-            Model::Lyon16a => "Lyon 16 Bit (v2.07) 1990",
-            Model::Van32 => "Vancouver 32 Bit 1991",
-            Model::Van32Oc => "Vancouver 32 Bit (24 MHz) 1991",
-            Model::Van16 => "Vancouver 16 Bit 1991",
-            Model::Gen32 => "Genius 68030 1993",
-            Model::Gen32Oc => "Genius 68030 (v4.01, 66 MHz) 1993",
-            Model::Gen32a => "Genius 68030 (v4.00) 1993",
-            Model::Gen32aOc => "Genius 68030 (v4.00, 66 MHz) 1993",
-            Model::Gen32l => "Genius 68030 (London) 1996",
-            Model::Gen32lOc => "Genius 68030 (London, 66 MHz) 1996",
-            Model::Lond32 => "London 32 Bit 1996",
-            Model::Lond32Oc => "London 32 Bit (24 MHz) 1996",
-            Model::Lond16 => "London 16 Bit 1996",
-            Model::Port32t => "Portorose 68030 1989",
-            Model::Lyon32t => "Lyon 68030 1990",
-            Model::Lyon32t8 => "TM Lyon 1990",
-            Model::Van32t => "Vancouver 68030 1991",
-            Model::Van32t8 => "TM Vancouver 1991",
-            Model::Berl32t8p => "TM Berlin (prototype) 1991",
-            Model::Lond32t => "London 68030 1996",
-            Model::Lond32t8 => "TM London 1996",
-            Model::Berl16 => "Berlin 68000 1992",
-            Model::Berl16Oc => "Berlin 68000 (v0.03, 24 MHz) 1992",
-            Model::Berl16a => "Berlin 68000 (v0.02) 1992",
-            Model::Berl16aOc => "Berlin 68000 (v0.02, 24 MHz) 1992",
-            Model::Berl16l => "Berlin 68000 (London) 1996",
-            Model::Berl16lOc => "Berlin 68000 (London, 24 MHz) 1996",
-            Model::Berlinp => "Berlin Professional 1994",
-            Model::Berlinpl => "Berlin Professional (London) 1996",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn board(self) -> Board {
         match self {
             Model::Alm16
@@ -327,7 +192,7 @@ impl Model {
     }
 
     /// The periodic interrupt: its frequency and its level.
-    fn interrupt(self) -> (u64, u8) {
+    fn interrupt(self) -> (u32, u8) {
         // The modified 68020 modules and 1992 Berlin ROMs double their
         // timer divisors. With the original interrupt rate their chess
         // clocks run at half speed. Berlin London keeps its original ROM.
@@ -421,115 +286,6 @@ fn port_bit(board: Board, button: Button) -> (usize, u8) {
     }
 }
 
-// ---- The display ----
-
-/// The HD44780 LCD controller, as far as the programs use it: its display RAM written in 8 bit
-/// mode, the address counter moving after each write. What the program writes into the
-/// character generator (the pieces' shapes) is not kept: the characters are read by number.
-#[derive(Clone, Debug)]
-struct Hd44780 {
-    ddram: [u8; 0x80],
-    /// The address counter.
-    ac: u8,
-    /// Writes go to the character generator's RAM.
-    cgram_active: bool,
-    /// The address counter goes down after a write.
-    decrement: bool,
-    two_lines: bool,
-}
-
-impl Hd44780 {
-    fn new() -> Hd44780 {
-        Hd44780 {
-            ddram: [b' '; 0x80],
-            ac: 0,
-            cgram_active: false,
-            decrement: false,
-            two_lines: false,
-        }
-    }
-
-    /// The address counter kept in the display RAM: two lines of 40 characters at `$00` and
-    /// `$40`, or one of 80.
-    fn correct_ac(&mut self, ac: i32) {
-        self.ac = if self.cgram_active {
-            (ac & 0x3f) as u8
-        } else {
-            let max = if self.two_lines { 0x67 } else { 0x4f };
-            let ac = if ac > max {
-                ac - (max + 1)
-            } else if ac < 0 {
-                max
-            } else if self.two_lines && ac > 0x27 && ac < 0x40 {
-                0x40 + (ac - 0x28)
-            } else {
-                ac
-            };
-            (ac & 0x7f) as u8
-        };
-    }
-
-    fn step_ac(&mut self) {
-        let ac = i32::from(self.ac);
-        if !self.cgram_active && self.two_lines && self.decrement && ac == 0x40 {
-            self.ac = 0x27;
-        } else {
-            self.correct_ac(if self.decrement { ac - 1 } else { ac + 1 });
-        }
-    }
-
-    fn control(&mut self, data: u8) {
-        if data & 0x80 != 0 {
-            self.cgram_active = false;
-            self.correct_ac(i32::from(data & 0x7f));
-        } else if data & 0x40 != 0 {
-            self.cgram_active = true;
-            self.ac = data & 0x3f;
-        } else if data & 0x20 != 0 {
-            self.two_lines = data & 0x08 != 0;
-            self.correct_ac(i32::from(self.ac));
-        } else if data & 0x10 != 0 {
-            // A cursor shift moves the address; a display shift only what is seen.
-            if data & 0x08 == 0 {
-                let ac = i32::from(self.ac);
-                if !self.cgram_active && self.two_lines && data & 0x04 == 0 && ac == 0x40 {
-                    self.ac = 0x27;
-                } else {
-                    self.correct_ac(if data & 0x04 != 0 { ac + 1 } else { ac - 1 });
-                }
-            }
-        } else if data & 0x08 != 0 {
-            // Display on or off, cursor, blinking: nothing to keep.
-        } else if data & 0x04 != 0 {
-            self.decrement = data & 0x02 == 0;
-        } else if data & 0x02 != 0 {
-            self.ac = 0;
-            self.cgram_active = false;
-            self.decrement = false;
-        } else if data & 0x01 != 0 {
-            self.ac = 0;
-            self.cgram_active = false;
-            self.decrement = false;
-            self.ddram = [b' '; 0x80];
-        }
-    }
-
-    fn data(&mut self, data: u8) {
-        if !self.cgram_active {
-            self.ddram[usize::from(self.ac & 0x7f)] = data;
-        }
-        self.step_ac();
-    }
-
-    /// A line's 16 characters as the display RAM holds them.
-    fn line(&self, line: usize) -> [u8; 16] {
-        let mut chars = [b' '; 16];
-        let start = if line == 0 { 0 } else { 0x40 };
-        chars.copy_from_slice(&self.ddram[start..start + 16]);
-        chars
-    }
-}
-
 // ---- The memory and the I/O ----
 
 /// A region of memory: its first address and its bytes.
@@ -608,7 +364,7 @@ struct Io {
     /// Keys held down, by port (bits as the program reads them).
     keys: [u8; 3],
     /// Board LEDs seen at the looks.
-    lit: Leds,
+    lit: LedSampler<8, 64>,
 }
 
 impl Io {
@@ -648,11 +404,7 @@ impl Io {
 
     fn display_control(&mut self, data: u8) {
         if data & 0x02 != 0 && self.control & 0x02 == 0 {
-            if data & 0x01 != 0 {
-                self.lcd.data(self.latch);
-            } else {
-                self.lcd.control(self.latch);
-            }
+            self.lcd.write(data & 0x01 != 0, self.latch);
         }
         self.control = data;
     }
@@ -816,12 +568,7 @@ impl Io68k for Io {
 
     /// The board LEDs lit now: a selected rank and a set bit of the LED byte for the file.
     fn sample(&mut self) {
-        let lit = if self.leds == 0 {
-            0
-        } else {
-            (u64::from(self.leds) * 0x0101_0101_0101_0101) & ranks_of(self.mux)
-        };
-        self.lit.sample(lit);
+        self.lit.sample(u32::from(!self.mux), u32::from(self.leds));
     }
 }
 
@@ -838,19 +585,13 @@ pub struct Machine {
     time: Timebase,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces in the starting position (`rom`: the bytes the CPU
     /// reads from address 0, [`Model::image`]).
-    pub fn new(model: Model, rom: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom = &model.image(set.bytes())[..];
         let board = model.board();
         let region = |base: u32, size: usize| Region {
             base,
@@ -874,10 +615,7 @@ impl Machine {
         } else {
             0
         };
-        let start = Bitboard::from_rank(Rank::First)
-            | Bitboard::from_rank(Rank::Second)
-            | Bitboard::from_rank(Rank::Seventh)
-            | Bitboard::from_rank(Rank::Eighth);
+        let start = START;
         let table = matches!(board, Board::TmV | Board::TmT)
             .then(|| Arc::new(Mutex::new(std::mem::take(&mut ram2.bytes))));
         let mut mem = Memory {
@@ -898,7 +636,7 @@ impl Machine {
         let mut io = Io {
             board,
             nvram: Box::new([0; 0x2000]),
-            lcd: Hd44780::new(),
+            lcd: Hd44780::default(),
             latch: 0,
             control: 0,
             mux: 0xff,
@@ -909,7 +647,7 @@ impl Machine {
                 start
             },
             keys: [0; 3],
-            lit: Leds::default(),
+            lit: LedSampler::default(),
         };
         let mut cpu = Processor::new(match board {
             Board::M16 | Board::Berlin => m68k::Model::M68000,
@@ -942,26 +680,9 @@ impl Machine {
         self.model
     }
 
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.time.seconds()
-    }
-
     /// The CPU's instructions since the machine was switched on.
     pub fn instructions(&self) -> u64 {
         self.time.instructions()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let table = self.mem.table.clone();
-        let mut locked = table
-            .as_ref()
-            .map(|t| t.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
-        let bus = &mut self
-            .mem
-            .bus(&mut self.pins, &mut self.io, locked.as_deref_mut());
-        self.time.run(&mut self.cpu, bus, seconds, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -993,7 +714,7 @@ impl Machine {
 
     /// The board LEDs seen lit since the last call.
     pub fn take_lit(&mut self) -> Bitboard {
-        self.io.lit.take()
+        self.io.lit.take(BOARD_SHARE).squares()
     }
 
     /// The display's two lines, as the display RAM holds them: ASCII, and the program's own
@@ -1022,13 +743,11 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position, Role, Square};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
-use crate::mephisto::Key;
-use crate::pressure::{self, PressureBoard};
-use crate::sensors::{self, SensorBoard};
+use crate::follow::{Clocked, Hands, Shown, move_from_to};
+use crate::player::pressure::{self, PressureBoard};
+use crate::player::sensors::{self, SensorBoard};
 
 /// How long a finger stays on a key (as Ronco's interface for the Berlins: a key pressed
 /// for less is missed after another; held much longer, it repeats).
@@ -1231,9 +950,7 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Option<Shown> {
         let start = self.seconds();
-        let mut steady = 0;
-        let mut last = None;
-        let mut since = start;
+        let mut steady = Steady::new(STEADY, start);
         self.led_move(position);
         while self.seconds() - start < longest {
             self.run(LOOK, stop).ok()?;
@@ -1241,15 +958,8 @@ impl Machine {
                 return None;
             }
             let shown = self.led_move(position);
-            if shown.is_some() && shown == last {
-                steady += 1;
-            } else {
-                steady = 0;
-                since = self.seconds();
-            }
-            last = shown;
-            if steady >= STEADY {
-                return shown.map(|m| Shown { m, at: since });
+            if let Some((m, at)) = steady.look(shown, self.seconds()) {
+                return Some(Shown { m, at });
             }
         }
         None
@@ -1257,23 +967,6 @@ impl Machine {
 }
 
 impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
-    /// The display module has ENT and CL of the modular keys, no others.
-    fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        match key {
-            Key::Ent => Machine::press(self, Button::Ent, seconds, stop),
-            Key::Cl => Machine::press(self, Button::Cl, seconds, stop),
-            _ => Machine::run(self, seconds, stop),
-        }
-    }
-
     fn set_square(
         &mut self,
         square: Square,
@@ -1284,39 +977,16 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        self.text()
-    }
-
-    /// No 7-segment digits.
-    fn display(&self) -> [u8; 4] {
-        [0; 4]
-    }
-
-    /// The promotion is told by [`Machine::tell_promotion`], not by one key.
-    fn promotion_key(&self, _role: Role) -> Key {
-        Key::Ent
-    }
-
-    /// The machine's promotion is read on the display with its move.
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        None
-    }
-
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         self.led_move(position)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.tell_promotion(role, stop)
     }
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -1339,11 +1009,18 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let table = self.mem.table.clone();
+        let mut locked = table
+            .as_ref()
+            .map(|t| t.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+        let bus = &mut self
+            .mem
+            .bus(&mut self.pins, &mut self.io, locked.as_deref_mut());
+        self.time.run(&mut self.cpu, bus, seconds, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.time.seconds()
     }
 }
 
@@ -1394,119 +1071,33 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level`, at the starting position.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    if let Some(table) = &m.mem.table {
-        table
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .fill(0);
-    }
-    m.wait_ready(stop)?;
-    if parse_level(level) != parse_level(m.model.first_level()) && !m.set_level(level, stop)? {
-        return Err(Halt::Crashed);
-    }
-    Ok(m)
-}
-
-/// A Mephisto with the two-line display playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Modular {
-    model: Model,
-    fresh: Machine,
-    /// As the menu shows it: `NORML 01`.
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Modular {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into the CPU's
-    /// bytes by [`Model::image`]), at `level` as the menu shows it (`NORML 01`, `BLITZ 02`).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Modular {
-        Modular {
-            model,
-            fresh: Machine::new(model, &model.image(set)),
-            // None given: the level the machine starts at.
-            level: match level.trim() {
-                "" => model.first_level().to_string(),
-                level => level.to_string(),
-            },
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Modular {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: as the menu shows it, a kind and a number (`NORML 01`, `BLITZ 02`, `TURN 00`).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<String> {
+        parse_level(text).map(|(kind, number)| format!("{kind} {number:02}"))
+    }
+
+    fn first_level(&self) -> String {
+        self.model.first_level().to_owned()
+    }
+
+    /// The machine switched on and set to `level`, at the starting position.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        if let Some(table) = &self.mem.table {
+            table
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .fill(0);
         }
-        let value = value.trim();
-        if name.eq_ignore_ascii_case("level")
-            && parse_level(value).is_some()
-            && parse_level(value) != parse_level(&self.level)
+        self.wait_ready(stop)?;
+        if parse_level(&level) != parse_level(self.model.first_level())
+            && !self.set_level(&level, stop)?
         {
-            self.level = value.to_string();
-            self.follower.clear();
+            return Err(Halt::Crashed);
         }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

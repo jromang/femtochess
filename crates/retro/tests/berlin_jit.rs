@@ -26,7 +26,7 @@ fn the_berlin_programs_fit_in_one_rv32_region() {
         let archive = femtochess_test_support::rom_archive(rom::archive_set(model.set()));
         let bytes = rom::load_set(&archive, model.set());
         let bytes = bytes.unwrap_or_else(|| panic!("{model:?}: an incomplete archive"));
-        let _machine = Machine::new(model, &model.image(&bytes));
+        let _machine = Machine::new(model, &bytes);
         assert!(COMPILED.swap(false, Ordering::Relaxed), "{model:?}");
     }
 }

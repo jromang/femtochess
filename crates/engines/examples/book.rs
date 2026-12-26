@@ -4,7 +4,8 @@
 use std::fs::File;
 use std::io::BufReader;
 
-use femtochess_engines::polyglot::{Book, key};
+use femtochess_engines::polyglot::Book;
+use femtochess_polyglot::key;
 use shakmaty::san::San;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};

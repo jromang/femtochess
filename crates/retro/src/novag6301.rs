@@ -24,49 +24,29 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 
-/// The machines of these drivers, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    ConstellationJr,
-    Accord,
-    Mentor16,
+models! {
+    /// The machines of these drivers, by their MAME set.
+    pub enum Model {
+        ConstellationJr = "constjr",
+        Accord = "accord",
+        Mentor16 = "mentor16",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 3] = [Model::ConstellationJr, Model::Accord, Model::Mentor16];
-
-    /// The MAME set, the name on the card (`constjr.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::ConstellationJr => "constjr",
-            Model::Accord => "accord",
-            Model::Mentor16 => "mentor16",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::ConstellationJr => "Constellation Junior 1985",
-            Model::Accord => "Accord 1987",
-            Model::Mentor16 => "Mentor 16 1989",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn variant(self) -> Variant {
         match self {
             Model::ConstellationJr => Variant::Hd6301V1,
@@ -92,7 +72,7 @@ impl Model {
             0x1000
         };
         let set = &set[..set.len().min(size)];
-        crate::hitachi::image(&[(0x4000 - size, set)])
+        crate::image::placed(&[(0x4000 - size, set)])
     }
 
     /// How long a pressed square reads pressed (MAME's sensor board delay), in seconds.
@@ -178,17 +158,15 @@ struct Io {
     /// The board's ranks selected (a high bit each), and the keys' line (bit 8).
     mux: u16,
     keys: [u8; 2],
-    squares: Squares,
+    pressed: Buttons,
     /// The LED rows selected (a high bit each) and their columns.
     led_rows: u8,
     led_columns: u8,
-    lamps: Lamps,
+    lamps: LedMatrix<256>,
     /// The Mentor 16's LCD: its segments (P1, P4) and commons (P3), and their on-times.
     lcd_segments: u16,
     lcd_commons: u8,
-    lcd: Lamps,
-    /// When the LCD was last looked at.
-    lcd_looked: u64,
+    lcd: LedMatrix<256>,
     /// The Mentor 16's piezo as read back, and the level its rising edge reaches it at.
     piezo: u8,
     piezo_next: u8,
@@ -218,33 +196,30 @@ impl Io {
         } else {
             self.lcd_segments
         };
-        self.lcd
-            .drive(self.now, u16::from(self.lcd_commons >> 4), segments);
+        self.lcd.drive(
+            self.now,
+            u32::from(self.lcd_commons >> 4),
+            u32::from(segments),
+        );
     }
 
     fn update_lamps(&mut self) {
         self.lamps.drive(
             self.now,
-            u16::from(self.led_rows),
-            u16::from(self.led_columns),
+            u32::from(self.led_rows),
+            u32::from(self.led_columns),
         );
     }
 
     /// The selected ranks' pressed squares, a high bit per file: bit n the file n (Mentor 16),
     /// or the file 7 − n (Constellation Junior, Accord).
     fn board(&self) -> u8 {
-        let mut data = 0;
-        let mut ranks = self.mux as u8;
-        while ranks != 0 {
-            let i = ranks.trailing_zeros();
-            ranks &= ranks - 1;
-            data |= if self.model == Model::Mentor16 {
-                self.squares.pressed_on_rank(i ^ 7)
-            } else {
-                self.squares.pressed_on_rank(i).reverse_bits()
-            };
+        let ranks = self.mux as u8;
+        if self.model == Model::Mentor16 {
+            self.pressed.on_ranks(ranks.reverse_bits())
+        } else {
+            self.pressed.on_ranks(ranks).reverse_bits()
         }
-        data
     }
 
     /// The Constellation Junior's and the Accord's inputs: the keys on the ninth line, the
@@ -324,11 +299,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event()
+        self.pressed.next_event()
     }
 
     fn service(&mut self, _cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -337,35 +312,26 @@ impl Io63 for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on for the first time (its memory blank), from its set's ROM
     /// (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let variant = model.variant();
         let io = Io {
             model,
             mux: 0,
             keys: [0; 2],
-            squares: Squares::default(),
+            pressed: Buttons::default(),
             led_rows: 0,
             led_columns: 0,
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(16),
             lcd_segments: 0,
             lcd_commons: 0,
-            lcd: Lamps::default(),
-            lcd_looked: 0,
+            lcd: LedMatrix::new(16),
             piezo: 0,
             piezo_next: 0,
             piezo_at: u64::MAX,
@@ -375,7 +341,7 @@ impl Machine {
         let rom_base = u32::from(variant.rom_base().unwrap_or(0xc000));
         let memories = Memories {
             map: Map::new().window(rom_base..0x1_0000, rom_base & 0x3fff),
-            rom: model.image(set),
+            rom: model.image(set.bytes()),
             ram: 0,
         };
         let mut core = Core::new(variant, io, model.crystal(), memories);
@@ -383,25 +349,11 @@ impl Machine {
             // P62 and P63 read the piezo, outputs as they are.
             core.cpu.set_input_override(6, 0x0c);
         }
-        Machine {
-            model,
-            core,
-            looked: 0,
-        }
+        Machine { model, core }
     }
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -420,10 +372,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + self.core.cycles_in(self.model.delay());
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(self.model.delay()));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
@@ -432,32 +382,22 @@ impl Machine {
     pub fn lcd(&mut self) -> [u8; 8] {
         let now = self.core.cycles();
         let board = &mut self.core.board;
-        let since = std::mem::replace(&mut board.lcd_looked, now);
-        let lcd = board.lcd.take(since, now);
-        let on = |common: usize, segment: usize| u8::from(lcd.duty(common, segment) > LCD_ON);
-        std::array::from_fn(|k| {
-            let d = 2 * k;
-            on(0, d | 1)
-                | on(1, d | 1) << 1
-                | on(2, d | 1) << 2
-                | on(3, d) << 3
-                | on(2, d) << 4
-                | on(0, d) << 5
-                | on(1, d) << 6
+        let lcd = board.lcd.look(now);
+        std::array::from_fn(|n| {
+            seg7::on_four_commons(|common, line| lcd.duty(common, 2 * n + line) > LCD_ON)
         })
     }
 
     /// The LEDs since the last look: three rows of eight (Ronco's interfaces: the files' row
     /// and the ranks' row, column n for the n-th file or rank).
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lamps.take(since, now)
+        self.core.board.lamps.look(now)
     }
 
     /// The files and the ranks lit in `leds`: column n the n-th file or rank, the 8 − n-th on the
     /// Mentor 16 (whose columns are the board's select lines, the eighth rank first).
-    fn lit(&self, leds: &Lights) -> (Vec<File>, Vec<Rank>) {
+    fn lit(&self, leds: &Duty<256>) -> (Vec<File>, Vec<Rank>) {
         let (files, ranks) = self.model.led_rows();
         let column = |n: u32| {
             if self.model == Model::Mentor16 {
@@ -497,11 +437,10 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{Chess, Move, Position};
+use shakmaty::{Chess, Move};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
-use crate::pressure::{self, FINGER, PAUSE, PressureBoard};
+use crate::follow::{Clocked, Hands, Shown};
+use crate::player::pressure::{self, FINGER, PAUSE, PressureBoard};
 
 /// An LED on for this share of a look is lit.
 const LIT: f32 = 0.03;
@@ -515,7 +454,7 @@ const SETTLE: f64 = 1.0;
 /// A level: a square pressed after Set Level (Accord, Mentor 16), or a number of Set Level
 /// presses (Constellation Junior).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Level {
+pub enum Level {
     Square(Square),
     Number(u8),
 }
@@ -608,14 +547,6 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -645,11 +576,11 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        self.core.run(seconds, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.seconds()
     }
 }
 
@@ -687,114 +618,27 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interfaces: no New Game, the level set
-/// if it is not the first).
-fn switched_on(fresh: &Machine, level: Level, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    if level != m.model.first_level() {
-        m.set_level(&level.to_string(), stop)?;
-    }
-    m.run(TAP, stop)?;
-    Ok(m)
-}
-
-/// A Constellation Junior, Accord or Mentor 16 playing the side to move, kept in step with the
-/// game.
-#[derive(Clone, Debug)]
-pub struct Novag6301 {
-    model: Model,
-    fresh: Machine,
-    level: Level,
-    follower: Follower<Machine>,
-}
-
-impl Novag6301 {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`: on the Constellation
-    /// Junior a number, `1` to `8` (`2` plays 5 s a move); on the Accord a square, `a1` to `c8`
-    /// (`a1` 5 s a move); on the Mentor 16 a square, `a1` to `f8` (`d2` 5 s a move).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Novag6301 {
-        Novag6301 {
-            model,
-            fresh: Machine::new(model, set),
-            level: Level::of(model, level).unwrap_or(model.first_level()),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        let m = self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )?;
-        position.is_legal(m).then_some(m)
-    }
-}
-
-impl Engine for Novag6301 {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = Level;
 
     /// `Level`: a number (Constellation Junior) or a square (Accord, Mentor 16).
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
+    fn level(&self, text: &str) -> Option<Level> {
+        Level::of(self.model, text)
+    }
+
+    fn first_level(&self) -> Level {
+        self.model.first_level()
+    }
+
+    /// The machine switched on and set to `level` (Ronco's interfaces: no New Game, the level set
+    /// if it is not the first).
+    fn begin(&mut self, level: Level, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        if level != self.model.first_level() {
+            self.set_level(&level.to_string(), stop)?;
         }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = Level::of(self.model, value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        self.run(TAP, stop)?;
+        Ok(())
     }
 }

@@ -19,42 +19,28 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use shakmaty::{Color, File, Rank, Role, Square};
 
 use crate::cpu::hmcs40::{self, Part, ROM_WORDS};
+use crate::devices::board::Buttons;
+use crate::devices::leds::{self, Duty, LedMatrix};
 pub use crate::follow::Halt;
 use crate::hmcs::{self, Board, Core};
-use crate::r65c02::{Lamps, Leds, Press};
+use crate::opponent::{Program, number_in};
+use crate::rom::VerifiedSet;
 
-/// The machines of this driver, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    TravelSensor,
+models! {
+    /// The machines of this driver, by their MAME set.
+    pub enum Model {
+        TravelSensor = "tschess",
+    }
 }
 
 /// The oscillator: about 400 kHz (MAME's approximation; a resistor sets it).
 pub const OSCILLATOR: u64 = 400_000;
 
 impl Model {
-    pub const ALL: [Model; 1] = [Model::TravelSensor];
-
-    /// The MAME set, the name on the card (`tschess.zip`).
-    pub fn set(self) -> &'static str {
-        "tschess"
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        "Travel Sensor Chess 1982"
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The ROM, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u16; ROM_WORDS]> {
         hmcs::image(set)
@@ -110,8 +96,8 @@ struct Io {
     mux: u8,
     /// The LED rows selected (D1–D3, active low).
     rows: u8,
-    pressed: Press,
-    lamps: Lamps,
+    pressed: Buttons,
+    lamps: LedMatrix<128>,
     /// The piezo's line (D4), and when it last changed.
     speaker: bool,
     sounded: u64,
@@ -126,7 +112,8 @@ impl hmcs40::Bus for Io {
             _ => return,
         };
         self.mux = (self.mux & !(0x0f << shift)) | ((value ^ 0x0f) & 0x0f) << shift;
-        self.lamps.drive(self.now, u16::from(self.rows), self.mux);
+        self.lamps
+            .drive(self.now, u32::from(self.rows), u32::from(self.mux));
     }
 
     /// The keys on D6 and D7, the board on D8–D15 (MAME's `input_r`): active low.
@@ -137,17 +124,14 @@ impl hmcs40::Bus for Io {
                 data |= 0x40 << row;
             }
         }
-        for line in 0..8u32 {
-            if self.mux & (1 << line) != 0 {
-                data |= u16::from(self.pressed.file(line ^ 7)) << 8;
-            }
-        }
+        data |= u16::from(self.pressed.on_files(self.mux.reverse_bits())) << 8;
         !data
     }
 
     fn write_d(&mut self, value: u16) {
         self.rows = (!value >> 1) as u8 & 7;
-        self.lamps.drive(self.now, u16::from(self.rows), self.mux);
+        self.lamps
+            .drive(self.now, u32::from(self.rows), u32::from(self.mux));
         let speaker = value & 0x10 != 0;
         if speaker != self.speaker {
             self.speaker = speaker;
@@ -166,13 +150,13 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
 /// The board's LEDs over a look.
 #[derive(Clone, Copy, Debug)]
-pub struct BoardLeds(Leds);
+pub struct BoardLeds(Duty<128>);
 
 impl BoardLeds {
     /// The duty of the LED of `row` (0: the others, 1: the files, 2: the ranks) and `column`.
@@ -208,69 +192,37 @@ impl BoardLeds {
 
     /// The square shown: one file's LED and one rank's lit (at least a third of the brightest).
     pub fn square(&self) -> Option<Square> {
-        let files = File::ALL.map(|f| self.file(f));
-        let ranks = Rank::ALL.map(|r| self.rank(r));
-        let brightest = files.iter().chain(&ranks).fold(0f32, |a, &b| a.max(b));
-        if brightest <= 0.0 {
-            return None;
-        }
-        let lit = |v: &[f32; 8]| {
-            let mut on = (0..8u32).filter(|&i| v[i as usize] * 3.0 >= brightest);
-            let first = on.next()?;
-            on.next().is_none().then_some(first)
-        };
-        Some(Square::from_coords(
-            File::new(lit(&files)?),
-            Rank::new(lit(&ranks)?),
-        ))
+        leds::brightest_crossing(
+            File::ALL.map(|f| self.file(f)),
+            Rank::ALL.map(|r| self.rank(r)),
+        )
     }
 }
 
 /// A Travel Sensor Chess, its time counted in its instruction cycles.
 #[derive(Clone)]
 pub struct Machine {
-    model: Model,
     core: Core<Io>,
-    looked: u64,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, from its set's ROM (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
         let io = Io {
             keys: [0; 2],
             mux: 0,
             rows: 0,
-            pressed: Press::default(),
-            lamps: Lamps::default(),
+            pressed: Buttons::default(),
+            lamps: LedMatrix::new(8),
             speaker: false,
             sounded: 0,
             now: 0,
         };
         Machine {
-            model,
-            core: Core::new(Part::Cmos, model.image(set), io, OSCILLATOR),
-            looked: 0,
+            core: Core::new(Part::Cmos, model.image(set.bytes()), io, OSCILLATOR),
         }
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.seconds()
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.core.run(seconds, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -297,19 +249,15 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + PRESSED;
-        self.core.board.pressed = Press {
-            square: Some(square),
-            until,
-        };
+        let now = self.core.cycles();
+        self.core.board.pressed.press(square, now, PRESSED);
         self.run(seconds, stop)
     }
 
     /// The board's LEDs since the last look.
     pub fn leds(&mut self) -> BoardLeds {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        BoardLeds(self.core.board.lamps.take(since, now))
+        BoardLeds(self.core.board.lamps.look(now))
     }
 
     /// The machine's time since the piezo last sounded.
@@ -326,11 +274,10 @@ impl Machine {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Position};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
-use crate::pressure::{self, PressureBoard};
+use crate::follow::{Clocked, Hands, Shown};
+use crate::player::pressure::{self, PressureBoard};
 
 /// How long a finger stays on a key (Ronco's interface), seconds of the machine's time.
 const FINGER: f64 = 0.6;
@@ -382,14 +329,6 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     /// Half a second first, as Ronco's interface waits before each press, then until the piezo
     /// is quiet: a press comes and goes unseen while the machine sounds.
     fn press_square(
@@ -424,11 +363,11 @@ impl PressureBoard for Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        self.core.run(seconds, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.seconds()
     }
 }
 
@@ -454,114 +393,24 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level` (Ronco's interface: a second, then the level).
-fn switched_on(fresh: &Machine, level: u8, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    m.set_level(level, stop)?;
-    m.run(0.5, stop)?;
-    Ok(m)
-}
-
-/// A level, 1 to 4.
-fn level_number(level: &str) -> Option<u8> {
-    let n: u8 = level.trim().parse().ok()?;
-    (1..=4).contains(&n).then_some(n)
-}
-
-/// The Travel Sensor Chess playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct TravelSensor {
-    model: Model,
-    fresh: Machine,
-    level: u8,
-    follower: Follower<Machine>,
-}
-
-impl TravelSensor {
-    /// The machine from its set's ROM (`rom::load_set`), at `level`, `1` to `4` (`1` if it is
-    /// not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> TravelSensor {
-        TravelSensor {
-            model,
-            fresh: Machine::new(model, set),
-            level: level_number(level).unwrap_or(1),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for TravelSensor {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = u8;
 
     /// `Level`: `1` to `4`.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(n) = level_number(value)
-            && n != self.level
-        {
-            self.level = n;
-            self.follower.clear();
-        }
+    fn level(&self, text: &str) -> Option<u8> {
+        number_in(text, 1..=4)
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
+    fn first_level(&self) -> u8 {
+        1
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    /// The machine switched on and set to `level` (Ronco's interface: a second, then the level).
+    fn begin(&mut self, level: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.set_level(level, stop)?;
+        self.run(0.5, stop)?;
+        Ok(())
     }
 }

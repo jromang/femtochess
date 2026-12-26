@@ -1,6 +1,6 @@
 //! H8S-specific ABI adapter. Only immutable text and on-chip RAM are
 //! visible to generated code. The normal bus handles all other accesses.
-use super::Cpu;
+use super::{Accelerator, Cpu, Halt};
 use crate::{
     cpu::h8_jit,
     rv32::{Bounds, Linked},
@@ -186,5 +186,32 @@ fn check_boundaries() {
         cpu.next = 1;
         enter(&mut cpu, &native);
         assert_eq!(cpu.elapsed, clocks, "{words:04x?} at {address:x}");
+    }
+}
+
+pub(super) use crate::rv32::RomCache as Cache;
+
+/// The translated ROM, for one run.
+pub(super) struct Native(Option<Arc<Linked>>);
+
+impl Accelerator<Cpu, ()> for Native {
+    fn start(cpu: &mut Cpu, (): &mut ()) -> Self {
+        Self(get(cpu))
+    }
+
+    /// Up to the CPU's next event.
+    #[inline(always)]
+    fn try_run(&mut self, cpu: &mut Cpu, (): &mut (), _: u32) -> Result<u32, Halt> {
+        let before = cpu.elapsed;
+        if let Some(code) = self.0.as_deref()
+            && cpu.pc < h8_jit::TEXT as u32
+            && cpu.devices.ram_enabled()
+            // Adjacent port accesses (LCD clock/data) and RTE
+            // never need an empty trip through the native frame.
+            && !matches!(cpu.rom[cpu.pc as usize / 2] >> 8, 0x20..=0x3f | 0x56 | 0x7e | 0x7f)
+        {
+            enter(cpu, code);
+        }
+        Ok(cpu.elapsed - before)
     }
 }

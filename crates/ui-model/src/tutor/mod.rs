@@ -27,121 +27,29 @@
 //! opponent has answered (PicoChess's delayed evaluation). The application runs these searches
 //! ([`Ui::tutor_work`]), and the stop that ends each.
 
+mod engines;
 pub mod judge;
+mod shown;
 
 use std::time::Duration;
 
 use femtochess_core::commands::Mode;
-use femtochess_core::game::Game;
-use femtochess_core::pgn::Annotation;
-use femtochess_core::preferences::{ELO_MAX, ELO_MIN, Opponent, TutorLevel};
-use femtochess_core::session::{FinishedGame, NOTE_DURATION, Phase, Session};
-use femtochess_core::shakmaty::san::SanPlus;
-use femtochess_core::shakmaty::{Chess, Color, Move, Position};
+use femtochess_core::preferences::TutorLevel;
+use femtochess_core::session::{NOTE_DURATION, Phase, Session};
+use femtochess_core::shakmaty::{Chess, Move, Position};
 use femtochess_engines::{Analysis, Score};
-use femtochess_platform::Part;
 
-use crate::{Action, BoardView, Command, Language, Mark as SquareMark, Ui, figurine, text};
-use judge::{DEEP_DEPTH, Evidence, LINES, LOW_DEPTH, MIN_DEPTH, Shallow};
+pub use engines::{
+    Have, Judge, JudgeWork, Missing, ShareFrom, ShareWork, Sources, TutorWork, sources,
+};
 pub use judge::{Mark, Reason};
+pub use shown::{TutorView, pawns, players_news, players_text};
+
+use crate::{Ui, text};
+use judge::{Evidence, LINES, LOW_DEPTH, MIN_DEPTH, Shallow};
 
 /// Games of the player's rating band the opening tree must hold in a position for its share.
 const TREE_GAMES: u64 = 20;
-/// The moves of a better line written in the saved game.
-const VARIATION_PLIES: usize = 6;
-
-/// What the device has for the tutor, as [`sources`] reads it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Have {
-    /// The opponent that plays.
-    pub plays: Opponent,
-    /// Maia's weights are there: the human-like opponent is Maia (else the provisional engine).
-    pub maia: bool,
-    /// Gaia's network is on the card.
-    pub gaia: bool,
-    /// A computer of the network serves an engine in Gaia's place (and the network is there).
-    pub computer: bool,
-    /// Maia and Gaia fit in memory together (`Capabilities::maia_and_gaia`).
-    pub together: bool,
-    /// Gaia watches (Observe): its analysis of every position is already there.
-    pub watching: bool,
-}
-
-/// Who judges the moves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Judge {
-    /// The opponent's own engine: Gaia, or the computer of the network in its place.
-    Opponent,
-    /// Gaia beside the opponent (the computer of the network in its place, if one is chosen).
-    Beside,
-    /// The computer of the network alone, beside Maia: Gaia does not fit beside it.
-    Computer,
-    /// The engine watching, whose analysis of each position is already there (Observe).
-    Watching,
-    /// None, and why.
-    Missing(Missing),
-}
-
-/// Why there is no verdict.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Missing {
-    /// No Gaia's network on the card, and no computer of the network in its place.
-    Gaia,
-    /// Gaia does not fit beside Maia on this device, and no computer of the network is chosen.
-    Room,
-}
-
-/// Where the players' share comes from: the opening tree while it knows the position, and Maia.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ShareFrom {
-    /// Maia, the opponent.
-    Opponent,
-    /// A Maia of the tutor's own, beside the opponent.
-    Beside,
-    /// The tree only.
-    Tree,
-}
-
-/// What the tutor uses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Sources {
-    pub judge: Judge,
-    pub share: ShareFrom,
-}
-
-/// The engines the tutor may use: decided here only. `together` on the PC and on the CoreP4X,
-/// where Maia's int8 weights (5.1 MiB, #155) leave room for Gaia; a device without the room for
-/// both gets the rest.
-pub fn sources(have: Have) -> Sources {
-    let maia_plays = have.plays == Opponent::HumanLike && have.maia;
-    let strong = have.gaia || have.computer;
-    let judge = if have.watching {
-        if strong {
-            Judge::Watching
-        } else {
-            Judge::Missing(Missing::Gaia)
-        }
-    } else {
-        match have.plays {
-            Opponent::Strong if strong => Judge::Opponent,
-            _ if maia_plays && have.gaia && have.together => Judge::Beside,
-            _ if maia_plays && have.computer => Judge::Computer,
-            _ if maia_plays && have.gaia => Judge::Missing(Missing::Room),
-            _ if strong => Judge::Beside,
-            _ => Judge::Missing(Missing::Gaia),
-        }
-    };
-    // Maia stays in memory beside a Gaia only when both fit; a Maia of the tutor's own too.
-    let gaia_beside = have.gaia && matches!(judge, Judge::Watching | Judge::Beside);
-    let share = if maia_plays && (have.together || !gaia_beside) {
-        ShareFrom::Opponent
-    } else if have.maia && have.together {
-        ShareFrom::Beside
-    } else {
-        ShareFrom::Tree
-    };
-    Sources { judge, share }
-}
 
 /// A move's share of the players.
 #[derive(Clone, Debug, PartialEq)]
@@ -183,73 +91,6 @@ pub struct Said {
     pub threat: Option<(Chess, Move)>,
     /// The better move, in the position before.
     pub better: Option<(Chess, Move)>,
-}
-
-/// The tutor's screen (mock-up "Tutor"): the mark, the evaluation before and after, a small board
-/// with the threat or the better move, the move and why it is bad, what players of the player's
-/// rating play, and Take back or Keep it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TutorView {
-    /// "??", "?".
-    pub mark: String,
-    /// "Blunder".
-    pub name: String,
-    /// "+0.3 → −2.6", from White's side.
-    pub eval: String,
-    /// After the move with the threat (a coral arrow), else before it with the better move.
-    pub board: BoardView,
-    pub threat: bool,
-    /// The move, in figurines: "♘xe5".
-    pub san: String,
-    /// "loses a piece".
-    pub reason: String,
-    /// "Threat …♞xe5", or "Better ♗b5".
-    pub line: String,
-    /// "6% of players at 1500 play it", or nothing.
-    pub players: String,
-    /// Take back (the game's takeback), Keep it.
-    pub actions: Vec<Action>,
-}
-
-/// What the judge should work on now ([`Ui::tutor_work`]).
-#[derive(Clone, Debug, PartialEq)]
-pub enum JudgeWork {
-    /// The best lines of the position the player moves from, the position at `ply` in the game
-    /// (the engine's move to play counted), to [`judge::DEEP_DEPTH`] or until stopped.
-    Lines {
-        ply: usize,
-        position: Chess,
-        history: Vec<Chess>,
-        lines: usize,
-        /// Until stopped (Brain: the opponent thinking on the player's time as usual).
-        infinite: bool,
-        depth: u32,
-    },
-    /// The score of the position after a player's move (at `ply`), for its delayed verdict: one
-    /// line, to [`judge::MIN_DEPTH`].
-    After {
-        ply: usize,
-        position: Chess,
-        history: Vec<Chess>,
-        depth: u32,
-    },
-}
-
-/// What Maia should give the tutor now: its policy for the position at `ply`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ShareWork {
-    pub ply: usize,
-    pub position: Chess,
-    pub history: Vec<Chess>,
-    /// The player's rating, the opponent's.
-    pub ratings: (u32, u32),
-}
-
-/// The tutor's work now.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TutorWork {
-    pub judge: Option<JudgeWork>,
-    pub share: Option<ShareWork>,
 }
 
 /// How the engines' news came.
@@ -391,62 +232,6 @@ fn policy_share(policy: &[(Move, f32)], m: Move) -> Option<f32> {
     policy.iter().find(|(o, _)| *o == m).map(|&(_, p)| p)
 }
 
-/// A score from White's side, in pawns with one decimal: "+0.3", "−2.6" (a true minus sign),
-/// "#3"; the tables' "1-0", "½-½".
-pub fn pawns(score: Score, mover: Color) -> String {
-    let text = match score {
-        Score::Centipawns(cp) => {
-            let cp = if mover == Color::White { cp } else { -cp };
-            if cp.abs() >= 10_000 {
-                crate::analysis::eval_text(Some(score), mover)
-            } else if cp.abs() < 5 {
-                "0.0".to_string()
-            } else {
-                format!("{:+.1}", f64::from(cp) / 100.0)
-            }
-        }
-        other => crate::analysis::eval_text(Some(other), mover),
-    };
-    text.replace('-', "\u{2212}")
-        .replace("1\u{2212}0", "1-0")
-        .replace("0\u{2212}1", "0-1")
-}
-
-/// The evaluation before and after a move, from White's side: "+0.3 → −2.6".
-fn eval_line(verdict: &Verdict, mover: Color) -> String {
-    let before = pawns(verdict.before, mover);
-    match verdict.after {
-        Some(after) => format!("{before} → {}", pawns(after, mover)),
-        None => before,
-    }
-}
-
-/// A share in percent: one decimal under 1%, "<0.1%" under its half (none for none), else
-/// none.
-fn percent(lang: Language, share: f32) -> String {
-    let percent = f64::from(share) * 100.0;
-    let written = |value: f64, places: usize| {
-        lang.format("percent", &[("percent", text::Arg::Decimal(value, places))])
-    };
-    if percent > 0.0 && percent < 0.05 {
-        format!("<{}", written(0.1, 1))
-    } else if percent > 0.0 && percent < 0.95 {
-        written(percent, 1)
-    } else {
-        written(percent, 0)
-    }
-}
-
-/// "6% of players at 1400–1599 play it": the tutor's screen's, the saved game's.
-pub fn players_text(lang: Language, share: &PlayersShare) -> String {
-    text::tutor_players(lang, &percent(lang, share.share), &share.rating)
-}
-
-/// "6% of players at 1500 play it", at the player's own rating: the game's news, on one line.
-pub fn players_news(lang: Language, share: &PlayersShare) -> String {
-    text::tutor_players(lang, &percent(lang, share.share), &share.near.to_string())
-}
-
 /// The games of a rating band the tree has in a position: of each of its moves, all of them, and
 /// the band.
 type Band = (Vec<(Move, u64)>, u64, usize);
@@ -460,34 +245,6 @@ fn band_text(low: u16, high: Option<u16>) -> String {
 }
 
 impl Ui {
-    /// The tutor's level.
-    pub fn tutor_level(&self) -> TutorLevel {
-        self.prefs.tutor
-    }
-
-    /// Whether Maia's weights are there: the human-like opponent is Maia (set by the
-    /// application, which reads the card).
-    pub fn set_maia(&mut self, there: bool) {
-        self.maia = there;
-    }
-
-    /// What the device has for the tutor, for the opponent `plays` in `mode`.
-    pub(crate) fn have(&self, plays: Opponent, mode: Mode) -> Have {
-        Have {
-            plays,
-            maia: self.maia,
-            gaia: self.available.contains(&Opponent::Strong),
-            computer: self.prefs.computer.is_some() && self.missing(Part::Wifi).is_none(),
-            together: self.capabilities.maia_and_gaia,
-            watching: mode == Mode::Observe,
-        }
-    }
-
-    /// The engines the tutor uses in the session's game.
-    pub fn tutor_sources(&self, session: &Session) -> Sources {
-        sources(self.have(self.plays(), session.mode()))
-    }
-
     /// Whether the tutor works in the session's game: on, against an engine (Normal, Brain) or
     /// in Observe; never online, nor with a phone app, nor while Gaia shows its own view, nor on a
     /// recorded game being replayed.
@@ -509,125 +266,6 @@ impl Ui {
     /// Whether the tutor judges the moves of the side to move in `position`.
     fn judges(session: &Session, position: &Chess) -> bool {
         session.mode() == Mode::Observe || position.turn() == session.human()
-    }
-
-    /// The player's rating and the opponent's, for Maia's policy: the opponent's is Maia's level,
-    /// a vintage program's catalogue rating, the top of Maia's range for Gaia, else the
-    /// player's own.
-    fn tutor_ratings(&self, session: &Session) -> (u32, u32) {
-        let player = self.player_rating().elo;
-        if session.mode() == Mode::Observe {
-            return (player, player);
-        }
-        let opponent = match self.plays() {
-            Opponent::HumanLike if self.maia => self.prefs.elo,
-            Opponent::Strong => ELO_MAX,
-            Opponent::Vintage => femtochess_core::vintage::PROGRAMS
-                .iter()
-                .find(|p| p.set == self.prefs.vintage)
-                .and_then(|p| p.elo)
-                .map_or(player, |elo| u32::from(elo).clamp(ELO_MIN, ELO_MAX)),
-            Opponent::HumanLike => player,
-        };
-        (player, opponent)
-    }
-
-    /// The position the player moves from next, and its place in the game: the current one on
-    /// their turn, the one after the engine's move while it is to be played.
-    fn next_position(session: &Session) -> Option<(usize, Chess, Vec<Chess>)> {
-        let game = session.game();
-        let mut history = game.positions().to_vec();
-        let (ply, position) = match session.phase() {
-            Phase::HumanToMove => (game.ply_count(), game.current().clone()),
-            Phase::EngineMoveToPlay(m) => {
-                let mut after = game.current().clone();
-                after.play_unchecked(m);
-                history.push(after.clone());
-                (game.ply_count() + 1, after)
-            }
-            _ => return None,
-        };
-        Ui::judges(session, &position).then_some((ply, position, history))
-    }
-
-    /// What the tutor's engines should work on now: the judge, the position the player moves
-    /// from (or, before it, the position after a move waiting for its verdict); Maia, its
-    /// policy there. The application runs it (never while the opponent searches) and stops it.
-    pub fn tutor_work(&self, session: &Session) -> TutorWork {
-        if !self.tutor_on(session) || self.tutor.game != session.game_id() {
-            return TutorWork::default();
-        }
-        let sources = self.tutor_sources(session);
-        let game = session.game();
-        let mut work = TutorWork::default();
-        if matches!(sources.judge, Judge::Beside | Judge::Computer) {
-            // The latest move waiting for the score after it.
-            let waiting = (0..game.ply_count()).rev().find(|&i| {
-                matches!(
-                    self.tutor.judged(i),
-                    Some(Judged {
-                        state: State::Pending { .. },
-                        ..
-                    })
-                )
-            });
-            if let Some(i) = waiting {
-                let after = &game.positions()[i + 1];
-                let seen = self.tutor.seen(i + 1, after);
-                let scored = seen
-                    .and_then(Seen::score)
-                    .is_some_and(|(_, _, depth)| depth >= MIN_DEPTH);
-                if !scored && !seen.is_some_and(|s| s.searched) {
-                    work.judge = Some(JudgeWork::After {
-                        ply: i + 1,
-                        position: after.clone(),
-                        history: game.positions()[..=i + 1].to_vec(),
-                        depth: MIN_DEPTH,
-                    });
-                }
-            }
-        }
-        let Some((ply, position, history)) = Ui::next_position(session) else {
-            return work;
-        };
-        let seen = self.tutor.seen(ply, &position);
-        let brain = session.mode() == Mode::Brain;
-        let done = seen
-            .and_then(|s| s.lines.as_ref())
-            .is_some_and(|a| a.depth >= DEEP_DEPTH);
-        if work.judge.is_none()
-            && matches!(
-                sources.judge,
-                Judge::Opponent | Judge::Beside | Judge::Computer
-            )
-            && (!done || brain)
-        {
-            work.judge = Some(JudgeWork::Lines {
-                ply,
-                position: position.clone(),
-                history: history.clone(),
-                lines: LINES,
-                infinite: brain && sources.judge == Judge::Opponent,
-                depth: DEEP_DEPTH,
-            });
-        }
-        // Maia's policy even where the tree knows the position: the tree leaves the rare moves out.
-        let known = seen.is_some_and(|s| s.policy.is_some());
-        if !known && sources.share != ShareFrom::Tree {
-            work.share = Some(ShareWork {
-                ply,
-                position,
-                history,
-                ratings: self.tutor_ratings(session),
-            });
-        }
-        work
-    }
-
-    /// Whether the opponent's search of the position at `ply` should tell its line to the tutor
-    /// (the opponent judging: the score after the player's move).
-    pub fn tutor_hears_opponent(&self, session: &Session) -> bool {
-        self.tutor_on(session) && self.tutor_sources(session).judge == Judge::Opponent
     }
 
     /// News of the engines for the position at `ply` (its lines, as `kind`).
@@ -711,7 +349,7 @@ impl Ui {
     /// Reads the opening tree's moves in the position at `ply` once: the card is read once a
     /// position, not at every tick.
     fn read_tree(&mut self, ply: usize, position: &Chess) {
-        let Some((tree, _)) = self.tree.as_ref() else {
+        let Some((tree, _)) = self.card.tree.as_ref() else {
             return;
         };
         if self
@@ -732,7 +370,7 @@ impl Ui {
     /// The games of `rating`'s band the tree has of each of its moves in the position at `ply`
     /// (read before), with the band; none when they are too few.
     fn tree_band(&self, ply: usize, position: &Chess, rating: u32) -> Option<Band> {
-        let (_, header) = self.tree.as_ref()?;
+        let (_, header) = self.card.tree.as_ref()?;
         let moves = self.tutor.seen(ply, position)?.tree.as_ref()?;
         let band = header.band(rating);
         let games: Vec<(Move, u64)> = moves
@@ -761,7 +399,7 @@ impl Ui {
     ) -> Option<(f32, u16, Option<u16>, bool)> {
         let (games, total, band) = self.tree_band(ply, position, rating)?;
         let played = games.iter().find(|g| g.0 == m);
-        let (low, high) = self.tree.as_ref()?.1.band_range(band);
+        let (low, high) = self.card.tree.as_ref()?.1.band_range(band);
         let share = played.map_or(0, |g| g.1) as f32 / total as f32;
         Some((share, low, high, played.is_some()))
     }
@@ -1044,200 +682,6 @@ impl Ui {
     /// The players' share of the move at `ply`, if known.
     pub fn tutor_share(&self, ply: usize) -> Option<&PlayersShare> {
         self.tutor.judged(ply)?.share.as_ref()
-    }
-
-    /// Keep it: the tutor's screen goes, the move stays.
-    pub(crate) fn keep_move(&mut self) {
-        self.tutor.screen = None;
-    }
-
-    /// The tutor's screen, while it shows a verdict on a move still in the game.
-    pub(crate) fn tutor_view(&self, session: &Session) -> Option<TutorView> {
-        let ply = self.tutor.screen?;
-        let game = session.game();
-        if self.tutor.game != session.game_id()
-            || game.moves().get(ply) != self.tutor.judged(ply).map(|j| &j.m)
-        {
-            return None;
-        }
-        let judged = self.tutor.judged(ply)?;
-        let State::Done(verdict) = &judged.state else {
-            return None;
-        };
-        let mark = verdict.mark?;
-        let lang = self.language();
-        let (m, before) = (judged.m, &judged.before);
-        let mover = before.turn();
-        let mut after = before.clone();
-        after.play_unchecked(m);
-        let side = if session.mode() == Mode::Observe {
-            mover
-        } else {
-            session.human()
-        };
-        let threat = verdict
-            .reply
-            .first()
-            .copied()
-            .filter(|&t| after.is_legal(t));
-        let better = verdict
-            .best
-            .first()
-            .copied()
-            .filter(|&b| b != m && before.is_legal(b));
-        let squares = |mv: Move| mv.from().zip(Some(mv.to()));
-        let (board, line, is_threat) = match (threat, better) {
-            (Some(t), _) => {
-                let marks: Vec<_> = squares(m)
-                    .map(|(f, t)| vec![(f, SquareMark::Last), (t, SquareMark::Last)])
-                    .unwrap_or_default();
-                let san = SanPlus::from_move(after.clone(), t).to_string();
-                (
-                    crate::board_view(after.board(), side, &marks, &[], squares(t)),
-                    text::tutor_threat(lang, &figurine_after(&san, !mover)),
-                    true,
-                )
-            }
-            (None, Some(b)) => {
-                let san = SanPlus::from_move(before.clone(), b).to_string();
-                (
-                    crate::board_view(before.board(), side, &[], &[], squares(b)),
-                    text::tutor_better(lang, &figurine(&san, mover)),
-                    false,
-                )
-            }
-            (None, None) => (
-                crate::board_view(after.board(), side, &[], &[], None),
-                String::new(),
-                false,
-            ),
-        };
-        let san = SanPlus::from_move(before.clone(), m).to_string();
-        Some(TutorView {
-            mark: mark.symbol().to_string(),
-            name: text::tutor_mark(lang, mark),
-            eval: eval_line(verdict, mover),
-            board,
-            threat: is_threat,
-            san: figurine(&san, mover),
-            reason: verdict
-                .reason
-                .map(|r| text::tutor_reason(lang, r))
-                .unwrap_or_default(),
-            line,
-            players: judged
-                .share
-                .as_ref()
-                .map(|s| players_text(lang, s))
-                .unwrap_or_default(),
-            actions: vec![
-                Action::new(text::tutor_take_back(lang), Command::Undo),
-                Action::new(text::tutor_keep(lang), Command::KeepMove),
-            ],
-        })
-    }
-
-    /// The tutor's marks and comments for a game to save: each marked move's NAG, its evaluation
-    /// before and after with the better move, the players' share; the better line as a
-    /// variation for a bad move. In the screens' language. None for another game than the
-    /// tutor's.
-    pub fn tutor_annotations(&self, finished: &FinishedGame) -> Vec<Option<Annotation>> {
-        if finished.id != self.tutor.game || finished.online {
-            return Vec::new();
-        }
-        let lang = self.language();
-        let game: &Game = &finished.game;
-        game.moves()
-            .iter()
-            .enumerate()
-            .map(|(i, &m)| {
-                let judged = self.tutor.judged(i).filter(|j| j.m == m)?;
-                let verdict = match &judged.state {
-                    State::Done(verdict) => verdict.clone(),
-                    // Waiting still: the bound's verdict, as at the end of the game.
-                    State::Pending {
-                        bound,
-                        before,
-                        best,
-                        depth,
-                    } => Verdict {
-                        mark: match bound {
-                            Some(b) if *b > judge::VERY_BAD_MOVE => Some(Mark::Blunder),
-                            Some(b) if *b > judge::BAD_MOVE => Some(Mark::Mistake),
-                            _ => None,
-                        },
-                        before: *before,
-                        after: None,
-                        best: best.clone(),
-                        reply: Vec::new(),
-                        reason: None,
-                        depth: *depth,
-                        played: None,
-                    },
-                    State::Unrated => return None,
-                };
-                let mark = verdict.mark?;
-                Some(annotation(
-                    lang,
-                    &judged.before,
-                    m,
-                    mark,
-                    &verdict,
-                    judged.share.as_ref(),
-                ))
-            })
-            .collect()
-    }
-}
-
-/// A move's annotation in the saved game.
-fn annotation(
-    lang: Language,
-    before: &Chess,
-    m: Move,
-    mark: Mark,
-    verdict: &Verdict,
-    share: Option<&PlayersShare>,
-) -> Annotation {
-    let mover = before.turn();
-    let mut parts = Vec::new();
-    let better = verdict
-        .best
-        .first()
-        .copied()
-        .filter(|&b| b != m && before.is_legal(b));
-    if mark.bad() {
-        parts.push(eval_line(verdict, mover));
-        if let Some(b) = better {
-            let san = SanPlus::from_move(before.clone(), b).to_string();
-            parts.push(text::tutor_pgn_better(
-                lang,
-                &san,
-                &pawns(verdict.before, mover),
-            ));
-        }
-    }
-    if let Some(share) = share {
-        parts.push(players_text(lang, share));
-    }
-    let comment = (!parts.is_empty()).then(|| format!("{}.", parts.join(". ")));
-    Annotation {
-        nag: Some(mark.nag()),
-        comment,
-        variation: if mark.bad() && better.is_some() {
-            verdict.best.iter().copied().take(VARIATION_PLIES).collect()
-        } else {
-            Vec::new()
-        },
-    }
-}
-
-/// SAN in figurines for the opponent's move, with the ellipsis of a Black move: "…♞xe5".
-fn figurine_after(san: &str, mover: Color) -> String {
-    let figures = figurine(san, mover);
-    match mover {
-        Color::Black => format!("…{figures}"),
-        Color::White => figures,
     }
 }
 

@@ -23,82 +23,38 @@
 //! repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
-use shakmaty::{Bitboard, File, Rank, Square};
+use crate::devices::periodic::Periodic;
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
+use shakmaty::{Bitboard, Square};
 
-use crate::board::{Click, Magnets};
+use crate::devices::board::{Click, Magnets};
+use crate::devices::leds::{self, Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::leds::{Duty, Matrix};
-use crate::m6502::{self, Chip, Core, Every, Hardware};
+use crate::m6502::{self, Chip, Core, Hardware};
 
-/// The modules, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    /// The standard module.
-    Standard,
-    /// Another dump of the standard module.
-    StandardB,
-    Glasgow,
-    GlasgowPlus,
-    /// Another dump of the Glasgow Plus.
-    GlasgowPlusB,
-    Amsterdam,
-    Amsterdam55,
-    /// CB-Emu A2/8, also known as T8 in early MAME releases.
-    Amsterdam8,
-    Victoria,
+models! {
+    /// The modules, by their MAME set.
+    pub enum Model {
+        /// The standard module.
+        Standard = "conc",
+        /// Another dump of the standard module.
+        StandardB = "conca",
+        Glasgow = "concgla",
+        GlasgowPlus = "concglap",
+        /// Another dump of the Glasgow Plus.
+        GlasgowPlusB = "concglapa",
+        Amsterdam = "concams",
+        Amsterdam55 = "concams5",
+        /// CB-Emu A2/8, also known as T8 in early MAME releases.
+        Amsterdam8 = "concams8",
+        Victoria = "concvicp",
+    }
 }
 
 impl Model {
-    pub const ALL: [Model; 9] = [
-        Model::Standard,
-        Model::StandardB,
-        Model::Glasgow,
-        Model::GlasgowPlus,
-        Model::GlasgowPlusB,
-        Model::Amsterdam,
-        Model::Amsterdam55,
-        Model::Amsterdam8,
-        Model::Victoria,
-    ];
-
-    /// The MAME set, the name on the card (`conc.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Standard => "conc",
-            Model::StandardB => "conca",
-            Model::Glasgow => "concgla",
-            Model::GlasgowPlus => "concglap",
-            Model::GlasgowPlusB => "concglapa",
-            Model::Amsterdam => "concams",
-            Model::Amsterdam55 => "concams5",
-            Model::Amsterdam8 => "concams8",
-            Model::Victoria => "concvicp",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Standard => "Conchess 1982",
-            Model::StandardB => "Conchess (2) 1982",
-            Model::Glasgow => "Princhess Glasgow 1984",
-            Model::GlasgowPlus => "Plymate Glasgow Plus 1984",
-            Model::GlasgowPlusB => "Plymate Glasgow Plus (2) 1984",
-            Model::Amsterdam => "Plymate Amsterdam 1985",
-            Model::Amsterdam55 => "Plymate Amsterdam 5.5 MHz 1985",
-            Model::Amsterdam8 => "Plymate Amsterdam A2/8 1985",
-            Model::Victoria => "Plymate Victoria 1990",
-        }
-    }
-
-    /// The model of a MAME set.
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     /// The CPU clock.
     pub fn clock(self) -> u64 {
         match self {
@@ -216,9 +172,9 @@ struct Io {
     mux: u8,
     keys: [u8; 2],
     magnets: Magnets,
-    tick: Every,
+    tick: Periodic,
     now: u64,
-    leds: Matrix<LEDS>,
+    leds: LedMatrix<LEDS>,
 }
 
 impl Io {
@@ -256,7 +212,7 @@ impl Io65 for Io {
                     mux &= 9;
                 }
                 self.mux = mux;
-                self.leds.set(self.now, 1 << mux, u32::from(value));
+                self.leds.drive(self.now, 1 << mux, u32::from(value));
             }
             _ => {}
         }
@@ -288,19 +244,11 @@ pub struct Leds {
 impl Leds {
     /// The squares lit.
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for file in 0..8u32 {
-            for rank in 0..8u32 {
-                if self.duty.lit(8 - file, rank, LIT) {
-                    lit.add(Square::from_coords(File::new(file), Rank::new(rank)));
-                }
-            }
-        }
-        lit
+        leds::squares(|file, rank| self.duty.lit(8 - file, rank, LIT))
     }
 
     /// The status LED `col` of line 0 or 9.
-    pub fn status(&self, line: u32, col: u32) -> bool {
+    pub fn status(&self, line: usize, col: usize) -> bool {
         self.duty.lit(line, col, LIT)
     }
 
@@ -334,20 +282,13 @@ pub struct Machine {
     core: Core<Io>,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces in the starting position, from its set's ROMs in
     /// order (`rom::load_set`).
-    pub fn new(model: Model, set: &[u8]) -> Machine {
-        let image: Box<[u8; 0x10000]> = crate::image::exact(model.image(set), 0);
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let image: Box<[u8; 0x10000]> = crate::image::exact(model.image(set.bytes()), 0);
         let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(image), 0x1000);
         mem.map.ram(0x0000, 0x0fff, usize::from);
         mem.map.rom(0x8000, 0xffff, usize::from);
@@ -355,9 +296,9 @@ impl Machine {
             mux: 0,
             keys: [0; 2],
             magnets: Magnets::start(),
-            tick: Every::cycles(model.irq_period()),
+            tick: Periodic::every(model.irq_period()),
             now: 0,
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
         };
         Machine {
             model,
@@ -367,17 +308,6 @@ impl Machine {
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.core.cycles() as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let cycles = (seconds * self.model.clock() as f64) as u64;
-        m6502::run(&mut self.core, cycles, stop)
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -450,10 +380,10 @@ impl Machine {
     pub fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Level>, Halt> {
         self.press(Key::Level, 0.5, stop)?;
         let leds = self.look_leds(stop)?;
-        let shown = (0..6u32).find(|&col| leds.status(9, col)).map(|col| {
+        let shown = (0..6).find(|&col| leds.status(9, col)).map(|col| {
             let digit = col as u8 + 1;
             // A steady LED is on for a tenth of the time, a flashing one for half of that.
-            let steady = leds.duty.share(9, col) > 0.07;
+            let steady = leds.duty.duty(9, col) > 0.07;
             match (digit, steady) {
                 (6, false) => Level::Analysis,
                 (6, true) => Level::Mate,
@@ -510,11 +440,10 @@ impl Level {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
 use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown};
-use crate::pressure::{self, LOOK, PAUSE, PressureBoard};
+use crate::follow::{Clocked, Hands, Shown};
+use crate::player::pressure::{self, LOOK, PAUSE, PressureBoard};
 
 impl Machine {
     /// Continue, if it waits after a time limit.
@@ -528,14 +457,6 @@ impl Machine {
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
     fn press_square(
         &mut self,
         square: Square,
@@ -589,11 +510,12 @@ impl Machine {
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let cycles = (seconds * self.model.clock() as f64) as u64;
+        m6502::run(&mut self.core, cycles, stop)
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.core.cycles() as f64 / self.model.clock() as f64
     }
 }
 
@@ -629,116 +551,32 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level`.
-fn switched_on(fresh: &Machine, level: Level, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    m.set_level(level, stop)?;
-    Ok(m)
-}
-
-/// A Conchess playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Conchess {
-    model: Model,
-    fresh: Machine,
-    level: Level,
-    follower: Follower<Machine>,
-}
-
-impl Conchess {
-    pub(crate) fn with_module(mut self, data: &[u8]) -> Self {
-        // L occupies the upper half, with zeros below it. L16 fills both halves.
-        let mem = self.fresh.core.mem_mut();
-        mem.cartridge(0x8000 - data.len() as u16, data);
-        mem.map.rom(0x4000, 0x7fff, usize::from);
-        self
-    }
-
-    /// The machine from its set's ROMs in order (`rom::load_set`), at `level` ([`Level::parse`];
-    /// P2 if it is not one).
-    pub fn new(model: Model, set: &[u8], level: &str) -> Conchess {
-        Conchess {
-            model,
-            fresh: Machine::new(model, set),
-            level: Level::parse(level).unwrap_or_default(),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level);
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Conchess {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = Level;
 
     /// `Level`: P1 to P5, T1 to T5, A, M, or L1 to L12.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        if !name.eq_ignore_ascii_case("level") {
-            return;
-        }
-        if let Some(level) = Level::parse(value)
-            && level != self.level
-        {
-            self.level = level;
-            self.follower.clear();
-        }
+    fn level(&self, text: &str) -> Option<Level> {
+        Level::parse(text)
     }
 
-    fn new_game(&mut self) {
-        self.follower.clear();
+    fn first_level(&self) -> Level {
+        Level::default()
     }
 
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
+    /// The machine switched on and set to `level`.
+    fn begin(&mut self, level: Level, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        self.set_level(level, stop)?;
+        Ok(())
     }
 
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+    fn insert(&mut self, cartridge: &VerifiedSet) -> bool {
+        let data = cartridge.bytes();
+        let mem = self.core.mem_mut();
+        mem.cartridge(0x8000 - data.len() as u16, data);
+        mem.map.rom(0x4000, 0x7fff, usize::from);
+        true
     }
 }
 

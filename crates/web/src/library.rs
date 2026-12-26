@@ -1,37 +1,65 @@
 //! User PGNs only. Stage uploads beside the destination so a short write never
 //! exposes a partial game. The worker serialises transfers and never replaces a game.
-use super::{
-    AtomicBool, Duration, Instant, Ordering, PRIVATE, PathBuf, Read, TcpStream, Value, Write, deny,
-    head, invalid, io, json, key,
-};
+use crate::api::{Folder, Upload, Uploaded, WebError};
+use crate::key;
+use crate::routes::interrupted;
 use femtochess_core::record::{Record, next_game};
 use femtochess_core::repertoire::{self, Tree};
+use femtochess_storage::{FolderFiles, Storage as _};
 use sha2::{Digest, Sha256};
-use std::io::Seek;
-use std::{fs, io::BufReader, path::Path};
+use std::io::{self, BufReader, Read, Seek, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::{fs, fs::File};
 
-pub(super) fn directory(root: Option<&Path>, folder: &str) -> io::Result<PathBuf> {
-    let dir = root.ok_or_else(invalid)?.join(folder);
+/// The largest file of games.
+pub(crate) const MAX_FILE: usize = 16 * 1024 * 1024;
+/// The files of a page of the list.
+const PAGE: usize = 64;
+
+/// A folder of the card. A link could lead out of it.
+pub(super) fn directory(root: Option<&Path>, folder: &str) -> Result<PathBuf, WebError> {
+    let dir = root.ok_or(WebError::NoCard)?.join(folder);
     if dir.is_symlink() {
-        return Err(invalid());
+        log::warn!("web: {folder} is a link");
+        return Err(WebError::CardFailed);
     }
     Ok(dir)
 }
-// Network input can select one of two collections, never a path.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Collection {
-    Games,
-    Repertoires,
+
+fn name_on_card(folder: Folder) -> &'static str {
+    match folder {
+        Folder::Games => "games",
+        Folder::Repertoires => "repertoires",
+    }
 }
-impl Collection {
-    fn dir(self, root: Option<&Path>) -> io::Result<PathBuf> {
-        directory(
-            root,
-            match self {
-                Self::Games => "games",
-                Self::Repertoires => "repertoires",
-            },
-        )
+
+fn directory_of(root: Option<&Path>, folder: Folder) -> Result<PathBuf, WebError> {
+    directory(root, name_on_card(folder))
+}
+
+/// Puts a file written whole under its name, in the same folder of the card.
+fn put_in_place(root: Option<&Path>, folder: &str, part: &str, name: &str) -> Result<(), WebError> {
+    let mut card = FolderFiles::new(root.ok_or(WebError::NoCard)?.to_path_buf());
+    Ok(card.put_in_place(&format!("{folder}/{part}"), &format!("{folder}/{name}"))?)
+}
+
+/// What a failed read says: that the content is not `expected`, or that the card fails.
+fn unreadable(error: io::Error, expected: WebError) -> WebError {
+    match error.kind() {
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => expected,
+        // The card is never waited for: a browser is.
+        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => interrupted(error),
+        _ => error.into(),
+    }
+}
+
+/// Removes a file that is of no more use.
+pub(super) fn discard(path: &Path) {
+    if let Err(error) = fs::remove_file(path)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        log::warn!("web: {} stays on the card: {error}", path.display());
     }
 }
 
@@ -55,16 +83,16 @@ pub(super) fn allowed(name: &str) -> bool {
 
 pub(crate) fn list(
     root: Option<&Path>,
-    collection: Collection,
+    folder: Folder,
     offset: usize,
-) -> io::Result<Value> {
-    let Some(root) = root else {
-        return Ok(json!([]));
-    };
-    let entries = match fs::read_dir(collection.dir(Some(root))?) {
+) -> Result<Vec<String>, WebError> {
+    if root.is_none() {
+        return Ok(Vec::new());
+    }
+    let entries = match fs::read_dir(directory_of(root, folder)?) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(json!([])),
-        Err(e) => return Err(e),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.into()),
     };
     let mut names = Vec::new();
     let mut skip = offset;
@@ -81,48 +109,32 @@ pub(crate) fn list(
             continue;
         }
         names.push(name);
-        if names.len() == 64 {
+        if names.len() == PAGE {
             break;
         }
     }
-    Ok(json!(names))
+    Ok(names)
 }
-
-pub(crate) fn download(
-    root: Option<&Path>,
-    collection: Collection,
-    name: &str,
-    s: &mut TcpStream,
-) -> io::Result<()> {
+pub(crate) fn open(root: Option<&Path>, folder: Folder, name: &str) -> Result<File, WebError> {
     if !allowed(name) {
-        return deny(s);
+        return Err(WebError::InvalidFileName);
     }
-    let path = collection.dir(root)?.join(name);
+    let path = directory_of(root, folder)?.join(name);
     if path.is_symlink() || !path.is_file() {
-        return deny(s);
+        return Err(WebError::FileNotFound);
     }
-    let mut file = fs::File::open(path)?;
-    let length = file.metadata()?.len();
-    s.write_all(&head("200 OK", "application/x-chess-pgn", length, PRIVATE))?;
-    io::copy(&mut file, s)?;
-    Ok(())
-}
-#[derive(Debug)]
-pub(crate) enum Upload<'a> {
-    Import(&'a str),
-    Restore(&'a str),
-    Edit(&'a str, &'a str),
+    Ok(File::open(path)?)
 }
 
 // Compare against exactly the bytes opened by this editor. HTTP transfers
 // are serialised, but two tabs may be editing different revisions.
-fn original(path: &Path, expected: &str) -> io::Result<fs::File> {
-    if path.is_symlink() || !path.is_file() || expected.len() != 64 {
-        return Err(invalid());
+fn original(path: &Path, expected: &str) -> Result<File, WebError> {
+    if path.is_symlink() || !path.is_file() {
+        return Err(WebError::FileNotFound);
     }
-    let mut file = fs::File::open(path)?;
+    let mut file = File::open(path)?;
     if file.metadata()?.len() >= repertoire::LONGEST {
-        return Err(invalid());
+        return Err(WebError::FileTooLarge);
     }
     let mut digest = Sha256::new();
     let mut block = vec![0; 8192];
@@ -139,186 +151,190 @@ fn original(path: &Path, expected: &str) -> io::Result<fs::File> {
         .map(|b| format!("{b:02x}"))
         .collect();
     if actual != expected {
-        return Err(invalid());
+        return Err(WebError::FileChanged);
     }
     file.rewind()?;
     Ok(file)
 }
 
-fn complete_tree(file: fs::File) -> io::Result<Tree> {
-    let tree = Tree::read(BufReader::new(file))?;
+fn complete_tree(file: File) -> Result<Tree, WebError> {
+    let tree = Tree::read(BufReader::new(file))
+        .map_err(|error| unreadable(error, WebError::InvalidRepertoire))?;
     if tree.is_empty() || tree.cut() || tree.others() != 0 {
-        return Err(invalid());
+        return Err(WebError::InvalidRepertoire);
     }
     Ok(tree)
 }
-
-pub(super) fn opening(root: Option<&Path>, action: &Value) -> io::Result<Tree> {
-    let name = action["value"]
-        .as_str()
-        .filter(|n| allowed(n))
-        .ok_or_else(invalid)?;
-    let path = Collection::Repertoires.dir(root)?.join(name);
-    complete_tree(original(
-        &path,
-        action["digest"].as_str().ok_or_else(invalid)?,
-    )?)
+/// The repertoire of this name, if it is still the version with this SHA-256.
+pub(super) fn opening(root: Option<&Path>, name: &str, digest: &str) -> Result<Tree, WebError> {
+    if !allowed(name) {
+        return Err(WebError::InvalidFileName);
+    }
+    let path = directory_of(root, Folder::Repertoires)?.join(name);
+    complete_tree(original(&path, digest)?)
 }
 
-fn replace(temp: &Path, dest: &Path) -> io::Result<()> {
-    // FatFs cannot rename over an existing entry. Keep the old PGN
-    // beside the staged file until the new name is in place.
-    #[cfg(target_os = "espidf")]
-    {
-        let backup = dest.with_extension("pgn.bak");
-        if backup.try_exists()? {
-            return Err(invalid());
-        }
-        fs::rename(dest, &backup)?;
-        if let Err(e) = fs::rename(temp, dest) {
-            fs::rename(backup, dest)?;
-            return Err(e);
-        }
-        let _ = fs::remove_file(backup);
-        Ok(())
-    }
-    #[cfg(not(target_os = "espidf"))]
-    fs::rename(temp, dest)
-}
-
-pub(crate) fn upload(
-    root: Option<&Path>,
-    collection: Collection,
-    target: Upload<'_>,
-    length: usize,
-    input: &mut impl Read,
-    stop: &AtomicBool,
-) -> io::Result<Value> {
-    let dir = collection.dir(root)?;
-    if !(1..=16 * 1024 * 1024).contains(&length) {
-        return Err(invalid());
-    }
-    let id = key()?;
-    let edit = matches!(target, Upload::Edit(..));
-    let name = match target {
-        Upload::Import(stem)
-            if !stem.is_empty()
-                && stem.len() <= 96
-                && stem
+/// The name of the file that an upload makes.
+fn name_of(upload: &Upload, folder: Folder, id: &str) -> Result<String, WebError> {
+    match upload {
+        Upload::Import { name }
+            if !name.is_empty()
+                && name.len() <= 96
+                && name
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b"_- ".contains(&c)) =>
         {
-            format!("{}-{}.pgn", stem, &id[..8])
+            Ok(format!("{name}-{}.pgn", id.get(..8).unwrap_or(id)))
         }
-        Upload::Restore(name) if allowed(name) => name.to_owned(),
-        Upload::Edit(name, _)
-            if matches!(collection, Collection::Repertoires)
-                && allowed(name)
-                && (length as u64) < repertoire::LONGEST =>
+        // Only repertoires are edited: a game is never replaced.
+        Upload::Replacement { .. } if folder != Folder::Repertoires => Err(WebError::NotUnderstood),
+        Upload::Copy { name } | Upload::Replacement { name, .. } if allowed(name) => {
+            Ok(name.clone())
+        }
+        _ => Err(WebError::InvalidFileName),
+    }
+}
+/// Copies what comes to the card.
+fn receive(
+    file: &mut File,
+    length: usize,
+    input: &mut impl Read,
+    stop: &AtomicBool,
+) -> Result<(), WebError> {
+    let mut left = length;
+    let mut block = vec![0; 8192];
+    while left > 0 {
+        if stop.load(Ordering::Acquire) {
+            return Err(WebError::TransferFailed);
+        }
+        let n = left.min(block.len());
+        input.read_exact(&mut block[..n]).map_err(interrupted)?;
+        file.write_all(&block[..n])?;
+        left -= n;
+    }
+    Ok(file.sync_all()?)
+}
+/// How many games a file holds: it must hold nothing else.
+fn count_games(path: &Path, stop: &AtomicBool) -> Result<usize, WebError> {
+    let mut reader = BufReader::new(File::open(path)?);
+    let mut count = 0;
+    while let Some(game) =
+        next_game(&mut reader).map_err(|error| unreadable(error, WebError::InvalidGames))?
+    {
+        if stop.load(Ordering::Acquire) {
+            return Err(WebError::TransferFailed);
+        }
+        if game.read as usize > game.text.len()
+            || !Record::read(&game.text).is_some_and(|r| r.complete && !r.is_empty())
         {
-            name.to_owned()
+            return Err(WebError::InvalidGames);
         }
-        _ => return Err(invalid()),
+        count += 1;
+    }
+    if count == 0 {
+        return Err(WebError::InvalidGames);
+    }
+    Ok(count)
+}
+pub(crate) fn upload(
+    root: Option<&Path>,
+    folder: Folder,
+    upload: &Upload,
+    length: usize,
+    input: &mut impl Read,
+    stop: &AtomicBool,
+) -> Result<Uploaded, WebError> {
+    let dir = directory_of(root, folder)?;
+    let replaced = match upload {
+        Upload::Replacement { original, .. } => Some(original.as_str()),
+        Upload::Import { .. } | Upload::Copy { .. } => None,
     };
+    if !(1..=MAX_FILE).contains(&length)
+        || (replaced.is_some() && length as u64 >= repertoire::LONGEST)
+    {
+        return Err(WebError::FileTooLarge);
+    }
+    let id = key()?;
+    let name = name_of(upload, folder, &id)?;
     fs::create_dir_all(&dir)?;
-    let temp = dir.join(format!(".{id}.part"));
+    let part = format!(".{id}.part");
+    let temp = dir.join(&part);
     let dest = dir.join(&name);
-    if dest.is_symlink() || dest.try_exists()? != edit {
-        return Err(io::ErrorKind::AlreadyExists.into());
+    if replaced.is_some() {
+        if dest.is_symlink() || !dest.try_exists()? {
+            return Err(WebError::FileNotFound);
+        }
+    } else if dest.is_symlink() || dest.try_exists()? {
+        return Err(WebError::FileExists);
     }
     let mut file = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
         .open(&temp)?;
-    let install = || -> io::Result<Value> {
-        let mut left = length;
-        let mut block = vec![0; 8192];
-        let start = Instant::now();
-        while left > 0 {
-            if stop.load(Ordering::Acquire) || start.elapsed() > Duration::from_secs(90) {
-                return Err(invalid());
-            }
-            let n = left.min(block.len());
-            input.read_exact(&mut block[..n])?;
-            file.write_all(&block[..n])?;
-            left -= n;
-        }
-        file.flush()?;
+    let install = || {
+        receive(&mut file, length, input, stop)?;
         drop(file);
-        let mut reader = BufReader::new(fs::File::open(&temp)?);
-        let mut count = 0;
-        while let Some(game) = next_game(&mut reader)? {
-            if stop.load(Ordering::Acquire)
-                || game.read as usize > game.text.len()
-                || !Record::read(&game.text).is_some_and(|r| r.complete && !r.is_empty())
-            {
-                return Err(invalid());
-            }
-            count += 1;
-        }
-        drop(reader);
-        if count == 0 || dest.is_symlink() || stop.load(Ordering::Acquire) {
-            return Err(invalid());
-        }
-        if let Upload::Edit(_, digest) = target {
-            complete_tree(fs::File::open(&temp)?)?;
+        let games = count_games(&temp, stop)?;
+        if let Some(digest) = replaced {
+            complete_tree(File::open(&temp)?)?;
             original(&dest, digest)?;
-            if stop.load(Ordering::Acquire) {
-                return Err(invalid());
-            }
-            replace(&temp, &dest)?;
-        } else {
-            if dest.try_exists()? {
-                return Err(invalid());
-            }
-            fs::rename(&temp, dest)?;
+        } else if dest.is_symlink() || dest.try_exists()? {
+            return Err(WebError::FileExists);
         }
-        Ok(json!({"name":name,"games":count}))
+        if stop.load(Ordering::Acquire) {
+            return Err(WebError::TransferFailed);
+        }
+        put_in_place(root, name_on_card(folder), &part, &name)?;
+        Ok(Uploaded { name, games })
     };
-    let res = install();
-    if res.is_err() {
-        let _ = fs::remove_file(temp);
+    let result = install();
+    if result.is_err() {
+        discard(&temp);
     }
-    res
+    result
 }
-
 pub(crate) fn install_rom(
     root: Option<&Path>,
     name: &str,
     length: usize,
     input: &mut impl Read,
     stop: &AtomicBool,
-) -> io::Result<()> {
+) -> Result<(), WebError> {
     use femtochess_retro::rom;
     if length == 0
         || !rom::KNOWN.iter().any(|r| r.set == name)
         || rom::set_files(name).map(|chip| chip.size).sum::<usize>() != length
     {
-        return Err(invalid());
+        return Err(WebError::InvalidRom);
     }
     let engines = directory(root, "engines")?;
     let dir = directory(Some(&engines), "retro")?;
     fs::create_dir_all(&dir)?;
     let dest = dir.join(format!("{name}.zip"));
     if dest.is_symlink() || dest.try_exists()? {
-        return Err(io::ErrorKind::AlreadyExists.into());
+        return Err(WebError::FileExists);
     }
-    let temp = dir.join(format!(".{}.part", key()?));
+    let part = format!(".{}.part", key()?);
+    let temp = dir.join(&part);
     let mut file = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
         .open(&temp)?;
     let result = (|| {
-        rom::stream_set(name, input, &mut file)?;
-        file.flush()?;
+        rom::stream_set(name, input, &mut file)
+            .map_err(|error| unreadable(error, WebError::InvalidRom))?;
+        file.sync_all()?;
         drop(file);
-        if stop.load(Ordering::Acquire) || dest.is_symlink() || dest.try_exists()? {
-            return Err(invalid());
+        if stop.load(Ordering::Acquire) {
+            return Err(WebError::TransferFailed);
         }
-        fs::rename(&temp, dest)
+        if dest.is_symlink() || dest.try_exists()? {
+            return Err(WebError::FileExists);
+        }
+        put_in_place(root, "engines/retro", &part, &format!("{name}.zip"))
     })();
     if result.is_err() {
-        let _ = fs::remove_file(temp);
+        discard(&temp);
     }
     result
 }
@@ -341,30 +357,33 @@ mod tests {
             .collect::<String>();
         let stop = AtomicBool::new(false);
         let edit = |folder, mut body: &[u8]| {
-            upload(
-                Some(&root),
-                folder,
-                Upload::Edit(name, &digest),
-                body.len(),
-                &mut body,
-                &stop,
-            )
+            let replacement = Upload::Replacement {
+                name: name.into(),
+                original: digest.clone(),
+            };
+            let length = body.len();
+            upload(Some(&root), folder, &replacement, length, &mut body, &stop)
         };
         let valid = b"1. e4 e5 (1... c5 { Sicilian }) 2. Nf3 *";
-        assert!(edit(Collection::Games, valid).is_err());
-        assert!(edit(Collection::Repertoires, b"1. e4 (1. Ke3) *").is_err());
-        assert!(
-            edit(
-                Collection::Repertoires,
-                b"[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *"
-            )
-            .is_err()
+        assert_eq!(edit(Folder::Games, valid), Err(WebError::NotUnderstood));
+        for (bad, code) in [
+            (&b"no game"[..], WebError::InvalidGames),
+            (b"1. e4 (1. Ke3) *", WebError::InvalidRepertoire),
+            (
+                b"[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *",
+                WebError::InvalidRepertoire,
+            ),
+        ] {
+            assert_eq!(edit(Folder::Repertoires, bad), Err(code));
+        }
+        let train = || opening(Some(&root), name, &digest).map(|tree| tree.len());
+        assert_eq!(train(), Ok(2));
+        assert_eq!(edit(Folder::Repertoires, valid).unwrap().name, name);
+        assert_eq!(train(), Err(WebError::FileChanged));
+        assert_eq!(
+            edit(Folder::Repertoires, source),
+            Err(WebError::FileChanged)
         );
-        let action = json!({"value":name,"digest":digest});
-        assert_eq!(opening(Some(&root), &action).unwrap().len(), 2);
-        assert_eq!(edit(Collection::Repertoires, valid).unwrap()["name"], name);
-        assert!(opening(Some(&root), &action).is_err());
-        assert!(edit(Collection::Repertoires, source).is_err());
         assert_eq!(fs::read(path).unwrap(), valid);
         assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
         fs::remove_dir_all(root).unwrap();
@@ -374,15 +393,10 @@ mod tests {
     fn restore_keeps_names_and_rejects_conflicts_and_unsafe_paths() {
         let root = std::env::temp_dir().join(key().expect("folder"));
         let stop = AtomicBool::new(false);
-        let restore = |folder, name, mut body: &[u8]| {
-            upload(
-                Some(&root),
-                folder,
-                Upload::Restore(name),
-                body.len(),
-                &mut body,
-                &stop,
-            )
+        let restore = |folder, name: &str, mut body: &[u8]| {
+            let copy = Upload::Copy { name: name.into() };
+            let length = body.len();
+            upload(Some(&root), folder, &copy, length, &mut body, &stop)
         };
         let first = b"[White \"Alice\"]\n\n1. e4 {notes} (1. d4) e5 *";
         let other = b"[White \"Bob\"]\n\n1. d4 *";
@@ -397,29 +411,36 @@ mod tests {
             "file.txt",
             "file.pgn\nheader.pgn",
         ] {
-            assert!(restore(Collection::Games, bad, first).is_err());
+            assert_eq!(
+                restore(Folder::Games, bad, first),
+                Err(WebError::InvalidFileName),
+                "{bad}"
+            );
         }
         let name = "Écossaise 1.pgn";
         assert_eq!(
-            restore(Collection::Repertoires, name, first).expect("new")["name"],
+            restore(Folder::Repertoires, name, first).expect("new").name,
             name
         );
-        assert!(restore(Collection::Repertoires, name, other).is_err());
+        assert_eq!(
+            restore(Folder::Repertoires, name, other),
+            Err(WebError::FileExists)
+        );
         assert_eq!(
             fs::read(root.join("repertoires").join(name)).expect("original"),
             first
         );
+        assert_eq!(list(Some(&root), Folder::Games, 0), Ok(vec![]));
         assert_eq!(
-            list(Some(&root), Collection::Games, 0).expect("empty"),
-            json!([])
+            list(Some(&root), Folder::Repertoires, 0),
+            Ok(vec![name.to_owned()])
         );
-        assert_eq!(
-            list(Some(&root), Collection::Repertoires, 0).expect("repertoires"),
-            json!([name])
-        );
-        restore(Collection::Games, name, other).expect("separate game");
+        restore(Folder::Games, name, other).expect("separate game");
         stop.store(true, Ordering::Release);
-        assert!(restore(Collection::Games, "cancel.pgn", first).is_err());
+        assert_eq!(
+            restore(Folder::Games, "cancel.pgn", first),
+            Err(WebError::TransferFailed)
+        );
         assert_eq!(fs::read_dir(root.join("games")).expect("clean").count(), 1);
         fs::remove_dir_all(root).expect("cleanup");
     }
@@ -431,18 +452,18 @@ mod tests {
         fs::create_dir_all(root.join("config")).expect("folder");
         std::os::unix::fs::symlink(root.join("config"), root.join("games")).expect("link");
         let mut data = b"1. e4 *".as_slice();
-        assert!(
-            upload(
-                Some(&root),
-                Collection::Games,
-                Upload::Restore("new.pgn"),
-                data.len(),
-                &mut data,
-                &AtomicBool::new(false)
-            )
-            .is_err()
+        let copy = Upload::Copy {
+            name: "new.pgn".into(),
+        };
+        let (length, stop) = (data.len(), AtomicBool::new(false));
+        assert_eq!(
+            upload(Some(&root), Folder::Games, &copy, length, &mut data, &stop),
+            Err(WebError::CardFailed)
         );
-        assert!(list(Some(&root), Collection::Games, 0).is_err());
+        assert_eq!(
+            list(Some(&root), Folder::Games, 0),
+            Err(WebError::CardFailed)
+        );
         assert_eq!(
             fs::read_dir(root.join("config")).expect("intact").count(),
             0

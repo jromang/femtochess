@@ -1,6 +1,6 @@
 //! Translate the immutable mask ROM once per machine, shared by its snapshots.
 //! Side-effecting I/O, sleep and IRQ boundaries stay in the interpreter.
-use super::{Cpu, I};
+use super::{Accelerator, Board, Cpu, Halt, I};
 use crate::rv32::{Bounds, Linked, RomCache};
 use std::sync::Arc;
 
@@ -101,4 +101,32 @@ pub(super) fn enter(
     cpu.elapsed += left.wrapping_sub(frame[17]);
     #[cfg(feature = "h8-jit-check")]
     check::compare(before, cpu, frame[18], shadow, window, pins);
+}
+
+/// The translated ROM, for one run.
+pub(super) struct Native(Option<Arc<Linked>>);
+
+impl Accelerator<Cpu, dyn Board + '_> for Native {
+    fn start(cpu: &mut Cpu, b: &mut (dyn Board + '_)) -> Self {
+        Self(
+            cpu.native
+                .get(cpu, || b.mapped_ram().map_or(32768, |w| w.len())),
+        )
+    }
+
+    /// Up to the CPU's next event. It stops before an unsupported instruction, I/O, external
+    /// memory, or an unlinked target.
+    #[inline(always)]
+    fn try_run(&mut self, cpu: &mut Cpu, b: &mut (dyn Board + '_), _: u32) -> Result<u32, Halt> {
+        let before = cpu.elapsed;
+        if let Some(code) = self.0.as_deref()
+            && cpu.pc & 1 == 0
+            && usize::from(cpu.pc >> 1) < cpu.rom.len()
+            && cpu.io[0x44] & 1 != 0
+        {
+            let pins = b.input_pins();
+            enter(cpu, code, b.mapped_ram(), pins);
+        }
+        Ok(cpu.elapsed - before)
+    }
 }

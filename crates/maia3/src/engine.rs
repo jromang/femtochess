@@ -11,6 +11,7 @@
 use std::time::{Duration, Instant};
 
 use femtochess_engines::{Engine, Limits, Score, SearchResult, StopFlag};
+use femtochess_random::Xorshift64;
 use shakmaty::{Chess, Color, Move, Position};
 
 use crate::encode::{PLANES, SQUARES, encode, move_index};
@@ -46,7 +47,7 @@ pub struct Maia3 {
     opponent_elo: u32,
     temperature: f32,
     top_p: f32,
-    rng: u64,
+    chance: Xorshift64,
     /// Take a human's time over a move.
     human_time: bool,
 }
@@ -65,7 +66,7 @@ impl Maia3 {
             opponent_elo: 1500,
             temperature: 1.0,
             top_p: 1.0,
-            rng: seed | 1,
+            chance: Xorshift64::new(seed),
             human_time: true,
         };
         engine.set_elo(1500);
@@ -199,10 +200,7 @@ impl Maia3 {
 
     /// A uniform number in [0, 1).
     fn next_unit(&mut self) -> f32 {
-        self.rng ^= self.rng << 13;
-        self.rng ^= self.rng >> 7;
-        self.rng ^= self.rng << 17;
-        (self.rng >> 40) as f32 / (1u64 << 24) as f32
+        (self.chance.draw() >> 40) as f32 / (1u64 << 24) as f32
     }
 }
 
@@ -346,8 +344,7 @@ impl Engine for Maia3 {
 mod tests {
     use super::*;
     use femtochess_engines::Clock;
-    use shakmaty::CastlingMode;
-    use shakmaty::fen::Fen;
+    use femtochess_test_support::position;
 
     fn candidates(position: &Chess, top: f32) -> Vec<Candidate> {
         let m = position.legal_moves()[0];
@@ -359,11 +356,7 @@ mod tests {
     }
 
     fn middlegame() -> Chess {
-        "r1bq1rk1/pp1nbppp/2p1pn2/3p2B1/2PP4/2N1PN2/PP3PPP/R2QKB1R w KQ - 0 8"
-            .parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal")
+        position("r1bq1rk1/pp1nbppp/2p1pn2/3p2B1/2PP4/2N1PN2/PP3PPP/R2QKB1R w KQ - 0 8")
     }
 
     fn clock(own: u64, increment: u64, moves_to_go: Option<u32>) -> Limits {

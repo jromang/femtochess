@@ -19,6 +19,7 @@ femtochess-lichess.workspace = true
 femtochess-otree.workspace = true
 femtochess-platform.workspace = true
 femtochess-puzzles.workspace = true
+femtochess-random.workspace = true
 femtochess-remote.workspace = true
 femtochess-update.workspace = true
 femtochess-wifi.workspace = true
@@ -26,8 +27,11 @@ qrcodegen.workspace = true
 serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]
+femtochess-test-support.workspace = true
 femtochess-ui-model = { path = ".", features = ["samples"] }
 insta.workspace = true
+proptest.workspace = true
+skrifa = "0.49"
 serde_json.workspace = true
 
 [lints]

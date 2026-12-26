@@ -1,4 +1,4 @@
-import { act } from "../api.js";
+import { command } from "../api.js";
 import { askPromotion, correctionText, draw } from "../board.js";
 import { Chess } from "../chess.js";
 import { $, button, joined, modal, node, notice, panel, row, title } from "../dom.js";
@@ -184,7 +184,7 @@ class Practice {
     if (!paused && !confirm(t("pause-to-set-up"))) return;
     this.connect.disabled = true;
     try {
-      await act("practice", undefined, { paused, confirmed: true });
+      await command({ practice: { confirmed: { paused } } });
       if (!this.connect.isConnected) return;
       this.physical = true;
       this.redraw();

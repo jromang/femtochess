@@ -3,14 +3,19 @@
 //! follow Sandro Ronco's chessengine interface.
 use crate::{
     cpu::h8s::{Board, Cpu},
+    devices::leds::{self, LedMatrix},
     follow::{Clocked, Halt, Hands, Shown},
-    leds::Matrix,
-    opponent::{self, Program},
-    pressure::{self, PressureBoard},
+    opponent::{Program, square_named},
+    player::pressure::{self, PressureBoard},
+    rom::VerifiedSet,
 };
-use shakmaty::{Chess, File, Move, Rank, Role, Square};
+use shakmaty::{Chess, Move, Role, Square};
 const HZ: u64 = 25_000_000;
-pub(crate) const SET: &str = "sdiamond";
+models! {
+    pub(crate) enum Model {
+        StarDiamond = "sdiamond",
+    }
+}
 
 #[derive(Clone, Debug)]
 struct Panel {
@@ -18,12 +23,12 @@ struct Panel {
     square: Option<Square>,
     mux: u8,
     rows: u8,
-    leds: Matrix<16>,
+    leds: LedMatrix<16>,
     shift: u16,
     clock: bool,
     common: u8,
     enabled: bool,
-    icons: Matrix<16>,
+    icons: LedMatrix<16>,
     #[cfg(test)]
     output: Vec<u8>,
 }
@@ -35,12 +40,12 @@ impl Panel {
             square: None,
             mux: 0,
             rows: 0,
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
             shift: 0,
             clock: false,
             common: 0,
             enabled: false,
-            icons: Matrix::new(16),
+            icons: LedMatrix::new(16),
             #[cfg(test)]
             output: Vec::new(),
         }
@@ -54,7 +59,7 @@ impl Panel {
         } else {
             !self.shift
         };
-        self.icons.set(now, u32::from(self.enabled), lit.into());
+        self.icons.drive(now, u32::from(self.enabled), lit.into());
     }
 }
 
@@ -101,32 +106,22 @@ impl Board for Panel {
             15 => self.rows = !data & 3,
             _ => return,
         }
-        self.leds.set(now, self.rows.into(), self.mux.into());
+        self.leds.drive(now, self.rows.into(), self.mux.into());
     }
 }
 
 #[derive(Clone, Debug)]
-struct Machine {
+pub(crate) struct Machine {
     cpu: Cpu,
     panel: Panel,
 }
 
-pub(crate) fn engine(bytes: &[u8]) -> Option<Box<dyn femtochess_engines::Engine>> {
-    if bytes.len() != 0x80000 {
-        return None;
-    }
-    opponent::engine(
-        SET,
-        Machine {
-            cpu: Cpu::word_swapped(bytes),
-            panel: Panel::new(),
-        },
-    )
-}
-
 impl Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.cpu.run(&mut self.panel, (s * HZ as f64) as u64, stop)
+    pub(crate) fn new(_: Model, set: &VerifiedSet) -> Machine {
+        Machine {
+            cpu: Cpu::word_swapped(set.bytes()),
+            panel: Panel::new(),
+        }
     }
 
     fn key(&mut self, row: u8, mask: u8, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
@@ -139,34 +134,36 @@ impl Machine {
 }
 
 impl Program for Machine {
-    fn start(&mut self, level: &str, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let target = Square::from_ascii(level.as_bytes()).unwrap_or(Square::B2);
+    type Model = Model;
+    type Level = Square;
+
+    fn level(&self, text: &str) -> Option<Square> {
+        square_named(text)
+    }
+
+    fn first_level(&self) -> Square {
+        Square::B2
+    }
+
+    fn begin(&mut self, level: Square, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.run(1.4, stop)?;
         self.key(2, 32, stop)?;
-        self.press_square(target, 0.5, stop)?;
+        self.press_square(level, 0.5, stop)?;
         self.key(2, 1, stop)
     }
 }
 
 impl Clocked for Machine {
-    fn seconds(&self) -> f64 {
-        self.cpu.now() as f64 / HZ as f64
+    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.cpu.run(&mut self.panel, (s * HZ as f64) as u64, stop)
     }
 
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
+    fn seconds(&self) -> f64 {
+        self.cpu.now() as f64 / HZ as f64
     }
 }
 
 impl PressureBoard for Machine {
-    fn run(&mut self, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        self.run(s, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Clocked::seconds(self)
-    }
-
     fn press_square(&mut self, sq: Square, s: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         self.panel.square = Some(sq);
         let held = self.run(s * 0.5, stop);
@@ -211,17 +208,9 @@ impl PressureBoard for Machine {
 
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let duty = self.panel.leds.look(self.cpu.now());
-        let line = |row| {
-            let mut pins = (0..8).filter(|&i| duty.lit(row, i, 0.015));
-            let bit = pins.next()?;
-            pins.next().is_none().then_some(7 - bit)
-        };
-        (
-            line(1)
-                .zip(line(0))
-                .map(|(f, r)| Square::from_coords(File::new(f), Rank::new(r))),
-            None,
-        )
+        // Pin 7 for the first rank and the a-file.
+        let line = |row| duty.row(row, 0.015).reverse_bits();
+        (leds::crossing(line(1), line(0)), None)
     }
 }
 
@@ -244,12 +233,10 @@ impl Hands for Machine {
 fn referee_records_both_knight_promotions_castling_and_en_passant() {
     use shakmaty::{Position, uci::UciMove};
     let data = femtochess_test_support::rom_archive("sdiamond");
-    let mut machine = Machine {
-        cpu: Cpu::word_swapped(&crate::rom::load_set(&data, SET).expect("Star Diamond")),
-        panel: Panel::new(),
-    };
+    let set = crate::rom::load_set(&data, "sdiamond").expect("Star Diamond");
+    let mut machine = Machine::new(Model::StarDiamond, &set);
     let stop = || false;
-    machine.start("b2", &stop).expect("start");
+    machine.begin(Square::B2, &stop).expect("start");
     machine.key(0, 128, &stop).expect("referee");
     machine.key(0, 128, &stop).expect("referee");
     machine.run(1.0, &stop).expect("settle");

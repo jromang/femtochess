@@ -793,6 +793,14 @@ own-network = { $network } · Passwort { $password }
 # For a phone whose page did not open by itself.
 page-address = Keine Seite? Öffnen Sie { $address }
 
+## Settings › FemtoChess Web
+
+web-enable = Aktivieren
+web-disable = Deaktivieren
+web-trusted = Nur im vertrauten lokalen Netz
+web-paired = Verbunden
+web-restart = Zum Koppeln neu starten
+
 ## Settings › Date and time, the time zones, the time set by hand, the clock at rest
 
 date-and-time = Datum und Uhrzeit
@@ -948,6 +956,15 @@ updates-ready-files = Neue Dateien bereit
 updates-failed = { $version } · nicht aktualisiert
 updates-notice = FemtoChess { $release } ist verfügbar: Einstellungen › Updates
 updates-updated = Aktualisiert auf FemtoChess { $version }
+# Home, at the start: a file of the player's on the card could not be read whole.
+files-damaged = Beschädigt, Kopie behalten: { $files }
+
+crash-error = Absturz beim letzten Start: { $message }
+crash-frozen = Das Gerät reagierte nicht mehr und hat neu gestartet.
+crash-unknown = Der letzte Start ist abgestürzt.
+crash-report = Absturzbericht auf der Karte: { $path }
+crash-card-left-out = Ohne Karteninhalt gestartet. Neustart liest ihn wieder.
+
 updates-firmware = FemtoChess { $version }
 updates-release = FemtoChess { $release } ist verfügbar
 updates-text-not-checked = Noch nicht geprüft.

@@ -21,33 +21,39 @@
 //! The ROMs come from MAME's sets (`engines/retro/amsterd.zip`…), never from this repository.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
+use crate::devices::board::START;
+use crate::devices::periodic::Periodic;
+use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::mephisto::{Key, segment_char};
+use crate::mephisto::Key;
+use crate::mephisto::panel::{Panel, Question};
+use crate::opponent::Program;
+use crate::rom::VerifiedSet;
 
 /// Cycles a Glasgow's access to its I/O waits: 20 µs at 12 MHz.
 const EXTERNAL_WAIT: u32 = 240;
 
-/// The machines of this family, by their MAME set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Model {
-    Glasgow,
-    /// Lang's programs on the Glasgow's board.
-    AmsterdamG,
-    DallasG,
-    RomaG,
-    Amsterdam,
-    Dallas,
-    Roma,
-    Dallas32,
-    /// Another dump of the Dallas 68020's ROM.
-    Dallas32b,
-    Roma32,
+models! {
+    /// The machines of this family, by their MAME set.
+    pub enum Model {
+        Glasgow = "glasgow",
+        /// Lang's programs on the Glasgow's board.
+        AmsterdamG = "amsterdg",
+        DallasG = "dallas16g",
+        RomaG = "roma16g",
+        Amsterdam = "amsterd",
+        Dallas = "dallas16",
+        Roma = "roma16",
+        Dallas32 = "dallas32",
+        /// Another dump of the Dallas 68020's ROM.
+        Dallas32b = "dallas32a",
+        Roma32 = "roma32",
+    }
 }
 
 /// The boards the machines are built on.
@@ -61,55 +67,6 @@ enum Board {
 }
 
 impl Model {
-    pub const ALL: [Model; 10] = [
-        Model::Glasgow,
-        Model::AmsterdamG,
-        Model::DallasG,
-        Model::RomaG,
-        Model::Amsterdam,
-        Model::Dallas,
-        Model::Roma,
-        Model::Dallas32,
-        Model::Dallas32b,
-        Model::Roma32,
-    ];
-
-    /// The MAME set, the name on the card (`amsterd.zip`…).
-    pub fn set(self) -> &'static str {
-        match self {
-            Model::Glasgow => "glasgow",
-            Model::AmsterdamG => "amsterdg",
-            Model::DallasG => "dallas16g",
-            Model::RomaG => "roma16g",
-            Model::Dallas32b => "dallas32a",
-            Model::Amsterdam => "amsterd",
-            Model::Dallas => "dallas16",
-            Model::Roma => "roma16",
-            Model::Dallas32 => "dallas32",
-            Model::Roma32 => "roma32",
-        }
-    }
-
-    /// The machine's name for the screens.
-    pub fn name(self) -> &'static str {
-        match self {
-            Model::Glasgow => "Glasgow 1984",
-            Model::AmsterdamG => "Amsterdam (Glasgow) 1985",
-            Model::DallasG => "Dallas (Glasgow) 1986",
-            Model::RomaG => "Roma (Glasgow) 1987",
-            Model::Dallas32b => "Dallas 68020 (2) 1986",
-            Model::Amsterdam => "Amsterdam 1985",
-            Model::Dallas => "Dallas 1986",
-            Model::Roma => "Roma 1987",
-            Model::Dallas32 => "Dallas 68020 1986",
-            Model::Roma32 => "Roma 68020 1987",
-        }
-    }
-
-    pub fn of_set(set: &str) -> Option<Model> {
-        Model::ALL.into_iter().find(|m| m.set() == set)
-    }
-
     fn board(self) -> Board {
         match self {
             Model::Glasgow | Model::AmsterdamG | Model::DallasG | Model::RomaG => Board::Glasgow,
@@ -405,22 +362,16 @@ pub struct Machine {
     pins: Pins,
     io: Io,
     cycles: u64,
-    next_tick: u64,
+    tick: Periodic,
 }
 
-impl std::fmt::Debug for Machine {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Machine")
-            .field("model", &self.model)
-            .field("seconds", &self.seconds())
-            .finish_non_exhaustive()
-    }
-}
+debug_by_time!(Machine);
 
 impl Machine {
     /// The machine switched on, its pieces in the starting position (`rom`: the 64 KB the CPU
     /// reads, [`Model::image`]).
-    pub fn new(model: Model, rom: &[u8]) -> Machine {
+    pub fn new(model: Model, set: &VerifiedSet) -> Machine {
+        let rom = &model.image(set.bytes())[..];
         let board = model.board();
         let mut mem = Memory {
             rom: bus68k::rom(rom, 0),
@@ -441,10 +392,7 @@ impl Machine {
             leds: 0,
             lcd: 0,
             common: false,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             keys: [0; 2],
             lit: Bitboard::EMPTY,
         };
@@ -461,50 +409,12 @@ impl Machine {
             pins,
             io,
             cycles: 0,
-            next_tick: model.clock() / 50,
+            tick: Periodic::every(model.clock() / 50),
         }
     }
 
     pub fn model(&self) -> Model {
         self.model
-    }
-
-    /// The machine's time since it was switched on.
-    pub fn seconds(&self) -> f64 {
-        self.cycles as f64 / self.model.clock() as f64
-    }
-
-    /// Runs the machine for `seconds` of its time; `stop` is looked at now and then.
-    pub fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        let clock = self.model.clock();
-        let (tick, level) = (clock / 50, self.model.irq_level());
-        let end = self.cycles + (seconds * clock as f64) as u64;
-        let mut count = 0u32;
-        let bus = &mut self
-            .mem
-            .bus(self.model.board(), &mut self.pins, &mut self.io);
-        while self.cycles < end {
-            if self.cycles >= self.next_tick {
-                self.next_tick += tick;
-                bus.pins.ipl = level;
-            }
-            // A step takes at least four clocks. Keep the original stop
-            // check at exactly 50,000 instructions even across a long tick.
-            let budget = ((end.min(self.next_tick) - self.cycles) as u32).min(4 * (50_000 - count));
-            let (done, steps) = bus68k::run_cycles(&mut self.cpu, bus, budget);
-            self.cycles += u64::from(done);
-            if bus68k::halted(&self.cpu) {
-                return Err(Halt::Crashed);
-            }
-            count += steps;
-            if count == 50_000 {
-                count = 0;
-                if stop() {
-                    return Err(Halt::Stopped);
-                }
-            }
-        }
-        Ok(())
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -547,7 +457,7 @@ impl Machine {
     pub fn display_text(&self) -> String {
         self.display()
             .iter()
-            .map(|&d| segment_char(d & 0x7f))
+            .map(|&d| seg7::character(d & 0x7f))
             .collect()
     }
 }
@@ -560,11 +470,10 @@ pub fn interleave(even: &[u8], odd: &[u8]) -> Vec<u8> {
 
 // ---- The machine as an engine ----
 
-use femtochess_engines::{Engine, Limits, SearchResult};
-use shakmaty::{Chess, Move, Position, Role};
+use shakmaty::{Chess, Move, Role};
 
-use crate::follow::{Clocked, Follower, Hands, Shown, move_from_to};
-use crate::sensors::{self, FINGER, SensorBoard};
+use crate::follow::{Clocked, Hands, Shown};
+use crate::player::sensors::{self, FINGER, SensorBoard};
 
 /// How long a finger stays on a key when typing a level.
 const TYPING: f64 = 0.5;
@@ -604,19 +513,17 @@ impl Machine {
     }
 }
 
-impl SensorBoard for Machine {
-    fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
-    }
-
-    fn seconds(&self) -> f64 {
-        Machine::seconds(self)
-    }
-
+impl Panel for Machine {
     fn press(&mut self, key: Key, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
         Machine::press(self, key, seconds, stop)
     }
 
+    fn display(&self) -> [u8; 4] {
+        Machine::display(self)
+    }
+}
+
+impl SensorBoard for Machine {
     fn set_square(
         &mut self,
         square: Square,
@@ -627,62 +534,72 @@ impl SensorBoard for Machine {
         Machine::set_square(self, square, occupied, seconds, stop)
     }
 
-    fn display_text(&self) -> String {
-        Machine::display_text(self)
-    }
-
-    fn display(&self) -> [u8; 4] {
-        Machine::display(self)
-    }
-
-    /// INFO, 1, then 0 to the next page, CL to close (Ronco's interface for Amsterdam); INFO
-    /// twice on the Glasgow.
-    fn promotion_pages(&self) -> Option<(&'static [Key], Key, Key)> {
-        Some(if self.model.board() == Board::Glasgow {
-            (&[Key::Info, Key::Info, Key::A1], Key::White, Key::Cl)
-        } else {
-            (&[Key::Info, Key::A1], Key::White, Key::Cl)
-        })
-    }
-
-    fn promotion_key(&self, role: Role) -> Key {
-        match role {
-            Role::Rook => Key::E5,
-            Role::Bishop => Key::D4,
-            Role::Knight => Key::C3,
-            _ => Key::F6,
-        }
-    }
-
     /// The move on the display (`C2C4`), as Ronco's interface reads it; the board's LEDs flash
     /// whole files as they are driven, and are not read.
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
         self.take_lit();
-        let text: Vec<char> = self.display_text().to_ascii_lowercase().chars().collect();
-        let square = |f: char, r: char| {
-            Some(Square::from_coords(
-                File::from_char(f)?,
-                Rank::from_char(r)?,
-            ))
+        self.move_on_display(position)
+    }
+
+    fn before_move(&mut self, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.clear_time(stop)
+    }
+
+    fn press_promotion(&mut self, role: Role, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.tell_promotion(role, stop)
+    }
+
+    /// INFO, 1, then 0 to the next page, CL to close (Ronco's interface for Amsterdam); INFO
+    /// twice on the Glasgow.
+    fn promotion_asked(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Role>, Halt> {
+        let open: &[Key] = if self.model.board() == Board::Glasgow {
+            &[Key::Info, Key::Info, Key::A1]
+        } else {
+            &[Key::Info, Key::A1]
         };
-        let [f1, r1, f2, r2] = text[..] else {
-            return None;
+        let question = Question {
+            open,
+            next: Key::White,
+            close: Key::Cl,
         };
-        let (from, to) = (square(f1, r1)?, square(f2, r2)?);
-        if !position.us().contains(from) {
-            return None;
-        }
-        move_from_to(position, from, to, None)
+        self.ask_promotion(&question, stop)
     }
 }
 
 impl Clocked for Machine {
     fn run(&mut self, seconds: f64, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
-        Machine::run(self, seconds, stop)
+        let clock = self.model.clock();
+        let level = self.model.irq_level();
+        let end = self.cycles + (seconds * clock as f64) as u64;
+        let mut count = 0u32;
+        let bus = &mut self
+            .mem
+            .bus(self.model.board(), &mut self.pins, &mut self.io);
+        while self.cycles < end {
+            if self.tick.due(self.cycles) {
+                bus.pins.ipl = level;
+            }
+            // A step takes at least four clocks. Keep the original stop
+            // check at exactly 50,000 instructions even across a long tick.
+            let budget = ((end.min(self.tick.at()) - self.cycles) as u32).min(4 * (50_000 - count));
+            let (done, steps) = bus68k::run_cycles(&mut self.cpu, bus, budget);
+            self.cycles += u64::from(done);
+            if bus68k::halted(&self.cpu) {
+                return Err(Halt::Crashed);
+            }
+            count += steps;
+            if count == 50_000 {
+                count = 0;
+                if stop() {
+                    return Err(Halt::Stopped);
+                }
+            }
+        }
+        Ok(())
     }
 
     fn seconds(&self) -> f64 {
-        Machine::seconds(self)
+        self.cycles as f64 / self.model.clock() as f64
     }
 }
 
@@ -706,111 +623,27 @@ impl Hands for Machine {
     }
 }
 
-/// The machine switched on and set to `level`, at the starting position.
-fn switched_on(fresh: &Machine, level: &str, stop: &dyn Fn() -> bool) -> Result<Machine, Halt> {
-    let mut m = fresh.clone();
-    m.run(1.0, stop)?;
-    if level != m.model.first_level() {
-        m.set_level(level, stop)?;
-    }
-    Ok(m)
-}
-
-/// A 68000 Mephisto playing the side to move, kept in step with the game.
-#[derive(Clone, Debug)]
-pub struct Mephisto68k {
-    model: Model,
-    fresh: Machine,
-    /// As typed after LEV (`1`, `8 00:05:00`, `03`…).
-    level: String,
-    follower: Follower<Machine>,
-}
-
-impl Mephisto68k {
-    /// The machine from its MAME set's ROMs in order (`rom::load_set`, made into the CPU's 64 KB
-    /// by [`Model::image`]), at `level` as typed after LEV.
-    pub fn new(model: Model, set: &[u8], level: &str) -> Mephisto68k {
-        Mephisto68k {
-            model,
-            fresh: Machine::new(model, &model.image(set)),
-            level: level.to_string(),
-            follower: Follower::default(),
-        }
-    }
-
-    /// The machine's move in `position` after the game `history`, or `None` if it cannot follow
-    /// the game or was stopped.
-    pub fn find(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        self.find_within(position, history, crate::follow::LONGEST, stop)
-    }
-
-    /// [`Self::find`], the machine given up if it shows no move within `longest` seconds of its
-    /// time.
-    pub fn find_within(
-        &mut self,
-        position: &Chess,
-        history: &[Chess],
-        longest: f64,
-        stop: &dyn Fn() -> bool,
-    ) -> Option<Move> {
-        let (fresh, level) = (&self.fresh, self.level.as_str());
-        self.follower.find(
-            || switched_on(fresh, level, stop),
-            position,
-            history,
-            longest,
-            stop,
-        )
-    }
-}
-
-impl Engine for Mephisto68k {
-    fn name(&self) -> &str {
-        self.model.name()
-    }
+impl Program for Machine {
+    type Model = Model;
+    type Level = String;
 
     /// `Level`: as typed after LEV, digits with spaces, colons and slashes.
-    fn set_option(&mut self, name: &str, value: &str) {
-        if self.follower.set_option(name, value) {
-            return;
-        }
-        let value = value.trim();
+    fn level(&self, text: &str) -> Option<String> {
+        let text = text.trim();
         let typed = |c: char| c.is_ascii_digit() || matches!(c, ' ' | ':' | '/');
-        if name.eq_ignore_ascii_case("level")
-            && !value.is_empty()
-            && value.chars().all(typed)
-            && value != self.level
-        {
-            self.level = value.to_string();
-            self.follower.clear();
+        (!text.is_empty() && text.chars().all(typed)).then(|| text.to_owned())
+    }
+
+    fn first_level(&self) -> String {
+        self.model.first_level().to_owned()
+    }
+
+    /// The machine switched on and set to `level`, at the starting position.
+    fn begin(&mut self, level: String, stop: &dyn Fn() -> bool) -> Result<(), Halt> {
+        self.run(1.0, stop)?;
+        if level != self.model.first_level() {
+            self.set_level(&level, stop)?;
         }
-    }
-
-    fn new_game(&mut self) {
-        self.follower.clear();
-    }
-
-    fn idle(&mut self) -> Option<Duration> {
-        self.follower.idle()
-    }
-
-    fn hurried_by(&mut self, hurry: &femtochess_engines::StopFlag) -> bool {
-        self.follower.hurried_by(hurry)
-    }
-
-    fn go(&mut self, position: &Chess, history: &[Chess], limits: &Limits) -> Option<SearchResult> {
-        let stop = || limits.stop.is_stopped();
-        let longest = crate::follow::longest(limits, position);
-        let best = self.find_within(position, history, longest, &stop)?;
-        Some(SearchResult {
-            best,
-            ponder: None,
-            score: None,
-        })
+        Ok(())
     }
 }

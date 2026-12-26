@@ -53,13 +53,13 @@ pub fn ai_short(lang: Language, level: u8) -> String {
 
 /// Lichess's name for a clock's speed.
 pub fn speed(lang: Language, tc: femtochess_core::clock::TimeControl) -> String {
-    use crate::online::Speed;
-    match Speed::of(tc) {
-        Speed::UltraBullet => message!(lang, "speed-ultra-bullet"),
-        Speed::Bullet => message!(lang, "speed-bullet"),
-        Speed::Blitz => message!(lang, "speed-blitz"),
-        Speed::Rapid => message!(lang, "speed-rapid"),
-        Speed::Classical => message!(lang, "speed-classical"),
+    use femtochess_lichess::play::Kind;
+    match Kind::of(tc) {
+        Kind::UltraBullet => message!(lang, "speed-ultra-bullet"),
+        Kind::Bullet => message!(lang, "speed-bullet"),
+        Kind::Blitz => message!(lang, "speed-blitz"),
+        Kind::Rapid => message!(lang, "speed-rapid"),
+        Kind::Classical => message!(lang, "speed-classical"),
     }
 }
 

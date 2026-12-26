@@ -1051,7 +1051,7 @@ updates-not-checked = { $version } · not checked
 updates-checking = { $version } · checking…
 updates-up-to-date = { $version } · up to date
 # A newer release, $release its version: on the row, and under Home's Settings tile.
-updates-available = { $release } available
+updates-available = New: { $release }
 # $percent as `percent` writes it: "45%".
 updates-downloading = Downloading { $percent }
 # Downloaded: the new firmware, to install as the board restarts.
@@ -1165,7 +1165,7 @@ part-absent-short-wifi = No Wi-Fi
 part-absent-short-audio-out = No sound
 part-absent-short-microphone = No microphone
 part-failed-short-eboard = E-board port failed
-part-failed-short-card = SD card failed
+part-failed-short-card = Card failed
 part-failed-short-ble = Bluetooth failed
 part-failed-short-wifi = Wi-Fi failed
 part-failed-short-audio-out = Sound failed

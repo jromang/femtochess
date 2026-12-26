@@ -12,6 +12,7 @@ use femtochess_core::books::Books;
 use femtochess_core::commands::Mode;
 use femtochess_core::openings::Openings;
 use femtochess_core::preferences::{ColorChoice, Opponent, Preferences, TutorLevel};
+use femtochess_core::puzzle::Progress;
 use femtochess_core::record::Record;
 use femtochess_core::repertoire::{Source, Tree};
 use femtochess_core::session::{Effect, Session, Settings};
@@ -21,7 +22,7 @@ use femtochess_engines::{Analysis, Line, Score};
 use femtochess_i18n::Language;
 use femtochess_lichess::analysis::Help;
 use femtochess_lichess::service::{Account, Event};
-use femtochess_platform::{Capabilities, Cause, Content, ReadSeek, Recovery, TimeSource};
+use femtochess_platform::{Capabilities, Cause, Content, Recovery, TimeSource};
 use femtochess_puzzles::{Builder, Puzzles};
 use femtochess_remote::service::{Computer, Event as ComputerEvent, Pairing};
 use femtochess_update::{Available, NewFile, NewFirmware, Offer, State as UpdateState, Version};
@@ -29,8 +30,8 @@ use femtochess_wifi::service::{Setup, State as WifiState};
 
 use crate::games::{Entry, GamesNews, GamesRequest};
 use crate::repertoire::{Opened, RepertoireNews, RepertoireRequest};
-use crate::tutor::Lines;
-use crate::{Applied, Command, Ui, View, VintageTab, view};
+use crate::tutor::{Heard, Lines, News};
+use crate::{Command, Found, HostEffect, HostEvent, Ui, View, VintageTab, view};
 
 /// 25 December 2026, 09:30 UTC.
 const CHRISTMAS: u64 = 1_798_191_000;
@@ -75,7 +76,7 @@ impl Table {
         };
         let available = vec![Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
         let mut ui = Ui::new(prefs, available, 1);
-        ui.set_vintages(
+        ui.found(Found::Vintages(
             [
                 "amsterd",
                 "mm4",
@@ -86,19 +87,19 @@ impl Table {
             ]
             .map(String::from)
             .to_vec(),
-        );
-        ui.set_books(Books::from_ini(
+        ));
+        ui.found(Found::Books(Books::from_ini(
             "[a-nobook.bin]\nlarge = No_book\n[c-semiopen.bin]\nlarge = Semi-open\n\
              [h-varied.bin]\nlarge = Varied\n",
-        ));
+        )));
         let names = "C20\tKing's Pawn Game\t1. e4 e5\n\
                      C50\tItalian Game\t1. e4 e5 2. Nf3 Nc6 3. Bc4\n\
                      C70\tRuy Lopez: Morphy Defense\t1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4\n";
-        ui.set_openings(Openings::from_tsv(names).0);
-        ui.set_puzzles(puzzles(), |_| None);
-        ui.set_maia(true);
+        ui.found(Found::Openings(Openings::from_tsv(names).0));
+        ui.found(Found::Puzzles(Progress::new(ui.first_guess())));
+        ui.found(Found::Maia(true));
         ui.set_time(Some(CHRISTMAS), Some(TimeSource::Network));
-        ui.set_firmware_version("0.2.8");
+        ui.found(Found::Firmware("0.2.8".into()));
         ui.on_wifi(WifiState::Connected {
             ssid: "Home".into(),
             ip: IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)),
@@ -130,7 +131,7 @@ impl Table {
         let mut effects = self.session.on_board(&codes, self.now);
         self.ui.on_board(&self.session);
         effects.extend(self.ui.puzzle_follow(&mut self.session, self.now).0);
-        effects.extend(self.ui.opening_follow(&mut self.session, self.now).0);
+        effects.extend(self.ui.opening_follow(&mut self.session, self.now).effects);
         self.ui.tutor_follow(&self.session, self.now);
         self.ask(&effects);
         effects
@@ -188,20 +189,31 @@ impl Table {
         }
     }
 
-    /// A command touched, the card's lists answered: what it changed.
-    pub fn run(&mut self, command: Command) -> Applied {
+    /// A command touched, the card answering: what is asked of the host, the session's part once
+    /// the card has answered too.
+    pub fn run(&mut self, command: Command) -> Vec<HostEffect> {
         self.step();
-        let applied = self.ui.apply(&mut self.session, command, self.now);
-        let mut games = applied.games.clone();
-        while let Some(request) = games {
-            games = self.ui.on_games(card_games(request));
+        let mut effects = self.tell(HostEvent::Command(command));
+        let mut answers: Vec<HostEvent> = effects.iter().filter_map(card_answer).collect();
+        while let Some(answer) = answers.pop() {
+            for effect in self.tell(answer) {
+                answers.extend(card_answer(&effect));
+                if let HostEffect::Session(_) = effect {
+                    effects.push(effect);
+                }
+            }
         }
-        let mut repertoire = applied.repertoire.clone();
-        while let Some(request) = repertoire {
-            repertoire = self.ui.on_repertoire(card_repertoire(request));
+        for effect in &effects {
+            if let HostEffect::Session(effect) = effect {
+                self.ask(std::slice::from_ref(effect));
+            }
         }
-        self.ask(&applied.effects);
-        applied
+        effects
+    }
+
+    /// The host tells the screens what happened.
+    pub fn tell(&mut self, event: HostEvent) -> Vec<HostEffect> {
+        self.ui.on(&mut self.session, event, self.now)
     }
 
     fn touch(&mut self, commands: impl IntoIterator<Item = Command>) {
@@ -252,7 +264,7 @@ fn analysis(position: &Chess, depth: u32, lines: &[(i32, &str)]) -> Analysis {
 }
 
 /// Two of Lichess's puzzles.
-fn puzzles() -> Puzzles<Box<dyn ReadSeek>> {
+fn puzzles() -> Puzzles<Cursor<Vec<u8>>> {
     let mut builder = Builder::new();
     for (id, fen, moves, rating, themes) in [
         (
@@ -275,8 +287,19 @@ fn puzzles() -> Puzzles<Box<dyn ReadSeek>> {
     }
     let mut bytes = Vec::new();
     builder.write("samples", &mut bytes).expect("written");
-    let file: Box<dyn ReadSeek> = Box::new(Cursor::new(bytes));
-    Puzzles::open(file).expect("opened")
+    Puzzles::open(Cursor::new(bytes)).expect("opened")
+}
+
+/// The card's answer, when this asks for one.
+fn card_answer(effect: &HostEffect) -> Option<HostEvent> {
+    Some(match effect.clone() {
+        HostEffect::Games(request) => HostEvent::Games(card_games(request)),
+        HostEffect::Repertoire(request) => HostEvent::Repertoire(card_repertoire(request)),
+        HostEffect::PickPuzzle(request) => {
+            HostEvent::Puzzle(puzzles().answer(request).expect("read"))
+        }
+        _ => return None,
+    })
 }
 
 fn card_games(request: GamesRequest) -> GamesNews {
@@ -413,7 +436,7 @@ fn crashed(language: Language, cause: Cause, content: Content, after: u64) -> Ta
         reported: true,
         content,
     };
-    table.ui.recovered(&recovery, table.now);
+    table.tell(HostEvent::Recovered(Box::new(recovery)));
     table.now += Duration::from_secs(after);
     table
 }
@@ -477,7 +500,7 @@ const HOME: [Sample; 11] = [
     }),
     ("rest", |l| {
         let mut t = Table::new(l);
-        t.ui.set_rest_after(Some(Duration::from_secs(1)));
+        t.ui.found(Found::RestAfter(Some(Duration::from_secs(1))));
         t.now = Duration::from_mins(5);
         t.ui.rest(&t.session, t.now);
         t
@@ -620,11 +643,19 @@ const STUDY: [Sample; 17] = [
                 (-140, "a4c6 d7c6 f3e5"),
             ],
         );
-        t.ui.on_tutor_lines(ply, &ruy, judged, Lines::Many);
+        t.ui.tutor.hear(News {
+            ply,
+            position: ruy.clone(),
+            heard: Heard::Lines(Lines::Many, judged),
+        });
         t.play("a4c6");
         let taken = t.session.game().current().clone();
         let answer = analysis(&taken, 12, &[(260, "d7c6 e1g1 c8g4")]);
-        t.ui.on_tutor_lines(ply + 1, &taken, answer, Lines::One);
+        t.ui.tutor.hear(News {
+            ply: ply + 1,
+            position: taken.clone(),
+            heard: Heard::Lines(Lines::One, answer),
+        });
         t.ui.tutor_follow(&t.session, t.now);
         t
     }),

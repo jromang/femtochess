@@ -5,10 +5,11 @@ use femtochess_core::preferences::{AI_LEVELS, ColorChoice, ONLINE_TIMES};
 use femtochess_core::session::Session;
 use femtochess_lichess::Ratings;
 use femtochess_lichess::board::{AiChallenge, Challenge, ColorWish, Seek};
+use femtochess_lichess::play::Followed;
 
 use crate::command::{LichessCommand, OnlineCommand};
 use crate::navigation::{Asked, Touch};
-use crate::online::{LichessPage, OnlineGame, challenge_clock, lichess_view};
+use crate::online::{LichessPage, challenge_clock, lichess_view};
 use crate::{Account, Applied, Failure, OnlineRequest, Ui, View, text};
 
 /// A game asked of Lichess that has not started.
@@ -32,7 +33,7 @@ pub(crate) struct Lichess {
     /// The last thing that went wrong.
     pub(crate) problem: Option<Failure>,
     /// The game followed.
-    pub(crate) online: Option<OnlineGame>,
+    pub(crate) online: Option<Followed>,
     /// The AI game's clock, among the quick pairings' ones.
     pub(crate) ai_time: usize,
     /// Challenges sent to the account, oldest first.

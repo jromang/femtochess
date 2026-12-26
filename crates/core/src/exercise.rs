@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use shakmaty::uci::UciMove;
-use shakmaty::{Board, CastlingMode, Color, Move, Position, Square};
+use shakmaty::{Board, CastlingMode, Chess, Color, Move, Position, Square};
 
 use crate::game::Game;
 use crate::movedetect::{self, Correction, Detection};
@@ -21,6 +21,11 @@ const SETTLED: Duration = Duration::from_millis(1000);
 /// How long a board that shows no move must last before its corrections are shown.
 const MISPLACED: Duration = Duration::from_secs(2);
 
+/// What a script does not know yet: the book's moves in this position are to be read, and told to
+/// it ([`Exercise::told`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unread(pub Box<Chess>);
+
 /// What an exercise asks for.
 pub trait Script {
     /// The move to find in the game's position, the player to move.
@@ -30,8 +35,9 @@ pub trait Script {
     fn right(&self, game: &Game, m: Move) -> bool;
 
     /// The opponent's move in the game's position, after the player's last one or at the start;
-    /// none when the exercise is over. Asked once for each position: the move is then played.
-    fn reply(&mut self, game: &Game) -> Option<Move>;
+    /// none when the exercise is over. Asked for each position until it is known: the move is then
+    /// played.
+    fn reply(&mut self, game: &Game) -> Result<Option<Move>, Unread>;
 }
 
 /// Where the player is.
@@ -43,6 +49,8 @@ pub enum Stage {
     Find,
     /// Another move stands on the board: to take back.
     Wrong,
+    /// The opponent's reply is not known yet: the script reads.
+    Awaited,
     /// The opponent's reply is to be played on the board.
     Reply(Move),
     Solved,
@@ -62,6 +70,8 @@ pub enum Help {
 /// What happened.
 #[derive(Clone, Debug)]
 pub enum News {
+    /// The script needs the book's moves in this position to go on.
+    Unread(Chess),
     /// The position is set up.
     Ready,
     /// The player's move, the right one.
@@ -304,7 +314,7 @@ impl<S: Script> Exercise<S> {
                 vec![News::Replied]
             }
             Stage::Find if misplaced => vec![News::Fixed],
-            Stage::Find | Stage::Solved => Vec::new(),
+            Stage::Find | Stage::Awaited | Stage::Solved => Vec::new(),
         }
     }
 
@@ -320,11 +330,28 @@ impl<S: Script> Exercise<S> {
         news
     }
 
+    /// Tells the script what was read: the exercise goes on if it waited for it.
+    pub fn told(&mut self, tell: impl FnOnce(&mut S)) -> Vec<News> {
+        tell(&mut self.script);
+        if self.stage == Stage::Awaited {
+            self.go_on()
+        } else {
+            Vec::new()
+        }
+    }
+
     /// The opponent's turn: its move, or the end.
     fn go_on(&mut self) -> Vec<News> {
-        if let Some(m) = self.script.reply(&self.game) {
-            self.stage = Stage::Reply(m);
-            return vec![News::Reply(PlayedMove::new(self.game.current(), m, true))];
+        match self.script.reply(&self.game) {
+            Ok(None) => {}
+            Ok(Some(m)) => {
+                self.stage = Stage::Reply(m);
+                return vec![News::Reply(PlayedMove::new(self.game.current(), m, true))];
+            }
+            Err(Unread(position)) => {
+                self.stage = Stage::Awaited;
+                return vec![News::Unread(*position)];
+            }
         }
         self.stage = Stage::Solved;
         let mut news = vec![News::Solved];

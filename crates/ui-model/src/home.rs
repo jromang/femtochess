@@ -111,7 +111,7 @@ impl Ui {
     /// stood when the device started, leaves Home the root, over the game the starting position
     /// already there makes ready; afterwards, the starting position set up starts a game that
     /// shows.
-    pub fn on_board(&mut self, session: &Session) {
+    pub(crate) fn on_board(&mut self, session: &Session) {
         self.games_on_board(session);
         let first = !std::mem::replace(&mut self.board_read, true);
         let Some((_, page)) = self.root.home else {

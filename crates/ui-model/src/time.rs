@@ -191,12 +191,12 @@ pub(crate) struct TimeState {
     /// The last touch or piece moved.
     active_at: Duration,
     /// The host's delay before the clock at rest, over the preferences' (the scripted runs').
-    rest_after: Option<Duration>,
+    pub(crate) rest_after: Option<Duration>,
 }
 
 impl Ui {
     /// The wall clock's time (UTC) and where it came from, at each tick: `None` while unknown.
-    pub fn set_time(&mut self, utc: Option<u64>, source: Option<TimeSource>) {
+    pub(crate) fn set_time(&mut self, utc: Option<u64>, source: Option<TimeSource>) {
         let utc = utc.filter(|&s| s >= KNOWN_FROM);
         self.time.utc = utc;
         self.time.source = source.filter(|_| utc.is_some());
@@ -217,14 +217,9 @@ impl Ui {
         self.prefs.time_format.twelve_hour(&self.prefs.language)
     }
 
-    /// The host's delay before the clock at rest, over the preferences' (none: theirs).
-    pub fn set_rest_after(&mut self, delay: Option<Duration>) {
-        self.time.rest_after = delay;
-    }
-
     /// A touch on the screen, or a piece moved, at `now`: the clock at rest goes, and comes back
     /// after the delay.
-    pub fn activity(&mut self, now: Duration) {
+    pub(crate) fn activity(&mut self, now: Duration) {
         self.time.active_at = now;
         self.time.screen_off = false;
         if self.cover == Cover::Rest {
@@ -244,7 +239,7 @@ impl Ui {
 
     /// Time passes: the clock at rest comes after the delay without a touch or a move, when it
     /// may; it goes when it may no longer (a game started from the board, a phone app).
-    pub fn rest(&mut self, session: &Session, now: Duration) {
+    pub(crate) fn rest(&mut self, session: &Session, now: Duration) {
         if !self.may_rest(session) || !self.update_idle() {
             // Start a fresh timeout when a game, analysis or update finishes.
             self.activity(now);
@@ -589,7 +584,10 @@ impl Ui {
         let Some(zone) = ZONES.get(i) else {
             return false;
         };
-        self.stack.settings = Some(SettingsPage::DateTime);
+        // Chosen on its page: back to Date and time. A browser's choice leaves the screen.
+        if let Some(SettingsPage::TimeZones(_)) = self.stack.settings {
+            self.stack.settings = Some(SettingsPage::DateTime);
+        }
         let changed = self.prefs.time_zone != zone.name;
         self.prefs.time_zone = zone.name.to_string();
         changed

@@ -44,6 +44,7 @@ pub mod record;
 pub mod repertoire;
 pub mod sentio;
 pub mod session;
+pub mod standing;
 pub mod vintage;
 pub mod zones;
 

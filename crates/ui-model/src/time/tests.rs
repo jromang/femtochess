@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Applied, View, view};
+use crate::{Applied, Found, View, view};
 use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::preferences::{Opponent, Preferences, TimeFormat};
 use femtochess_core::session::Settings;
@@ -150,7 +150,7 @@ fn the_clock_at_rest_comes_out_of_a_game() {
     ui.rest(&s, at(100_000));
     assert!(!ui.resting());
     // The host's delay, over the preferences'.
-    ui.set_rest_after(Some(Duration::from_secs(3)));
+    ui.found(Found::RestAfter(Some(Duration::from_secs(3))));
     ui.rest(&s, at(100_000));
     assert!(ui.resting());
 }
@@ -396,6 +396,25 @@ fn the_time_zones() {
     assert!(again.tabs[2].selected, "on the chosen zone's region");
     ui.apply(&mut s, Command::CloseSettings, t);
     assert_eq!(settings(&ui, &s).title, text::date_and_time(EN));
+}
+
+/// A browser chooses the zone wherever the device's screens are: they stay there.
+#[test]
+fn a_zone_chosen_elsewhere_leaves_the_screen() {
+    let (mut s, mut ui) = ui();
+    let t = Duration::ZERO;
+    let zone = |name| ZONES.iter().position(|z| z.name == name).expect("a zone");
+    let paris = Command::PickTimeZone(zone("Europe/Paris"));
+    let kolkata = Command::PickTimeZone(zone("Asia/Kolkata"));
+    assert!(ui.apply(&mut s, kolkata, t).preferences_changed);
+    assert!(matches!(view(&s, &ui, "Maia 1500", t), View::Home(_)));
+    for page in [Command::OpenSettings, Command::OpenLanguages] {
+        ui.apply(&mut s, page, t);
+    }
+    let languages = settings(&ui, &s);
+    assert!(ui.apply(&mut s, paris, t).preferences_changed);
+    assert_eq!(settings(&ui, &s), languages);
+    assert_eq!(ui.preferences().time_zone, "Europe/Paris");
 }
 
 /// The time set by hand turns each field round its range, the day within its month.

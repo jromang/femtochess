@@ -19,6 +19,8 @@
 //!   moves (Polyglot's encoding, u16): the opponent's, which leads to the puzzle, then the
 //!   solution's, the opponent's replies among them.
 
+pub mod training;
+
 use std::io::{self, Read, Seek, Write};
 
 use femtochess_bounded::Source;
@@ -111,6 +113,17 @@ pub struct Wanted {
     pub themes: u64,
     /// The most pieces on the board.
     pub pieces: Option<u32>,
+}
+
+/// A puzzle asked for: what [`Puzzles::answer`] picks it by.
+#[derive(Clone, Debug)]
+pub struct Request {
+    pub wanted: Wanted,
+    /// The pieces now on the board.
+    pub board: Board,
+    /// The ids of those proposed last.
+    pub seen: Vec<String>,
+    pub random: Xorshift64,
 }
 
 /// Why a file is not one of puzzles this build reads.
@@ -508,6 +521,12 @@ impl<R: Read + Seek> Puzzles<R> {
     /// Where the puzzles come from.
     pub fn source(&self) -> &str {
         &self.source
+    }
+
+    /// The puzzle of a [`Request`], as [`Puzzles::pick`] picks it.
+    pub fn answer(&mut self, mut request: Request) -> Result<Option<Puzzle>, Error> {
+        let seen = |id: &[u8]| request.seen.iter().any(|seen| seen.as_bytes() == id);
+        self.pick(&request.wanted, &request.board, &seen, &mut request.random)
     }
 
     /// The puzzle wanted that takes the fewest pieces to set up from `board`, among some

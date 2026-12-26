@@ -6,8 +6,8 @@
 use std::time::Duration;
 
 use femtochess_core::shakmaty::{Board, Chess, Move, Position, Square};
-use femtochess_ui_model::Command;
 use femtochess_ui_model::samples::{Table, names};
+use femtochess_ui_model::{Command, HostEvent};
 use proptest::prelude::*;
 
 use crate::offered::offered;
@@ -65,8 +65,7 @@ fn touch(table: &mut Table, commands: &[Command], n: usize) {
     if let Some(&command) = commands.get(n % commands.len().max(1)) {
         table.run(command);
         // The host wakes the screen at any touch.
-        let now = table.now;
-        table.ui.activity(now);
+        table.tell(HostEvent::Activity);
     }
 }
 
@@ -96,7 +95,7 @@ fn take(table: &mut Table, step: &Step) {
             table.now += Duration::from_secs(30);
             let now = table.now;
             table.session.on_tick(now);
-            table.ui.rest(&table.session, now);
+            table.tell(HostEvent::Tick);
         }
     }
 }

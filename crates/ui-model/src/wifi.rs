@@ -212,11 +212,11 @@ impl Ui {
     }
 
     /// News from the Wi-Fi.
-    pub fn on_wifi(&mut self, state: State) {
+    pub(crate) fn on_wifi(&mut self, state: State) {
         self.network.wifi = state;
     }
 
-    pub fn on_ethernet(&mut self, ip: Option<std::net::Ipv4Addr>, has_radio: bool) {
+    pub(crate) fn on_ethernet(&mut self, ip: Option<std::net::Ipv4Addr>, has_radio: bool) {
         self.network.ethernet = ip;
         self.network.has_radio = has_radio;
     }
@@ -229,7 +229,7 @@ impl Ui {
         &self.network.wifi
     }
 
-    pub fn web_status(&mut self, url: Option<&str>, code: Option<&str>, error: bool) {
+    pub(crate) fn web_status(&mut self, url: Option<&str>, code: Option<&str>, error: bool) {
         if let Some(view) = &self.network.web
             && view.qr.is_none()
             && url == Some(view.text.as_str())
@@ -240,9 +240,9 @@ impl Ui {
     }
 
     /// The network has an address but the local server failed to start.
-    pub fn web_start_error(&mut self, ip: std::net::IpAddr, error: &std::io::Error) {
+    pub(crate) fn web_start_error(&mut self, ip: std::net::IpAddr, why: String) {
         let mut view = web_view(self.language(), None, None, true);
-        view.text = error.to_string();
+        view.text = why;
         view.detail = ip.to_string();
         self.network.web = Some(view);
     }

@@ -6,6 +6,7 @@ use femtochess_core::session::{Phase, Session};
 
 use crate::game::{engine_move_view, fix_view, game_view, interrupted_view};
 use crate::navigation::{HomePage, Screen};
+use crate::online::opponent_name;
 use crate::phone::phone_view;
 use crate::setup::setup_view;
 use crate::{
@@ -172,7 +173,8 @@ fn root_view(session: &Session, ui: &Ui, opponent: &str, now: Duration) -> View 
         return View::Analysis(analysis);
     }
     let online = ui.online_game(session);
-    let opponent = online.map_or(opponent, |game| game.opponent());
+    let theirs = online.map(|game| opponent_name(lang, game));
+    let opponent = theirs.as_deref().unwrap_or(opponent);
     match session.phase() {
         Phase::EngineMoveToPlay(m) => {
             let online = online.is_some();

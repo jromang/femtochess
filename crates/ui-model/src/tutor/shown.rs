@@ -8,8 +8,7 @@ use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::{Chess, Color, Move, Position};
 use femtochess_engines::Score;
 
-use super::judge::{BAD_MOVE, Mark, VERY_BAD_MOVE};
-use super::{PlayersShare, State, Verdict};
+use super::{Mark, PlayersShare, Verdict};
 use crate::{Action, BoardView, Command, Language, Mark as SquareMark, Ui, figurine, text};
 
 /// The moves of a better line written in the saved game.
@@ -149,25 +148,19 @@ fn figurine_after(san: &str, mover: Color) -> String {
 impl Ui {
     /// Keep it: the tutor's screen goes, the move stays.
     pub(crate) fn keep_move(&mut self) {
-        self.tutor.screen = None;
+        self.tutor.keep();
     }
 
     /// The tutor's screen, while it shows a verdict on a move still in the game.
     pub(crate) fn tutor_view(&self, session: &Session) -> Option<TutorView> {
-        let ply = self.tutor.screen?;
-        let game = session.game();
-        if self.tutor.game != session.game_id()
-            || game.moves().get(ply) != self.tutor.judged(ply).map(|j| &j.m)
-        {
+        let ply = self.tutor.stopped_at()?;
+        let (m, before) = self.tutor.moved(ply)?;
+        if self.tutor.game() != session.game_id() || session.game().moves().get(ply) != Some(&m) {
             return None;
         }
-        let judged = self.tutor.judged(ply)?;
-        let State::Done(verdict) = &judged.state else {
-            return None;
-        };
+        let verdict = self.tutor.verdict(ply)?;
         let mark = verdict.mark?;
         let lang = self.language();
-        let (m, before) = (judged.m, &judged.before);
         let mover = before.turn();
         let mut after = before.clone();
         after.play_unchecked(m);
@@ -226,9 +219,9 @@ impl Ui {
                 .map(|r| text::tutor_reason(lang, r))
                 .unwrap_or_default(),
             line,
-            players: judged
-                .share
-                .as_ref()
+            players: self
+                .tutor
+                .share(ply)
                 .map(|s| players_text(lang, s))
                 .unwrap_or_default(),
             actions: vec![
@@ -243,7 +236,7 @@ impl Ui {
     /// variation for a bad move. In the screens' language. None for another game than the
     /// tutor's.
     pub fn tutor_annotations(&self, finished: &FinishedGame) -> Vec<Option<Annotation>> {
-        if finished.id != self.tutor.game || finished.online {
+        if finished.id != self.tutor.game() || finished.online {
             return Vec::new();
         }
         let lang = self.language();
@@ -252,39 +245,16 @@ impl Ui {
             .iter()
             .enumerate()
             .map(|(i, &m)| {
-                let judged = self.tutor.judged(i).filter(|j| j.m == m)?;
-                let verdict = match &judged.state {
-                    State::Done(verdict) => verdict.clone(),
-                    // Waiting still: the bound's verdict, as at the end of the game.
-                    State::Pending {
-                        bound,
-                        before,
-                        best,
-                        depth,
-                    } => Verdict {
-                        mark: match bound {
-                            Some(b) if *b > VERY_BAD_MOVE => Some(Mark::Blunder),
-                            Some(b) if *b > BAD_MOVE => Some(Mark::Mistake),
-                            _ => None,
-                        },
-                        before: *before,
-                        after: None,
-                        best: best.clone(),
-                        reply: Vec::new(),
-                        reason: None,
-                        depth: *depth,
-                        played: None,
-                    },
-                    State::Unrated => return None,
-                };
+                let (_, before) = self.tutor.moved(i).filter(|(judged, _)| *judged == m)?;
+                let verdict = self.tutor.last_verdict(i)?;
                 let mark = verdict.mark?;
                 Some(annotation(
                     lang,
-                    &judged.before,
+                    before,
                     m,
                     mark,
                     &verdict,
-                    judged.share.as_ref(),
+                    self.tutor.share(i),
                 ))
             })
             .collect()

@@ -6,13 +6,14 @@ use femtochess_core::preferences::{
 };
 use femtochess_core::session::Session;
 use femtochess_core::shakmaty::Color;
+use femtochess_core::standing;
 use femtochess_platform::Part;
 
 use crate::command::{ClockCommand, NewGameCommand, PickerCommand};
 use crate::custom::Custom;
 use crate::navigation::Touch;
 use crate::vintage::{Picker, VintageModule};
-use crate::{Choice, Language, Ui, View, VintageRow, cadence, rating, text, vintage};
+use crate::{Choice, Language, Ui, View, VintageRow, cadence, text, vintage};
 
 /// The New game screen while it is open: what the game would be, and the screen over it.
 #[derive(Clone, Debug)]
@@ -60,7 +61,7 @@ impl NewGame {
     fn step(&mut self, own: Option<u32>, up: bool) {
         let draft = &mut self.draft;
         match draft.opponent {
-            Opponent::HumanLike => rating::step(draft, own, up),
+            Opponent::HumanLike => standing::step(draft, own, up),
             // Gaia plays at full strength: nothing to change.
             Opponent::Strong => {}
             Opponent::Vintage if up => {
@@ -211,7 +212,7 @@ impl Ui {
     pub(crate) fn new_game_command(&mut self, command: NewGameCommand, touch: &mut Touch<'_>) {
         let (offers, own) = match command {
             NewGameCommand::Opponent(opponent) => (self.offers(opponent), None),
-            _ => (false, self.own_rating().map(|own| own.0)),
+            _ => (false, self.own_rating().map(|own| own.elo)),
         };
         let Some(new_game) = self.stack.new_game.as_mut() else {
             return;
@@ -238,7 +239,7 @@ impl Ui {
             }
             NewGameCommand::Weaker => new_game.step(own, false),
             NewGameCommand::Stronger => new_game.step(own, true),
-            NewGameCommand::SetElo(elo) => rating::slide(draft, own, elo),
+            NewGameCommand::SetElo(elo) => standing::slide(draft, own, elo),
             NewGameCommand::Color(color) => draft.color = color,
             NewGameCommand::OpenVintagePicker => {
                 if draft.opponent == Opponent::Vintage {
@@ -292,7 +293,7 @@ impl Ui {
         self.analysing_once = false;
         touch.applied.effects.extend(session.new_game(human, now));
         // Its level is the one New game showed.
-        self.rating.followed = Some(session.game_id());
+        self.rating.begun(session.game_id());
         self.show_game();
     }
 

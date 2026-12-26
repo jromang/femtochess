@@ -37,3 +37,20 @@ fn a_game_on_lichess_is_played_on_the_board() {
     assert!(pgn.contains("[White \"Me\"]"), "{pgn}");
     assert!(pgn.trim_end().ends_with("1. e4 e5 0-1"), "{pgn}");
 }
+
+/// The account's rating, once Lichess gives it, is the one Maia plays against.
+#[test]
+fn maia_plays_against_the_rating_on_lichess() {
+    let card = Card::new("online-rating");
+    card.add_engines();
+    let mut setup = Setup::on(&card);
+    setup.capabilities.wifi = true;
+    setup.secrets.set(TOKEN_KEY, "token").expect("kept");
+    setup.network = Some(network_of(Silent, Lichess::default()));
+    let mut device = setup.start();
+    device.cast.settle();
+    assert_eq!(device.cast.option("Maia", "OppoElo"), Some("1500".into()));
+    device.until_lichess(|device| device.ui().player_rating().elo == 1720);
+    device.cast.settle();
+    assert_eq!(device.cast.option("Maia", "OppoElo"), Some("1720".into()));
+}

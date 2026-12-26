@@ -7,7 +7,7 @@ use femtochess_core::preferences::{Opponent, Preferences, VINTAGE};
 use femtochess_core::session::Session;
 use femtochess_platform::Part;
 
-use crate::{CardVoice, SharedPuzzles, SharedTree, Ui, VintageModule, settings, text};
+use crate::{CardVoice, Ui, VintageModule, settings, text};
 
 /// What there is to choose from.
 #[derive(Clone, Debug)]
@@ -26,9 +26,8 @@ pub(crate) struct Card {
     pub(crate) books: Books,
     /// The openings' names.
     pub(crate) openings: Openings,
-    /// The opening tree, and what it holds.
-    pub(crate) tree: Option<(SharedTree, femtochess_otree::Header)>,
-    pub(crate) puzzles: Option<SharedPuzzles>,
+    /// What the opening tree holds, when there is one.
+    pub(crate) tree: Option<femtochess_otree::Header>,
 }
 
 impl Card {
@@ -43,24 +42,13 @@ impl Card {
             books: Books::default(),
             openings: Openings::default(),
             tree: None,
-            puzzles: None,
         }
     }
 }
 
 impl Ui {
-    /// The opening books on the card, as `books.ini` lists them.
-    pub fn set_books(&mut self, books: Books) {
-        self.card.books = books;
-    }
-
     pub fn books(&self) -> &Books {
         &self.card.books
-    }
-
-    /// The voices on the card, by their packs' names: the settings offer the language's.
-    pub fn set_voices(&mut self, voices: Vec<CardVoice>) {
-        self.card.voices = voices;
     }
 
     pub fn voice_index(&self) -> usize {
@@ -75,25 +63,8 @@ impl Ui {
             .collect()
     }
 
-    /// The historical programs this board can play: Turochamp and MicroChess, and the machines
-    /// whose ROMs are on the card. The picker lists only these, but on a maker's list, where the
-    /// others follow, greyed; chosen, New game says how to add their ROM.
-    pub fn set_vintages(&mut self, vintages: Vec<String>) {
-        self.card.vintages = vintages;
-    }
-
     pub fn installed_programs(&self) -> &[String] {
         &self.card.vintages
-    }
-
-    /// The installed, verified cartridges for the installed machines.
-    pub fn set_vintage_modules(&mut self, modules: Vec<VintageModule>) {
-        self.card.vintage_modules = modules;
-    }
-
-    /// The opening names to show (empty: none).
-    pub fn set_openings(&mut self, openings: Openings) {
-        self.card.openings = openings;
     }
 
     /// The opening names.

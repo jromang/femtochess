@@ -11,12 +11,12 @@ use femtochess_core::session::{NOTE_DURATION, Phase, Session};
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Color, Move, Piece, Position, Role, Square};
+use femtochess_lichess::play::Followed;
 
 use crate::board::{board_view, correction_lines, figure, figurine, squares_of};
 use crate::command::GameCommand;
 use crate::home::HomeAt;
 use crate::navigation::{Asked, GamePage, Touch};
-use crate::online::OnlineGame;
 use crate::{
     Action, BoardView, Command, CorrectionLine, Language, Mark, Told, Ui, WhoView, analysis, home,
     text,
@@ -160,11 +160,11 @@ impl Ui {
             // Closed by any touch.
             GameCommand::CloseMore | GameCommand::CloseWho => {}
             GameCommand::WhoPlayed(guest) => {
-                applied.estimate_changed = self.who_played(guest);
+                applied.estimate_changed = self.rating.who_played(guest);
                 applied.save_again = applied.estimate_changed;
             }
             GameCommand::ToggleGuest => {
-                self.rating.guest = !self.rating.guest;
+                self.rating.set_guest(!self.rating.guest());
                 // Maia's opponent rating changes.
                 applied.preferences_changed = true;
             }
@@ -231,12 +231,12 @@ fn last_move(lang: Language, session: &Session, ui: &Ui, opponent: &str) -> (Str
 }
 
 /// Whether the opponent of an online game has been gone long enough for the win.
-fn claimable(game: &OnlineGame, now: Duration) -> bool {
+fn claimable(game: &Followed, now: Duration) -> bool {
     game.claim_at.is_some_and(|at| now >= at)
 }
 
 /// What an online game in progress has to say.
-fn online_news(lang: Language, ui: &Ui, game: &OnlineGame, now: Duration) -> Option<String> {
+fn online_news(lang: Language, ui: &Ui, game: &Followed, now: Duration) -> Option<String> {
     if ui.lichess.connection_lost {
         Some(text::reconnecting(lang))
     } else if claimable(game, now) {
@@ -302,7 +302,7 @@ fn online_actions(
     lang: Language,
     session: &Session,
     ui: &Ui,
-    game: &OnlineGame,
+    game: &Followed,
     now: Duration,
 ) -> Vec<Action> {
     let draw = if game.opponent_offers_draw {
@@ -380,7 +380,7 @@ pub(crate) fn game_view(
     let (caption, headline) = last_move(lang, session, ui, opponent);
     let rating = |color: Color| {
         online
-            .and_then(|g| g.rating(color))
+            .and_then(|game| game.player(color).rating)
             .map(|r| r.to_string())
             .unwrap_or_default()
     };

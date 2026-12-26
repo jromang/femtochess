@@ -1682,6 +1682,7 @@ name = "femtochess-lichess"
 version = "0.2.9"
 dependencies = [
  "data-encoding",
+ "femtochess-core",
  "femtochess-http-server",
  "femtochess-i18n",
  "femtochess-platform",
@@ -1744,6 +1745,7 @@ name = "femtochess-puzzles"
 version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
+ "femtochess-core",
  "femtochess-polyglot",
  "femtochess-random",
  "shakmaty",
@@ -1818,6 +1820,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "femtochess-tutor"
+version = "0.2.9"
+dependencies = [
+ "femtochess-core",
+ "femtochess-engines",
+ "femtochess-otree",
+]
+
+[[package]]
 name = "femtochess-ui"
 version = "0.2.9"
 dependencies = [
@@ -1841,6 +1852,7 @@ dependencies = [
  "femtochess-puzzles",
  "femtochess-random",
  "femtochess-remote",
+ "femtochess-tutor",
  "femtochess-update",
  "femtochess-wifi",
  "qrcodegen",

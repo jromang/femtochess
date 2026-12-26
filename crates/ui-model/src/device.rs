@@ -54,7 +54,7 @@ impl Ui {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Command, OnlineRequest, View, view};
+    use crate::{Command, Found, OnlineRequest, View, view};
     use femtochess_core::preferences::{Opponent, Preferences, SoundLevel};
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;
@@ -175,12 +175,12 @@ mod tests {
             ..Preferences::default()
         };
         let mut ui = Ui::new(prefs.clone(), vec![Opponent::HumanLike], 1);
-        ui.set_voices(vec![crate::CardVoice {
+        ui.found(Found::Voices(vec![crate::CardVoice {
             pack: "en-al".into(),
             language: "en".into(),
             name: "Al".into(),
             woman: Some(false),
-        }]);
+        }]));
         ui.apply(&mut s, Command::OpenNewGame, T);
         ui.apply(&mut s, Command::OpenSettings, T);
         ui.apply(&mut s, Command::OpenSoundSettings, T);
@@ -304,11 +304,9 @@ mod tests {
         assert_eq!(s.human(), Color::White);
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
         let id = s.analysis_id().expect("an analysis");
-        assert!(matches!(
-            ui.on_analyze(&s, id),
-            Some(OnlineRequest::Analyse { .. })
-        ));
+        let asked = ui.on_analyze(&s, id).online;
+        assert!(matches!(asked.as_slice(), [OnlineRequest::Analyse { .. }]));
         ui.set_capabilities(without(&[Part::Wifi], false));
-        assert_eq!(ui.on_analyze(&s, id), None);
+        assert!(ui.on_analyze(&s, id).online.is_empty());
     }
 }

@@ -39,7 +39,7 @@ impl Ui {
     /// A setting asked on the board ([`Effect::Command`]), as PicoChess applies it: for the
     /// games to come, and for the game on the board if no move has been played yet (its clock and
     /// its engine start again).
-    pub fn on_board_command(
+    pub(crate) fn on_board_command(
         &mut self,
         session: &mut Session,
         command: BoardCommand,

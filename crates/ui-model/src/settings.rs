@@ -348,7 +348,7 @@ fn choice(label: impl Into<String>, selected: bool, enabled: bool) -> Choice {
 impl Ui {
     /// The screens' language: every screen is in it at once, and the voice follows it (that
     /// language's voice, or none when the card has none). Whether the preferences changed.
-    pub fn set_language(&mut self, language: Language) -> bool {
+    pub(crate) fn set_language(&mut self, language: Language) -> bool {
         let code = language.code();
         let voice = follow_language(&mut self.prefs, language, &self.card.voices);
         let changed = voice || self.prefs.language != code;

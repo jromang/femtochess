@@ -145,7 +145,7 @@ impl Ui {
     }
 
     /// News of the computers of the network.
-    pub fn on_computers(&mut self, event: ComputerEvent) -> Applied {
+    pub(crate) fn on_computers(&mut self, event: ComputerEvent) -> Applied {
         let mut applied = Applied::default();
         match event {
             ComputerEvent::Found(computers) => self.computers.found = computers,

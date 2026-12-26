@@ -272,7 +272,7 @@ per-move = Par coup
 depth = Profondeur
 nodes = Nœuds
 a-move = par coup
-depth-unit = profondeur
+depth-unit = prof.
 nodes-unit = nœuds
 clock-mode-game = Partie
 clock-mode-tournament = Tournoi
@@ -826,7 +826,7 @@ month-short-december = déc.
 ## Settings › Lend your voice, and the voice recorder's screens
 
 voice-title = Prêter ma voix
-voice-summary = Aidez FemtoChess à comprendre la voix
+voice-summary = Aidez à comprendre la voix
 voice-intro = FemtoChess apprend à comprendre les coups dits à voix haute. Lisez 89 lignes courtes : il faut une dizaine de minutes.
 voice-restarts = L'appareil redémarre pour enregistrer. Les fichiers restent sur la carte SD : c'est vous qui les envoyez.
 voice-go-on = Continuer
@@ -892,7 +892,7 @@ updates-downloading = Téléchargement : { $percent }
 updates-ready = { $release } prêt à installer
 updates-ready-files = Nouveaux fichiers prêts
 updates-failed = { $version } · pas mis à jour
-updates-notice = FemtoChess { $release } est disponible : Réglages › Mises à jour
+updates-notice = FemtoChess { $release } disponible : Réglages › Mises à jour
 updates-updated = FemtoChess mis à jour en { $version }
 # Home, at the start: a file of the player's on the card could not be read whole.
 files-damaged = Fichier abîmé, copie gardée : { $files }

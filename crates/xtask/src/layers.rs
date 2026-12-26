@@ -6,7 +6,7 @@ use std::path::Path;
 use toml::Table;
 
 /// From the bottom up.
-const LAYERS: [&[&str]; 7] = [
+const LAYERS: [&[&str]; 8] = [
     &["bounded", "http-server", "polyglot", "random"],
     &[
         "eboard-proto",
@@ -21,10 +21,8 @@ const LAYERS: [&[&str]; 7] = [
         "board-logic",
         "core",
         "gaia",
-        "lichess",
         "maia3",
         "otree",
-        "puzzles",
         "remote",
         "retro",
         "storage",
@@ -32,6 +30,7 @@ const LAYERS: [&[&str]; 7] = [
         "update",
         "wifi",
     ],
+    &["lichess", "puzzles", "tutor"],
     &[
         "audio",
         "bridge",
@@ -120,7 +119,7 @@ mod tests {
         assert!(problems("ui-model", down).is_empty());
         let up = "[dependencies]\nfemtochess-app.workspace = true";
         assert_eq!(problems("core", up).len(), 1);
-        let same = "[dependencies]\nfemtochess-lichess.workspace = true";
+        let same = "[dependencies]\nfemtochess-gaia.workspace = true";
         assert_eq!(problems("core", same).len(), 1);
     }
 

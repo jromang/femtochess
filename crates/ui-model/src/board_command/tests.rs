@@ -7,7 +7,7 @@ use femtochess_core::preferences::{Opponent, Preferences};
 use femtochess_core::session::{Effect, Session, Settings};
 use femtochess_core::shakmaty::{Board, Color, Square};
 
-use crate::{Language, Power, Ui, cadence, text};
+use crate::{Found, Language, Power, Ui, cadence, text};
 
 const EN: Language = Language::En;
 
@@ -83,7 +83,10 @@ fn engines_on_the_board() {
         vec![Opponent::HumanLike, Opponent::Strong, Opponent::Vintage],
         1,
     );
-    ui.set_vintages(vec!["turochamp".into(), "microchess".into()]);
+    ui.found(Found::Vintages(vec![
+        "turochamp".into(),
+        "microchess".into(),
+    ]));
     let applied = ui.on_board_command(&mut s, BoardCommand::Engine(1), t(1));
     assert_eq!(ui.preferences().opponent, Opponent::Strong);
     assert_eq!(

@@ -550,3 +550,24 @@ fn the_tutors_maia_waits_for_gaia_the_opponent_to_be_built() {
     assert_eq!(events[events.len() - 2..], ["Gaia built", "Maia built"]);
     assert_one_of_each(&device);
 }
+
+/// A computer chosen that the board is not paired with (the settings of another board restored):
+/// Gaia plays in its place, and is not built again each time a preference changes.
+#[test]
+fn a_computer_without_its_pairing_leaves_gaia_alone() {
+    let card = Card::new("unpaired");
+    card.add_engines();
+    card.prefer(&Preferences {
+        computer: Some(("b1d9e".to_string(), "Study PC".to_string())),
+        opponent: Opponent::Strong,
+        ..Preferences::default()
+    });
+    let mut setup = Setup::on(&card);
+    setup.capabilities.wifi = true;
+    let mut device = setup.play();
+    assert_eq!(device.opponent(), "Gaia");
+    device.touch(Command::ToggleHumanTime);
+    device.touch(Command::ToggleHumanTime);
+    answered(&mut device);
+    assert_eq!(device.cast.events(), ["Gaia built"]);
+}

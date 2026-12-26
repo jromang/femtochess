@@ -27,19 +27,7 @@ fn endless() -> Limits {
 impl App {
     /// The opponent of the preferences, its level and its book.
     pub(super) fn apply_opponent(&mut self, prefs: &Preferences) {
-        // Another computer, or none: Gaia's place is built again. Without the network, the
-        // computer chosen stays in the preferences, unused.
-        let computer = prefs
-            .computer
-            .as_ref()
-            .filter(|_| self.has_network())
-            .map(|(id, _)| id);
-        let current = self.roster.engines().computer.as_ref();
-        let new_computer = computer != current.map(|c| &c.id);
-        if new_computer {
-            let computer = computer.and_then(|_| self.services.computer(prefs));
-            self.roster.set_computer(computer);
-        }
+        let new_computer = self.follow_computer(prefs);
         let plays = self.roster.engines().plays(prefs.opponent);
         let wanted = OpponentSpec::of(prefs, plays);
         let unanswered = self.roster.play(wanted, new_computer, prefs.elo);
@@ -55,6 +43,24 @@ impl App {
                 self.run(effects);
             }
         }
+    }
+
+    /// The computer that the preferences chose for Gaia's place: whether it is another, or none
+    /// where there was one, so that Gaia's place is to be built again. Without the network, or
+    /// without the token of its pairing, it stays in the preferences, unused.
+    fn follow_computer(&mut self, prefs: &Preferences) -> bool {
+        let chosen = prefs.computer.as_ref().filter(|_| self.has_network());
+        let current = self.roster.engines().computer.as_ref();
+        if chosen.map(|(id, _)| id) == current.map(|c| &c.id) {
+            return false;
+        }
+        let there_was = current.is_some();
+        let computer = chosen.and_then(|_| self.services.computer(prefs));
+        let changes = there_was || computer.is_some();
+        if changes {
+            self.roster.set_computer(computer);
+        }
+        changes
     }
 
     /// The network, for the computers of the network: Wi-Fi, and its services started.

@@ -19,6 +19,7 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
+use crate::devices::board::START;
 use crate::devices::leds;
 use crate::devices::periodic::Periodic;
 use crate::devices::pia6821::Pia6821;
@@ -292,10 +293,7 @@ impl Machine {
             pia: Pia6821::default(),
             key_mux: 0,
             keys: [0; 4],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             lcd_command: 0,
             lcd_count: 0,
             lcd: 0,

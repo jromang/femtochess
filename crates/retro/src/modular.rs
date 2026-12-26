@@ -40,6 +40,7 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, Rank};
 
 use crate::bus68k::{Bus68k, Io68k, Pins};
+use crate::devices::board::START;
 use crate::devices::hd44780::Hd44780;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 pub use crate::follow::Halt;
@@ -596,10 +597,7 @@ impl Machine {
         } else {
             0
         };
-        let start = Bitboard::from_rank(Rank::First)
-            | Bitboard::from_rank(Rank::Second)
-            | Bitboard::from_rank(Rank::Seventh)
-            | Bitboard::from_rank(Rank::Eighth);
+        let start = START;
         let table = matches!(board, Board::TmV | Board::TmT)
             .then(|| Arc::new(Mutex::new(std::mem::take(&mut ram2.bytes))));
         let mut mem = Memory {

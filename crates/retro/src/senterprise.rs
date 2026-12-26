@@ -20,9 +20,10 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::Buttons;
 use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -113,7 +114,7 @@ struct Io {
     keys: [u8; 2],
     /// P26 and P27: the 210's frequency selection.
     freq: u8,
-    squares: Squares,
+    pressed: Buttons,
     lamps: LedMatrix<256>,
     now: u64,
 }
@@ -130,15 +131,7 @@ impl Io63 for Io {
                 }
                 !data
             }
-            5 => {
-                let mut data = 0;
-                for rank in 0..8u32 {
-                    if self.mux & (1 << rank) != 0 {
-                        data |= self.squares.pressed_on_rank(rank);
-                    }
-                }
-                !data
-            }
+            5 => !self.pressed.on_ranks(self.mux),
             _ => 0xff,
         }
     }
@@ -161,11 +154,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event()
+        self.pressed.next_event()
     }
 
     fn service(&mut self, _cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -199,7 +192,7 @@ impl Machine {
             } else {
                 0
             },
-            squares: Squares::default(),
+            pressed: Buttons::default(),
             lamps: LedMatrix::new(16),
             now: 0,
         };
@@ -245,10 +238,8 @@ impl Machine {
         } else {
             square
         };
-        let until = self.core.cycles() + self.core.cycles_in(PRESSED);
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 

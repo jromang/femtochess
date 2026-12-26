@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 use crate::bus65::{self, Io65, Mem, Memory};
 use crate::cpu::m65::{Cpu, R65c02};
+use crate::devices::board::START;
 use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::Program;
@@ -482,10 +483,7 @@ impl Machine {
             mux: 0xff,
             leds: 0,
             lcd: 0,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             keys: [0; 2],
             lit: 0,
             samples: LedSampler::default(),

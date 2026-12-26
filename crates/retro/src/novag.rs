@@ -19,6 +19,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Mem, Memory};
+use crate::devices::board::Buttons;
 use crate::devices::leds::{self, Duty, LedMatrix};
 use crate::devices::periodic::{Periodic, Pulse};
 use crate::m6502;
@@ -220,7 +221,7 @@ struct Io {
     /// Keys held down, by port.
     keys: [u8; 8],
     /// The square pressed now.
-    pressed: Option<Square>,
+    pressed: Buttons,
     /// The CPU's cycle count at the instruction running.
     now: u64,
     leds: LedMatrix<24>,
@@ -229,14 +230,10 @@ struct Io {
 impl Io {
     /// The board for the selected ranks: a low bit per pressed square, file a in bit 7.
     fn squares(&self) -> u8 {
-        let mut data = 0;
-        if let Some(square) = self.pressed {
-            let line = 7 - u32::from(square.rank());
-            if u32::from(self.mux) & (1 << line) != 0 {
-                data |= 0x80 >> u32::from(square.file());
-            }
-        }
-        !data
+        !self
+            .pressed
+            .on_ranks(self.mux.reverse_bits())
+            .reverse_bits()
     }
 
     /// The keys of the selected ports: the first in bit 6, the second in bit 7, low when held.
@@ -367,7 +364,6 @@ pub struct Machine {
     model: Model,
     cpu: Core,
     irq: Pulse,
-    pressed_until: u64,
 }
 
 debug_by_time!(Machine);
@@ -388,7 +384,7 @@ impl Machine {
             mux: 0,
             control: 0,
             keys: [0; 8],
-            pressed: None,
+            pressed: Buttons::default(),
             now: 0,
             leds: LedMatrix::new(8),
         };
@@ -405,7 +401,6 @@ impl Machine {
             model,
             cpu,
             irq: Pulse::fleeting(Periodic::every(TICK), model.pulse()),
-            pressed_until: 0,
         }
     }
 
@@ -425,8 +420,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.cpu.io().pressed = Some(square);
-        self.pressed_until = self.cpu.cycles() + self.model.pressed();
+        let (now, delay) = (self.cpu.cycles(), self.model.pressed());
+        self.cpu.io().pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
@@ -524,21 +519,15 @@ impl Clocked for Machine {
         while self.cpu.cycles() < end {
             let now = self.cpu.cycles();
             self.irq.update(now);
-            let pressed_until = self.pressed_until;
-            let io = self.cpu.io();
-            if io.pressed.is_some() && now >= pressed_until {
-                io.pressed = None;
-            }
+            self.cpu.io().pressed.advance(now);
             if now >= check {
                 check = now + m6502::STOP_EVERY;
                 if stop() {
                     return Err(Halt::Stopped);
                 }
             }
-            let mut deadline = end.min(self.irq.at()).min(check);
-            if self.cpu.io().pressed.is_some() {
-                deadline = deadline.min(pressed_until);
-            }
+            let release = self.cpu.io().pressed.next_event();
+            let deadline = end.min(self.irq.at()).min(check).min(release);
             if !self.cpu.run_until(deadline, self.irq.high()) {
                 return Err(Halt::Crashed);
             }

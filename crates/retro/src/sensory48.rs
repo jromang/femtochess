@@ -34,11 +34,11 @@ use shakmaty::{File, Rank, Role, Square};
 
 use crate::cpu::mcs48::{self, Cpu, Part, Port};
 use crate::cpu::z8;
+use crate::devices::board::Buttons;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
-use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -214,7 +214,7 @@ struct Io {
     p2: u8,
     bus: u8,
     keys: u8,
-    pressed: Press,
+    pressed: Buttons,
     /// The pressed square is let go once the program has read it pressed (Fidelity's).
     let_go_when_seen: bool,
     lamps: LedMatrix<128>,
@@ -229,29 +229,20 @@ impl Io {
     #[inline]
     fn seen(&mut self, value: u8, bits: u8) {
         if self.let_go_when_seen
-            && self.pressed.square.is_some()
+            && self.pressed.pressed().is_some()
             && !value & bits & self.board_bits() != 0
         {
-            self.pressed.square = None;
+            self.pressed.let_go();
         }
     }
 
     /// The input's bits of the pressed square, if the selected line holds it.
     #[inline]
     fn board_bits(&self) -> u8 {
-        let Some(s) = self.pressed.square else {
-            return 0;
-        };
         match self.wiring {
-            Wiring::Sc6 if u32::from(self.mux) == u32::from(s.file()) => {
-                1 << (u32::from(s.rank()) & 7)
-            }
-            Wiring::Eldorado if self.mux & (1 << (u32::from(s.file()) & 7)) != 0 => {
-                1 << (u32::from(s.rank()) & 7)
-            }
-            Wiring::Micro2 if self.mux & (1 << (u32::from(s.rank()) & 7)) != 0 => {
-                1 << (u32::from(s.file()) & 7)
-            }
+            Wiring::Sc6 if self.mux < 8 => self.pressed.file(self.mux),
+            Wiring::Eldorado => self.pressed.on_files(self.mux),
+            Wiring::Micro2 => self.pressed.on_ranks(self.mux),
             _ => 0,
         }
     }
@@ -263,27 +254,19 @@ impl Io {
         match self.wiring {
             Wiring::Sc6 => {
                 if self.mux < 8 {
-                    data = self.pressed.file(u32::from(self.mux));
+                    data = self.pressed.file(self.mux);
                 } else if self.mux == 8 {
                     data = self.keys;
                 }
             }
             Wiring::Eldorado | Wiring::Z8 => {
-                if let Some(s) = self.pressed.square
-                    && self.mux & (1 << (u32::from(s.file()) & 7)) != 0
-                {
-                    data = 1 << (u32::from(s.rank()) & 7);
-                }
+                data = self.pressed.on_files(self.mux);
                 if self.keypad {
                     data |= self.keys;
                 }
             }
             Wiring::Micro2 => {
-                if let Some(s) = self.pressed.square
-                    && self.mux & (1 << (u32::from(s.rank()) & 7)) != 0
-                {
-                    data = 1 << (u32::from(s.file()) & 7);
-                }
+                data = self.pressed.on_ranks(self.mux);
                 if self.keypad {
                     data |= self.keys;
                 }
@@ -488,7 +471,7 @@ impl Machine {
             p2: 0xff,
             bus: 0xff,
             keys: 0,
-            pressed: Press::default(),
+            pressed: Buttons::default(),
             let_go_when_seen: model != Model::Micro2,
             lamps: LedMatrix::new(8),
             now: 0,
@@ -537,10 +520,10 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.io.pressed = Press {
-            square: Some(self.seen(square)),
-            until: self.cpu.cycles() + self.model.pressed(),
-        };
+        let now = self.cpu.cycles();
+        self.io
+            .pressed
+            .press(self.seen(square), now, self.model.pressed());
         self.run(seconds, stop)
     }
 
@@ -785,7 +768,7 @@ impl Clocked for Machine {
             if now >= end {
                 return Ok(());
             }
-            self.io.pressed.service(now);
+            self.io.pressed.advance(now);
             let deadline = end
                 .min(now + SLICE)
                 .min(self.io.pressed.next_event().max(now + 1));

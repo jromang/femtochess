@@ -20,6 +20,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Mem, Memory, Pins};
+use crate::devices::board::START;
 use crate::devices::leds::{self, Duty, LedMatrix};
 use crate::devices::via6522::{Output, Via6522};
 use crate::m6502;
@@ -385,10 +386,7 @@ impl Machine {
             led_latch: 0,
             led_data: 0,
             keys: 0,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             now: 0,
             divider: model.via_divider(),
             leds: LedMatrix::new(12),

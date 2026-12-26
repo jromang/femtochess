@@ -20,9 +20,10 @@ use shakmaty::{File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::Buttons;
 use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 
@@ -91,7 +92,7 @@ struct Io {
     /// Port 4: the rows of keys (P40, P41) and of LEDs (P44, P45, P42), low when selected.
     control: u8,
     keys: [u8; 2],
-    squares: Squares,
+    pressed: Buttons,
     lamps: LedMatrix<256>,
     now: u64,
 }
@@ -116,11 +117,7 @@ impl Io63 for Io {
                 data |= keys;
             }
         }
-        for file in 0..8u32 {
-            if self.mux & (1 << file) != 0 {
-                data |= self.squares.pressed_on_file(file);
-            }
-        }
+        data |= self.pressed.on_files(self.mux);
         !data
     }
 
@@ -140,11 +137,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event()
+        self.pressed.next_event()
     }
 
     fn service(&mut self, _cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -168,7 +165,7 @@ impl Machine {
             mux: 0,
             control: 0xff,
             keys: [0; 2],
-            squares: Squares::default(),
+            pressed: Buttons::default(),
             lamps: LedMatrix::new(16),
             now: 0,
         };
@@ -204,10 +201,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + self.core.cycles_in(PRESSED);
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 

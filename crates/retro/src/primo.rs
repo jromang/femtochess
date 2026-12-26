@@ -21,10 +21,11 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::Buttons;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -192,7 +193,7 @@ struct Io {
     inp_mux: u8,
     lcd_strobe: bool,
     keys: [u8; 2],
-    squares: Squares,
+    pressed: Buttons,
     leds: LedMatrix<256>,
     lcd: Lcd,
     now: u64,
@@ -216,10 +217,7 @@ impl Io63 for Io {
         // P20: the 4051's channel, the rank of the selected files (one square pressed at a
         // time) or a key of the selected rows.
         let rank = self.inp_mux & 7;
-        let mut data = match self.squares.pressed {
-            Some(s) if s.rank() as u8 == rank && self.led_data >> (s.file() as u8) & 1 != 0 => 1,
-            _ => 0,
-        };
+        let mut data = self.pressed.on_files(self.led_data) >> rank & 1;
         for row in 0..2 {
             if self.select >> (row + 6) & 1 != 0 {
                 data |= self.keys[row] >> rank & 1;
@@ -261,11 +259,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event()
+        self.pressed.next_event()
     }
 
     fn service(&mut self, _cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -296,7 +294,7 @@ impl Machine {
             inp_mux: 0,
             lcd_strobe: false,
             keys: [0; 2],
-            squares: Squares::default(),
+            pressed: Buttons::default(),
             leds: LedMatrix::new(16),
             lcd: Lcd::default(),
             now: 0,
@@ -350,10 +348,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + self.core.cycles_in(PRESSED);
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
         self.last_pressed = Some(square);
         self.run(seconds, stop)
     }

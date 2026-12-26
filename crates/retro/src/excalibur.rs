@@ -2,6 +2,7 @@
 //! hegenerglaser/excalibur.cpp (BSD-3-Clause, hap). Keys and promotion follow
 //! Sandro Ronco's excal.lua.
 use crate::brikett::Lcd;
+use crate::devices::board::START;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 use crate::devices::pia6821::Pia6821;
 use crate::devices::seg7;

@@ -37,6 +37,7 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins, Shared};
+use crate::devices::board::{Buttons, START};
 use crate::devices::leds;
 use crate::devices::periodic::{Periodic, Pulse};
 use crate::devices::steady_leds::{Glow, SteadyLeds};
@@ -679,7 +680,7 @@ struct Io {
     /// The magnets: occupied squares.
     occupied: Bitboard,
     /// The pressure sensors: the square pressed now.
-    pressed: Option<Square>,
+    pressed: Buttons,
     matrix: SteadyLeds,
     /// The periodic interrupt's pulse.
     irq: bool,
@@ -726,13 +727,7 @@ impl Io {
     /// Avant Garde (file a in bit 0), a file of the Excel (rank 1 in bit 7).
     fn sensors(&self, line: u8) -> u8 {
         if self.kind == Kind::Excel {
-            self.pressed.map_or(0, |square| {
-                if u32::from(square.file()) == u32::from(line) {
-                    0x80 >> u32::from(square.rank())
-                } else {
-                    0
-                }
-            })
+            self.pressed.file(line).reverse_bits()
         } else {
             (self.occupied.0 >> (8 * u32::from(line))) as u8
         }
@@ -867,7 +862,6 @@ pub struct Machine {
     link_slice: u32,
     cycles: u64,
     irq: Pulse,
-    pressed_until: u64,
 }
 
 debug_by_time!(Machine);
@@ -898,11 +892,8 @@ impl Machine {
             seg: 0,
             leds: 0,
             keys: [0; 2],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: None,
+            occupied: START,
+            pressed: Buttons::default(),
             matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
             irq: false,
             base: 0,
@@ -928,7 +919,6 @@ impl Machine {
                 Periodic::new(model.clock(), 600),
                 model.clock() * model.pulse_ns() / 1_000_000_000,
             ),
-            pressed_until: 0,
         }
     }
 
@@ -963,13 +953,8 @@ impl Machine {
             if let Some(level) = self.irq.update(now) {
                 io.irq = level;
             }
-            if io.pressed.is_some() && now >= self.pressed_until {
-                io.pressed = None;
-            }
-            let mut deadline = end.min(self.irq.at());
-            if io.pressed.is_some() {
-                deadline = deadline.min(self.pressed_until);
-            }
+            io.pressed.advance(now);
+            let deadline = end.min(self.irq.at()).min(io.pressed.next_event());
             // Timer and keyboard deadlines stay fixed across latch changes.
             // Recompute only IPL and the remaining clocks at each handoff.
             loop {
@@ -1082,8 +1067,8 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if self.io.kind == Kind::Excel {
-            self.io.pressed = Some(square);
-            self.pressed_until = self.cycles + self.model.clock() * PRESSED_MS / 1000;
+            let delay = self.model.clock() * PRESSED_MS / 1000;
+            self.io.pressed.press(square, self.cycles, delay);
             return self.run(seconds, stop);
         }
         // A magnet's sensor forced the other way for a moment.

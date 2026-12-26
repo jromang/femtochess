@@ -15,12 +15,13 @@
 //! repository.
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Magnets;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
 use crate::devices::leds;
-use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Squares, Wiring};
+use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Wiring};
 pub use crate::follow::Halt;
 
 models! {
@@ -114,9 +115,8 @@ struct Io {
 impl Io {
     /// The selected file (rank 1 in bit 0) or keys, low when pressed.
     fn input(&self) -> u8 {
-        let mux = usize::from(self.mux);
-        let data = match mux {
-            0..8 => self.lines.board.file(mux),
+        let data = match self.mux {
+            file @ 0..8 => self.lines.board.file(file),
             8 => self.lines.keys as u8,
             _ => 0,
         };
@@ -199,9 +199,9 @@ impl Machine {
         let io = Io {
             lines: Lines {
                 board: if model.magnets() {
-                    Squares::starting()
+                    Magnets::start()
                 } else {
-                    Squares::default()
+                    Magnets::default()
                 },
                 ..Lines::default()
             },

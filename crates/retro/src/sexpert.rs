@@ -20,6 +20,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Map, Mem, Memory, Pins};
+use crate::devices::board::{Buttons, START};
 use crate::devices::hd44780::Hd44780;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::periodic::{Periodic, Pulse};
@@ -28,7 +29,7 @@ use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Press};
+use crate::r65c02::{Board, Core};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -222,7 +223,7 @@ struct Io {
     /// The pieces the magnets see (Super Expert).
     occupied: Bitboard,
     /// The square pressed now (Super Forte).
-    pressed: Press,
+    pressed: Buttons,
     lamps: LedMatrix<128>,
     now: u64,
 }
@@ -232,14 +233,14 @@ impl Io {
     /// or a square pressed; inverted on the bus.
     #[inline]
     fn board(&self) -> u8 {
-        let rank = u32::from(self.line);
+        let rank = self.line;
         if rank > 7 {
             return 0xff;
         }
         let squares = if self.forte {
             self.pressed.rank(rank)
         } else {
-            (self.occupied.0 >> (8 * rank)) as u8
+            (self.occupied.0 >> (8 * u32::from(rank))) as u8
         };
         !squares.reverse_bits()
     }
@@ -366,7 +367,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -400,11 +401,8 @@ impl Machine {
             lcd_data: 0,
             acia: Acia::default(),
             keys: [0; 8],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: Press::default(),
+            occupied: START,
+            pressed: Buttons::default(),
             lamps: LedMatrix::new(8),
             now: 0,
         };
@@ -444,11 +442,11 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if self.model.forte() {
-            let until = self.core.cycles() + self.model.delay();
-            self.core.board().pressed = Press {
-                square: Some(square),
-                until,
-            };
+            let now = self.core.cycles();
+            self.core
+                .board()
+                .pressed
+                .press(square, now, self.model.delay());
             return self.run(seconds, stop);
         }
         self.core.board().occupied.toggle(square);

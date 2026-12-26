@@ -20,13 +20,14 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Magnets;
 use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
 use crate::devices::leds;
-use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Squares, Wiring};
+use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Wiring};
 pub use crate::follow::Halt;
 
 models! {
@@ -277,10 +278,9 @@ impl Io {
     /// The board or the keys, low when occupied or held: a file (rank 1 in bit 7) or, on the
     /// Avant Garde, a rank (the a-file in bit 0).
     fn input(&self) -> u8 {
-        let mux = usize::from(self.mux());
-        let data = match mux {
-            0..8 if self.rotated => self.lines.board.rank(mux),
-            0..8 => self.lines.board.file(mux).reverse_bits(),
+        let data = match self.mux() {
+            rank @ 0..8 if self.rotated => self.lines.board.rank(rank),
+            file @ 0..8 => self.lines.board.file(file).reverse_bits(),
             8 => self.lines.keys as u8,
             _ => 0,
         };
@@ -416,7 +416,7 @@ impl Machine {
         fidel::put(&mut banks[..], 0, &bank);
         let io = Io {
             lines: Lines {
-                board: Squares::starting(),
+                board: Magnets::start(),
                 ..Lines::default()
             },
             low_end: match board {

@@ -30,6 +30,7 @@ use std::sync::Arc;
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cpu::cosmac::{self, Cpu};
+use crate::devices::board::START;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::seg7;
 pub use crate::follow::Halt;
@@ -235,12 +236,7 @@ impl Esb6000 {
             by_file: [0; 8],
             lamps: LedMatrix::new(8),
         };
-        esb.set_occupied(
-            Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-        );
+        esb.set_occupied(START);
         esb
     }
 

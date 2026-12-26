@@ -3,6 +3,7 @@
 //! copyright Sandro Ronco, hap).
 //! Level selector and rotated board follow Sandro Ronco's mm6.lua.
 use crate::cpu::h8::{Board, Core, Part};
+use crate::devices::board::START;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 use crate::follow::{Clocked, Halt, Hands, Shown, move_from_to};
 use crate::mephisto::Key;

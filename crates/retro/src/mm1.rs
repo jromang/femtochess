@@ -26,6 +26,7 @@ use shakmaty::{Bitboard, Rank, Square};
 
 use crate::brikett::{Lcd, Levels};
 use crate::cpu::cosmac::{self, Cpu};
+use crate::devices::board::START;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::seg7;
 pub use crate::follow::Halt;
@@ -232,10 +233,7 @@ impl Machine {
             keys: [0; 2],
             mux: 0xff,
             leds: 0,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             magnets: model.plays_on_board(),
             lamps: LedMatrix::new(8),
             lcd: Lcd::default(),

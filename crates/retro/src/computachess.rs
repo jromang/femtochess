@@ -83,12 +83,7 @@ impl Bus for Io {
         }
         match port {
             2 | 3 => {
-                let mut ranks = 0u8;
-                for i in 0..8 {
-                    if self.mux & (1 << i) != 0 {
-                        ranks |= self.buttons.file(i).reverse_bits();
-                    }
-                }
+                let ranks = self.buttons.on_files(self.mux).reverse_bits();
                 (!ranks >> (4 * (port - 2))) & 15
             }
             4 => {
@@ -107,11 +102,7 @@ impl Bus for Io {
             return u16::MAX;
         }
         let mut data = u16::from(!self.key_lines() & 3) << 6;
-        for i in 0..8 {
-            if self.mux & (1 << i) != 0 {
-                data |= u16::from(self.buttons.file(i ^ 7)) << 8;
-            }
-        }
+        data |= u16::from(self.buttons.on_files(self.mux.reverse_bits())) << 8;
         !data
     }
     fn write_d(&mut self, value: u16) {

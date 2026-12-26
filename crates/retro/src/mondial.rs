@@ -24,6 +24,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Buttons;
 use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::Program;
@@ -260,33 +261,13 @@ struct Io {
     /// Modena's LCD shift register.
     lcd: u32,
     /// The square pressed now.
-    pressed: Option<Square>,
+    pressed: Buttons,
     /// Keys held down, by port.
     keys: [u8; 4],
     samples: LedSampler<8, 64>,
 }
 
 impl Io {
-    /// The pressed square's bit in its rank's byte, if its rank is `rank`.
-    #[inline]
-    fn rank_bits(&self, rank: u32) -> u8 {
-        match self.pressed {
-            Some(square) if u32::from(square.rank()) == rank => 1 << u32::from(square.file()),
-            _ => 0,
-        }
-    }
-
-    /// The pressed square's bit in the byte of the selected ranks (`mux`, a high bit each).
-    #[inline]
-    fn selected_bits(&self, mux: u8) -> u8 {
-        match self.pressed {
-            Some(square) if mux & (1 << u32::from(square.rank())) != 0 => {
-                1 << u32::from(square.file())
-            }
-            _ => 0,
-        }
-    }
-
     /// The Super Mondials' input: the selected keypad rows' keys (two bits each) and the
     /// selected ranks, bit `offset` of each, in bit 7, low when pressed.
     #[inline]
@@ -297,7 +278,7 @@ impl Io {
                 data |= (self.keys[i] >> (offset & 3)) & 1;
             }
         }
-        data |= (self.selected_bits(self.mux) >> (offset & 7)) & 1;
+        data |= (self.pressed.on_ranks(self.mux) >> (offset & 7)) & 1;
         !(data << 7)
     }
 
@@ -345,7 +326,7 @@ impl Io65 for Io {
             Board::Mondial => match address {
                 0x1800..=0x1807 => {
                     let data = if self.mux < 8 {
-                        self.rank_bits(u32::from(self.mux))
+                        self.pressed.rank(self.mux)
                     } else {
                         self.keys[usize::from(self.mux & 1)]
                     };
@@ -359,7 +340,7 @@ impl Io65 for Io {
             },
             Board::Mondial2 => match address {
                 0x3000..=0x3007 => {
-                    let mut data = (self.selected_bits(self.mux) >> (address & 7)) & 1;
+                    let mut data = (self.pressed.on_ranks(self.mux) >> (address & 7)) & 1;
                     for i in 0..4 {
                         if self.keypad & (1 << i) != 0 {
                             data |= (self.keys[i] >> (address & 3)) & 1;
@@ -381,7 +362,7 @@ impl Io65 for Io {
             Board::Modena => match address {
                 0x7000 => {
                     let keys = if self.leds & 1 == 0 { self.keys[0] } else { 0 };
-                    keys | self.selected_bits(self.mux)
+                    keys | self.pressed.on_ranks(self.mux)
                 }
                 _ => 0xff,
             },
@@ -446,7 +427,6 @@ pub struct Machine {
     cpu: Core<Io>,
     tick: Periodic,
     look: Periodic,
-    pressed_until: u64,
     /// The board turned round: the machine plays White from the top (its PLAY or ENT at the
     /// start, as Ronco's interfaces have it).
     turned: bool,
@@ -483,7 +463,7 @@ impl Machine {
             board_latch: 0,
             displays: Displays::default(),
             lcd: 0,
-            pressed: None,
+            pressed: Buttons::default(),
             keys: [0; 4],
             samples: LedSampler::default(),
         };
@@ -492,7 +472,6 @@ impl Machine {
             cpu: Core::new(model.chip(), mem, io),
             tick: Periodic::every(model.tick()),
             look: Periodic::every(SAMPLE),
-            pressed_until: 0,
             turned: false,
         }
     }
@@ -531,8 +510,8 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let seen = self.seen(square);
-        self.cpu.bus().pressed = Some(seen);
-        self.pressed_until = self.cpu.cycles() + self.model.pressed();
+        let (now, delay) = (self.cpu.cycles(), self.model.pressed());
+        self.cpu.bus().pressed.press(seen, now, delay);
         self.run(seconds, stop)
     }
 
@@ -855,14 +834,12 @@ impl Clocked for Machine {
             if self.look.due(now) {
                 self.cpu.bus().sample();
             }
-            let mut deadline = end.min(self.tick.at()).min(self.look.at());
-            if self.cpu.bus_ref().pressed.is_some() {
-                if now >= self.pressed_until {
-                    self.cpu.bus().pressed = None;
-                } else {
-                    deadline = deadline.min(self.pressed_until);
-                }
-            }
+            let pressed = &mut self.cpu.bus().pressed;
+            pressed.advance(now);
+            let deadline = end
+                .min(self.tick.at())
+                .min(self.look.at())
+                .min(pressed.next_event());
             if now >= end {
                 return Ok(());
             }

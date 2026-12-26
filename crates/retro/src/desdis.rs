@@ -22,6 +22,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Map, Mem, Memory};
+use crate::devices::board::Buttons;
 use crate::devices::periodic::{Periodic, Pulse};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
@@ -171,7 +172,7 @@ struct Panel {
     lcd: u32,
     keys: u8,
     /// The square pressed now.
-    pressed: Option<Square>,
+    pressed: Buttons,
     matrix: SteadyLeds,
     irq: bool,
     /// The cycle the slice started at, and the cycles run in it.
@@ -217,13 +218,7 @@ impl Panel {
     /// The board (a rank, file h in bit 0) or the keys at `offset`, in bit 7, low when set.
     fn input(&self, offset: u32) -> u8 {
         let data = match self.line() {
-            line @ 0..8 => self.pressed.map_or(0, |square| {
-                if u32::from(square.rank()) == 7 - u32::from(line) {
-                    0x80 >> u32::from(square.file())
-                } else {
-                    0
-                }
-            }),
+            line @ 0..8 => self.pressed.rank(7 - line).reverse_bits(),
             8 => self.keys,
             _ => 0,
         };
@@ -425,7 +420,6 @@ pub struct Machine {
     core: Core,
     cycles: u64,
     irq: Pulse,
-    pressed_until: u64,
 }
 
 debug_by_time!(Machine);
@@ -443,7 +437,7 @@ impl Machine {
             select: 0,
             lcd: 0,
             keys: 0,
-            pressed: None,
+            pressed: Buttons::default(),
             matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
             irq: false,
             base: 0,
@@ -513,7 +507,6 @@ impl Machine {
                 Periodic::new(model.clock(), 600),
                 model.clock() * model.pulse_ns() / 1_000_000_000,
             ),
-            pressed_until: 0,
         }
     }
 
@@ -577,8 +570,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.panel().pressed = Some(square);
-        self.pressed_until = self.cycles + self.model.clock() * PRESSED_MS / 1000;
+        let (now, delay) = (self.cycles, self.model.clock() * PRESSED_MS / 1000);
+        self.panel().pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
@@ -732,16 +725,11 @@ impl Clocked for Machine {
         while self.cycles < end {
             let now = self.cycles;
             self.irq.update(now);
-            let (irq, pressed_until) = (self.irq.high(), self.pressed_until);
-            let mut deadline = end.min(self.irq.at());
+            let (irq, change) = (self.irq.high(), self.irq.at());
             let panel = self.panel();
             panel.irq = irq;
-            if panel.pressed.is_some() && now >= pressed_until {
-                panel.pressed = None;
-            }
-            if panel.pressed.is_some() {
-                deadline = deadline.min(pressed_until);
-            }
+            panel.pressed.advance(now);
+            let deadline = end.min(change).min(panel.pressed.next_event());
             let used = self.run_slice((deadline - now).max(1) as u32)?;
             self.cycles += u64::from(used);
             if stop() {

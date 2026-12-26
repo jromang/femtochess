@@ -1,6 +1,5 @@
 //! What the machines on a Hitachi HD6301 or HD6303 ([`crate::cpu::hd6301`]) share: the CPU run
-//! by deadlines, LEDs in a matrix and their on-times, and the board's squares (buttons pressed
-//! for a moment, or pieces seen by magnets).
+//! by deadlines.
 //!
 //! The CPU runs in slices: each ends at the next deadline (the end of the run, a change the
 //! board makes by itself such as a pressed square let go, or at most [`SLICE`] cycles), where the
@@ -14,8 +13,6 @@
 //! Time is counted in E cycles, a quarter of the crystal's frequency.
 
 use std::sync::Arc;
-
-use shakmaty::{Bitboard, Rank, Square};
 
 use crate::bus8::{Bus63, Io63, Map, Pins63};
 use crate::cpu::hd6301::{Cpu, Variant};
@@ -160,72 +157,6 @@ fn run_until(
         slices = slices.wrapping_add(1);
         if slices.is_multiple_of(STOP_EVERY) && stop() {
             return Err(Halt::Stopped);
-        }
-    }
-}
-
-/// A board's squares: pieces seen by magnets (reed switches), or buttons pressed one at a time,
-/// the one pressed reading pressed until `until` (MAME's sensor board delay).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Squares {
-    pub(crate) occupied: Bitboard,
-    pub(crate) pressed: Option<Square>,
-    pub(crate) until: u64,
-}
-
-impl Default for Squares {
-    /// The pieces in the starting position, nothing pressed.
-    fn default() -> Self {
-        Squares {
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: None,
-            until: 0,
-        }
-    }
-}
-
-impl Squares {
-    /// The pieces of file `file` (0 for a): bit n for the rank n + 1.
-    #[inline]
-    pub(crate) fn pieces_of_file(&self, file: u32) -> u8 {
-        // Bit 8n of the file's squares gathered into bit n.
-        let file = (self.occupied.0 >> (file & 7)) & 0x0101_0101_0101_0101;
-        (file.wrapping_mul(0x0102_0408_1020_4080) >> 56) as u8
-    }
-
-    /// The square pressed on file `file` (0 for a): bit n for the rank n + 1.
-    #[inline]
-    pub(crate) fn pressed_on_file(&self, file: u32) -> u8 {
-        match self.pressed {
-            Some(s) if u32::from(s.file()) == file => 1 << (u32::from(s.rank()) & 7),
-            _ => 0,
-        }
-    }
-
-    /// The square pressed on rank `rank` (0 for the first): bit n for the file n (a = 0).
-    #[inline]
-    pub(crate) fn pressed_on_rank(&self, rank: u32) -> u8 {
-        match self.pressed {
-            Some(s) if u32::from(s.rank()) == rank => 1 << (u32::from(s.file()) & 7),
-            _ => 0,
-        }
-    }
-
-    pub(crate) fn next_event(&self) -> u64 {
-        if self.pressed.is_some() {
-            self.until
-        } else {
-            u64::MAX
-        }
-    }
-
-    /// Lets go of the pressed square once its time is up.
-    pub(crate) fn service(&mut self, now: u64) {
-        if now >= self.until {
-            self.pressed = None;
         }
     }
 }

@@ -23,11 +23,11 @@ use std::sync::Arc;
 use shakmaty::{Color, File, Rank, Role, Square};
 
 use crate::cpu::hmcs40::{self, Part, ROM_WORDS};
+use crate::devices::board::Buttons;
 use crate::devices::leds::{self, Duty, LedMatrix};
 pub use crate::follow::Halt;
 use crate::hmcs::{self, Board, Core};
 use crate::opponent::{Program, number_in};
-use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -96,7 +96,7 @@ struct Io {
     mux: u8,
     /// The LED rows selected (D1–D3, active low).
     rows: u8,
-    pressed: Press,
+    pressed: Buttons,
     lamps: LedMatrix<128>,
     /// The piezo's line (D4), and when it last changed.
     speaker: bool,
@@ -124,11 +124,7 @@ impl hmcs40::Bus for Io {
                 data |= 0x40 << row;
             }
         }
-        for line in 0..8u32 {
-            if self.mux & (1 << line) != 0 {
-                data |= u16::from(self.pressed.file(line ^ 7)) << 8;
-            }
-        }
+        data |= u16::from(self.pressed.on_files(self.mux.reverse_bits())) << 8;
         !data
     }
 
@@ -154,7 +150,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -218,7 +214,7 @@ impl Machine {
             keys: [0; 2],
             mux: 0,
             rows: 0,
-            pressed: Press::default(),
+            pressed: Buttons::default(),
             lamps: LedMatrix::new(8),
             speaker: false,
             sounded: 0,
@@ -253,11 +249,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + PRESSED;
-        self.core.board.pressed = Press {
-            square: Some(square),
-            until,
-        };
+        let now = self.core.cycles();
+        self.core.board.pressed.press(square, now, PRESSED);
         self.run(seconds, stop)
     }
 

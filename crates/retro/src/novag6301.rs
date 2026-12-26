@@ -29,10 +29,11 @@ use shakmaty::{File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::Buttons;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -157,7 +158,7 @@ struct Io {
     /// The board's ranks selected (a high bit each), and the keys' line (bit 8).
     mux: u16,
     keys: [u8; 2],
-    squares: Squares,
+    pressed: Buttons,
     /// The LED rows selected (a high bit each) and their columns.
     led_rows: u8,
     led_columns: u8,
@@ -213,18 +214,12 @@ impl Io {
     /// The selected ranks' pressed squares, a high bit per file: bit n the file n (Mentor 16),
     /// or the file 7 − n (Constellation Junior, Accord).
     fn board(&self) -> u8 {
-        let mut data = 0;
-        let mut ranks = self.mux as u8;
-        while ranks != 0 {
-            let i = ranks.trailing_zeros();
-            ranks &= ranks - 1;
-            data |= if self.model == Model::Mentor16 {
-                self.squares.pressed_on_rank(i ^ 7)
-            } else {
-                self.squares.pressed_on_rank(i).reverse_bits()
-            };
+        let ranks = self.mux as u8;
+        if self.model == Model::Mentor16 {
+            self.pressed.on_ranks(ranks.reverse_bits())
+        } else {
+            self.pressed.on_ranks(ranks).reverse_bits()
         }
-        data
     }
 
     /// The Constellation Junior's and the Accord's inputs: the keys on the ninth line, the
@@ -304,11 +299,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event()
+        self.pressed.next_event()
     }
 
     fn service(&mut self, _cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -330,7 +325,7 @@ impl Machine {
             model,
             mux: 0,
             keys: [0; 2],
-            squares: Squares::default(),
+            pressed: Buttons::default(),
             led_rows: 0,
             led_columns: 0,
             lamps: LedMatrix::new(16),
@@ -377,10 +372,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + self.core.cycles_in(self.model.delay());
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(self.model.delay()));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 

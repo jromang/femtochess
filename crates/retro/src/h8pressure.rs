@@ -85,14 +85,12 @@ impl Board for Io {
                 !v
             }
             (Legend | Prisma, 7) | (Academy, 4) => {
-                let mut v = 0;
-                for i in 0..8 {
-                    if self.mux & (1 << i) != 0 {
-                        v |= self
-                            .buttons
-                            .file(if self.model == Legend { i ^ 7 } else { i });
-                    }
-                }
+                let files = self.mux as u8;
+                let mut v = self.buttons.on_files(if self.model == Legend {
+                    files.reverse_bits()
+                } else {
+                    files
+                });
                 if self.model == Prisma {
                     return permute(!v, [6, 5, 3, 2, 0, 1, 7, 4]);
                 }

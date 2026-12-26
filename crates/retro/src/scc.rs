@@ -24,13 +24,13 @@ use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
+use crate::devices::board::Buttons;
 use crate::devices::i8255::I8255;
 use crate::devices::led_sampler::{LedSampler, Lit};
 use crate::devices::seg7;
 use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
-use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 use crate::run80::{Line, Memories, Signal, Timebase};
 
@@ -123,7 +123,7 @@ impl Key {
 #[derive(Clone, Debug, Default)]
 struct Panel {
     keys: [u8; 2],
-    pressed: Press,
+    pressed: Buttons,
     /// The board's LEDs: a row a file, a column a rank.
     leds: LedSampler<32, 512>,
     /// The Voice Sensory's digits: a row a digit, its segments.
@@ -134,12 +134,7 @@ impl Panel {
     /// The pressed squares of the files selected (bit n for file n): bit 0 the first rank.
     #[inline]
     fn files(&self, files: u8) -> u8 {
-        match self.pressed.square {
-            Some(s) if files & (1 << (u32::from(s.file()) & 7)) != 0 => {
-                1 << (u32::from(s.rank()) & 7)
-            }
-            _ => 0,
-        }
+        self.pressed.on_files(files)
     }
 }
 
@@ -199,7 +194,7 @@ impl Io80 for Scc8Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.panel.pressed.service(now);
+        self.panel.pressed.advance(now);
     }
 }
 
@@ -305,7 +300,7 @@ impl Io80 for VscIo {
     }
 
     fn service(&mut self, now: u64) {
-        self.panel.pressed.service(now);
+        self.panel.pressed.advance(now);
     }
 }
 
@@ -423,11 +418,9 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.cycles() + self.model.pressed();
-        self.panel().pressed = Press {
-            square: Some(square),
-            until,
-        };
+        let now = self.cycles();
+        let delay = self.model.pressed();
+        self.panel().pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 

@@ -20,6 +20,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::board::{Buttons, START};
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::periodic::{Periodic, Pulse};
 use crate::devices::seg7;
@@ -29,7 +30,7 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
 pub use crate::novag::Key;
-use crate::r65c02::{Board, Core, Press};
+use crate::r65c02::{Board, Core};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -158,7 +159,7 @@ struct Io {
     /// The pieces the magnets see (Expert).
     occupied: Bitboard,
     /// The square pressed now (Forte).
-    pressed: Press,
+    pressed: Buttons,
     lcd: Hlcd0538,
     lamps: LedMatrix<128>,
     now: u64,
@@ -168,18 +169,14 @@ impl Io {
     /// The board on the selected ranks (mux bit n for the rank 8 − n): file a in bit 7, a high
     /// bit for a piece seen or a square pressed; inverted on the bus.
     fn board(&self) -> u8 {
-        let mut data = 0u8;
-        for line in 0..8u32 {
-            if self.mux & (1 << line) == 0 {
-                continue;
-            }
-            let rank = 7 - line;
-            data |= if self.forte {
-                self.pressed.rank(rank)
-            } else {
-                (self.occupied.0 >> (8 * rank)) as u8
-            };
-        }
+        let ranks = self.mux.reverse_bits();
+        let data = if self.forte {
+            self.pressed.on_ranks(ranks)
+        } else {
+            (0..8)
+                .filter(|rank| ranks >> rank & 1 != 0)
+                .fold(0, |data, rank| data | (self.occupied.0 >> (8 * rank)) as u8)
+        };
         !data.reverse_bits()
     }
 
@@ -254,7 +251,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -283,11 +280,8 @@ impl Machine {
             mux: 0,
             control: 0,
             keys: [0; 8],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: Press::default(),
+            occupied: START,
+            pressed: Buttons::default(),
             lcd: Hlcd0538::default(),
             lamps: LedMatrix::new(8),
             now: 0,
@@ -321,11 +315,11 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if self.model.forte() {
-            let until = self.core.cycles() + self.model.delay();
-            self.core.board().pressed = Press {
-                square: Some(square),
-                until,
-            };
+            let now = self.core.cycles();
+            self.core
+                .board()
+                .pressed
+                .press(square, now, self.model.delay());
             return self.run(seconds, stop);
         }
         self.core.board().occupied.toggle(square);

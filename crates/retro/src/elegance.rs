@@ -14,12 +14,13 @@
 //! repository.
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Magnets;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
 use crate::devices::leds;
-use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Squares, Wiring};
+use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Wiring};
 pub use crate::follow::Halt;
 
 models! {
@@ -218,7 +219,7 @@ impl Machine {
         mem.map.io(0xa000, 0xbfff);
         let io = Io {
             lines: Lines {
-                board: Squares::starting(),
+                board: Magnets::start(),
                 ..Lines::default()
             },
             rows: 0,

@@ -17,6 +17,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::board::Buttons;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::periodic::{Periodic, Pulse};
 use crate::devices::seg7;
@@ -25,7 +26,7 @@ use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Press};
+use crate::r65c02::{Board, Core};
 
 models! {
     /// The machines of this driver, by their MAME set.
@@ -194,7 +195,7 @@ struct Io {
     /// speaker, and the LCD's write strobe (bit 7).
     control: u8,
     keys: [u8; 3],
-    pressed: Press,
+    pressed: Buttons,
     lcd: Hd61603,
     lamps: LedMatrix<128>,
     now: u64,
@@ -210,11 +211,7 @@ impl Io {
                 data |= self.keys[line];
             }
         }
-        for file in 0..8u32 {
-            if self.mux & (1 << file) == 0 {
-                data |= self.pressed.file(file);
-            }
-        }
+        data |= self.pressed.on_files(!self.mux);
         data
     }
 
@@ -285,7 +282,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -309,7 +306,7 @@ impl Machine {
             leds: 0,
             control: 0xff,
             keys: [0; 3],
-            pressed: Press::default(),
+            pressed: Buttons::default(),
             lcd: Hd61603::default(),
             lamps: LedMatrix::new(8),
             now: 0,
@@ -336,11 +333,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + PRESSED;
-        self.core.board().pressed = Press {
-            square: Some(square),
-            until,
-        };
+        let now = self.core.cycles();
+        self.core.board().pressed.press(square, now, PRESSED);
         self.run(seconds, stop)
     }
 

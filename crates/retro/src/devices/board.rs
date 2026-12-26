@@ -3,7 +3,10 @@
 //! where a pressed square reads pressed for a moment, and a board of magnets (or reed switches,
 //! or plugs), where a square reads occupied while a piece stands on it.
 
-use shakmaty::{Bitboard, Rank, Square};
+use shakmaty::{Bitboard, Square};
+
+/// The pieces of the starting position.
+pub(crate) const START: Bitboard = Bitboard(0xffff_0000_0000_ffff);
 
 /// A board of buttons: the square pressed last reads pressed until it lets go.
 #[derive(Clone, Copy, Debug, Default)]
@@ -20,13 +23,52 @@ impl Buttons {
         self.release = now + delay;
     }
 
-    /// The pressed square of `file` (0 to 7): a bit a rank, rank 1 in bit 0.
+    /// The pressed square.
     #[inline]
-    pub(crate) fn file(&self, file: u8) -> u8 {
+    pub(crate) fn pressed(&self) -> Option<Square> {
+        self.pressed
+    }
+
+    /// Lets it go before its time.
+    #[inline]
+    pub(crate) fn let_go(&mut self) {
+        self.pressed = None;
+    }
+
+    /// The pressed square, if it is on one of the files `selected` (bit 0 for the a-file): a bit
+    /// a rank, rank 1 in bit 0.
+    #[inline]
+    pub(crate) fn on_files(&self, selected: u8) -> u8 {
         match self.pressed {
-            Some(square) if u8::from(square.file()) == file => 1 << u8::from(square.rank()),
+            Some(square) if selected >> u8::from(square.file()) & 1 != 0 => {
+                1 << u8::from(square.rank())
+            }
             _ => 0,
         }
+    }
+
+    /// The pressed square, if it is on one of the ranks `selected` (bit 0 for rank 1): a bit a
+    /// file, the a-file in bit 0.
+    #[inline]
+    pub(crate) fn on_ranks(&self, selected: u8) -> u8 {
+        match self.pressed {
+            Some(square) if selected >> u8::from(square.rank()) & 1 != 0 => {
+                1 << u8::from(square.file())
+            }
+            _ => 0,
+        }
+    }
+
+    /// The pressed square of `file` (0 to 7, another line holds none), as [`Buttons::on_files`].
+    #[inline]
+    pub(crate) fn file(&self, file: u8) -> u8 {
+        self.on_files(line(file))
+    }
+
+    /// The pressed square of `rank` (0 to 7, another line holds none), as [`Buttons::on_ranks`].
+    #[inline]
+    pub(crate) fn rank(&self, rank: u8) -> u8 {
+        self.on_ranks(line(rank))
     }
 
     /// The cycle of its next event: the square let go.
@@ -42,10 +84,16 @@ impl Buttons {
     /// Brings it up to cycle `now`.
     #[inline]
     pub(crate) fn advance(&mut self, now: u64) {
-        if self.pressed.is_some() && now >= self.release {
+        if now >= self.next_event() {
             self.pressed = None;
         }
     }
+}
+
+/// The selection of the line `n` alone, of none past the eighth.
+#[inline]
+fn line(n: u8) -> u8 {
+    1u8.checked_shl(u32::from(n)).unwrap_or(0)
 }
 
 /// A click on a square of a board of magnets, as MAME's sensor board takes it.
@@ -59,26 +107,25 @@ pub(crate) enum Click {
     Take,
 }
 
-/// A board of magnets: a byte a file, a bit a rank (rank 1 in bit 0), and whether a piece is in
-/// the hand.
-#[derive(Clone, Copy, Debug)]
+/// A board of magnets, its pieces by file and by rank for the programs that read either, and
+/// whether a piece is in the hand.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Magnets {
+    /// A byte a file, a bit a rank (rank 1 in bit 0).
     files: [u8; 8],
+    /// A byte a rank, a bit a file (the a-file in bit 0).
+    ranks: [u8; 8],
     hand: bool,
 }
 
 impl Magnets {
     /// The pieces in the starting position.
     pub(crate) fn start() -> Magnets {
-        let start = Bitboard::from_rank(Rank::First)
-            | Bitboard::from_rank(Rank::Second)
-            | Bitboard::from_rank(Rank::Seventh)
-            | Bitboard::from_rank(Rank::Eighth);
-        let mut files = [0u8; 8];
-        for square in start {
-            files[usize::from(square.file())] |= 1 << u8::from(square.rank());
+        let mut board = Magnets::default();
+        for square in START {
+            board.set(square, true);
         }
-        Magnets { files, hand: false }
+        board
     }
 
     /// The occupied squares of `file` (0 to 7): a bit a rank.
@@ -90,13 +137,7 @@ impl Magnets {
     /// The occupied squares of `rank` (0 to 7): a bit a file, file a in bit 0.
     #[inline]
     pub(crate) fn rank(&self, rank: u8) -> u8 {
-        let mut data = 0;
-        let mut f = 0;
-        while f < 8 {
-            data |= (self.files[f] >> (rank & 7) & 1) << f;
-            f += 1;
-        }
-        data
+        self.ranks[usize::from(rank & 7)]
     }
 
     /// Whether a piece stands on `square`.
@@ -106,12 +147,18 @@ impl Magnets {
 
     /// Sets whether a piece stands on `square`.
     pub(crate) fn set(&mut self, square: Square, occupied: bool) {
-        let bit = 1 << u8::from(square.rank());
-        let file = &mut self.files[usize::from(square.file())];
+        let (file, rank) = (square.file(), square.rank());
+        let (on_file, on_rank) = (1 << u8::from(rank), 1 << u8::from(file));
+        let (files, ranks) = (
+            &mut self.files[usize::from(file)],
+            &mut self.ranks[usize::from(rank)],
+        );
         if occupied {
-            *file |= bit;
+            *files |= on_file;
+            *ranks |= on_rank;
         } else {
-            *file &= !bit;
+            *files &= !on_file;
+            *ranks &= !on_rank;
         }
     }
 
@@ -138,5 +185,42 @@ impl Magnets {
             self.hand = false;
             Click::Put
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_button_reads_pressed_until_it_lets_go() {
+        let mut board = Buttons::default();
+        assert_eq!(board.next_event(), u64::MAX);
+        board.press(Square::C5, 100, 50);
+        assert_eq!((board.file(2), board.rank(4)), (1 << 4, 1 << 2));
+        assert_eq!((board.file(3), board.rank(5)), (0, 0));
+        assert_eq!((board.file(10), board.rank(12)), (0, 0));
+        assert_eq!(board.on_files(0b0000_0110), 1 << 4);
+        assert_eq!(board.on_ranks(0b1110_1111), 0);
+        board.advance(149);
+        assert_eq!(board.pressed(), Some(Square::C5));
+        assert_eq!(board.next_event(), 150);
+        board.advance(150);
+        assert_eq!(board.pressed(), None);
+        assert_eq!(board.file(2), 0);
+    }
+
+    #[test]
+    fn magnets_see_a_piece_moved_and_taken() {
+        let mut board = Magnets::start();
+        assert_eq!(START, shakmaty::Board::default().occupied());
+        assert_eq!((board.file(4), board.rank(1)), (0xc3, 0xff));
+        assert_eq!(board.click(Square::E2), Click::Lift);
+        assert_eq!(board.click(Square::E4), Click::Put);
+        assert!(board.occupied(Square::E4));
+        assert_eq!(board.rank(1), 0xef);
+        assert_eq!(board.click(Square::E4), Click::Lift);
+        assert_eq!(board.click(Square::D7), Click::Take);
+        assert!(!board.occupied(Square::D7));
     }
 }

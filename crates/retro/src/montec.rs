@@ -17,6 +17,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::START;
 use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 use crate::opponent::Program;
@@ -223,10 +224,7 @@ impl Machine {
             mux: 0xff,
             leds: 0,
             displays: Displays::default(),
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             keys: [0; 2],
             samples: LedSampler::default(),
         };

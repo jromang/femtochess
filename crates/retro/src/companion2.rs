@@ -21,9 +21,10 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::Buttons;
 use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -158,7 +159,7 @@ struct Io {
     /// The LEDs' rows port 4 selects (a high bit each, P41 first).
     rows: u8,
     keys: [u8; 2],
-    squares: Squares,
+    pressed: Buttons,
     /// The LEDs: rows 0 to 4 the status LEDs, 5 the ranks', 6 the files'.
     lamps: LedMatrix<256>,
     now: u64,
@@ -173,12 +174,7 @@ impl Io {
     /// The selected files' squares pressed (line 0 the h-file): bit n for the rank n + 1.
     #[inline]
     fn board(&self) -> u8 {
-        match self.squares.pressed {
-            Some(s) if self.mux >> ((u32::from(s.file()) & 7) ^ 7) & 1 != 0 => {
-                1 << (u32::from(s.rank()) & 7)
-            }
-            _ => 0,
-        }
+        self.pressed.on_files(self.mux.reverse_bits())
     }
 
     /// Port 2 of the Companion II and the Explorer: the two rows of keys on P21 and P22, P23
@@ -226,11 +222,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event()
+        self.pressed.next_event()
     }
 
     fn service(&mut self, _cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -259,7 +255,7 @@ impl Machine {
             mux: 0,
             rows: 0,
             keys: [0; 2],
-            squares: Squares::default(),
+            pressed: Buttons::default(),
             lamps: LedMatrix::new(16),
             now: 0,
         };
@@ -305,10 +301,8 @@ impl Machine {
         } else {
             square
         };
-        let until = self.core.cycles() + self.core.cycles_in(PRESSED);
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 

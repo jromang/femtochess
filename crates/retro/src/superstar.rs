@@ -20,6 +20,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::board::Buttons;
 use crate::devices::periodic::Periodic;
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
@@ -131,9 +132,7 @@ struct Io {
     /// The mux: a file of the board, or the keys (8 and 9); the LEDs' line.
     mux: u8,
     keys: [u8; 2],
-    /// A pressed square, and when it lets go.
-    pressed: Option<Square>,
-    release: u64,
+    pressed: Buttons,
     tick: Periodic,
     now: u64,
     leds: LedMatrix<LEDS>,
@@ -148,10 +147,7 @@ impl Io {
 
     fn input(&self) -> u8 {
         match self.mux {
-            file @ 0..8 => match self.pressed {
-                Some(square) if u8::from(square.file()) == file => 1 << u8::from(square.rank()),
-                _ => 0,
-            },
+            file @ 0..8 => self.pressed.file(file),
             8 | 9 => self.keys[usize::from(self.mux & 1)],
             _ => 0,
         }
@@ -189,11 +185,7 @@ impl Io65 for Io {
 impl Hardware for Io {
     fn next_event(&self) -> u64 {
         let tick = self.tick.at();
-        if self.pressed.is_some() {
-            tick.min(self.release)
-        } else {
-            tick
-        }
+        tick.min(self.pressed.next_event())
     }
 
     fn advance(&mut self, pins: &mut Pins, now: u64) {
@@ -201,9 +193,7 @@ impl Hardware for Io {
         if self.tick.due(now) {
             pins.set_nmi(true);
         }
-        if self.pressed.is_some() && now >= self.release {
-            self.pressed = None;
-        }
+        self.pressed.advance(now);
     }
 }
 
@@ -265,8 +255,7 @@ impl Machine {
             rom_start: model.rom_start(),
             mux: 0,
             keys: [0; 2],
-            pressed: None,
-            release: 0,
+            pressed: Buttons::default(),
             tick: Periodic::every(period),
             now: 0,
             leds: LedMatrix::new(3),
@@ -315,8 +304,7 @@ impl Machine {
         let square = self.on_board(square);
         let delay = self.model.clock() * 150 / 1000;
         let io = self.core.io_mut();
-        io.pressed = Some(square);
-        io.release = io.now + delay;
+        io.pressed.press(square, io.now, delay);
         self.run(seconds, stop)
     }
 

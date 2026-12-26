@@ -18,6 +18,7 @@
 //! repository.
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Magnets;
 use crate::devices::seg7;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
@@ -25,7 +26,7 @@ use shakmaty::{Bitboard, Square};
 
 use crate::devices::leds;
 use crate::devices::pia6821::{Changed, Pia6821};
-use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Squares, Wiring};
+use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Wiring};
 pub use crate::follow::Halt;
 
 models! {
@@ -187,7 +188,7 @@ impl Io {
         let keys = self.lines.keys;
         let mut data = 0u16;
         if mux < 8 {
-            data = u16::from(self.lines.board.file(mux));
+            data = u16::from(self.lines.board.file(self.mux));
         }
         if mux < 6 && keys >> (8 + mux) & 1 != 0 {
             data |= 0x100;
@@ -370,7 +371,7 @@ impl Machine {
         }
         let io = Io {
             lines: Lines {
-                board: Squares::default(),
+                board: Magnets::default(),
                 ..Lines::default()
             },
             elite: model.elite(),

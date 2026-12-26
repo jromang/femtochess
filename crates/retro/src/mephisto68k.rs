@@ -26,6 +26,7 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
+use crate::devices::board::START;
 use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 pub use crate::follow::Halt;
@@ -390,10 +391,7 @@ impl Machine {
             leds: 0,
             lcd: 0,
             common: false,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
+            occupied: START,
             keys: [0; 2],
             lit: Bitboard::EMPTY,
         };

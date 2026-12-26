@@ -54,10 +54,11 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::board::{Buttons, Magnets};
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::seg7;
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Memories, Squares};
+use crate::hitachi::{Core, Memories};
 use crate::models::Catalogued;
 use crate::opponent::Program;
 pub use crate::osa::Module;
@@ -437,7 +438,8 @@ struct Io {
     /// The board LEDs' columns, the button LEDs' columns.
     led_data: [u8; 2],
     keys: [u8; 9],
-    squares: Squares,
+    pressed: Buttons,
+    pieces: Magnets,
     magnets: bool,
     /// The board's LEDs (rows 0 to 8) and the button LEDs (rows 0 and 1: MAME's 8 and 9).
     lamps: LedMatrix<256>,
@@ -477,14 +479,14 @@ impl Io {
 
     /// The pieces (or the pressed square) of the selected file: bit n for the rank n + 1.
     fn file(&self) -> u8 {
-        let file = u32::from(self.mux & 0x0f);
+        let file = self.mux & 0x0f;
         if file >= 8 {
             return 0;
         }
         if self.magnets {
-            self.squares.pieces_of_file(file)
+            self.pieces.file(file)
         } else {
-            self.squares.pressed_on_file(file)
+            self.pressed.file(file)
         }
     }
 }
@@ -588,11 +590,11 @@ impl Io63 for Io {
     }
 
     fn next_event(&self) -> u64 {
-        self.squares.next_event().min(self.serial.next_event())
+        self.pressed.next_event().min(self.serial.next_event())
     }
 
     fn service(&mut self, cpu: &mut Cpu, now: u64) {
-        self.squares.service(now);
+        self.pressed.advance(now);
         if self.serial.next_event() <= now {
             self.serial.service(now, cpu.serial_clock());
         }
@@ -636,7 +638,8 @@ impl Machine {
             mux: 0,
             led_data: [0; 2],
             keys: idle_keys(kind),
-            squares: Squares::default(),
+            pressed: Buttons::default(),
+            pieces: Magnets::start(),
             magnets: model.magnets(),
             lamps: LedMatrix::new(16),
             buttons: LedMatrix::new(16),
@@ -749,10 +752,8 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let square = self.board_square(square);
-        let until = self.core.cycles() + self.core.cycles_in(PRESSED);
-        let squares = &mut self.core.board.squares;
-        squares.pressed = Some(square);
-        squares.until = until;
+        let (now, delay) = (self.core.cycles(), self.core.cycles_in(PRESSED));
+        self.core.board.pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
@@ -765,7 +766,7 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let square = self.board_square(square);
-        self.core.board.squares.occupied.set(square, occupied);
+        self.core.board.pieces.set(square, occupied);
         self.run(seconds, stop)
     }
 

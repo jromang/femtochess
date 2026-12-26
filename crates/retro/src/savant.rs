@@ -32,9 +32,9 @@ use shakmaty::{Chess, Color, Move, Position, Role, Square};
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::f8;
 use crate::cpu::z80;
+use crate::devices::board::Buttons;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 use crate::run80::Memories;
 
@@ -273,7 +273,7 @@ struct McuIo {
     mux: u8,
     lcd: Lcd,
     keys: [u8; 3],
-    pressed: Press,
+    pressed: Buttons,
     /// The machine's time at the slice's start, and in the slice at the instruction running.
     base: u64,
     done: u32,
@@ -289,12 +289,7 @@ struct McuIo {
 impl McuIo {
     /// Port 5: the touchscreen's selected ranks and the keys' selected lines.
     fn input(&self) -> u8 {
-        let mut data = 0;
-        for rank in 0..8u32 {
-            if self.mux & (1 << rank) != 0 {
-                data |= self.pressed.rank(rank);
-            }
-        }
+        let mut data = self.pressed.on_ranks(self.mux);
         for line in 0..3 {
             if self.control >> 5 & (1 << line) != 0 {
                 data |= self.keys[line];
@@ -428,7 +423,7 @@ impl Machine {
                 mux: 0,
                 lcd: Lcd::default(),
                 keys: [0; 3],
-                pressed: Press::default(),
+                pressed: Buttons::default(),
                 base: 0,
                 done: 0,
                 wait: false,
@@ -466,14 +461,8 @@ impl Machine {
         io.let_go = false;
         while self.mcu_now < end && !io.let_go {
             // A slice up to the end, or the touched square let go.
-            let mut limit = end;
-            if io.pressed.square.is_some() {
-                if self.mcu_now >= io.pressed.until {
-                    io.pressed.square = None;
-                } else {
-                    limit = limit.min(io.pressed.until);
-                }
-            }
+            io.pressed.advance(self.mcu_now);
+            let limit = end.min(io.pressed.next_event());
             let budget = (limit - self.mcu_now).min(1 << 24) as u32;
             io.base = self.mcu_now;
             io.done = 0;
@@ -564,10 +553,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.mcu_io.pressed = Press {
-            square: Some(square),
-            until: self.mcu_now + u64::from(CLOCK) / 5,
-        };
+        let now = self.mcu_now;
+        self.mcu_io.pressed.press(square, now, u64::from(CLOCK) / 5);
         self.run(seconds, stop)
     }
 

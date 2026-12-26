@@ -20,12 +20,12 @@ use std::sync::Arc;
 use shakmaty::{CastlingSide, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
+use crate::devices::board::Buttons;
 use crate::devices::leds::LedMatrix;
 use crate::devices::seg7;
 use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -124,7 +124,7 @@ struct Io {
     /// Port 0: the input lines and the segments.
     mux: u8,
     keys: [u8; 4],
-    pressed: Press,
+    pressed: Buttons,
     timer: Timer,
     lamps: LedMatrix<128>,
     now: u64,
@@ -150,7 +150,7 @@ impl Io {
         let mut data = self.mux;
         if self.select & 0x10 != 0 {
             // Half a rank of the board: files a to d when bit 0 is set, else e to h.
-            let rank = u32::from(self.mux >> 1 & 7) ^ 3;
+            let rank = (self.mux >> 1 & 7) ^ 3;
             let mut squares = self.pressed.rank(rank);
             if self.mux & 1 != 0 {
                 squares <<= 4;
@@ -231,7 +231,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -252,7 +252,7 @@ impl Machine {
             select: 0,
             mux: 0,
             keys: [0; 4],
-            pressed: Press::default(),
+            pressed: Buttons::default(),
             timer: Timer::new(Chip::F3853),
             lamps: LedMatrix::new(8),
             now: 0,
@@ -278,11 +278,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + PRESSED;
-        self.core.board.pressed = Press {
-            square: Some(square),
-            until,
-        };
+        let now = self.core.cycles();
+        self.core.board.pressed.press(square, now, PRESSED);
         self.run(seconds, stop)
     }
 

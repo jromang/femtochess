@@ -19,6 +19,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::board::{Buttons, START};
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::periodic::{Periodic, Pulse};
 use crate::opponent::Program;
@@ -26,7 +27,7 @@ use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Press};
+use crate::r65c02::{Board, Core};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -131,7 +132,7 @@ struct Io {
     /// The pieces the magnets see (Commander).
     occupied: Bitboard,
     /// The square pressed now (Dominator, Galaxy).
-    pressed: Press,
+    pressed: Buttons,
     lamps: LedMatrix<128>,
     now: u64,
 }
@@ -142,7 +143,7 @@ impl Io {
     fn input(&self, offset: u16) -> u8 {
         let data = match offset {
             0..=7 if self.magnets => (self.occupied.0 >> (8 * offset)) as u8,
-            0..=7 => self.pressed.rank(u32::from(offset)),
+            0..=7 => self.pressed.rank(offset as u8),
             8 | 9 => self.keys[usize::from(offset & 1)],
             _ => 0,
         };
@@ -194,7 +195,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -220,11 +221,8 @@ impl Machine {
             galaxy: model.galaxy(),
             magnets: model.magnets(),
             keys: [0; 2],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: Press::default(),
+            occupied: START,
+            pressed: Buttons::default(),
             lamps: LedMatrix::new(8),
             now: 0,
         };
@@ -259,11 +257,11 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if !self.model.magnets() {
-            let until = self.core.cycles() + self.model.delay();
-            self.core.board().pressed = Press {
-                square: Some(square),
-                until,
-            };
+            let now = self.core.cycles();
+            self.core
+                .board()
+                .pressed
+                .press(square, now, self.model.delay());
             return self.run(seconds, stop);
         }
         self.core.board().occupied.toggle(square);

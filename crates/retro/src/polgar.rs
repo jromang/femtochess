@@ -21,6 +21,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::{Buttons, START};
 use crate::devices::periodic::Periodic;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
@@ -189,7 +190,7 @@ struct Io {
     /// The occupied squares (magnet boards).
     occupied: Bitboard,
     /// The square pressed now (Milano).
-    pressed: Option<Square>,
+    pressed: Buttons,
     keys: u8,
     /// LEDs seen lit since the last look: squares (magnet boards); Milano: files in the low
     /// byte, ranks in the high one.
@@ -210,11 +211,8 @@ impl Io {
             latch: 0,
             mux: if model.buttons() { 0 } else { 0xff },
             leds: 0,
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: None,
+            occupied: START,
+            pressed: Buttons::default(),
             keys: 0,
             lit: 0,
             samples: LedSampler::default(),
@@ -237,12 +235,7 @@ impl Io {
     /// Milano's board: a high bit per pressed square of the selected ranks.
     #[inline]
     fn pressed_squares(&self) -> u8 {
-        match self.pressed {
-            Some(square) if self.mux & (1 << u32::from(square.rank())) != 0 => {
-                1 << u32::from(square.file())
-            }
-            _ => 0,
-        }
+        self.pressed.on_ranks(self.mux)
     }
 
     #[inline]
@@ -391,7 +384,6 @@ pub struct Machine {
     model: Model,
     cpu: Core<Io>,
     tick: Periodic,
-    pressed_until: u64,
 }
 
 debug_by_time!(Machine);
@@ -419,7 +411,6 @@ impl Machine {
             model,
             cpu: Core::new(model.chip(), mem, io),
             tick: Periodic::every(TICK),
-            pressed_until: 0,
         }
     }
 
@@ -454,8 +445,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.cpu.bus().pressed = Some(square);
-        self.pressed_until = self.cpu.cycles() + pressed_cycles(self.model);
+        let (now, delay) = (self.cpu.cycles(), pressed_cycles(self.model));
+        self.cpu.bus().pressed.press(square, now, delay);
         self.run(seconds, stop)
     }
 
@@ -758,14 +749,9 @@ impl Clocked for Machine {
                     return Err(Halt::Stopped);
                 }
             }
-            let mut deadline = end.min(self.tick.at());
-            if self.cpu.bus_ref().pressed.is_some() {
-                if now >= self.pressed_until {
-                    self.cpu.bus().pressed = None;
-                } else {
-                    deadline = deadline.min(self.pressed_until);
-                }
-            }
+            let pressed = &mut self.cpu.bus().pressed;
+            pressed.advance(now);
+            let deadline = end.min(self.tick.at()).min(pressed.next_event());
             if now >= end {
                 return Ok(());
             }

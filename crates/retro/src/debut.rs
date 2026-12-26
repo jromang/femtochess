@@ -27,12 +27,12 @@ use std::sync::Arc;
 use shakmaty::{CastlingSide, File, Position, Rank, Role, Square};
 
 use crate::cpu::i86::{Bus, I8086};
+use crate::devices::board::Buttons;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::periodic::Periodic;
 use crate::devices::seg7;
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -113,7 +113,7 @@ struct Io {
     /// a bit per line.
     latch: [u8; 5],
     keys: u8,
-    pressed: Press,
+    pressed: Buttons,
     leds: LedMatrix<128>,
     /// The LCD's four digits as last shown (segments, MAME's order).
     lcd: [u8; 4],
@@ -180,7 +180,7 @@ impl Bus for Io {
         let select = self.latch[0] & 15;
         let data = match select {
             0 => self.keys >> line & 1,
-            1..=8 => self.pressed.rank(u32::from(select) - 1) >> line & 1,
+            1..=8 => self.pressed.rank(select - 1) >> line & 1,
             _ => 0,
         };
         !data
@@ -239,7 +239,7 @@ impl Machine {
             rom: model.image(set.bytes()),
             latch: [0; 5],
             keys: 0,
-            pressed: Press::default(),
+            pressed: Buttons::default(),
             leds: LedMatrix::new(8),
             lcd: [0; 4],
             now: 0,
@@ -268,10 +268,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        self.io.pressed = Press {
-            square: Some(square),
-            until: self.cycles + PRESSED,
-        };
+        let now = self.cycles;
+        self.io.pressed.press(square, now, PRESSED);
         self.run(seconds, stop)
     }
 
@@ -396,7 +394,7 @@ impl Clocked for Machine {
                 self.cpu.hold_irq();
             }
             if self.cycles >= self.io.pressed.next_event() {
-                self.io.pressed.service(self.cycles);
+                self.io.pressed.advance(self.cycles);
             }
             let deadline = end
                 .min(self.tick.at())

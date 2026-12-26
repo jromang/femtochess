@@ -19,6 +19,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::board::Buttons;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
@@ -86,9 +87,7 @@ struct Io {
     pia: Pia6821,
     mux: u8,
     keys: [u8; 2],
-    /// A pressed square, and when it lets go.
-    pressed: Option<Square>,
-    release: u64,
+    pressed: Buttons,
     now: u64,
     leds: LedMatrix<LEDS>,
 }
@@ -97,10 +96,7 @@ impl Io {
     /// Port A: the selected file's pressed square or keys, low when pressed.
     fn input(&self) -> u8 {
         let data = match self.mux {
-            file @ 0..8 => match self.pressed {
-                Some(square) if u8::from(square.file()) == file => 1 << u8::from(square.rank()),
-                _ => 0,
-            },
+            file @ 0..8 => self.pressed.file(file),
             8 | 9 => self.keys[usize::from(self.mux & 1)],
             _ => 0,
         };
@@ -147,18 +143,12 @@ impl Io65 for Io {
 
 impl Hardware for Io {
     fn next_event(&self) -> u64 {
-        if self.pressed.is_some() {
-            self.release
-        } else {
-            u64::MAX
-        }
+        self.pressed.next_event()
     }
 
     fn advance(&mut self, _pins: &mut Pins, now: u64) {
         self.now = now;
-        if self.pressed.is_some() && now >= self.release {
-            self.pressed = None;
-        }
+        self.pressed.advance(now);
     }
 }
 
@@ -219,8 +209,7 @@ impl Machine {
             pia: Pia6821::default(),
             mux: 0,
             keys: [0; 2],
-            pressed: None,
-            release: 0,
+            pressed: Buttons::default(),
             now: 0,
             leds: LedMatrix::new(3),
         };
@@ -246,8 +235,7 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         let io = self.core.io_mut();
-        io.pressed = Some(square);
-        io.release = io.now + CLOCK * 150 / 1000;
+        io.pressed.press(square, io.now, CLOCK * 150 / 1000);
         self.run(seconds, stop)
     }
 

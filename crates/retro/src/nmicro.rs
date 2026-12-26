@@ -20,11 +20,11 @@ use std::sync::Arc;
 use shakmaty::{File, Rank, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
+use crate::devices::board::Buttons;
 use crate::devices::leds::{self, Duty, LedMatrix};
 use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -94,7 +94,7 @@ struct Io {
     /// Port B: the LEDs' data (bits 0 to 5) and selection (bits 6 and 7).
     leds: u8,
     keys: u8,
-    pressed: Press,
+    pressed: Buttons,
     timer: Timer,
     lamps: LedMatrix<128>,
     now: u64,
@@ -120,14 +120,9 @@ impl Io {
             | bit(0) << 2
             | bit(3) << 1
             | bit(2);
-        let mut data = 0;
-        for file in 0..8u32 {
-            if files & (1 << file) != 0 {
-                // bitswap<8>(file, 4,5,6,7,3,2,1,0): the fifth to eighth ranks reversed.
-                let f = self.pressed.file(file);
-                data |= (f & 0x0f) | (f & 0xf0).reverse_bits() << 4;
-            }
-        }
+        // bitswap<8>(file, 4,5,6,7,3,2,1,0): the fifth to eighth ranks reversed.
+        let ranks = self.pressed.on_files(files);
+        let mut data = (ranks & 0x0f) | (ranks & 0xf0).reverse_bits() << 4;
         if self.control & 0x10 != 0 {
             data |= self.keys;
         }
@@ -194,7 +189,7 @@ impl Board for Io {
     }
 
     fn service(&mut self, now: u64) {
-        self.pressed.service(now);
+        self.pressed.advance(now);
     }
 }
 
@@ -251,7 +246,7 @@ impl Machine {
             control: 0,
             leds: 0,
             keys: 0,
-            pressed: Press::default(),
+            pressed: Buttons::default(),
             timer: Timer::new(Chip::F38T56 { vector: 0 }),
             lamps: LedMatrix::new(8),
             now: 0,
@@ -276,11 +271,8 @@ impl Machine {
         seconds: f64,
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
-        let until = self.core.cycles() + PRESSED;
-        self.core.board.pressed = Press {
-            square: Some(square),
-            until,
-        };
+        let now = self.core.cycles();
+        self.core.board.pressed.press(square, now, PRESSED);
         self.run(seconds, stop)
     }
 

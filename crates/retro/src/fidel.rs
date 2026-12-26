@@ -17,6 +17,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Memory};
+use crate::devices::board::Magnets;
 use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::periodic::{Periodic, Pulse};
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Square};
@@ -28,52 +29,6 @@ use crate::player::pressure::{FINGER, LOOK, PAUSE, PressureBoard};
 /// click for 100 to 200 ms; a Sensory 9 misses so short a press when it comes while the program
 /// is busy elsewhere (a beep), and half a second, a hand's, does not fall in such moments.
 const PRESS_MS: u64 = 500;
-
-/// The squares the sensors see, a byte a file and a byte a rank.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Squares {
-    /// By file: bit `r` for rank `r` (0 the first).
-    files: [u8; 8],
-    /// By rank: bit `f` for file `f` (0 the a-file).
-    ranks: [u8; 8],
-}
-
-impl Squares {
-    /// The pieces of the starting position.
-    pub(crate) fn starting() -> Squares {
-        Squares {
-            files: [0xc3; 8],
-            ranks: [0xff, 0xff, 0, 0, 0, 0, 0xff, 0xff],
-        }
-    }
-
-    pub(crate) fn set(&mut self, square: Square, on: bool) {
-        let (f, r) = (usize::from(square.file()), usize::from(square.rank()));
-        if on {
-            self.files[f] |= 1 << r;
-            self.ranks[r] |= 1 << f;
-        } else {
-            self.files[f] &= !(1 << r);
-            self.ranks[r] &= !(1 << f);
-        }
-    }
-
-    pub(crate) fn contains(&self, square: Square) -> bool {
-        self.files[usize::from(square.file())] >> u32::from(square.rank()) & 1 != 0
-    }
-
-    /// File `f` (0 to 7): bit `r` for rank `r`.
-    #[inline]
-    pub(crate) fn file(&self, f: usize) -> u8 {
-        self.files[f & 7]
-    }
-
-    /// Rank `r` (0 to 7): bit `f` for file `f`.
-    #[inline]
-    pub(crate) fn rank(&self, r: usize) -> u8 {
-        self.ranks[r & 7]
-    }
-}
 
 /// The LEDs of a board: ten rows of sixteen (digits' segments among them).
 type Leds = LedMatrix<{ 10 * 16 }>;
@@ -110,7 +65,7 @@ pub(crate) struct Lines {
     /// The keys held, a bit each as the driver numbers them.
     pub keys: u32,
     /// The squares the sensors see.
-    pub board: Squares,
+    pub board: Magnets,
     pub leds: Leds,
 }
 
@@ -119,7 +74,7 @@ impl Default for Lines {
         Lines {
             now: 0,
             keys: 0,
-            board: Squares::default(),
+            board: Magnets::default(),
             leds: Leds::new(16),
         }
     }

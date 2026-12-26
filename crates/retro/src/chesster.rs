@@ -16,12 +16,13 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory};
+use crate::devices::board::Magnets;
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
 use crate::devices::leds;
-use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Squares, Wiring};
+use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Wiring};
 pub use crate::follow::Halt;
 
 models! {
@@ -134,7 +135,7 @@ impl Io {
     fn input(&self, offset: u16) -> u8 {
         let mux = self.mux();
         let data = match mux {
-            0..8 => self.lines.board.rank(mux ^ 7).reverse_bits(),
+            0..8 => self.lines.board.rank(mux as u8 ^ 7).reverse_bits(),
             8 => self.lines.keys as u8,
             _ => 0,
         };
@@ -219,7 +220,7 @@ impl Machine {
         mem.map.rom(0x8000, 0xffff, usize::from);
         let io = Io {
             lines: Lines {
-                board: Squares::default(),
+                board: Magnets::default(),
                 ..Lines::default()
             },
             speech: Arc::from(speech),

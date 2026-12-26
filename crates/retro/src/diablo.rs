@@ -22,6 +22,7 @@ use m68k::{Processor, Size};
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins, Shared};
+use crate::devices::board::{Buttons, START};
 use crate::devices::hd44780::Hd44780;
 use crate::devices::leds::{self, eight};
 use crate::devices::periodic::{Periodic, Pulse};
@@ -178,7 +179,7 @@ struct Io {
     leds: u8,
     keys: [u8; 8],
     occupied: Bitboard,
-    pressed: Option<Square>,
+    pressed: Buttons,
     matrix: SteadyLeds,
     /// The cycle the slice started at, and the cycles run in it.
     base: u64,
@@ -204,17 +205,10 @@ impl Io {
 
     /// The selected rank, a low bit per piece (file a in bit 7).
     fn board(&self) -> u8 {
-        let rank = u32::from(self.mux);
         let data = if self.scorpio {
-            self.pressed.map_or(0, |square| {
-                if u32::from(square.rank()) == rank {
-                    0x80 >> u32::from(square.file())
-                } else {
-                    0
-                }
-            })
+            self.pressed.rank(self.mux).reverse_bits()
         } else {
-            ((self.occupied.0 >> (8 * rank)) as u8).reverse_bits()
+            ((self.occupied.0 >> (8 * u32::from(self.mux))) as u8).reverse_bits()
         };
         !data
     }
@@ -279,7 +273,6 @@ pub struct Machine {
     hash: Shared<HASH>,
     cycles: u64,
     irq: Pulse,
-    pressed_until: u64,
 }
 
 debug_by_time!(Machine);
@@ -310,11 +303,8 @@ impl Machine {
             lcd: Hd44780::default(),
             leds: 0,
             keys: [0; 8],
-            occupied: Bitboard::from_rank(Rank::First)
-                | Bitboard::from_rank(Rank::Second)
-                | Bitboard::from_rank(Rank::Seventh)
-                | Bitboard::from_rank(Rank::Eighth),
-            pressed: None,
+            occupied: START,
+            pressed: Buttons::default(),
             matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
             base: 0,
             elapsed: 0,
@@ -334,7 +324,6 @@ impl Machine {
                 Periodic::new(model.clock(), TICKS),
                 model.clock() * PULSE_NS / 1_000_000_000,
             ),
-            pressed_until: 0,
         }
     }
 
@@ -373,8 +362,8 @@ impl Machine {
         stop: &dyn Fn() -> bool,
     ) -> Result<(), Halt> {
         if self.io.scorpio {
-            self.io.pressed = Some(square);
-            self.pressed_until = self.cycles + self.model.clock() * PRESSED_MS / 1000;
+            let delay = self.model.clock() * PRESSED_MS / 1000;
+            self.io.pressed.press(square, self.cycles, delay);
             return self.run(seconds, stop);
         }
         let occupied = self.io.occupied.contains(square);
@@ -610,13 +599,8 @@ impl Clocked for Machine {
             if let Some(level) = self.irq.update(now) {
                 self.pins.ipl = if level { 2 } else { 0 };
             }
-            if self.io.pressed.is_some() && now >= self.pressed_until {
-                self.io.pressed = None;
-            }
-            let mut deadline = end.min(self.irq.at());
-            if self.io.pressed.is_some() {
-                deadline = deadline.min(self.pressed_until);
-            }
+            self.io.pressed.advance(now);
+            let deadline = end.min(self.irq.at()).min(self.io.pressed.next_event());
             self.io.base = now;
             let bus = &mut self.mem.bus(&mut self.pins, &mut self.io, &mut hash);
             let used = bus68k::run_slice(&mut self.cpu, bus, (deadline - now).max(1) as u32);

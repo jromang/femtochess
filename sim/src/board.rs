@@ -3,8 +3,8 @@
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use femtochess_core::reader::{self, BoardEvent, BoardRequest};
 use femtochess_eboard_proto::BoardEmulator;
+use femtochess_eboard_reader::{self as reader, BoardEvent, BoardRequest};
 use femtochess_platform::BoardLink;
 use femtochess_ui::{EboardWindow, platform};
 use femtochess_ui_model::LinkStatus;

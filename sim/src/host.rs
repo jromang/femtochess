@@ -8,7 +8,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use femtochess_app::{Config, Makers, Network, Overrides, Parts, Updates};
 use femtochess_audio::Level;
-use femtochess_core::reader::{BoardEvent, BoardRequest};
+use femtochess_core::eboard::{BoardEvent, BoardRequest};
 use femtochess_platform::{AudioOut, BleUart, Capabilities, Part, Screen, Secrets};
 use femtochess_ui_model::LinkStatus;
 use femtochess_update::{Source, Trusted};

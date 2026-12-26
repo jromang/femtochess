@@ -19,7 +19,6 @@ toml.workspace = true
 
 [dev-dependencies]
 femtochess-test-support.workspace = true
-insta.workspace = true
 proptest.workspace = true
 
 [lints]

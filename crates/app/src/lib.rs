@@ -68,9 +68,9 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::Duration;
 
 use femtochess_audio::Level;
+use femtochess_core::eboard::{BoardEvent, BoardRequest};
 use femtochess_core::game::GameEnd;
 use femtochess_core::preferences;
-use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::{Effect, Session};
 use femtochess_lichess::service::Service as Lichess;
 use femtochess_platform::{
@@ -205,7 +205,7 @@ pub struct Parts {
     pub secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     /// Starts the engines' threads.
     pub threads: Arc<dyn Threads>,
-    /// What the e-board's reader reports (`femtochess_core::reader`).
+    /// What the e-board's reader reports (`femtochess_core::eboard`).
     pub board: Option<Receiver<BoardEvent>>,
     /// What the application asks of the e-board through its reader: the fields its lights show.
     pub board_requests: Option<Sender<BoardRequest>>,

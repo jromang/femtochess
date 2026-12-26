@@ -2003,7 +2003,6 @@ dependencies = [
  "femtochess-platform",
  "femtochess-random",
  "femtochess-test-support",
- "insta",
  "pgn-reader",
  "proptest",
  "serde",
@@ -2014,6 +2013,18 @@ dependencies = [
 [[package]]
 name = "femtochess-eboard-proto"
 version = "0.2.9"
+
+[[package]]
+name = "femtochess-eboard-reader"
+version = "0.2.9"
+dependencies = [
+ "femtochess-core",
+ "femtochess-eboard-proto",
+ "femtochess-platform",
+ "femtochess-test-support",
+ "insta",
+ "shakmaty",
+]
 
 [[package]]
 name = "femtochess-engines"
@@ -2232,6 +2243,7 @@ dependencies = [
  "femtochess-audio",
  "femtochess-core",
  "femtochess-eboard-proto",
+ "femtochess-eboard-reader",
  "femtochess-engines",
  "femtochess-gaia",
  "femtochess-lichess",

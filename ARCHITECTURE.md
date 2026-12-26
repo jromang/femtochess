@@ -9,9 +9,9 @@ is the [book](docs/README.md), with the board's notes; the board's crate is
 ## Bird's-eye view
 
 ```
- e-board ──► eboard-proto ──► core ──────► app ──► ui-model ──► ui ──► screen
-             bytes ⇄ events   Session:     runs    state ⇄      Slint
-                              events in,   the     View,
+ e-board ──► eboard-reader ─► core ──────► app ──► ui-model ──► ui ──► screen
+             eboard-proto:    Session:     runs    state ⇄      Slint
+             bytes ⇄ events   events in,   the     View,
  phone ────► web ───────────► effects out  effects Command
                                              │
                                              ├──► engines: maia3, gaia, retro, remote, lichess
@@ -53,6 +53,7 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 2 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
 | 2 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
 | 2 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
+| 3 | `eboard-reader` | Reads the chessboard, whichever it is: which one answers, its positions, its lights |
 | 3 | `lichess` | Lichess: signing in, the Board API, a game played there |
 | 3 | `puzzles` | The card's puzzles, and the player's training in them |
 | 3 | `tutor` | The player's moves judged; what players of their rating play |
@@ -107,7 +108,7 @@ What is absent matters most, because nothing in the code points at it.
 |---|---|
 | The main workspace has no `unsafe`, but for the code Slint generates | `unsafe_code = "deny"`, `cargo xtask policy` |
 | `core` has no clock: time comes in as `now` | review; #273 adds property tests |
-| `core` does no I/O, but for `core::reader` | review; #286 moves the reader and adds a lint |
+| `core` does no I/O | `cargo xtask policy` |
 | `ui-model` knows nothing of Slint | `cargo xtask policy` |
 | Hardware is reached only through `platform`'s traits | review; #286 adds a lint |
 | What the player keeps is written by `storage`, and a file of any release is read | review; `crates/core/tests/released.rs` |

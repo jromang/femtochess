@@ -8,9 +8,9 @@ pub(super) mod words;
 
 use std::collections::BTreeSet;
 
+use femtochess_core::eboard::BoardRequest;
 use femtochess_core::game::Game;
 use femtochess_core::preferences::{self, Opponent};
-use femtochess_core::reader::BoardRequest;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::fen::Fen;
 use femtochess_core::shakmaty::uci::UciMove;

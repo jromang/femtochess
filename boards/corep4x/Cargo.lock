@@ -1615,6 +1615,7 @@ dependencies = [
  "femtochess-board-logic",
  "femtochess-core",
  "femtochess-eboard-proto",
+ "femtochess-eboard-reader",
  "femtochess-engines",
  "femtochess-gaia",
  "femtochess-maia3",
@@ -1640,6 +1641,16 @@ dependencies = [
 [[package]]
 name = "femtochess-eboard-proto"
 version = "0.2.9"
+
+[[package]]
+name = "femtochess-eboard-reader"
+version = "0.2.9"
+dependencies = [
+ "femtochess-core",
+ "femtochess-eboard-proto",
+ "femtochess-platform",
+ "shakmaty",
+]
 
 [[package]]
 name = "femtochess-engines"

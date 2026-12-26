@@ -84,13 +84,13 @@ fn on_second_core<T: Send + 'static>(check: impl FnOnce() -> T + Send + 'static)
 
 /// Whether each engine's kernels were all equal to their references.
 #[derive(Clone, Copy, Debug)]
-pub struct Verdicts {
+pub(crate) struct Verdicts {
     pub maia: bool,
     pub gaia: bool,
 }
 
 /// The kernels' check and timing, Maia's then Gaia's, before the drivers.
-pub fn kernels() -> Verdicts {
+pub(crate) fn kernels() -> Verdicts {
     on_second_core(|| {
         let maia = check_kernels();
         time_products();
@@ -109,7 +109,7 @@ pub fn kernels() -> Verdicts {
 /// Gaia's evaluations and searches, Rust's kernels then the board's, after the bring-up (the
 /// card mounted), and the check's verdict with [`kernels`]'s (`kernels_equal`). The board's
 /// kernels stay installed either way (`start.rs`).
-pub fn gaia(card: &Path, kernels_equal: bool) {
+pub(crate) fn gaia(card: &Path, kernels_equal: bool) {
     gaia::run(card, kernels_equal);
 }
 
@@ -815,7 +815,7 @@ fn timed_pass(model: &Model, tokens: &[f32], ws: &mut Workspace, kernels: Kernel
 /// Maia's forward passes, Rust's then the board's, after the bring-up (the card mounted), and
 /// the check's verdict with [`kernels`]'s (`kernels_equal`). The board's kernels stay installed
 /// either way (`start.rs`).
-pub fn maia(card: &Path, kernels_equal: bool) {
+pub(crate) fn maia(card: &Path, kernels_equal: bool) {
     let path = card.join(WEIGHTS);
     let equal = if path.exists() {
         on_second_core(move || check_maia(&path)).unwrap_or(false)

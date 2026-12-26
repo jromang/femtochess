@@ -33,9 +33,13 @@
 //! The calls to ESP-IDF and to C are `ffi`'s; the drivers over them decide what to call and what to
 //! say of it.
 
-// Built for esp-emu, the USB e-board's reader and the Bluetooth boards it looks for are left out
-// (`emu.rs`): their code stays, unused.
-#![cfg_attr(feature = "emu", allow(dead_code))]
+#![cfg_attr(
+    feature = "emu",
+    expect(
+        dead_code,
+        reason = "the USB e-board's reader and the Bluetooth boards it looks for (`emu.rs`)"
+    )
+)]
 
 mod assets;
 mod audio;

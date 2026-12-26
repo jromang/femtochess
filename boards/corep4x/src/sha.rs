@@ -50,7 +50,7 @@ mod check {
     const IMAGE: f64 = 14_277_488.0;
 
     /// Checks the accelerator's known answers, times it, and says which hashes to install.
-    pub fn run() -> Hashes {
+    pub(crate) fn run() -> Hashes {
         let start = Instant::now();
         let answers = hash::known_answers(HASHES);
         for answer in answers.iter().filter(|a| !a.right) {

@@ -66,7 +66,7 @@ mod raw {
             head: *const super::GaiaHead,
         ) -> i32;
         #[cfg(feature = "pie-check")]
-        pub fn femtochess_pie_cycles() -> u32;
+        pub(crate) fn femtochess_pie_cycles() -> u32;
     }
 }
 
@@ -211,7 +211,8 @@ fn aligned<T>(x: &T) -> bool {
 /// The calls of Gaia's kernels that ran the reference instead (arrays not 16-byte aligned, or
 /// activations above 127), for the `pie-check` feature: none in gaiachess's evaluations.
 #[cfg(feature = "pie-check")]
-pub static GAIA_FALLBACKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub(crate) static GAIA_FALLBACKS: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0);
 
 /// A call that runs the reference: counted for the `pie-check` feature.
 #[inline]
@@ -308,7 +309,7 @@ fn activate_into(values: &[[i16; L1_SIZE]; 2], stm: Color, out: &mut MaybeUninit
 /// The pairwise product on the PIE: gaiachess's reference `activate`, bit for bit. For the
 /// `pie-check` feature: the hook takes [`gaia_output`].
 #[cfg(feature = "pie-check")]
-pub fn gaia_activate(values: &[[i16; L1_SIZE]; 2], stm: Color) -> [u8; L1_SIZE] {
+pub(crate) fn gaia_activate(values: &[[i16; L1_SIZE]; 2], stm: Color) -> [u8; L1_SIZE] {
     if !values.iter().all(aligned) {
         fall_back();
         return gaia::reference::activate(values, stm);
@@ -366,7 +367,7 @@ fn forward_on(head: &GaiaHead, ft: &Activations) -> i32 {
 /// 127, the pairwise product's: for others, and for arrays not 16-byte aligned, the reference
 /// runs. For the `pie-check` feature: the hook takes [`gaia_output`].
 #[cfg(feature = "pie-check")]
-pub fn gaia_forward(params: &NNUEParams, ft: &[u8; L1_SIZE], stack: usize) -> i32 {
+pub(crate) fn gaia_forward(params: &NNUEParams, ft: &[u8; L1_SIZE], stack: usize) -> i32 {
     assert!(stack < STACKS, "P4-B has {STACKS} heads, not {}", stack + 1);
     match head(params, stack) {
         Some(head) if ft.iter().all(|&x| x <= 127) => forward_on(&head, &Activations(*ft)),
@@ -381,7 +382,7 @@ pub fn gaia_forward(params: &NNUEParams, ft: &[u8; L1_SIZE], stack: usize) -> i3
 /// the activations' copy left out), for the `pie-check` feature's timing; `None` where
 /// [`gaia_forward`] would run the reference.
 #[cfg(feature = "pie-check")]
-pub fn gaia_forward_cycles(
+pub(crate) fn gaia_forward_cycles(
     params: &NNUEParams,
     ft: &[u8; L1_SIZE],
     stack: usize,
@@ -421,7 +422,7 @@ pub(crate) fn gaia_output(
 
 /// The calling core's cycle counter (400 MHz: it wraps every 10.7 s).
 #[cfg(feature = "pie-check")]
-pub fn cycles() -> u32 {
+pub(crate) fn cycles() -> u32 {
     // SAFETY: ESP-IDF's `esp_cpu_get_cycle_count()`, a read of the core's cycle counter.
     unsafe { raw::femtochess_pie_cycles() }
 }

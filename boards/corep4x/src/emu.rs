@@ -213,8 +213,7 @@ pub(crate) fn spawn_network_check(
                     let title = String::from_utf8_lossy(&body)
                         .split_once("<title>")
                         .and_then(|(_, rest)| rest.split_once("</title>"))
-                        .map(|(title, _)| title.to_string())
-                        .unwrap_or_default();
+                        .map_or_default(|(title, _)| title.to_string());
                     info!(
                         "emu: HTTPS GET {NEUTRAL_URL}: {} in {:?}, {} bytes ({}), title \"{title}\"",
                         response.status,

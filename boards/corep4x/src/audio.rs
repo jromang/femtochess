@@ -409,7 +409,7 @@ fn play(codec: &Codec, amplifier: Option<Output>, sources: &Receiver<Box<dyn Aud
 /// 10 ms, at half the full scale. A tuner should read A4: another note means another rate than
 /// [`RATE`] (D4, 293 Hz, at 16 kHz; A5 at 48 kHz).
 #[cfg(feature = "test-sound")]
-pub fn test_tone() -> Vec<i16> {
+pub(crate) fn test_tone() -> Vec<i16> {
     let rate = RATE as f32;
     let length = RATE as usize * 600 / 1000;
     let fade = RATE as usize / 100;

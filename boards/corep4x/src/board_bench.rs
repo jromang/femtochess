@@ -150,7 +150,7 @@ fn vintage(set: &str) {
     }
 }
 
-pub fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
+pub(crate) fn run(display: &mut Display, window: &DeviceWindow) -> Result<(), Error> {
     let mut show = |label: String, fraction: f32| {
         window.set_boot(BootData {
             stage: 0,

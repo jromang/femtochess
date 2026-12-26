@@ -34,7 +34,7 @@ use crate::nvs::NvsStore;
 /// (`FEMTOCHESS_EMU_VERSION`, `tools/esp-emu/run.py --scenario update`): a firmware's package
 /// version is never changed for a test.
 #[cfg(feature = "emu")]
-pub const VERSION: &str = match option_env!("FEMTOCHESS_EMU_VERSION") {
+pub(crate) const VERSION: &str = match option_env!("FEMTOCHESS_EMU_VERSION") {
     Some(version) => version,
     None => env!("CARGO_PKG_VERSION"),
 };

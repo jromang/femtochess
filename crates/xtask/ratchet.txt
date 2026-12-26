@@ -2,9 +2,9 @@
 #   cargo xtask policy --update
 files_over_1000_lines 13
 files_over_2000_lines 1
-string_errors 32
+string_errors 20
 unwraps 53
 expects 145
 panics 55
-dropped_errors 240
+dropped_errors 115
 expected_lints 78

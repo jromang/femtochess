@@ -211,7 +211,7 @@ impl Trial {
                 .collect(),
             source: if has_table {
                 "Syzygy"
-            } else if app.engines.computer.is_some() {
+            } else if app.roster.engines().computer.is_some() {
                 "UCI / Gaia"
             } else {
                 "Gaia"
@@ -259,7 +259,7 @@ impl App {
             && !self.ui.game_in_progress(s)
             && !s.replaying()
             && !s.watching()
-            && self.hinting.is_none()
+            && self.answers.hint.is_none()
             && (!s.board_lost() || self.board.occupancy().is_some())
     }
 
@@ -277,7 +277,7 @@ impl App {
             && s.clock().running().is_none()
             && !(s.phase() == Phase::HumanToMove
                 && s.mode() == femtochess_core::commands::Mode::Brain)
-            && self.hinting.is_none()
+            && self.answers.hint.is_none()
             && self.tutor_idle()
     }
 
@@ -289,7 +289,7 @@ impl App {
                 Ok(Some(trial.purpose))
             }
             (_, Some(_)) => Err(WebError::StaleTrial),
-            (None, None) if self.hinting.is_none() => Ok(None),
+            (None, None) if self.answers.hint.is_none() => Ok(None),
             (_, None) => Err(WebError::BoardBusy),
         }
     }
@@ -407,14 +407,7 @@ impl App {
 
     pub(super) fn stop_variation(&mut self) {
         if let Some(trial) = self.variations.active.take() {
-            for worker in [&mut self.engine, &mut self.analyst, &mut self.tutor_maia]
-                .into_iter()
-                .flatten()
-            {
-                if worker.current_id() == Some(trial.search_id()) {
-                    worker.cancel();
-                }
-            }
+            self.roster.cancel(trial.search_id());
         }
     }
 
@@ -505,7 +498,8 @@ impl App {
                 self.ui.opening_tree()
             };
             let tables = self
-                .engines
+                .roster
+                .engines()
                 .tables
                 .clone()
                 .filter(|tb| t.position.board().occupied().count() <= tb.max_pieces());
@@ -547,7 +541,7 @@ impl App {
             {
                 let id = t.search_id();
                 let position = t.position.clone();
-                if let Some(worker) = self.comparison_maia() {
+                if let Some(worker) = self.roster.comparison_maia(self.ui.preferences().elo) {
                     let (tx, rx) = mpsc::channel();
                     worker.policy(id, position.clone(), vec![position], (c.elo, c.elo), tx);
                     self.variations.policy = Some(rx);
@@ -561,9 +555,7 @@ impl App {
         if t.stage != Stage::Search {
             return;
         }
-        if t.position.is_game_over()
-            || (self.maia && !self.capabilities.maia_and_gaia && self.engines.has_gaia())
-        {
+        if t.position.is_game_over() || self.roster.analyst_evicts_maia() {
             // Never evict a game's Maia just to inspect a variation.
             t.stage = Stage::Done;
             return;

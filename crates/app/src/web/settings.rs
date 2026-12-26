@@ -109,9 +109,7 @@ impl App {
         let mut preferences = self.ui.preferences().clone();
         if preferences.book.as_deref() != Some(file) {
             // A book that the player chooses wins over the one the device was started with.
-            if let Some(book) = self.book.as_mut() {
-                book.fixed = false;
-            }
+            self.roster.book_chosen();
             preferences.book = Some(file.to_owned());
             self.ui.restore_preferences(preferences);
             self.preferences_changed();

@@ -11,15 +11,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use femtochess_bounded::read_whole;
-use femtochess_core::preferences::{self, Opponent};
+use femtochess_core::books;
+use femtochess_core::preferences::{self, Opponent, Preferences};
 use femtochess_core::session::SearchLimits;
 use femtochess_engines::polyglot::{Book, SharedBook, WithBook};
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::Make;
 use femtochess_engines::{Engine, Limits};
-use femtochess_platform::{ENGINE_THREAD, GAIA_THREAD, LocalNetwork, ReadSeek};
+use femtochess_platform::{ENGINE_THREAD, Files as _, GAIA_THREAD, LocalNetwork, ReadSeek};
 use femtochess_retro::rom::VerifiedSet;
 use femtochess_retro::{cartridge, machines, rom};
+use femtochess_storage::FolderFiles;
 use femtochess_ui_model::VintageModule;
 use log::{info, warn};
 
@@ -66,6 +68,28 @@ pub(crate) struct Engines {
     /// The local network, when the board has one.
     pub remote: Option<Remote>,
     pub makers: Makers,
+}
+
+/// The opponent that the preferences choose.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct OpponentSpec {
+    pub kind: Opponent,
+    /// The vintage program, by its MAME set's name, its level from 1, and its cartridge.
+    pub vintage: String,
+    pub level: u8,
+    pub module: String,
+}
+
+impl OpponentSpec {
+    /// An opponent of this `kind`, the preferences' vintage program chosen for a vintage one.
+    pub(crate) fn of(prefs: &Preferences, kind: Opponent) -> OpponentSpec {
+        OpponentSpec {
+            kind,
+            vintage: prefs.vintage.clone(),
+            level: prefs.vintage_level,
+            module: prefs.vintage_module.clone(),
+        }
+    }
 }
 
 /// An engine to start: built already, or to be built on its thread.
@@ -120,6 +144,21 @@ impl Engines {
     /// nor one cut short).
     pub(crate) fn has_gaia(&self) -> bool {
         (self.makers.is_network)(&self.gaia_network())
+    }
+
+    /// Gaia's place can be played: Gaia's network on the card, or a computer of the network.
+    pub(crate) fn has_strong(&self) -> bool {
+        self.computer.is_some() || self.has_gaia()
+    }
+
+    /// The opponent that plays for the preferences' `opponent`: the human-like one in place of
+    /// the strong one the device cannot offer now.
+    pub(crate) fn plays(&self, opponent: Opponent) -> Opponent {
+        if opponent == Opponent::Strong && !self.has_strong() {
+            Opponent::HumanLike
+        } else {
+            opponent
+        }
     }
 
     /// Gaia's place (its own, or a computer's in its place, Gaia then standing in when the
@@ -198,15 +237,9 @@ impl Engines {
     /// The vintage opponent is one of the historical programs, as they were (their own book, or
     /// none); the human-like one Maia (its own
     /// openings), or the provisional engine with a book when Maia's weights are missing.
-    pub(crate) fn build(
-        &self,
-        opponent: Opponent,
-        vintage: &str,
-        level: u8,
-        module: &str,
-        elo: u32,
-    ) -> Plan {
-        if opponent == Opponent::Vintage {
+    pub(crate) fn build(&self, spec: &OpponentSpec, elo: u32) -> Plan {
+        if spec.kind == Opponent::Vintage {
+            let vintage = spec.vintage.as_str();
             let (mut engine, program): (Box<dyn Engine>, &str) = match vintage {
                 "microchess" => (
                     Box::new(femtochess_retro::microchess::MicroChess::default()),
@@ -214,7 +247,7 @@ impl Engines {
                 ),
                 name => match machine_rom(&self.sd, name) {
                     Some(program)
-                        if let Some(engine) = vintage_engine(&self.sd, &program, module) =>
+                        if let Some(engine) = vintage_engine(&self.sd, &program, &spec.module) =>
                     {
                         (engine, vintage)
                     }
@@ -241,7 +274,7 @@ impl Engines {
             };
             let levels = preferences::vintage_levels(program);
             if !levels.is_empty() {
-                let n = usize::from(level.clamp(1, levels.len() as u8)) - 1;
+                let n = usize::from(spec.level.clamp(1, levels.len() as u8)) - 1;
                 engine.set_option("Level", levels[n].option);
             }
             return Plan {
@@ -251,7 +284,7 @@ impl Engines {
             };
         }
         // Gaia at full strength, its openings from the Polyglot book as the other engines'.
-        if opponent == Opponent::Strong {
+        if spec.kind == Opponent::Strong {
             let book = book_slot(self.book.as_deref());
             return Plan {
                 ready: self.gaia(Some(book.slot.clone())),
@@ -439,10 +472,30 @@ pub(crate) struct EngineBook {
     pub slot: SharedBook<Box<dyn ReadSeek>>,
     /// The file of `books/engine/` in the slot (none for a book file given over the
     /// preferences, or no book).
-    pub loaded: Option<String>,
+    loaded: Option<String>,
     /// A book file given over the preferences holds the slot until a book is chosen on the
     /// screen or on the board.
-    pub fixed: bool,
+    fixed: bool,
+}
+
+impl EngineBook {
+    /// The book of the preferences plays from now on, whatever file was given over them.
+    pub(crate) fn unfix(&mut self) {
+        self.fixed = false;
+    }
+
+    /// Puts the preferences' book in the slot, unless a file given over them holds it.
+    pub(crate) fn follow(&mut self, preferred: Option<&str>, files: &FolderFiles) {
+        if self.fixed || self.loaded.as_deref() == preferred {
+            return;
+        }
+        let opened = preferred
+            .and_then(|name| open_book(files.open(&format!("{}/{name}", books::DIR)), name));
+        if let Ok(mut slot) = self.slot.lock() {
+            *slot = opened;
+        }
+        self.loaded = preferred.map(str::to_string);
+    }
 }
 
 /// A book from its file, if it can be read.
@@ -565,8 +618,14 @@ mod tests {
         let e4 = "e2e4".parse::<UciMove>().expect("e4");
         pos.play_unchecked(e4.to_move(&start).expect("legal"));
         let history = [start, pos.clone()];
-        let reply = |choice| {
-            let plan = engines.build(Opponent::Vintage, "mm1", 1, choice, 1500);
+        let reply = |choice: &str| {
+            let spec = OpponentSpec {
+                kind: Opponent::Vintage,
+                vintage: "mm1".into(),
+                level: 1,
+                module: choice.to_string(),
+            };
+            let plan = engines.build(&spec, 1500);
             let Ready::Built(mut engine) = plan.ready else {
                 panic!("expected a local engine")
             };

@@ -44,7 +44,7 @@ impl App {
                 .opening(s)
                 .map(|o| format!("{} · {}", o.eco, o.name)),
             last: g.last_san().map(|san| san.to_string()),
-            opponent: self.opponent.clone(),
+            opponent: self.opponent().to_string(),
             human: side(s.human()),
             online: s.remote(),
             guest: spectator,

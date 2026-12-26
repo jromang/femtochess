@@ -8,12 +8,12 @@ use crate::App;
 impl App {
     /// The view on the screen.
     pub fn view(&self) -> View {
-        ui_model::view(&self.session, &self.ui, &self.opponent, self.now())
+        ui_model::view(&self.session, &self.ui, self.opponent(), self.now())
     }
 
     /// The opponent's name, as the screens and the saved games say it.
     pub fn opponent(&self) -> &str {
-        &self.opponent
+        self.roster.name()
     }
 
     /// Shows the view on the device's screen (it is drawn again only where it changed).

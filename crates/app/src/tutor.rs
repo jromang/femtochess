@@ -22,7 +22,6 @@
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::{Chess, Color, Move, Position};
-use femtochess_engines::worker::EngineWorker;
 use femtochess_engines::{Analysis, Limits};
 use femtochess_ui_model::Language;
 use femtochess_ui_model::tutor::judge::{DEEP_DEPTH, MIN_DEPTH};
@@ -32,30 +31,18 @@ use femtochess_ui_model::tutor::{
 use log::info;
 
 use crate::App;
+use crate::roster::Role;
 
 /// The tutor's jobs' ids start here: the session's count from 1.
 pub(crate) const IDS: u64 = 1 << 62;
 /// The jobs whose news are still routed: the last ones.
 const KEPT: usize = 8;
 
-/// Where a job runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum On {
-    /// The opponent's worker.
-    Opponent,
-    /// The analysing Gaia beside it.
-    Analyst,
-    /// The computer of the network alone (beside Maia, where Gaia does not fit).
-    Computer,
-    /// A Maia of the tutor's own.
-    Maia,
-}
-
 /// A job: its id, its worker, the position it is about.
 #[derive(Clone, Debug)]
 struct Job {
     id: u64,
-    on: On,
+    on: Role,
     ply: usize,
     position: Chess,
     /// What the job is: lines, the score after a move, Maia's policy.
@@ -119,7 +106,7 @@ impl Runner {
     pub(crate) fn hear(&mut self, id: u64, ply: usize, position: Chess) {
         self.route(Job {
             id,
-            on: On::Opponent,
+            on: Role::Opponent,
             ply,
             position,
             what: What::After,
@@ -128,82 +115,13 @@ impl Runner {
 }
 
 impl App {
-    /// A paused game can lend its Maia. Only load a second engine where both fit.
-    pub(super) fn comparison_maia(&mut self) -> Option<&mut EngineWorker> {
-        if self.maia {
-            self.engine.as_mut()
-        } else if self.capabilities.maia_and_gaia {
-            self.tutor_worker(On::Maia)
-        } else {
-            None
-        }
-    }
-
-    /// The worker of a job.
-    fn tutor_worker(&mut self, on: On) -> Option<&mut EngineWorker> {
-        match on {
-            On::Opponent => self.engine.as_mut(),
-            On::Analyst => self.analyst(),
-            On::Computer => {
-                if self.judge.is_none()
-                    && let Some(ready) = self.engines.computer_judge()
-                {
-                    self.judge = crate::launch(self.threads.as_ref(), ready, self.reply_tx.clone())
-                        .map_err(|e| log::warn!("tutor: {e}"))
-                        .ok();
-                }
-                self.judge.as_mut()
-            }
-            On::Maia => {
-                if self.tutor_maia.is_none()
-                    && let Some(ready) = self.engines.tutor_maia(self.ui.preferences().elo)
-                {
-                    self.tutor_maia =
-                        crate::launch(self.threads.as_ref(), ready, self.reply_tx.clone())
-                            .map_err(|e| log::warn!("tutor: {e}"))
-                            .ok();
-                }
-                self.tutor_maia.as_mut()
-            }
-        }
-    }
-
-    /// Whether a job is still its worker's request (not replaced, not cancelled).
-    fn tutor_running(&self, job: &Job) -> bool {
-        let worker = match job.on {
-            On::Opponent => self.engine.as_ref(),
-            On::Analyst if self.kind.0 == femtochess_core::preferences::Opponent::Strong => {
-                self.engine.as_ref()
-            }
-            On::Analyst => self.analyst.as_ref(),
-            On::Computer => self.judge.as_ref(),
-            On::Maia => self.tutor_maia.as_ref(),
-        };
-        worker.is_some_and(|w| w.current_id() == Some(job.id))
-    }
-
     /// Whether none of the tutor's jobs is running (its judge's, Maia's policy).
     pub(crate) fn tutor_idle(&self) -> bool {
-        let running = |job: &Option<Job>| job.as_ref().is_some_and(|j| self.tutor_running(j));
+        let running = |job: &Option<Job>| {
+            job.as_ref()
+                .is_some_and(|job| self.roster.has(job.on, job.id))
+        };
         !running(&self.tutor.judge) && !running(&self.tutor.share)
-    }
-
-    /// Stops a job if it is still running.
-    fn tutor_stop(&mut self, job: &Job) {
-        if self.tutor_running(job) {
-            let worker = match job.on {
-                On::Opponent => self.engine.as_mut(),
-                On::Analyst if self.kind.0 == femtochess_core::preferences::Opponent::Strong => {
-                    self.engine.as_mut()
-                }
-                On::Analyst => self.analyst.as_mut(),
-                On::Computer => self.judge.as_mut(),
-                On::Maia => self.tutor_maia.as_mut(),
-            };
-            if let Some(worker) = worker {
-                worker.cancel();
-            }
-        }
     }
 
     /// The tutor, each tick once the engines' news are in: its verdicts, its voice, and its
@@ -221,23 +139,19 @@ impl App {
         // search has replaced the judge's analysis already). Nor while Gaia searches a hint: the
         // judge's analysis would take its place on the same Gaia, and the hint would never come.
         let searching = self.session.phase() == Phase::EngineThinking;
-        let hinting = self.hinting.is_some_and(|id| {
-            [self.engine.as_ref(), self.analyst.as_ref()]
-                .into_iter()
-                .flatten()
-                .any(|worker| worker.current_id() == Some(id))
-        });
+        let hint = self.answers.hint;
+        let hinting = hint.is_some_and(|id| self.roster.has(Role::Analyst, id));
         let judge_on = match sources.judge {
-            Judge::Opponent => Some(On::Opponent),
-            Judge::Beside => Some(On::Analyst),
-            Judge::Computer => Some(On::Computer),
+            Judge::Opponent => Some(Role::Opponent),
+            Judge::Beside => Some(Role::Analyst),
+            Judge::Computer => Some(Role::ComputerJudge),
             Judge::Watching | Judge::Missing(_) => None,
         };
         let wanted = work.judge.filter(|_| !searching && !hinting).zip(judge_on);
         self.tutor_judge(wanted);
         let share_on = match sources.share {
-            ShareFrom::Opponent => Some(On::Opponent),
-            ShareFrom::Beside => Some(On::Maia),
+            ShareFrom::Opponent => Some(Role::Opponent),
+            ShareFrom::Beside => Some(Role::TutorsMaia),
             ShareFrom::Tree => None,
         };
         let wanted = work.share.filter(|_| !searching).zip(share_on);
@@ -246,8 +160,8 @@ impl App {
 
     /// The judge's job: `wanted`, kept if it runs already, else started in place of the one
     /// before.
-    fn tutor_judge(&mut self, wanted: Option<(JudgeWork, On)>) {
-        let same = |job: &Job, work: &JudgeWork, on: On| {
+    fn tutor_judge(&mut self, wanted: Option<(JudgeWork, Role)>) {
+        let same = |job: &Job, work: &JudgeWork, on: Role| {
             let (ply, position, what) = match work {
                 JudgeWork::Lines { ply, position, .. } => (*ply, position, What::Lines),
                 JudgeWork::After { ply, position, .. } => (*ply, position, What::After),
@@ -256,11 +170,11 @@ impl App {
         };
         if let Some(job) = self.tutor.judge.clone() {
             let kept = wanted.as_ref().is_some_and(|(w, on)| same(&job, w, *on));
-            if kept && self.tutor_running(&job) {
+            if kept && self.roster.has(job.on, job.id) {
                 return;
             }
             if !kept {
-                self.tutor_stop(&job);
+                self.roster.cancel(job.id);
                 self.tutor.judge = None;
             }
         }
@@ -271,7 +185,8 @@ impl App {
             return;
         };
         let id = self.tutor.id();
-        let infos = self.infos_tx.clone();
+        let elo = self.ui.preferences().elo;
+        let infos = self.roster.infos();
         let job = match work {
             JudgeWork::Lines {
                 ply,
@@ -286,7 +201,7 @@ impl App {
                     depth: (!infinite).then_some(depth),
                     ..Limits::default()
                 };
-                let Some(worker) = self.tutor_worker(on) else {
+                let Some(worker) = self.roster.worker(on, elo) else {
                     return;
                 };
                 worker.analyze(id, position.clone(), history, limits, lines, infos);
@@ -308,7 +223,7 @@ impl App {
                     depth: Some(depth),
                     ..Limits::default()
                 };
-                let Some(worker) = self.tutor_worker(on) else {
+                let Some(worker) = self.roster.worker(on, elo) else {
                     return;
                 };
                 // A search, which answers once over: done, even without a score (a computer
@@ -328,7 +243,7 @@ impl App {
     }
 
     /// Maia's policy: asked once for a position, kept while it runs.
-    fn tutor_share(&mut self, wanted: Option<(ShareWork, On)>) {
+    fn tutor_share(&mut self, wanted: Option<(ShareWork, Role)>) {
         if let Some(job) = self.tutor.share.clone() {
             let kept = wanted.as_ref().is_some_and(|(w, on)| {
                 job.on == *on && job.ply == w.ply && job.position == w.position
@@ -336,15 +251,16 @@ impl App {
             if kept {
                 return;
             }
-            self.tutor_stop(&job);
+            self.roster.cancel(job.id);
             self.tutor.share = None;
         }
         let Some((work, on)) = wanted else {
             return;
         };
         let id = self.tutor.id();
-        let replies = self.policies_tx.clone();
-        let Some(worker) = self.tutor_worker(on) else {
+        let elo = self.ui.preferences().elo;
+        let replies = self.roster.policies();
+        let Some(worker) = self.roster.worker(on, elo) else {
             return;
         };
         worker.policy(

@@ -459,16 +459,8 @@ impl PlayOwned for Chess {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::CastlingMode;
-    use shakmaty::fen::Fen;
+    use femtochess_test_support::position;
     use shakmaty::uci::UciMove;
-
-    fn position(fen: &str) -> Chess {
-        fen.parse::<Fen>()
-            .expect("fen")
-            .into_position(CastlingMode::Standard)
-            .expect("legal")
-    }
 
     #[test]
     fn rounds_square_roots_as_python() {

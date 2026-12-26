@@ -267,6 +267,7 @@ impl Worker {
                 Err(_) => Duration::from_millis(25),
             };
             if let Some(asked) = self.connections.advance() {
+                // The same: a browser that left before its answer.
                 let _ = self.handle(asked);
             } else if !pause.is_zero() {
                 thread::sleep(pause);

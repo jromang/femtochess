@@ -259,6 +259,7 @@ impl Worker {
     }
 
     pub(crate) fn send(&self, state: State) {
+        // The application closes: nobody reads it.
         let _ = self.out.send(state);
     }
 
@@ -551,7 +552,7 @@ impl Worker {
         if let Err(e) = written {
             // Its files are there all the same: the next check finds them changed again.
             warn!("updates: the card's record not written: {e}");
-            let _ = self.files.remove(&part);
+            self.clean(&[part]);
         }
         Ok(plan.changes.firmware.is_some())
     }

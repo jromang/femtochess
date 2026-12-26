@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use femtochess_i18n::Language;
 use femtochess_platform::{Secrets, Wifi, WifiFailure, WifiNetwork};
 use femtochess_random::secret;
+use log::warn;
 
 use crate::dns::Dns;
 use crate::known;
@@ -135,7 +136,7 @@ impl Service {
             .name("wifi".into())
             .spawn(move || worker.run())
         {
-            eprintln!("wifi: no thread: {e}");
+            warn!("Wi-Fi: no thread: {e}");
         }
         Service {
             inbox,
@@ -145,7 +146,9 @@ impl Service {
     }
 
     pub fn send(&self, request: Request) {
-        let _ = self.inbox.send(request);
+        if self.inbox.send(request).is_err() {
+            warn!("Wi-Fi: its thread is gone: a request is lost");
+        }
     }
 
     /// The latest news, if any; never blocks.
@@ -218,6 +221,7 @@ impl Worker {
                 Ok(Request::Join { ssid, password }) => self.join(&ssid, &password),
                 Ok(Request::Scan) => {
                     let networks = self.scan();
+                    // The application closes: nobody reads them.
                     let _ = self.scanned.send(networks);
                 }
                 Err(RecvTimeoutError::Timeout) => {
@@ -258,13 +262,14 @@ impl Worker {
     fn connect(&mut self, ssid: &str, password: &str) -> Result<(), WifiFailure> {
         let ip = self.wifi.connect(ssid, password)?;
         if let Err(e) = known::remember(&mut *self.secrets, ssid, password) {
-            eprintln!("wifi: could not remember the network: {e}");
+            warn!("Wi-Fi: could not remember the network: {e}");
         }
         self.connected = Some((ssid.to_string(), ip));
         Ok(())
     }
 
     fn send(&self, state: State) {
+        // The application closes: nobody reads it.
         let _ = self.out.send(state);
     }
 
@@ -283,7 +288,11 @@ impl Worker {
     /// The networks in range, each name once at its strongest, the board's own left out.
     fn scan(&mut self) -> Vec<WifiNetwork> {
         let mut seen: Vec<WifiNetwork> = Vec::new();
-        for network in self.wifi.scan().unwrap_or_default() {
+        let found = self.wifi.scan().unwrap_or_else(|e| {
+            warn!("Wi-Fi: no networks scanned: {e}");
+            Vec::new()
+        });
+        for network in found {
             if network.ssid.is_empty() || network.ssid.starts_with(OWN_PREFIX) {
                 continue;
             }
@@ -332,7 +341,7 @@ impl Worker {
 
     fn forget(&mut self, ssid: &str) {
         if let Err(e) = known::forget(&mut *self.secrets, ssid) {
-            eprintln!("wifi: could not forget a network: {e}");
+            warn!("Wi-Fi: could not forget a network: {e}");
         }
         if self.connected.as_ref().is_some_and(|(s, _)| s == ssid) {
             self.wifi.disconnect();
@@ -368,7 +377,7 @@ impl Worker {
         let (network, password) = match secret::bytes() {
             Ok(drawn) => own_network(drawn),
             Err(e) => {
-                eprintln!("wifi: no randomness: {e}");
+                warn!("Wi-Fi: no randomness: {e}");
                 return None;
             }
         };
@@ -376,7 +385,7 @@ impl Worker {
         let ip = match self.wifi.start_access_point(&network, &password) {
             Ok(ip) => ip,
             Err(e) => {
-                eprintln!("wifi: no access point: {e}");
+                warn!("Wi-Fi: no access point: {e}");
                 self.send(self.settled(None));
                 return None;
             }
@@ -384,14 +393,17 @@ impl Worker {
         let portal = match Portal::start(ip, self.port, language) {
             Ok(portal) => portal,
             Err(e) => {
-                eprintln!("wifi: no page: {e}");
+                warn!("Wi-Fi: no page: {e}");
                 self.wifi.stop_access_point();
                 self.send(self.settled(None));
                 return None;
             }
         };
         let dns = match ip {
-            IpAddr::V4(v4) => Dns::start(v4).ok(),
+            // Without it the phone does not open the page by itself: its QR code is shown too.
+            IpAddr::V4(v4) => Dns::start(v4)
+                .inspect_err(|e| warn!("Wi-Fi: no name server for the set-up: {e}"))
+                .ok(),
             IpAddr::V6(_) => None,
         };
         Some(Opened {
@@ -421,7 +433,9 @@ impl Worker {
         match self.input.try_recv() {
             Ok(Request::Cancel) | Err(TryRecvError::Disconnected) => return true,
             Ok(Request::Forget(ssid)) => {
-                let _ = known::forget(&mut *self.secrets, &ssid);
+                if let Err(e) = known::forget(&mut *self.secrets, &ssid) {
+                    warn!("Wi-Fi: could not forget a network: {e}");
+                }
             }
             Ok(Request::Scan) => {
                 let _ = self.scanned.send(networks.to_vec());

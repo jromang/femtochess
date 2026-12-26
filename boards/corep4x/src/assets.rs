@@ -2,36 +2,28 @@
 //! ([`crate::ffi::assets`]): the fonts and the engines' tables, unpacked on the other core while
 //! the drivers start.
 
-#[cfg(packed_assets)]
 use std::thread::JoinHandle;
 
 use crate::Error;
 use crate::ffi::assets::{Unpacked, unpacked};
-#[cfg(packed_assets)]
 use crate::tasks::{self, Class};
 
 /// Their unpacking, under way.
 pub(crate) struct Unpacking {
-    #[cfg(packed_assets)]
+    /// `None` in a build that does not pack them, and once it was waited for.
     thread: Option<JoinHandle<()>>,
 }
 
 impl Unpacking {
     pub(crate) fn start() -> std::io::Result<Unpacking> {
-        #[cfg(packed_assets)]
-        let thread = tasks::spawn(
-            Class::Assets,
-            Box::new(|| crate::ffi::assets::unpack_with(restore)),
-        )?;
+        let thread = cfg!(packed_assets).then(|| tasks::spawn(Class::Assets, Box::new(run)));
         Ok(Unpacking {
-            #[cfg(packed_assets)]
-            thread: Some(thread),
+            thread: thread.transpose()?,
         })
     }
 
     /// Waits for its end, unless it was waited for.
     pub(crate) fn wait(&mut self) -> Result<Unpacked, Error> {
-        #[cfg(packed_assets)]
         if let Some(thread) = self.thread.take() {
             thread
                 .join()
@@ -39,6 +31,11 @@ impl Unpacking {
         }
         Ok(unpacked().ok_or("the fonts and tables not unpacked")?)
     }
+}
+
+fn run() {
+    #[cfg(packed_assets)]
+    crate::ffi::assets::unpack_with(restore);
 }
 
 #[cfg(all(packed_assets, not(feature = "assets-zstd")))]

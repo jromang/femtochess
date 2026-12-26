@@ -2,21 +2,22 @@
 //! of the glyphs and of integer tables only. Slint's references to them and the code that reads the
 //! tables are the ordinary linker's.
 
-#[cfg(packed_assets)]
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// The fonts and tables are in their place: what reads them first takes it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Unpacked(());
 
-#[cfg(packed_assets)]
-static STATE: AtomicU8 = AtomicU8::new(PACKED);
-#[cfg(packed_assets)]
 const PACKED: u8 = 0;
 #[cfg(packed_assets)]
 const TAKEN: u8 = 1;
-#[cfg(packed_assets)]
 const UNPACKED: u8 = 2;
+/// A build that does not pack them has them in their place.
+static STATE: AtomicU8 = AtomicU8::new(if cfg!(packed_assets) {
+    PACKED
+} else {
+    UNPACKED
+});
 
 #[cfg(packed_assets)]
 unsafe extern "C" {
@@ -30,7 +31,8 @@ unsafe extern "C" {
 /// calls.
 #[cfg(packed_assets)]
 pub(crate) fn unpack_with(unpack: impl FnOnce(&[u8], &mut [u8])) {
-    if STATE.swap(TAKEN, Ordering::AcqRel) != PACKED {
+    let first = STATE.compare_exchange(PACKED, TAKEN, Ordering::AcqRel, Ordering::Acquire);
+    if first.is_err() {
         return;
     }
     // SAFETY: pack.py reserves two disjoint ranges via the IDF linker script. This call alone has
@@ -51,11 +53,7 @@ pub(crate) fn unpack_with(unpack: impl FnOnce(&[u8], &mut [u8])) {
     STATE.store(UNPACKED, Ordering::Release);
 }
 
-/// Whether they are there: always, in a build that does not pack them.
+/// Whether they are there.
 pub(crate) fn unpacked() -> Option<Unpacked> {
-    #[cfg(packed_assets)]
-    if STATE.load(Ordering::Acquire) != UNPACKED {
-        return None;
-    }
-    Some(Unpacked(()))
+    (STATE.load(Ordering::Acquire) == UNPACKED).then_some(Unpacked(()))
 }

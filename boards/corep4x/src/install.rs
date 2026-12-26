@@ -447,6 +447,10 @@ pub(crate) fn adopt_previous(store: &mut NvsStore) -> io::Result<()> {
     }
     let kept = match previous_image(store) {
         Ok(image) => image.to_string(),
+        // What the card holds is not known: the next start asks it again.
+        Err(NoPrevious::Record(RecordError::Unread(e))) if e.kind() != io::ErrorKind::NotFound => {
+            return Err(e);
+        }
         Err(e) => {
             info!("install: no previous firmware on the card: {e}");
             install::NO_PREVIOUS.into()

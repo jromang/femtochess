@@ -13,7 +13,7 @@ use shakmaty::{Chess, Color, File, Move, Position, Rank, Role, Square};
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::devices::leds::LedMatrix;
-use crate::devices::via6522::{Output, Via};
+use crate::devices::via6522::{Output, Via6522};
 use crate::follow::{Clocked, Halt, Hands, Shown};
 use crate::m6502::{self, Chip, Core, Hardware};
 use crate::opponent::Program;
@@ -56,7 +56,7 @@ fn level_number(model: Model, level: &str) -> Option<u8> {
 
 #[derive(Clone)]
 struct Io {
-    via: Via,
+    via: Via6522,
     digits: LedMatrix<128>,
     shifted: u16,
     ca1_falls: u64,
@@ -166,7 +166,7 @@ impl Machine {
             }
         }
         let io = Io {
-            via: Via::default(),
+            via: Via6522::default(),
             digits: LedMatrix::new(16),
             shifted: 0,
             // The cold-start pulse distinguishes a new game from the MEM switch.

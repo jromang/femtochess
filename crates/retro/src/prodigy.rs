@@ -26,7 +26,7 @@ use shakmaty::Square;
 
 use crate::devices::board::Buttons;
 use crate::devices::leds::{self, Duty, LedMatrix};
-use crate::devices::via6522::{Output, Via};
+use crate::devices::via6522::{Output, Via6522};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Hardware};
 
@@ -119,7 +119,7 @@ const LEDS: usize = 16 * 8;
 /// Everything the CPU sees: memory and the VIA.
 #[derive(Clone)]
 struct Io {
-    via: Via,
+    via: Via6522,
     /// The 74145's line: a file (0 to 7), the keys (8, 9); a digit (0 to 3) or the LEDs (4, 5).
     select: u8,
     /// The 74164's byte.
@@ -258,7 +258,7 @@ impl Machine {
                 .rom(base + 0x6000, base + 0x7fff, |a| usize::from(a & 0x1fff));
         }
         let io = Io {
-            via: Via::default(),
+            via: Via6522::default(),
             select: 0,
             led_data: 0,
             keys: [0; 2],

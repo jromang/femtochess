@@ -25,7 +25,7 @@ use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
 use crate::devices::leds::{Duty, LedMatrix};
-use crate::devices::via6522::{Output, Via};
+use crate::devices::via6522::{Output, Via6522};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Every, Hardware};
 
@@ -125,7 +125,7 @@ impl Encoder {
 #[derive(Clone)]
 struct Io {
     vram: [u8; 0x100],
-    via: Via,
+    via: Via6522,
     encoder: Encoder,
     keys: [u8; 4],
     scan: Every,
@@ -255,7 +255,7 @@ impl Machine {
         }
         let io = Io {
             vram: [0; 0x100],
-            via: Via::default(),
+            via: Via6522::default(),
             encoder: Encoder::default(),
             keys: [0; 4],
             scan: Every::new(CLOCK, 500.0),
@@ -279,7 +279,7 @@ impl Machine {
 
     /// Reset: the CPU and the VIA.
     pub fn reset(&mut self) {
-        self.core.io_mut().via = Via::default();
+        self.core.io_mut().via = Via6522::default();
         self.core.reset();
     }
 

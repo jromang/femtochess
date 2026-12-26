@@ -29,7 +29,7 @@ use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
-use crate::devices::via6522::{Output, Via};
+use crate::devices::via6522::{Output, Via6522};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Hardware};
 
@@ -141,7 +141,7 @@ impl Key {
 #[derive(Clone)]
 struct Io {
     model: Model,
-    via: Via,
+    via: Via6522,
     /// The keys' columns driven (port A inverted).
     mux: u8,
     keys: [u8; 4],
@@ -283,7 +283,7 @@ impl Machine {
         }
         let io = Io {
             model,
-            via: Via::default(),
+            via: Via6522::default(),
             mux: 0,
             keys: [0; 4],
             diodes: if model == Model::SuperSystem3 {

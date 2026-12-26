@@ -189,7 +189,7 @@ impl Ui {
                     }
                     self.lichess.waiting = None;
                 }
-                self.lichess.account = account;
+                self.lichess.set_account(account);
             }
             Event::Seeking(false) => self.lichess.no_longer(Waiting::Seek),
             // A game about to start says so.
@@ -416,7 +416,8 @@ pub struct LichessView {
     pub action: Option<String>,
 }
 
-pub(crate) fn lichess_view(lang: Language, status: &Account) -> LichessView {
+/// `code`: what a phone scans to sign in.
+pub(crate) fn lichess_view(lang: Language, status: &Account, code: Option<&Qr>) -> LichessView {
     let mut view = LichessView {
         title: text::LICHESS.to_string(),
         status: String::new(),
@@ -432,8 +433,8 @@ pub(crate) fn lichess_view(lang: Language, status: &Account) -> LichessView {
             view.headline = text::not_signed_in(lang);
             view.action = Some(text::sign_in(lang));
         }
-        Account::Waiting { qr_text, address } => {
-            view.qr = Qr::new(qr_text);
+        Account::Waiting { address, .. } => {
+            view.qr = code.cloned();
             view.headline = text::scan(lang);
             view.text = text::scan_hint(lang);
             view.address = text::or_open(lang, address);

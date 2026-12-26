@@ -316,7 +316,7 @@ impl Core {
         self.io.lines(&mut self.mem.pins);
         let bus = &mut self.mem.bus(&mut self.io);
         match &mut self.cpu {
-            Cpu65::W65c02s(cpu) => bus65::run_flat::<_, 0xa000, true>(cpu, bus),
+            Cpu65::W65c02s(cpu) => bus65::run_timed(cpu, bus),
             other => other.run(bus),
         }
     }

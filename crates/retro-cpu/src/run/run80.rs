@@ -30,6 +30,15 @@ pub trait Cpu80: Clone + for<'a> Cpu<Bus80<'a>> {
     fn hold_irq(&mut self);
     /// The NMI line's level (its rising edge interrupts).
     fn set_nmi(&mut self, asserted: bool);
+    /// [`Timebase::run_until`], compiled here for all the machines: a generic function is compiled
+    /// in the crate that calls it.
+    fn run_until(
+        &mut self,
+        time: &mut Timebase,
+        bus: &mut Bus80<'_>,
+        end: u64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt>;
 }
 
 impl Cpu80 for z80::Cpu {
@@ -59,6 +68,17 @@ impl Cpu80 for z80::Cpu {
     fn set_nmi(&mut self, asserted: bool) {
         z80::Cpu::set_nmi(self, asserted);
     }
+
+    #[inline(never)]
+    fn run_until(
+        &mut self,
+        time: &mut Timebase,
+        bus: &mut Bus80<'_>,
+        end: u64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        time.step_until(self, bus, end, stop)
+    }
 }
 
 impl Cpu80 for i8080::Cpu {
@@ -81,6 +101,17 @@ impl Cpu80 for i8080::Cpu {
 
     /// The 8080 has no NMI.
     fn set_nmi(&mut self, _asserted: bool) {}
+
+    #[inline(never)]
+    fn run_until(
+        &mut self,
+        time: &mut Timebase,
+        bus: &mut Bus80<'_>,
+        end: u64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        time.step_until(self, bus, end, stop)
+    }
 }
 
 /// A machine's memories, kept with it: what serves each page, its ROM image (the map and the ROM
@@ -110,6 +141,20 @@ impl Memories {
     pub fn bus<'a>(&'a mut self, io: &'a mut dyn Io80) -> Bus80<'a> {
         Bus80::new(&self.map, &self.rom, &mut self.ram, &mut self.pins, io)
     }
+}
+
+/// Runs a Z80 for `budget` cycles, or to the instruction at which the I/O holds it
+/// ([`Pins80::stall`], lowered here): the cycles it ran.
+pub fn run_to_stall(cpu: &mut z80::Cpu, bus: &mut Bus80<'_>, budget: u32) -> u32 {
+    let mut done = 0u32;
+    while done < budget {
+        done += cpu.step(bus);
+        if bus.pins.stall {
+            bus.pins.stall = false;
+            break;
+        }
+    }
+    done
 }
 
 /// What the machine's periodic signal (a 555 timer, a clock) drives.
@@ -199,8 +244,18 @@ impl Timebase {
 
     /// Runs the machine until its cycle count reaches `end`: the one run loop of all the
     /// machines (one for each CPU).
-    #[inline(never)]
+    #[inline]
     pub fn run_until<C: Cpu80>(
+        &mut self,
+        cpu: &mut C,
+        bus: &mut Bus80<'_>,
+        end: u64,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), Halt> {
+        cpu.run_until(self, bus, end, stop)
+    }
+
+    fn step_until<C: Cpu80>(
         &mut self,
         cpu: &mut C,
         bus: &mut Bus80<'_>,

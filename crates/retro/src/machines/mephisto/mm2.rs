@@ -847,7 +847,7 @@ impl Clocked for Machine {
             self.mem.pins.deadline = end.min(self.tick.at()).min(self.look.at());
             let bus = &mut self.mem.bus(&mut self.io);
             let running = if nmi {
-                bus65::run_flat::<_, 0x4000, false>(&mut self.cpu, bus)
+                bus65::run_flat(&mut self.cpu, bus, bus65::RomFrom::A4000)
             } else {
                 bus65::run(&mut self.cpu, bus)
             };

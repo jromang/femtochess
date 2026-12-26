@@ -309,11 +309,62 @@ impl Bus for Bus65<'_> {
     }
 }
 
+/// A 6502 with its paged loop. A generic function is compiled in the crate that calls it: the
+/// loops have a function of their own for each model, which is compiled here for all the machines.
+pub trait Paged: Model {
+    /// [`run`].
+    fn run(cpu: &mut Cpu<Self>, bus: &mut Bus65<'_>) -> bool;
+}
+
+/// A 6502 of the boards whose memories do not move, with its [`run_flat`].
+pub trait Flat: Paged {
+    fn run_flat(cpu: &mut Cpu<Self>, bus: &mut Bus65<'_>, rom: RomFrom) -> bool;
+}
+
+/// Where the ROM of a flat board starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RomFrom {
+    A2000,
+    A4000,
+}
+
+macro_rules! paged {
+    ($($Model:ty),+) => {
+        $(impl Paged for $Model {
+            #[inline(never)]
+            fn run(cpu: &mut Cpu<Self>, bus: &mut Bus65<'_>) -> bool {
+                run_paged(cpu, bus)
+            }
+        })+
+    };
+}
+
+macro_rules! flat {
+    ($($Model:ty),+) => {
+        $(impl Flat for $Model {
+            #[inline(never)]
+            fn run_flat(cpu: &mut Cpu<Self>, bus: &mut Bus65<'_>, rom: RomFrom) -> bool {
+                match rom {
+                    RomFrom::A2000 => run_direct::<_, 0x2000, false, 65536>(cpu, bus),
+                    RomFrom::A4000 => run_direct::<_, 0x4000, false, 65536>(cpu, bus),
+                }
+            }
+        })+
+    };
+}
+
+paged!(M6502, G65sc02, R65c02, W65c02s);
+flat!(R65c02, W65c02s);
+
 /// Runs `cpu` on `bus` until the slice's end ([`Pins::deadline`]), the lines handed to the CPU
 /// before each instruction, the time kept; `false` if the CPU stopped for good (STP, an NMOS
-/// KIL). The paged loop is built once per CPU model.
-#[inline(never)]
-pub fn run<M: Model>(cpu: &mut Cpu<M>, bus: &mut Bus65<'_>) -> bool {
+/// KIL).
+#[inline]
+pub fn run<M: Paged>(cpu: &mut Cpu<M>, bus: &mut Bus65<'_>) -> bool {
+    M::run(cpu, bus)
+}
+
+fn run_paged<M: Model>(cpu: &mut Cpu<M>, bus: &mut Bus65<'_>) -> bool {
     // The lines as last handed over; anything else to start with, so they are.
     let mut handed = !bus.mem.pins.lines;
     let extra = bus.mem.pins.extra;
@@ -457,12 +508,12 @@ impl Cpu65 {
 // RAM starts at zero and the rest of the address space below ROM
 // is I/O. Fixed images need no page lookup. The banked variant uses
 // the current ROM page offset, including after a latch write.
-struct Flat<'a, 'b, const ROM: u16, const SIZE: usize> {
+struct Fixed<'a, 'b, const ROM: u16, const SIZE: usize> {
     bus: &'a mut Bus65<'b>,
     image: &'b [u8; SIZE],
 }
 
-impl<const ROM: u16, const SIZE: usize> Flat<'_, '_, ROM, SIZE> {
+impl<const ROM: u16, const SIZE: usize> Fixed<'_, '_, ROM, SIZE> {
     // On the Milano board the loop checks that all three possible instruction
     // bytes are in ROM once, before dispatch. Data still uses the normal map.
     const ROM_CODE: bool = ROM == 0x2000 && SIZE == 65536;
@@ -477,7 +528,7 @@ impl<const ROM: u16, const SIZE: usize> Flat<'_, '_, ROM, SIZE> {
     }
 }
 
-impl<const ROM: u16, const SIZE: usize> Bus for Flat<'_, '_, ROM, SIZE> {
+impl<const ROM: u16, const SIZE: usize> Bus for Fixed<'_, '_, ROM, SIZE> {
     #[inline(always)]
     fn fetch(&mut self, a: u16) -> u8 {
         if Self::ROM_CODE || a >= ROM {
@@ -528,12 +579,15 @@ impl<const ROM: u16, const SIZE: usize> Bus for Flat<'_, '_, ROM, SIZE> {
 
 /// A flat board with no clock divider or idle shortcut. The timer or
 /// board sampling deadlines keep slices below SPAN.
-#[inline(never)]
-pub fn run_flat<M: Model, const ROM: u16, const TIMED: bool>(
-    cpu: &mut Cpu<M>,
-    bus: &mut Bus65<'_>,
-) -> bool {
-    run_direct::<M, ROM, TIMED, 65536>(cpu, bus)
+#[inline]
+pub fn run_flat<M: Flat>(cpu: &mut Cpu<M>, bus: &mut Bus65<'_>, rom: RomFrom) -> bool {
+    M::run_flat(cpu, bus, rom)
+}
+
+/// The same with the ROM from $A000 on and a timer: the interrupt line and the deadline can move
+/// within a slice.
+pub fn run_timed(cpu: &mut Cpu<W65c02s>, bus: &mut Bus65<'_>) -> bool {
+    run_direct::<_, 0xa000, true, 65536>(cpu, bus)
 }
 
 /// Banked 128 KiB ROM above $4000, held IRQ at the slice boundary.
@@ -543,7 +597,7 @@ pub fn run_banked(cpu: &mut Cpu<G65sc02>, bus: &mut Bus65<'_>) -> bool {
 }
 
 #[inline(never)]
-fn run_direct<M: Model, const ROM: u16, const TIMED: bool, const SIZE: usize>(
+fn run_direct<M: Paged, const ROM: u16, const TIMED: bool, const SIZE: usize>(
     cpu: &mut Cpu<M>,
     bus: &mut Bus65<'_>,
 ) -> bool {
@@ -554,7 +608,7 @@ fn run_direct<M: Model, const ROM: u16, const TIMED: bool, const SIZE: usize>(
     }
     let span = pins.deadline - start;
     // Start on the paged bus before handing over a pending NMI pulse.
-    if span > SPAN || (Flat::<ROM, SIZE>::ROM_CODE && !(ROM..=0xfffd).contains(&cpu.pc)) {
+    if span > SPAN || (Fixed::<ROM, SIZE>::ROM_CODE && !(ROM..=0xfffd).contains(&cpu.pc)) {
         return run(cpu, bus);
     }
     pins.start = start;
@@ -576,7 +630,7 @@ fn run_direct<M: Model, const ROM: u16, const TIMED: bool, const SIZE: usize>(
         hand_over(cpu, pins, pins.lines);
     }
     let mut limit = pins.budget;
-    let mut flat = Flat::<ROM, SIZE> { bus, image };
+    let mut flat = Fixed::<ROM, SIZE> { bus, image };
     while elapsed < limit {
         if TIMED || SIZE != 65536 {
             let pins = &mut *flat.bus.mem.pins;
@@ -601,7 +655,7 @@ fn run_direct<M: Model, const ROM: u16, const TIMED: bool, const SIZE: usize>(
             steps += count;
             continue;
         }
-        if Flat::<ROM, SIZE>::ROM_CODE {
+        if Fixed::<ROM, SIZE>::ROM_CODE {
             if !(ROM..=0xfffd).contains(&cpu.pc) {
                 // RAM code, I/O or an operand wrapping to page zero.
                 if matches!(cpu.state(), State::Stopped | State::Jammed) {
@@ -687,7 +741,7 @@ mod tests {
             let end = cpu.cycles() + 100;
             mem.pins.deadline = end;
             other.pins.deadline = end;
-            assert!(run_flat::<_, 0xa000, true>(&mut cpu, &mut mem.bus(&mut io)));
+            assert!(run_timed(&mut cpu, &mut mem.bus(&mut io)));
             assert!(run(&mut reference, &mut other.bus(&mut devices)));
             assert_eq!(cpu, reference);
             assert_eq!(mem.ram, other.ram);
@@ -732,7 +786,7 @@ mod tests {
                         m.pins.deadline = cpu.cycles() + budget;
                         m.pins.set_nmi(nmi);
                     }
-                    let running = run_flat::<_, 0x2000, false>(&mut cpu, &mut mem.bus(&mut io));
+                    let running = run_flat(&mut cpu, &mut mem.bus(&mut io), RomFrom::A2000);
                     assert_eq!(running, run(&mut reference, &mut other.bus(&mut devices)));
                     assert_eq!(cpu, reference, "pc {pc:x}, budget {budget}");
                     assert_eq!(mem.pins.instructions, other.pins.instructions);
@@ -782,10 +836,7 @@ mod tests {
                 let (mut fast, mut reference) = (cpu.clone(), cpu.clone());
                 mem.pins.deadline = cpu.cycles() + left;
                 let mut other = mem.clone();
-                assert!(run_flat::<_, 0xa000, true>(
-                    &mut fast,
-                    &mut mem.bus(&mut io)
-                ));
+                assert!(run_timed(&mut fast, &mut mem.bus(&mut io)));
                 assert!(run(&mut reference, &mut other.bus(&mut io)));
                 assert_eq!(fast, reference, "marker {marker}, deadline {left}");
                 assert_eq!(mem.pins.instructions, other.pins.instructions);
@@ -826,7 +877,7 @@ mod tests {
         cpu.x = 16;
         mem.pins.deadline = cpu.cycles() + 100;
         let (mut reference, mut other, mut timer) = (cpu.clone(), mem.clone(), Timer::default());
-        assert!(run_flat::<_, 0xa000, true>(&mut cpu, &mut mem.bus(&mut io)));
+        assert!(run_timed(&mut cpu, &mut mem.bus(&mut io)));
         assert!(run(&mut reference, &mut other.bus(&mut timer)));
         assert_eq!(cpu.pc, 0xa103);
         assert_eq!(cpu, reference);

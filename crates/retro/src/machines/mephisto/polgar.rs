@@ -20,7 +20,7 @@
 
 use std::sync::Arc;
 
-use crate::cpu::bus65::{Io65, Mem, Memory};
+use crate::cpu::bus65::{Io65, Mem, Memory, RomFrom};
 use crate::devices::board::{Buttons, START};
 use crate::devices::periodic::Periodic;
 use crate::opponent::Program;
@@ -716,9 +716,9 @@ impl Clocked for Machine {
                 return Ok(());
             }
             let running = if self.model.board() == Board::Milano {
-                self.cpu.run_polgar::<0x2000>(deadline)
+                self.cpu.run_polgar(deadline, RomFrom::A2000)
             } else {
-                self.cpu.run_polgar::<0x4000>(deadline)
+                self.cpu.run_polgar(deadline, RomFrom::A4000)
             };
             if !running {
                 return Err(Halt::Crashed);

@@ -3,7 +3,7 @@
 //! CPU runs on the shared bus ([`crate::bus65`]) up to a deadline, the machine serving its
 //! devices between two deadlines; the interrupt lines are looked at before each instruction.
 
-use crate::bus65::{self, Cpu65, Io65, Memory};
+use crate::bus65::{self, Cpu65, Io65, Memory, RomFrom};
 
 /// The kind of 65C02 a machine has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,12 +60,12 @@ impl<B: Io65 + Clone> Core<B> {
     }
 
     /// Polgar, Academy and Milano have a fixed ROM and periodic NMI.
-    pub fn run_polgar<const ROM: u16>(&mut self, deadline: u64) -> bool {
+    pub fn run_polgar(&mut self, deadline: u64, rom: RomFrom) -> bool {
         self.mem.pins.deadline = deadline;
         let bus = &mut self.mem.bus(&mut self.io);
         match &mut self.cpu {
-            Cpu65::R65c02(cpu) => bus65::run_flat::<_, ROM, false>(cpu, bus),
-            Cpu65::W65c02s(cpu) => bus65::run_flat::<_, ROM, false>(cpu, bus),
+            Cpu65::R65c02(cpu) => bus65::run_flat(cpu, bus, rom),
+            Cpu65::W65c02s(cpu) => bus65::run_flat(cpu, bus, rom),
             other => other.run(bus),
         }
     }

@@ -31,7 +31,7 @@ use shakmaty::{Chess, Color, Move, Position, Role, Square};
 
 use crate::cpu::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::f8;
-use crate::cpu::run::run80::Memories;
+use crate::cpu::run::run80::{self, Memories};
 use crate::cpu::z80;
 use crate::devices::board::Buttons;
 pub use crate::follow::Halt;
@@ -441,15 +441,8 @@ impl Machine {
     /// Runs the Z80 until `end` or until it stalls on port `$C0`.
     fn run_z80(&mut self, end: u64) {
         let budget = end.saturating_sub(self.z80_now).min(u64::from(u32::MAX)) as u32;
-        let mut done = 0u32;
         let mut bus = self.memories.bus(&mut *self.main);
-        while done < budget {
-            done += self.z80.step(&mut bus);
-            if bus.pins.stall {
-                bus.pins.stall = false;
-                break;
-            }
-        }
+        let done = run80::run_to_stall(&mut self.z80, &mut bus, budget);
         self.z80_now += u64::from(done);
         if let Some(request) = self.main.stall.take() {
             self.link.request = Some(request);

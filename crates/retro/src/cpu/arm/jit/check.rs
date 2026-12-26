@@ -60,7 +60,9 @@ pub fn check_blocks() -> usize {
                     let mut clocks = 0;
                     while clocks < spent {
                         assert!(clocks < budget);
-                        clocks += reference.step().expect("reference ARM step");
+                        clocks += reference
+                            .step()
+                            .expect("the reference should run what the block ran");
                     }
                     assert_eq!(spent, clocks);
                     assert_eq!(cpu.regs, reference.regs);
@@ -118,7 +120,12 @@ pub(crate) fn check_bounds() {
             let spent = cpu.native(16);
             assert_eq!(spent != 0, fits, "{word:08x} at {address:#x}");
             if fits {
-                assert_eq!(reference.step().expect("reference ARM step"), spent);
+                assert_eq!(
+                    reference
+                        .step()
+                        .expect("the reference should run what the block ran"),
+                    spent
+                );
             }
             assert_eq!(cpu.regs, reference.regs);
             assert!(cpu.ram == reference.ram);

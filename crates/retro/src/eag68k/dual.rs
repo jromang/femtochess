@@ -536,7 +536,11 @@ impl Machine {
             return self.run_slices(seconds, stop, None);
         };
         let start = self.cycles;
-        let sub = Arc::new(Mutex::new(self.sub.take().expect("V5 sub CPU")));
+        let sub = Arc::new(Mutex::new(
+            self.sub
+                .take()
+                .expect("a V5 always has its second CPU between two runs"),
+        ));
         let exchange = Arc::new(Exchange::default());
         let worker = exchange.clone();
         let other = sub.clone();
@@ -545,7 +549,12 @@ impl Machine {
         let task = spawn(Box::new(move || {
             let _wake = Wake(&worker.reply);
             let serve = || {
-                worker.serve(&mut other.lock().expect("V5 sub CPU lock"), start);
+                worker.serve(
+                    &mut other
+                        .lock()
+                        .expect("the worker should not panic while it runs the second CPU"),
+                    start,
+                );
                 #[cfg(feature = "bench-waits")]
                 crate::follow::collect_cycles(1);
             };
@@ -561,7 +570,7 @@ impl Machine {
             crate::follow::reset_cycles();
             let result = self.run_slices(seconds, stop, Some(&exchange));
             drop(wake);
-            task.join().expect("V5 worker");
+            task.join().expect("the worker should not panic");
             #[cfg(feature = "bench-waits")]
             crate::follow::collect_cycles(0);
             Some(result)
@@ -570,9 +579,9 @@ impl Machine {
         };
         self.sub = Some(
             Arc::into_inner(sub)
-                .expect("worker joined")
+                .expect("the joined worker has dropped its share")
                 .into_inner()
-                .expect("V5 sub CPU lock"),
+                .expect("the worker should not panic while it runs the second CPU"),
         );
         result.unwrap_or_else(|| self.run_slices(seconds, stop, None))
     }
@@ -599,8 +608,12 @@ impl Machine {
         assert_eq!(a.mem.nvram, b.mem.nvram);
         assert_eq!(*a.hash.lock(), *b.hash.lock());
         let (a, b) = (
-            a.sub.as_ref().expect("reference secondary CPU"),
-            b.sub.as_ref().expect("parallel secondary CPU"),
+            a.sub
+                .as_ref()
+                .expect("the reference should be a V5, with a second CPU"),
+            b.sub
+                .as_ref()
+                .expect("the parallel machine should be a V5, with a second CPU"),
         );
         cpu(&a.cpu, &b.cpu);
         assert_eq!(
@@ -626,19 +639,30 @@ impl Machine {
         let model = Model::EagV5;
         let make = || Machine::new(model, set);
         let mut serial = make();
-        assert!(serial.sub.as_ref().expect("V5 worker").wait.is_some());
+        assert!(
+            serial
+                .sub
+                .as_ref()
+                .expect("the worker should not panic")
+                .wait
+                .is_some()
+        );
         let stop = &|| false;
         let boot = [0.01, 0.07, 0.92];
         for dt in boot {
-            serial.run_slices(dt, stop, None).expect("serial slice");
+            serial
+                .run_slices(dt, stop, None)
+                .expect("the serial machine should not halt");
         }
         let pos = Chess::default();
         let m = "b1a3"
             .parse::<UciMove>()
-            .expect("Na3")
+            .expect("b1a3 is a move in UCI")
             .to_move(&pos)
-            .expect("legal move");
-        serial.play(&pos, m, stop).expect("serial move");
+            .expect("1.Na3 is legal");
+        serial
+            .play(&pos, m, stop)
+            .expect("the serial machine should take 1.Na3");
         install_v5_worker(|job| std::thread::Builder::new().spawn(job));
         #[cfg(test)]
         STARTS.set((0, 0));
@@ -647,15 +671,23 @@ impl Machine {
         for dt in boot {
             reference
                 .run_slices(dt, stop, None)
-                .expect("reference slice");
-            parallel.run(dt, stop).expect("parallel slice");
+                .expect("the reference should not halt");
+            parallel
+                .run(dt, stop)
+                .expect("the parallel machine should not halt");
             Self::compare_v5(&reference, &parallel);
         }
-        parallel.play(&pos, m, stop).expect("parallel move");
+        parallel
+            .play(&pos, m, stop)
+            .expect("the parallel machine should take 1.Na3");
         Self::compare_v5(&serial, &parallel);
         for dt in [0.05, 0.2, 0.25] {
-            serial.run_slices(dt, stop, None).expect("serial slice");
-            parallel.run(dt, stop).expect("parallel slice");
+            serial
+                .run_slices(dt, stop, None)
+                .expect("the serial machine should not halt");
+            parallel
+                .run(dt, stop)
+                .expect("the parallel machine should not halt");
             Self::compare_v5(&serial, &parallel);
         }
         // The native primary checks cancellation between bounded chains.
@@ -668,10 +700,16 @@ impl Machine {
         assert_eq!(result, Err(Halt::Stopped));
         let elapsed = parallel.cycles - serial.cycles;
         let dt = (elapsed as f64 + 0.5) / model.clock() as f64;
-        serial.run_slices(dt, stop, None).expect("serial stop");
+        serial
+            .run_slices(dt, stop, None)
+            .expect("the serial machine should reach the stop");
         Self::compare_v5(&serial, &parallel);
-        serial.run_slices(0.05, stop, None).expect("serial resume");
-        parallel.run(0.05, stop).expect("parallel resume");
+        serial
+            .run_slices(0.05, stop, None)
+            .expect("the serial machine should go on after the stop");
+        parallel
+            .run(0.05, stop)
+            .expect("the parallel machine should go on after the stop");
         Self::compare_v5(&serial, &parallel);
     }
 }

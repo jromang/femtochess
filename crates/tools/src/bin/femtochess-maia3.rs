@@ -167,12 +167,19 @@ fn evaluate(
     oppo_elo: f32,
     moves: &[Move],
 ) -> (Vec<f64>, [f64; 3]) {
-    let position = window.last().expect("a position");
+    let position = window
+        .last()
+        .expect("a window should hold the position to play");
     encode(window, model.config().history, tokens);
     model.forward(tokens, self_elo, oppo_elo, ws);
     let logits = moves
         .iter()
-        .map(|&m| f64::from(ws.policy[move_index(m, position.turn()).expect("an index")]))
+        .map(|&m| {
+            f64::from(
+                ws.policy[move_index(m, position.turn())
+                    .expect("a legal move should have an index in the policy")],
+            )
+        })
         .collect();
     (logits, ws.value.map(f64::from))
 }
@@ -333,7 +340,7 @@ fn parallel<T: Sync, S: Send>(
             .collect();
         handles
             .into_iter()
-            .map(|h| h.join().expect("a thread"))
+            .map(|h| h.join().expect("no thread should panic"))
             .collect()
     })
 }
@@ -640,9 +647,15 @@ fn humans(a: &Args) -> Result<(), Error> {
             )
         },
         |(workspaces, tokens, stats), s| {
-            let position = s.window.last().expect("a position");
+            let position = s
+                .window
+                .last()
+                .expect("a window should hold the position to play");
             let moves: Vec<Move> = position.legal_moves().into_iter().collect();
-            let played = moves.iter().position(|&m| m == s.played).expect("legal");
+            let played = moves
+                .iter()
+                .position(|&m| m == s.played)
+                .expect("the move played should be legal");
             let b = band(s.self_elo);
             let mut reference: Option<Vec<f64>> = None;
             for ((model, ws), stat) in models

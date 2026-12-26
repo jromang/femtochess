@@ -65,7 +65,7 @@ pub(super) fn enter(
     frame[14] = u32::from_le_bytes(
         cpu.io[0x58..0x5c]
             .try_into()
-            .expect("four serial registers"),
+            .expect("the slice is four bytes long"),
     );
     frame[15] = u32::from_le_bytes([cpu.ccr & I, u8::from(cpu.pending != 0), cpu.io[0x61], 0]);
     frame[16] = u32::from(cpu.pc);

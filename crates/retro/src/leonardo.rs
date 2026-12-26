@@ -1102,7 +1102,7 @@ impl Clocked for Machine {
                 .board
                 .slot
                 .as_mut()
-                .expect("module stays attached during a run");
+                .expect("the module should stay in its slot during a run");
             let transition = module.poll(now)?;
             slice = module.slice();
             if let Some((edge, high)) = transition {

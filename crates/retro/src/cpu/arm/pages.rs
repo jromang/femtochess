@@ -16,7 +16,10 @@ impl Pages {
         if ram.is_empty() {
             return;
         }
-        let mut last = self.last.lock().expect("ARM page history");
+        let mut last = self
+            .last
+            .lock()
+            .expect("no thread should panic while it holds the last pages");
         let previous = last.upgrade();
         let base = previous.as_ref().unwrap_or(&self.saved);
         let (pages, rest) = ram.as_chunks::<1024>();

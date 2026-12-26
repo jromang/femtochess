@@ -249,7 +249,7 @@ pub fn set_zip(files: &[(&KnownRom, &[u8])]) -> Vec<u8> {
         files.iter().map(|(r, b)| (*r, b.len(), crc32(b))),
         |i, out| std::io::Write::write_all(out, files[i].1),
     )
-    .expect("writing to a Vec");
+    .expect("writing to a Vec cannot fail");
     zip
 }
 

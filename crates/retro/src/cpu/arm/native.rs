@@ -214,12 +214,21 @@ impl<P: Port> Core<P> {
             };
             if spent >= budget
                 || self.regs.pc == before.pc
-                || self.native.journal.as_ref().expect("active poll").changed
+                || self
+                    .native
+                    .journal
+                    .as_ref()
+                    .expect("the journal is kept until the poll ends")
+                    .changed
             {
                 break;
             }
         }
-        let journal = self.native.journal.take().expect("active poll");
+        let journal = self
+            .native
+            .journal
+            .take()
+            .expect("the journal is kept until the poll ends");
         if spent < budget && self.regs == before && journal.unchanged(&self.ram) {
             spent *= budget / spent;
         }

@@ -263,7 +263,7 @@ impl<'a> Bus68k<'a> {
     pub(crate) fn device<I: Io68k>(&mut self) -> &mut I {
         (self.io as &mut dyn std::any::Any)
             .downcast_mut()
-            .expect("68k bus device type")
+            .expect("the device should be of the type that the bus was made with")
     }
 
     /// A look at the machine's LEDs.

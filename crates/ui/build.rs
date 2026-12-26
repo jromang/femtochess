@@ -57,13 +57,14 @@ fn main() {
     );
     write_older(&out.join("glyphs.slint"), &glyphs);
     let all: String = characters.iter().collect();
-    std::fs::write(out.join("characters.txt"), all).expect("OUT_DIR is writable");
+    std::fs::write(out.join("characters.txt"), all).expect("cargo makes OUT_DIR writable");
 
     let config = slint_build::CompilerConfiguration::new()
         .with_include_paths(vec![out])
         .embed_resources(slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer)
         .with_sdf_fonts(true);
-    slint_build::compile_with_config("ui/main.slint", config).expect("the Slint UI compiles");
+    slint_build::compile_with_config("ui/main.slint", config)
+        .expect("the Slint files should compile");
 }
 
 /// Writes a source that Slint tells Cargo to watch, dated before this build: Cargo would take a
@@ -74,5 +75,5 @@ fn write_older(path: &Path, text: &str) {
         file.write_all(text.as_bytes())?;
         file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_hours(24))
     });
-    dated.expect("OUT_DIR is writable");
+    dated.expect("cargo makes OUT_DIR writable");
 }

@@ -33,10 +33,18 @@ impl History {
                 self.pages[i] = Arc::from(page);
             }
         }
-        *self.pool.lock().expect("SPARC table") = std::mem::take(ram);
+        *self
+            .pool
+            .lock()
+            .expect("no thread should panic while it holds the pool") = std::mem::take(ram);
     }
     pub(super) fn resume(&self) -> Box<[u32]> {
-        let mut ram = std::mem::take(&mut *self.pool.lock().expect("SPARC table"));
+        let mut ram = std::mem::take(
+            &mut *self
+                .pool
+                .lock()
+                .expect("no thread should panic while it holds the pool"),
+        );
         if ram.is_empty() {
             ram = vec![0; SIZE / 4].into_boxed_slice();
         }

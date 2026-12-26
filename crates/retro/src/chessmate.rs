@@ -24,6 +24,7 @@ use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
 use crate::devices::leds::{Duty, LedMatrix};
+use crate::devices::riot6530::Riot6530;
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Hardware};
 
@@ -74,90 +75,10 @@ impl Key {
     }
 }
 
-/// The 6530's timer: a count down by 1, 8, 64 or 1024 cycles, then by 1 while it waits.
-#[derive(Clone, Copy, Debug)]
-struct Timer {
-    /// The cycle it next reaches zero.
-    end: u64,
-    shift: u8,
-    counting: bool,
-    irq: bool,
-    enabled: bool,
-    /// When it last reached zero counting.
-    timeout: u64,
-}
-
-impl Timer {
-    fn new() -> Timer {
-        Timer {
-            end: 256 << 10,
-            shift: 10,
-            counting: true,
-            irq: false,
-            enabled: false,
-            timeout: 0,
-        }
-    }
-
-    fn start(&mut self, now: u64, value: u8) {
-        self.counting = true;
-        self.end = now + 1 + (u64::from(value) << self.shift);
-    }
-
-    /// Its count at cycle `now`.
-    fn value(&self, now: u64) -> u8 {
-        let shift = if self.counting { self.shift } else { 0 };
-        let remain = self.end.saturating_sub(now);
-        let value = (remain >> shift) as u8;
-        // It times out at 255: rounded down.
-        if remain & ((1 << shift) - 1) != 0 {
-            value
-        } else {
-            value.wrapping_sub(1)
-        }
-    }
-
-    /// It reaches zero at `now`.
-    fn expire(&mut self, now: u64) {
-        if self.counting {
-            self.timeout = now;
-            self.irq = true;
-        }
-        self.counting = false;
-        self.end = now + 256;
-    }
-
-    /// The count read, the interrupt enabled or not.
-    fn read(&mut self, now: u64, enable: bool) -> u8 {
-        let value = self.value(now);
-        if self.timeout < now {
-            self.irq = false;
-            if !self.counting {
-                self.start(now, value);
-            }
-        }
-        self.enabled = enable;
-        value
-    }
-
-    /// The count written at `offset` (its divider in bits 0 and 1), the interrupt enabled or not.
-    fn write(&mut self, now: u64, offset: u16, value: u8, enable: bool) {
-        self.shift = [0, 3, 6, 10][usize::from(offset & 3)];
-        self.start(now, value);
-        self.irq = false;
-        self.enabled = enable;
-    }
-}
-
 /// Everything the CPU sees: memory and the 6530.
 #[derive(Clone)]
 struct Io {
-    riot_ram: [u8; 0x40],
-    pa_out: u8,
-    pa_ddr: u8,
-    pb_out: u8,
-    pb_ddr: u8,
-    timer: Timer,
+    riot: Riot6530,
     /// The 74145's line: a digit (0 to 3), the keys (4, 5), the beeper (6, 7).
     mux: u8,
     keys: [u8; 2],
@@ -168,14 +89,6 @@ struct Io {
 }
 
 impl Io {
-    fn pa(&self) -> u8 {
-        (self.pa_out & self.pa_ddr) | !self.pa_ddr
-    }
-
-    fn pb(&self) -> u8 {
-        (self.pb_out & self.pb_ddr) | !self.pb_ddr
-    }
-
     /// Port A's pins: the keys of the selected line, low when held.
     fn keys_in(&self) -> u8 {
         match self.mux {
@@ -185,52 +98,24 @@ impl Io {
     }
 
     fn update_display(&mut self) {
-        let segments = u32::from(self.pa() & 0x7f);
-        self.digits.drive(self.now, 1 << self.mux, segments);
-        self.led_data = (self.pb() >> 3 & 3) | (self.pa() >> 5 & 4);
+        let (a, b) = (self.riot.port_a(), self.riot.port_b());
+        self.mux = b & 7;
+        self.digits
+            .drive(self.now, 1 << self.mux, u32::from(a & 0x7f));
+        self.led_data = (b >> 3 & 3) | (a >> 5 & 4);
     }
 
     /// A read of the 6530's I/O; a timer restarted ends the slice when it runs out.
     fn io_read(&mut self, pins: &mut Pins, offset: u16) -> u8 {
-        match offset & 0x0f {
-            0x0 | 0x8 => (self.pa_out & self.pa_ddr) | (self.keys_in() & !self.pa_ddr),
-            0x1 | 0x9 => self.pa_ddr,
-            0x2 | 0xa => (self.pb_out & self.pb_ddr) | !self.pb_ddr,
-            0x3 | 0xb => self.pb_ddr,
-            reg @ (0x4 | 0x6 | 0xc | 0xe) => {
-                // A read restarts the count once it has run out.
-                let value = self.timer.read(self.now, reg & 8 != 0);
-                pins.set_deadline(pins.deadline.min(self.timer.end));
-                value
-            }
-            _ => {
-                if self.timer.irq {
-                    0x80
-                } else {
-                    0
-                }
-            }
-        }
+        let value = self.riot.read(offset, self.now, self.keys_in());
+        pins.set_deadline(pins.deadline.min(self.riot.next_event()));
+        value
     }
 
     /// A write to the 6530's I/O; the timer set ends the slice when it runs out.
     fn io_write(&mut self, pins: &mut Pins, offset: u16, value: u8) {
-        match offset & 0x0f {
-            0x0 | 0x8 => self.pa_out = value,
-            0x1 | 0x9 => self.pa_ddr = value,
-            0x2 | 0xa => {
-                self.pb_out = value;
-                self.mux = self.pb() & 7;
-            }
-            0x3 | 0xb => {
-                self.pb_ddr = value;
-                self.mux = self.pb() & 7;
-            }
-            o @ 0x4..=0x7 => self.timer.write(self.now, o, value, false),
-            o @ 0xc..=0xf => self.timer.write(self.now, o, value, true),
-            _ => {}
-        }
-        pins.set_deadline(pins.deadline.min(self.timer.end));
+        self.riot.write(offset, value, self.now);
+        pins.set_deadline(pins.deadline.min(self.riot.next_event()));
         self.update_display();
     }
 }
@@ -242,7 +127,7 @@ impl Io65 for Io {
         let value = match address {
             0x0000..=0x01ff => mem.ram[usize::from(address & 0xff)],
             0x0c00..=0x1fff => mem.rom[usize::from(address - 0x0c00)],
-            0x0b80..=0x0bbf => self.riot_ram[usize::from(address & 0x3f)],
+            0x0b80..=0x0bbf => self.riot.ram(address),
             0x0b00..=0x0b3f => self.io_read(mem.pins, address),
             _ => 0,
         };
@@ -255,7 +140,7 @@ impl Io65 for Io {
         let address = address & 0x1fff;
         match address {
             0x0000..=0x01ff => mem.ram[usize::from(address & 0xff)] = value,
-            0x0b80..=0x0bbf => self.riot_ram[usize::from(address & 0x3f)] = value,
+            0x0b80..=0x0bbf => self.riot.set_ram(address, value),
             0x0b00..=0x0b3f => self.io_write(mem.pins, address, value),
             _ => {}
         }
@@ -265,23 +150,16 @@ impl Io65 for Io {
 
 impl Hardware for Io {
     fn next_event(&self) -> u64 {
-        self.timer.end
+        self.riot.next_event()
     }
 
     fn advance(&mut self, _pins: &mut Pins, now: u64) {
         self.now = now;
-        if now >= self.timer.end {
-            self.timer.expire(now);
-        }
+        self.riot.advance(now);
     }
 
-    /// The timer's interrupt, on PB7 while it is an input.
     fn lines(&self, pins: &mut Pins) {
-        pins.set_irq(if self.pb_ddr & 0x80 == 0 {
-            self.timer.enabled && self.timer.irq
-        } else {
-            self.pb_out & 0x80 == 0
-        });
+        pins.set_irq(self.riot.irq());
     }
 }
 
@@ -342,12 +220,7 @@ impl Machine {
             });
         }
         let io = Io {
-            riot_ram: [0; 0x40],
-            pa_out: 0,
-            pa_ddr: 0,
-            pb_out: 0,
-            pb_ddr: 0,
-            timer: Timer::new(),
+            riot: Riot6530::default(),
             mux: 7,
             keys: [0; 2],
             now: 0,

@@ -8,6 +8,7 @@ pub(crate) mod led_sampler;
 pub(crate) mod leds;
 pub(crate) mod pcf2112;
 pub(crate) mod pia6821;
+pub(crate) mod riot6530;
 pub(crate) mod steady_leds;
 pub(crate) mod via6522;
 pub(crate) mod z80pio;

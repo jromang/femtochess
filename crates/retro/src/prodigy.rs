@@ -22,10 +22,10 @@ use std::sync::Arc;
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::Square;
 
 use crate::devices::board::Buttons;
-use crate::devices::leds::{Duty, Matrix};
+use crate::devices::leds::{self, Duty, LedMatrix};
 use crate::devices::via6522::{Output, Via};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Hardware};
@@ -127,7 +127,7 @@ struct Io {
     keys: [u16; 2],
     buttons: Buttons,
     now: u64,
-    leds: Matrix<LEDS>,
+    leds: LedMatrix<LEDS>,
 }
 
 impl Io {
@@ -150,7 +150,7 @@ impl Io {
 
     fn update_leds(&mut self) {
         self.leds
-            .set(self.now, 1 << self.select, u32::from(self.led_data));
+            .drive(self.now, 1 << self.select, u32::from(self.led_data));
     }
 }
 
@@ -225,36 +225,14 @@ pub struct Leds {
 }
 
 impl Leds {
-    /// The ranks lit beside the board.
-    pub fn ranks(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&r| self.duty.lit(5, r, LIT))
-            .fold(Bitboard::EMPTY, |b, r| {
-                b | Bitboard::from_rank(Rank::new(r))
-            })
-    }
-
-    /// The files lit below the board.
-    pub fn files(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&f| self.duty.lit(4, f, LIT))
-            .fold(Bitboard::EMPTY, |b, f| {
-                b | Bitboard::from_file(File::new(f))
-            })
-    }
-
     /// The square shown: one rank and one file lit.
     pub fn square(&self) -> Option<Square> {
-        (self.ranks() & self.files()).single_square()
+        leds::crossing(self.duty.row(4, LIT), self.duty.row(5, LIT))
     }
 
     /// The four digits, left to right, as 7-segment patterns (bit 7: the dot).
     pub fn digits(&self) -> [u8; 4] {
-        [0u32, 1, 2, 3].map(|row| {
-            (0..8u32)
-                .filter(|&col| self.duty.lit(row, col, LIT))
-                .fold(0, |d, col| d | 1 << col)
-        })
+        [0, 1, 2, 3].map(|row| self.duty.row(row, LIT))
     }
 }
 
@@ -286,7 +264,7 @@ impl Machine {
             keys: [0; 2],
             buttons: Buttons::default(),
             now: 0,
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
         };
         Machine {
             core: Core::new(Chip::Nmos, mem, io),

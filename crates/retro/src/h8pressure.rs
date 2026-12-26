@@ -5,7 +5,7 @@
 use crate::{
     cpu::h8::{Board, Core, Part},
     devices::board::Buttons,
-    devices::leds::Matrix,
+    devices::leds::{self, LedMatrix},
     follow::{Clocked, Halt, Hands, Shown},
     opponent::{Program, number_in, square_named},
     player::pressure::{self, PAUSE, PressureBoard},
@@ -47,10 +47,10 @@ struct Io {
     mux: u16,
     rows: u8,
     data: u8,
-    leds: Matrix<64>,
+    leds: LedMatrix<64>,
     ports: [u8; 8],
     piece: u8,
-    lcd: Matrix<4>,
+    lcd: LedMatrix<4>,
 }
 
 fn permute(x: u8, bits: [u8; 8]) -> u8 {
@@ -159,7 +159,7 @@ impl Board for Io {
                     3 => !bits & 15,
                     _ => 0,
                 };
-                self.lcd.set(now, 1, lit.into());
+                self.lcd.drive(now, 1, lit.into());
                 if p != 5 && p != 7 {
                     return;
                 }
@@ -172,7 +172,7 @@ impl Board for Io {
             }
             _ => return,
         }
-        self.leds.set(now, self.rows.into(), self.data.into());
+        self.leds.drive(now, self.rows.into(), self.data.into());
     }
 }
 #[derive(Clone)]
@@ -195,10 +195,10 @@ impl Machine {
             mux: 0,
             rows: 0,
             data: 0,
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
             ports: [255; 8],
             piece: 0,
-            lcd: Matrix::new(4),
+            lcd: LedMatrix::new(4),
         };
         Machine {
             core: Core::new(part, set.bytes(), hz, io),
@@ -238,13 +238,10 @@ impl Machine {
             let piece = [Role::Queen, Role::Rook, Role::Bishop, Role::Knight]
                 .into_iter()
                 .enumerate()
-                .find(|&(i, _)| lcd.lit(0, i as u32, 0.04))
+                .find(|&(i, _)| lcd.lit(0, i, 0.04))
                 .map(|(_, r)| r);
             return (
-                (0..64)
-                    .filter(|&i| d.lit(7 - i / 8, i % 8, 0.01))
-                    .map(Square::new)
-                    .collect(),
+                leds::squares(|file, rank| d.lit(7 - rank, file, 0.01)),
                 piece,
             );
         }
@@ -259,16 +256,10 @@ impl Machine {
         } else {
             None
         };
-        let mut squares = Bitboard::EMPTY;
-        for r in 0..8 {
-            if d.lit(0, r, 0.01) {
-                for f in 0..8 {
-                    if d.lit(1, if io.model == Legend { 7 - f } else { f }, 0.01) {
-                        squares.add(Square::new(r * 8 + f));
-                    }
-                }
-            }
-        }
+        let mirrored = io.model == Legend;
+        let column = |file| if mirrored { 7 - file } else { file };
+        let squares =
+            leds::squares(|file, rank| d.lit(0, rank, 0.01) && d.lit(1, column(file), 0.01));
         (squares, piece)
     }
 }

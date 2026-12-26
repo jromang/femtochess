@@ -28,11 +28,12 @@ use shakmaty::{CastlingSide, Chess, File, Move, Position, Rank, Role, Square};
 use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::i8080;
 use crate::devices::i8255::I8255;
+use crate::devices::led_sampler::{LedSampler, Lit};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::player::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::rom::VerifiedSet;
-use crate::run80::{Lit, Memories, Sampler, Timebase};
+use crate::run80::{Memories, Timebase};
 
 models! {
     /// The machines of this driver, by their ROM set.
@@ -118,7 +119,7 @@ struct Io {
     /// keys (bit 0 EN, 1 DM, 2 CL).
     code: u8,
     keys: u8,
-    display: Sampler,
+    display: LedSampler<32, 512>,
 }
 
 /// The 555's time: 17 ms.
@@ -172,7 +173,7 @@ impl Io80 for Io {
 
     fn sample(&mut self) {
         self.display.sample(
-            u16::from(self.select & 0x0f),
+            u32::from(self.select & 0x0f),
             u32::from(self.segments & 0x7f),
         );
     }
@@ -209,7 +210,7 @@ impl Machine {
                 now: 0,
                 code: 0x0f,
                 keys: 0,
-                display: Sampler::default(),
+                display: LedSampler::default(),
             }),
             time: Timebase::new(CLOCK, None),
         }
@@ -241,7 +242,7 @@ impl Machine {
     /// 7-segment patterns (bit 0 segment a … bit 6 g). The program lights the last digit for a
     /// fifth of the others' time.
     pub fn display(&mut self) -> [u8; 4] {
-        let lit: Lit = self.io.display.take(100, 8);
+        let lit: Lit = self.io.display.take_bright(100, 8);
         std::array::from_fn(|digit| lit.row(digit) as u8)
     }
 }

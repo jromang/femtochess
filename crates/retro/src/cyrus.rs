@@ -23,10 +23,11 @@ use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
+use crate::devices::led_sampler::{LedSampler, Lit};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
+use crate::run80::{Line, Memories, Signal, Timebase};
 
 models! {
     /// The machines of these drivers, by their MAME set.
@@ -123,7 +124,7 @@ struct Io<const CHESS2001: bool> {
     /// Each file's occupied squares: bit n for rank 8 − n (as the program reads them).
     files: [u8; 8],
     keys: [u8; 2],
-    leds: Sampler,
+    leds: LedSampler<32, 512>,
 }
 
 impl<const CHESS2001: bool> Io<CHESS2001> {
@@ -186,7 +187,7 @@ impl<const CHESS2001: bool> Io80 for Io<CHESS2001> {
 
     fn sample(&mut self) {
         self.leds
-            .sample(1u16 << (self.mux & 15), u32::from(self.led_data));
+            .sample(1 << (self.mux & 15), u32::from(self.led_data));
     }
 }
 
@@ -246,7 +247,7 @@ impl Machine {
                     // The pieces at the start: the first two ranks and the last two.
                     files: [0xc3; 8],
                     keys: [0; 2],
-                    leds: Sampler::default(),
+                    leds: LedSampler::default(),
                 },
                 time: Timebase::new(CLOCK, Some(signal)),
             })
@@ -302,7 +303,7 @@ impl Machine {
     /// The LEDs lit over the look since the last call: a row a line (0 to 7 the files), a
     /// column bit for each LED (bit n for the rank 8 − n on the board).
     fn lit(&mut self) -> Lit {
-        with_run!(&mut self.hw, r => r.io.leds.take(500, 8))
+        with_run!(&mut self.hw, r => r.io.leds.take_bright(500, 8))
     }
 
     /// The board's LEDs lit over the look since the last call.

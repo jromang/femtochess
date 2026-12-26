@@ -25,12 +25,13 @@ use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
 use crate::devices::i8255::I8255;
+use crate::devices::led_sampler::{LedSampler, Lit};
 use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
-use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
+use crate::run80::{Line, Memories, Signal, Timebase};
 
 models! {
     /// The machines of these drivers, by their MAME set.
@@ -123,9 +124,9 @@ struct Panel {
     keys: [u8; 2],
     pressed: Press,
     /// The board's LEDs: a row a file, a column a rank.
-    leds: Sampler,
+    leds: LedSampler<32, 512>,
     /// The Voice Sensory's digits: a row a digit, its segments.
-    digits: Sampler,
+    digits: LedSampler<32, 512>,
 }
 
 impl Panel {
@@ -291,7 +292,7 @@ impl Io80 for VscIo {
     }
 
     fn sample(&mut self) {
-        let rows = u16::from(self.files);
+        let rows = u32::from(self.files);
         self.panel.leds.sample(rows, u32::from(self.led_data));
         self.panel
             .digits
@@ -431,7 +432,7 @@ impl Machine {
 
     /// The board's LEDs lit over the look since the last call.
     pub fn leds(&mut self) -> Bitboard {
-        let lit: Lit = self.panel().leds.take(50, 4);
+        let lit: Lit = self.panel().leds.take_bright(50, 4);
         let mut squares = Bitboard::EMPTY;
         for file in 0..8u32 {
             let ranks = lit.row(file as usize);
@@ -447,7 +448,7 @@ impl Machine {
     /// The Voice Sensory's four digits over the look since the last call, left to right, as
     /// 7-segment patterns (bit 0 segment a … bit 6 g).
     pub fn display(&mut self) -> [u8; 4] {
-        let lit: Lit = self.panel().digits.take(50, 4);
+        let lit: Lit = self.panel().digits.take_bright(50, 4);
         std::array::from_fn(|digit| lit.row(digit) as u8)
     }
 }

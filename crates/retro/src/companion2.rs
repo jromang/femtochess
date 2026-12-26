@@ -21,8 +21,9 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories, Squares};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -159,14 +160,14 @@ struct Io {
     keys: [u8; 2],
     squares: Squares,
     /// The LEDs: rows 0 to 4 the status LEDs, 5 the ranks', 6 the files'.
-    lamps: Lamps,
+    lamps: LedMatrix<256>,
     now: u64,
 }
 
 impl Io {
     fn update_lamps(&mut self) {
         self.lamps
-            .drive(self.now, u16::from(self.rows), u16::from(self.mux));
+            .drive(self.now, u32::from(self.rows), u32::from(self.mux));
     }
 
     /// The selected files' squares pressed (line 0 the h-file): bit n for the rank n + 1.
@@ -241,7 +242,6 @@ const PRESSED: f64 = 0.15;
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The board is turned around: the machine plays White from the top.
     turned: bool,
     /// A castling's rook, which the machine follows unseen.
@@ -260,7 +260,7 @@ impl Machine {
             rows: 0,
             keys: [0; 2],
             squares: Squares::default(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(16),
             now: 0,
         };
         // The mask ROM at $F000.
@@ -272,7 +272,6 @@ impl Machine {
         Machine {
             model,
             core: Core::new(Variant::Hd6301V1, io, model.crystal(), memories),
-            looked: 0,
             turned: false,
             rook: UnseenRook::default(),
         }
@@ -315,14 +314,13 @@ impl Machine {
 
     /// The LEDs since the last look: rows 0 to 4 the status LEDs, row 5 the ranks' (column 7
     /// the first rank), row 6 the files' (column 7 the a-file).
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lamps.take(since, now)
+        self.core.board.lamps.look(now)
     }
 
     /// The file LEDs and the rank LEDs lit: bit 0 for the a-file, for the first rank.
-    fn lit_lines(leds: &Lights) -> (u8, u8) {
+    fn lit_lines(leds: &Duty<256>) -> (u8, u8) {
         let bits = |row: usize| {
             (0..8)
                 .filter(|&i| leds.duty(row, 7 - i) > LIT)

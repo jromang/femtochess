@@ -20,8 +20,9 @@ use shakmaty::{File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::Variant;
+use crate::devices::leds::Duty;
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lights, Memories};
+use crate::hitachi::{Core, Memories};
 use crate::opponent::Program;
 use crate::primo::{Lcd, SEGMENT, lcd_digits};
 use crate::rom::VerifiedSet;
@@ -202,7 +203,6 @@ impl Io63 for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -235,7 +235,6 @@ impl Machine {
         Machine {
             model,
             core: Core::new(Variant::Hd6301Y0, io, model.crystal(), memories),
-            looked: 0,
         }
     }
 
@@ -258,10 +257,9 @@ impl Machine {
     }
 
     /// The LCD's commons and segments since the last look.
-    pub fn lcd_lights(&mut self) -> Lights {
+    pub fn lcd_lights(&mut self) -> Duty<40> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lcd.take(since, now)
+        self.core.board.lcd.look(now)
     }
 
     /// The speaker's changes since the machine was switched on (a beep is many).

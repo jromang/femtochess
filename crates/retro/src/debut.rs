@@ -27,9 +27,10 @@ use std::sync::Arc;
 use shakmaty::{CastlingSide, File, Position, Rank, Role, Square};
 
 use crate::cpu::i86::{Bus, I8086};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::{Lamps, Leds, Press};
+use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -111,7 +112,7 @@ struct Io {
     latch: [u8; 5],
     keys: u8,
     pressed: Press,
-    leds: Lamps,
+    leds: LedMatrix<128>,
     /// The LCD's four digits as last shown (segments, MAME's order).
     lcd: [u8; 4],
     now: u64,
@@ -124,7 +125,8 @@ impl Io {
     fn drive_leds(&mut self) {
         let column = 1u16 << (self.latch[0] & 15);
         let rows = (!self.latch[0] >> 4) & 3;
-        self.leds.drive(self.now, column, rows);
+        self.leds
+            .drive(self.now, u32::from(column), u32::from(rows));
     }
 
     /// The LCD while the interrupt flag is set: each digit's latch, inverted by the backplane
@@ -225,7 +227,6 @@ pub struct Machine {
     /// When the next interrupt comes; the period in whole cycles and the rest over the rate.
     next_tick: u64,
     carry: u64,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -239,7 +240,7 @@ impl Machine {
             latch: [0; 5],
             keys: 0,
             pressed: Press::default(),
-            leds: Lamps::default(),
+            leds: LedMatrix::new(8),
             lcd: [0; 4],
             now: 0,
         };
@@ -249,7 +250,6 @@ impl Machine {
             cycles: 0,
             next_tick: CLOCK / INTERRUPTS,
             carry: 0,
-            looked: 0,
         }
     }
 
@@ -278,10 +278,9 @@ impl Machine {
 
     /// The LEDs since the last look: a row a column of the latch (1 to 8), a column the rank
     /// LED (0) and the file LED (1).
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.cycles;
-        let since = std::mem::replace(&mut self.looked, now);
-        self.io.leds.take(since, now)
+        self.io.leds.look(now)
     }
 
     /// The LCD's four digits as 7-segment patterns (bit 0 segment a … bit 6 g, bit 7 the dot):
@@ -304,7 +303,7 @@ const LIT: f32 = 0.02;
 const DIGITS: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
 
 /// The square the LEDs show: one rank LED and one file LED lit.
-fn square_lit(leds: &Leds) -> Option<Square> {
+fn square_lit(leds: &Duty<128>) -> Option<Square> {
     let lit = |column: usize, row: usize| leds.duty(column, row) > LIT;
     let ranks: Vec<usize> = (1..=8).filter(|&c| lit(c, 0)).collect();
     let files: Vec<usize> = (1..=8).filter(|&c| lit(c, 1)).collect();

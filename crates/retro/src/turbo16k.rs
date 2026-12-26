@@ -22,8 +22,9 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories, Squares};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -185,7 +186,7 @@ struct Io {
     keys: [u8; 2],
     squares: Squares,
     /// The board's LEDs: row 0 always, rows 1 and 2 the colours.
-    lamps: Lamps,
+    lamps: LedMatrix<256>,
     /// Port 2: the frequency selection on P23 and P27.
     freq: u8,
     now: u64,
@@ -193,8 +194,11 @@ struct Io {
 
 impl Io {
     fn update_lamps(&mut self) {
-        self.lamps
-            .drive(self.now, u16::from(self.led_select) << 1 | 1, self.led_data);
+        self.lamps.drive(
+            self.now,
+            u32::from(u16::from(self.led_select) << 1 | 1),
+            u32::from(self.led_data),
+        );
     }
 
     /// The selected files' squares pressed: bit 0 for the eighth rank (MAME reads them
@@ -276,7 +280,6 @@ const PRESSED: f64 = 0.15;
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The board is turned around: the machine plays White from the top.
     turned: bool,
     /// The square the machine's promotion went to, once it is pressed there.
@@ -298,7 +301,7 @@ impl Machine {
             led_select: 0,
             keys: [0; 2],
             squares: Squares::default(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(16),
             // The unused lines read high; P27 set.bytes() for 12 MHz, P23 for 8 MHz.
             freq: if model.crystal() == 8_000_000 {
                 0x7f
@@ -319,7 +322,6 @@ impl Machine {
         Machine {
             model,
             core,
-            looked: 0,
             turned: false,
             promoted: None,
             rook: UnseenRook::default(),
@@ -378,15 +380,14 @@ impl Machine {
 
     /// The board's LEDs since the last look: row 0 any colour (the 1850's), rows 1 and 2 the
     /// red and the green; columns 0 to 7 from port 1, 8 to 15 from port 4.
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lamps.take(since, now)
+        self.core.board.lamps.look(now)
     }
 
     /// The file LEDs and the rank LEDs lit (bit 0 for the a-file, for the first rank), as
     /// Ronco's interfaces read them: in either colour, in the one colour on the 1850.
-    fn lit_lines(&self, leds: &Lights) -> (u8, u8) {
+    fn lit_lines(&self, leds: &Duty<256>) -> (u8, u8) {
         // The columns of the files a to h and of the ranks 1 to 8.
         let (files, ranks): ([usize; 8], [usize; 8]) = match self.model {
             Model::Conquistador | Model::TeamMate => {
@@ -411,7 +412,7 @@ impl Machine {
     }
 
     /// The machine's squares lit: a file's LED and a rank's.
-    fn lit_squares(&self, leds: &Lights) -> Bitboard {
+    fn lit_squares(&self, leds: &Duty<256>) -> Bitboard {
         let (files, ranks) = self.lit_lines(leds);
         let mut squares = Bitboard::EMPTY;
         for f in 0..8u32 {

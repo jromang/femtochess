@@ -16,8 +16,9 @@
 use crate::bus65::{Io65, Mem, Memory};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
-use shakmaty::{File, Rank, Square};
+use shakmaty::Square;
 
+use crate::devices::leds;
 use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Squares, Wiring};
 pub use crate::follow::Halt;
 
@@ -222,27 +223,17 @@ impl Machine {
     /// The rank LEDs lit in a look, as a byte: bit 0 for the first rank (its LED is the
     /// 7442's output 7).
     pub fn rank_bits(glow: &Glow) -> u8 {
-        (0..8)
-            .filter(|&r| glow.lit(1, 7 - r, LIT))
-            .fold(0, |bits, r| bits | 1 << r)
+        glow.row(1, LIT).reverse_bits()
     }
 
     /// The file LEDs lit in a look, as a byte: bit 0 for the a-file.
     pub fn file_bits(glow: &Glow) -> u8 {
-        (0..8)
-            .filter(|&f| glow.lit(0, f, LIT))
-            .fold(0, |bits, f| bits | 1 << f)
+        glow.row(0, LIT)
     }
 
     /// The square shown: one rank and one file lit.
     pub fn square(glow: &Glow) -> Option<Square> {
-        let (ranks, files) = (Machine::rank_bits(glow), Machine::file_bits(glow));
-        (ranks.is_power_of_two() && files.is_power_of_two()).then(|| {
-            Square::from_coords(
-                File::new(files.trailing_zeros()),
-                Rank::new(ranks.trailing_zeros()),
-            )
-        })
+        leds::crossing(Machine::file_bits(glow), Machine::rank_bits(glow))
     }
 
     /// Sets the level (1 to 12) as Ronco's interface does: LV shows the level on the rank

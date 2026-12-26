@@ -8,8 +8,8 @@
 //! once.
 //!
 //! The LEDs and displays are looked at every few thousand cycles, a prime number of them, never
-//! in step with the program's multiplexing: a [`Sampler`] counts how often each lamp of a
-//! matrix was lit, and a lamp lit at enough looks is lit ([`Lit`]).
+//! in step with the program's multiplexing: a
+//! [`LedSampler`](crate::devices::led_sampler::LedSampler) counts how often each was lit.
 
 use std::sync::Arc;
 
@@ -309,68 +309,5 @@ impl Timebase {
             }
         }
         Ok(())
-    }
-}
-
-/// A matrix of lamps (LEDs, or a display's segments), up to 16 rows of 32 columns, looked at
-/// now and then: how often each one was lit.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Sampler {
-    looks: u32,
-    counts: [[u16; 32]; 16],
-}
-
-impl Sampler {
-    /// A look: `rows` (bit n for row n) driven with `columns` (bit n for column n).
-    #[inline]
-    pub(crate) fn sample(&mut self, rows: u16, columns: u32) {
-        self.looks = self.looks.saturating_add(1);
-        if columns == 0 {
-            return;
-        }
-        let mut rows = rows;
-        while rows != 0 {
-            let row = rows.trailing_zeros() as usize & 15;
-            rows &= rows - 1;
-            let mut lit = columns;
-            while lit != 0 {
-                let column = lit.trailing_zeros() as usize & 31;
-                lit &= lit - 1;
-                self.counts[row][column] = self.counts[row][column].saturating_add(1);
-            }
-        }
-    }
-
-    /// The lamps lit at one look in `share` or more since the last call, and at one look in
-    /// `dim` of the most lit one's at least (a segment lit only while the program goes from one
-    /// digit to the next is not); the counts started again.
-    pub(crate) fn take(&mut self, share: u32, dim: u32) -> Lit {
-        let most = self.counts.iter().flatten().copied().max().unwrap_or(0);
-        let least = (self.looks / share.max(1))
-            .max(1)
-            .max(u32::from(most).div_ceil(dim.max(1)));
-        let mut rows = [0u32; 16];
-        for (row, counts) in rows.iter_mut().zip(&self.counts) {
-            for (column, &count) in counts.iter().enumerate() {
-                if u32::from(count) >= least {
-                    *row |= 1 << column;
-                }
-            }
-        }
-        *self = Sampler::default();
-        Lit { rows }
-    }
-}
-
-/// The lamps of a matrix lit over a look.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Lit {
-    rows: [u32; 16],
-}
-
-impl Lit {
-    /// The columns lit in `row` (bit n for column n).
-    pub(crate) fn row(&self, row: usize) -> u32 {
-        self.rows[row & 15]
     }
 }

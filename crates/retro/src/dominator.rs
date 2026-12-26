@@ -19,12 +19,13 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::leds::{Duty, LedMatrix};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Lamps, Leds, Press, Ticker};
+use crate::r65c02::{Board, Core, Press, Ticker};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -130,7 +131,7 @@ struct Io {
     occupied: Bitboard,
     /// The square pressed now (Dominator, Galaxy).
     pressed: Press,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -172,7 +173,7 @@ impl Io65 for Io {
         if address & 0xfff0 == 0x4000 {
             let row = address & 0x0f;
             if !self.galaxy || row < 8 {
-                self.lamps.drive(self.now, 1 << row, value);
+                self.lamps.drive(self.now, 1 << row, u32::from(value));
             }
         }
     }
@@ -201,9 +202,8 @@ impl Board for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The LEDs at the last look.
-    last: Option<Leds>,
+    last: Option<Duty<128>>,
 }
 
 debug_by_time!(Machine);
@@ -224,14 +224,13 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Seventh)
                 | Bitboard::from_rank(Rank::Eighth),
             pressed: Press::default(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         // The NMI from a 4020's output: a pulse every 8192 cycles.
         Machine {
             model,
             core: Core::new(mem, io, CLOCK, Ticker::new(0x2000, 1, 1)),
-            looked: 0,
             last: None,
         }
     }
@@ -287,10 +286,9 @@ impl Machine {
     /// The LEDs since the last look: on the Dominator and the Commander a row a rank (8 the
     /// status LEDs), a column a file; on the Galaxy row n has the n-th file's LED in column 4,
     /// the rank n + 1's in column 5, status LEDs in column 6.
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board().lamps.take(since, now)
+        self.core.board().lamps.look(now)
     }
 }
 

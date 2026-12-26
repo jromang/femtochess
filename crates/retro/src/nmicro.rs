@@ -20,10 +20,11 @@ use std::sync::Arc;
 use shakmaty::{File, Rank, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
-use crate::fairchild::{self, Board, Core};
+use crate::devices::leds::{self, Duty, LedMatrix};
+use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::{Lamps, Leds, Press};
+use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -39,7 +40,7 @@ pub const CLOCK: u64 = 2_250_000;
 impl Model {
     /// The 4 KB of ROM, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        fairchild::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -95,7 +96,7 @@ struct Io {
     keys: u8,
     pressed: Press,
     timer: Timer,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -103,7 +104,7 @@ impl Io {
     fn update_leds(&mut self) {
         let rows = (self.control << 2 & 0x3c) | (self.leds >> 6 & 3);
         self.lamps
-            .drive(self.now, u16::from(rows), self.leds & 0x3f);
+            .drive(self.now, u32::from(rows), u32::from(self.leds & 0x3f));
     }
 
     /// The board's files selected and the keys (MAME's `input_r`).
@@ -199,7 +200,7 @@ impl Board for Io {
 
 /// The board's LEDs over a look.
 #[derive(Clone, Copy, Debug)]
-pub struct BoardLeds(Leds);
+pub struct BoardLeds(Duty<128>);
 
 impl BoardLeds {
     /// The duty of the LED below `file`.
@@ -224,20 +225,10 @@ impl BoardLeds {
 
     /// The square shown: one file's LED and one rank's lit (at least a third of the brightest).
     pub fn square(&self) -> Option<Square> {
-        let files: Vec<f32> = File::ALL.iter().map(|&f| self.file(f)).collect();
-        let ranks: Vec<f32> = Rank::ALL.iter().map(|&r| self.rank(r)).collect();
-        let brightest = files.iter().chain(&ranks).fold(0f32, |a, &b| a.max(b));
-        if brightest <= 0.0 {
-            return None;
-        }
-        let lit = |v: &[f32]| {
-            let on: Vec<usize> = (0..8).filter(|&i| v[i] * 3.0 >= brightest).collect();
-            (on.len() == 1).then(|| on[0] as u32)
-        };
-        Some(Square::from_coords(
-            File::new(lit(&files)?),
-            Rank::new(lit(&ranks)?),
-        ))
+        leds::brightest_crossing(
+            File::ALL.map(|f| self.file(f)),
+            Rank::ALL.map(|r| self.rank(r)),
+        )
     }
 }
 
@@ -245,7 +236,6 @@ impl BoardLeds {
 #[derive(Clone)]
 pub struct Machine {
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -263,12 +253,11 @@ impl Machine {
             keys: 0,
             pressed: Press::default(),
             timer: Timer::new(Chip::F38T56 { vector: 0 }),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         Machine {
             core: Core::new(io, CLOCK),
-            looked: 0,
         }
     }
 
@@ -298,8 +287,7 @@ impl Machine {
     /// The board's LEDs since the last look.
     pub fn leds(&mut self) -> BoardLeds {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        BoardLeds(self.core.board.lamps.take(since, now))
+        BoardLeds(self.core.board.lamps.look(now))
     }
 }
 

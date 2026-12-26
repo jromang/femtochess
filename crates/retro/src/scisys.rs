@@ -24,10 +24,10 @@ use std::sync::Arc;
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
 use crate::devices::board::{Buttons, Click, Magnets};
-use crate::devices::leds::{Duty, Matrix};
+use crate::devices::leds::{self, Duty, LedMatrix};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Every, Hardware};
 
@@ -170,7 +170,7 @@ struct Io {
     magnets: Magnets,
     tick: Every,
     now: u64,
-    leds: Matrix<LEDS>,
+    leds: LedMatrix<LEDS>,
 }
 
 impl Io {
@@ -182,7 +182,7 @@ impl Io {
         } else {
             u32::from(schess_leds(self.led_byte))
         };
-        self.leds.set(self.now, 1 << self.mux, data);
+        self.leds.drive(self.now, 1 << self.mux, data);
     }
 
     fn input(&self) -> u8 {
@@ -300,20 +300,12 @@ pub struct Leds {
 impl Leds {
     /// The squares lit.
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for file in 0..8u32 {
-            for rank in 0..8u32 {
-                if self.duty.lit(file, rank, LIT) {
-                    lit.add(Square::from_coords(File::new(file), Rank::new(rank)));
-                }
-            }
-        }
-        lit
+        leds::squares(|file, rank| self.duty.lit(file, rank, LIT))
     }
 
     /// The level shown on the h file's LEDs: the lowest rank lit, 1 to 8.
     pub fn level(&self) -> Option<u8> {
-        (0..8u32)
+        (0..8)
             .find(|&rank| self.duty.lit(7, rank, LIT))
             .map(|rank| rank as u8 + 1)
     }
@@ -386,7 +378,7 @@ impl Machine {
             magnets: Magnets::start(),
             tick: Every::new(CLOCK, 100.0),
             now: 0,
-            leds: Matrix::new(16),
+            leds: LedMatrix::new(16),
         };
         Machine {
             model,

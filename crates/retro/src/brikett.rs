@@ -30,10 +30,10 @@ use std::sync::Arc;
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cpu::cosmac::{self, Cpu};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
 pub use crate::mephisto::Key;
 use crate::opponent::Program;
-use crate::r65c02::{Lamps, Leds};
 use crate::rom::VerifiedSet;
 
 models! {
@@ -221,7 +221,7 @@ struct Esb6000 {
     /// The squares holding a piece, and by file (a bit per rank).
     occupied: Bitboard,
     by_file: [u8; 8],
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
 }
 
 impl Esb6000 {
@@ -232,7 +232,7 @@ impl Esb6000 {
             led_ranks: 0xff,
             occupied: Bitboard::EMPTY,
             by_file: [0; 8],
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
         };
         esb.set_occupied(
             Bitboard::from_rank(Rank::First)
@@ -269,7 +269,7 @@ impl Esb6000 {
             _ => {}
         }
         self.lamps
-            .drive(now, u16::from(!self.led_ranks), self.led_files);
+            .drive(now, u32::from(!self.led_ranks), u32::from(self.led_files));
     }
 
     /// EF1: none of the selected file's squares on the selected ranks holds a piece.
@@ -395,7 +395,6 @@ pub struct Machine {
     fraction: u64,
     crystal: u64,
     carried: u64,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -430,7 +429,6 @@ impl Machine {
             fraction: cycles % crystal,
             crystal,
             carried: 0,
-            looked: 0,
         }
     }
 
@@ -470,10 +468,9 @@ impl Machine {
     }
 
     /// The board's LEDs since the last look: a row a rank, a column a file.
-    pub fn leds(&mut self) -> Option<Leds> {
+    pub fn leds(&mut self) -> Option<Duty<128>> {
         let now = self.cpu.cycles;
-        let since = std::mem::replace(&mut self.looked, now);
-        self.io.esb.as_mut().map(|esb| esb.lamps.take(since, now))
+        self.io.esb.as_mut().map(|esb| esb.lamps.look(now))
     }
 
     /// The LCD's four digits, left to right, as 7-segment patterns (bit 0 segment a … bit 6 g,

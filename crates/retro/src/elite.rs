@@ -24,6 +24,7 @@ use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
+use crate::devices::leds;
 use crate::fidel::{self, Chip, Clocks, DIGITS, Glow, Lines, Machine6502, Recent, Squares, Wiring};
 pub use crate::follow::Halt;
 
@@ -495,26 +496,16 @@ impl Machine {
         self.m.look()
     }
 
-    /// The board LEDs of a look: row (the 7442's output) and column of `square`.
-    fn led_of(&self, square: Square) -> (usize, usize) {
-        let (f, r) = (usize::from(square.file()), usize::from(square.rank()));
-        if self.model.avant_garde() {
-            (r, 8 + f)
-        } else {
-            (f, 15 - r)
-        }
-    }
-
     /// The squares lit in a look.
     pub fn squares(&self, glow: &Glow) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for square in Square::ALL {
-            let (row, column) = self.led_of(square);
-            if glow.lit(row, column, LIT) {
-                lit.add(square);
+        let avant_garde = self.model.avant_garde();
+        leds::squares(|f, r| {
+            if avant_garde {
+                glow.lit(r, 8 + f, LIT)
+            } else {
+                glow.lit(f, 15 - r, LIT)
             }
-        }
-        lit
+        })
     }
 
     /// The piece of the machine's promotion, on the status LEDs (their columns lit, `status`).
@@ -535,7 +526,7 @@ impl Machine {
     /// LEDs lit in any.
     fn seen(&mut self) -> (Bitboard, u16) {
         let glow = self.leds();
-        let now = (self.squares(&glow), glow.row(8, LIT));
+        let now = (self.squares(&glow), glow.wide_row(8, LIT));
         self.recent.seen(now)
     }
 
@@ -561,7 +552,7 @@ impl Machine {
     fn digit(&mut self, row: usize, stop: &dyn Fn() -> bool) -> Result<u8, Halt> {
         self.leds();
         self.run(0.1, stop)?;
-        Ok(self.leds().digit(row, LIT))
+        Ok(self.leds().row(row, LIT) & 0x7f)
     }
 
     /// Sets a digit of a level's time as Ronco's interface does: the digit's key (ST, TB, LV

@@ -5,9 +5,9 @@ use crate::{
     bus8::{Io63, Map},
     cpu::hd6301::Variant,
     devices::board::Magnets,
-    devices::leds::Matrix,
+    devices::leds::{self, LedMatrix},
     follow::{Clocked, Halt, Hands, Shown},
-    hitachi::{self, Core, Memories},
+    hitachi::{Core, Memories},
     opponent::{Program, square_named},
     player::sensory::{self, Sensory},
     rom::VerifiedSet,
@@ -24,7 +24,7 @@ models! {
 struct Io {
     squares: Magnets,
     keys: [u8; 2],
-    leds: Matrix<128>,
+    leds: LedMatrix<128>,
     mux: u8,
     data: u8,
 }
@@ -45,7 +45,7 @@ impl Io63 for Io {
             6 => self.data = !value,
             _ => return,
         }
-        self.leds.set(now, 1 << self.mux, self.data.into());
+        self.leds.drive(now, 1 << self.mux, self.data.into());
     }
 }
 #[derive(Clone)]
@@ -59,7 +59,7 @@ impl Machine {
         let io = Io {
             squares: Magnets::start(),
             keys: [0; 2],
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
             mux: 0,
             data: 0,
         };
@@ -138,10 +138,10 @@ impl Sensory for Machine {
         self.piece = [Role::Knight, Role::Bishop, Role::Rook, Role::Queen]
             .into_iter()
             .rev()
-            .find(|&r| d.lit(8, r as u32 - 1, 0.01));
-        (0..64)
-            .filter(|&i| d.lit(i / 8, i % 8, 0.01))
-            .map(|i| self.orient(Square::new(i)))
+            .find(|&r| d.lit(8, r as usize - 1, 0.01));
+        leds::squares(|file, rank| d.lit(rank, file, 0.01))
+            .into_iter()
+            .map(|square| self.orient(square))
             .collect()
     }
     fn promotion(&mut self, _: Square) -> Option<Role> {

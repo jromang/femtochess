@@ -28,10 +28,10 @@ use std::sync::Arc;
 use crate::bus65::{Io65, Map, Mem, Memory, Pins};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::Square;
 
 use crate::devices::board::{Buttons, Click, Magnets};
-use crate::devices::leds::{Duty, Matrix};
+use crate::devices::leds::{self, Duty, LedMatrix, eight};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Every, Hardware};
 
@@ -292,8 +292,8 @@ struct Io {
     magnets: Magnets,
     tick: Every,
     now: u64,
-    squares: Matrix<BOARD_LEDS>,
-    key_leds: Matrix<KEY_LEDS>,
+    squares: LedMatrix<BOARD_LEDS>,
+    key_leds: LedMatrix<KEY_LEDS>,
 }
 
 impl Io {
@@ -377,7 +377,7 @@ impl Io {
         if self.board == Board::Stratos {
             data |= u32::from(!self.control) << 6 & 0x100;
         }
-        self.key_leds.set(self.now, row, data);
+        self.key_leds.drive(self.now, row, data);
     }
 
     fn stratos_read(&mut self, ram2: &[u8], address: u16) -> u8 {
@@ -411,7 +411,7 @@ impl Io {
             0x2000 => {
                 self.select = data;
                 self.squares
-                    .set(self.now, 1 << (data & 0x0f), u32::from(!data >> 4 & 0x0f));
+                    .drive(self.now, 1 << (data & 0x0f), u32::from(!data >> 4 & 0x0f));
             }
             0x2400 => {
                 self.led_data = data;
@@ -445,7 +445,7 @@ impl Io {
             0x2000 => {
                 self.select = data;
                 self.squares
-                    .set(self.now, 1 << (data & 0x0f), u32::from(data >> 4 & 3));
+                    .drive(self.now, 1 << (data & 0x0f), u32::from(data >> 4 & 3));
             }
             0x2600 => {
                 self.control = data;
@@ -478,7 +478,7 @@ impl Io {
             0x2000 => {
                 self.select = data;
                 self.squares
-                    .set(self.now, 1 << (data & 0x0f), u32::from(self.led_data2));
+                    .drive(self.now, 1 << (data & 0x0f), u32::from(self.led_data2));
             }
             0x2400 => {
                 self.led_data = data;
@@ -496,7 +496,7 @@ impl Io {
             0x6400 => {
                 self.led_data2 = data;
                 self.squares
-                    .set(self.now, 1 << (self.select & 0x0f), u32::from(data));
+                    .drive(self.now, 1 << (self.select & 0x0f), u32::from(data));
             }
             0x6600 => {
                 self.rom_bank = match data & 3 {
@@ -577,51 +577,20 @@ pub struct Leds {
 }
 
 impl Leds {
-    /// The ranks lit beside the board (Stratos, Simultano).
-    pub fn ranks(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&r| match self.board {
-                Board::Stratos => self.squares.lit(r, 0, LIT) || self.squares.lit(r, 1, LIT),
-                _ => self.squares.lit(r, 0, LIT),
-            })
-            .fold(Bitboard::EMPTY, |b, r| {
-                b | Bitboard::from_rank(Rank::new(r))
-            })
-    }
-
-    /// The files lit below the board (Stratos, Simultano).
-    pub fn files(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&f| match self.board {
-                Board::Stratos => self.squares.lit(f, 2, LIT) || self.squares.lit(f, 3, LIT),
-                _ => self.squares.lit(f, 1, LIT),
-            })
-            .fold(Bitboard::EMPTY, |b, f| {
-                b | Bitboard::from_file(File::new(f))
-            })
-    }
-
-    /// The squares lit: on the Corona each its own; elsewhere where a lit rank meets a lit
-    /// file.
-    pub fn squares(&self) -> Bitboard {
-        if self.board == Board::Corona {
-            let mut lit = Bitboard::EMPTY;
-            for file in 0..8u32 {
-                for rank in 0..8u32 {
-                    if self.squares.lit(file, rank, LIT) {
-                        lit.add(Square::from_coords(File::new(file), Rank::new(rank)));
-                    }
-                }
-            }
-            lit
-        } else {
-            self.ranks() & self.files()
-        }
-    }
-
-    /// The square shown: one rank and one file lit (or one square's LED).
+    /// The square shown: one rank and one file lit; on the Corona, one square's own LED.
     pub fn square(&self) -> Option<Square> {
-        self.squares().single_square()
+        let lit = |row, columns: &[usize]| columns.iter().any(|&c| self.squares.lit(row, c, LIT));
+        let (ranks, files): (&[usize], &[usize]) = match self.board {
+            Board::Corona => {
+                return leds::squares(|file, rank| lit(file, &[rank])).single_square();
+            }
+            Board::Stratos => (&[0, 1], &[2, 3]),
+            Board::Simultano => (&[0], &[1]),
+        };
+        leds::crossing(
+            eight(|file| lit(file, files)),
+            eight(|rank| lit(rank, ranks)),
+        )
     }
 
     /// The promotion's piece shown: on the keys' LEDs (queen 6, rook 5, bishop 4, knight 3),
@@ -688,14 +657,14 @@ impl Machine {
             magnets: Magnets::start(),
             tick: Every::new(clock, model.irq_hz()),
             now: 0,
-            squares: Matrix::new(if model.board() == Board::Corona {
+            squares: LedMatrix::new(if model.board() == Board::Corona {
                 8
             } else if model.board() == Board::Stratos {
                 4
             } else {
                 2
             }),
-            key_leds: Matrix::new(9),
+            key_leds: LedMatrix::new(9),
         };
         let mut mem = Memory::new(Arc::<[u8; 0x10000]>::from(image), 0x2000);
         mem.ram2 = vec![0; 0x2000].into_boxed_slice();

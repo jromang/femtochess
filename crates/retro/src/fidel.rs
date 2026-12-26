@@ -17,6 +17,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Memory};
+use crate::devices::leds::{Duty, LedMatrix};
 use shakmaty::{Bitboard, CastlingSide, Chess, Move, Position, Square};
 
 use crate::follow::Halt;
@@ -26,9 +27,6 @@ use crate::player::pressure::{FINGER, LOOK, PAUSE, PressureBoard};
 /// click for 100 to 200 ms; a Sensory 9 misses so short a press when it comes while the program
 /// is busy elsewhere (a beep), and half a second, a hand's, does not fall in such moments.
 const PRESS_MS: u64 = 500;
-
-/// Rows of the LED matrix kept.
-pub(crate) const ROWS: usize = 10;
 
 /// The squares the sensors see, a byte a file and a byte a rank.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -76,100 +74,11 @@ impl Squares {
     }
 }
 
-/// A matrix of LEDs (and digits' segments) driven a row at a time: the rows and columns driven
-/// now, and how long each LED was lit since the last look.
-#[derive(Clone)]
-pub(crate) struct Pwm {
-    rows: u16,
-    columns: u16,
-    since: u64,
-    on: [[u32; 16]; ROWS],
-}
+/// The LEDs of a board: ten rows of sixteen (digits' segments among them).
+type Leds = LedMatrix<{ 10 * 16 }>;
 
-impl Default for Pwm {
-    fn default() -> Self {
-        Pwm {
-            rows: 0,
-            columns: 0,
-            since: 0,
-            on: [[0; 16]; ROWS],
-        }
-    }
-}
-
-impl Pwm {
-    /// The rows and columns driven from cycle `now`.
-    #[inline]
-    pub(crate) fn drive(&mut self, now: u64, rows: u16, columns: u16) {
-        if rows != self.rows || columns != self.columns {
-            self.settle(now);
-            self.rows = rows;
-            self.columns = columns;
-        }
-    }
-
-    /// Adds the time since the last change to the LEDs that were lit.
-    fn settle(&mut self, now: u64) {
-        let elapsed = u32::try_from(now.saturating_sub(self.since)).unwrap_or(u32::MAX);
-        self.since = now;
-        if elapsed == 0 || self.columns == 0 {
-            return;
-        }
-        for (row, on) in self.on.iter_mut().enumerate() {
-            if self.rows >> row & 1 == 0 {
-                continue;
-            }
-            for (column, on) in on.iter_mut().enumerate() {
-                if self.columns >> column & 1 != 0 {
-                    *on = on.saturating_add(elapsed);
-                }
-            }
-        }
-    }
-
-    /// What was lit since `looked`, until `now`; the next look starts now.
-    fn look(&mut self, looked: u64, now: u64) -> Glow {
-        self.settle(now);
-        Glow {
-            on: std::mem::replace(&mut self.on, [[0; 16]; ROWS]),
-            span: u32::try_from(now.saturating_sub(looked))
-                .unwrap_or(u32::MAX)
-                .max(1),
-        }
-    }
-}
-
-/// The LEDs over a look: how long each was lit.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Glow {
-    on: [[u32; 16]; ROWS],
-    span: u32,
-}
-
-impl Glow {
-    /// The share of the look the LED of `row` and `column` was lit.
-    pub fn share(&self, row: usize, column: usize) -> f32 {
-        let on = self.on.get(row).and_then(|r| r.get(column)).copied();
-        on.unwrap_or(0) as f32 / self.span as f32
-    }
-
-    /// The LED was lit for more than `share` of the look.
-    pub fn lit(&self, row: usize, column: usize, share: f32) -> bool {
-        self.share(row, column) > share
-    }
-
-    /// The columns of `row` lit for more than `share` of the look, as bits.
-    pub fn row(&self, row: usize, share: f32) -> u16 {
-        (0..16)
-            .filter(|&c| self.lit(row, c, share))
-            .fold(0, |bits, c| bits | 1 << c)
-    }
-
-    /// A 7-segment digit on `row`, columns 0 (segment a) to 6 (g), as MAME numbers them.
-    pub fn digit(&self, row: usize, share: f32) -> u8 {
-        (self.row(row, share) & 0x7f) as u8
-    }
-}
+/// The LEDs over a look.
+pub(crate) type Glow = Duty<{ 10 * 16 }>;
 
 /// What the last looks showed, for the LEDs that flash: the square a move goes to flashes about
 /// once a second, lit for a quarter of it or more. Squares, and a row of status LEDs.
@@ -196,7 +105,7 @@ impl Recent {
 pub(crate) const DIGITS: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67];
 
 /// What a board's chips share with the machine.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub(crate) struct Lines {
     /// The cycle count at the instruction running (the LEDs' time), as its I/O sets it.
     pub now: u64,
@@ -204,14 +113,26 @@ pub(crate) struct Lines {
     pub keys: u32,
     /// The squares the sensors see.
     pub board: Squares,
-    pub leds: Pwm,
+    pub leds: Leds,
+}
+
+impl Default for Lines {
+    fn default() -> Self {
+        Lines {
+            now: 0,
+            keys: 0,
+            board: Squares::default(),
+            leds: Leds::new(16),
+        }
+    }
 }
 
 impl Lines {
     /// Drives the LED matrix from now.
     #[inline]
     pub(crate) fn drive(&mut self, rows: u16, columns: u16) {
-        self.leds.drive(self.now, rows, columns);
+        self.leds
+            .drive(self.now, u32::from(rows), u32::from(columns));
     }
 }
 
@@ -263,7 +184,6 @@ pub(crate) struct Machine6502<W: Wiring> {
     /// When `stop` is next looked at, and how often.
     check: u64,
     check_every: u64,
-    looked: u64,
 }
 
 impl<W: Wiring> Machine6502<W> {
@@ -297,7 +217,6 @@ impl<W: Wiring> Machine6502<W> {
             pressed: None,
             check: 0,
             check_every: (clock / 500).max(1),
-            looked: 0,
         }
     }
 
@@ -419,9 +338,8 @@ impl<W: Wiring> Machine6502<W> {
 
     /// The LEDs since the last look.
     pub(crate) fn look(&mut self) -> Glow {
-        let (looked, now) = (self.looked, self.cycles());
-        self.looked = now;
-        self.io().lines().leds.look(looked, now)
+        let now = self.cycles();
+        self.io().lines().leds.look(now)
     }
 }
 

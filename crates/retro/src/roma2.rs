@@ -20,11 +20,12 @@ use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::bus68k::{Bus68k, Io68k, Pins};
+use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 pub use crate::follow::Halt;
 use crate::mephisto::{Key, segment_char};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use crate::run68k::{Leds, Timebase, ranks_of};
+use crate::run68k::{Timebase, ranks_of};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -105,7 +106,7 @@ struct Io {
     /// Keys held down, by row.
     keys: [u8; 4],
     /// Board LEDs seen at the looks.
-    lit: Leds,
+    lit: LedSampler<8, 64>,
 }
 
 impl Io {
@@ -182,12 +183,7 @@ impl Io68k for Io {
 
     /// The board LEDs lit now: a selected rank and a set bit of the LED byte for the file.
     fn sample(&mut self) {
-        let lit = if self.leds == 0 {
-            0
-        } else {
-            (u64::from(self.leds) * 0x0101_0101_0101_0101) & ranks_of(self.mux)
-        };
-        self.lit.sample(lit);
+        self.lit.sample(u32::from(!self.mux), u32::from(self.leds));
     }
 }
 
@@ -224,7 +220,7 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Seventh)
                 | Bitboard::from_rank(Rank::Eighth),
             keys: [0; 4],
-            lit: Leds::default(),
+            lit: LedSampler::default(),
         };
         let mut cpu = Processor::new(m68k::Model::M68000);
         cpu.reset(&mut mem.bus(&mut pins, &mut io));
@@ -271,7 +267,7 @@ impl Machine {
 
     /// The board LEDs seen lit since the last call.
     pub fn take_lit(&mut self) -> Bitboard {
-        self.io.lit.take()
+        self.io.lit.take(BOARD_SHARE).squares()
     }
 
     /// The LCD's four digits, left to right, as 7-segment patterns.

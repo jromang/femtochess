@@ -22,6 +22,7 @@ use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
+use crate::devices::leds;
 use crate::fidel::{self, Chip, Clocks, DIGITS, Glow, Lines, Machine6502, Recent, Squares, Wiring};
 pub use crate::follow::Halt;
 
@@ -575,14 +576,7 @@ impl Machine {
 
     /// The squares lit in a look: the LED of a square, its file's row and its rank's column.
     pub fn squares(glow: &Glow) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for square in Square::ALL {
-            let (f, r) = (usize::from(square.file()), usize::from(square.rank()));
-            if glow.lit(f, 8 + r, LIT) {
-                lit.add(square);
-            }
-        }
-        lit
+        leds::squares(|f, r| glow.lit(f, 8 + r, LIT))
     }
 
     /// The squares lit in the last four looks, the one now among them.
@@ -596,7 +590,7 @@ impl Machine {
     fn digit(&mut self, row: usize, stop: &dyn Fn() -> bool) -> Result<u8, Halt> {
         self.leds();
         self.run(0.05, stop)?;
-        Ok(self.leds().digit(row, LIT))
+        Ok(self.leds().row(row, LIT) & 0x7f)
     }
 }
 
@@ -681,7 +675,7 @@ impl Machine {
             let glow = self.leds();
             if wanted
                 .iter()
-                .all(|&(row, d)| glow.digit(row, LIT) == DIGITS[usize::from(d.min(9))])
+                .all(|&(row, d)| glow.row(row, LIT) & 0x7f == DIGITS[usize::from(d.min(9))])
             {
                 reached = true;
                 break;

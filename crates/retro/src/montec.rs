@@ -22,6 +22,7 @@ use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
+use crate::devices::led_sampler::LedSampler;
 use crate::devices::pcf2112::Pcf2112;
 pub use crate::follow::Halt;
 
@@ -139,9 +140,7 @@ struct Io {
     occupied: Bitboard,
     /// Keys held down, by bank.
     keys: [u8; 2],
-    /// How many looks found each board LED lit, and the looks.
-    samples: [u16; 64],
-    sampled: u16,
+    samples: LedSampler<8, 64>,
 }
 
 impl Io {
@@ -166,21 +165,8 @@ impl Io {
 
     /// Counts the board LEDs on now.
     fn sample(&mut self) {
-        self.sampled = self.sampled.saturating_add(1);
-        if self.leds == 0 {
-            return;
-        }
-        let selected = !self.mux;
-        for rank in 0..8 {
-            if selected & (1 << rank) != 0 {
-                for file in 0..8 {
-                    if self.leds & (1 << file) != 0 {
-                        let at = rank * 8 + file;
-                        self.samples[at] = self.samples[at].saturating_add(1);
-                    }
-                }
-            }
-        }
+        self.samples
+            .sample(u32::from(!self.mux), u32::from(self.leds));
     }
 
     /// The LCD latch: one output at a time, the PCF2112s' lines among them.
@@ -266,8 +252,7 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Seventh)
                 | Bitboard::from_rank(Rank::Eighth),
             keys: [0; 2],
-            samples: [0; 64],
-            sampled: 0,
+            samples: LedSampler::default(),
         };
         let chip = if model == Model::MonteCarlo4Le {
             Chip::W65c02
@@ -336,16 +321,7 @@ impl Machine {
     /// The board LEDs on in one look of sixteen or more since the last call, as the machine
     /// sees the board.
     pub fn take_lit(&mut self) -> Bitboard {
-        let io = self.cpu.bus();
-        let samples = std::mem::replace(&mut io.samples, [0; 64]);
-        let n = std::mem::take(&mut io.sampled);
-        let mut lit = Bitboard::EMPTY;
-        for (i, &count) in samples.iter().enumerate() {
-            if n > 0 && count > n / 16 {
-                lit.add(Square::new(i as u32));
-            }
-        }
-        lit
+        self.cpu.bus().samples.take(16).squares()
     }
 
     /// The displays' digits as 7-segment patterns, as MAME's outputs `digit0` to `digit7`: the

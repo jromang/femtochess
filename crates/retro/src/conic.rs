@@ -26,7 +26,7 @@ use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::devices::board::{Click, Magnets};
-use crate::devices::leds::{Duty, Matrix};
+use crate::devices::leds::{self, Duty, LedMatrix};
 use crate::devices::pia6821::{Pia, Written};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Hardware};
@@ -95,7 +95,7 @@ struct Io {
     keys: [u8; 8],
     magnets: Magnets,
     now: u64,
-    leds: Matrix<64>,
+    leds: LedMatrix<64>,
 }
 
 impl Io {
@@ -147,12 +147,12 @@ impl Io65 for Io {
                 Written::A(mux) => {
                     self.mux = mux;
                     self.leds
-                        .set(self.now, u32::from(mux), u32::from(self.led_data));
+                        .drive(self.now, u32::from(mux), u32::from(self.led_data));
                 }
                 Written::B(data) => {
                     self.led_data = data;
                     self.leds
-                        .set(self.now, u32::from(self.mux), u32::from(data));
+                        .drive(self.now, u32::from(self.mux), u32::from(data));
                 }
                 Written::None => {}
             },
@@ -186,15 +186,7 @@ pub struct Leds {
 impl Leds {
     /// The squares lit, as the machine sees its board.
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for rank in 0..8u32 {
-            for file in 0..8u32 {
-                if self.duty.lit(rank, file, LIT) {
-                    lit.add(Square::from_coords(File::new(file), Rank::new(rank)));
-                }
-            }
-        }
-        lit
+        leds::squares(|file, rank| self.duty.lit(rank, file, LIT))
     }
 }
 
@@ -266,7 +258,7 @@ impl Machine {
             keys,
             magnets: Magnets::start(),
             now: 0,
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
         };
         Machine {
             core: Core::new(Chip::Nmos, mem, io),

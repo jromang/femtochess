@@ -20,8 +20,9 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories, Squares};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -113,7 +114,7 @@ struct Io {
     /// P26 and P27: the 210's frequency selection.
     freq: u8,
     squares: Squares,
-    lamps: Lamps,
+    lamps: LedMatrix<256>,
     now: u64,
 }
 
@@ -148,12 +149,12 @@ impl Io63 for Io {
             2 => {
                 self.rows = !value >> 3 & 7;
                 self.lamps
-                    .drive(self.now, u16::from(self.rows), u16::from(self.mux));
+                    .drive(self.now, u32::from(self.rows), u32::from(self.mux));
             }
             6 => {
                 self.mux = !value;
                 self.lamps
-                    .drive(self.now, u16::from(self.rows), u16::from(self.mux));
+                    .drive(self.now, u32::from(self.rows), u32::from(self.mux));
             }
             _ => {}
         }
@@ -176,9 +177,8 @@ const PRESSED: f64 = 0.15;
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The LEDs at the last look.
-    last: Option<Lights>,
+    last: Option<Duty<256>>,
     /// The board is turned around: the machine plays White from the top.
     turned: bool,
 }
@@ -200,7 +200,7 @@ impl Machine {
                 0
             },
             squares: Squares::default(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(16),
             now: 0,
         };
         // The mask ROM at $C000; the RAM read at $4000 to $BFFF, written to $7FFF.
@@ -215,7 +215,6 @@ impl Machine {
         Machine {
             model,
             core: Core::new(Variant::Hd6301Y0, io, CRYSTAL, memories),
-            looked: 0,
             last: None,
             turned: false,
         }
@@ -255,10 +254,9 @@ impl Machine {
 
     /// The LEDs since the last look: row 0 the status LEDs, row 1 the ranks' (column 0 the
     /// first), row 2 the files' (column 0 the a-file).
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lamps.take(since, now)
+        self.core.board.lamps.look(now)
     }
 }
 
@@ -301,7 +299,7 @@ impl Machine {
     }
 
     /// The squares lit by a file's LED and a rank's, on the machine's board.
-    fn lit_squares(leds: &Lights) -> Bitboard {
+    fn lit_squares(leds: &Duty<256>) -> Bitboard {
         let mut lit = Bitboard::EMPTY;
         for f in 0..8usize {
             if leds.duty(2, f) <= LIT {

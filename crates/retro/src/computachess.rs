@@ -4,7 +4,7 @@
 use crate::{
     cpu::hmcs40::{Bus, Part},
     devices::board::Buttons,
-    devices::leds::Matrix,
+    devices::leds::LedMatrix,
     follow::{Clocked, Halt, Hands, Shown},
     hmcs::{self, Core},
     opponent::{Program, number_in},
@@ -46,7 +46,7 @@ impl Model {
 struct Io {
     model: Model,
     buttons: Buttons,
-    leds: Matrix<16>,
+    leds: LedMatrix<16>,
     keys: [u8; 2],
     mux: u8,
     rows: u8,
@@ -57,7 +57,7 @@ impl Io {
         u8::from(self.keys[0] & self.mux == 0) | (u8::from(self.keys[1] & self.mux == 0) << 1)
     }
     fn display(&mut self) {
-        self.leds.set(self.now, self.rows.into(), self.mux.into());
+        self.leds.drive(self.now, self.rows.into(), self.mux.into());
     }
 }
 impl Bus for Io {
@@ -116,7 +116,7 @@ impl Bus for Io {
     }
     fn write_d(&mut self, value: u16) {
         if self.model.scisys() {
-            self.leds.set(self.now, 1, u32::from(!value));
+            self.leds.drive(self.now, 1, u32::from(!value));
         } else {
             self.rows = (!value >> 2) as u8 & 3;
             self.display();
@@ -144,7 +144,7 @@ impl Machine {
         let io = Io {
             model,
             buttons: Buttons::default(),
-            leds: Matrix::new(if model.scisys() { 16 } else { 8 }),
+            leds: LedMatrix::new(if model.scisys() { 16 } else { 8 }),
             keys: [0; 2],
             mux: 0,
             rows: 0,
@@ -260,11 +260,15 @@ impl PressureBoard for Machine {
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let d = self.core.board.leds.look(self.core.cycles());
         if self.core.board.model.scisys() {
-            let file = (0..8).find(|&i| d.lit(0, 7 - i, 0.01));
-            let rank = (0..8).find(|&i| d.lit(0, 8 + i, 0.01));
+            let file = (0..8).find(|&i| d.lit(0, 7 - i as usize, 0.01));
+            let rank = (0..8).find(|&i| d.lit(0, 8 + i as usize, 0.01));
             return (file.zip(rank).map(|(f, r)| Square::new(r * 8 + f)), None);
         }
-        let coord = |row| (0..8).find(|&col| d.lit(row, col, 0.01)).map(|i| 7 - i);
+        let coord = |row| {
+            (0..8u32)
+                .find(|&col| d.lit(row, col as usize, 0.01))
+                .map(|col| 7 - col)
+        };
         (
             coord(0).zip(coord(1)).map(|(f, r)| Square::new(r * 8 + f)),
             None,

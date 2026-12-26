@@ -20,6 +20,7 @@
 use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Mem, Memory, Pins};
+use crate::devices::leds::{self, Duty, LedMatrix};
 use crate::m6502;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
@@ -309,6 +310,9 @@ impl Via {
     }
 }
 
+/// The 74145's nine rows of twelve LEDs.
+const LEDS: usize = 9 * 12;
+
 /// The I/O the CPU sees: the VIA and what it drives.
 #[derive(Clone)]
 struct Io {
@@ -329,10 +333,7 @@ struct Io {
     /// The VIA's time, in CPU cycles, brought up to date; CPU cycles a VIA cycle lasts.
     via_at: u64,
     divider: u64,
-    /// When the LEDs' on-times were last brought up to date.
-    since: u64,
-    /// Cycles each LED was on since the last look: row (0 to 8) × 12 + column.
-    on: Vec<u64>,
+    leds: LedMatrix<LEDS>,
 }
 
 impl Io {
@@ -371,28 +372,8 @@ impl Io {
         !data
     }
 
-    /// Adds the time since the last change to the LEDs that were on.
-    fn settle(&mut self) {
-        let elapsed = self.now.saturating_sub(self.since);
-        self.since = self.now;
-        if elapsed == 0 {
-            return;
-        }
-        for row in 0..9 {
-            if self.led_rows & (1 << row) == 0 {
-                continue;
-            }
-            for column in 0..12 {
-                if self.led_data & (1 << column) != 0 {
-                    self.on[row * 12 + column] += elapsed;
-                }
-            }
-        }
-    }
-
     /// What the VIA's ports drive now: the 74145, the LED latch and its groups.
     fn ports_changed(&mut self) {
-        self.settle();
         let b = self.via.port_b();
         self.mux = b & 0x0f;
         self.led_rows = (1u16 << self.mux) & 0x1ff;
@@ -407,6 +388,8 @@ impl Io {
         }
         let latch = u16::from(self.led_latch);
         self.led_data = (self.led_data & !mask) | ((latch << 8 | latch) & mask);
+        self.leds
+            .drive(self.now, u32::from(self.led_rows), u32::from(self.led_data));
     }
 
     fn via_register(address: u16) -> Option<u8> {
@@ -513,7 +496,7 @@ impl Core {
 /// The board LEDs over a look: the share of the time each was on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Leds {
-    duty: Vec<f32>,
+    duty: Duty<LEDS>,
 }
 
 /// An LED on for this share of a look is lit: nine rows share the time, and a move's square
@@ -522,23 +505,12 @@ const LIT: f32 = 0.02;
 
 impl Leds {
     fn lit(&self, row: usize, column: usize) -> bool {
-        self.duty[row * 12 + column] > LIT
+        self.duty.lit(row, column, LIT)
     }
 
     /// The squares lit.
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for file in 0..8 {
-            for rank in 0..8 {
-                if self.lit(file, rank) {
-                    lit.add(Square::from_coords(
-                        File::new(file as u32),
-                        Rank::new(rank as u32),
-                    ));
-                }
-            }
-        }
-        lit
+        leds::squares(|file, rank| self.lit(file, rank))
     }
 
     /// The status LED `column` (the row of the keys' line).
@@ -552,7 +524,6 @@ impl Leds {
 pub struct Machine {
     model: Model,
     cpu: Core,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -593,8 +564,7 @@ impl Machine {
             now: 0,
             via_at: 0,
             divider: model.via_divider(),
-            since: 0,
-            on: vec![0; 9 * 12],
+            leds: LedMatrix::new(12),
         };
         let mut cpu = Core {
             cpu: Cpu65::new(if model.v2() {
@@ -606,11 +576,7 @@ impl Machine {
             io,
         };
         cpu.cpu.reset(&mut cpu.mem.bus(&mut cpu.io));
-        Machine {
-            model,
-            cpu,
-            looked: 0,
-        }
+        Machine { model, cpu }
     }
 
     /// Presses a key for two thirds of `seconds`, then lets it go for the rest.
@@ -640,14 +606,8 @@ impl Machine {
     /// The LEDs since the last look.
     pub fn leds(&mut self) -> Leds {
         let now = self.cpu.cycles();
-        let io = self.cpu.io();
-        io.now = now;
-        io.settle();
-        let span = (now - self.looked).max(1) as f32;
-        self.looked = now;
-        let on = std::mem::replace(&mut self.cpu.io().on, vec![0; 9 * 12]);
         Leds {
-            duty: on.iter().map(|&t| t as f32 / span).collect(),
+            duty: self.cpu.io().leds.look(now),
         }
     }
 }

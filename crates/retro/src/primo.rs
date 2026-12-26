@@ -21,8 +21,9 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories, Squares};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -144,28 +145,36 @@ impl Key {
 /// The LCD of the Primo, Supremo, Super Nova, VIP and Super VIP: four commons, ten segments,
 /// on-times added up as the program drives them (MAME's `lcd_pwm`, `s<common>.<segment>`).
 /// Digit `n` (0 to 3, left to right) is segments `2n` and `2n + 1`.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Lcd {
-    lamps: Lamps,
+    segments: LedMatrix<40>,
+}
+
+impl Default for Lcd {
+    fn default() -> Self {
+        Lcd {
+            segments: LedMatrix::new(10),
+        }
+    }
 }
 
 impl Lcd {
     /// The commons `select` (bit n for common n) take segments `data`, at `now`.
     #[inline]
     pub(crate) fn drive(&mut self, now: u64, select: u8, data: u16) {
-        self.lamps
-            .drive(now, u16::from(select & 0x0f), data & 0x3ff);
+        self.segments
+            .drive(now, u32::from(select & 0x0f), u32::from(data & 0x3ff));
     }
 
-    pub(crate) fn take(&mut self, since: u64, now: u64) -> Lights {
-        self.lamps.take(since, now)
+    pub(crate) fn look(&mut self, now: u64) -> Duty<40> {
+        self.segments.look(now)
     }
 }
 
 /// The LCD's digits, left to right, as 7-segment patterns (bit 0 segment a … bit 6 g), from
 /// its segments' duty over a look (Ronco's interfaces: `s0.1` a, `s1.1` b, `s2.1` c, `s3.0` d,
 /// `s2.0` e, `s0.0` f, `s1.0` g for the first digit).
-pub(crate) fn lcd_digits(lcd: &Lights, lit: f32) -> [u8; 4] {
+pub(crate) fn lcd_digits(lcd: &Duty<40>, lit: f32) -> [u8; 4] {
     const SEGMENTS: [(usize, usize); 7] = [(0, 1), (1, 1), (2, 1), (3, 0), (2, 0), (0, 0), (1, 0)];
     std::array::from_fn(|n| {
         SEGMENTS
@@ -189,7 +198,7 @@ struct Io {
     lcd_strobe: bool,
     keys: [u8; 2],
     squares: Squares,
-    leds: Lamps,
+    leds: LedMatrix<256>,
     lcd: Lcd,
     now: u64,
 }
@@ -198,8 +207,8 @@ impl Io {
     fn update_leds(&mut self) {
         self.leds.drive(
             self.now,
-            u16::from(self.select >> 4 & 3),
-            u16::from(self.led_data),
+            u32::from(self.select >> 4 & 3),
+            u32::from(self.led_data),
         );
     }
 }
@@ -273,9 +282,8 @@ const PRESSED: f64 = 0.35;
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The LCD at the last look.
-    last_lcd: Option<Lights>,
+    last_lcd: Option<Duty<40>>,
     /// The last square pressed.
     last_pressed: Option<Square>,
 }
@@ -294,7 +302,7 @@ impl Machine {
             lcd_strobe: false,
             keys: [0; 2],
             squares: Squares::default(),
-            leds: Lamps::default(),
+            leds: LedMatrix::new(16),
             lcd: Lcd::default(),
             now: 0,
         };
@@ -317,7 +325,6 @@ impl Machine {
         Machine {
             model,
             core: Core::new(variant, io, model.crystal(), memories),
-            looked: 0,
             last_lcd: None,
             last_pressed: None,
         }
@@ -358,11 +365,10 @@ impl Machine {
 
     /// The LEDs and the LCD since the last look: LED row 0 the ranks (column 0 the eighth),
     /// row 1 the files (column 0 the a-file); the LCD's commons and segments.
-    pub fn leds_and_lcd(&mut self) -> (Lights, Lights) {
+    pub fn leds_and_lcd(&mut self) -> (Duty<256>, Duty<40>) {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
         let board = &mut self.core.board;
-        (board.leds.take(since, now), board.lcd.take(since, now))
+        (board.leds.look(now), board.lcd.look(now))
     }
 
     /// The LCD's four digits since the last look, left to right, as 7-segment patterns.
@@ -473,7 +479,7 @@ impl Machine {
     }
 
     /// The squares the LEDs show: a file's LED and a rank's.
-    fn lit_squares(leds: &Lights) -> Bitboard {
+    fn lit_squares(leds: &Duty<256>) -> Bitboard {
         let mut lit = Bitboard::EMPTY;
         for file in 0..8usize {
             if leds.duty(1, file) <= LIT {

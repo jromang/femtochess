@@ -2,10 +2,10 @@
 //! hegenerglaser/excalibur.cpp (BSD-3-Clause, hap). Keys and promotion follow
 //! Sandro Ronco's excal.lua.
 use crate::brikett::Lcd;
+use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 use crate::devices::pia6821::{Pia, Written};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
-use crate::run68k::{Leds, ranks_of};
 use std::sync::Arc;
 
 use m68k::{Processor, Size};
@@ -34,7 +34,7 @@ struct Io {
     lcd: Lcd,
     mux: u8,
     leds: u8,
-    seen: Leds,
+    seen: LedSampler<8, 64>,
     occupied: Bitboard,
     keys: [u8; 4],
     // Both programs use PTM timer 3 in continuous mode, internal clock / 8.
@@ -239,7 +239,7 @@ impl SensorBoard for Machine {
     }
 
     fn shown_move(&mut self, position: &Chess) -> Option<Move> {
-        let lit = self.io.seen.take();
+        let lit = self.io.seen.take(BOARD_SHARE).squares();
         let from = (lit & position.us()).single_square()?;
         let to = (lit & !position.us()).single_square()?;
         move_from_to(position, from, to, None)
@@ -256,9 +256,9 @@ impl Clocked for Machine {
             let count = (end.min(self.io.tick) - self.io.now).min(4099) as u32;
             let (cpu, mut bus) = self.bus();
             self.io.now += u64::from(bus68k::run_slice(cpu, &mut bus, count));
-            self.io.seen.sample(
-                ranks_of(self.io.mux) & u64::from(self.io.leds).wrapping_mul(0x0101010101010101),
-            );
+            self.io
+                .seen
+                .sample(u32::from(!self.io.mux), u32::from(self.io.leds));
             if bus68k::halted(&self.cpu) {
                 return Err(Halt::Crashed);
             }

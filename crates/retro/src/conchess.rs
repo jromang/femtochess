@@ -27,10 +27,10 @@ use std::sync::Arc;
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::{Bitboard, Square};
 
 use crate::devices::board::{Click, Magnets};
-use crate::devices::leds::{Duty, Matrix};
+use crate::devices::leds::{self, Duty, LedMatrix};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Every, Hardware};
 
@@ -173,7 +173,7 @@ struct Io {
     magnets: Magnets,
     tick: Every,
     now: u64,
-    leds: Matrix<LEDS>,
+    leds: LedMatrix<LEDS>,
 }
 
 impl Io {
@@ -211,7 +211,7 @@ impl Io65 for Io {
                     mux &= 9;
                 }
                 self.mux = mux;
-                self.leds.set(self.now, 1 << mux, u32::from(value));
+                self.leds.drive(self.now, 1 << mux, u32::from(value));
             }
             _ => {}
         }
@@ -243,19 +243,11 @@ pub struct Leds {
 impl Leds {
     /// The squares lit.
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for file in 0..8u32 {
-            for rank in 0..8u32 {
-                if self.duty.lit(8 - file, rank, LIT) {
-                    lit.add(Square::from_coords(File::new(file), Rank::new(rank)));
-                }
-            }
-        }
-        lit
+        leds::squares(|file, rank| self.duty.lit(8 - file, rank, LIT))
     }
 
     /// The status LED `col` of line 0 or 9.
-    pub fn status(&self, line: u32, col: u32) -> bool {
+    pub fn status(&self, line: usize, col: usize) -> bool {
         self.duty.lit(line, col, LIT)
     }
 
@@ -305,7 +297,7 @@ impl Machine {
             magnets: Magnets::start(),
             tick: Every::cycles(model.irq_period()),
             now: 0,
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
         };
         Machine {
             model,
@@ -387,10 +379,10 @@ impl Machine {
     pub fn shown_level(&mut self, stop: &dyn Fn() -> bool) -> Result<Option<Level>, Halt> {
         self.press(Key::Level, 0.5, stop)?;
         let leds = self.look_leds(stop)?;
-        let shown = (0..6u32).find(|&col| leds.status(9, col)).map(|col| {
+        let shown = (0..6).find(|&col| leds.status(9, col)).map(|col| {
             let digit = col as u8 + 1;
             // A steady LED is on for a tenth of the time, a flashing one for half of that.
-            let steady = leds.duty.share(9, col) > 0.07;
+            let steady = leds.duty.duty(9, col) > 0.07;
             match (digit, steady) {
                 (6, false) => Level::Analysis,
                 (6, true) => Level::Mate,

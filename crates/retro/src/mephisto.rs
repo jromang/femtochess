@@ -29,6 +29,7 @@ use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{blank_image, put};
+use crate::devices::led_sampler::LedSampler;
 pub use crate::follow::Halt;
 use crate::follow::{Clocked, Hands, Shown};
 
@@ -284,9 +285,8 @@ struct Io {
     keys: [u8; 2],
     /// Board LEDs seen lit since the last look.
     lit: u64,
-    /// How many samples found each board LED lit since the last look, and the samples.
-    samples: [u16; 64],
-    sampled: u16,
+    /// The board LEDs at each look: which are lit steadily.
+    samples: LedSampler<8, 64>,
 }
 
 impl Io {
@@ -328,21 +328,8 @@ impl Io {
 
     /// Counts the board LEDs on now.
     fn sample(&mut self) {
-        self.sampled = self.sampled.saturating_add(1);
-        if self.leds == 0 {
-            return;
-        }
-        let selected = !self.mux;
-        for rank in 0..8 {
-            if selected & (1 << rank) != 0 {
-                for file in 0..8 {
-                    if self.leds & (1 << file) != 0 {
-                        let at = rank * 8 + file;
-                        self.samples[at] = self.samples[at].saturating_add(1);
-                    }
-                }
-            }
-        }
+        self.samples
+            .sample(u32::from(!self.mux), u32::from(self.leds));
     }
 
     #[inline]
@@ -499,8 +486,7 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Eighth),
             keys: [0; 2],
             lit: 0,
-            samples: [0; 64],
-            sampled: 0,
+            samples: LedSampler::default(),
         };
         let mut io = io;
         let mut cpu = Cpu::new();
@@ -548,22 +534,13 @@ impl Machine {
         self.run(seconds, stop)
     }
 
-    /// The board LEDs seen lit since the last call.
     /// The board LEDs on in one sample of sixteen or more since the last call (the
     /// multiplexing's passing glimmers left out).
     pub fn take_steady(&mut self) -> Bitboard {
-        let io = &mut self.io;
-        let samples = std::mem::replace(&mut io.samples, [0; 64]);
-        let n = std::mem::take(&mut io.sampled);
-        let mut lit = Bitboard::EMPTY;
-        for (i, &count) in samples.iter().enumerate() {
-            if n > 0 && count > n / 16 {
-                lit.add(Square::new(i as u32));
-            }
-        }
-        lit
+        self.io.samples.take(16).squares()
     }
 
+    /// The board LEDs seen lit since the last call.
     pub fn take_lit(&mut self) -> Bitboard {
         Bitboard(std::mem::take(&mut self.io.lit))
     }

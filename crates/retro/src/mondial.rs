@@ -26,9 +26,11 @@ use std::sync::Arc;
 use crate::bus65::{Io65, Mem, Memory};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use shakmaty::{File, Rank, Square};
+use shakmaty::Square;
 
 use crate::cmos65::{Chip, Core, blank_image, put};
+use crate::devices::led_sampler::LedSampler;
+use crate::devices::leds;
 use crate::devices::pcf2112::Pcf2112;
 pub use crate::follow::Halt;
 
@@ -260,9 +262,7 @@ struct Io {
     pressed: Option<Square>,
     /// Keys held down, by port.
     keys: [u8; 4],
-    /// How many looks found each LED lit (row × 8 + column), and the looks.
-    samples: [u16; 64],
-    sampled: u16,
+    samples: LedSampler<8, 64>,
 }
 
 impl Io {
@@ -316,21 +316,8 @@ impl Io {
 
     /// Counts the LEDs on now.
     fn sample(&mut self) {
-        self.sampled = self.sampled.saturating_add(1);
         let (rows, columns) = self.led_lines();
-        if rows == 0 || columns == 0 {
-            return;
-        }
-        for row in 0..8 {
-            if rows & (1 << row) != 0 {
-                for column in 0..8 {
-                    if columns & (1 << column) != 0 {
-                        let at = row * 8 + column;
-                        self.samples[at] = self.samples[at].saturating_add(1);
-                    }
-                }
-            }
-        }
+        self.samples.sample(u32::from(rows), u32::from(columns));
     }
 
     /// The Super Mondials' LCD latch: one output at a time, the PCF2112s' lines among them.
@@ -522,8 +509,7 @@ impl Machine {
             lcd: 0,
             pressed: None,
             keys: [0; 4],
-            samples: [0; 64],
-            sampled: 0,
+            samples: LedSampler::default(),
         };
         Machine {
             model,
@@ -574,16 +560,6 @@ impl Machine {
         self.run(seconds, stop)
     }
 
-    /// The LEDs since the last call: how many looks found each lit (row × 8 + column), and
-    /// the looks.
-    pub fn take_samples(&mut self) -> ([u16; 64], u16) {
-        let io = self.cpu.bus();
-        (
-            std::mem::replace(&mut io.samples, [0; 64]),
-            std::mem::take(&mut io.sampled),
-        )
-    }
-
     /// The displays' digits as 7-segment patterns, as MAME's outputs `digit0` to `digit7`: the
     /// Super Mondials' upper display, then the lower; Modena's four, its rightmost first.
     pub fn digits(&self) -> [u8; 8] {
@@ -623,20 +599,15 @@ pub struct Lines {
 impl Lines {
     /// The square shown: one file and one rank lit.
     pub fn square(&self) -> Option<Square> {
-        (self.files.is_power_of_two() && self.ranks.is_power_of_two()).then(|| {
-            Square::from_coords(
-                File::new(self.files.trailing_zeros()),
-                Rank::new(self.ranks.trailing_zeros()),
-            )
-        })
+        leds::crossing(self.files, self.ranks)
     }
 }
 
 impl Machine {
     /// The LEDs since the last call.
     pub fn lines(&mut self) -> Lines {
-        let (samples, n) = self.take_samples();
-        let lit = |row: usize, column: usize| n > 0 && samples[row * 8 + column] > n / 16;
+        let leds = self.cpu.bus().samples.take(16);
+        let lit = |row: usize, column: usize| leds.on(row, column);
         let mut lines = Lines::default();
         for i in 0..8 {
             let (file, rank, status) = match self.model.board() {

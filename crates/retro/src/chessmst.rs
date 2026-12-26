@@ -24,11 +24,12 @@ use shakmaty::{Bitboard, Chess, File, Move, Rank, Role, Square};
 
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
+use crate::devices::led_sampler::{LedSampler, Lit};
 use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use crate::run80::{Line, Lit, Memories, Sampler, Signal, Timebase};
+use crate::run80::{Line, Memories, Signal, Timebase};
 
 models! {
     /// The machines of these drivers, by their MAME set.
@@ -144,9 +145,9 @@ struct Panel {
     files: [u8; 8],
     keys: [u8; 2],
     /// The board's LEDs: a row a file, a column a rank.
-    leds: Sampler,
+    leds: LedSampler<32, 512>,
     /// The Diamond's digits: a row a digit, a column a segment.
-    digits: Sampler,
+    digits: LedSampler<32, 512>,
 }
 
 impl Default for Panel {
@@ -155,8 +156,8 @@ impl Default for Panel {
         Panel {
             files: [0xc3; 8],
             keys: [0; 2],
-            leds: Sampler::default(),
-            digits: Sampler::default(),
+            leds: LedSampler::default(),
+            digits: LedSampler::default(),
         }
     }
 }
@@ -261,7 +262,9 @@ impl Io80 for CmIo {
 
     fn sample(&mut self) {
         let leds = self.led_data[0] | self.led_data[1];
-        self.panel.leds.sample(self.matrix & 0xff, u32::from(leds));
+        self.panel
+            .leds
+            .sample(u32::from(self.matrix & 0xff), u32::from(leds));
     }
 
     fn take_int(&mut self) -> Option<bool> {
@@ -400,10 +403,10 @@ impl Io80 for DmIo {
     fn sample(&mut self) {
         self.panel
             .leds
-            .sample(self.matrix & 0xff, u32::from(self.led_data));
+            .sample(u32::from(self.matrix & 0xff), u32::from(self.led_data));
         self.panel
             .digits
-            .sample(u16::from(self.digit_select), self.segments());
+            .sample(u32::from(self.digit_select), self.segments());
     }
 
     /// The 555 on strobe B; the program's selection written again (MAME's workaround: the
@@ -567,7 +570,7 @@ impl Machine {
     /// The board's LEDs lit over the look since the last call: the square a piece goes to is
     /// lit dimly (an eighth of the time of the piece's).
     pub fn leds(&mut self) -> Bitboard {
-        let lit: Lit = self.panel().leds.take(500, 16);
+        let lit: Lit = self.panel().leds.take_bright(500, 16);
         let mut squares = Bitboard::EMPTY;
         for file in 0..8u32 {
             let ranks = lit.row(file as usize);
@@ -583,7 +586,7 @@ impl Machine {
     /// The Diamond's four digits over the look since the last call, left to right, as
     /// 16-segment patterns in MAME's order (bit 16 the dot).
     pub fn display(&mut self) -> [u32; 4] {
-        let lit: Lit = self.panel().digits.take(50, 4);
+        let lit: Lit = self.panel().digits.take_bright(50, 4);
         std::array::from_fn(|digit| lit.row(digit))
     }
 }

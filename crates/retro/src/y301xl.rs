@@ -20,8 +20,9 @@ use shakmaty::{File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories, Squares};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 
@@ -91,7 +92,7 @@ struct Io {
     control: u8,
     keys: [u8; 2],
     squares: Squares,
-    lamps: Lamps,
+    lamps: LedMatrix<256>,
     now: u64,
 }
 
@@ -100,7 +101,7 @@ impl Io {
         let rows = !self.control;
         let select = (rows >> 4 & 3) | (rows & 4);
         self.lamps
-            .drive(self.now, u16::from(select), u16::from(self.mux));
+            .drive(self.now, u32::from(select), u32::from(self.mux));
     }
 }
 
@@ -155,7 +156,6 @@ const PRESSED: f64 = 0.15;
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -169,7 +169,7 @@ impl Machine {
             control: 0xff,
             keys: [0; 2],
             squares: Squares::default(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(16),
             now: 0,
         };
         // The mask ROM at $F000.
@@ -181,7 +181,6 @@ impl Machine {
         Machine {
             model,
             core: Core::new(Variant::Hd6301X0, io, CRYSTAL, memories),
-            looked: 0,
         }
     }
 
@@ -214,10 +213,9 @@ impl Machine {
 
     /// The LEDs since the last look: row 0 the files' (column 0 the a-file), row 1 the ranks'
     /// (column 0 the first), row 2 the green LED's.
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lamps.take(since, now)
+        self.core.board.lamps.look(now)
     }
 }
 
@@ -237,7 +235,7 @@ const LEVELS: u8 = 16;
 
 impl Machine {
     /// The square the LEDs show: one file's LED and one rank's.
-    fn lit_square(leds: &Lights) -> Option<Square> {
+    fn lit_square(leds: &Duty<256>) -> Option<Square> {
         let file = (0..8usize).filter(|&f| leds.duty(0, f) > LIT);
         let rank = (0..8usize).filter(|&r| leds.duty(1, r) > LIT);
         let (mut file, mut rank) = (file.peekable(), rank.peekable());

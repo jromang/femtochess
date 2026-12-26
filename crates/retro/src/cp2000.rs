@@ -20,10 +20,11 @@ use std::sync::Arc;
 use shakmaty::{CastlingSide, Role, Square};
 
 use crate::cpu::f8::{self, Chip, Timer};
-use crate::fairchild::{self, Board, Core};
+use crate::devices::leds::LedMatrix;
+use crate::fairchild::{Board, Core};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
-use crate::r65c02::{Lamps, Press};
+use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -39,7 +40,7 @@ pub const CLOCK: u64 = 2_750_000;
 impl Model {
     /// The 4 KB of ROM, from the set's ROM (`rom::load_set`).
     pub fn image(self, set: &[u8]) -> Arc<[u8; 0x1000]> {
-        fairchild::image(&[(0, set)])
+        crate::image::placed(&[(0, set)])
     }
 }
 
@@ -124,7 +125,7 @@ struct Io {
     keys: [u8; 4],
     pressed: Press,
     timer: Timer,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -141,7 +142,7 @@ impl Io {
             | bit(6) << 1
             | bit(7);
         self.lamps
-            .drive(self.now, u16::from(self.select & 0x0f), segments);
+            .drive(self.now, u32::from(self.select & 0x0f), u32::from(segments));
     }
 
     fn input(&self) -> u8 {
@@ -237,7 +238,6 @@ impl Board for Io {
 #[derive(Clone)]
 pub struct Machine {
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -253,12 +253,11 @@ impl Machine {
             keys: [0; 4],
             pressed: Press::default(),
             timer: Timer::new(Chip::F3853),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         Machine {
             core: Core::new(io, CLOCK),
-            looked: 0,
         }
     }
 
@@ -290,10 +289,8 @@ impl Machine {
     /// bit 6 g).
     pub fn display(&mut self) -> [u8; 4] {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        let leds = self.core.board.lamps.take(since, now);
-        let lit = fairchild::lit(&leds, 4);
-        [lit[0], lit[1], lit[2], lit[3]]
+        let leds = self.core.board.lamps.look(now);
+        leds.brightest()
     }
 }
 

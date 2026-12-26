@@ -2,11 +2,12 @@
 //! (BSD-3-Clause, hap). Keys and promotion follow Sandro Ronco's ckmaster.lua.
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
+use crate::devices::led_sampler::LedSampler;
 use crate::follow::{Clocked, Halt, Hands, Shown};
 use crate::opponent::{Program, number_in};
 use crate::player::pressure::{self, PressureBoard};
 use crate::rom::VerifiedSet;
-use crate::run80::{Line, Memories, Sampler, Signal, Timebase};
+use crate::run80::{Line, Memories, Signal, Timebase};
 use shakmaty::{Chess, Move, Role, Square};
 
 // Approximate the extra M1 wait on the 4 MHz Z80 at eight T states per fetch.
@@ -25,7 +26,7 @@ fn swap(value: usize, bits: &[u8]) -> usize {
 struct Io {
     control: u8,
     keys: [u8; 10],
-    lamps: Box<Sampler>,
+    lamps: Box<LedSampler<32, 512>>,
 }
 
 impl Io80 for Io {
@@ -115,9 +116,9 @@ impl Machine {
         }
         for _ in 0..8 {
             self.press(9, 64, 1., stop)?;
-            self.io.lamps.take(100, 10);
+            self.io.lamps.take_bright(100, 10);
             Clocked::run(self, 0.2, stop)?;
-            let lit = self.io.lamps.take(100, 10);
+            let lit = self.io.lamps.take_bright(100, 10);
             if (0..8).filter(|&i| lit.row(i) & 1 != 0).count() == usize::from(level) {
                 return Ok(());
             }
@@ -173,7 +174,7 @@ impl PressureBoard for Machine {
         false
     }
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
-        let lit = self.io.lamps.take(100, 10);
+        let lit = self.io.lamps.take_bright(100, 10);
         let single = |mask| {
             let mut rows = (0..8).filter(|&i| lit.row(i) & mask != 0);
             rows.next().filter(|_| rows.next().is_none())

@@ -22,9 +22,9 @@ use std::sync::Arc;
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::Square;
 
-use crate::devices::leds::{Duty, Matrix};
+use crate::devices::leds::{self, Duty, LedMatrix, eight};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Every, Hardware};
 
@@ -135,7 +135,7 @@ struct Io {
     release: u64,
     tick: Every,
     now: u64,
-    leds: Matrix<LEDS>,
+    leds: LedMatrix<LEDS>,
 }
 
 impl Io {
@@ -180,7 +180,7 @@ impl Io65 for Io {
         } else if address == 0x4000 {
             self.mux = value & 0x0f;
             self.leds
-                .set(self.now, 1 << self.mux, u32::from(!value >> 4 & 7));
+                .drive(self.now, 1 << self.mux, u32::from(!value >> 4 & 7));
         }
     }
 }
@@ -216,27 +216,12 @@ pub struct Leds {
 }
 
 impl Leds {
-    /// The ranks lit beside the board.
-    pub fn ranks(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&r| self.duty.lit(r, 1, LIT))
-            .fold(Bitboard::EMPTY, |b, r| {
-                b | Bitboard::from_rank(Rank::new(r))
-            })
-    }
-
-    /// The files lit below the board.
-    pub fn files(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&f| self.duty.lit(f, 0, LIT))
-            .fold(Bitboard::EMPTY, |b, f| {
-                b | Bitboard::from_file(File::new(f))
-            })
-    }
-
     /// The square shown: one rank and one file lit.
     pub fn square(&self) -> Option<Square> {
-        (self.ranks() & self.files()).single_square()
+        leds::crossing(
+            eight(|file| self.duty.lit(file, 0, LIT)),
+            eight(|rank| self.duty.lit(rank, 1, LIT)),
+        )
     }
 
     /// The promotion's piece the status LEDs show.
@@ -283,7 +268,7 @@ impl Machine {
             release: 0,
             tick: Every::cycles(period),
             now: 0,
-            leds: Matrix::new(3),
+            leds: LedMatrix::new(3),
         };
         let chip = if model.turbostar() {
             Chip::Rockwell

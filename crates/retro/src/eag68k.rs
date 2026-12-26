@@ -36,7 +36,9 @@ use std::sync::Arc;
 use m68k::{IackResponse, Processor, Size};
 use shakmaty::{Bitboard, File, Rank, Square};
 
-use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins, Shared};
+use crate::bus68k::{self, Bus68k, Io68k, Pins, Shared};
+use crate::devices::leds;
+use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
@@ -677,7 +679,7 @@ struct Io {
     occupied: Bitboard,
     /// The pressure sensors: the square pressed now.
     pressed: Option<Square>,
-    matrix: Matrix,
+    matrix: SteadyLeds,
     /// The periodic interrupt's pulse.
     irq: bool,
     /// The cycle the slice started at, and the cycles run in it.
@@ -902,7 +904,7 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Seventh)
                 | Bitboard::from_rank(Rank::Eighth),
             pressed: None,
-            matrix: Matrix::new(model.clock() * GAP_MS / 1000),
+            matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
             irq: false,
             base: 0,
             elapsed: 0,
@@ -1257,7 +1259,7 @@ impl Io68k for Port {
 #[derive(Clone, Debug)]
 pub struct Leds {
     kind: Kind,
-    look: bus68k::Look,
+    look: Glow,
     /// The segments each line showed last.
     digits: [u8; 16],
 }
@@ -1265,12 +1267,12 @@ pub struct Leds {
 impl Leds {
     /// The share of the look the LED of `line` and `bit` (of the LED byte) was on.
     pub fn duty(&self, line: usize, bit: usize) -> f32 {
-        self.look.duty[(line * 8 + bit) & 127]
+        self.look.duty(line, bit)
     }
 
     /// The LED of `line` and `bit` was on all through the look.
     pub fn steady(&self, line: usize, bit: usize) -> bool {
-        self.look.steady[(line * 8 + bit) & 127]
+        self.look.steady(line, bit)
     }
 
     /// The square of `line` and `bit`: the Excel's lines are its files, rank 1 the LED byte's
@@ -1286,15 +1288,13 @@ impl Leds {
 
     /// The squares lit all through the look.
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for line in 0..8 {
-            for bit in 0..8 {
-                if self.steady(line, bit) {
-                    lit.add(self.square(line, bit));
-                }
+        leds::squares(|file, rank| {
+            if self.kind == Kind::Excel {
+                self.steady(file, rank)
+            } else {
+                self.steady(rank, 7 - file)
             }
-        }
-        lit
+        })
     }
 
     /// The piece the Elite Avant Garde's row of LEDs beside the board shows (the piece moved,

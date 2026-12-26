@@ -11,11 +11,12 @@ use shakmaty::{CastlingSide, Chess, File, Move, Position, Role, Square};
 use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::i8080;
 use crate::devices::i8255::I8255;
+use crate::devices::led_sampler::{LedSampler, Lit};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::player::keypad::{self, FILES, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::rom::VerifiedSet;
-use crate::run80::{Lit, Memories, Sampler, Timebase};
+use crate::run80::{Memories, Timebase};
 
 models! {
     /// The machines of this driver, by their MAME set.
@@ -49,7 +50,7 @@ enum Key {
 struct Io {
     ppi: I8255,
     port_a: u8,
-    display: Sampler,
+    display: LedSampler<32, 512>,
 }
 
 impl Io80 for Io {
@@ -70,7 +71,7 @@ impl Io80 for Io {
 
     fn sample(&mut self) {
         self.display.sample(
-            u16::from(self.ppi.pins(2) & 0xf),
+            u32::from(self.ppi.pins(2) & 0xf),
             u32::from(self.ppi.pins(1).reverse_bits() >> 1),
         );
     }
@@ -104,7 +105,7 @@ impl Machine {
             io: Box::new(Io {
                 ppi: I8255::new([0xff, 0, 0x80]),
                 port_a: 0xff,
-                display: Sampler::default(),
+                display: LedSampler::default(),
             }),
             time: Timebase::new(CLOCK, None),
         }
@@ -127,7 +128,7 @@ impl Machine {
     }
 
     pub fn display(&mut self) -> [u8; 4] {
-        let lit: Lit = self.io.display.take(200, 20);
+        let lit: Lit = self.io.display.take_bright(200, 20);
         std::array::from_fn(|digit| lit.row(digit) as u8)
     }
 }

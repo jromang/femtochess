@@ -2,7 +2,7 @@
 //! follows hap's MAME drivers saitek/gk2000.cpp and tatrain.cpp, and playing
 //! follows Sandro Ronco's mame-chessengine interfaces (both BSD-3-Clause).
 use crate::cpu::h8::{Board, Core, Part};
-use crate::devices::leds::Matrix;
+use crate::devices::leds::LedMatrix;
 use crate::follow::{Clocked, Halt, Hands, Shown};
 use crate::opponent::{Program, square_named};
 use crate::player::pressure::{self, PressureBoard};
@@ -38,8 +38,8 @@ struct Pins {
     ports: [u8; 8],
     inputs: [u8; 11],
     rotated: bool,
-    leds: [Matrix<8>; 2],
-    lcd: Matrix<24>,
+    leds: [LedMatrix<8>; 2],
+    lcd: LedMatrix<24>,
 }
 impl Pins {
     fn orient(&self, s: Square) -> Square {
@@ -70,11 +70,11 @@ impl Board for Pins {
         let p = &self.ports;
         if self.model.trainer() {
             if (1..=2).contains(&port) {
-                self.leds[port as usize - 1].set(now, 1, (!value).into());
+                self.leds[port as usize - 1].drive(now, 1, (!value).into());
             }
         } else if matches!(port, 2 | 5) {
             for (i, row) in self.leds.iter_mut().enumerate() {
-                row.set(now, u32::from(!p[5] >> (i + 1) & 1), (!p[2]).into());
+                row.drive(now, u32::from(!p[5] >> (i + 1) & 1), (!p[2]).into());
             }
         } else {
             // The two pins driving the second LCD common produce three voltage levels.
@@ -84,7 +84,7 @@ impl Board for Pins {
                 12 => !seg & 0xffffff,
                 _ => 0,
             };
-            self.lcd.set(now, 1, lit);
+            self.lcd.drive(now, 1, lit);
         }
     }
 }
@@ -116,8 +116,8 @@ impl Machine {
                 ports: [255; 8],
                 inputs,
                 rotated: false,
-                leds: [Matrix::new(8), Matrix::new(8)],
-                lcd: Matrix::new(24),
+                leds: [LedMatrix::new(8), LedMatrix::new(8)],
+                lcd: LedMatrix::new(24),
             },
         ))
     }
@@ -167,7 +167,7 @@ impl PressureBoard for Machine {
         let now = self.0.cycles();
         let [rank, file] = self.0.board.leds.each_mut().map(|led| {
             let duty = led.look(now);
-            (0..8).find(|&n| duty.lit(0, n, 0.005))
+            (0..8).find(|&n| duty.lit(0, n as usize, 0.005))
         });
         let square = rank
             .zip(file)

@@ -20,12 +20,13 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Map, Mem, Memory, Pins};
+use crate::devices::leds::{Duty, LedMatrix};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Lamps, Leds, Press, Ticker};
+use crate::r65c02::{Board, Core, Press, Ticker};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -385,7 +386,7 @@ struct Io {
     occupied: Bitboard,
     /// The square pressed now (Super Forte).
     pressed: Press,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -440,7 +441,11 @@ impl Io {
     /// lines.
     fn forte_lines(&mut self, data: u8) {
         self.line = ((self.lcd_control << 1) & 8) | (data & 7);
-        self.lamps.drive(self.now, self.select(), !data >> 5 & 3);
+        self.lamps.drive(
+            self.now,
+            u32::from(self.select()),
+            u32::from(!data >> 5 & 3),
+        );
     }
 
     fn lcd_data_w(&mut self, data: u8) {
@@ -490,12 +495,14 @@ impl Io65 for Io {
             0x0000..=0x1fef => mem.ram[usize::from(address) & 0x1fff] = value,
             0x1ff4 if !self.forte => {
                 self.leds = value;
-                self.lamps.drive(self.now, self.select(), value);
+                self.lamps
+                    .drive(self.now, u32::from(self.select()), u32::from(value));
             }
             0x1ff5 if !self.forte => {
                 self.bank = if value & 1 != 0 { 0x10000 } else { 0x8000 };
                 self.line = value >> 4;
-                self.lamps.drive(self.now, self.select(), self.leds);
+                self.lamps
+                    .drive(self.now, u32::from(self.select()), u32::from(self.leds));
             }
             0x1ff6 => self.lcd_control_w(value),
             0x1ff7 => self.lcd_data_w(value),
@@ -531,8 +538,6 @@ impl Board for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    /// When the LEDs were last looked at.
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -563,14 +568,13 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Seventh)
                 | Bitboard::from_rank(Rank::Eighth),
             pressed: Press::default(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         let clock = model.clock();
         Machine {
             model,
             core: Core::new(mem, io, clock, Ticker::new(clock, 256, model.pulse())),
-            looked: 0,
         }
     }
 
@@ -626,10 +630,9 @@ impl Machine {
     /// The LEDs since the last look: on the Super Expert a row a rank (from the first), a
     /// column a file (bit 7 the a-file); on the Super Forte a row a line of the 74145, column 0
     /// its rank's LED, column 1 its file's (h for line 0).
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board().lamps.take(since, now)
+        self.core.board().lamps.look(now)
     }
 
     /// The LCD's 16 characters as the HD44780 holds them (two lines of eight).

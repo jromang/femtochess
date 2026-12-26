@@ -17,12 +17,13 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::leds::{Duty, LedMatrix};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
-use crate::r65c02::{Board, Core, Lamps, Leds, Press, Ticker};
+use crate::r65c02::{Board, Core, Press, Ticker};
 
 models! {
     /// The machines of this driver, by their MAME set.
@@ -193,7 +194,7 @@ struct Io {
     keys: [u8; 3],
     pressed: Press,
     lcd: Hd61603,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -217,7 +218,8 @@ impl Io {
 
     fn drive_lamps(&mut self) {
         let select = !(u16::from(self.control) << 8 | u16::from(self.mux)) & 0x1ff;
-        self.lamps.drive(self.now, select, self.leds);
+        self.lamps
+            .drive(self.now, u32::from(select), u32::from(self.leds));
     }
 }
 
@@ -289,7 +291,6 @@ impl Board for Io {
 #[derive(Clone)]
 pub struct Machine {
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -308,13 +309,12 @@ impl Machine {
             keys: [0; 3],
             pressed: Press::default(),
             lcd: Hd61603::default(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         // The NMI: a pulse every 8192 cycles.
         Machine {
             core: Core::new(mem, io, CLOCK, Ticker::new(0x2000, 1, 1)),
-            looked: 0,
         }
     }
 
@@ -343,10 +343,9 @@ impl Machine {
     }
 
     /// The LEDs since the last look: a row a file (8 the side LEDs), a column a rank.
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board().lamps.take(since, now)
+        self.core.board().lamps.look(now)
     }
 
     /// The LCDs' eight digits as 7-segment patterns (bit 0 segment a … bit 6 g, bit 7 the

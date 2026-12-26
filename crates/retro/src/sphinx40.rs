@@ -16,9 +16,11 @@
 use std::sync::Arc;
 
 use m68k::{IackResponse, Processor, Size};
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::{Bitboard, Rank, Square};
 
-use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins};
+use crate::bus68k::{self, Bus68k, Io68k, Pins};
+use crate::devices::leds;
+use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
@@ -141,7 +143,7 @@ struct Io {
     lcd_count: u8,
     lcd: u64,
     lcd_blank: bool,
-    matrix: Matrix,
+    matrix: SteadyLeds,
     /// The cycle the slice started at, and the cycles run in it.
     base: u64,
     elapsed: u32,
@@ -329,7 +331,7 @@ impl Machine {
             lcd_count: 0,
             lcd: 0,
             lcd_blank: false,
-            matrix: Matrix::new(model.clock() * GAP_MS / 1000),
+            matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
             base: 0,
             elapsed: 0,
         };
@@ -392,34 +394,23 @@ impl Machine {
 /// The LEDs over a look.
 #[derive(Clone, Debug)]
 pub struct Leds {
-    look: bus68k::Look,
+    look: Glow,
 }
 
 impl Leds {
     /// The LED of rank `rank` and `bit` (file a in bit 7) was on all through the look.
     pub fn steady(&self, rank: usize, bit: usize) -> bool {
-        self.look.steady[(rank * 8 + bit) & 127]
+        self.look.steady(rank, bit)
     }
 
     /// The share of the look the LED of `rank` and `bit` was on.
     pub fn duty(&self, rank: usize, bit: usize) -> f32 {
-        self.look.duty[(rank * 8 + bit) & 127]
+        self.look.duty(rank, bit)
     }
 
     /// The squares lit all through the look (a king in check flashes).
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for rank in 0..8 {
-            for bit in 0..8 {
-                if self.steady(rank, bit) {
-                    lit.add(Square::from_coords(
-                        File::new(7 - bit as u32),
-                        Rank::new(rank as u32),
-                    ));
-                }
-            }
-        }
-        lit
+        leds::squares(|file, rank| self.steady(rank, 7 - file))
     }
 
     /// `square`'s LED was on during the look.

@@ -26,10 +26,10 @@ use shakmaty::{Bitboard, Rank, Square};
 
 use crate::brikett::{Lcd, Levels};
 use crate::cpu::cosmac::{self, Cpu};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
 pub use crate::mephisto::Key;
 use crate::opponent::Program;
-use crate::r65c02::{Lamps, Leds};
 use crate::rom::VerifiedSet;
 
 models! {
@@ -124,7 +124,7 @@ struct Io {
     leds: u8,
     occupied: Bitboard,
     magnets: bool,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     lcd: Lcd,
     /// The cycle count the current slice started at.
     now: u64,
@@ -174,11 +174,13 @@ impl cosmac::Bus for Io {
             2 => self.keypad = !value,
             4 => {
                 self.mux = value;
-                self.lamps.drive(self.now, u16::from(!self.mux), self.leds);
+                self.lamps
+                    .drive(self.now, u32::from(!self.mux), u32::from(self.leds));
             }
             5 => {
                 self.leds = value;
-                self.lamps.drive(self.now, u16::from(!self.mux), self.leds);
+                self.lamps
+                    .drive(self.now, u32::from(!self.mux), u32::from(self.leds));
             }
             6 => self.lcd.write(self.now, value),
             _ => {}
@@ -212,7 +214,6 @@ pub struct Machine {
     model: Model,
     cpu: Cpu,
     io: Io,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -235,7 +236,7 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Seventh)
                 | Bitboard::from_rank(Rank::Eighth),
             magnets: model.plays_on_board(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             lcd: Lcd::default(),
             now: 0,
         };
@@ -243,7 +244,6 @@ impl Machine {
             model,
             cpu: Cpu::new(cosmac::Model::Cdp1806),
             io,
-            looked: 0,
         }
     }
 
@@ -273,10 +273,9 @@ impl Machine {
     }
 
     /// The board's LEDs since the last look: a row a rank, a column a file.
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.cpu.cycles;
-        let since = std::mem::replace(&mut self.looked, now);
-        self.io.lamps.take(since, now)
+        self.io.lamps.look(now)
     }
 
     /// The LCD's four digits, left to right, as 7-segment patterns (bit 0 segment a … bit 6 g,

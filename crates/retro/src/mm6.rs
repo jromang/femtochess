@@ -3,12 +3,12 @@
 //! copyright Sandro Ronco, hap).
 //! Level selector and rotated board follow Sandro Ronco's mm6.lua.
 use crate::cpu::h8::{Board, Core, Part};
+use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
 use crate::follow::{Clocked, Halt, Hands, Shown, move_from_to};
 use crate::mephisto::Key;
 use crate::opponent::{Program, square_named};
 use crate::player::sensors::{self, SensorBoard};
 use crate::rom::VerifiedSet;
-use crate::run68k::{Leds, ranks_of};
 use shakmaty::{Chess, Move, Position, Role, Square};
 
 models! {
@@ -224,7 +224,7 @@ impl Board for Io {
 pub struct Machine {
     core: Core<Io>,
     invert: bool,
-    seen: Leds,
+    seen: LedSampler<8, 64>,
 }
 impl Machine {
     pub fn new(_: Model, set: &VerifiedSet) -> Self {
@@ -246,7 +246,7 @@ impl Machine {
         Self {
             core: Core::new(Part::H8325, set.bytes(), 10_000_000, io),
             invert: false,
-            seen: Leds::default(),
+            seen: LedSampler::default(),
         }
     }
 
@@ -329,7 +329,7 @@ impl SensorBoard for Machine {
         1.05
     }
     fn shown_move(&mut self, pos: &Chess) -> Option<Move> {
-        let lit = self.seen.take();
+        let lit = self.seen.take(BOARD_SHARE).squares();
         let from = (lit & pos.us()).single_square()?;
         let to = (lit & !pos.us()).single_square()?;
         // LCD common 1, outputs 14, 16, 17, 19 after the display module wiring.
@@ -347,9 +347,11 @@ impl Clocked for Machine {
             let slice = (end - self.core.cycles()).min(10007);
             self.core.run((slice as f64 + 0.5) / 10_000_000., stop)?;
             let io = &self.core.board;
-            let lit = ranks_of(io.rows) & (u64::from(io.led) * 0x0101010101010101);
-            self.seen
-                .sample(if self.invert { lit.reverse_bits() } else { lit });
+            let (mut ranks, mut files) = (!io.rows, io.led);
+            if self.invert {
+                (ranks, files) = (ranks.reverse_bits(), files.reverse_bits());
+            }
+            self.seen.sample(u32::from(ranks), u32::from(files));
         }
         Ok(())
     }

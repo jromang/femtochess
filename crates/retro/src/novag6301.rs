@@ -29,8 +29,9 @@ use shakmaty::{File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories, Squares};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 
@@ -159,13 +160,11 @@ struct Io {
     /// The LED rows selected (a high bit each) and their columns.
     led_rows: u8,
     led_columns: u8,
-    lamps: Lamps,
+    lamps: LedMatrix<256>,
     /// The Mentor 16's LCD: its segments (P1, P4) and commons (P3), and their on-times.
     lcd_segments: u16,
     lcd_commons: u8,
-    lcd: Lamps,
-    /// When the LCD was last looked at.
-    lcd_looked: u64,
+    lcd: LedMatrix<256>,
     /// The Mentor 16's piezo as read back, and the level its rising edge reaches it at.
     piezo: u8,
     piezo_next: u8,
@@ -195,15 +194,18 @@ impl Io {
         } else {
             self.lcd_segments
         };
-        self.lcd
-            .drive(self.now, u16::from(self.lcd_commons >> 4), segments);
+        self.lcd.drive(
+            self.now,
+            u32::from(self.lcd_commons >> 4),
+            u32::from(segments),
+        );
     }
 
     fn update_lamps(&mut self) {
         self.lamps.drive(
             self.now,
-            u16::from(self.led_rows),
-            u16::from(self.led_columns),
+            u32::from(self.led_rows),
+            u32::from(self.led_columns),
         );
     }
 
@@ -314,7 +316,6 @@ impl Io63 for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -331,11 +332,10 @@ impl Machine {
             squares: Squares::default(),
             led_rows: 0,
             led_columns: 0,
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(16),
             lcd_segments: 0,
             lcd_commons: 0,
-            lcd: Lamps::default(),
-            lcd_looked: 0,
+            lcd: LedMatrix::new(16),
             piezo: 0,
             piezo_next: 0,
             piezo_at: u64::MAX,
@@ -353,11 +353,7 @@ impl Machine {
             // P62 and P63 read the piezo, outputs as they are.
             core.cpu.set_input_override(6, 0x0c);
         }
-        Machine {
-            model,
-            core,
-            looked: 0,
-        }
+        Machine { model, core }
     }
 
     pub fn model(&self) -> Model {
@@ -392,8 +388,7 @@ impl Machine {
     pub fn lcd(&mut self) -> [u8; 8] {
         let now = self.core.cycles();
         let board = &mut self.core.board;
-        let since = std::mem::replace(&mut board.lcd_looked, now);
-        let lcd = board.lcd.take(since, now);
+        let lcd = board.lcd.look(now);
         let on = |common: usize, segment: usize| u8::from(lcd.duty(common, segment) > LCD_ON);
         std::array::from_fn(|k| {
             let d = 2 * k;
@@ -409,15 +404,14 @@ impl Machine {
 
     /// The LEDs since the last look: three rows of eight (Ronco's interfaces: the files' row
     /// and the ranks' row, column n for the n-th file or rank).
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lamps.take(since, now)
+        self.core.board.lamps.look(now)
     }
 
     /// The files and the ranks lit in `leds`: column n the n-th file or rank, the 8 − n-th on the
     /// Mentor 16 (whose columns are the board's select lines, the eighth rank first).
-    fn lit(&self, leds: &Lights) -> (Vec<File>, Vec<Rank>) {
+    fn lit(&self, leds: &Duty<256>) -> (Vec<File>, Vec<Rank>) {
         let (files, ranks) = self.model.led_rows();
         let column = |n: u32| {
             if self.model == Model::Mentor16 {

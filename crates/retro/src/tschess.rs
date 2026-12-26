@@ -23,10 +23,11 @@ use std::sync::Arc;
 use shakmaty::{Color, File, Rank, Role, Square};
 
 use crate::cpu::hmcs40::{self, Part, ROM_WORDS};
+use crate::devices::leds::{self, Duty, LedMatrix};
 pub use crate::follow::Halt;
 use crate::hmcs::{self, Board, Core};
 use crate::opponent::{Program, number_in};
-use crate::r65c02::{Lamps, Leds, Press};
+use crate::r65c02::Press;
 use crate::rom::VerifiedSet;
 
 models! {
@@ -96,7 +97,7 @@ struct Io {
     /// The LED rows selected (D1–D3, active low).
     rows: u8,
     pressed: Press,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     /// The piezo's line (D4), and when it last changed.
     speaker: bool,
     sounded: u64,
@@ -111,7 +112,8 @@ impl hmcs40::Bus for Io {
             _ => return,
         };
         self.mux = (self.mux & !(0x0f << shift)) | ((value ^ 0x0f) & 0x0f) << shift;
-        self.lamps.drive(self.now, u16::from(self.rows), self.mux);
+        self.lamps
+            .drive(self.now, u32::from(self.rows), u32::from(self.mux));
     }
 
     /// The keys on D6 and D7, the board on D8–D15 (MAME's `input_r`): active low.
@@ -132,7 +134,8 @@ impl hmcs40::Bus for Io {
 
     fn write_d(&mut self, value: u16) {
         self.rows = (!value >> 1) as u8 & 7;
-        self.lamps.drive(self.now, u16::from(self.rows), self.mux);
+        self.lamps
+            .drive(self.now, u32::from(self.rows), u32::from(self.mux));
         let speaker = value & 0x10 != 0;
         if speaker != self.speaker {
             self.speaker = speaker;
@@ -157,7 +160,7 @@ impl Board for Io {
 
 /// The board's LEDs over a look.
 #[derive(Clone, Copy, Debug)]
-pub struct BoardLeds(Leds);
+pub struct BoardLeds(Duty<128>);
 
 impl BoardLeds {
     /// The duty of the LED of `row` (0: the others, 1: the files, 2: the ranks) and `column`.
@@ -193,21 +196,10 @@ impl BoardLeds {
 
     /// The square shown: one file's LED and one rank's lit (at least a third of the brightest).
     pub fn square(&self) -> Option<Square> {
-        let files = File::ALL.map(|f| self.file(f));
-        let ranks = Rank::ALL.map(|r| self.rank(r));
-        let brightest = files.iter().chain(&ranks).fold(0f32, |a, &b| a.max(b));
-        if brightest <= 0.0 {
-            return None;
-        }
-        let lit = |v: &[f32; 8]| {
-            let mut on = (0..8u32).filter(|&i| v[i as usize] * 3.0 >= brightest);
-            let first = on.next()?;
-            on.next().is_none().then_some(first)
-        };
-        Some(Square::from_coords(
-            File::new(lit(&files)?),
-            Rank::new(lit(&ranks)?),
-        ))
+        leds::brightest_crossing(
+            File::ALL.map(|f| self.file(f)),
+            Rank::ALL.map(|r| self.rank(r)),
+        )
     }
 }
 
@@ -215,7 +207,6 @@ impl BoardLeds {
 #[derive(Clone)]
 pub struct Machine {
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -228,14 +219,13 @@ impl Machine {
             mux: 0,
             rows: 0,
             pressed: Press::default(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             speaker: false,
             sounded: 0,
             now: 0,
         };
         Machine {
             core: Core::new(Part::Cmos, model.image(set.bytes()), io, OSCILLATOR),
-            looked: 0,
         }
     }
 
@@ -274,8 +264,7 @@ impl Machine {
     /// The board's LEDs since the last look.
     pub fn leds(&mut self) -> BoardLeds {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        BoardLeds(self.core.board.lamps.take(since, now))
+        BoardLeds(self.core.board.lamps.look(now))
     }
 
     /// The machine's time since the piezo last sounded.

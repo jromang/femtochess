@@ -21,9 +21,9 @@ use std::sync::Arc;
 use crate::bus65::{Io65, Mem, Memory, Pins};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::Square;
 
-use crate::devices::leds::{Duty, Matrix};
+use crate::devices::leds::{self, Duty, LedMatrix, eight};
 use crate::devices::pia6821::{Pia, Written};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Hardware};
@@ -90,7 +90,7 @@ struct Io {
     pressed: Option<Square>,
     release: u64,
     now: u64,
-    leds: Matrix<LEDS>,
+    leds: LedMatrix<LEDS>,
 }
 
 impl Io {
@@ -132,7 +132,7 @@ impl Io65 for Io {
                 if let Written::B(data) = self.pia.write(address, value) {
                     self.mux = data & 0x0f;
                     self.leds
-                        .set(self.now, 1 << self.mux, u32::from(!data >> 4 & 7));
+                        .drive(self.now, 1 << self.mux, u32::from(!data >> 4 & 7));
                 }
             }
             _ => {}
@@ -167,27 +167,12 @@ pub struct Leds {
 }
 
 impl Leds {
-    /// The ranks lit beside the board.
-    pub fn ranks(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&r| self.duty.lit(r, 1, LIT))
-            .fold(Bitboard::EMPTY, |b, r| {
-                b | Bitboard::from_rank(Rank::new(r))
-            })
-    }
-
-    /// The files lit below the board.
-    pub fn files(&self) -> Bitboard {
-        (0..8u32)
-            .filter(|&f| self.duty.lit(f, 0, LIT))
-            .fold(Bitboard::EMPTY, |b, f| {
-                b | Bitboard::from_file(File::new(f))
-            })
-    }
-
     /// The square shown: one rank and one file lit.
     pub fn square(&self) -> Option<Square> {
-        (self.ranks() & self.files()).single_square()
+        leds::crossing(
+            eight(|file| self.duty.lit(file, 0, LIT)),
+            eight(|rank| self.duty.lit(rank, 1, LIT)),
+        )
     }
 
     /// The promotion's piece shown (the third LED of lines 1, 3, 5, 7).
@@ -232,7 +217,7 @@ impl Machine {
             pressed: None,
             release: 0,
             now: 0,
-            leds: Matrix::new(3),
+            leds: LedMatrix::new(3),
         };
         Machine {
             core: Core::new(Chip::Nmos, mem, io),
@@ -274,7 +259,7 @@ impl Machine {
         self.leds();
         self.run(LOOK * 2.0, stop)?;
         let leds = self.leds();
-        let mut lit = (0..8u32).filter(|&rank| leds.duty.lit(rank, 1, LIT));
+        let mut lit = (0..8).filter(|&rank| leds.duty.lit(rank, 1, LIT));
         Ok(match (lit.next(), lit.next()) {
             (Some(rank), None) => Some(rank as u8 + 1),
             _ => None,

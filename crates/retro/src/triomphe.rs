@@ -21,8 +21,9 @@ use shakmaty::{File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories, Squares};
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 
@@ -90,7 +91,7 @@ struct Io {
     squares: Squares,
     led_rows: u8,
     led_columns: u8,
-    lamps: Lamps,
+    lamps: LedMatrix<256>,
     now: u64,
 }
 
@@ -98,8 +99,8 @@ impl Io {
     fn update_lamps(&mut self) {
         self.lamps.drive(
             self.now,
-            u16::from(self.led_rows),
-            u16::from(self.led_columns),
+            u32::from(self.led_rows),
+            u32::from(self.led_columns),
         );
     }
 
@@ -162,7 +163,6 @@ impl Io63 for Io {
 #[derive(Clone)]
 pub struct Machine {
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -176,7 +176,7 @@ impl Machine {
             squares: Squares::default(),
             led_rows: 0,
             led_columns: 0,
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(16),
             now: 0,
         };
         // The mask ROM at $F000.
@@ -187,7 +187,6 @@ impl Machine {
         };
         Machine {
             core: Core::new(Variant::Hd6301V1, io, CRYSTAL, memories),
-            looked: 0,
         }
     }
 
@@ -215,14 +214,13 @@ impl Machine {
     }
 
     /// The LEDs since the last look: row 0 the files', row 1 the ranks' (column n the n-th).
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board.lamps.take(since, now)
+        self.core.board.lamps.look(now)
     }
 
     /// The files and the ranks lit in `leds`.
-    fn lit(leds: &Lights) -> (Vec<File>, Vec<Rank>) {
+    fn lit(leds: &Duty<256>) -> (Vec<File>, Vec<Rank>) {
         let files = (0..8u32)
             .filter(|&n| leds.duty(0, n as usize) > LIT)
             .map(File::new)

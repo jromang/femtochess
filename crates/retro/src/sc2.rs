@@ -25,12 +25,13 @@ use shakmaty::{Chess, Move, Role, Square};
 
 use crate::bus8::{Io80, Map, Pins80};
 use crate::cpu::z80;
+use crate::devices::led_sampler::{LedSampler, Lit};
 use crate::devices::z80pio::Z80Pio;
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::player::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::rom::VerifiedSet;
-use crate::run80::{Lit, Memories, Sampler, Timebase};
+use crate::run80::{Memories, Timebase};
 
 mod trainer;
 use trainer::Trainer;
@@ -147,7 +148,7 @@ impl Key {
 #[derive(Clone, Debug, Default)]
 struct Panel {
     keys: [u8; 4],
-    display: Sampler,
+    display: LedSampler<32, 512>,
 }
 
 // ---- The SC 2 ----
@@ -195,7 +196,7 @@ impl Io80 for Sc2Io {
     fn sample(&mut self) {
         self.panel
             .display
-            .sample(u16::from(!self.mux & 0x0f), u32::from(self.segments & 0x7f));
+            .sample(u32::from(!self.mux & 0x0f), u32::from(self.segments & 0x7f));
     }
 }
 
@@ -364,7 +365,7 @@ impl Machine {
     /// segment a … bit 6 g): the move's four (the from square's file and rank, the to
     /// square's), then the SC 2's level on the last.
     pub fn display(&mut self) -> [u8; 4] {
-        let lit: Lit = self.panel().display.take(50, 4);
+        let lit: Lit = self.panel().display.take_bright(50, 4);
         match self.model {
             // The 7442's outputs 6 to 3, left to right.
             Model::Lc80E => [3, 2, 1, 0].map(|d| lit.row(d) as u8),

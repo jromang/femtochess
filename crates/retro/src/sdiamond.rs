@@ -3,13 +3,13 @@
 //! follow Sandro Ronco's chessengine interface.
 use crate::{
     cpu::h8s::{Board, Cpu},
-    devices::leds::Matrix,
+    devices::leds::{self, LedMatrix},
     follow::{Clocked, Halt, Hands, Shown},
     opponent::{Program, square_named},
     player::pressure::{self, PressureBoard},
     rom::VerifiedSet,
 };
-use shakmaty::{Chess, File, Move, Rank, Role, Square};
+use shakmaty::{Chess, Move, Role, Square};
 const HZ: u64 = 25_000_000;
 models! {
     pub(crate) enum Model {
@@ -23,12 +23,12 @@ struct Panel {
     square: Option<Square>,
     mux: u8,
     rows: u8,
-    leds: Matrix<16>,
+    leds: LedMatrix<16>,
     shift: u16,
     clock: bool,
     common: u8,
     enabled: bool,
-    icons: Matrix<16>,
+    icons: LedMatrix<16>,
     #[cfg(test)]
     output: Vec<u8>,
 }
@@ -40,12 +40,12 @@ impl Panel {
             square: None,
             mux: 0,
             rows: 0,
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
             shift: 0,
             clock: false,
             common: 0,
             enabled: false,
-            icons: Matrix::new(16),
+            icons: LedMatrix::new(16),
             #[cfg(test)]
             output: Vec::new(),
         }
@@ -59,7 +59,7 @@ impl Panel {
         } else {
             !self.shift
         };
-        self.icons.set(now, u32::from(self.enabled), lit.into());
+        self.icons.drive(now, u32::from(self.enabled), lit.into());
     }
 }
 
@@ -106,7 +106,7 @@ impl Board for Panel {
             15 => self.rows = !data & 3,
             _ => return,
         }
-        self.leds.set(now, self.rows.into(), self.mux.into());
+        self.leds.drive(now, self.rows.into(), self.mux.into());
     }
 }
 
@@ -208,17 +208,9 @@ impl PressureBoard for Machine {
 
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let duty = self.panel.leds.look(self.cpu.now());
-        let line = |row| {
-            let mut pins = (0..8).filter(|&i| duty.lit(row, i, 0.015));
-            let bit = pins.next()?;
-            pins.next().is_none().then_some(7 - bit)
-        };
-        (
-            line(1)
-                .zip(line(0))
-                .map(|(f, r)| Square::from_coords(File::new(f), Rank::new(r))),
-            None,
-        )
+        // Pin 7 for the first rank and the a-file.
+        let line = |row| duty.row(row, 0.015).reverse_bits();
+        (leds::crossing(line(1), line(0)), None)
     }
 }
 

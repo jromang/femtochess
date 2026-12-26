@@ -18,6 +18,7 @@ use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
+use crate::devices::leds;
 use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Recent, Squares, Wiring};
 pub use crate::follow::Halt;
 
@@ -274,20 +275,13 @@ impl Machine {
 
     /// The squares lit in a look: a row a file, a column a rank.
     pub fn squares(glow: &Glow) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for square in Square::ALL {
-            let (f, r) = (usize::from(square.file()), usize::from(square.rank()));
-            if glow.lit(f, r, LIT) {
-                lit.add(square);
-            }
-        }
-        lit
+        leds::squares(|f, r| glow.lit(f, r, LIT))
     }
 
     /// The squares and status LEDs lit in the last four looks, the one now among them.
     fn seen(&mut self) -> (Bitboard, u16) {
         let glow = self.leds();
-        let now = (Machine::squares(&glow), glow.row(8, LIT));
+        let now = (Machine::squares(&glow), glow.wide_row(8, LIT));
         self.recent.seen(now)
     }
 

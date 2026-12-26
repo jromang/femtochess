@@ -20,13 +20,14 @@
 use std::sync::Arc;
 
 use crate::bus65::{Io65, Mem, Memory, Pins};
+use crate::devices::leds::{Duty, LedMatrix};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 pub use crate::follow::Halt;
 pub use crate::novag::Key;
-use crate::r65c02::{Board, Core, Lamps, Leds, Press, Ticker};
+use crate::r65c02::{Board, Core, Press, Ticker};
 
 models! {
     /// The machines of this family, by their MAME set.
@@ -151,7 +152,7 @@ struct Io {
     /// The square pressed now (Forte).
     pressed: Press,
     lcd: Hlcd0538,
-    lamps: Lamps,
+    lamps: LedMatrix<128>,
     now: u64,
 }
 
@@ -217,14 +218,16 @@ impl Io65 for Io {
             mem.ram[usize::from(address) & 0xfff] = value;
         } else if address == self.ports.0 {
             self.mux = value;
-            self.lamps.drive(self.now, self.rows(), value);
+            self.lamps
+                .drive(self.now, u32::from(self.rows()), u32::from(value));
         } else if address == self.ports.1 {
             self.control = value;
             if self.forte {
                 self.lcd
                     .write(value & 1 != 0, value & 2 != 0, value & 4 != 0);
             }
-            self.lamps.drive(self.now, self.rows(), self.mux);
+            self.lamps
+                .drive(self.now, u32::from(self.rows()), u32::from(self.mux));
         }
     }
 }
@@ -252,7 +255,6 @@ impl Board for Io {
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -279,13 +281,12 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Eighth),
             pressed: Press::default(),
             lcd: Hlcd0538::default(),
-            lamps: Lamps::default(),
+            lamps: LedMatrix::new(8),
             now: 0,
         };
         Machine {
             model,
             core: Core::new(mem, io, model.clock(), model.irq()),
-            looked: 0,
         }
     }
 
@@ -340,10 +341,9 @@ impl Machine {
     /// The LEDs since the last look: on the Expert a row a file (8 the status LEDs), column n
     /// the rank 8 − n; on the Forte row 0 the status LEDs, row 1 the ranks (column n the rank
     /// 8 − n), row 2 the files.
-    pub fn leds(&mut self) -> Leds {
+    pub fn leds(&mut self) -> Duty<128> {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
-        self.core.board().lamps.take(since, now)
+        self.core.board().lamps.look(now)
     }
 
     /// The Forte's LCD: its ten digits, left to right, as 7-segment patterns (bit 0 segment a …

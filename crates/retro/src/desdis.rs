@@ -25,9 +25,11 @@ use crate::bus65::{self, Cpu65, Io65, Map, Mem, Memory};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
 use m68k::{Processor, Size};
-use shakmaty::{File, Rank, Square};
+use shakmaty::Square;
 
-use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins as Pins68k, Shared};
+use crate::bus68k::{self, Bus68k, Io68k, Pins as Pins68k, Shared};
+use crate::devices::leds::{self, eight};
+use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
 
 /// The Mach IV's hash table.
@@ -169,7 +171,7 @@ struct Panel {
     keys: u8,
     /// The square pressed now.
     pressed: Option<Square>,
-    matrix: Matrix,
+    matrix: SteadyLeds,
     irq: bool,
     /// The cycle the slice started at, and the cycles run in it.
     base: u64,
@@ -443,7 +445,7 @@ impl Machine {
             lcd: 0,
             keys: 0,
             pressed: None,
-            matrix: Matrix::new(model.clock() * GAP_MS / 1000),
+            matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
             irq: false,
             base: 0,
             elapsed: 0,
@@ -597,7 +599,7 @@ impl Machine {
 /// The LEDs over a look, and the LCD.
 #[derive(Clone, Debug)]
 pub struct Leds {
-    look: bus68k::Look,
+    look: Glow,
     /// The LCD's digits, left to right.
     pub digits: [u8; 4],
 }
@@ -605,25 +607,20 @@ pub struct Leds {
 impl Leds {
     /// The LED of `row` (0 the ranks, 1 the files) and `column` was on all through the look.
     pub fn steady(&self, row: usize, column: usize) -> bool {
-        self.look.steady[(row * 8 + column) & 127]
+        self.look.steady(row, column)
     }
 
     /// The share of the look the LED of `row` and `column` was on.
     pub fn duty(&self, row: usize, column: usize) -> f32 {
-        self.look.duty[(row * 8 + column) & 127]
+        self.look.duty(row, column)
     }
 
     /// The square shown: one rank and one file lit all through the look.
     pub fn square(&self) -> Option<Square> {
-        let ranks: Vec<usize> = (0..8).filter(|&c| self.steady(0, c)).collect();
-        let files: Vec<usize> = (0..8).filter(|&c| self.steady(1, c)).collect();
-        match (ranks.as_slice(), files.as_slice()) {
-            ([rank], [file]) => Some(Square::from_coords(
-                File::new(*file as u32),
-                Rank::new(*rank as u32),
-            )),
-            _ => None,
-        }
+        leds::crossing(
+            eight(|file| self.steady(1, file)),
+            eight(|rank| self.steady(0, rank)),
+        )
     }
 
     /// `square`'s LEDs were on during the look, flashing or not.

@@ -19,9 +19,11 @@
 use std::sync::Arc;
 
 use m68k::{Processor, Size};
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::{Bitboard, Rank, Square};
 
-use crate::bus68k::{self, Bus68k, Io68k, Matrix, Pins, Shared};
+use crate::bus68k::{self, Bus68k, Io68k, Pins, Shared};
+use crate::devices::leds::{self, eight};
+use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
@@ -279,7 +281,7 @@ struct Io {
     keys: [u8; 8],
     occupied: Bitboard,
     pressed: Option<Square>,
-    matrix: Matrix,
+    matrix: SteadyLeds,
     /// The cycle the slice started at, and the cycles run in it.
     base: u64,
     elapsed: u32,
@@ -417,7 +419,7 @@ impl Machine {
                 | Bitboard::from_rank(Rank::Seventh)
                 | Bitboard::from_rank(Rank::Eighth),
             pressed: None,
-            matrix: Matrix::new(model.clock() * GAP_MS / 1000),
+            matrix: SteadyLeds::new(model.clock() * GAP_MS / 1000),
             base: 0,
             elapsed: 0,
         };
@@ -521,34 +523,23 @@ impl Machine {
 #[derive(Clone, Debug)]
 pub struct Leds {
     scorpio: bool,
-    look: bus68k::Look,
+    look: Glow,
 }
 
 impl Leds {
     /// The LED of `line` and `bit` was on all through the look.
     pub fn steady(&self, line: usize, bit: usize) -> bool {
-        self.look.steady[(line * 8 + bit) & 127]
+        self.look.steady(line, bit)
     }
 
     /// The share of the look the LED of `line` and `bit` was on.
     pub fn duty(&self, line: usize, bit: usize) -> f32 {
-        self.look.duty[(line * 8 + bit) & 127]
+        self.look.duty(line, bit)
     }
 
     /// The Diablo's squares lit all through the look: the lines are its ranks, file a in bit 7.
     pub fn squares(&self) -> Bitboard {
-        let mut lit = Bitboard::EMPTY;
-        for rank in 0..8 {
-            for bit in 0..8 {
-                if self.steady(rank, bit) {
-                    lit.add(Square::from_coords(
-                        File::new(7 - bit as u32),
-                        Rank::new(rank as u32),
-                    ));
-                }
-            }
-        }
-        lit
+        leds::squares(|file, rank| self.steady(rank, 7 - file))
     }
 
     /// The Scorpio's square shown: one rank LED (bit 1 of the rank's line) and one file LED
@@ -557,12 +548,10 @@ impl Leds {
         if !self.scorpio {
             return self.squares().single_square();
         }
-        let ranks: Vec<u32> = (0..8).filter(|&r| self.steady(r as usize, 1)).collect();
-        let files: Vec<u32> = (0..8).filter(|&l| self.steady(l as usize, 0)).collect();
-        match (ranks.as_slice(), files.as_slice()) {
-            ([rank], [line]) => Some(Square::from_coords(File::new(7 - line), Rank::new(*rank))),
-            _ => None,
-        }
+        leds::crossing(
+            eight(|file| self.steady(7 - file, 0)),
+            eight(|rank| self.steady(rank, 1)),
+        )
     }
 }
 

@@ -18,8 +18,9 @@ use std::sync::Arc;
 use crate::bus65::{Io65, Mem, Memory};
 use crate::opponent::{Program, square_named};
 use crate::rom::VerifiedSet;
-use shakmaty::{File, Rank, Square};
+use shakmaty::Square;
 
+use crate::devices::leds;
 use crate::fidel::{self, Chip, Clocks, Glow, Lines, Machine6502, Squares, Wiring};
 pub use crate::follow::Halt;
 
@@ -264,23 +265,17 @@ impl Machine {
 
     /// The rank LEDs lit in a look, as a byte: bit 0 for the first rank.
     pub fn rank_bits(glow: &Glow) -> u8 {
-        (glow.row(0, LIT) & 0xff) as u8
+        glow.row(0, LIT)
     }
 
     /// The file LEDs lit in a look, as a byte: bit 0 for the a-file.
     pub fn file_bits(glow: &Glow) -> u8 {
-        (glow.row(1, LIT) & 0xff) as u8
+        glow.row(1, LIT)
     }
 
     /// The square shown: one rank and one file lit.
     pub fn square(glow: &Glow) -> Option<Square> {
-        let (ranks, files) = (Machine::rank_bits(glow), Machine::file_bits(glow));
-        (ranks.is_power_of_two() && files.is_power_of_two()).then(|| {
-            Square::from_coords(
-                File::new(files.trailing_zeros()),
-                Rank::new(ranks.trailing_zeros()),
-            )
-        })
+        leds::crossing(Machine::file_bits(glow), Machine::rank_bits(glow))
     }
 
     /// Mutes the speech (Ronco's interfaces: a switch in RAM).

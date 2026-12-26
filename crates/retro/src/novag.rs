@@ -19,10 +19,11 @@
 use std::sync::Arc;
 
 use crate::bus65::{self, Cpu65, Io65, Mem, Memory};
+use crate::devices::leds::{self, Duty, LedMatrix};
 use crate::m6502;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
-use shakmaty::{File, Rank, Square};
+use shakmaty::Square;
 
 pub use crate::follow::Halt;
 
@@ -221,10 +222,7 @@ struct Io {
     pressed: Option<Square>,
     /// The CPU's cycle count at the instruction running.
     now: u64,
-    /// When the LEDs' on-times were last brought up to date.
-    since: u64,
-    /// Cycles each LED was on since the last look: row × 8 + column.
-    on: [u64; 24],
+    leds: LedMatrix<24>,
 }
 
 impl Io {
@@ -251,22 +249,12 @@ impl Io {
         !data
     }
 
-    /// Adds the time since the last change to the LEDs that were on.
-    fn settle(&mut self) {
-        let elapsed = self.now.saturating_sub(self.since);
-        self.since = self.now;
-        if elapsed == 0 {
-            return;
-        }
-        for row in 0..3 {
-            if self.control & (0x10 << row) != 0 {
-                for column in 0..8 {
-                    if self.mux & (1 << column) != 0 {
-                        self.on[row * 8 + column] += elapsed;
-                    }
-                }
-            }
-        }
+    fn drive_leds(&mut self) {
+        self.leds.drive(
+            self.now,
+            u32::from(self.control >> 4 & 7),
+            u32::from(self.mux),
+        );
     }
 }
 
@@ -293,11 +281,11 @@ impl Io65 for Io {
         if a < mem.ram.len() {
             mem.ram[a] = value;
         } else if address == self.ports.0 {
-            self.settle();
             self.mux = value;
+            self.drive_leds();
         } else if address == self.ports.1 {
-            self.settle();
             self.control = value;
+            self.drive_leds();
         }
     }
 }
@@ -305,7 +293,7 @@ impl Io65 for Io {
 /// The LEDs over a look: the share of the time each was on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Leds {
-    duty: [f32; 24],
+    duty: Duty<24>,
 }
 
 /// An LED on for this share of a look is lit (a third at most: three rows share the time).
@@ -314,40 +302,23 @@ const LIT: f32 = 0.02;
 impl Leds {
     /// The share of the look the LED of `row` and `column` was on.
     pub fn duty(&self, row: usize, column: usize) -> f32 {
-        self.duty[row * 8 + column]
+        self.duty.duty(row, column)
     }
 
-    fn lit(&self, row: usize, column: usize) -> bool {
-        self.duty(row, column) > LIT
-    }
-
-    /// The ranks lit beside the board.
-    pub fn ranks(&self) -> Vec<Rank> {
-        (0..8)
-            .filter(|&c| self.lit(1, c))
-            .map(|c| Rank::new(7 - c as u32))
-            .collect()
-    }
-
-    /// The files lit below the board.
-    pub fn files(&self) -> Vec<File> {
-        (0..8)
-            .filter(|&c| self.lit(2, c))
-            .map(|c| File::new(c as u32))
-            .collect()
+    /// The ranks lit beside the board (their LEDs from the eighth down), as a byte: bit 0 for
+    /// the first rank.
+    pub fn ranks(&self) -> u8 {
+        self.duty.row(1, LIT).reverse_bits()
     }
 
     /// The square shown: one rank and one file lit.
     pub fn square(&self) -> Option<Square> {
-        match (self.ranks().as_slice(), self.files().as_slice()) {
-            ([rank], [file]) => Some(Square::from_coords(*file, *rank)),
-            _ => None,
-        }
+        leds::crossing(self.duty.row(2, LIT), self.ranks())
     }
 
     /// The status LEDs lit (the first row's columns).
     pub fn status(&self) -> Vec<usize> {
-        (0..8).filter(|&c| self.lit(0, c)).collect()
+        (0..8).filter(|&c| self.duty.lit(0, c, LIT)).collect()
     }
 }
 
@@ -397,8 +368,6 @@ pub struct Machine {
     next_tick: u64,
     irq_until: u64,
     pressed_until: u64,
-    /// When the LEDs were last looked at.
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -421,8 +390,7 @@ impl Machine {
             keys: [0; 8],
             pressed: None,
             now: 0,
-            since: 0,
-            on: [0; 24],
+            leds: LedMatrix::new(8),
         };
         let cpu = Core::new(
             match model.chip() {
@@ -439,7 +407,6 @@ impl Machine {
             next_tick: TICK,
             irq_until: 0,
             pressed_until: 0,
-            looked: 0,
         }
     }
 
@@ -467,15 +434,8 @@ impl Machine {
     /// The LEDs since the last look.
     pub fn leds(&mut self) -> Leds {
         let now = self.cpu.cycles();
-        let io = self.cpu.io();
-        io.now = now;
-        io.settle();
-        let span = (now - self.looked).max(1) as f32;
-        self.looked = now;
-        let io = self.cpu.io();
-        let on = std::mem::take(&mut io.on);
         Leds {
-            duty: on.map(|t| t as f32 / span),
+            duty: self.cpu.io().leds.look(now),
         }
     }
 }
@@ -497,7 +457,7 @@ impl Machine {
             self.press(Key::SetLevel, 0.5, stop)?;
             self.leds();
             self.run(LOOK, stop)?;
-            if self.leds().ranks().len() == usize::from(level) {
+            if self.leds().ranks().count_ones() == u32::from(level) {
                 break;
             }
         }

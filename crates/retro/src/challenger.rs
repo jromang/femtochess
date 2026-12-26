@@ -28,11 +28,12 @@ use shakmaty::{Chess, Move, Role, Square};
 use crate::bus8::{Io80, Map, Memory, Pins80};
 use crate::cpu::z80;
 use crate::devices::i8255::I8255;
+use crate::devices::led_sampler::{LedSampler, Lit};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
 use crate::player::keypad::{self, ENTER, FILES_LOW_G, KEY, Keypad, RANKS};
 use crate::rom::VerifiedSet;
-use crate::run80::{Lit, Memories, Sampler, Timebase};
+use crate::run80::{Memories, Timebase};
 
 models! {
     /// The machines of these drivers, by their MAME set.
@@ -166,7 +167,7 @@ struct Panel {
     /// The digits selected (bits 0 to 3) and their segments (bit 0 segment a … bit 6 g).
     digits: u8,
     segments: u8,
-    display: Sampler,
+    display: LedSampler<32, 512>,
 }
 
 impl Panel {
@@ -184,7 +185,7 @@ impl Panel {
 
     fn sample(&mut self) {
         self.display.sample(
-            u16::from(self.digits & 0x0f),
+            u32::from(self.digits & 0x0f),
             u32::from(self.segments & 0x7f),
         );
     }
@@ -465,7 +466,7 @@ impl Machine {
     /// The display's four digits over the look since the last call, left to right, as
     /// 7-segment patterns (bit 0 segment a … bit 6 g).
     pub fn display(&mut self) -> [u8; 4] {
-        let lit: Lit = self.panel().display.take(50, 4);
+        let lit: Lit = self.panel().display.take_bright(50, 4);
         std::array::from_fn(|digit| lit.row(digit) as u8)
     }
 }

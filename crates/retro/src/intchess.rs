@@ -24,7 +24,7 @@ use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
-use crate::devices::leds::{Duty, Matrix};
+use crate::devices::leds::{Duty, LedMatrix};
 use crate::devices::via6522::{Output, Via};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Every, Hardware};
@@ -132,7 +132,7 @@ struct Io {
     frame: Every,
     now: u64,
     /// The digits: four rows (PB0–PB3) of segments (port A).
-    digits: Matrix<32>,
+    digits: LedMatrix<32>,
 }
 
 impl Io {
@@ -140,7 +140,7 @@ impl Io {
         let segments = (!self.via.port_a()).reverse_bits();
         let rows = self.via.port_b() & 0x0f;
         self.digits
-            .set(self.now, u32::from(rows), u32::from(segments & 0x7f));
+            .drive(self.now, u32::from(rows), u32::from(segments & 0x7f));
     }
 
     fn via_read(&mut self, address: u16) -> u8 {
@@ -227,11 +227,7 @@ pub struct Display {
 impl Display {
     /// The four digits, left to right, as 7-segment patterns (bit 0: segment a … bit 6: g).
     pub fn digits(&self) -> [u8; 4] {
-        [0u32, 1, 2, 3].map(|row| {
-            (0..7u32)
-                .filter(|&col| self.duty.lit(row, col, LIT))
-                .fold(0, |d, col| d | 1 << col)
-        })
+        [0, 1, 2, 3].map(|row| self.duty.row(row, LIT) & 0x7f)
     }
 }
 
@@ -265,7 +261,7 @@ impl Machine {
             scan: Every::new(CLOCK, 500.0),
             frame: Every::new(CLOCK, 50.0),
             now: 0,
-            digits: Matrix::new(8),
+            digits: LedMatrix::new(8),
         };
         Machine {
             core: Core::new(Chip::Nmos, mem, io),

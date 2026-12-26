@@ -11,7 +11,7 @@ use shakmaty::{Chess, File, Move, Rank, Role, Square};
 use std::sync::Arc;
 
 use crate::cpu::h8::{Board, Core, Part};
-use crate::devices::leds::Matrix;
+use crate::devices::leds::{self, LedMatrix};
 use crate::follow::{self, Clocked, Halt, Hands, Shown};
 use crate::opponent::Program;
 use crate::player::keypad::{self, Keypad};
@@ -79,9 +79,9 @@ struct Io {
     keys: [u8; 3],
     square: Option<Square>,
     ports: [u8; 8],
-    leds: Matrix<16>,
+    leds: LedMatrix<16>,
     shift: u32,
-    lcd: [Matrix<16>; 4],
+    lcd: [LedMatrix<16>; 4],
 }
 
 impl Io {
@@ -131,7 +131,7 @@ impl Io {
                 3 => !segments,
                 _ => 0,
             };
-            row.set(now, 1, data & 0xffff);
+            row.drive(now, 1, data & 0xffff);
         }
     }
 }
@@ -198,7 +198,8 @@ impl Board for Io {
             Zircon => !p[6] >> 6 & 1 | (!p[6] >> 4) & 2,
             _ => 0,
         };
-        self.leds.set(now, u32::from(select), u32::from(self.mux()));
+        self.leds
+            .drive(now, u32::from(select), u32::from(self.mux()));
         if self.model.banked() {
             if port != 6 {
                 return;
@@ -257,9 +258,9 @@ impl Machine {
             keys: [0; 3],
             square: None,
             ports: [0xff; 8],
-            leds: Matrix::new(8),
+            leds: LedMatrix::new(8),
             shift: 0,
-            lcd: std::array::from_fn(|_| Matrix::new(16)),
+            lcd: std::array::from_fn(|_| LedMatrix::new(16)),
         };
         let mut core = Core::new(part, &set.bytes()[..0x8000], clock, io);
         core.set_irq(if model.banked() { 2 } else { 0 }, true);
@@ -371,7 +372,7 @@ impl Machine {
         self.press(0, if self.model == Sapphire { 2 } else { 0x40 }, stop)
     }
 
-    fn read_digit(&mut self, digit: u32, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
+    fn read_digit(&mut self, digit: usize, stop: &dyn Fn() -> bool) -> Result<Option<u8>, Halt> {
         let now = self.core.cycles();
         for row in &mut self.core.board.lcd {
             row.look(now);
@@ -471,18 +472,10 @@ impl PressureBoard for Machine {
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let now = self.core.cycles();
         let duty = self.core.board.leds.look(now);
-        let line = |row| {
-            let mut lit = (0..8u32).filter(|&bit| duty.lit(row, bit, 0.015));
-            let one = lit.next()?;
-            lit.next().is_none().then_some(one)
-        };
-        let sq = line(1).zip(line(0)).map(|(f, r)| {
-            Square::from_coords(
-                File::new(if self.model == Zircon { f } else { 7 - f }),
-                Rank::new(r),
-            )
-        });
-        (sq, None)
+        let square = leds::crossing(duty.row(1, 0.015), duty.row(0, 0.015));
+        let mirrored = self.model != Zircon;
+        let seen = |s: Square| if mirrored { s.flip_horizontal() } else { s };
+        (square.map(seen), None)
     }
 }
 

@@ -23,10 +23,12 @@ use std::sync::Arc;
 use crate::bus65::{Io65, Mem, Memory};
 use crate::opponent::Program;
 use crate::rom::VerifiedSet;
-use shakmaty::{Bitboard, File, Rank, Square};
+use shakmaty::{Bitboard, Rank, Square};
 
 use crate::cmos65::{Chip, Core, blank_image, put};
 use crate::devices::hd44780::Hd44780;
+use crate::devices::led_sampler::LedSampler;
+use crate::devices::leds;
 pub use crate::follow::Halt;
 
 /// Cycles between two NMIs, on every model.
@@ -191,10 +193,8 @@ struct Io {
     /// LEDs seen lit since the last look: squares (magnet boards); Milano: files in the low
     /// byte, ranks in the high one.
     lit: u64,
-    /// Milano's LEDs at each tick since the last look: how many ticks each was on (files, then
-    /// ranks), and the ticks.
-    samples: [u16; 16],
-    sampled: u16,
+    /// Milano's LEDs at each tick: a row for the files, then one for the ranks.
+    samples: LedSampler<8, 16>,
 }
 
 pub(crate) mod risc;
@@ -216,8 +216,7 @@ impl Io {
             pressed: None,
             keys: 0,
             lit: 0,
-            samples: [0; 16],
-            sampled: 0,
+            samples: LedSampler::default(),
         }
     }
 
@@ -275,16 +274,8 @@ impl Io {
 
     /// Counts the LEDs on now (Milano), once a tick.
     fn sample(&mut self) {
-        self.sampled = self.sampled.saturating_add(1);
-        for row in 0..2 {
-            if self.leds & (1 << row) != 0 {
-                for i in 0..8 {
-                    if self.mux & (1 << i) != 0 {
-                        self.samples[row * 8 + i] = self.samples[row * 8 + i].saturating_add(1);
-                    }
-                }
-            }
-        }
+        self.samples
+            .sample(u32::from(self.leds & 3), u32::from(self.mux));
     }
 
     /// The display module's control byte: data or an instruction to the LCD on the strobe's
@@ -474,20 +465,9 @@ impl Machine {
 
     /// Milano's LEDs since the last call, as the files below the board and the ranks beside it
     /// lit at a tick in eight or more (the two rows take turns).
-    pub fn take_lines(&mut self) -> (Vec<File>, Vec<Rank>) {
-        let bus = self.cpu.bus();
-        let samples = std::mem::take(&mut bus.samples);
-        let ticks = std::mem::take(&mut bus.sampled);
-        let lit = |i: usize| ticks > 0 && samples[i] > ticks / 8;
-        let files = (0..8u32)
-            .filter(|&i| lit(i as usize))
-            .map(File::new)
-            .collect();
-        let ranks = (0..8u32)
-            .filter(|&i| lit(8 + i as usize))
-            .map(Rank::new)
-            .collect();
-        (files, ranks)
+    pub fn take_lines(&mut self) -> (u8, u8) {
+        let lit = self.cpu.bus().samples.take(8);
+        (lit.row(0) as u8, lit.row(1) as u8)
     }
 
     /// A line of the LCD (0 or 1), its characters as the LCD's codes.
@@ -756,10 +736,7 @@ impl PressureBoard for Machine {
     /// One file and one rank lit: the square shown; a promotion's piece on the display.
     fn look(&mut self) -> (Option<Square>, Option<Role>) {
         let (files, ranks) = self.take_lines();
-        let square = match (files.as_slice(), ranks.as_slice()) {
-            ([file], [rank]) => Some(Square::from_coords(*file, *rank)),
-            _ => None,
-        };
+        let square = leds::crossing(files, ranks);
         (square, shown_promotion(&self.lcd_line(1)))
     }
 }

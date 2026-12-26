@@ -23,7 +23,7 @@ use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
-use crate::devices::leds::{Duty, Matrix};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Hardware};
 
@@ -163,7 +163,7 @@ struct Io {
     keys: [u8; 2],
     now: u64,
     /// The digits' segments, a row a digit; the LEDs.
-    digits: Matrix<32>,
+    digits: LedMatrix<32>,
     led_data: u8,
 }
 
@@ -186,7 +186,7 @@ impl Io {
 
     fn update_display(&mut self) {
         let segments = u32::from(self.pa() & 0x7f);
-        self.digits.set(self.now, 1 << self.mux, segments);
+        self.digits.drive(self.now, 1 << self.mux, segments);
         self.led_data = (self.pb() >> 3 & 3) | (self.pa() >> 5 & 4);
     }
 
@@ -298,11 +298,7 @@ pub struct Display {
 impl Display {
     /// The four digits, left to right, as 7-segment patterns (bit 0: segment a … bit 6: g).
     pub fn digits(&self) -> [u8; 4] {
-        [0u32, 1, 2, 3].map(|row| {
-            (0..7u32)
-                .filter(|&col| self.duty.lit(row, col, LIT))
-                .fold(0, |d, col| d | 1 << col)
-        })
+        [0, 1, 2, 3].map(|row| self.duty.row(row, LIT) & 0x7f)
     }
 
     /// The move shown: its two squares.
@@ -355,7 +351,7 @@ impl Machine {
             mux: 7,
             keys: [0; 2],
             now: 0,
-            digits: Matrix::new(8),
+            digits: LedMatrix::new(8),
             led_data: 0,
         };
         Machine {

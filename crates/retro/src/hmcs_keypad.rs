@@ -3,7 +3,7 @@
 //! and segment order follow Sandro Ronco's chessengine interfaces.
 use crate::{
     cpu::hmcs40::{Bus, Part},
-    devices::leds::Matrix,
+    devices::leds::LedMatrix,
     follow::{Clocked, Halt, Hands, Shown, target},
     hmcs::{self, Core},
     opponent::{Program, number_in},
@@ -46,7 +46,7 @@ struct Io {
     d: u16,
     segments: u64,
     key: Option<(u8, u8)>,
-    lcd: Matrix<28>,
+    lcd: LedMatrix<28>,
 }
 impl Io {
     fn display(&mut self) {
@@ -64,7 +64,7 @@ impl Io {
         for (i, pin) in self.model.wiring().into_iter().flatten().enumerate() {
             visible |= ((pins >> pin) as u32 & 1) << i;
         }
-        self.lcd.set(self.now, 1, visible);
+        self.lcd.drive(self.now, 1, visible);
     }
     fn keys(&self) -> u8 {
         let Some((row, col)) = self.key else { return 0 };
@@ -119,7 +119,7 @@ impl Machine {
             d: 0,
             segments: 0,
             key: None,
-            lcd: Matrix::new(28),
+            lcd: LedMatrix::new(28),
         };
         Machine(Core::new(part, hmcs::image(set.bytes()), io, hz))
     }
@@ -141,7 +141,7 @@ impl Machine {
         let d = self.0.board.lcd.look(self.0.cycles());
         std::array::from_fn(|i| {
             (0..7).fold(0, |bits, j| {
-                bits | (u8::from(d.lit(0, 7 * i as u32 + j, 0.05)) << j)
+                bits | (u8::from(d.lit(0, 7 * i + j, 0.05)) << j)
             })
         })
     }

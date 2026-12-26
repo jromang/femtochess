@@ -54,8 +54,9 @@ use shakmaty::{Bitboard, File, Rank, Role, Square};
 
 use crate::bus8::{Io63, Map};
 use crate::cpu::hd6301::{Cpu, Variant};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
-use crate::hitachi::{Core, Lamps, Lights, Memories, Squares};
+use crate::hitachi::{Core, Memories, Squares};
 use crate::models::Catalogued;
 use crate::opponent::Program;
 pub use crate::osa::Module;
@@ -438,8 +439,8 @@ struct Io {
     squares: Squares,
     magnets: bool,
     /// The board's LEDs (rows 0 to 8) and the button LEDs (rows 0 and 1: MAME's 8 and 9).
-    lamps: Lamps,
-    buttons: Lamps,
+    lamps: LedMatrix<256>,
+    buttons: LedMatrix<256>,
     /// The SED1502's RAM (Renaissance).
     lcd: [u8; 0x80],
     slot: Option<Box<Slot>>,
@@ -452,19 +453,23 @@ impl Io {
         match self.kind {
             Kind::Renaissance => {
                 let data = (u16::from(self.mux) << 4 & 0x100) | u16::from(self.led_data[0]);
-                self.lamps
-                    .drive(self.now, (1u16 << (self.mux & 0x0f)) & 0x1ff, data);
+                self.lamps.drive(
+                    self.now,
+                    u32::from((1u16 << (self.mux & 0x0f)) & 0x1ff),
+                    u32::from(data),
+                );
                 let data = (u16::from(self.mux) >> 2 & 0x38) | u16::from(self.led_data[1]);
-                self.buttons.drive(self.now, 1, data);
+                self.buttons.drive(self.now, 1, u32::from(data));
             }
             _ => {
                 self.lamps.drive(
                     self.now,
-                    (1u16 << (self.mux & 0x0f)) & 0xff,
-                    u16::from(self.led_data[0]),
+                    u32::from((1u16 << (self.mux & 0x0f)) & 0xff),
+                    u32::from(self.led_data[0]),
                 );
                 let data = (u16::from(self.mux) << 2 & 0x300) | u16::from(self.led_data[1]);
-                self.buttons.drive(self.now, 1 << (self.mux >> 5 & 1), data);
+                self.buttons
+                    .drive(self.now, 1 << (self.mux >> 5 & 1), u32::from(data));
             }
         }
     }
@@ -601,9 +606,8 @@ const PRESSED: f64 = 0.15;
 pub struct Machine {
     model: Model,
     core: Core<Io>,
-    looked: u64,
     /// The button LEDs at the last look.
-    last_buttons: Option<Lights>,
+    last_buttons: Option<Duty<256>>,
     /// The board is turned around: the machine plays White from the top.
     turned: bool,
 }
@@ -633,8 +637,8 @@ impl Machine {
             keys: idle_keys(kind),
             squares: Squares::default(),
             magnets: model.magnets(),
-            lamps: Lamps::default(),
-            buttons: Lamps::default(),
+            lamps: LedMatrix::new(16),
+            buttons: LedMatrix::new(16),
             lcd: [0; 0x80],
             slot: None,
             serial: Serial::new(clock),
@@ -663,7 +667,6 @@ impl Machine {
         Machine {
             model,
             core,
-            looked: 0,
             last_buttons: None,
             turned: false,
         }
@@ -768,16 +771,15 @@ impl Machine {
     /// The board's LEDs since the last look: on the Leonardo, the Galileo and the Turbo S-24K
     /// row n has the n-th file's LED in column 0 (1 its other colour) and the n-th rank's in
     /// column 2 (3); on the Renaissance row and column are the corners' file and rank, 0 to 8.
-    pub fn leds(&mut self) -> Lights {
+    pub fn leds(&mut self) -> Duty<256> {
         self.leds_and_buttons().0
     }
 
     /// The board's LEDs and the button LEDs (rows 0 and 1, MAME's 8 and 9) since the last look.
-    pub fn leds_and_buttons(&mut self) -> (Lights, Lights) {
+    pub fn leds_and_buttons(&mut self) -> (Duty<256>, Duty<256>) {
         let now = self.core.cycles();
-        let since = std::mem::replace(&mut self.looked, now);
         let board = &mut self.core.board;
-        (board.lamps.take(since, now), board.buttons.take(since, now))
+        (board.lamps.look(now), board.buttons.look(now))
     }
 
     /// The Renaissance's LCD: whether segment `segment` (0 to 33) of common `common` (0 to 15)
@@ -954,7 +956,7 @@ impl Machine {
     /// The squares of the board its LEDs show: a file's LED and a rank's (Ronco's interfaces);
     /// on the Renaissance a square whose four corners are lit and that its LCD spells. The LEDs
     /// are the machine's, turned with the board; the LCD spells the game's squares.
-    fn lit_squares(&self, leds: &Lights) -> Bitboard {
+    fn lit_squares(&self, leds: &Duty<256>) -> Bitboard {
         let mut lit = Bitboard::EMPTY;
         let renaissance = self.model.kind() == Kind::Renaissance;
         for x in 0..8usize {

@@ -29,9 +29,9 @@ use std::sync::Arc;
 use shakmaty::{Chess, File, Move, Rank, Role, Square};
 
 use crate::cpu::t11::{Bus, Cpu};
+use crate::devices::leds::{Duty, LedMatrix};
 pub use crate::follow::Halt;
 use crate::opponent::Program;
-use crate::r65c02::{Lamps, Leds};
 use crate::rom::VerifiedSet;
 
 models! {
@@ -147,7 +147,7 @@ struct Io {
     /// The keys down on each line (bits 0 to 3, as the program reads them).
     keys: [u8; 6],
     bus_error: bool,
-    digits: Lamps,
+    digits: LedMatrix<128>,
     now: u64,
 }
 
@@ -182,8 +182,11 @@ impl Io {
         } else {
             d.reverse_bits()
         };
-        self.digits
-            .drive(self.now, self.mux & 0x1f, segments & 0x7f);
+        self.digits.drive(
+            self.now,
+            u32::from(self.mux & 0x1f),
+            u32::from(segments & 0x7f),
+        );
     }
 
     /// A write to the I/O page: `value` in the bits of `mask`.
@@ -280,7 +283,6 @@ pub struct Machine {
     tick: u64,
     rest: u64,
     carry: u64,
-    looked: u64,
 }
 
 debug_by_time!(Machine);
@@ -298,7 +300,7 @@ impl Machine {
             im05: model.im05(),
             keys: [0; 6],
             bus_error: false,
-            digits: Lamps::default(),
+            digits: LedMatrix::new(8),
             now: 0,
         };
         let rate = model.interrupts();
@@ -311,7 +313,6 @@ impl Machine {
             tick: CLOCK / rate,
             rest: CLOCK % rate,
             carry: 0,
-            looked: 0,
         }
     }
 
@@ -334,10 +335,9 @@ impl Machine {
     }
 
     /// The digits' segments lit since the last look.
-    fn leds(&mut self) -> Leds {
+    fn leds(&mut self) -> Duty<128> {
         let now = self.cycles;
-        let since = std::mem::replace(&mut self.looked, now);
-        self.io.digits.take(since, now)
+        self.io.digits.look(now)
     }
 
     /// The display since the last look: MAME's `digit0` to `digit4` (digit 4 the leftmost) as

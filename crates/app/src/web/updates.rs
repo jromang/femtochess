@@ -10,10 +10,6 @@ use crate::App;
 const PAGE: usize = 12;
 
 impl App {
-    fn updates_enabled(&self) -> bool {
-        self.capabilities.wifi && self.updates.is_some()
-    }
-
     fn may_choose_offers(&self) -> bool {
         self.updates_enabled() && self.ui.update_idle() && !self.ui.game_in_progress(&self.session)
     }

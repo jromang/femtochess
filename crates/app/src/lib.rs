@@ -41,8 +41,10 @@ mod records;
 mod repertoires;
 mod replies;
 mod rom_cache;
+mod services;
 mod sound;
 mod tutor;
+mod updates;
 mod variations;
 mod view;
 mod web;
@@ -74,22 +76,18 @@ use femtochess_core::zones;
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::{EngineWorker, Info, Policy, Reply};
 use femtochess_engines::{Engine, Limits};
-use femtochess_lichess::service::Service;
 use femtochess_platform::{
     AudioOut, BleUart, Capabilities, DateTime, ENGINE_THREAD, Files, Http, LOAD_THREAD,
-    LocalNetwork, MemorySecrets, Part, Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
+    LocalNetwork, Part, Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
-use femtochess_ui_model::{
-    self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui, UpdateFailure,
-    UpdateState,
-};
+use femtochess_ui_model::{self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui};
 use log::{info, warn};
 
 use board_io::BoardIo;
 use clocks::Clocks;
 pub use engines::engine_limits;
-use engines::{EngineBook, Engines, Error, Plan, Ready, Remote};
+use engines::{EngineBook, Engines, Error, Plan, Ready};
 pub use femtochess_storage::{FolderFiles, FreeSpace};
 use journal::log_announcement;
 use kept::Reading;
@@ -97,7 +95,9 @@ pub use makers::{MaiaWeights, MakeGaia, MakeMaia, Makers};
 pub use news::NewsFrom;
 use phone::Phone;
 use records::{Keeps, Records};
+use services::{Remembers, Services};
 use sound::{Sound, VoiceChoice, card_voices};
+use updates::{CHECKED_KEY, RAN_KEY, Start, UpdateFlow};
 
 /// How often the host feeds the session and redraws the screen.
 pub const TICK: Duration = Duration::from_millis(50);
@@ -112,14 +112,8 @@ const HINT_TIME: Duration = Duration::from_millis(1500);
 const ASK_AGAIN: Duration = Duration::from_secs(5);
 /// How long the application runs on a new firmware's first start before it confirms it works.
 pub const CONFIRM_AFTER: Duration = Duration::from_secs(30);
-/// The least time between two checks for a release that the application makes by itself.
-const CHECK_EVERY: Duration = Duration::from_hours(24);
 /// The store's key that makes the next start the voice recorder's (`crates/voice-recorder`, #104).
 pub const VOICE_KEY: &str = "voice";
-/// The store's key of the firmware's version last confirmed (NVS keys: 15 characters at most).
-const RAN_KEY: &str = "update-ran";
-/// The store's key of the time of the last check made by itself: seconds since 1970, UTC.
-const CHECKED_KEY: &str = "update-checked";
 
 /// How the host runs the application.
 #[derive(Clone, Debug, Default)]
@@ -294,7 +288,6 @@ pub struct App {
     /// The player's files on the card, and the store.
     records: Records,
     clocks: Clocks,
-    secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     threads: Arc<dyn Threads>,
     sound: Sound,
     /// A scripted demo runs: no waiting for a human's time.
@@ -334,21 +327,13 @@ pub struct App {
     /// The opponent's answer, given to the game from this time on ([`MIN_THINKING`]).
     answer: Option<Reply>,
     answer_from: Duration,
-    /// Lichess: the account and the games, off the screen's thread.
-    lichess: Option<Service>,
-    /// Wi-Fi, off the screen's thread.
-    wifi: Option<femtochess_wifi::service::Service>,
-    /// The computers of the network, off the screen's thread.
-    computers: Option<femtochess_remote::service::Service>,
+    /// The network's services, off the screen's thread.
+    services: Services,
     /// Optional local companion, disabled at boot.
     web: Option<femtochess_web::Server>,
     web_port: u16,
     variations: variations::Explorer,
     cartridges: std::collections::BTreeSet<&'static str>,
-    /// Read the wired lease independently of station scans and phone setup.
-    local_network: Option<Arc<dyn LocalNetwork>>,
-    /// Network services deferred until the device enables networking.
-    waiting_network: Option<Network>,
     /// What the device has, as the application uses it: as the host declares it, less the parts
     /// it did not give.
     capabilities: Capabilities,
@@ -356,23 +341,7 @@ pub struct App {
     /// its notice read.
     power: Option<(Power, Duration)>,
     timings: Timings,
-    /// The firmware's updates: its version, its install, its confirmation.
-    update: Option<Box<dyn Update>>,
-    /// The updates' service, off the screen's thread (with the network).
-    updates: Option<femtochess_update::Service>,
-    /// Where the releases come from, and whether to look for them by itself.
-    update_config: Updates,
-    /// The firmware's version.
-    version: String,
-    /// The last check made by itself in this run, and the time of the last one kept (UTC).
-    checked: Option<Duration>,
-    checked_utc: Option<u64>,
-    /// This start, confirmed after a while ([`CONFIRM_AFTER`]); a new firmware's first one.
-    confirm: bool,
-    first_start: bool,
-    confirm_after: Duration,
-    /// The install the player said yes to, in so many ticks (its screen drawn first).
-    install_in: Option<u8>,
+    updates: UpdateFlow,
 }
 
 impl std::fmt::Debug for App {
@@ -485,13 +454,14 @@ impl App {
         let speaker = speaker.filter(|_| capabilities.audio_out);
         let sound = Sound::open(speaker, prefs.sound, sounds, choice, &threads);
         let phone = phone.filter(|_| capabilities.ble).map(Phone::new);
-        // Without Wi-Fi, the network's parts wait for it.
-        let local_network = network.as_ref().map(|n| n.local.clone());
-        let (network, waiting_network) = if capabilities.wifi {
-            (network, None)
+        // The scripted runs remember no network, and take any free port.
+        let remembers = if scripted {
+            Remembers::NoNetwork
         } else {
-            (None, network)
+            Remembers::All
         };
+        // Without Wi-Fi, the network's parts wait for it.
+        let mut services = Services::new(network, secrets, remembers);
         let board = board.filter(|_| capabilities.eboard);
         let board = BoardIo::new(board, board_requests, link_status);
 
@@ -545,27 +515,18 @@ impl App {
             None => info!("endgame tables: none on the card"),
         }
         // The computers of the network, for their engines: never in the scripted runs.
-        let remote = match &network {
-            Some(network) => Some(Remote {
-                network: network.local.clone(),
-                board: femtochess_remote::service::board(secrets().as_mut())?,
-            }),
-            None => None,
-        };
+        let remote = services
+            .waiting()
+            .filter(|_| capabilities.wifi)
+            .map(|network| services.remote(network))
+            .transpose()?;
         // The scripted runs use no computer of the network (and never save the preferences).
         if scripted {
             prefs.computer = None;
         }
         // The computer chosen, when the device has the network; else kept in the preferences,
         // unused, for when it has.
-        let computer = prefs
-            .computer
-            .as_ref()
-            .filter(|_| remote.is_some())
-            .and_then(|(id, _)| {
-                let token = secrets().get(&femtochess_remote::service::token_key(id))?;
-                Some((id.clone(), token))
-            });
+        let computer = remote.as_ref().and_then(|_| services.computer(&prefs));
         let engines = Engines {
             tables: tables.map(Arc::new),
             choice,
@@ -750,7 +711,7 @@ impl App {
             .then(|| store.get(RAN_KEY))
             .flatten()
             .and_then(|bytes| String::from_utf8(bytes).ok());
-        let first_start = ran.as_deref() != Some(version.as_str());
+        let new_firmware = ran.as_deref() != Some(version.as_str());
         if let Some(old) = ran.filter(|old| *old != version) {
             info!("updates: updated from {old} to {version}");
             ui.updated(&version, Duration::ZERO);
@@ -764,25 +725,15 @@ impl App {
             .then(|| store.get(CHECKED_KEY))
             .flatten()
             .and_then(|bytes| String::from_utf8(bytes).ok()?.parse().ok());
-        let update_service = UpdateService {
-            files: files.clone(),
-            source: update_config.source.clone(),
-            version: version.clone(),
-            threads: threads.clone(),
+        let start = if scripted {
+            Start::Settled
+        } else {
+            Start::ToConfirm { new_firmware }
         };
-        let (lichess, computers, wifi, updates) = match network {
-            Some(network) => {
-                let services =
-                    Services::start(network, secrets.as_ref(), scripted, &update_service);
-                (
-                    Some(services.lichess),
-                    Some(services.computers),
-                    services.wifi,
-                    Some(services.updates),
-                )
-            }
-            None => (None, None, None, None),
-        };
+        let mut updates = UpdateFlow::new(update, version, start, update_config, checked_utc);
+        if capabilities.wifi {
+            services.start(&mut updates, threads.as_ref(), &files);
+        }
         let mut app = App {
             session,
             ui,
@@ -818,34 +769,20 @@ impl App {
                 card,
             ),
             clocks: Clocks::ready(clock, uptime),
-            secrets,
             threads,
             engine: Some(engine),
             replies,
             answer: None,
             answer_from: Duration::ZERO,
-            lichess,
-            computers,
-            wifi,
+            services,
             web: None,
             web_port: web_port.unwrap_or(femtochess_web::PORT),
             variations: variations::Explorer::default(),
             cartridges: offered.modules,
-            local_network,
-            waiting_network,
             capabilities,
             power: None,
             timings: Timings::default(),
-            update,
             updates,
-            update_config,
-            version,
-            checked: None,
-            checked_utc,
-            confirm: !scripted,
-            first_start,
-            confirm_after: CONFIRM_AFTER,
-            install_in: None,
         };
         // Opens the voice of the preferences (or of the overrides).
         app.apply_preferences();
@@ -891,7 +828,7 @@ impl App {
     /// too (the installer over USB, `femtochess_wifi::improv`), which sends it requests and reads
     /// its scans; its state is the screen's ([`Ui::wifi`]).
     pub fn wifi(&self) -> Option<&femtochess_wifi::service::Service> {
-        self.wifi.as_ref()
+        self.services.wifi()
     }
 
     /// How long the start took.
@@ -914,36 +851,20 @@ impl App {
             capabilities.set(part, self.capabilities.has(part));
         }
         if capabilities.wifi
-            && let Some(network) = self.waiting_network.take()
+            && let Some(network) = self.services.waiting()
         {
             info!("Wi-Fi: its services start");
-            match femtochess_remote::service::board((self.secrets)().as_mut()) {
-                Ok(board) => {
-                    self.engines.remote = Some(Remote {
-                        network: network.local.clone(),
-                        board,
-                    });
-                }
+            match self.services.remote(network) {
+                Ok(remote) => self.engines.remote = Some(remote),
                 Err(e) => warn!("the computers of the network: {e}"),
             }
-            let update_service = UpdateService {
-                files: self.records.files().clone(),
-                source: self.update_config.source.clone(),
-                version: self.version.clone(),
-                threads: self.threads.clone(),
-            };
-            let services = Services::start(
-                network,
-                self.secrets.as_ref(),
-                self.scripted,
-                &update_service,
+            self.services.start(
+                &mut self.updates,
+                self.threads.as_ref(),
+                self.records.files(),
             );
-            self.lichess = Some(services.lichess);
-            self.computers = Some(services.computers);
-            self.wifi = services.wifi;
-            self.updates = Some(services.updates);
         }
-        capabilities.wifi &= self.lichess.is_some();
+        capabilities.wifi &= self.services.are_started();
         if capabilities == self.capabilities {
             return;
         }
@@ -1195,7 +1116,7 @@ impl App {
                 } => {
                     // Lichess too: its tablebase, its players, its cloud.
                     if let Some(request) = self.ui.on_analyze(&self.session, id)
-                        && let Some(lichess) = &self.lichess
+                        && let Some(lichess) = self.services.lichess()
                     {
                         lichess.send(request);
                     }
@@ -1294,7 +1215,7 @@ impl App {
 
     /// A request for Lichess, when the board has a network.
     fn online(&self, request: femtochess_lichess::service::Request) {
-        if let Some(lichess) = self.lichess.as_ref().filter(|_| self.capabilities.wifi) {
+        if let Some(lichess) = self.services.lichess().filter(|_| self.capabilities.wifi) {
             lichess.send(request);
         }
     }
@@ -1449,12 +1370,12 @@ impl App {
         for request in applied.online {
             self.online(request);
         }
-        if let Some(wifi) = self.wifi.as_ref().filter(|_| self.capabilities.wifi) {
+        if let Some(wifi) = self.services.wifi().filter(|_| self.capabilities.wifi) {
             for request in applied.wifi {
                 wifi.send(request);
             }
         }
-        if let Some(computers) = self.computers.as_ref().filter(|_| self.capabilities.wifi) {
+        if let Some(computers) = self.services.computers().filter(|_| self.capabilities.wifi) {
             for request in applied.computers {
                 computers.send(request);
             }
@@ -1464,7 +1385,7 @@ impl App {
         }
         // The install the player said yes to: its screen drawn first, then the install.
         if applied.install {
-            self.install_in = Some(1);
+            self.updates.install_soon();
         }
         if applied.try_voice {
             self.sound.speak(voice::sample());
@@ -1526,14 +1447,10 @@ impl App {
             .computer
             .as_ref()
             .filter(|_| self.has_network())
-            .map(|c| c.0.clone());
-        let new_computer = computer != self.engines.computer.as_ref().map(|c| c.0.clone());
+            .map(|(id, _)| id);
+        let new_computer = computer != self.engines.computer.as_ref().map(|c| &c.id);
         if new_computer {
-            let secrets = &self.secrets;
-            self.engines.computer = computer.and_then(|id| {
-                let token = secrets().get(&femtochess_remote::service::token_key(&id))?;
-                Some((id, token))
-            });
+            self.engines.computer = computer.and_then(|_| self.services.computer(&prefs));
             if let Some(analyst) = self.analyst.take() {
                 analyst.close();
             }
@@ -1664,28 +1581,28 @@ impl App {
         self.serve_phone();
         self.poll_web();
         self.variation_tick();
-        let wired = self.local_network.as_ref().and_then(|n| n.ethernet_ip());
+        let wired = self.services.local().and_then(|n| n.ethernet_ip());
         // With no station driver there is no Wi-Fi setup to keep available
         // offline. Expose network services only while Ethernet has a lease.
-        if self.wifi.is_none()
-            && self.lichess.is_some()
+        if self.services.wifi().is_none()
+            && self.services.are_started()
             && self.capabilities.wifi != wired.is_some()
         {
             let mut capabilities = self.capabilities.clone();
             capabilities.wifi = wired.is_some();
             self.set_capabilities(capabilities);
         }
-        self.ui.on_ethernet(wired, self.wifi.is_some());
+        self.ui.on_ethernet(wired, self.services.wifi().is_some());
         while let Some(state) = self
-            .wifi
-            .as_ref()
+            .services
+            .wifi()
             .and_then(femtochess_wifi::service::Service::poll)
         {
             self.ui.on_wifi(state);
         }
         while let Some(event) = self
-            .computers
-            .as_ref()
+            .services
+            .computers()
             .and_then(femtochess_remote::service::Service::poll)
         {
             let applied = self.ui.on_computers(event);
@@ -1693,8 +1610,8 @@ impl App {
         }
         self.updates_tick();
         while let Some(event) = self
-            .lichess
-            .as_ref()
+            .services
+            .lichess()
             .and_then(femtochess_lichess::service::Service::poll)
         {
             self.follow_lichess(event);
@@ -1715,185 +1632,6 @@ impl App {
         self.tutor_tick();
         self.ui.rest(&self.session, self.now());
         self.light_board();
-    }
-
-    fn request_update(&mut self, request: femtochess_update::Request) {
-        let Some(updates) = self.updates.as_ref().filter(|_| self.capabilities.wifi) else {
-            return;
-        };
-        self.ui.update_requested(&request);
-        if !updates.send(request) {
-            self.updates = None;
-            self.ui
-                .on_update(UpdateState::Failed(UpdateFailure::Offline), self.now());
-        }
-    }
-
-    /// The updates: their news for the screens; a new firmware confirmed once it has run a
-    /// while; the install the player said yes to; the check made by itself.
-    fn updates_tick(&mut self) {
-        let now = self.now();
-        while let Some(state) = self
-            .updates
-            .as_ref()
-            .and_then(femtochess_update::Service::poll)
-        {
-            self.ui.on_update(state, now);
-        }
-        if self.confirm && now >= self.confirm_after {
-            self.confirm = false;
-            self.confirm_update();
-        }
-        match self.install_in.take() {
-            Some(0) => self.install(),
-            Some(ticks) => self.install_in = Some(ticks - 1),
-            None => {}
-        }
-        if self.check_due(now) {
-            info!("updates: the day's check");
-            self.request_update(femtochess_update::Request::Check);
-            self.checked = Some(now);
-            if let Some(utc) = self.clocks.utc() {
-                self.checked_utc = Some(utc);
-                if let Err(e) = self.records.remember(CHECKED_KEY, &utc.to_string()) {
-                    warn!("updates: the check's time not kept: {e}");
-                }
-            }
-        }
-    }
-
-    /// Whether to look for a release now, unasked: once a day, with either uplink up, nothing under way,
-    /// out of a game (online or on the board).
-    fn check_due(&self, now: Duration) -> bool {
-        let up = self.capabilities.wifi && self.ui.online();
-        if !self.update_config.automatic
-            || self.updates.is_none()
-            || !up
-            || !self.ui.update_idle()
-            || self.ui.game_in_progress(&self.session)
-            || self
-                .checked
-                .is_some_and(|at| now.saturating_sub(at) < CHECK_EVERY)
-        {
-            return false;
-        }
-        // A day since the last one, before this start too, when the time is known.
-        match (self.clocks.utc(), self.checked_utc) {
-            (Some(utc), Some(last)) => utc < last || utc - last >= CHECK_EVERY.as_secs(),
-            _ => true,
-        }
-    }
-
-    /// The firmware has run a while since this start: it works. A new firmware's version is
-    /// kept then, so that its next starts say nothing.
-    fn confirm_update(&mut self) {
-        let done = match self.update.as_mut() {
-            Some(update) => update.confirm(),
-            None => Ok(()),
-        };
-        match done {
-            Ok(()) if self.first_start => {
-                info!("updates: firmware {} confirmed", self.version);
-                if let Err(e) = self.records.remember(RAN_KEY, &self.version) {
-                    warn!("updates: the version confirmed not kept: {e}");
-                }
-            }
-            Ok(()) => info!(
-                "updates: firmware {} ran a while: this start confirmed",
-                self.version
-            ),
-            Err(e) => warn!("updates: firmware {} not confirmed: {e}", self.version),
-        }
-    }
-
-    /// Installs the firmware downloaded, as the player said: made ready, then the board restarts.
-    fn install(&mut self) {
-        let now = self.now();
-        let done = match self.update.as_mut() {
-            Some(update) => update.install(femtochess_update::FIRMWARE),
-            None => Err(std::io::ErrorKind::Unsupported.into()),
-        };
-        match done {
-            Ok(()) => {
-                info!("updates: the firmware installs as the board restarts");
-                self.power = Some((Power::Restart, now));
-            }
-            Err(e) => {
-                warn!("updates: the firmware not installed: {e}");
-                self.ui
-                    .on_update(UpdateState::Failed(UpdateFailure::Install), now);
-            }
-        }
-    }
-
-    /// The firmware's version.
-    pub fn version(&self) -> &str {
-        &self.version
-    }
-}
-
-/// The network's services, each on its own thread.
-struct Services {
-    lichess: Service,
-    computers: femtochess_remote::service::Service,
-    wifi: Option<femtochess_wifi::service::Service>,
-    updates: femtochess_update::Service,
-}
-
-/// What the updates' service starts with: the card, where the releases are, the firmware's
-/// version, and the board's threads, which start its own.
-struct UpdateService {
-    files: FolderFiles,
-    source: femtochess_update::Source,
-    version: String,
-    threads: Arc<dyn Threads>,
-}
-
-impl Services {
-    fn start(
-        network: Network,
-        secrets: &dyn Fn() -> Box<dyn Secrets>,
-        scripted: bool,
-        update: &UpdateService,
-    ) -> Services {
-        let running = femtochess_update::Version::parse(&update.version).unwrap_or_else(|e| {
-            warn!("updates: {e}: any firmware is newer");
-            femtochess_update::Version {
-                major: 0,
-                minor: 0,
-                patch: 0,
-                pre: String::new(),
-                build: String::new(),
-            }
-        });
-        Services {
-            updates: femtochess_update::Service::start(
-                update.threads.as_ref(),
-                network.http.clone(),
-                Box::new(update.files.clone()),
-                update.source.clone(),
-                running,
-            ),
-            lichess: Service::start_with_network(
-                network.http,
-                secrets(),
-                femtochess_lichess::signin::PORT,
-                Some(network.local.clone()),
-            ),
-            computers: femtochess_remote::service::Service::start(network.local, secrets()),
-            // The scripted runs remember no network, and take any free port.
-            wifi: network.wifi.map(|wifi| {
-                femtochess_wifi::service::Service::start(
-                    wifi,
-                    if scripted {
-                        Box::new(MemorySecrets::default())
-                    } else {
-                        secrets()
-                    },
-                    if scripted { 0 } else { network.wifi_port },
-                )
-            }),
-        }
     }
 }
 

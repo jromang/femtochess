@@ -22,16 +22,16 @@ impl App {
     pub fn wait_for(&mut self, service: NewsFrom, timeout: Duration) -> bool {
         match service {
             NewsFrom::Lichess => {
-                let event = self.lichess.as_ref().and_then(|s| s.wait(timeout));
+                let event = self.services.lichess().and_then(|s| s.wait(timeout));
                 event.map(|event| self.follow_lichess(event)).is_some()
             }
             NewsFrom::Updates => {
-                let state = self.updates.as_ref().and_then(|s| s.wait(timeout));
+                let state = self.updates.service().and_then(|s| s.wait(timeout));
                 let now = self.now();
                 state.map(|state| self.ui.on_update(state, now)).is_some()
             }
             NewsFrom::Wifi => {
-                let state = self.wifi.as_ref().and_then(|s| s.wait(timeout));
+                let state = self.services.wifi().and_then(|s| s.wait(timeout));
                 state.map(|state| self.ui.on_wifi(state)).is_some()
             }
         }

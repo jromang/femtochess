@@ -50,9 +50,9 @@ impl App {
             lights: self.board.listens()
                 && !self.session.board_lost()
                 && !self.ui.game_in_progress(&self.session),
-            wifi: self.wifi.is_some(),
-            lichess: self.lichess.is_some(),
-            computers: self.computers.is_some(),
+            wifi: self.services.wifi().is_some(),
+            lichess: self.services.lichess().is_some(),
+            computers: self.services.computers().is_some(),
             audio: self.capabilities.audio_out,
             card: self.records.has_card(),
             free: self.records.files().free_space().ok(),

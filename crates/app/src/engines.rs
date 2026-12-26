@@ -35,6 +35,15 @@ pub(crate) struct Remote {
     pub board: femtochess_remote::client::Board,
 }
 
+/// A computer of the network whose engine plays in Gaia's place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Computer {
+    /// Its bridge's id.
+    pub id: String,
+    /// The board's token for it.
+    pub token: String,
+}
+
 /// What builds the engine for an opponent.
 #[derive(Clone)]
 pub(crate) struct Engines {
@@ -52,9 +61,8 @@ pub(crate) struct Engines {
     /// A book file over the preferences (`--book` on the PC).
     pub book: Option<PathBuf>,
     pub seed: u64,
-    /// The computer of the network whose engine plays in Gaia's place: its bridge's id and the
-    /// board's token for it.
-    pub computer: Option<(String, String)>,
+    /// The computer in Gaia's place, when one is chosen.
+    pub computer: Option<Computer>,
     /// The local network, when the board has one.
     pub remote: Option<Remote>,
     pub makers: Makers,
@@ -82,12 +90,12 @@ impl Engines {
     /// Gaia's place: the computer's engine while it answers, else Gaia on the card (`local`).
     /// `None` with neither.
     fn strong(
-        computer: Option<&(String, String)>,
+        computer: Option<&Computer>,
         remote: Option<&Remote>,
         local: Result<Box<dyn Engine>, String>,
     ) -> Result<Box<dyn Engine>, String> {
         match (computer, remote) {
-            (Some((id, token)), Some(remote)) => {
+            (Some(Computer { id, token }), Some(remote)) => {
                 let connect = femtochess_remote::service::connector(
                     remote.network.clone(),
                     remote.board.clone(),
@@ -148,7 +156,8 @@ impl Engines {
     /// The tutor's judge beside Maia where Gaia does not fit: the computer of the network alone,
     /// none without one (#90). Small: built by the caller.
     pub(crate) fn computer_judge(&self) -> Option<Ready> {
-        let ((id, token), remote) = (self.computer.as_ref()?, self.remote.as_ref()?);
+        let Computer { id, token } = self.computer.as_ref()?;
+        let remote = self.remote.as_ref()?;
         let connect = femtochess_remote::service::connector(
             remote.network.clone(),
             remote.board.clone(),

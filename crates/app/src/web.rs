@@ -72,8 +72,8 @@ impl App {
             return;
         }
         let ip = self
-            .local_network
-            .as_ref()
+            .services
+            .local()
             .and_then(|n| n.local_ip())
             .or_else(|| {
                 if cfg!(target_os = "espidf") {
@@ -112,7 +112,7 @@ impl App {
             return;
         };
         if cfg!(target_os = "espidf")
-            && self.local_network.as_ref().and_then(|n| n.local_ip()) != Some(server.ip)
+            && self.services.local().and_then(|n| n.local_ip()) != Some(server.ip)
         {
             self.toggle_web();
             return;
@@ -324,9 +324,14 @@ impl App {
             Asked::ToggleFavourite { program } => settings::favourite(&program),
 
             Asked::FlashLights => return self.flash_lights(),
-            Asked::OpenWifi => available(self.wifi.is_some(), Command::OpenWifi),
-            Asked::OpenLichess => available(self.lichess.is_some(), Command::OpenLichessAccount),
-            Asked::OpenComputers => available(self.computers.is_some(), Command::OpenComputers),
+            Asked::OpenWifi => available(self.services.wifi().is_some(), Command::OpenWifi),
+            Asked::OpenLichess => available(
+                self.services.lichess().is_some(),
+                Command::OpenLichessAccount,
+            ),
+            Asked::OpenComputers => {
+                available(self.services.computers().is_some(), Command::OpenComputers)
+            }
 
             Asked::OpenUpdates { revision } => self.open_updates(revision),
             Asked::CheckUpdates { revision } => self.update(revision, Command::CheckUpdates),

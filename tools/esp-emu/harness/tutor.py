@@ -42,7 +42,7 @@ class TutorGame(Player):
         self.position_at = 0.0
         self.waiting = None  # the player's next move against Gaia, until the judge sees
         self.gaia_moves = list(GAIA_MOVES)
-        self.maia_built = False  # the tutor's Maia beside Gaia, for the last move's share
+        self.maia_built = False  # the tutor's Maia is there, for the last move's share
         self.network_checked = not radio
 
     def line(self, text: str) -> None:
@@ -92,7 +92,7 @@ class TutorGame(Player):
         elif re.search(r"engine: Gaia[ ,]", text) and self.step == "to-gaia":
             self.note("Gaia the opponent")
             self.to("gaia-start")
-        elif "tutor: its Maia built" in text:
+        elif "tutor: its Maia is the one that played" in text:
             self.maia_built = True
         elif "game: a new game" in text and self.step == "gaia-start":
             self.to("gaia")

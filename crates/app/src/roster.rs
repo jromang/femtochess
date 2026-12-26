@@ -375,6 +375,7 @@ impl EngineRoster {
             close(&mut self.tutors_maia);
             self.tutors_maia = self.opponent.take();
             idle(&mut self.tutors_maia);
+            info!("tutor: its Maia is the one that played, {}", self.name());
         } else {
             close(&mut self.opponent);
         }

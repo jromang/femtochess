@@ -183,9 +183,7 @@ def tutor_checks(out: pathlib.Path, log: Log) -> list[Check]:
         frame("the hint, its frame", r"game: the hint, ", "hint"),
         maia_kept(log),
         log.says("Gaia the opponent", r"engine: Gaia, in [^\n]*"),
-        log.says(
-            "the tutor's Maia beside Gaia", r"tutor: its Maia built in [^\n]*beside Gaia[^\n]*"
-        ),
+        log.says("the tutor's Maia beside Gaia", r"tutor: its Maia is the one that played[^\n]*"),
         against_gaia.says("a share from Maia against Gaia", share),
         frame("the share from Maia, its frame", share, "maia-share", against_gaia),
         seen(

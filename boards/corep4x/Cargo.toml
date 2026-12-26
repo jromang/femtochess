@@ -134,6 +134,7 @@ femtochess-random = { path = "../../crates/random", optional = true }
 # image's record. Without sha2's SHA-512: Ed25519's and the updates' large SHA-256s run on the SHA
 # accelerator (src/sha.rs, #203).
 femtochess-sdpack = { path = "../../crates/sdpack", default-features = false }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The screen (Slint's software renderer, GPL-3.0-only for this use). The screen is drawn from one
 # task (unsafe-single-threaded), with libm's arithmetic.
@@ -150,6 +151,7 @@ femtochess-voice-recorder = { path = "../../crates/voice-recorder" }
 # Improv Serial over the USB console, and the set-up page's port.
 femtochess-wifi = { path = "../../crates/wifi" }
 shakmaty = { version = "0.30", optional = true }
+thiserror = "2"
 
 [build-dependencies]
 embuild = "0.33.7"

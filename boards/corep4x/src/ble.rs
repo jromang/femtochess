@@ -23,7 +23,7 @@
 //! the game in progress and the secrets live. esp-idf-svc's own NimBLE wrapper is left out of
 //! builds for the ESP32-P4 for the same reason (its `ble` module needs the chip's modem).
 
-use std::ffi::{CString, c_int};
+use std::ffi::{CString, NulError, c_int};
 use std::fmt;
 use std::time::{Duration, Instant};
 
@@ -73,6 +73,71 @@ mod uart {
 /// NimBLE's reset reason for a controller that does not answer (`BLE_HS_ETIMEOUT_HCI`).
 const HCI_TIMEOUT: c_int = 19;
 
+/// Why Bluetooth LE is not there.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum StartError {
+    #[error(
+        "the module's controller did not start (ESP-Hosted's request to initialise it: {0}): the \
+         module's firmware without Bluetooth, or older than ESP-Hosted 2.5.2 (the request \
+         unknown); an update of its firmware would bring it"
+    )]
+    Controller(EspError),
+    #[error("the module's controller initialised, not enabled (ESP-Hosted's request: {0})")]
+    NotEnabled(EspError),
+    /// A name or a UUID that C cannot take.
+    #[error(transparent)]
+    Text(#[from] NulError),
+    #[error("no memory for NimBLE's buffers ({0})")]
+    Buffers(EspError),
+    #[error("NimBLE's port: {0}")]
+    Port(EspError),
+    #[error("the Pegasus service's UUIDs: {0}")]
+    Uuids(EspError),
+    #[error("the Pegasus service: {0}")]
+    Service(EspError),
+    #[error("the name {name:?}: {0}", name = pegasus::DEFAULT_NAME)]
+    Name(EspError),
+    #[error(
+        "the module's controller started, but NimBLE not in sync with it {} s after its start \
+         ({resets} resets{}): HCI over SDIO (the module's firmware without it, ESP-Hosted's HCI \
+         transport); NimBLE keeps trying",
+        SYNC_WAIT.as_secs(),
+        last_reset(*resets, *reason)
+    )]
+    NotInSync { resets: c_int, reason: c_int },
+    #[error(
+        "not up {} s after the radio's start; the boot goes on without it",
+        .0.as_secs()
+    )]
+    Late(Duration),
+}
+
+impl From<nimble::NotInSync> for StartError {
+    fn from(failed: nimble::NotInSync) -> StartError {
+        let error = failed.error;
+        match failed.step {
+            1 => StartError::Buffers(error),
+            2 => StartError::Port(error),
+            3 => StartError::Uuids(error),
+            4 => StartError::Service(error),
+            5 => StartError::Name(error),
+            _ => StartError::NotInSync {
+                resets: failed.resets,
+                reason: failed.reason,
+            },
+        }
+    }
+}
+
+/// NimBLE's last reset, if there was one.
+fn last_reset(resets: c_int, reason: c_int) -> String {
+    match (resets, reason) {
+        (0, _) => String::new(),
+        (_, HCI_TIMEOUT) => ", the controller not answering".to_string(),
+        (_, reason) => format!(", the last for reason {reason}"),
+    }
+}
+
 /// What the radio's thread brought up.
 pub(crate) struct Up {
     host: Host,
@@ -103,27 +168,18 @@ pub(crate) struct Ready {
 /// up: the controller initialised and enabled (ESP-Hosted's requests), NimBLE's port, the Pegasus's
 /// service and the name, the host's task, its sync with the controller (up to [`SYNC_WAIT`]); our
 /// address and the controller's version. Advertising waits for [`finish`].
-pub(crate) fn bring_up() -> Result<Up, String> {
+pub(crate) fn bring_up() -> Result<Up, StartError> {
     let started = Instant::now();
     let before = tasks::heap();
-    if let Err(nimble::Error { error: e, detail }) = nimble::start_controller() {
-        return Err(match detail {
-            1 => format!(
-                "the module's controller did not start (ESP-Hosted's request to initialise it: \
-                 {e}): the module's firmware without Bluetooth, or older than ESP-Hosted 2.5.2 \
-                 (the request unknown); an update of its firmware would bring it"
-            ),
-            _ => format!(
-                "the module's controller initialised, not enabled (ESP-Hosted's request: {e})"
-            ),
-        });
-    }
+    nimble::start_controller().map_err(|e| match e.detail {
+        1 => StartError::Controller(e.error),
+        _ => StartError::NotEnabled(e.error),
+    })?;
     let controller = started.elapsed();
-    let text = |s: &str| CString::new(s).map_err(|_| format!("{s:?}: not a C string"));
-    let name = text(pegasus::DEFAULT_NAME)?;
-    let service = text(pegasus::SERVICE_UUID)?;
-    let rx = text(pegasus::RX_UUID)?;
-    let tx = text(pegasus::TX_UUID)?;
+    let name = CString::new(pegasus::DEFAULT_NAME)?;
+    let service = CString::new(pegasus::SERVICE_UUID)?;
+    let rx = CString::new(pegasus::RX_UUID)?;
+    let tx = CString::new(pegasus::TX_UUID)?;
     let host = Host::start(
         nimble::Service {
             name: &name,
@@ -132,33 +188,7 @@ pub(crate) fn bring_up() -> Result<Up, String> {
             tx: &tx,
         },
         SYNC_WAIT,
-    );
-    let host = host.map_err(|failed| {
-        let nimble::NotInSync {
-            error: e,
-            step,
-            resets,
-            reason,
-        } = failed;
-        match step {
-            1 => format!("no memory for NimBLE's buffers ({e})"),
-            2 => format!("NimBLE's port: {e}"),
-            3 => format!("the Pegasus service's UUIDs: {e}"),
-            4 => format!("the Pegasus service: {e}"),
-            5 => format!("the name {:?}: {e}", pegasus::DEFAULT_NAME),
-            _ => format!(
-                "the module's controller started, but NimBLE not in sync with it {} s after its \
-                 start ({resets} resets{}): HCI over SDIO (the module's firmware without it, \
-                 ESP-Hosted's HCI transport); NimBLE keeps trying",
-                SYNC_WAIT.as_secs(),
-                match (resets, reason) {
-                    (0, _) => String::new(),
-                    (_, HCI_TIMEOUT) => ", the controller not answering".to_string(),
-                    (_, reason) => format!(", the last for reason {reason}"),
-                }
-            ),
-        }
-    })?;
+    )?;
     let synced = started.elapsed().saturating_sub(controller);
     let info = host.info();
     let took = started.elapsed();
@@ -175,7 +205,7 @@ pub(crate) fn bring_up() -> Result<Up, String> {
 
 /// Step 19, on the application's thread: what the radio's thread brought up (or why not); the
 /// Pegasus emulation's advertising started. `None` when Bluetooth LE is not there.
-pub(crate) fn finish(outcome: Result<Up, String>) -> Option<Ready> {
+pub(crate) fn finish(outcome: Result<Up, StartError>) -> Option<Ready> {
     let up = match outcome {
         Ok(up) => up,
         Err(why) => {
@@ -318,6 +348,28 @@ impl BleUart for Uart {
     }
 }
 
+/// Why no board is connected.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum NoBoard {
+    #[error("no Chessnut board over Bluetooth")]
+    Nothing,
+    /// A name or a UUID that C cannot take.
+    #[error(transparent)]
+    Text(#[from] NulError),
+    #[error("the Bluetooth scan: {} (NimBLE error {})", error_text(.0.error), .0.detail)]
+    Scan(nimble::Error),
+    #[error(
+        "\"{name}\" over Bluetooth: {} ({}, status 0x{:x})",
+        board_step(why.step, why.status),
+        error_text(why.error),
+        why.status
+    )]
+    NotConnected {
+        name: String,
+        why: nimble::NotConnected,
+    },
+}
+
 /// The e-boards over Bluetooth LE, as a central: Chessnut's (their name, their characteristics:
 /// `femtochess_eboard_proto::chessnut`), one at a time, for the e-board's reader.
 #[derive(Clone, Copy, Debug)]
@@ -325,41 +377,29 @@ pub(crate) struct Boards(Host);
 
 impl Boards {
     /// Looks for a Chessnut board for `scan` and connects to it: its link, or why not.
-    pub(crate) fn find(&self, scan: Duration) -> Result<BleLink, String> {
-        let part = CString::new(chessnut::BLE_NAME).map_err(|e| e.to_string())?;
-        let found = match self.0.find_board(&part, scan) {
-            Ok(found) => found,
-            Err(e) if e.error.code() == ESP_ERR_NOT_FOUND => {
-                return Err("no Chessnut board over Bluetooth".into());
-            }
-            Err(e) => {
-                return Err(format!(
-                    "the Bluetooth scan: {} (NimBLE error {})",
-                    error_text(e.error),
-                    e.detail
-                ));
-            }
-        };
+    pub(crate) fn find(&self, scan: Duration) -> Result<BleLink, NoBoard> {
+        let part = CString::new(chessnut::BLE_NAME)?;
+        let found = self.0.find_board(&part, scan);
+        let found = found.map_err(|e| match e.error.code() {
+            ESP_ERR_NOT_FOUND => NoBoard::Nothing,
+            _ => NoBoard::Scan(e),
+        })?;
         let name = zero_ended(&found.name);
         let rssi = found.rssi;
         let at = address(&found.address);
         info!("e-board: \"{name}\" found over Bluetooth at {at}, {rssi} dBm; connecting");
-        let data = CString::new(chessnut::BLE_POSITION_UUID).map_err(|e| e.to_string())?;
-        let write = CString::new(chessnut::BLE_WRITE_UUID).map_err(|e| e.to_string())?;
-        let replies = CString::new(chessnut::BLE_REPLIES_UUID).map_err(|e| e.to_string())?;
+        let data = CString::new(chessnut::BLE_POSITION_UUID)?;
+        let write = CString::new(chessnut::BLE_WRITE_UUID)?;
+        let replies = CString::new(chessnut::BLE_REPLIES_UUID)?;
         let characteristics = nimble::Characteristics {
             data: &data,
             write: &write,
             replies: &replies,
         };
         let connected = self.0.connect_board(characteristics, CONNECT_WAIT);
-        let mtu = connected.map_err(|e| {
-            let why = format!(
-                "\"{name}\" over Bluetooth: {} ({}, status 0x{:x})",
-                board_step(e.step, e.status),
-                error_text(e.error),
-                e.status
-            );
+        let mtu = connected.map_err(|why| {
+            let name = name.clone();
+            let why = NoBoard::NotConnected { name, why };
             warn!("e-board: {why}");
             why
         })?;

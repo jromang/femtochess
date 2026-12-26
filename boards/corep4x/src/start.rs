@@ -489,7 +489,7 @@ fn speaker(codec: Codec, board: &Board) -> OpenSpeaker {
     Box::new(move || {
         Speaker::start(codec, amplifier)
             .map(|speaker| Box::new(speaker) as Box<dyn AudioOut>)
-            .map_err(|e| format!("no thread for the sound: {e}"))
+            .map_err(|e| std::io::Error::new(e.kind(), format!("no thread for the sound: {e}")))
     })
 }
 

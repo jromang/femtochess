@@ -145,14 +145,25 @@ pub(crate) fn spawn_reader(
 
 /// No board at the boot: the reader says it lost one, then looks for one again.
 #[derive(Debug)]
-struct Absent(String);
+struct Absent(NoBoard);
+
+/// Why there is no link to a board.
+#[derive(Clone, Copy, Debug, thiserror::Error)]
+enum NoBoard {
+    #[error("no e-board on the USB-A port")]
+    Nothing,
+    #[error("the USB device {vid:04x}:{pid:04x} is not a known e-board")]
+    Unknown { vid: u16, pid: u16 },
+    #[error("{board}: could not be opened ({error})")]
+    NotOpened {
+        board: &'static str,
+        error: EspError,
+    },
+}
 
 impl Absent {
     fn error(&self) -> LinkError {
-        LinkError::Io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            self.0.clone(),
-        ))
+        LinkError::Io(std::io::Error::new(std::io::ErrorKind::NotFound, self.0))
     }
 }
 
@@ -263,7 +274,7 @@ pub(crate) struct UsbLink {
 impl UsbLink {
     /// Opens the first known e-board attached, looking for one for `wait` at most. The error
     /// says what is attached instead, for the application's "board lost".
-    fn find(wait: Duration, voltmeter: Option<Voltmeter>) -> Result<UsbLink, String> {
+    fn find(wait: Duration, voltmeter: Option<Voltmeter>) -> Result<UsbLink, NoBoard> {
         let deadline = Instant::now() + wait;
         loop {
             let devices = host::devices();
@@ -282,11 +293,11 @@ impl UsbLink {
             if Instant::now() >= deadline {
                 return Err(match (failed, devices.first()) {
                     (Some(why), _) => why,
-                    (None, None) => "no e-board on the USB-A port".into(),
-                    (None, Some(d)) => format!(
-                        "the USB device {:04x}:{:04x} is not a known e-board",
-                        d.vid, d.pid
-                    ),
+                    (None, None) => NoBoard::Nothing,
+                    (None, Some(d)) => NoBoard::Unknown {
+                        vid: d.vid,
+                        pid: d.pid,
+                    },
                 });
             }
             std::thread::sleep(LOOK_EVERY);
@@ -298,7 +309,7 @@ impl UsbLink {
         device: &host::Device,
         board: &'static KnownBoard,
         voltmeter: Option<Voltmeter>,
-    ) -> Result<UsbLink, String> {
+    ) -> Result<UsbLink, NoBoard> {
         let mut descriptor = Vec::new();
         let open = match &board.transport {
             Transport::Hid { usage_page } => {
@@ -317,9 +328,12 @@ impl UsbLink {
         };
         let host::Open { link, opened } = match open {
             Ok(open) => open,
-            Err(e) => {
-                report_not_opened(device, board, e);
-                return Err(format!("{}: could not be opened ({e})", board.name));
+            Err(error) => {
+                report_not_opened(device, board, error);
+                return Err(NoBoard::NotOpened {
+                    board: board.name,
+                    error,
+                });
             }
         };
         *OPEN_FAILED

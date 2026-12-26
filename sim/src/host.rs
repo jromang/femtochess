@@ -125,7 +125,7 @@ pub(crate) fn parts(
         speaker: Some(Box::new(|| {
             speaker::Speaker::open()
                 .map(|s| Box::new(s) as Box<dyn AudioOut>)
-                .map_err(|e| e.to_string())
+                .map_err(std::io::Error::other)
         })),
         phone,
         network: Some(Network {

@@ -24,8 +24,8 @@
 //! 30, 30, 36 for a destination read and written, 3 less a mode for one only read), 12 a branch,
 //! 48 a trap, 114 an interrupt.
 //!
-//! Interrupts: the CP lines carry a 4-bit code ([`Cpu::set_cp`], or [`Cpu::hold_cp`] for lines
-//! dropped when the CPU acknowledges), its priority and vector from the T-11's table (codes 1
+//! Interrupts: the CP lines carry a 4-bit code ([`Cpu::hold_cp`]: the lines drop when the CPU
+//! acknowledges), its priority and vector from the T-11's table (codes 1
 //! to 3: priority 4, vectors 070 to 060; 4 to 7: 5, 0134 to 0120; 8 to 11: 6, 0114 to 0100;
 //! 12 to 15: 7, 0154 to 0140), taken before an instruction when the priority is above the
 //! PSW's. A bus error ([`Bus::take_bus_error`]) traps to 004 after the instruction that caused

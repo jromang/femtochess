@@ -7,8 +7,10 @@
 use std::fmt;
 use std::time::Duration;
 
+pub use clock::{Clock, SystemClock};
 pub use memory::MemorySecrets;
 
+mod clock;
 mod memory;
 mod recovery;
 pub mod usb;

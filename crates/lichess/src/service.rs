@@ -7,12 +7,11 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::Duration;
 
 use femtochess_i18n::Language;
-use femtochess_platform::{Http, LocalNetwork, Secrets};
+use femtochess_platform::{Clock, Http, LocalNetwork, Secrets, SystemClock};
 use log::{debug, error, info, warn};
 
 use crate::board::{self, AiChallenge, Challenge, GameInfo, GameMessage, Seek};
 use crate::client::Client;
-use crate::clock::{Clock, SystemClock};
 use crate::signin::{self, SignIn};
 use crate::{Error, TOKEN_KEY};
 

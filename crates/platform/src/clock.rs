@@ -1,4 +1,4 @@
-//! The time, for the threads that talk to Lichess: the system's, or a test's.
+//! The time that a thread reads, and its waits: the system's, or a test's.
 
 use std::time::{Duration, Instant};
 

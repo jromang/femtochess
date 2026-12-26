@@ -434,8 +434,8 @@ impl Bridge {
 
     fn listen(self: Arc<Self>, listener: &TcpListener) {
         for stream in listener.incoming() {
-            let mut stream = match stream {
-                Ok(stream) => stream,
+            let stream = match stream {
+                Ok(stream) => Arc::new(stream),
                 Err(e) => {
                     // No file descriptor left, for one: it does not pass by asking again at once.
                     self.note(format!("A connection failed: {e}"));
@@ -447,7 +447,7 @@ impl Bridge {
                 Ok(Some(place)) => {
                     let bridge = self.clone();
                     std::thread::spawn(move || {
-                        if let Err(e) = bridge.receive(stream, &place) {
+                        if let Err(e) = bridge.receive(&stream, &place) {
                             bridge.note(format!("A connection failed: {e}"));
                         }
                         // The window shows who is connected.
@@ -457,14 +457,14 @@ impl Bridge {
                 }
                 Ok(None) => {
                     // A visitor that does not hear why is refused all the same.
-                    let _ = server::refuse(&mut stream, &Refusal::Busy);
+                    let _ = server::refuse(&stream, &Refusal::Busy);
                 }
                 Err(e) => self.note(format!("A connection failed: {e}")),
             }
         }
     }
 
-    fn receive(&self, mut stream: TcpStream, place: &Place) -> std::io::Result<()> {
+    fn receive(&self, stream: &TcpStream, place: &Place) -> std::io::Result<()> {
         let (id, name) = {
             let state = self.state();
             (state.config.id.clone(), state.config.name.clone())
@@ -475,7 +475,7 @@ impl Bridge {
         };
         let token_of = |board: &str| self.state().config.boards.get(board)?.token();
         let mut reader = LineReader::default();
-        let admission = admit(&mut stream, &mut reader, bridge, &token_of, &mut |asking| {
+        let admission = admit(stream, &mut reader, bridge, &token_of, &mut |asking| {
             self.pair(asking)
         })?;
         if let Admission::Admitted(board) = admission {
@@ -486,7 +486,7 @@ impl Bridge {
     }
 
     /// Serves the engine to the admitted `board`, while it stays.
-    fn serve(&self, board: &str, stream: TcpStream, reader: LineReader) {
+    fn serve(&self, board: &str, stream: &TcpStream, reader: LineReader) {
         let (name, program) = {
             let state = self.state();
             let paired = state.config.boards.get(board);

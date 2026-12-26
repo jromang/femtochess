@@ -2,7 +2,7 @@
 //! playing, analysing, stopping, refusals, and the board's own engine when the computer fails.
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -10,7 +10,7 @@ use std::time::Duration;
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::uci::{info_line, parse_position};
 use femtochess_engines::{Engine, EngineError, Limits, Line, SearchResult, StopFlag};
-use femtochess_platform::{MemorySecrets, Secrets as _, ThreadClass};
+use femtochess_platform::{Connection, MemorySecrets, Secrets as _, ThreadClass};
 use femtochess_remote::client::{Board, RemoteEngine, RemoteError, RemoteOrLocal, pair};
 use femtochess_remote::secret::Token;
 use femtochess_remote::server::{self, Admission, Answer, admit, prepare, relay};
@@ -98,7 +98,7 @@ fn bridge(answer: impl Fn() -> Answer + Send + Sync + 'static) -> Bridge {
     let (kept, told) = (tokens.clone(), heard.clone());
     std::thread::spawn(move || {
         for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { break };
+            let Ok(stream) = stream else { break };
             let (tokens, heard, answer) = (kept.clone(), told.clone(), answer.clone());
             std::thread::spawn(move || {
                 let mut reader = LineReader::default();
@@ -116,7 +116,7 @@ fn bridge(answer: impl Fn() -> Answer + Send + Sync + 'static) -> Bridge {
                     id: "b1d9e",
                     name: "Test PC",
                 };
-                let admitted = admit(&mut stream, &mut reader, bridge, &token_of, &mut accept);
+                let admitted = admit(&stream, &mut reader, bridge, &token_of, &mut accept);
                 if let Ok(Admission::Admitted(_)) = admitted {
                     let (mut engine_in, mut engine_out) = fake_engine(heard);
                     prepare(
@@ -125,7 +125,7 @@ fn bridge(answer: impl Fn() -> Answer + Send + Sync + 'static) -> Bridge {
                         &[("Threads".into(), "4".into())],
                     )
                     .expect("ready");
-                    let _ = relay(stream, reader, &mut engine_in, engine_out);
+                    let _ = relay(&stream, reader, &mut engine_in, engine_out);
                 }
             });
         }
@@ -316,9 +316,33 @@ fn the_boards_engine_failing_is_a_failure() {
     assert!(matches!(engine.failure(), Some(EngineError::NoSearch(_))));
 }
 
+/// A connection that the test can cut while the engine holds it.
+struct Shared(Arc<TcpStream>);
+
+impl Read for Shared {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.as_ref().read(buf)
+    }
+}
+
+impl Write for Shared {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.as_ref().write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.as_ref().flush()
+    }
+}
+
+impl Connection for Shared {
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+        self.0.set_read_timeout(timeout)
+    }
+}
+
 /// The connection cut during a search: the engine says why it has no move.
 #[test]
-#[expect(clippy::disallowed_methods, reason = "runs on a computer only")]
 fn a_connection_cut_during_a_search_is_a_failure() {
     let bridge = bridge(|| Answer::Accepted);
     let paired = pair(
@@ -329,9 +353,9 @@ fn a_connection_cut_during_a_search_is_a_failure() {
     )
     .expect("accepted");
     let conn = TcpStream::connect(("127.0.0.1", bridge.port)).expect("connected");
-    let cut = conn.try_clone().expect("the same connection");
-    let mut engine =
-        RemoteEngine::connect(Box::new(conn), &board(), &paired.token).expect("admitted");
+    let cut = Arc::new(conn);
+    let conn = Box::new(Shared(Arc::clone(&cut)));
+    let mut engine = RemoteEngine::connect(conn, &board(), &paired.token).expect("admitted");
     assert!(engine.failure().is_none());
     cut.shutdown(std::net::Shutdown::Both).expect("cut");
     let start = Chess::default();

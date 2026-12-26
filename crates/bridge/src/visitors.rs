@@ -20,7 +20,7 @@ struct Visitor {
     address: IpAddr,
     /// The board, once admitted.
     board: Option<String>,
-    stream: TcpStream,
+    stream: Arc<TcpStream>,
 }
 
 impl Visitor {
@@ -53,10 +53,8 @@ impl Visitors {
     }
 
     /// Takes a place for `stream`; `None` if there is none left for it.
-    pub(crate) fn enter(self: &Arc<Self>, stream: &TcpStream) -> io::Result<Option<Place>> {
+    pub(crate) fn enter(self: &Arc<Self>, stream: &Arc<TcpStream>) -> io::Result<Option<Place>> {
         let address = stream.peer_addr()?.ip();
-        #[expect(clippy::disallowed_methods, reason = "runs on a computer only")]
-        let stream = stream.try_clone()?;
         let mut inside = self.inside();
         let strangers = inside
             .visitors
@@ -72,7 +70,7 @@ impl Visitors {
             id,
             address,
             board: None,
-            stream,
+            stream: Arc::clone(stream),
         });
         drop(inside);
         Ok(Some(Place {
@@ -148,10 +146,11 @@ mod tests {
         }
 
         /// A connection's two ends, and its place.
-        fn knock(&self) -> (TcpStream, TcpStream, Option<Place>) {
+        fn knock(&self) -> (TcpStream, Arc<TcpStream>, Option<Place>) {
             let address = self.listener.local_addr().expect("an address");
             let theirs = TcpStream::connect(address).expect("connected");
             let (ours, _) = self.listener.accept().expect("accepted");
+            let ours = Arc::new(ours);
             let place = self.visitors.enter(&ours).expect("an address");
             (theirs, ours, place)
         }

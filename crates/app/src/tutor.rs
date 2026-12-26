@@ -24,11 +24,11 @@ use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::{Chess, Color, Move, Position};
 use femtochess_engines::worker::EngineWorker;
 use femtochess_engines::{Analysis, Limits};
-use femtochess_ui_model::Language;
 use femtochess_ui_model::tutor::judge::{DEEP_DEPTH, MIN_DEPTH};
 use femtochess_ui_model::tutor::{
-    Judge, JudgeWork, Lines, Said, ShareFrom, ShareWork, pawns, players_text,
+    Heard, Judge, JudgeWork, Lines, News, Said, ShareFrom, ShareWork, pawns, players_text,
 };
+use femtochess_ui_model::{EngineNews, HostEvent, Language};
 use log::info;
 
 use crate::App;
@@ -206,15 +206,10 @@ impl App {
         }
     }
 
-    /// The tutor, each tick once the engines' news are in: its verdicts, its voice, and its
-    /// engines' work (started, kept, or stopped).
+    /// The tutor, each tick once the engines' news are in and the screens told: its verdicts in
+    /// the log, and its engines' work (started, kept, or stopped).
     pub(crate) fn tutor_tick(&mut self) {
-        let now = self.now();
-        self.ui.tutor_follow(&self.session, now);
         self.tell_moves();
-        for said in self.ui.take_tutor_said() {
-            self.say_tutor(&said);
-        }
         let work = self.ui.tutor_work(&self.session);
         let sources = self.ui.tutor_sources(&self.session);
         // Never while the opponent searches: its search has the core (the opponent judging, its
@@ -381,8 +376,7 @@ impl App {
             What::Lines => Lines::Many,
             What::After | What::Policy => Lines::One,
         };
-        self.ui
-            .on_tutor_lines(job.ply, &job.position, info.analysis, kind);
+        self.tell_tutor(&job, Heard::Lines(kind, info.analysis));
         None
     }
 
@@ -391,7 +385,7 @@ impl App {
         if let Some(job) = self.tutor.job(id).cloned()
             && job.what == What::After
         {
-            self.ui.on_tutor_searched(job.ply, &job.position);
+            self.tell_tutor(&job, Heard::Searched);
         }
     }
 
@@ -401,8 +395,17 @@ impl App {
             return;
         };
         if let Some(moves) = policy.moves {
-            self.ui.on_tutor_policy(job.ply, &job.position, moves);
+            self.tell_tutor(&job, Heard::Policy(moves));
         }
+    }
+
+    /// What `job` says of its position.
+    fn tell_tutor(&mut self, job: &Job, heard: Heard) {
+        self.tell(HostEvent::Engine(EngineNews::Tutor(News {
+            ply: job.ply,
+            position: job.position.clone(),
+            heard,
+        })));
     }
 
     /// The judge's lines in the log: the first deep enough to judge a move, then the deepest it
@@ -518,7 +521,7 @@ impl App {
     }
 
     /// Says a verdict with the voice ([`sentences`]), each sentence after the other.
-    fn say_tutor(&mut self, said: &Said) {
+    pub(crate) fn say_tutor(&mut self, said: &Said) {
         for sentence in sentences(said) {
             self.speak(sentence);
         }

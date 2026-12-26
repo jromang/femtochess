@@ -12,7 +12,7 @@ use femtochess_ui_model::{Account, Command};
 
 use super::{Device, HANG, locked};
 
-const ACCOUNT: &str = r#"{"id":"me","username":"Me"}"#;
+const ACCOUNT: &str = r#"{"id":"me","username":"Me","perfs":{"rapid":{"games":40,"rating":1720}}}"#;
 const GAME: &str = concat!(
     r#"{"type":"gameFull","id":"g1","rated":false,"speed":"blitz","#,
     r#""white":{"id":"me","name":"Me","rating":1400},"black":{"aiLevel":3},"#,

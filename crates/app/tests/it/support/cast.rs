@@ -42,6 +42,8 @@ struct State {
     most: usize,
     /// The searches and analyses asked of each, by name.
     asked: BTreeMap<&'static str, usize>,
+    /// The options each was given last, by its name and the option's.
+    options: BTreeMap<(&'static str, String), String>,
     /// The names of those the test holds.
     held: BTreeSet<&'static str>,
     /// What each engine and each job does now, by its number.
@@ -164,6 +166,12 @@ impl Cast {
             .unwrap_or_default()
     }
 
+    /// What `name` was last told of an option.
+    pub(crate) fn option(&self, name: &'static str, option: &str) -> Option<String> {
+        let state = locked(&self.0.state);
+        state.options.get(&(name, option.into())).cloned()
+    }
+
     /// From now on `name` keeps what it finds beyond its first sight, until released or stopped.
     pub(crate) fn hold(&self, name: &'static str) {
         locked(&self.0.state).held.insert(name);
@@ -276,6 +284,10 @@ impl Engine for StandIn {
 
     fn set_option(&mut self, name: &str, value: &str) {
         self.worked = true;
+        let option = (self.name, name.to_string());
+        let mut state = locked(&self.place.cast.0.state);
+        state.options.insert(option, value.into());
+        drop(state);
         self.engine.set_option(name, value);
     }
 

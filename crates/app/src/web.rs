@@ -13,7 +13,7 @@ use femtochess_core::{
 use femtochess_retro::{cartridge, rom};
 use femtochess_web::{Request, Server};
 use serde_json::{Value, json};
-use ui_model::text;
+use ui_model::{Found, HostEvent, Restored, WebNews, text};
 
 /// Use the same legality checks for preview, play and analysis.
 pub(super) fn diagram(fen: &str) -> Option<Chess> {
@@ -34,7 +34,7 @@ impl App {
         self.web_lights = Duration::ZERO;
         if self.web.take().is_some() {
             self.stop_variation();
-            self.ui.web_status(None, None, false);
+            self.tell(HostEvent::Web(WebNews::Closed));
             return;
         }
         let ip = self
@@ -51,7 +51,7 @@ impl App {
             });
         let Some(ip) = ip else {
             log::warn!("web: no local IP address");
-            self.ui.web_status(None, None, true);
+            self.tell(HostEvent::Web(WebNews::NoAddress));
             return;
         };
         let card = self.card.then(|| self.files.root().to_path_buf());
@@ -61,13 +61,17 @@ impl App {
                 .map(drop)
         }) {
             Ok(server) => {
-                self.ui
-                    .web_status(Some(&server.address), server.pairing_code(), false);
+                let news = WebNews::Open {
+                    url: server.address.clone(),
+                    code: server.pairing_code().map(String::from),
+                };
+                self.tell(HostEvent::Web(news));
                 self.web = Some(server);
             }
             Err(error) => {
                 log::warn!("web: start on {ip}: {error}");
-                self.ui.web_start_error(ip, &error);
+                let why = error.to_string();
+                self.tell(HostEvent::Web(WebNews::NotStarted { ip, why }));
             }
         }
     }
@@ -82,11 +86,15 @@ impl App {
             self.toggle_web();
             return;
         }
-        if server.pairing_code().is_none() {
-            self.ui
-                .web_status(Some(&server.address), server.paired().then_some(""), false);
+        let status = server.pairing_code().is_none().then(|| WebNews::Open {
+            url: server.address.clone(),
+            code: server.paired().then(String::new),
+        });
+        let request = server.next_request();
+        if let Some(status) = status {
+            self.tell(HostEvent::Web(status));
         }
-        if let Some(request) = server.next_request() {
+        if let Some(request) = request {
             self.answer_web(request);
         }
     }
@@ -119,12 +127,16 @@ impl App {
         }
         match staged.commit(&mut self.files).ok()? {
             RecordData::Settings(prefs) => {
-                self.ui.restore_preferences(*prefs);
+                self.tell(HostEvent::Restored(Restored::Preferences(prefs)));
                 self.apply_preferences();
             }
-            RecordData::Rating(rating) => self.ui.restore_rating(rating),
-            RecordData::Puzzles(progress) => self.ui.restore_puzzles(progress),
-            RecordData::Openings(progress) => self.ui.restore_openings(progress),
+            RecordData::Rating(rating) => self.tell(HostEvent::Restored(Restored::Rating(rating))),
+            RecordData::Puzzles(progress) => {
+                self.tell(HostEvent::Restored(Restored::Puzzles(progress)));
+            }
+            RecordData::Openings(progress) => {
+                self.tell(HostEvent::Restored(Restored::Openings(progress)));
+            }
         }
         Some(json!(true))
     }
@@ -329,12 +341,12 @@ impl App {
             return None;
         }
         let side = a["side"].as_str()?.parse().ok()?;
-        if !self
-            .ui
-            .prepare_web_opening(a["value"].as_str()?.into(), tree, side)
-        {
-            return None;
-        }
+        let name = a["value"].as_str()?.into();
+        self.tell(HostEvent::Web(WebNews::Opening {
+            name,
+            lines: tree,
+            side,
+        }));
         self.command(Command::NextLine);
         self.ui.opening_line()?;
         self.save_repertoires();
@@ -416,9 +428,9 @@ impl App {
                     programs: installed,
                     modules: self.cartridges.clone(),
                 };
-                self.ui
-                    .set_vintage_modules(engines::vintage_modules(&offered));
-                self.ui.set_vintages(offered.programs);
+                let modules = engines::vintage_modules(&offered);
+                self.tell(HostEvent::Found(Found::VintageModules(modules)));
+                self.tell(HostEvent::Found(Found::Vintages(offered.programs)));
                 return Some(json!(true));
             }
             "validatePosition" if !self.session.remote() && !self.ui.phone_mode() => {
@@ -548,10 +560,7 @@ impl App {
             "saveProfile" | "deleteProfile" => return self.edit_profile(a),
             "start" if !self.session.suspended() => {
                 let profile = self.web_profile(a, "Play")?;
-                self.ui.show_web_game();
-                if !self.ui.preview_profile(&profile) {
-                    return None;
-                }
+                self.tell(HostEvent::Web(WebNews::Play(Box::new(profile))));
                 Command::Start
             }
             "position" | "analyse"
@@ -600,7 +609,7 @@ impl App {
                         now,
                     )
                 };
-                self.ui.show_web_game();
+                self.tell(HostEvent::Web(WebNews::Game));
                 self.run(effects);
                 return Some(json!(true));
             }

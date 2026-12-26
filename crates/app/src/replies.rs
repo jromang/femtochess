@@ -3,6 +3,7 @@
 use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::{CastlingMode, Position};
 use femtochess_engines::worker::{EngineWorker, Reply};
+use femtochess_ui_model::{EngineNews, HostEvent};
 use log::{info, warn};
 
 use crate::{ASK_AGAIN, App};
@@ -47,7 +48,8 @@ impl App {
                         result.best.to_uci(CastlingMode::Standard)
                     );
                 }
-                self.ui.on_hint(&self.session, reply.id, result.best);
+                let (id, best) = (reply.id, result.best);
+                self.tell(HostEvent::Engine(EngineNews::Hint { id, best }));
             }
             Ok(None) => {}
             Err(e) => warn!("hint: {e}"),

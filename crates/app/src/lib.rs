@@ -46,7 +46,7 @@ pub use femtochess_tablebase::{ListFolder, Listed};
 pub use rom_cache::RomDirectory;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -85,8 +85,8 @@ use femtochess_platform::{
 };
 use femtochess_ui::{BootStage, DeviceWindow, Screen};
 use femtochess_ui_model::{
-    self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui, UpdateFailure,
-    UpdateState,
+    self as ui_model, CardVoice, Command, EngineNews, Found, HostEffect, HostEvent, LinkStatus,
+    NetworkNews, PhoneNews, Power, Restored, Ui, UpdateFailure, UpdateNews, UpdateState,
 };
 use log::{info, warn};
 
@@ -677,7 +677,7 @@ impl App {
         };
         let engine_time = building.elapsed();
         // Gaia watches only with its network.
-        let session = Session::new(Settings {
+        let mut session = Session::new(Settings {
             cadence: prefs.cadence,
             mode: if strong {
                 prefs.mode
@@ -704,10 +704,24 @@ impl App {
             available.insert(1, Opponent::Strong);
         }
         let mut ui = Ui::new(prefs, available, seed);
-        ui.set_capabilities(capabilities.clone());
-        ui.set_maia(engines.has_maia());
-        ui.set_rest_after(rest_after);
-        ui.set_time(clock.now(), clock.source());
+        // Nothing plays and nothing is asked for yet: what was found asks nothing of the host.
+        let mut tell = |ui: &mut Ui, event| {
+            let asked = ui.on(&mut session, event, Duration::ZERO);
+            debug_assert!(
+                asked.is_empty(),
+                "nothing to do before the start: {asked:?}"
+            );
+        };
+        tell(&mut ui, HostEvent::Capabilities(capabilities.clone()));
+        tell(&mut ui, HostEvent::Found(Found::Maia(engines.has_maia())));
+        tell(&mut ui, HostEvent::Found(Found::RestAfter(rest_after)));
+        tell(
+            &mut ui,
+            HostEvent::Time {
+                utc: clock.now(),
+                source: clock.source(),
+            },
+        );
         // The opening tree, for the analysis: what players do in each position.
         match files
             .open(femtochess_otree::PATH)
@@ -727,7 +741,7 @@ impl App {
         }
         // The player's rating by their games.
         if let Some(rating) = player_files.read(estimate::PATH, Estimate::from_toml) {
-            ui.restore_rating(rating);
+            tell(&mut ui, HostEvent::Restored(Restored::Rating(rating)));
         }
         // The puzzles, and the player's progress in them.
         match files
@@ -749,30 +763,25 @@ impl App {
         // What the player knows of their openings.
         if let Some(openings) = player_files.read(repertoire::PATH, repertoire::Progress::from_toml)
         {
-            ui.restore_openings(openings);
+            tell(&mut ui, HostEvent::Restored(Restored::Openings(openings)));
         }
         let books = files
             .read(books::INI)
             .map(|bytes| Books::from_ini(&String::from_utf8_lossy(&bytes)))
             .unwrap_or_default();
         info!("opening books: {}", books.len());
-        ui.set_books(books);
+        tell(&mut ui, HostEvent::Found(Found::Books(books)));
         // The voices on the card, by their packs' names, for the settings.
-        ui.set_voices(
-            voices
-                .packs()
-                .iter()
-                .map(|(pack, about)| CardVoice {
-                    pack: pack.clone(),
-                    language: about.language.clone(),
-                    name: about.name.clone().unwrap_or_else(|| pack.clone()),
-                    woman: about.gender().map(|g| g == "f"),
-                })
-                .collect(),
-        );
+        let found = voices.packs().iter().map(|(pack, about)| CardVoice {
+            pack: pack.clone(),
+            language: about.language.clone(),
+            name: about.name.clone().unwrap_or_else(|| pack.clone()),
+            woman: about.gender().map(|g| g == "f"),
+        });
+        tell(&mut ui, HostEvent::Found(Found::Voices(found.collect())));
         // The language forced for this run, the voice following it.
         if let Some(language) = language {
-            ui.set_language(language);
+            tell(&mut ui, HostEvent::Found(Found::Language(language)));
         }
         let offered = rom_cache::vintages(&sd, rom_directory, scripted, |checked, total| {
             progress(BootStage::Roms { checked, total }, lang);
@@ -783,11 +792,13 @@ impl App {
         } else {
             info!("vintage programs: {}", offered.programs.len());
         }
-        ui.set_vintage_modules(engines::vintage_modules(&offered));
-        ui.set_vintages(offered.programs);
+        let modules = engines::vintage_modules(&offered);
+        tell(&mut ui, HostEvent::Found(Found::VintageModules(modules)));
+        tell(&mut ui, HostEvent::Found(Found::Vintages(offered.programs)));
         progress(BootStage::Openings, lang);
         // Without its thread, read here.
-        ui.set_openings(names.recv().unwrap_or_else(|_| card_openings(&files)));
+        let names = names.recv().unwrap_or_else(|_| card_openings(&files));
+        tell(&mut ui, HostEvent::Found(Found::Openings(names)));
         // The firmware's version, and whether this is its first start (a new one, not yet
         // confirmed). Every start is confirmed after a while (a board's rescue counts it as one
         // that did not fail), a new firmware's version kept then; the scripted runs confirm
@@ -795,7 +806,7 @@ impl App {
         let version = update
             .as_ref()
             .map_or_else(|| env!("CARGO_PKG_VERSION").to_string(), |u| u.version());
-        ui.set_firmware_version(version.clone());
+        tell(&mut ui, HostEvent::Found(Found::Firmware(version.clone())));
         let ran = (!scripted)
             .then(|| store.get(RAN_KEY))
             .flatten()
@@ -803,12 +814,15 @@ impl App {
         let first_start = ran.as_deref() != Some(version.as_str());
         if let Some(old) = ran.filter(|old| *old != version) {
             info!("updates: updated from {old} to {version}");
-            ui.updated(&version, Duration::ZERO);
+            tell(
+                &mut ui,
+                HostEvent::Update(UpdateNews::Updated(version.clone())),
+            );
         }
         // An install that did not happen, or a firmware the board went back from: said once.
         if let Some(why) = update.as_mut().and_then(|u| u.failed_install()) {
             warn!("updates: the new firmware was not installed: {why}");
-            ui.install_failed(Duration::ZERO);
+            tell(&mut ui, HostEvent::Update(UpdateNews::NotInstalled));
         }
         let checked_utc = (!scripted)
             .then(|| store.get(CHECKED_KEY))
@@ -920,7 +934,7 @@ impl App {
         };
         app.load_profiles(&mut player_files);
         if !player_files.kept_aside.is_empty() {
-            app.ui.kept_aside(&player_files.kept_aside, Duration::ZERO);
+            app.tell(HostEvent::Damaged(player_files.kept_aside.clone()));
         }
         Ok(app)
     }
@@ -938,7 +952,7 @@ impl App {
     /// also count as activity. The two idle screens handle their own wake gestures.
     pub fn touch_activity(&mut self) {
         if !self.ui.resting() && !self.ui.screen_off() {
-            self.ui.activity(self.now());
+            self.tell(HostEvent::Activity);
         }
     }
 
@@ -1008,7 +1022,7 @@ impl App {
         }
         info!("capabilities: {capabilities:?}");
         self.capabilities = capabilities.clone();
-        self.ui.set_capabilities(capabilities);
+        self.tell(HostEvent::Capabilities(capabilities));
         self.apply_preferences();
         // Gaia watching as the preferences say when it is there now, else only playing.
         let mode = if self.strong() {
@@ -1253,11 +1267,7 @@ impl App {
                     history,
                 } => {
                     // Lichess too: its tablebase, its players, its cloud.
-                    if let Some(request) = self.ui.on_analyze(&self.session, id)
-                        && let Some(lichess) = &self.lichess
-                    {
-                        lichess.send(request);
-                    }
+                    self.tell(HostEvent::Engine(EngineNews::Analysing { id }));
                     let infos = self.infos_tx.clone();
                     if let Some(gaia) = self.analyst() {
                         let limits = Limits {
@@ -1316,29 +1326,21 @@ impl App {
                     }
                 }
                 Effect::Command(command) => {
-                    let now = self.now();
-                    let applied = self.ui.on_board_command(&mut self.session, command, now);
-                    if applied.preferences_changed
+                    let effects = self.told(HostEvent::BoardCommand(command));
+                    if changes_preferences(&effects)
                         && let Some(book) = self.book.as_mut()
                     {
                         // The book chosen on the board wins over the overrides' from now on.
                         book.fixed = false;
                     }
-                    self.applied(applied);
+                    self.carry_out(effects);
                 }
-                Effect::SendMove(m) => {
-                    if let Some(request) = self.ui.send_move(m) {
-                        self.online(request);
-                    }
-                }
+                Effect::SendMove(m) => self.tell(HostEvent::SendMove(m)),
                 // An aborted online game has nothing worth keeping.
                 Effect::GameFinished(finished) if finished.end == Some(GameEnd::Aborted) => {}
                 Effect::GameFinished(finished) => {
                     // Counted first: its record says who played, and their rating before it.
-                    if self.ui.game_over(&self.session, &finished) {
-                        self.save_estimate();
-                        self.maia_options();
-                    }
+                    self.tell(HostEvent::GameOver(Box::new(finished.clone())));
                     self.save(&finished);
                 }
                 Effect::Persist(kept) => self.persist(kept),
@@ -1397,8 +1399,7 @@ impl App {
         };
         // The tutor's verdict on the game's last move too (a move that ends the game is saved at
         // once), and its waiting ones given.
-        let now = self.now();
-        self.ui.tutor_follow(&self.session, now);
+        self.tell(HostEvent::Saving);
         let text = self.pgn(finished);
         self.keep(&path, &text);
     }
@@ -1474,14 +1475,13 @@ impl App {
             self.toggle_web();
             return;
         }
-        let now = self.now();
-        self.ui.activity(now);
+        self.tell(HostEvent::Activity);
         if command == Command::SaveProfile {
             self.save_touch_profile();
             return;
         }
-        let applied = self.ui.apply(&mut self.session, command, now);
-        if applied.preferences_changed {
+        let effects = self.told(HostEvent::Command(command));
+        if changes_preferences(&effects) {
             // A voice or a book chosen on the screen wins over the overrides from now on.
             match command {
                 Command::SetVoice(_) | Command::SetLanguage(_) => {
@@ -1495,7 +1495,7 @@ impl App {
                 _ => {}
             }
         }
-        self.applied(applied);
+        self.carry_out(effects);
     }
 
     /// The preferences changed: applied, and kept.
@@ -1505,78 +1505,93 @@ impl App {
         self.keep(preferences::PATH, &text);
     }
 
-    /// What a command or a board command changed.
-    fn applied(&mut self, applied: Applied) {
-        if applied.voice_recorder
-            && let Err(e) = self.store.set(VOICE_KEY, b"1")
-        {
-            warn!("the voice recorder not asked for: {e}");
-        }
-        if let Some(power) = applied.power {
-            self.power = Some((power, self.now()));
-        }
-        // The time set by hand: the board's clock, and the screens at once.
-        if let Some(seconds) = applied.set_clock {
-            match self.clock.set(seconds) {
-                Ok(()) => info!("clock: set by hand"),
-                Err(e) => warn!("clock: the time set by hand not kept: {e}"),
-            }
-            self.ui.set_time(self.clock.now(), self.clock.source());
-        }
-        // The preferences first: a new game's first search goes to its opponent, at its level.
-        if self.ui.follow_level(&self.session) || applied.preferences_changed {
-            self.preferences_changed();
-        }
-        self.run(applied.effects);
-        for request in applied.online {
-            self.online(request);
-        }
-        if let Some(wifi) = self.wifi.as_ref().filter(|_| self.capabilities.wifi) {
-            for request in applied.wifi {
-                wifi.send(request);
+    /// Tells the screens what happened: what they ask for of it.
+    fn told(&mut self, event: HostEvent) -> Vec<HostEffect> {
+        let now = self.now();
+        self.ui.on(&mut self.session, event, now)
+    }
+
+    /// Tells the screens what happened, and does what they ask for.
+    pub(crate) fn tell(&mut self, event: HostEvent) {
+        let effects = self.told(event);
+        self.carry_out(effects);
+    }
+
+    /// Does what the screens ask for, in their order; what they ask for of the card's answers comes
+    /// next.
+    fn carry_out(&mut self, effects: Vec<HostEffect>) {
+        let mut waiting = VecDeque::from(effects);
+        while let Some(effect) = waiting.pop_front() {
+            if let Some(answer) = self.carry_out_one(effect) {
+                for effect in self.told(answer).into_iter().rev() {
+                    waiting.push_front(effect);
+                }
             }
         }
-        if let Some(computers) = self.computers.as_ref().filter(|_| self.capabilities.wifi) {
-            for request in applied.computers {
-                computers.send(request);
+    }
+
+    /// Does one thing: the card's answer, for a request to the card.
+    fn carry_out_one(&mut self, effect: HostEffect) -> Option<HostEvent> {
+        match effect {
+            HostEffect::VoiceRecorder => {
+                if let Err(e) = self.store.set(VOICE_KEY, b"1") {
+                    warn!("the voice recorder not asked for: {e}");
+                }
             }
+            HostEffect::Power(power) => self.power = Some((power, self.now())),
+            // The time set by hand: the board's clock, and the screens at once.
+            HostEffect::SetClock(seconds) => {
+                match self.clock.set(seconds) {
+                    Ok(()) => info!("clock: set by hand"),
+                    Err(e) => warn!("clock: the time set by hand not kept: {e}"),
+                }
+                self.tell_the_time();
+            }
+            HostEffect::Preferences => self.preferences_changed(),
+            HostEffect::Session(effect) => self.run(vec![effect]),
+            HostEffect::Online(request) => self.online(request),
+            HostEffect::Wifi(request) => {
+                if let Some(wifi) = self.wifi.as_ref().filter(|_| self.capabilities.wifi) {
+                    wifi.send(request);
+                }
+            }
+            HostEffect::Computers(request) => {
+                let computers = self.computers.as_ref();
+                if let Some(computers) = computers.filter(|_| self.capabilities.wifi) {
+                    computers.send(request);
+                }
+            }
+            HostEffect::Update(request) => self.request_update(request),
+            // Its screen drawn first, then the install.
+            HostEffect::Install => self.install_in = Some(1),
+            HostEffect::TryVoice => self.speak(voice::sample()),
+            HostEffect::KeepPuzzles => self.save_puzzles(),
+            // The card's games, a few files at a time.
+            HostEffect::Games(request) if self.card => {
+                return Some(HostEvent::Games(games::answer(&mut self.files, request)));
+            }
+            // Their openings: a file is read whole.
+            HostEffect::Repertoire(request) if self.card => {
+                let news = repertoires::answer(&mut self.files, request);
+                return Some(HostEvent::Repertoire(news));
+            }
+            HostEffect::Games(_) | HostEffect::Repertoire(_) => {}
+            HostEffect::KeepOpenings => self.save_repertoires(),
+            HostEffect::KeepRating => {
+                self.save_estimate();
+                self.maia_options();
+            }
+            // The game over was a guest's, or the player's after all: its record says so.
+            HostEffect::SaveAgain => self.save(&self.session.game_so_far()),
+            HostEffect::Say(said) => self.say_tutor(&said),
         }
-        for request in applied.update {
-            self.request_update(request);
-        }
-        // The install the player said yes to: its screen drawn first, then the install.
-        if applied.install {
-            self.install_in = Some(1);
-        }
-        if applied.try_voice {
-            self.speak(voice::sample());
-        }
-        if applied.puzzles_changed {
-            self.save_puzzles();
-        }
-        // The card's games, a few files at a time.
-        let mut request = applied.games.filter(|_| self.card);
-        while let Some(asked) = request {
-            let news = games::answer(&mut self.files, asked);
-            request = self.ui.on_games(news);
-        }
-        // Their openings: a file is read whole.
-        let mut request = applied.repertoire.filter(|_| self.card);
-        while let Some(asked) = request {
-            let news = repertoires::answer(&mut self.files, asked);
-            request = self.ui.on_repertoire(news);
-        }
-        if applied.repertoires_changed {
-            self.save_repertoires();
-        }
-        if applied.estimate_changed {
-            self.save_estimate();
-            self.maia_options();
-        }
-        // The game over was a guest's, or the player's after all: its record says so.
-        if applied.save_again {
-            self.save(&self.session.game_so_far());
-        }
+        None
+    }
+
+    /// The wall clock's time, for the screens.
+    fn tell_the_time(&mut self) {
+        let (utc, source) = (self.clock.now(), self.clock.source());
+        self.tell(HostEvent::Time { utc, source });
     }
 
     /// Keeps the player's progress in the puzzles.
@@ -1712,7 +1727,7 @@ impl App {
     /// time for the screens, the clock at rest when it is due.
     #[expect(clippy::too_many_lines, reason = "to be split by #285")]
     pub fn tick(&mut self) {
-        self.ui.set_time(self.clock.now(), self.clock.source());
+        self.tell_the_time();
         while let Ok(event) = self.board_events.try_recv() {
             match event {
                 BoardEvent::Occupancy(fields) => self.occupancy = Some(fields),
@@ -1723,8 +1738,7 @@ impl App {
                     }
                     // A piece moved wakes the clock at rest.
                     if self.last_codes != Some(codes) {
-                        let now = self.now();
-                        self.ui.activity(now);
+                        self.tell(HostEvent::Activity);
                     }
                     self.last_codes = Some(codes);
                     if self.ui.phone_mode()
@@ -1737,11 +1751,7 @@ impl App {
                     } else {
                         self.session.on_board(&codes, self.now())
                     };
-                    // Home or the game: a game the board starts shows, but not its first reading's.
-                    self.ui.on_board(&self.session);
-                    if self.ui.follow_level(&self.session) {
-                        self.preferences_changed();
-                    }
+                    self.tell(HostEvent::BoardRead);
                     self.run(effects);
                 }
                 BoardEvent::Connected { trademark } => {
@@ -1808,7 +1818,8 @@ impl App {
         while let Ok(info) = self.infos.try_recv() {
             // The tutor's (an opponent's search it hears too), or the session's analysis.
             if let Some(info) = self.tutor_info(info) {
-                self.ui.on_analysis(&self.session, info.id, info.analysis);
+                let (id, analysis) = (info.id, info.analysis);
+                self.tell(HostEvent::Engine(EngineNews::Analysis { id, analysis }));
             }
         }
         while let Ok(policy) = self.policies.try_recv() {
@@ -1835,21 +1846,24 @@ impl App {
             capabilities.wifi = wired.is_some();
             self.set_capabilities(capabilities);
         }
-        self.ui.on_ethernet(wired, self.wifi.is_some());
+        let radio = self.wifi.is_some();
+        self.tell(HostEvent::Network(NetworkNews::Ethernet {
+            ip: wired,
+            radio,
+        }));
         while let Some(state) = self
             .wifi
             .as_ref()
             .and_then(femtochess_wifi::service::Service::poll)
         {
-            self.ui.on_wifi(state);
+            self.tell(HostEvent::Network(NetworkNews::Wifi(state)));
         }
         while let Some(event) = self
             .computers
             .as_ref()
             .and_then(femtochess_remote::service::Service::poll)
         {
-            let applied = self.ui.on_computers(event);
-            self.applied(applied);
+            self.tell(HostEvent::Network(NetworkNews::Computers(event)));
         }
         self.updates_tick();
         while let Some(event) = self
@@ -1861,19 +1875,8 @@ impl App {
         }
         let effects = self.session.on_tick(self.now());
         self.run(effects);
-        let now = self.now();
-        let (effects, scored) = self.ui.puzzle_follow(&mut self.session, now);
-        self.run(effects);
-        if scored {
-            self.save_puzzles();
-        }
-        let (effects, changed) = self.ui.opening_follow(&mut self.session, now);
-        self.run(effects);
-        if changed {
-            self.save_repertoires();
-        }
+        self.tell(HostEvent::Tick);
         self.tutor_tick();
-        self.ui.rest(&self.session, self.now());
         self.light_board();
     }
 
@@ -1881,12 +1884,17 @@ impl App {
         let Some(updates) = self.updates.as_ref().filter(|_| self.capabilities.wifi) else {
             return;
         };
-        self.ui.update_requested(&request);
-        if !updates.send(request) {
+        let sent = updates.send(request.clone());
+        self.tell(HostEvent::Update(UpdateNews::Asked(request)));
+        if !sent {
             self.updates = None;
-            self.ui
-                .on_update(UpdateState::Failed(UpdateFailure::Offline), self.now());
+            self.updates_say(UpdateState::Failed(UpdateFailure::Offline));
         }
+    }
+
+    /// The updates' news, for the screens.
+    pub(crate) fn updates_say(&mut self, state: UpdateState) {
+        self.tell(HostEvent::Update(UpdateNews::State(state)));
     }
 
     /// The updates: their news for the screens; a new firmware confirmed once it has run a
@@ -1898,7 +1906,7 @@ impl App {
             .as_ref()
             .and_then(femtochess_update::Service::poll)
         {
-            self.ui.on_update(state, now);
+            self.updates_say(state);
         }
         if self.confirm && now >= self.confirm_after {
             self.confirm = false;
@@ -1985,8 +1993,7 @@ impl App {
             }
             Err(e) => {
                 warn!("updates: the firmware not installed: {e}");
-                self.ui
-                    .on_update(UpdateState::Failed(UpdateFailure::Install), now);
+                self.updates_say(UpdateState::Failed(UpdateFailure::Install));
             }
         }
     }
@@ -2086,20 +2093,17 @@ impl App {
             return;
         };
         while let Some(event) = uart.poll() {
-            let now = self.now();
             match event {
                 BleEvent::Connected => {
                     info!("phone app connected");
                     if let Some(codes) = &self.last_codes {
                         board.set_pieces(codes);
                     }
-                    let effects = self.ui.phone_connected(&mut self.session, now);
-                    self.run(effects);
+                    self.tell(HostEvent::Phone(PhoneNews::Connected));
                 }
                 BleEvent::Disconnected => {
                     info!("phone app disconnected");
-                    let effects = self.ui.phone_disconnected(&mut self.session, now);
-                    self.run(effects);
+                    self.tell(HostEvent::Phone(PhoneNews::Disconnected));
                 }
                 BleEvent::Received(data) => {
                     for event in board.receive(&data) {
@@ -2109,10 +2113,12 @@ impl App {
                                 let orientation = self.session.field_orientation();
                                 let squares =
                                     leds.fields.iter().map(|&f| orientation.square(f)).collect();
-                                self.ui.phone_lights(squares);
+                                self.tell(HostEvent::Phone(PhoneNews::Lights(squares)));
                                 self.play(Cue::EngineMove);
                             }
-                            pegasus::Event::LedsOff => self.ui.phone_lights(Vec::new()),
+                            pegasus::Event::LedsOff => {
+                                self.tell(HostEvent::Phone(PhoneNews::Lights(Vec::new())));
+                            }
                         }
                     }
                 }
@@ -2161,6 +2167,13 @@ impl App {
             speaker.cue(cue);
         }
     }
+}
+
+/// Whether the screens changed the preferences.
+fn changes_preferences(effects: &[HostEffect]) -> bool {
+    effects
+        .iter()
+        .any(|effect| matches!(effect, HostEffect::Preferences))
 }
 
 /// A move's squares, from then to (the king's for castling, as UCI writes it).

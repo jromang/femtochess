@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use femtochess_ui_model::LichessEvent;
+use femtochess_ui_model::{HostEvent, LichessEvent, NetworkNews};
 
 use crate::App;
 
@@ -27,22 +27,17 @@ impl App {
             }
             NewsFrom::Updates => {
                 let state = self.updates.as_ref().and_then(|s| s.wait(timeout));
-                let now = self.now();
-                state.map(|state| self.ui.on_update(state, now)).is_some()
+                state.map(|state| self.updates_say(state)).is_some()
             }
             NewsFrom::Wifi => {
                 let state = self.wifi.as_ref().and_then(|s| s.wait(timeout));
-                state.map(|state| self.ui.on_wifi(state)).is_some()
+                let news = state.map(|state| HostEvent::Network(NetworkNews::Wifi(state)));
+                news.map(|news| self.tell(news)).is_some()
             }
         }
     }
 
     pub(super) fn follow_lichess(&mut self, event: LichessEvent) {
-        let now = self.now();
-        let applied = self.ui.on_lichess(&mut self.session, event, now);
-        self.run(applied.effects);
-        for request in applied.online {
-            self.online(request);
-        }
+        self.tell(HostEvent::Network(NetworkNews::Lichess(event)));
     }
 }

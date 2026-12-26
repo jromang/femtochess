@@ -12,7 +12,7 @@ use femtochess_core::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use ui_model::{MAX_PROFILES, PlayingProfile};
+use ui_model::{HostEvent, MAX_PROFILES, PlayingProfile, ProfileNews};
 
 const PATH: &str = "config/profiles.json";
 const MAX_BYTES: usize = 16 * 1024;
@@ -196,7 +196,7 @@ impl App {
     pub(super) fn load_profiles(&mut self, reading: &mut Reading) {
         if self.card && !self.scripted {
             let profiles = reading.read(PATH, read).unwrap_or_default();
-            self.ui.set_profiles(profiles);
+            self.tell(HostEvent::Profiles(ProfileNews::Kept(profiles)));
             self.profile_revision = Some(0);
         }
     }
@@ -211,7 +211,7 @@ impl App {
         if read(&text) != (profiles.clone(), Vec::new()) || !self.keep(PATH, &text) {
             return None;
         }
-        self.ui.set_profiles(profiles);
+        self.tell(HostEvent::Profiles(ProfileNews::Kept(profiles)));
         self.profile_revision = Some(revision.wrapping_add(1));
         Some(())
     }
@@ -221,7 +221,7 @@ impl App {
             let mut list = self.ui.profiles().to_vec();
             list.push(profile);
             if self.keep_profiles(list).is_none() {
-                self.ui.profile_save_failed();
+                self.tell(HostEvent::Profiles(ProfileNews::NotSaved));
             }
         }
     }

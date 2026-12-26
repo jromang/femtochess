@@ -24,7 +24,7 @@ use crate::rom::VerifiedSet;
 use shakmaty::Square;
 
 use crate::devices::leds::{self, Duty, LedMatrix, eight};
-use crate::devices::pia6821::{Pia, Written};
+use crate::devices::pia6821::Pia6821;
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Hardware};
 
@@ -83,7 +83,7 @@ const LEDS: usize = 16 * 3;
 /// Everything the CPU sees: memory and the PIA.
 #[derive(Clone)]
 struct Io {
-    pia: Pia,
+    pia: Pia6821,
     mux: u8,
     keys: [u8; 2],
     /// A pressed square, and when it lets go.
@@ -106,6 +106,17 @@ impl Io {
         };
         !data
     }
+
+    /// A write to the PIA; its port B selects the 7442's line and lights its LEDs.
+    fn pia_write(&mut self, address: u16, value: u8) {
+        if !self.pia.write(address, value).b {
+            return;
+        }
+        let data = self.pia.port_b(0);
+        self.mux = data & 0x0f;
+        self.leds
+            .drive(self.now, 1 << self.mux, u32::from(!data >> 4 & 7));
+    }
 }
 
 impl Io65 for Io {
@@ -117,7 +128,7 @@ impl Io65 for Io {
             0x1000..=0x1fff => mem.rom[usize::from(address & 0x0fff)],
             0x0800..=0x0803 => {
                 let input = self.input();
-                self.pia.read(address, input, 0)
+                self.pia.read(address, input, 0).0
             }
             _ => 0,
         }
@@ -128,13 +139,7 @@ impl Io65 for Io {
         let address = address & 0x1fff;
         match address {
             0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)] = value,
-            0x0800..=0x0803 => {
-                if let Written::B(data) = self.pia.write(address, value) {
-                    self.mux = data & 0x0f;
-                    self.leds
-                        .drive(self.now, 1 << self.mux, u32::from(!data >> 4 & 7));
-                }
-            }
+            0x0800..=0x0803 => self.pia_write(address, value),
             _ => {}
         }
     }
@@ -211,7 +216,7 @@ impl Machine {
                 .rom(base + 0x1000, base + 0x1fff, |a| usize::from(a & 0x0fff));
         }
         let io = Io {
-            pia: Pia::default(),
+            pia: Pia6821::default(),
             mux: 0,
             keys: [0; 2],
             pressed: None,

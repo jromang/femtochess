@@ -23,6 +23,7 @@ use crate::rom::VerifiedSet;
 use shakmaty::{Bitboard, Square};
 
 use crate::devices::leds;
+use crate::devices::pia6821::{Changed, Pia6821};
 use crate::fidel::{self, Chip, Clocks, DIGITS, Glow, Lines, Machine6502, Recent, Squares, Wiring};
 pub use crate::follow::Halt;
 
@@ -163,170 +164,14 @@ impl Key {
     }
 }
 
-/// What a write or a read changed of a PIA's outputs.
-const PORT_A: u8 = 1;
-const PORT_B: u8 = 2;
-const CA2: u8 = 4;
-const CB2: u8 = 8;
-
-/// A Motorola 6821 PIA, as the machine uses it (after MAME's `src/devices/machine/6821pia.cpp`,
-/// BSD-3-Clause, copyright Aaron Giles, Nathan Woods).
-#[derive(Clone, Debug, Default)]
-struct Pia {
-    out_a: u8,
-    ddr_a: u8,
-    ctl_a: u8,
-    out_b: u8,
-    ddr_b: u8,
-    ctl_b: u8,
-    irq_a1: bool,
-    irq_a2: bool,
-    irq_b1: bool,
-    irq_b2: bool,
-    ca1: bool,
-    cb1: bool,
-    ca2: bool,
-    cb2: bool,
-}
-
-impl Pia {
-    /// Port A's pins as driven, its inputs `input`.
-    fn port_a(&self, input: u8) -> u8 {
-        (self.out_a & self.ddr_a) | (input & !self.ddr_a)
-    }
-
-    fn port_b(&self) -> u8 {
-        self.out_b & self.ddr_b
-    }
-
-    /// Reads register `reg`, port A's pins `in_a`, B's `in_b`; with what it changed.
-    fn read(&mut self, reg: u16, in_a: u8, in_b: u8) -> (u8, u8) {
-        let mut changed = 0;
-        let value = match reg & 3 {
-            0 if self.ctl_a & 4 != 0 => {
-                self.irq_a1 = false;
-                self.irq_a2 = false;
-                // CA2 as a read strobe.
-                if self.ctl_a & 0x30 == 0x20 {
-                    if self.ca2 {
-                        self.ca2 = false;
-                        changed |= CA2;
-                    }
-                    if self.ctl_a & 8 != 0 {
-                        self.ca2 = true;
-                    }
-                }
-                self.port_a(in_a)
-            }
-            0 => self.ddr_a,
-            1 => {
-                self.ctl_a
-                    | u8::from(self.irq_a1) << 7
-                    | u8::from(self.irq_a2 && self.ctl_a & 0x20 == 0) << 6
-            }
-            2 if self.ctl_b & 4 != 0 => {
-                if self.irq_b1 && self.ctl_b & 0x18 == 0 && !self.cb2 {
-                    self.cb2 = true;
-                    changed |= CB2;
-                }
-                self.irq_b1 = false;
-                self.irq_b2 = false;
-                (self.out_b & self.ddr_b) | (in_b & !self.ddr_b)
-            }
-            2 => self.ddr_b,
-            _ => {
-                self.ctl_b
-                    | u8::from(self.irq_b1) << 7
-                    | u8::from(self.irq_b2 && self.ctl_b & 0x20 == 0) << 6
-            }
-        };
-        (value, changed)
-    }
-
-    /// Writes register `reg`; what it changed.
-    fn write(&mut self, reg: u16, value: u8) -> u8 {
-        match reg & 3 {
-            0 if self.ctl_a & 4 != 0 => {
-                self.out_a = value;
-                PORT_A
-            }
-            0 => {
-                self.ddr_a = value;
-                PORT_A
-            }
-            1 => {
-                let was_output = self.ctl_a & 0x20 != 0;
-                self.ctl_a = value & 0x3f;
-                if self.ctl_a & 0x20 != 0 {
-                    let set = if self.ctl_a & 0x10 != 0 {
-                        self.ctl_a & 8 != 0
-                    } else {
-                        true
-                    };
-                    if !was_output || self.ca2 != set {
-                        self.ca2 = set;
-                        return CA2;
-                    }
-                } else if was_output {
-                    // An input now: pulled up.
-                    self.ca2 = true;
-                    return CA2;
-                }
-                0
-            }
-            2 if self.ctl_b & 4 != 0 => {
-                self.out_b = value;
-                // CB2 as a write strobe.
-                if self.ctl_b & 0x10 == 0 {
-                    self.cb2 = self.ctl_b & 8 != 0;
-                    return PORT_B | CB2;
-                }
-                PORT_B
-            }
-            2 => {
-                self.ddr_b = value;
-                PORT_B
-            }
-            _ => {
-                self.ctl_b = value & 0x3f;
-                let set = if self.ctl_b & 0x10 != 0 {
-                    self.ctl_b & 8 != 0
-                } else {
-                    true
-                };
-                if self.cb2 != set {
-                    self.cb2 = set;
-                    return CB2;
-                }
-                0
-            }
-        }
-    }
-
-    /// CA1's level: its active edge (CRA bit 1: rising, else falling) raises its flag.
-    fn set_ca1(&mut self, state: bool) {
-        if state != self.ca1 && state == (self.ctl_a & 2 != 0) {
-            self.irq_a1 = true;
-        }
-        self.ca1 = state;
-    }
-
-    fn set_cb1(&mut self, state: bool) {
-        if state != self.cb1 && state == (self.ctl_b & 2 != 0) {
-            self.irq_b1 = true;
-        }
-        self.cb1 = state;
-    }
-}
-
 /// Everything the CPU sees: memory and the I/O.
 #[derive(Clone)]
 struct Io {
     lines: Lines,
     elite: bool,
     /// PIA 0 (keys, board, LEDs) and PIA 1 (digits, speech).
-    pia0: Pia,
-    pia1: Pia,
+    pia0: Pia6821,
+    pia1: Pia6821,
     /// The 7442's input.
     mux: u8,
     led_data: u8,
@@ -359,20 +204,20 @@ impl Io {
     }
 
     /// Applies what PIA 0's outputs drive: the 7442 (port A's bits 6 and 7, CB2, CA2), the LEDs.
-    fn pia0_changed(&mut self, changed: u8) {
-        if changed == 0 {
+    fn pia0_changed(&mut self, changed: Changed) {
+        if !changed.any() {
             return;
         }
         let input = (self.inputs() & 0x3f) as u8 | 0xc0;
         let a = self.pia0.port_a(input);
-        self.mux = (a >> 6 & 3) | u8::from(self.pia0.cb2) << 2 | u8::from(self.pia0.ca2) << 3;
-        self.led_data = self.pia0.port_b();
+        self.mux = (a >> 6 & 3) | u8::from(self.pia0.cb2()) << 2 | u8::from(self.pia0.ca2()) << 3;
+        self.led_data = self.pia0.port_b(0);
         self.update_display();
     }
 
     /// The digits' segments from PIA 1's port A (`ABFGHCDE`, MAME's bitswap<8>(0,1,5,6,7,2,3,4)).
-    fn pia1_changed(&mut self, changed: u8) {
-        if changed & PORT_A == 0 {
+    fn pia1_changed(&mut self, changed: Changed) {
+        if !changed.a {
             return;
         }
         let d = self.pia1.port_a(0xff);
@@ -522,22 +367,19 @@ impl Machine {
                 mem.map.io(base + 0x1000, base + 0x1fff);
             }
         }
-        let mut io = Io {
+        let io = Io {
             lines: Lines {
                 board: Squares::default(),
                 ..Lines::default()
             },
             elite: model.elite(),
-            pia0: Pia::default(),
-            pia1: Pia::default(),
-            mux: 0,
+            pia0: Pia6821::default(),
+            pia1: Pia6821::default(),
+            // The PIAs' reset: port A's pull-ups and CA2 high drive the 7442.
+            mux: 0x0b,
             led_data: 0,
             segments: 0,
         };
-        // The PIAs' reset: port A's pull-ups and CA2 high drive the 7442.
-        io.pia0.ca2 = true;
-        io.pia1.ca2 = true;
-        io.mux = 0x0b;
         Machine {
             model,
             m: Machine6502::new(model.clocks(), mem, io),

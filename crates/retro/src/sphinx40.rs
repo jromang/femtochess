@@ -20,6 +20,7 @@ use shakmaty::{Bitboard, Rank, Square};
 
 use crate::bus68k::{self, Bus68k, Io68k, Pins};
 use crate::devices::leds;
+use crate::devices::pia6821::Pia6821;
 use crate::devices::steady_leds::{Glow, SteadyLeds};
 pub use crate::follow::Halt;
 use crate::opponent::{Program, number_in};
@@ -97,21 +98,6 @@ impl Key {
     }
 }
 
-/// A 6821 PIA's registers, as the program uses them (no handshakes, no interrupts).
-#[derive(Clone, Copy, Debug, Default)]
-struct Pia {
-    out: [u8; 2],
-    ddr: [u8; 2],
-    control: [u8; 2],
-}
-
-impl Pia {
-    /// The pins of port `p` as written: inputs read high.
-    fn port(&self, p: usize) -> u8 {
-        (self.out[p] & self.ddr[p]) | !self.ddr[p]
-    }
-}
-
 /// The memories: the ROM, the RAM.
 #[derive(Clone)]
 struct Memory {
@@ -133,7 +119,7 @@ impl Memory {
 struct Io {
     /// The battery-backed RAM: the odd bytes of `$400000` to `$400FFF`.
     nvram: Box<[u8; 0x800]>,
-    pia: Pia,
+    pia: Pia6821,
     /// The keys' lines selected.
     key_mux: u8,
     keys: [u8; 4],
@@ -152,15 +138,15 @@ struct Io {
 impl Io {
     /// The board's ranks selected (a bit each) and the LEDs lit on them.
     fn settle(&mut self) {
-        let rows = u16::from(!self.pia.port(0));
-        let leds = !self.pia.port(1);
+        let rows = u16::from(!self.pia.port_a(0xff));
+        let leds = !self.pia.port_b(0xff);
         let now = self.base + u64::from(self.elapsed);
         self.matrix.settle(now, rows, leds, 0);
     }
 
     /// The ranks selected, a set bit per piece (file a in bit 7).
     fn board(&self) -> u8 {
-        let rows = !self.pia.port(0);
+        let rows = !self.pia.port_a(0xff);
         (0..8)
             .filter(|&rank| rows & (1 << rank) != 0)
             .fold(0, |data, rank| {
@@ -209,17 +195,7 @@ impl Io {
         match a {
             0x70_fcf1 => self.board(),
             0x70_fd71 => self.panel(),
-            0x70_fff0..=0x70_fff7 if a & 1 == 0 => {
-                let reg = (a >> 1 & 3) as usize;
-                let p = reg / 2;
-                if reg & 1 != 0 {
-                    self.pia.control[p]
-                } else if self.pia.control[p] & 4 != 0 {
-                    self.pia.port(p)
-                } else {
-                    self.pia.ddr[p]
-                }
-            }
+            0x70_fff0..=0x70_fff7 if a & 1 == 0 => self.pia.read((a >> 1) as u16, 0xff, 0xff).0,
             _ => 0,
         }
     }
@@ -229,16 +205,8 @@ impl Io {
             0x70_fdb1 => self.key_mux = !value & 0xf,
             0x70_fde0 => self.lcd_write(value),
             0x70_fff0..=0x70_fff7 if a & 1 == 0 => {
-                let reg = (a >> 1 & 3) as usize;
-                let p = reg / 2;
                 self.settle();
-                if reg & 1 != 0 {
-                    self.pia.control[p] = value & 0x3f;
-                } else if self.pia.control[p] & 4 != 0 {
-                    self.pia.out[p] = value;
-                } else {
-                    self.pia.ddr[p] = value;
-                }
+                self.pia.write((a >> 1) as u16, value);
             }
             _ => {}
         }
@@ -320,7 +288,7 @@ impl Machine {
         let mut pins = Pins::default();
         let mut io = Io {
             nvram: bus68k::zeroed(),
-            pia: Pia::default(),
+            pia: Pia6821::default(),
             key_mux: 0,
             keys: [0; 4],
             occupied: Bitboard::from_rank(Rank::First)

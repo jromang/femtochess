@@ -3,7 +3,7 @@
 //! Sandro Ronco's excal.lua.
 use crate::brikett::Lcd;
 use crate::devices::led_sampler::{BOARD_SHARE, LedSampler};
-use crate::devices::pia6821::{Pia, Written};
+use crate::devices::pia6821::Pia6821;
 use crate::opponent::{Program, number_in};
 use crate::rom::VerifiedSet;
 use std::sync::Arc;
@@ -30,7 +30,7 @@ models! {
 #[derive(Clone, Default)]
 struct Io {
     now: u64,
-    pia: Pia,
+    pia: Pia6821,
     lcd: Lcd,
     mux: u8,
     leds: u8,
@@ -51,9 +51,9 @@ impl Io {
         }
         data
     }
-    fn read8(&self, a: u32) -> u8 {
+    fn read8(&mut self, a: u32) -> u8 {
         match a {
-            0x05c000..=0x05ffff if a & 1 != 0 => self.pia.read((a >> 1) as u16, 0xff, 0xff),
+            0x05c000..=0x05ffff if a & 1 != 0 => self.pia.read((a >> 1) as u16, 0xff, 0xff).0,
             0x100000..=0x1fffff if a & 1 != 0 => self.sensors(),
             0x400000..=0x4fffff if a & 1 != 0 => {
                 self.keys.iter().enumerate().fold(0, |bits, (i, &k)| {
@@ -77,8 +77,8 @@ impl Io {
                 _ => {}
             },
             0x05c000..=0x05ffff if a & 1 != 0 => {
-                if let Written::A(out) = self.pia.write((a >> 1) as u16, v) {
-                    self.lcd.set_common(now, out & 1 != 0);
+                if self.pia.write((a >> 1) as u16, v).a {
+                    self.lcd.set_common(now, self.pia.port_a(0xff) & 1 != 0);
                 }
             }
             0x200000..=0x2fffff if a & 1 == 0 => self.mux = v,

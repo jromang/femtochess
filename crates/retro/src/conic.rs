@@ -27,7 +27,7 @@ use shakmaty::{Bitboard, File, Rank, Square};
 
 use crate::devices::board::{Click, Magnets};
 use crate::devices::leds::{self, Duty, LedMatrix};
-use crate::devices::pia6821::{Pia, Written};
+use crate::devices::pia6821::Pia6821;
 pub use crate::follow::Halt;
 use crate::m6502::{self, Chip, Core, Hardware};
 
@@ -87,7 +87,7 @@ const PLAY: u8 = 0x08;
 /// Everything the CPU sees: memory and the two PIAs.
 #[derive(Clone)]
 struct Io {
-    pia: [Pia; 2],
+    pia: [Pia6821; 2],
     /// The ranks selected (a bit each): LEDs, board and keys.
     mux: u8,
     led_data: u8,
@@ -129,10 +129,10 @@ impl Io65 for Io {
         match address {
             0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)],
             0x1000..=0x1fff => mem.rom[usize::from(address & 0x0fff)],
-            0x0a00..=0x0aff => self.pia[0].read(address, 0xff, 0),
+            0x0a00..=0x0aff => self.pia[0].read(address, 0xff, 0).0,
             0x0c00..=0x0cff => {
                 let (board, panel) = (self.board(), self.panel());
-                self.pia[1].read(address, board, panel)
+                self.pia[1].read(address, board, panel).0
             }
             _ => 0,
         }
@@ -143,19 +143,17 @@ impl Io65 for Io {
         let address = address & 0x1fff;
         match address {
             0x0000..=0x03ff => mem.ram[usize::from(address & 0x3ff)] = value,
-            0x0a00..=0x0aff => match self.pia[0].write(address, value) {
-                Written::A(mux) => {
-                    self.mux = mux;
-                    self.leds
-                        .drive(self.now, u32::from(mux), u32::from(self.led_data));
+            0x0a00..=0x0aff => {
+                let changed = self.pia[0].write(address, value);
+                if changed.a {
+                    self.mux = self.pia[0].port_a(0xff);
                 }
-                Written::B(data) => {
-                    self.led_data = data;
-                    self.leds
-                        .drive(self.now, u32::from(self.mux), u32::from(data));
+                if changed.b {
+                    self.led_data = self.pia[0].port_b(0);
                 }
-                Written::None => {}
-            },
+                self.leds
+                    .drive(self.now, u32::from(self.mux), u32::from(self.led_data));
+            }
             0x0c00..=0x0cff => {
                 self.pia[1].write(address, value);
             }
@@ -252,7 +250,7 @@ impl Machine {
                 .rom(base + 0x1000, base + 0x1fff, |a| usize::from(a & 0x0fff));
         }
         let io = Io {
-            pia: [Pia::default(); 2],
+            pia: [Pia6821::default(); 2],
             mux: 0,
             led_data: 0,
             keys,
@@ -278,7 +276,7 @@ impl Machine {
     /// Reset: the CPU and the PIAs.
     pub fn reset(&mut self) {
         let io = self.core.io_mut();
-        io.pia = [Pia::default(); 2];
+        io.pia = [Pia6821::default(); 2];
         self.core.reset();
     }
 

@@ -2133,6 +2133,7 @@ name = "femtochess-puzzles"
 version = "0.2.9"
 dependencies = [
  "femtochess-bounded",
+ "femtochess-core",
  "femtochess-polyglot",
  "femtochess-random",
  "femtochess-test-support",

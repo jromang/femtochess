@@ -9,9 +9,11 @@ use std::time::Duration;
 
 use femtochess_core::board;
 use femtochess_core::puzzle::{Help, Level, News, Progress, Solver, Stage};
+use femtochess_core::rating::Rating;
 use femtochess_core::session::{Effect, Session};
 use femtochess_core::shakmaty::{Color, Position, Square};
-use femtochess_puzzles::{Puzzle, Request, THEMES, Wanted, themes};
+use femtochess_puzzles::training::{self, Attempt};
+use femtochess_puzzles::{Puzzle, Request, THEMES};
 
 use crate::analysis::line_text;
 use crate::command::PuzzleCommand;
@@ -21,14 +23,8 @@ use crate::training::{
     show_piece,
 };
 use crate::vintage::{RowSide, Text, VintageItem, VintageRow};
-use crate::{
-    Action, Applied, Command, GamesView, Opponent, RatingSource, ReplayView, Tone, Ui, View, text,
-};
+use crate::{Action, Applied, Command, GamesView, Opponent, ReplayView, Tone, Ui, View, text};
 
-/// The pieces of a puzzle that is quick to set up.
-const FEW: u32 = 10;
-/// The rating a player without one starts from.
-const FIRST_GUESS: u32 = 1500;
 /// The themes in groups: the headings, and each one's first theme.
 const GROUPS: [(Text, usize); 3] = [
     (text::puzzle_mates, 0),
@@ -45,36 +41,18 @@ pub(crate) struct Room {
     asked: bool,
     /// No puzzle on the card is as asked.
     none: bool,
-    running: Option<Running>,
+    running: Option<Attempt>,
 }
 
-/// The puzzle on the board.
-#[derive(Clone, Debug)]
-struct Running {
-    puzzle: Puzzle,
-    solver: Solver,
-    /// The player's rating before it.
-    before: String,
-}
-
-fn rating_text(progress: &Progress) -> String {
-    let rating = progress.rating.rating.round() as u32;
-    let doubt = if progress.rating.provisional() {
-        "?"
-    } else {
-        ""
-    };
-    format!("{rating}{doubt}")
+fn rating_text(rating: Rating) -> String {
+    let doubt = if rating.provisional() { "?" } else { "" };
+    format!("{}{doubt}", rating.rating.round() as u32)
 }
 
 impl Ui {
     /// The rating a player who has done no puzzle starts from: theirs, when it is known.
     pub fn first_guess(&self) -> u32 {
-        let rating = self.player_rating();
-        match rating.source {
-            RatingSource::Maia => FIRST_GUESS,
-            _ => rating.elo,
-        }
+        training::first_guess(&self.player_rating())
     }
 
     /// The player's progress, to keep on the card.
@@ -85,7 +63,7 @@ impl Ui {
     /// The puzzles' tile on Home: the player's rating, or why there are none.
     pub(crate) fn puzzles_tile(&self) -> Result<String, String> {
         match &self.progress {
-            Some(progress) => Ok(rating_text(progress)),
+            Some(progress) => Ok(rating_text(progress.rating)),
             None => Err(text::puzzles_missing(self.language())),
         }
     }
@@ -101,7 +79,7 @@ impl Ui {
         self.running().map(|r| &r.solver)
     }
 
-    fn running(&self) -> Option<&Running> {
+    fn running(&self) -> Option<&Attempt> {
         self.stack.puzzles.as_ref()?.running.as_ref()
     }
 
@@ -186,22 +164,15 @@ impl Ui {
         if std::mem::replace(&mut room.asked, true) {
             return None;
         }
-        // The one left without an answer is not proposed again at once.
-        let left = room.running.as_ref().map(|r| r.puzzle.id.clone());
         let random = self.random;
         self.random.draw();
-        Some(Request {
-            wanted: Wanted {
-                rating: progress.wanted(),
-                themes: progress.theme.as_deref().map_or(0, |t| themes([t])),
-                pieces: progress.few.then_some(FEW),
-            },
-            board: session
-                .board_seen(session.orientation())
-                .unwrap_or_default(),
-            seen: progress.recent().iter().cloned().chain(left).collect(),
+        let board = session.board_seen(session.orientation());
+        Some(Request::next(
+            progress,
+            room.running.as_ref(),
+            board.unwrap_or_default(),
             random,
-        })
+        ))
     }
 
     /// The card's answer: the session is suspended while the puzzle lasts. Nothing when the
@@ -218,14 +189,7 @@ impl Ui {
         if !std::mem::take(&mut room.asked) {
             return Vec::new();
         }
-        let running = puzzle.and_then(|puzzle| {
-            let solver = Solver::new(puzzle.start.clone(), puzzle.moves.clone())?;
-            Some(Running {
-                puzzle,
-                solver,
-                before: rating_text(progress),
-            })
-        });
+        let running = puzzle.and_then(|puzzle| Attempt::new(puzzle, progress));
         match running {
             Some(running) => {
                 room.running = Some(running);
@@ -277,16 +241,11 @@ impl Ui {
     }
 
     fn puzzle_news(&mut self, news: Vec<News>) -> (Vec<Effect>, bool) {
-        let mut scored = false;
-        for news in &news {
-            if let News::Scored(solved) = news {
-                let running = self.stack.puzzles.as_ref().and_then(|r| r.running.as_ref());
-                if let (Some(running), Some(progress)) = (running, self.progress.as_mut()) {
-                    progress.score(&running.puzzle.id, running.puzzle.rating, *solved);
-                    scored = true;
-                }
-            }
-        }
+        let running = self.stack.puzzles.as_ref().and_then(|r| r.running.as_ref());
+        let scored = match (running, self.progress.as_mut()) {
+            (Some(running), Some(progress)) => running.score(&news, progress),
+            _ => false,
+        };
         let effects = news.iter().filter_map(said).map(Effect::Announce).collect();
         (effects, scored)
     }
@@ -318,7 +277,7 @@ impl Ui {
         };
         TrainingView {
             title: text::puzzles(lang),
-            status: rating_text(progress),
+            status: rating_text(progress.rating),
             subject_label: text::puzzle_theme(lang),
             subject: match &progress.theme {
                 Some(theme) => text::theme(lang, theme),
@@ -409,7 +368,7 @@ impl Ui {
     fn running_view(
         &self,
         session: &Session,
-        running: &Running,
+        running: &Attempt,
         progress: &Progress,
     ) -> ReplayView {
         let lang = self.language();
@@ -453,7 +412,11 @@ impl Ui {
                 } else {
                     text::puzzle_solved(lang)
                 };
-                view.status = format!("{} → {}", running.before, rating_text(progress));
+                view.status = format!(
+                    "{} → {}",
+                    rating_text(running.before),
+                    rating_text(progress.rating)
+                );
                 let plies = game.ply_count();
                 view.headline =
                     line_text(&game.positions()[plies - 1], &game.moves()[plies - 1..], 1);
@@ -522,7 +485,7 @@ mod tests {
     use femtochess_core::session::{Phase, Settings};
     use femtochess_core::shakmaty::Board;
     use femtochess_core::shakmaty::uci::UciMove;
-    use femtochess_puzzles::{Builder, Puzzles};
+    use femtochess_puzzles::{Builder, Puzzles, themes};
     use std::io::Cursor;
 
     const EN: crate::Language = crate::Language::En;

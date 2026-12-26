@@ -22,8 +22,10 @@ is the [book](docs/README.md), with the board's notes; the board's crate is
   and returns `Effect`s. It does nothing by itself.
 - **`app`** runs the effects: it starts engine searches on their threads, speaks, saves, and calls
   `tick` twenty times a second.
-- **`ui-model`** turns the session's state into a `View`, plain data in the player's language, and
-  a touch into a `Command`. **`ui`** draws the view with Slint.
+- **`ui-model`** is told what happened (`HostEvent`: a touch, a move, the network's news), answers
+  what the host is to do (`HostEffect`), and turns its state and the session's into a `View`, plain
+  data in the player's language. What it needs of the card it asks for with an effect. **`ui`** draws
+  the view with Slint, and a touch is a `Command`.
 - **`platform`** is the hardware seam: small traits that `boards/corep4x` and `sim` implement.
 
 ## Code map
@@ -47,11 +49,12 @@ A crate depends only on crates of a lower layer. `cargo xtask policy` checks it 
 | 2 | `core` | Move detection, game, clocks, `Session`, preferences, PGN |
 | 2 | `gaia`, `maia3`, `retro` | The opponents: strong, human-like, and the vintage machines |
 | 2 | `remote` | An engine on another computer |
-| 2 | `otree`, `puzzles`, `tablebase` | Files read from the card |
+| 2 | `otree`, `tablebase` | Files read from the card |
 | 2 | `storage` | The card as a folder; what the player keeps, written whole or not at all |
 | 2 | `update`, `wifi` | Updates; Wi-Fi without a keyboard |
 | 2 | `board-logic` | What a board's drivers decide without its hardware, tested on the PC |
 | 3 | `lichess` | Lichess: signing in, the Board API, a game played there |
+| 3 | `puzzles` | The card's puzzles, and the player's training in them |
 | 3 | `tutor` | The player's moves judged; what players of their rating play |
 | 4 | `ui-model`, `audio`, `web`, `bridge` | What the screens show; sounds and voices; FemtoChess Web; the PC's side of `remote` |
 | 4 | `release-tool` | Makes, signs and checks a release |

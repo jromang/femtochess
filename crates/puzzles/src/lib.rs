@@ -19,6 +19,8 @@
 //!   moves (Polyglot's encoding, u16): the opponent's, which leads to the puzzle, then the
 //!   solution's, the opponent's replies among them.
 
+pub mod training;
+
 use std::io::{self, Read, Seek, Write};
 
 use femtochess_bounded::Source;

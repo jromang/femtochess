@@ -23,7 +23,6 @@ const LAYERS: [&[&str]; 8] = [
         "gaia",
         "maia3",
         "otree",
-        "puzzles",
         "remote",
         "retro",
         "storage",
@@ -31,7 +30,7 @@ const LAYERS: [&[&str]; 8] = [
         "update",
         "wifi",
     ],
-    &["lichess", "tutor"],
+    &["lichess", "puzzles", "tutor"],
     &[
         "audio",
         "bridge",

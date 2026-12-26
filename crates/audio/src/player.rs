@@ -96,6 +96,11 @@ impl Player {
         self.mixer.decoded()
     }
 
+    /// Frees what is played: to be called now and then, for the voice to go on.
+    pub fn tidy(&mut self) {
+        self.mixer.free_played();
+    }
+
     /// Plays `cue` at once over the sentence being said, else after what is queued.
     pub fn cue(&mut self, cue: Cue) {
         if let Some(samples) = self.cues.get(&cue) {
@@ -179,6 +184,9 @@ fn say(voice: &mut Voice, ids: &[String], rate: u32, mut decoded: Clips) {
         warn!("the voice lacks a clip of {ids:?}");
         return;
     };
+    if !decoded.wait_for_the_others() {
+        return;
+    }
     for clip in clips {
         match voice.decode(clip, rate) {
             Ok(samples) => decoded.push(samples),
@@ -380,6 +388,33 @@ mod tests {
         player.cue(Cue::Move);
         decoded(&player);
         assert_played(&take_all(source.as_mut()), &synth::render(Cue::Move, RATE));
+    }
+
+    /// A game faster than the voice: the sentences wait, but not their sound, and all are said.
+    #[test]
+    fn the_voice_decodes_little_ahead_of_what_is_said() {
+        let (file, index, _) = tones();
+        let mut pack = Pack::open(Cursor::new(file), &index).expect("the voice");
+        let one = pack.sentence(&ids(&["clip1"]), RATE).expect("read");
+        let one = one.expect("said").len();
+        // Three times what may wait.
+        let sentences = 3 * 120_000 / one + 1;
+        let (mut player, mut source) = player(&Arc::default());
+        for _ in 0..sentences {
+            player.say(ids(&["clip1"]));
+        }
+        let begun = Instant::now();
+        let (mut most, mut played) = (0, 0);
+        while player.busy() {
+            assert!(begun.elapsed() < Duration::from_secs(60), "never said");
+            let mut some = [0i16; 256];
+            source.fill(&mut some);
+            played += some.iter().filter(|&&s| s != 0).count();
+            most = most.max(player.mixer.ahead());
+        }
+        assert!(most <= 120_000 + 2 * one, "{most} samples at once");
+        assert!(played > sentences * one / 2, "{played} samples played");
+        assert_eq!(player.mixer.ahead(), 0);
     }
 
     #[test]

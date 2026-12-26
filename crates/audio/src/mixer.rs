@@ -21,7 +21,7 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use femtochess_platform::AudioSource;
@@ -31,6 +31,14 @@ use rtrb::{Consumer, Producer, PushError, RingBuffer};
 /// The sounds that may be handed over and not yet freed: minutes of sentences, and the room of
 /// each queue, so that none is ever full.
 const SOUNDS: usize = 128;
+
+/// The samples decoded and not yet played that a new sentence waits for the others to come down to:
+/// five seconds at 24 kHz, 240 KB. When a game goes faster than the voice, its sentences then wait
+/// as names of clips, not as sound: a board's memory holds a minute of it, not three.
+const AHEAD: usize = 120_000;
+
+/// How long a sentence waits before it looks again whether anybody is to say it.
+const LOOKS_AGAIN: Duration = Duration::from_millis(200);
 
 /// The two ends of what sounds: the application's, and the loudspeaker's.
 pub fn mixer() -> (Mixer, Playback) {
@@ -62,6 +70,10 @@ struct Shared {
     kept_from: AtomicUsize,
     /// The sentences not wholly decoded yet.
     decoding: AtomicUsize,
+    /// The samples decoded and not yet freed, and who waits for fewer. The loudspeaker's end knows
+    /// nothing of them.
+    ahead: Mutex<usize>,
+    fewer: Condvar,
     /// Rung as a sound is handed over, for a loudspeaker's thread that waits for one
     /// ([`AudioSource::wait`]): never held while something sounds.
     bell: Mutex<()>,
@@ -109,7 +121,7 @@ impl Mixer {
         Clips {
             to_say,
             left: clips,
-            _decoding: Decoding(Arc::clone(&self.shared)),
+            decoding: Decoding(Arc::clone(&self.shared)),
         }
     }
 
@@ -158,12 +170,49 @@ impl Mixer {
         self.shared.rung.notify_all();
     }
 
-    /// Frees the sounds the loudspeaker is done with.
-    fn free_played(&mut self) {
+    /// The samples decoded and not yet freed.
+    pub fn ahead(&self) -> usize {
+        *self.shared.ahead()
+    }
+
+    /// Frees the sounds the loudspeaker is done with. The application does it now and then, for the
+    /// voice's thread to go on.
+    pub fn free_played(&mut self) {
         while let Ok(Numbered { number, .. }) = self.to_free.pop() {
             self.held -= 1;
             self.sounding -= usize::from(number >= self.kept_from);
         }
+    }
+}
+
+impl Shared {
+    /// Whole even after a panic: a number.
+    fn ahead(&self) -> MutexGuard<'_, usize> {
+        self.ahead.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A clip decoded, counted until it is freed: on the application's thread, or the voice's.
+#[derive(Debug)]
+struct Decoded {
+    samples: Vec<i16>,
+    shared: Arc<Shared>,
+}
+
+impl Decoded {
+    fn new(samples: Vec<i16>, shared: &Arc<Shared>) -> Decoded {
+        *shared.ahead() += samples.len();
+        Decoded {
+            samples,
+            shared: Arc::clone(shared),
+        }
+    }
+}
+
+impl Drop for Decoded {
+    fn drop(&mut self) {
+        *self.shared.ahead() -= self.samples.len();
+        self.shared.fewer.notify_all();
     }
 }
 
@@ -172,17 +221,30 @@ impl Mixer {
 #[derive(Debug)]
 pub struct Clips {
     // The fields are dropped in this order: a sentence counted as decoded has its end.
-    to_say: Producer<Vec<i16>>,
+    to_say: Producer<Decoded>,
     /// The clips it may still take.
     left: usize,
-    _decoding: Decoding,
+    decoding: Decoding,
 }
 
 impl Clips {
+    /// Before its first clip: waits until the sentences before it are nearly said. Whether somebody
+    /// is still to say this one.
+    pub fn wait_for_the_others(&self) -> bool {
+        let shared = &self.decoding.0;
+        let mut ahead = shared.ahead();
+        while *ahead > AHEAD && !self.to_say.is_abandoned() {
+            let waited = shared.fewer.wait_timeout(ahead, LOOKS_AGAIN);
+            ahead = waited.unwrap_or_else(PoisonError::into_inner).0;
+        }
+        !self.to_say.is_abandoned()
+    }
+
     /// The next clip, decoded.
     pub fn push(&mut self, clip: Vec<i16>) {
         let room = self.left > 0;
         self.left = self.left.saturating_sub(1);
+        let clip = Decoded::new(clip, &self.decoding.0);
         if !room || self.to_say.push(clip).is_err() {
             warn!("a clip more than the sentence was to have: it is not said");
         }
@@ -225,10 +287,10 @@ struct CuePlaying {
 #[derive(Debug)]
 struct Sentence {
     /// The clips decoded, until their producer is dropped.
-    to_come: Consumer<Vec<i16>>,
+    to_come: Consumer<Decoded>,
     /// The clips taken from there, the last one sounding. Its room is made for all of them, and
     /// they stay in it: they are freed with the sentence.
-    clips: Vec<Vec<i16>>,
+    clips: Vec<Decoded>,
     /// The samples played of the last one.
     at: usize,
     /// Its first samples are played: it is being said.
@@ -238,7 +300,9 @@ struct Sentence {
 impl Sentence {
     /// The samples of the clip that sounds.
     fn rest(&self) -> &[i16] {
-        self.clips.last().map_or(&[], |clip| &clip[self.at..])
+        self.clips
+            .last()
+            .map_or(&[], |clip| &clip.samples[self.at..])
     }
 
     /// Goes on to the next clip decoded once the last one is played: whether all are.

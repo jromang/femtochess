@@ -56,6 +56,13 @@ impl Sound {
         }
     }
 
+    /// Frees what the loudspeaker has played.
+    pub(crate) fn tick(&mut self) {
+        if let Some(speaker) = &mut self.speaker {
+            speaker.tidy();
+        }
+    }
+
     /// A voice is chosen on the screen: the preferences' from now on.
     pub(crate) fn voice_chosen(&mut self) {
         self.choice = VoiceChoice::Preferred;

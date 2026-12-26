@@ -537,5 +537,6 @@ impl App {
         self.tell(HostEvent::Tick);
         self.tutor_tick();
         self.light_board();
+        self.sound.tick();
     }
 }

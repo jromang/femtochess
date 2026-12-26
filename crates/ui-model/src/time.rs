@@ -589,7 +589,10 @@ impl Ui {
         let Some(zone) = ZONES.get(i) else {
             return false;
         };
-        self.stack.settings = Some(SettingsPage::DateTime);
+        // Chosen on its page: back to Date and time. A browser's choice leaves the screen.
+        if let Some(SettingsPage::TimeZones(_)) = self.stack.settings {
+            self.stack.settings = Some(SettingsPage::DateTime);
+        }
         let changed = self.prefs.time_zone != zone.name;
         self.prefs.time_zone = zone.name.to_string();
         changed

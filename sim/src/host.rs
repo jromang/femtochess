@@ -123,7 +123,9 @@ pub(crate) fn parts(
         board: Some(board),
         board_requests: Some(board_requests),
         speaker: Some(Box::new(|| {
-            speaker::Speaker::open().map(|s| Box::new(s) as Box<dyn AudioOut>)
+            speaker::Speaker::open()
+                .map(|s| Box::new(s) as Box<dyn AudioOut>)
+                .map_err(|e| e.to_string())
         })),
         phone,
         network: Some(Network {

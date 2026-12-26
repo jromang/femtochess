@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use femtochess_app::StartError;
 use femtochess_platform::LinkError;
 use femtochess_ui::ScreenId;
 
@@ -15,7 +16,7 @@ pub enum Error {
     #[error("--ble requires Linux and BlueZ")]
     NoBluetooth,
     #[error("the application does not start: {0}")]
-    App(Box<dyn std::error::Error>),
+    App(#[from] StartError),
     #[error("the windows: {0}")]
     Windows(#[from] slint::PlatformError),
     #[error(transparent)]

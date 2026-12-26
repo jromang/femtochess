@@ -6,18 +6,22 @@ mod state;
 mod updates;
 pub(super) mod words;
 
+use std::time::Duration;
+
 use femtochess_core::game::Game;
-use femtochess_core::shakmaty::{Chess, EnPassantMode, fen::Fen};
+use femtochess_core::preferences::{self, Opponent};
+use femtochess_core::reader::BoardRequest;
+use femtochess_core::session::Phase;
+use femtochess_core::shakmaty::fen::Fen;
+use femtochess_core::shakmaty::uci::UciMove;
+use femtochess_core::shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Position};
 use femtochess_core::{board::Orientation, commands::Mode, repertoire};
 use femtochess_retro::{cartridge, rom};
+use femtochess_ui_model::{Command, text};
 use femtochess_web::api::{self, Answer, Confirmation, Question, Reply, WebError};
 use femtochess_web::{Job, Outcome, RecordData, Request, Server, StagedRecord};
-use ui_model::text;
 
-use super::{
-    App, BoardRequest, CastlingMode, Color, Command, Duration, Opponent, Phase, Position, UciMove,
-    engines, preferences, rom_cache, ui_model,
-};
+use crate::{App, engines, rom_cache};
 
 /// The longest game that a browser may hand over, in half-moves.
 const LONGEST_LINE: usize = 512;

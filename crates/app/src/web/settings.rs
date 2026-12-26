@@ -2,13 +2,15 @@
 
 use femtochess_core::preferences::CADENCES;
 use femtochess_core::vintage::PROGRAMS;
+use femtochess_core::zones;
+use femtochess_platform::Files as _;
 use femtochess_retro::{cartridge, rom};
+use femtochess_ui_model::{Command, Language, text};
 use femtochess_web::Outcome;
 use femtochess_web::api::{Answer, Choice, Program, Reply, Settings, WebError};
 
 use super::words;
-use crate::ui_model::{Language, text};
-use crate::{App, Command, Files, zones};
+use crate::App;
 
 /// Pairs what the device keeps with the names it shows.
 fn choices<'a>(pairs: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<Choice> {

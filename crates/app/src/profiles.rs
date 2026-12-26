@@ -5,18 +5,19 @@
 //! object with its `version`. The browser has them as [`Profile`]: either way in, a profile is
 //! checked by [`valid`].
 use super::kept::Reading;
-use super::{App, Opponent, preferences, ui_model, warn};
+use crate::App;
 use crate::web::words;
 use femtochess_core::{
     clock::Cadence,
     personal::Problem,
-    preferences::{CADENCES, ColorChoice, TutorLevel},
+    preferences::{self, CADENCES, ColorChoice, Opponent, TutorLevel},
 };
+use femtochess_ui_model::{MAX_PROFILES, PlayingProfile};
 use femtochess_web::Outcome;
 use femtochess_web::api::{DeviceProfile, Engine, Profile, Profiles, Reply, WebError};
+use log::warn;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use ui_model::{MAX_PROFILES, PlayingProfile};
 
 const PATH: &str = "config/profiles.json";
 const MAX_BYTES: usize = 16 * 1024;

@@ -68,7 +68,6 @@ use femtochess_core::puzzle;
 use femtochess_core::reader::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::repertoire;
 use femtochess_core::session::{Announcement, Effect, FinishedGame, Phase, Session, Settings};
-use femtochess_core::shakmaty::san::SanPlus;
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Color, Move, Position, Square};
 use femtochess_core::zones;

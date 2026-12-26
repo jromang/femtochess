@@ -1,19 +1,23 @@
 //! A browser explores one diagram at a time. Only the browser keeps trial moves.
 //! Neither engine news nor card lookups enter the game's reply or tutor queues.
-use super::{
-    App, Arc, CastlingMode, Color, Command, Duration, Info, LOAD_THREAD, Limits, Move, Phase,
-    Position, Receiver, mpsc, ui_model, web,
-};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
 use femtochess_core::preferences::{ELO_MAX, ELO_MIN};
-use femtochess_core::shakmaty::Chess;
-use femtochess_engines::worker::Policy;
-use femtochess_engines::{Analysis, Line, Score};
+use femtochess_core::session::Phase;
+use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move, Position};
+use femtochess_engines::worker::{Info, Policy};
+use femtochess_engines::{Analysis, Limits, Line, Score};
+use femtochess_platform::LOAD_THREAD;
+use femtochess_ui_model::{self as ui_model, Command};
 use femtochess_web::Outcome;
 use femtochess_web::api::{
     self, Answer, Candidate, Confirmation, EloRange, EngineLine, Exploration, Reply, TreeMove,
     Verdict, WebError,
 };
-use std::sync::Mutex;
+
+use crate::{App, web};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 const REVIEW_THINK: Duration = Duration::from_millis(700);

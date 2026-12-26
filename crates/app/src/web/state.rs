@@ -1,9 +1,12 @@
 //! The live game and the player's progress, as a browser is told them.
 
-use femtochess_core::shakmaty::{EnPassantMode, fen::Fen};
+use femtochess_core::pgn;
+use femtochess_core::session::Phase;
+use femtochess_core::shakmaty::san::SanPlus;
+use femtochess_core::shakmaty::{Color, EnPassantMode, fen::Fen};
 use femtochess_web::api::{self, Side, State};
 
-use crate::{App, Color, Phase, SanPlus, pgn};
+use crate::App;
 
 /// How many of the last games' ratings are told.
 const HISTORY: usize = 10;

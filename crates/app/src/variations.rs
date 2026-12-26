@@ -7,7 +7,6 @@ use std::time::Duration;
 use femtochess_core::preferences::{ELO_MAX, ELO_MIN};
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move, Position};
-use femtochess_engines::worker::{Info, Policy};
 use femtochess_engines::{Analysis, Limits, Line, Score};
 use femtochess_platform::LOAD_THREAD;
 use femtochess_ui_model::{self as ui_model, Command};
@@ -17,6 +16,7 @@ use femtochess_web::api::{
     Verdict, WebError,
 };
 
+use crate::request::{Info, Policy, RequestId};
 use crate::{App, web};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -126,9 +126,8 @@ struct Trial {
 }
 
 impl Trial {
-    fn search_id(&self) -> u64 {
-        // Separate from the tutor's 1 << 62 and the session's low ids.
-        (1 << 61) | u64::from(self.revision)
+    fn search_id(&self) -> RequestId {
+        RequestId::Trial(self.revision)
     }
 
     fn current(&self, app: &App) -> bool {

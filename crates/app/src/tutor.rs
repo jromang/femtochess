@@ -13,7 +13,7 @@
 //! - **Maia's policy** for the players' share, on Maia the opponent while the player thinks, or a
 //!   Maia of the tutor's own beside the opponent where both fit (the PC, the CoreP4X).
 //!
-//! Each job has an id of its own (above [`IDS`], far from the session's), which routes its news.
+//! Each job has an id of its own ([`RequestId::Tutor`]), which routes its news.
 //!
 //! **The log** says what the tutor found, for a board's console: the judge's lines once deep
 //! enough to judge a move ([`MIN_DEPTH`]) and once at their end ([`DEEP_DEPTH`]); each move's
@@ -31,17 +31,16 @@ use femtochess_ui_model::tutor::{
 use log::info;
 
 use crate::App;
+use crate::request::{Info, Policy, RequestId};
 use crate::roster::Role;
 
-/// The tutor's jobs' ids start here: the session's count from 1.
-pub(crate) const IDS: u64 = 1 << 62;
 /// The jobs whose news are still routed: the last ones.
 const KEPT: usize = 8;
 
 /// A job: its id, its worker, the position it is about.
 #[derive(Clone, Debug)]
 struct Job {
-    id: u64,
+    id: RequestId,
     on: Role,
     ply: usize,
     position: Chess,
@@ -74,15 +73,15 @@ pub(crate) struct Runner {
     /// latest last.
     routes: Vec<Job>,
     /// The judge's lines the log told last: their job, their depth.
-    told_lines: Option<(u64, u32)>,
+    told_lines: Option<(RequestId, u32)>,
     /// What the log told of the moves: the session's game, and each move's by its place.
     told: (u64, Vec<Option<Told>>),
 }
 
 impl Runner {
-    fn id(&mut self) -> u64 {
+    fn id(&mut self) -> RequestId {
         self.next += 1;
-        IDS + self.next
+        RequestId::Tutor(self.next)
     }
 
     fn route(&mut self, job: Job) {
@@ -93,19 +92,14 @@ impl Runner {
     }
 
     /// The job an id is of, if it is one of the tutor's (or an opponent's search heard).
-    fn job(&self, id: u64) -> Option<&Job> {
+    fn job(&self, id: RequestId) -> Option<&Job> {
         self.routes.iter().rev().find(|j| j.id == id)
-    }
-
-    /// Whether `id` is one of the tutor's own jobs (not a search of the session's).
-    pub(crate) fn owns(&self, id: u64) -> bool {
-        id > IDS
     }
 
     /// The opponent's search `id` of the position at `ply` tells the tutor its line.
     pub(crate) fn hear(&mut self, id: u64, ply: usize, position: Chess) {
         self.route(Job {
-            id,
+            id: RequestId::Session(id),
             on: Role::Opponent,
             ply,
             position,
@@ -140,7 +134,7 @@ impl App {
         // judge's analysis would take its place on the same Gaia, and the hint would never come.
         let searching = self.session.phase() == Phase::EngineThinking;
         let hint = self.answers.hint;
-        let hinting = hint.is_some_and(|id| self.roster.has(Role::Analyst, id));
+        let hinting = hint.is_some_and(|id| self.roster.has(Role::Analyst, RequestId::Session(id)));
         let judge_on = match sources.judge {
             Judge::Opponent => Some(Role::Opponent),
             Judge::Beside => Some(Role::Analyst),
@@ -283,10 +277,7 @@ impl App {
 
     /// An analysis's news, to the tutor if its id is one of the tutor's jobs (or an opponent's
     /// search it hears); else given back.
-    pub(crate) fn tutor_info(
-        &mut self,
-        info: femtochess_engines::worker::Info,
-    ) -> Option<femtochess_engines::worker::Info> {
+    pub(crate) fn tutor_info(&mut self, info: Info) -> Option<Info> {
         let Some(job) = self.tutor.job(info.id).cloned() else {
             return Some(info);
         };
@@ -303,7 +294,7 @@ impl App {
     }
 
     /// A search of the tutor's is over (its answer counts for nobody).
-    pub(crate) fn tutor_searched(&mut self, id: u64) {
+    pub(crate) fn tutor_searched(&mut self, id: RequestId) {
         if let Some(job) = self.tutor.job(id).cloned()
             && job.what == What::After
         {
@@ -312,7 +303,7 @@ impl App {
     }
 
     /// Maia's policy, for the position its job was about.
-    pub(crate) fn tutor_policy(&mut self, policy: femtochess_engines::worker::Policy) {
+    pub(crate) fn tutor_policy(&mut self, policy: Policy) {
         let Some(job) = self.tutor.job(policy.id).cloned() else {
             return;
         };

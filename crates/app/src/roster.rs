@@ -7,12 +7,12 @@ use std::time::Instant;
 use femtochess_core::preferences::{Opponent, Preferences, VintageSpeed};
 use femtochess_engines::Engine;
 use femtochess_engines::provisional::Provisional;
-use femtochess_engines::worker::{EngineWorker, Info, Policy, Reply};
 use femtochess_platform::{ENGINE_THREAD, Threads};
 use femtochess_storage::FolderFiles;
 use log::{info, warn};
 
 use crate::engines::{Computer, EngineBook, Engines, Error, OpponentSpec, Plan, Ready};
+use crate::request::{EngineWorker, Info, Policy, Reply, RequestId};
 
 /// What an engine is there for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,12 +273,12 @@ impl EngineRoster {
 
     /// Whether `id` is the last request of the engine there for a role: neither replaced nor
     /// cancelled.
-    pub(crate) fn has(&self, role: Role, id: u64) -> bool {
+    pub(crate) fn has(&self, role: Role, id: RequestId) -> bool {
         self.current(role).and_then(EngineWorker::current_id) == Some(id)
     }
 
     /// Cancels the request `id`, if an engine has it still.
-    pub(crate) fn cancel(&mut self, id: u64) {
+    pub(crate) fn cancel(&mut self, id: RequestId) {
         for worker in [
             &mut self.opponent,
             &mut self.analyst,

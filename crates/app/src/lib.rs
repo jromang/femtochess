@@ -40,6 +40,7 @@ mod profiles;
 mod records;
 mod repertoires;
 mod replies;
+mod request;
 mod rom_cache;
 mod roster;
 mod services;
@@ -75,7 +76,6 @@ use femtochess_core::session::{Effect, FinishedGame, Session, Settings};
 use femtochess_core::shakmaty::Color;
 use femtochess_core::zones;
 use femtochess_engines::Limits;
-use femtochess_engines::worker::EngineWorker;
 use femtochess_platform::{
     AudioOut, BleUart, Capabilities, DateTime, Files, Http, LOAD_THREAD, LocalNetwork, Part,
     Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
@@ -96,6 +96,7 @@ pub use news::NewsFrom;
 use phone::Phone;
 use records::{Keeps, Records};
 use replies::Answers;
+use request::{EngineWorker, Info, RequestId};
 use roster::{EngineRoster, MaiaSettings, Pace, Role};
 use services::{Remembers, Services};
 use sound::{Sound, VoiceChoice, card_voices};
@@ -818,6 +819,7 @@ impl App {
                     self.answers.wait(self.now());
                     let infos = self.roster.infos();
                     let maia = self.maia_settings();
+                    let id = RequestId::Session(id);
                     if let Some(engine) = self.roster.opponent(maia) {
                         let limits = engine_limits(limits);
                         if heard {
@@ -856,7 +858,7 @@ impl App {
                             infinite: true,
                             ..Limits::default()
                         };
-                        gaia.analyze(id, position, history, limits, 3, infos);
+                        gaia.analyze(RequestId::Session(id), position, history, limits, 3, infos);
                     }
                 }
                 Effect::StopAnalysis => {
@@ -886,7 +888,7 @@ impl App {
                             infinite: true,
                             ..Limits::default()
                         };
-                        engine.search(id, position, history, limits);
+                        engine.search(RequestId::Session(id), position, history, limits);
                     }
                 }
                 Effect::Hint {
@@ -899,7 +901,7 @@ impl App {
                             movetime: Some(HINT_TIME),
                             ..Limits::default()
                         };
-                        gaia.search(id, position, history, limits);
+                        gaia.search(RequestId::Session(id), position, history, limits);
                         self.answers.hint = Some(id);
                     }
                 }
@@ -1209,8 +1211,10 @@ impl App {
         self.roster.follow_built();
         while let Some(info) = self.roster.next_info() {
             // The tutor's (an opponent's search it hears too), or the session's analysis.
-            if let Some(info) = self.tutor_info(info) {
-                self.ui.on_analysis(&self.session, info.id, info.analysis);
+            if let Some(Info { id, analysis }) = self.tutor_info(info)
+                && let RequestId::Session(id) = id
+            {
+                self.ui.on_analysis(&self.session, id, analysis);
             }
         }
         while let Some(policy) = self.roster.next_policy() {

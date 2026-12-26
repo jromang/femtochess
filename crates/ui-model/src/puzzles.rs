@@ -245,7 +245,11 @@ impl Ui {
     /// The board as it was last read, for the puzzle on it, as time passes: what happened, and
     /// whether the progress changed. The starting position set up once the puzzle is solved
     /// starts a game.
-    pub fn puzzle_follow(&mut self, session: &mut Session, now: Duration) -> (Vec<Effect>, bool) {
+    pub(crate) fn puzzle_follow(
+        &mut self,
+        session: &mut Session,
+        now: Duration,
+    ) -> (Vec<Effect>, bool) {
         let nothing = (Vec::new(), false);
         if session.board_lost() {
             return nothing;

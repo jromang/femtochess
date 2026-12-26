@@ -7,7 +7,7 @@ use femtochess_core::session::{Effect, Phase, Session, Settings};
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{Board, Color, Square};
 
-use crate::{Command, Language, Mark, Ui, View, figurine, format_clock, text, view};
+use crate::{Command, Found, Language, Mark, Ui, View, figurine, format_clock, text, view};
 
 const EN: Language = Language::En;
 
@@ -121,7 +121,7 @@ fn the_game_screen_names_the_opening() {
     let mut s = Session::new(Settings::default());
     let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 9);
     let (openings, _) = Openings::from_tsv("C20\tKing's Pawn Game\t1. e4 e5\n");
-    ui.set_openings(openings);
+    ui.found(Found::Openings(openings));
     let t = Duration::from_millis;
     s.on_board(
         &codes_from_board(&Board::new(), Orientation::WhiteBottom),

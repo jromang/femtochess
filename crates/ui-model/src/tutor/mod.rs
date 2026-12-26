@@ -83,7 +83,7 @@ pub struct Verdict {
     played: Option<i32>,
 }
 
-/// What the voice says of a verdict ([`Ui::take_tutor_said`]).
+/// What the voice says of a verdict ([`crate::HostEffect::Say`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Said {
     pub mark: Mark,
@@ -301,7 +301,7 @@ impl Ui {
     }
 
     /// News of the engines for the position at `ply` (its lines, as `kind`).
-    pub fn on_tutor_lines(
+    pub(crate) fn on_tutor_lines(
         &mut self,
         ply: usize,
         position: &Chess,
@@ -332,16 +332,6 @@ impl Ui {
                 }
             }
         }
-    }
-
-    /// Maia's policy for the position at `ply`.
-    /// The judge's one-line search of the position at `ply` is over: not asked again.
-    pub fn on_tutor_searched(&mut self, ply: usize, position: &Chess) {
-        self.tutor.seen_at(ply, position).searched = true;
-    }
-
-    pub fn on_tutor_policy(&mut self, ply: usize, position: &Chess, moves: Vec<(Move, f32)>) {
-        self.tutor.seen_at(ply, position).policy = Some(moves);
     }
 
     /// The players' share of `m` in `before`, at the player's rating: the opening tree's band
@@ -439,7 +429,7 @@ impl Ui {
     /// Follows the session's game: its new moves judged (at once among the judge's lines, else
     /// waiting for the score after them), the waiting ones given their verdict, the moves taken
     /// back forgotten; the tutor's screen, its news and its voice.
-    pub fn tutor_follow(&mut self, session: &Session, now: Duration) {
+    pub(crate) fn tutor_follow(&mut self, session: &Session, now: Duration) {
         let game = session.game();
         if self.tutor.game != session.game_id() {
             // A new game: what the engines saw of its positions stays (each kept with its
@@ -694,7 +684,7 @@ impl Ui {
     }
 
     /// What the voice is to say of the verdicts given since last asked.
-    pub fn take_tutor_said(&mut self) -> Vec<Said> {
+    pub(crate) fn take_tutor_said(&mut self) -> Vec<Said> {
         std::mem::take(&mut self.tutor.said)
     }
 

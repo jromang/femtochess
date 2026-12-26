@@ -84,7 +84,7 @@ impl Ui {
 
     /// Gaia's news of the analysis `id`: kept while it is the session's; in Observe, the
     /// tutor's lines of the position too.
-    pub fn on_analysis(&mut self, session: &Session, id: u64, analysis: Analysis) {
+    pub(crate) fn on_analysis(&mut self, session: &Session, id: u64, analysis: Analysis) {
         if session.analysis_id() == Some(id) {
             if session.mode() == Mode::Observe && self.tutor_on(session) {
                 let game = session.game();
@@ -102,7 +102,7 @@ impl Ui {
     /// Gaia analyses a new position (`id`): what the card's opening tree knows of it, and what
     /// to ask Lichess (never online: the session asks no analysis there; nothing without the
     /// network). Lichess's explorer is not asked about a position the tree knows.
-    pub fn on_analyze(&mut self, session: &Session, id: u64) -> Option<OnlineRequest> {
+    pub(crate) fn on_analyze(&mut self, session: &Session, id: u64) -> Option<OnlineRequest> {
         if session.analysis_id() != Some(id) || !session.watching() {
             return None;
         }
@@ -173,7 +173,7 @@ impl Ui {
     }
 
     /// The hint asked with `id`: kept while it is the session's.
-    pub fn on_hint(&mut self, session: &Session, id: u64, best: Move) {
+    pub(crate) fn on_hint(&mut self, session: &Session, id: u64, best: Move) {
         let position = session.game().current();
         if session.hint_id() == Some(id) && position.is_legal(best) {
             let san = SanPlus::from_move(position.clone(), best).to_string();

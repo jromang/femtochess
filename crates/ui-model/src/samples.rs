@@ -30,7 +30,7 @@ use femtochess_wifi::service::{Setup, State as WifiState};
 use crate::games::{Entry, GamesNews, GamesRequest};
 use crate::repertoire::{Opened, RepertoireNews, RepertoireRequest};
 use crate::tutor::Lines;
-use crate::{Applied, Command, Ui, View, VintageTab, view};
+use crate::{Command, Found, HostEffect, HostEvent, Ui, View, VintageTab, view};
 
 /// 25 December 2026, 09:30 UTC.
 const CHRISTMAS: u64 = 1_798_191_000;
@@ -75,7 +75,7 @@ impl Table {
         };
         let available = vec![Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
         let mut ui = Ui::new(prefs, available, 1);
-        ui.set_vintages(
+        ui.found(Found::Vintages(
             [
                 "amsterd",
                 "mm4",
@@ -86,19 +86,19 @@ impl Table {
             ]
             .map(String::from)
             .to_vec(),
-        );
-        ui.set_books(Books::from_ini(
+        ));
+        ui.found(Found::Books(Books::from_ini(
             "[a-nobook.bin]\nlarge = No_book\n[c-semiopen.bin]\nlarge = Semi-open\n\
              [h-varied.bin]\nlarge = Varied\n",
-        ));
+        )));
         let names = "C20\tKing's Pawn Game\t1. e4 e5\n\
                      C50\tItalian Game\t1. e4 e5 2. Nf3 Nc6 3. Bc4\n\
                      C70\tRuy Lopez: Morphy Defense\t1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4\n";
-        ui.set_openings(Openings::from_tsv(names).0);
+        ui.found(Found::Openings(Openings::from_tsv(names).0));
         ui.set_puzzles(puzzles(), |_| None);
-        ui.set_maia(true);
+        ui.found(Found::Maia(true));
         ui.set_time(Some(CHRISTMAS), Some(TimeSource::Network));
-        ui.set_firmware_version("0.2.8");
+        ui.found(Found::Firmware("0.2.8".into()));
         ui.on_wifi(WifiState::Connected {
             ssid: "Home".into(),
             ip: IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)),
@@ -189,19 +189,33 @@ impl Table {
     }
 
     /// A command touched, the card's lists answered: what it changed.
-    pub fn run(&mut self, command: Command) -> Applied {
+    pub fn run(&mut self, command: Command) -> Vec<HostEffect> {
         self.step();
-        let applied = self.ui.apply(&mut self.session, command, self.now);
-        let mut games = applied.games.clone();
-        while let Some(request) = games {
-            games = self.ui.on_games(card_games(request));
+        let effects = self.tell(HostEvent::Command(command));
+        self.answer_for_the_card(&effects);
+        effects
+    }
+
+    /// The host tells the screens what happened.
+    pub fn tell(&mut self, event: HostEvent) -> Vec<HostEffect> {
+        self.ui.on(&mut self.session, event, self.now)
+    }
+
+    /// The host's part: the card's answers, and the search that the engine works on.
+    fn answer_for_the_card(&mut self, effects: &[HostEffect]) {
+        for effect in effects {
+            let answer = match effect.clone() {
+                HostEffect::Games(request) => HostEvent::Games(card_games(request)),
+                HostEffect::Repertoire(request) => HostEvent::Repertoire(card_repertoire(request)),
+                HostEffect::Session(effect) => {
+                    self.ask(&[effect]);
+                    continue;
+                }
+                _ => continue,
+            };
+            let more = self.tell(answer);
+            self.answer_for_the_card(&more);
         }
-        let mut repertoire = applied.repertoire.clone();
-        while let Some(request) = repertoire {
-            repertoire = self.ui.on_repertoire(card_repertoire(request));
-        }
-        self.ask(&applied.effects);
-        applied
     }
 
     fn touch(&mut self, commands: impl IntoIterator<Item = Command>) {
@@ -444,7 +458,7 @@ const HOME: [Sample; 7] = [
     }),
     ("rest", |l| {
         let mut t = Table::new(l);
-        t.ui.set_rest_after(Some(Duration::from_secs(1)));
+        t.ui.found(Found::RestAfter(Some(Duration::from_secs(1))));
         t.now = Duration::from_mins(5);
         t.ui.rest(&t.session, t.now);
         t

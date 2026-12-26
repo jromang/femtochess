@@ -102,7 +102,7 @@ impl Ui {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Command, View, view};
+    use crate::{Command, Found, View, view};
     use femtochess_core::commands::BoardCommand;
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;
@@ -145,7 +145,7 @@ mod tests {
             ..Preferences::default()
         };
         let mut ui = Ui::new(prefs, vec![Opponent::HumanLike], 1);
-        ui.set_books(picochess_books());
+        ui.found(Found::Books(picochess_books()));
         let t = Duration::ZERO;
         ui.apply(&mut s, Command::OpenNewGame, t);
         ui.apply(&mut s, Command::OpenSettings, t);
@@ -194,7 +194,7 @@ mod tests {
     #[test]
     fn picks_a_book_on_the_board() {
         let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-        ui.set_books(picochess_books());
+        ui.found(Found::Books(picochess_books()));
         let mut session = Session::new(Settings::default());
         let applied =
             ui.on_board_command(&mut session, BoardCommand::Book(2), Duration::from_secs(5));

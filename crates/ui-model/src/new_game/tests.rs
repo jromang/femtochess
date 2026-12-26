@@ -9,8 +9,8 @@ use femtochess_core::session::{Session, Settings};
 use femtochess_core::shakmaty::{Board, Color};
 
 use crate::{
-    Command, Language, NewGameView, RowSide, Ui, View, VintageItem, VintageModule, VintageRow,
-    VintageScreen, VintageTab, VintageView, cadence, text, view,
+    Command, Found, Language, NewGameView, RowSide, Ui, View, VintageItem, VintageModule,
+    VintageRow, VintageScreen, VintageTab, VintageView, cadence, text, view,
 };
 
 const EN: Language = Language::En;
@@ -52,11 +52,11 @@ fn new_game_cycles_verified_modules_and_remembers_an_empty_slot() {
         vec![Opponent::Vintage],
         1,
     );
-    ui.set_vintages(vec!["mm4".into()]);
+    ui.found(Found::Vintages(vec!["mm4".into()]));
     let t = Duration::ZERO;
     ui.apply(&mut s, Command::OpenNewGame, t);
     assert!(new_game(&s, &ui).program_module.is_empty());
-    ui.set_vintage_modules(vec![
+    ui.found(Found::VintageModules(vec![
         VintageModule {
             host: "mm4",
             set: "hg440",
@@ -69,7 +69,7 @@ fn new_game_cycles_verified_modules_and_remembers_an_empty_slot() {
             name: "HG 550",
             automatic: true,
         },
-    ]);
+    ]));
     assert!(new_game(&s, &ui).program_module.contains("HG 440"));
     ui.apply(&mut s, Command::NextVintageModule, t);
     assert_eq!(
@@ -176,12 +176,12 @@ fn the_picker_goes_back_a_level_at_a_time() {
         ..Preferences::default()
     };
     let mut ui = Ui::new(prefs, vec![Opponent::Vintage], 1);
-    ui.set_vintages(
+    ui.found(Found::Vintages(
         VINTAGE
             .iter()
             .map(std::string::ToString::to_string)
             .collect(),
-    );
+    ));
     let t = Duration::ZERO;
     ui.apply(&mut s, Command::OpenNewGame, t);
     ui.apply(&mut s, Command::OpenVintagePicker, t);
@@ -254,11 +254,11 @@ fn a_machine_without_its_rom_is_offered_greyed_and_cannot_start() {
         1,
     );
     // Only MM V's ROM on the card.
-    ui.set_vintages(
+    ui.found(Found::Vintages(
         ["turochamp", "microchess", "mm5"]
             .map(String::from)
             .to_vec(),
-    );
+    ));
     let t = Duration::ZERO;
     ui.apply(&mut s, Command::OpenNewGame, t);
     ui.apply(&mut s, Command::Opponent(Opponent::Vintage), t);
@@ -330,11 +330,11 @@ fn a_vintage_game_keeps_its_machines_clocks() {
         let chosen = prefs.cadence;
         let mut s = Session::new(Settings::default());
         let mut ui = Ui::new(prefs, vec![Opponent::HumanLike, Opponent::Vintage], 1);
-        ui.set_vintages(
+        ui.found(Found::Vintages(
             ["turochamp", "microchess", program]
                 .map(String::from)
                 .to_vec(),
-        );
+        ));
         let t = Duration::ZERO;
         ui.apply(&mut s, Command::OpenNewGame, t);
         ui.apply(&mut s, Command::Start, t);

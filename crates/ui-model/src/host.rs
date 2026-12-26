@@ -385,7 +385,7 @@ impl Ui {
             Found::Language(language) => {
                 self.set_language(language);
             }
-            Found::RestAfter(delay) => self.set_rest_after(delay),
+            Found::RestAfter(delay) => self.time.rest_after = delay,
         }
     }
 
@@ -456,17 +456,13 @@ impl Ui {
             WebNews::Closed => self.web_status(None, None, false),
             WebNews::NoAddress => self.web_status(None, None, true),
             WebNews::Open { url, code } => self.web_status(Some(&url), code.as_deref(), false),
-            WebNews::NotStarted { ip, why } => {
-                self.web_start_error(ip, &std::io::Error::other(why));
-            }
+            WebNews::NotStarted { ip, why } => self.web_start_error(ip, why),
             WebNews::Game => self.show_web_game(),
             WebNews::Play(profile) => {
                 self.show_web_game();
                 self.preview_profile(&profile);
             }
-            WebNews::Opening { name, lines, side } => {
-                self.prepare_web_opening(name, lines, side);
-            }
+            WebNews::Opening { name, lines, side } => self.prepare_web_opening(name, lines, side),
         }
     }
 }

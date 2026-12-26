@@ -150,12 +150,6 @@ impl Ui {
         self.prefs.tutor
     }
 
-    /// Whether Maia's weights are there: the human-like opponent is Maia (set by the
-    /// application, which reads the card).
-    pub fn set_maia(&mut self, there: bool) {
-        self.card.maia = there;
-    }
-
     /// What the device has for the tutor, for the opponent `plays` in `mode`.
     pub(crate) fn have(&self, plays: Opponent, mode: Mode) -> Have {
         Have {

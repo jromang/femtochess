@@ -238,7 +238,7 @@ impl Ui {
     }
 
     /// The player's move, for the server (from [`Effect::SendMove`]).
-    pub fn send_move(&self, m: Move) -> Option<Request> {
+    pub(crate) fn send_move(&self, m: Move) -> Option<Request> {
         self.lichess.online.as_ref().map(|game| Request::Play {
             game: game.id.clone(),
             uci: UciMove::from_standard(m).to_string(),
@@ -266,7 +266,12 @@ impl Ui {
     }
 
     /// News from Lichess: the account, a seek, the followed game's messages.
-    pub fn on_lichess(&mut self, session: &mut Session, event: Event, now: Duration) -> Applied {
+    pub(crate) fn on_lichess(
+        &mut self,
+        session: &mut Session,
+        event: Event,
+        now: Duration,
+    ) -> Applied {
         let mut applied = Applied::default();
         match event {
             Event::Account(account) => {

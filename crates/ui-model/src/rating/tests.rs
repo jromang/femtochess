@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Account, LichessEvent, View, view};
+use crate::{Account, Found, LichessEvent, View, view};
 use femtochess_core::clock::{Cadence, TimeControl};
 use femtochess_core::game::{Game, GameEnd};
 use femtochess_core::session::{Aids, Effect, Settings};
@@ -13,7 +13,7 @@ const EN: Language = Language::En;
 fn ui(prefs: Preferences) -> Ui {
     let available = vec![Opponent::HumanLike, Opponent::Strong, Opponent::Vintage];
     let mut ui = Ui::new(prefs, available, 1);
-    ui.set_maia(true);
+    ui.found(Found::Maia(true));
     ui
 }
 
@@ -118,7 +118,7 @@ fn games_against_the_vintage_machines() {
         vintage: program.set.into(),
         ..Preferences::default()
     });
-    ui.set_vintages(vec![program.set.to_string()]);
+    ui.found(Found::Vintages(vec![program.set.to_string()]));
     let mut hurried = over(1, Color::White);
     hurried.aids.moved_now = true;
     assert!(!ui.game_over(&s, &hurried));

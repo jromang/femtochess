@@ -110,9 +110,9 @@ impl Ui {
 
     /// The web worker has already parsed the file. Use the same line selection,
     /// physical board guidance and saved scores as the touchscreen.
-    pub fn prepare_web_opening(&mut self, name: String, tree: Tree, side: Color) -> bool {
+    pub(crate) fn prepare_web_opening(&mut self, name: String, tree: Tree, side: Color) {
         if tree.is_empty() || tree.cut() || tree.others() != 0 || tree.lines(side).is_empty() {
-            return false;
+            return;
         }
         let lines = self.repertoires.opened_for(&name, &tree, side);
         self.show_web_game();
@@ -123,7 +123,6 @@ impl Ui {
             lines: Arc::new(lines),
             ..Study::default()
         });
-        true
     }
 
     /// The openings' line on Home: what is trained.
@@ -153,7 +152,7 @@ impl Ui {
     }
 
     /// The card's answer to a [`RepertoireRequest`]: what to read next, if anything.
-    pub fn on_repertoire(&mut self, news: RepertoireNews) -> Option<RepertoireRequest> {
+    pub(crate) fn on_repertoire(&mut self, news: RepertoireNews) -> Option<RepertoireRequest> {
         let study = self.stack.openings.as_mut()?;
         match news {
             RepertoireNews::Files(mut files) => {
@@ -346,7 +345,11 @@ impl Ui {
     /// The board as it was last read, for the line on it, as time passes: what happened, and
     /// whether the progress changed. The starting position set up asks for the line from its
     /// first move; once a line is finished, for the next one from there.
-    pub fn opening_follow(&mut self, session: &mut Session, now: Duration) -> (Vec<Effect>, bool) {
+    pub(crate) fn opening_follow(
+        &mut self,
+        session: &mut Session,
+        now: Duration,
+    ) -> (Vec<Effect>, bool) {
         let nothing = (Vec::new(), false);
         if session.board_lost() {
             return nothing;

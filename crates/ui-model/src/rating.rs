@@ -212,7 +212,7 @@ impl Ui {
 
     /// As a game begins, however it does: Maia at the player's level, when it follows it.
     /// Whether the preferences changed.
-    pub fn follow_level(&mut self, session: &Session) -> bool {
+    pub(crate) fn follow_level(&mut self, session: &Session) -> bool {
         let ready = !matches!(session.phase(), Phase::WaitingForStart | Phase::Over(_));
         if !ready || session.remote() || session.game().ply_count() > 0 {
             return false;
@@ -264,7 +264,7 @@ impl Ui {
     }
 
     /// A game is over: it counts, or not. Whether the estimate changed: to keep.
-    pub fn game_over(&mut self, session: &Session, finished: &FinishedGame) -> bool {
+    pub(crate) fn game_over(&mut self, session: &Session, finished: &FinishedGame) -> bool {
         // A game over again, or another one: who played is to be asked anew.
         if let Asked::WhoPlayed(_) = self.asked {
             self.asked = Asked::Nothing;

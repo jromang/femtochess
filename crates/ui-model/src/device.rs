@@ -54,7 +54,7 @@ impl Ui {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Command, OnlineRequest, View, view};
+    use crate::{Command, Found, OnlineRequest, View, view};
     use femtochess_core::preferences::{Opponent, Preferences, SoundLevel};
     use femtochess_core::session::{Session, Settings};
     use std::time::Duration;
@@ -175,12 +175,12 @@ mod tests {
             ..Preferences::default()
         };
         let mut ui = Ui::new(prefs.clone(), vec![Opponent::HumanLike], 1);
-        ui.set_voices(vec![crate::CardVoice {
+        ui.found(Found::Voices(vec![crate::CardVoice {
             pack: "en-al".into(),
             language: "en".into(),
             name: "Al".into(),
             woman: Some(false),
-        }]);
+        }]));
         ui.apply(&mut s, Command::OpenNewGame, T);
         ui.apply(&mut s, Command::OpenSettings, T);
         ui.apply(&mut s, Command::OpenSoundSettings, T);

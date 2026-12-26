@@ -211,7 +211,7 @@ impl Ui {
     /// What the device has (all until the host tells, then as the host says when it changes):
     /// what needs a part it lacks is greyed, with the reason, or hidden; the screens that need a
     /// part it no longer has close. The preferences are left as they are.
-    pub fn set_capabilities(&mut self, capabilities: Capabilities) {
+    pub(crate) fn set_capabilities(&mut self, capabilities: Capabilities) {
         self.capabilities = capabilities;
         if self.missing(Part::Wifi).is_some() {
             self.stack.lichess = None;
@@ -236,7 +236,7 @@ impl Ui {
             && stack.setup.is_none()
     }
 
-    pub fn show_web_game(&mut self) {
+    pub(crate) fn show_web_game(&mut self) {
         self.stack.setup = None;
         self.stack.settings = None;
         self.stack.games = None;
@@ -245,7 +245,7 @@ impl Ui {
     }
 
     /// A phone app connected: the local game is suspended while the app uses the board.
-    pub fn phone_connected(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
+    pub(crate) fn phone_connected(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
         self.stack.new_game = None;
         self.stack.setup = None;
         self.stack.puzzles = None;
@@ -255,7 +255,11 @@ impl Ui {
     }
 
     /// The app left: the local game goes on.
-    pub fn phone_disconnected(&mut self, session: &mut Session, now: Duration) -> Vec<Effect> {
+    pub(crate) fn phone_disconnected(
+        &mut self,
+        session: &mut Session,
+        now: Duration,
+    ) -> Vec<Effect> {
         if !self.phone_mode() {
             return Vec::new();
         }
@@ -264,7 +268,7 @@ impl Ui {
     }
 
     /// The squares the app asks to light (from, then to, for a move); none to clear them.
-    pub fn phone_lights(&mut self, squares: Vec<Square>) {
+    pub(crate) fn phone_lights(&mut self, squares: Vec<Square>) {
         if let Cover::Phone(lights) = &mut self.cover {
             *lights = squares;
         }

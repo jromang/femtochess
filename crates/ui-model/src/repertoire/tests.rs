@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Opponent, view};
+use crate::{Found, Opponent, Restored, view};
 use femtochess_core::board::codes_from_board;
 use femtochess_core::books::Books;
 use femtochess_core::openings::Openings;
@@ -44,16 +44,16 @@ impl Table {
     fn new(side: Orientation) -> Table {
         let available = vec![Opponent::HumanLike, Opponent::Strong];
         let mut ui = Ui::new(Preferences::default(), available, 1);
-        ui.set_books(Books::from_ini(
+        ui.found(Found::Books(Books::from_ini(
             "[a-nobook.bin]\nlarge = No_book\n[h-varied.bin]\nlarge = Varied\n",
-        ));
-        ui.set_openings(
+        )));
+        ui.found(Found::Openings(
             Openings::from_tsv(
                 "C50\tItalian Game\t1. e4 e5 2. Nf3 Nc6 3. Bc4\n\
                  C55\tItalian Game: Two Knights Defense\t1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6\n",
             )
             .0,
-        );
+        ));
         let mut table = Table {
             s: Session::new(Settings::default()),
             ui,
@@ -203,7 +203,7 @@ fn what_to_train() {
 
     // Nothing at all on the card: the list says what to do.
     let mut table = Table::new(Orientation::WhiteBottom);
-    table.ui.set_books(Books::default());
+    table.ui.found(Found::Books(Books::default()));
     table.run(Command::OpenOpenings, &[]);
     assert!(matches!(table.list().items[..], [VintageItem::Note(_)]));
     table.run(Command::CloseOpenings, &[]);
@@ -311,7 +311,8 @@ fn lines_on_the_board() {
     assert_eq!(table.line().game().ply_count(), 0);
     let kept = table.ui.repertoires().to_toml();
     let mut again = Table::new(Orientation::WhiteBottom);
-    again.ui.restore_openings(Progress::from_toml(&kept).0);
+    let (kept, _) = Progress::from_toml(&kept);
+    again.ui.restored(Restored::Openings(kept));
     assert_eq!(again.ui.repertoires(), table.ui.repertoires());
 
     // Back to what to train, then Home: no game started.

@@ -47,12 +47,12 @@ impl Ui {
         &self.profiles.kept
     }
 
-    pub fn set_profiles(&mut self, profiles: Vec<PlayingProfile>) {
+    pub(crate) fn set_profiles(&mut self, profiles: Vec<PlayingProfile>) {
         self.profiles.kept = profiles;
         self.profiles.failed = false;
     }
 
-    pub fn profile_save_failed(&mut self) {
+    pub(crate) fn profile_save_failed(&mut self) {
         self.profiles.failed = true;
     }
 
@@ -124,7 +124,7 @@ impl Ui {
     }
 
     /// Use the same draft for the paired browser and the touchscreen.
-    pub fn preview_profile(&mut self, p: &PlayingProfile) -> bool {
+    pub(crate) fn preview_profile(&mut self, p: &PlayingProfile) -> bool {
         if self.profile_missing(p).is_some() {
             return false;
         }

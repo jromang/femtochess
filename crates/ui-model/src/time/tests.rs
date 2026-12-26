@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Applied, View, view};
+use crate::{Applied, Found, View, view};
 use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::preferences::{Opponent, Preferences, TimeFormat};
 use femtochess_core::session::Settings;
@@ -150,7 +150,7 @@ fn the_clock_at_rest_comes_out_of_a_game() {
     ui.rest(&s, at(100_000));
     assert!(!ui.resting());
     // The host's delay, over the preferences'.
-    ui.set_rest_after(Some(Duration::from_secs(3)));
+    ui.found(Found::RestAfter(Some(Duration::from_secs(3))));
     ui.rest(&s, at(100_000));
     assert!(ui.resting());
 }

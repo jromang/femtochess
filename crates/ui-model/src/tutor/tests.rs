@@ -15,6 +15,15 @@ const EN: Language = Language::En;
 /// The mock-up's position: the Ruy Lopez, White to play its fifth move.
 const RUY: &str = "r1bqkb1r/1ppp1ppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 5";
 
+/// What Maia expects in the position at `ply`.
+fn policy(ui: &mut Ui, ply: usize, position: &Chess, moves: Vec<(Move, f32)>) {
+    ui.on_tutor(News {
+        ply,
+        position: position.clone(),
+        heard: Heard::Policy(moves),
+    });
+}
+
 fn uci(position: &Chess, text: &str) -> Move {
     text.parse::<UciMove>()
         .expect("uci")
@@ -242,7 +251,12 @@ fn a_blunder_then_take_back() {
     );
     judged_ruy(&mut ui, &ruy);
     let nxe5 = uci(&ruy, "f3e5");
-    ui.on_tutor_policy(0, &ruy, vec![(uci(&ruy, "e1g1"), 0.5), (nxe5, 0.06)]);
+    policy(
+        &mut ui,
+        0,
+        &ruy,
+        vec![(uci(&ruy, "e1g1"), 0.5), (nxe5, 0.06)],
+    );
     let effects = play(&mut s, &mut ui, "f3e5", T);
     assert!(effects.iter().any(|e| matches!(e, Effect::Search { .. })));
     assert!(
@@ -369,7 +383,8 @@ fn the_players_share_in_the_news() {
     let (mut s, mut ui) = game(RUY, TutorLevel::Players);
     let ruy = s.game().current().clone();
     judged_ruy(&mut ui, &ruy);
-    ui.on_tutor_policy(
+    policy(
+        &mut ui,
         0,
         &ruy,
         vec![(uci(&ruy, "e1g1"), 0.42), (uci(&ruy, "b1c3"), 0.2)],
@@ -584,7 +599,8 @@ fn the_opening_tree_goes_first() {
     );
     ui.set_tree(Tree::open(source).expect("a tree"));
     ui.tutor_follow(&s, T);
-    ui.on_tutor_policy(
+    policy(
+        &mut ui,
         0,
         &start,
         vec![(uci(&start, "d2d4"), 0.4), (uci(&start, "g2g4"), 0.02)],
@@ -609,7 +625,8 @@ fn the_opening_tree_goes_first() {
     let source: Box<dyn femtochess_platform::ReadSeek> = Box::new(std::io::Cursor::new(file));
     ui.set_tree(Tree::open(source).expect("a tree"));
     ui.tutor_follow(&s, T);
-    ui.on_tutor_policy(
+    policy(
+        &mut ui,
         0,
         &start,
         vec![(uci(&start, "e2e4"), 0.4), (uci(&start, "g2g4"), 0.004)],

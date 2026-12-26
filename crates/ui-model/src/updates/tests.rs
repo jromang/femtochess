@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Power, UpdateRequest, View, view};
+use crate::{Found, Power, UpdateRequest, View, view};
 use femtochess_core::board::{Orientation, codes_from_board};
 use femtochess_core::preferences::{Opponent, Preferences};
 use femtochess_core::session::Settings;
@@ -51,7 +51,7 @@ fn release() -> Available {
 
 fn ui() -> (Session, Ui) {
     let mut ui = Ui::new(Preferences::default(), vec![Opponent::HumanLike], 1);
-    ui.set_firmware_version("0.1.0");
+    ui.found(Found::Firmware("0.1.0".into()));
     (Session::new(Settings::default()), ui)
 }
 

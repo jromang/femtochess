@@ -531,15 +531,22 @@ mod tests {
     }
 
     #[test]
-    fn as_many_moves_as_there_is_room_for_all_stay() {
-        let mut builder = Builder::new(2, 2);
-        builder.add_game(&moves("e4 e5"), 1500, 1500, None);
-        assert_eq!(
-            (builder.games(), builder.held(), builder.dropped()),
-            (1, 2, 0)
-        );
-        builder.add_game(&moves("e4 e5"), 1500, 1500, None);
-        assert_eq!((builder.games(), builder.dropped()), (2, 0));
+    fn half_the_room_is_freed_when_there_is_too_little() {
+        const LINE: &str = "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3";
+        let after = |plies, games: &[&str]| {
+            let mut builder = Builder::new(plies, 16);
+            for game in games {
+                builder.add_game(&moves(game), 1500, 1500, None);
+            }
+            assert_eq!(builder.games(), games.len() as u64);
+            (builder.held(), builder.dropped())
+        };
+        // As many moves as there is room for all stay; one more, and those played once go.
+        assert_eq!(after(16, &[LINE]), (16, 0));
+        assert_eq!(after(17, &[LINE]), (0, 1));
+        // Thirteen moves played twice and five once: those five are not half of them.
+        let other = "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O d4";
+        assert_eq!(after(16, &[LINE, other]), (0, 2));
     }
 
     /// Numbers over 127 take more than a byte.

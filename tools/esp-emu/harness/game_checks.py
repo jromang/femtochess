@@ -199,6 +199,10 @@ def radio_checks(log: Log, dump: str | None) -> list[Check]:
     return [
         log.says("Wi-Fi joined", r"wifi: joined[^\n]*"),
         log.says("SNTP", r"clock: set from the network's time[^\n]*"),
+        log.says("FemtoChess Web: a page", r"emu: FemtoChess Web, its page: HTTP/1.1 200[^\n]*"),
+        log.says(
+            "FemtoChess Web: a pairing", r"emu: FemtoChess Web, a pairing: HTTP/1.1 200[^\n]*"
+        ),
         log.says("HTTPS", r"emu: HTTPS GET \S+: 200 in [^\n]*"),
         log.says("mDNS query", r"emu: mDNS: [^\n]*"),
         log.says("BLE: Pegasus advertising", r"advertising as \"PCS-REVII-081500\""),

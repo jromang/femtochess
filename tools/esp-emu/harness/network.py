@@ -24,6 +24,8 @@ from harness.processes import PASSWORD, SSID, Process, improv_join, say
 WIRED = (
     "ethernet: address 10.0.3.2",
     "emu: Ethernet's address 10.0.3.2",
+    "emu: FemtoChess Web, its page: HTTP/1.1 200",
+    "emu: FemtoChess Web, a pairing: HTTP/1.1 200",
     "emu: HTTPS GET https://example.com/: 200",
     "clock: set from the network",
     "emu: mDNS:",
@@ -31,7 +33,13 @@ WIRED = (
 )
 WIRELESS = ("wifi: address 10.0.2.2", "emu: Ethernet failover passed")
 # What cannot come right any more.
-STOPS = (CRASH, r"emu: no network address", r"emu: failover failed", r"wifi: address 10\.0\.3\.2")
+STOPS = (
+    CRASH,
+    r"emu: no network address",
+    r"emu: failover failed",
+    r"FemtoChess Web FAILED",
+    r"wifi: address 10\.0\.3\.2",
+)
 
 
 def expected(radio: bool) -> tuple[str, ...]:

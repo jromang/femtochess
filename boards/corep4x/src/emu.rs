@@ -12,6 +12,8 @@
 //! - **A request to a neutral site** and **an mDNS query** once either uplink has an address
 //!   ([`spawn_network_check`]): the board makes HTTPS requests only to Lichess, which the emulated
 //!   runs never reach.
+//! - **FemtoChess Web answers** ([`check_web`]): the board opens its own page and pairs with it, over
+//!   the chip's own network code, which lacks calls that a PC's has.
 //! - **The releases from a test server** on the PC ([`UPDATES`], #58), signed by the test key,
 //!   which the emulator builds trust; and, for the update's test, a version given at build time
 //!   (`update::VERSION`) and a firmware that fails at every start ([`fail_if_built_to`]).
@@ -20,6 +22,8 @@
 //!   before it is (`tools/esp-emu/run.py --scenario release`). Every other URL, Hugging Face's
 //!   SD pack repositories among them, is the network's.
 
+use std::io::{Read as _, Write as _};
+use std::net::{Ipv4Addr, TcpStream};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::thread::JoinHandle;
@@ -31,6 +35,7 @@ use femtochess_platform::{
     BoardLink, Http, HttpRequest, HttpResponse, LinkError, LocalNetwork, Method, SystemClock,
     ThreadClass, Threads,
 };
+use femtochess_web::Server;
 use log::{info, warn};
 
 use crate::ffi::ethernet::station_address;
@@ -49,6 +54,8 @@ const RECEIVE_BUFFER: i32 = 1024;
 /// How long a write may wait for room (PicoChess's `BOARD_WRITE_TIMEOUT`, as over USB).
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// How long FemtoChess Web may take to answer the board itself.
+const WEB_WAIT: Duration = Duration::from_secs(10);
 /// How many threads [`check_threads`] starts.
 const FINISHED: usize = 40;
 
@@ -195,6 +202,38 @@ pub(crate) fn spawn_reader(
     )
 }
 
+/// Opens FemtoChess Web from the board itself and pairs with it: a page, then a request with a body.
+fn check_web() -> std::io::Result<()> {
+    let server = Server::start(&AppThreads, Ipv4Addr::LOCALHOST.into(), 0, None)?;
+    let host = server
+        .address
+        .trim_start_matches("http://")
+        .trim_end_matches('/');
+    let code = server.pairing_code().unwrap_or_default();
+    for (what, request, body) in [
+        ("its page", "GET / HTTP/1.1", ""),
+        (
+            "a pairing",
+            "POST /api/v1/pair HTTP/1.1\r\nX-Femto: pair",
+            code,
+        ),
+    ] {
+        let mut stream = TcpStream::connect(host)?;
+        stream.set_read_timeout(Some(WEB_WAIT))?;
+        let length = body.len();
+        write!(
+            stream,
+            "{request}\r\nHost: {host}\r\nContent-Length: {length}\r\n\r\n{body}"
+        )?;
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer)?;
+        let answer = String::from_utf8_lossy(&answer);
+        let status = answer.lines().next().unwrap_or("no answer");
+        info!("emu: FemtoChess Web, {what}: {status}");
+    }
+    Ok(())
+}
+
 /// Once either uplink has an address: one HTTPS request to a neutral site with the board's client and
 /// its certificates, and one mDNS query; each logged.
 pub(crate) fn spawn_network_check(
@@ -221,6 +260,9 @@ pub(crate) fn spawn_network_check(
                 std::thread::sleep(Duration::from_secs(1));
             };
             info!("emu: {link}'s address {address}: the network's check");
+            if let Err(e) = check_web() {
+                warn!("emu: FemtoChess Web FAILED: {e}");
+            }
             let asked = Instant::now();
             let request = HttpRequest {
                 method: Method::Get,

@@ -6,23 +6,23 @@ use std::time::Duration;
 
 use femtochess_platform::{Http, Threads, Update};
 use femtochess_storage::FolderFiles;
-use femtochess_ui_model::{Power, UpdateFailure, UpdateState};
+use femtochess_ui_model::{Power, Ui, UpdateFailure, UpdateState};
 use femtochess_update::{Request, Service, Version};
 use log::{info, warn};
 
-use crate::records::Records;
+use crate::records::{Keeps, Records};
 use crate::{App, CONFIRM_AFTER, Leaving, Updates};
 
 /// The least time between two checks for a release that the application makes by itself.
 const CHECK_EVERY: Duration = Duration::from_hours(24);
 /// The store's key of the firmware's version last confirmed (NVS keys: 15 characters at most).
-pub(crate) const RAN_KEY: &str = "update-ran";
+const RAN_KEY: &str = "update-ran";
 /// The store's key of the time of the last check made by itself: seconds since 1970, UTC.
-pub(crate) const CHECKED_KEY: &str = "update-checked";
+const CHECKED_KEY: &str = "update-checked";
 
 /// This start of the firmware.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Start {
+enum Start {
     /// It is to be confirmed after a while ([`CONFIRM_AFTER`]): a board's rescue counts it as one
     /// that failed until then.
     ToConfirm {
@@ -50,21 +50,42 @@ pub(crate) struct UpdateFlow {
 }
 
 impl UpdateFlow {
+    /// The firmware as it starts: a new one, or an install that did not happen, is said once.
     pub(crate) fn new(
-        firmware: Option<Box<dyn Update>>,
-        version: String,
-        start: Start,
+        mut firmware: Option<Box<dyn Update>>,
         config: Updates,
-        checked_utc: Option<u64>,
+        records: &Records,
+        ui: &mut Ui,
     ) -> UpdateFlow {
+        let version = firmware
+            .as_ref()
+            .map_or_else(|| env!("CARGO_PKG_VERSION").to_string(), |u| u.version());
+        ui.set_firmware_version(version.clone());
+        let ran = records.recall(RAN_KEY);
+        let new_firmware = ran.as_deref() != Some(version.as_str());
+        if let Some(old) = ran.filter(|old| *old != version) {
+            info!("updates: updated from {old} to {version}");
+            ui.updated(&version, Duration::ZERO);
+        }
+        // An install that did not happen, or a firmware the board went back from.
+        if let Some(why) = firmware.as_mut().and_then(|u| u.failed_install()) {
+            warn!("updates: the new firmware was not installed: {why}");
+            ui.install_failed(Duration::ZERO);
+        }
         UpdateFlow {
             firmware,
             version,
-            start,
+            start: if records.keeps() == Keeps::Nothing {
+                Start::Settled
+            } else {
+                Start::ToConfirm { new_firmware }
+            },
             config,
             service: None,
             checked: None,
-            checked_utc,
+            checked_utc: records
+                .recall(CHECKED_KEY)
+                .and_then(|seconds| seconds.parse().ok()),
             install_in: None,
         }
     }

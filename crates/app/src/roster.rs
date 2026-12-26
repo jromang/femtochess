@@ -46,6 +46,16 @@ pub(crate) enum Pace {
     Fastest,
 }
 
+impl Pace {
+    pub(crate) fn of(scripted: bool) -> Pace {
+        if scripted {
+            Pace::Fastest
+        } else {
+            Pace::Preferred
+        }
+    }
+}
+
 /// What the engines' threads tell the application, and where they tell it.
 struct Inbox<T> {
     sender: Sender<T>,

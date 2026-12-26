@@ -44,8 +44,11 @@ mod replies;
 mod request;
 mod rom_cache;
 mod roster;
+mod saved;
+mod searches;
 mod services;
 mod sound;
+mod start;
 mod tutor;
 mod updates;
 mod variations;
@@ -59,50 +62,39 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::{Duration, Instant};
+use std::sync::mpsc::{Receiver, Sender};
+use std::time::Duration;
 
 use femtochess_audio::Level;
 use femtochess_audio::voice;
-use femtochess_core::books::{self, Books};
-use femtochess_core::estimate::{self, Estimate};
 use femtochess_core::game::GameEnd;
-use femtochess_core::openings::{self, Openings};
-use femtochess_core::pgn;
-use femtochess_core::preferences::{self, Opponent, Preferences};
-use femtochess_core::puzzle;
+use femtochess_core::preferences;
 use femtochess_core::reader::{BoardEvent, BoardRequest};
-use femtochess_core::repertoire;
-use femtochess_core::session::{Effect, FinishedGame, Session, Settings};
-use femtochess_core::shakmaty::Color;
-use femtochess_core::zones;
-use femtochess_engines::Limits;
+use femtochess_core::session::{Effect, Session};
+use femtochess_lichess::service::Service as Lichess;
 use femtochess_platform::{
-    AudioOut, BleUart, Capabilities, DateTime, Files, Http, LOAD_THREAD, LocalNetwork, Part,
-    Secrets, Store, Threads, Update, Uptime, WallClock, Wifi,
+    AudioOut, BleUart, Capabilities, Http, LocalNetwork, Part, Secrets, Store, Threads, Update,
+    Uptime, WallClock, Wifi,
 };
-use femtochess_ui::{BootStage, DeviceWindow, Screen};
-use femtochess_ui_model::{self as ui_model, Applied, CardVoice, Command, LinkStatus, Power, Ui};
+use femtochess_ui::{DeviceWindow, Screen};
+use femtochess_ui_model::{Applied, Command, LinkStatus, Power, Ui};
 use log::{info, warn};
 
 use activity::Activity;
 use board_io::BoardIo;
 use clocks::Clocks;
 pub use engines::engine_limits;
-use engines::{Engines, Error, OpponentSpec};
 pub use femtochess_storage::{FolderFiles, FreeSpace};
 use journal::log_announcement;
-use kept::Reading;
 pub use makers::{MaiaWeights, MakeGaia, MakeMaia, Makers};
 pub use news::NewsFrom;
 use phone::Phone;
-use records::{Keeps, Records};
+use records::Records;
 use replies::Answers;
-use request::{EngineWorker, Info, RequestId};
-use roster::{EngineRoster, MaiaSettings, Pace, Role};
-use services::{Remembers, Services};
-use sound::{Sound, VoiceChoice, card_voices};
-use updates::{CHECKED_KEY, RAN_KEY, Start, UpdateFlow};
+use roster::EngineRoster;
+use services::Services;
+use sound::Sound;
+use updates::UpdateFlow;
 
 /// How often the host feeds the session and redraws the screen.
 pub const TICK: Duration = Duration::from_millis(50);
@@ -111,8 +103,6 @@ pub const TICK: Duration = Duration::from_millis(50);
 pub const MIN_THINKING: Duration = Duration::from_millis(800);
 /// How long the switch-off or restart notice stays before the board does it.
 pub const POWER_DELAY: Duration = Duration::from_millis(1500);
-/// How long Gaia thinks over a hint.
-const HINT_TIME: Duration = Duration::from_millis(1500);
 /// How long the application runs on a new firmware's first start before it confirms it works.
 pub const CONFIRM_AFTER: Duration = Duration::from_secs(30);
 /// The store's key that makes the next start the voice recorder's (`crates/voice-recorder`, #104).
@@ -313,388 +303,6 @@ pub fn screen(app: &Rc<RefCell<App>>, window: DeviceWindow) -> Screen {
 }
 
 impl App {
-    /// Reads the card (the preferences, the opening names and tree, the books, the voices, the
-    /// ROMs), builds the engine of the preferences, starts the services the board has, and
-    /// offers the game a power cut interrupted.
-    pub fn new(config: Config, parts: Parts) -> Result<App, Error> {
-        Self::new_with_progress(config, parts, |_, _| {})
-    }
-
-    /// As in [`App::new`], reporting startup on the caller's thread, before the event loop runs.
-    #[expect(clippy::too_many_lines, reason = "to be split by #285")]
-    pub fn new_with_progress(
-        config: Config,
-        parts: Parts,
-        mut progress: impl FnMut(BootStage, ui_model::Language),
-    ) -> Result<App, Error> {
-        let begun = Instant::now();
-        let Config {
-            scripted,
-            seed,
-            link_status,
-            maia_dir,
-            maia_int8,
-            rom_directory,
-            list_folder,
-            makers,
-            overrides,
-            updates: update_config,
-            web_port,
-        } = config;
-        let Parts {
-            mut capabilities,
-            card: sd,
-            store,
-            clock,
-            uptime,
-            secrets,
-            threads,
-            board,
-            board_requests,
-            speaker,
-            phone,
-            network,
-            free_space,
-            mut update,
-        } = parts;
-        let Overrides {
-            engine,
-            elo,
-            sounds,
-            voice,
-            book,
-            rest_after,
-            language,
-        } = overrides;
-        let files = FolderFiles::with_free_space(sd.clone(), free_space);
-        let mut player_files = Reading::new(files.clone(), scripted);
-        let mut prefs = player_files
-            .read(preferences::PATH, Preferences::from_toml)
-            .unwrap_or_default();
-        if let Some(elo) = elo {
-            prefs.elo = elo.clamp(preferences::ELO_MIN, preferences::ELO_MAX);
-        }
-        // The voices on the card. A voice named by its language and gender ("en-m", "fr-f"), as
-        // rookstudio's packs were, is the card's first pack of that language and gender: its
-        // name is kept from now on.
-        let reading = Instant::now();
-        let voices = card_voices(&files);
-        info!(
-            "voices: {} in {:.1?}",
-            voices.packs().len(),
-            reading.elapsed()
-        );
-        let migrate = |name: &mut String| {
-            if let Some(pack) = voices.pack(name).filter(|pack| pack != name) {
-                info!("voice {name}: {pack}");
-                *name = pack.to_string();
-            }
-        };
-        if let Some(name) = prefs.voice.as_mut() {
-            migrate(name);
-        }
-        let mut voice = voice;
-        if let Some(Some(name)) = voice.as_mut() {
-            migrate(name);
-        }
-        // What is not given, the board lacks.
-        capabilities.audio_out &= speaker.is_some();
-        capabilities.ble &= phone.is_some();
-        capabilities.wifi &= network.is_some();
-        capabilities.eboard &= board.is_some();
-        let choice = voice.map_or(VoiceChoice::Preferred, VoiceChoice::Forced);
-        let speaker = speaker.filter(|_| capabilities.audio_out);
-        let sound = Sound::open(speaker, prefs.sound, sounds, choice, &threads);
-        let phone = phone.filter(|_| capabilities.ble).map(Phone::new);
-        // The scripted runs remember no network, and take any free port.
-        let remembers = if scripted {
-            Remembers::NoNetwork
-        } else {
-            Remembers::All
-        };
-        // Without Wi-Fi, the network's parts wait for it.
-        let mut services = Services::new(network, secrets, remembers);
-        let board = board.filter(|_| capabilities.eboard);
-        let board = BoardIo::new(board, board_requests, link_status);
-
-        // `--engine turochamp`, `microchess`, `rebel5`, `mm4` or `mm5` chooses that vintage
-        // opponent for this run.
-        let (choice, kind) = match engine.as_deref().map(femtochess_retro::rom::canonical_set) {
-            Some("gaia") => (None, Opponent::Strong),
-            Some(name) if preferences::VINTAGE.contains(&name) => {
-                if prefs.vintage != name {
-                    prefs.vintage_level = preferences::default_vintage_level(name);
-                    prefs.vintage_module = "auto".into();
-                }
-                prefs.vintage = name.to_string();
-                (None, Opponent::Vintage)
-            }
-            _ => (engine, prefs.opponent),
-        };
-        if matches!(kind, Opponent::Vintage | Opponent::Strong) {
-            prefs.opponent = kind;
-        }
-        let card = capabilities.card;
-        if !card {
-            info!("no SD card: nothing is saved");
-        }
-        let lang = language.unwrap_or_else(|| ui_model::language_of(&prefs));
-        // The openings' names, half a second of reading them, on the other core meanwhile.
-        let (named, names) = mpsc::channel();
-        let theirs = files.clone();
-        let naming = Box::new(move || {
-            let _ = named.send(card_openings(&theirs));
-        });
-        if let Err(e) = threads.spawn(LOAD_THREAD, naming) {
-            warn!("no thread for the opening names: {e}");
-        }
-        progress(BootStage::Tables, lang);
-        let reading = Instant::now();
-        let tables = femtochess_tablebase::Tablebases::open(
-            &sd.join(femtochess_tablebase::DIR),
-            list_folder,
-        );
-        match &tables {
-            Some(t) => info!(
-                "endgame tables: {} files in {:.1?}, up to {} pieces",
-                t.count(),
-                reading.elapsed(),
-                t.max_pieces()
-            ),
-            None => info!("endgame tables: none on the card"),
-        }
-        // The computers of the network, for their engines: never in the scripted runs.
-        let remote = services
-            .waiting()
-            .filter(|_| capabilities.wifi)
-            .map(|network| services.remote(network))
-            .transpose()?;
-        // The scripted runs use no computer of the network (and never save the preferences).
-        if scripted {
-            prefs.computer = None;
-        }
-        // The computer chosen, when the device has the network; else kept in the preferences,
-        // unused, for when it has.
-        let computer = remote.as_ref().and_then(|_| services.computer(&prefs));
-        let engines = Engines {
-            tables: tables.map(Arc::new),
-            choice,
-            maia_dir,
-            int8: maia_int8,
-            sd: sd.clone(),
-            book,
-            seed,
-            computer,
-            remote,
-            makers,
-        };
-        // Gaia when its network is on the card, or a computer's engine in its place; else the
-        // human-like opponent stands in, and the strong one stays in the preferences.
-        let strong = engines.has_strong();
-        info!(
-            "strong opponent: {}",
-            if strong {
-                "Gaia"
-            } else {
-                "none (no Gaia network on the card)"
-            }
-        );
-        progress(BootStage::Engine, lang);
-        let building = Instant::now();
-        let roster = EngineRoster::start(
-            engines,
-            threads.clone(),
-            if scripted {
-                Pace::Fastest
-            } else {
-                Pace::Preferred
-            },
-            capabilities.maia_and_gaia,
-            &prefs,
-        )?;
-        let engine_time = building.elapsed();
-        // Gaia watches only with its network.
-        let session = Session::new(Settings {
-            cadence: prefs.cadence,
-            mode: if strong {
-                prefs.mode
-            } else {
-                femtochess_core::commands::Mode::Normal
-            },
-            ..Settings::default()
-        });
-        let mut available = vec![Opponent::HumanLike, Opponent::Vintage];
-        if roster.engines().has_gaia() {
-            available.insert(1, Opponent::Strong);
-        }
-        let mut ui = Ui::new(prefs, available, seed);
-        ui.set_capabilities(capabilities.clone());
-        ui.set_maia(roster.engines().has_maia());
-        ui.set_rest_after(rest_after);
-        ui.set_time(clock.now(), clock.source());
-        // The opening tree, for the analysis: what players do in each position.
-        match files
-            .open(femtochess_otree::PATH)
-            .map_err(femtochess_otree::Error::from)
-            .and_then(femtochess_otree::Tree::open)
-        {
-            Ok(tree) => {
-                let header = tree.header();
-                info!(
-                    "opening tree: {} positions from {} games ({})",
-                    header.positions, header.games, header.source
-                );
-                ui.set_tree(tree);
-            }
-            Err(e) if e.is_missing() => {}
-            Err(e) => warn!("{e}"),
-        }
-        // The player's rating by their games.
-        if let Some(rating) = player_files.read(estimate::PATH, Estimate::from_toml) {
-            ui.restore_rating(rating);
-        }
-        // The puzzles, and the player's progress in them.
-        match files
-            .open(femtochess_puzzles::PATH)
-            .map_err(femtochess_puzzles::Error::from)
-            .and_then(femtochess_puzzles::Puzzles::open)
-        {
-            Ok(puzzles) => {
-                info!("puzzles: {} ({})", puzzles.len(), puzzles.source());
-                ui.set_puzzles(puzzles, |guess| {
-                    player_files.read(puzzle::PATH, |text| {
-                        puzzle::Progress::from_toml(text, guess)
-                    })
-                });
-            }
-            Err(e) if e.is_missing() => {}
-            Err(e) => warn!("{e}"),
-        }
-        // What the player knows of their openings.
-        if let Some(openings) = player_files.read(repertoire::PATH, repertoire::Progress::from_toml)
-        {
-            ui.restore_openings(openings);
-        }
-        let books = files
-            .read(books::INI)
-            .map(|bytes| Books::from_ini(&String::from_utf8_lossy(&bytes)))
-            .unwrap_or_default();
-        info!("opening books: {}", books.len());
-        ui.set_books(books);
-        // The voices on the card, by their packs' names, for the settings.
-        ui.set_voices(
-            voices
-                .packs()
-                .iter()
-                .map(|(pack, about)| CardVoice {
-                    pack: pack.clone(),
-                    language: about.language.clone(),
-                    name: about.name.clone().unwrap_or_else(|| pack.clone()),
-                    woman: about.gender().map(|g| g == "f"),
-                })
-                .collect(),
-        );
-        // The language forced for this run, the voice following it.
-        if let Some(language) = language {
-            ui.set_language(language);
-        }
-        let offered = rom_cache::vintages(&sd, rom_directory, scripted, |checked, total| {
-            progress(BootStage::Roms { checked, total }, lang);
-        });
-        // Hundreds of names hold a board's serial console, and the start, for 0.4 s.
-        if offered.programs.len() <= 40 {
-            info!("vintage programs: {}", offered.programs.join(", "));
-        } else {
-            info!("vintage programs: {}", offered.programs.len());
-        }
-        ui.set_vintage_modules(engines::vintage_modules(&offered));
-        ui.set_vintages(offered.programs);
-        progress(BootStage::Openings, lang);
-        // Without its thread, read here.
-        ui.set_openings(names.recv().unwrap_or_else(|_| card_openings(&files)));
-        // The firmware's version, and whether this is its first start (a new one, not yet
-        // confirmed). Every start is confirmed after a while (a board's rescue counts it as one
-        // that did not fail), a new firmware's version kept then; the scripted runs confirm
-        // nothing.
-        let version = update
-            .as_ref()
-            .map_or_else(|| env!("CARGO_PKG_VERSION").to_string(), |u| u.version());
-        ui.set_firmware_version(version.clone());
-        let ran = (!scripted)
-            .then(|| store.get(RAN_KEY))
-            .flatten()
-            .and_then(|bytes| String::from_utf8(bytes).ok());
-        let new_firmware = ran.as_deref() != Some(version.as_str());
-        if let Some(old) = ran.filter(|old| *old != version) {
-            info!("updates: updated from {old} to {version}");
-            ui.updated(&version, Duration::ZERO);
-        }
-        // An install that did not happen, or a firmware the board went back from: said once.
-        if let Some(why) = update.as_mut().and_then(|u| u.failed_install()) {
-            warn!("updates: the new firmware was not installed: {why}");
-            ui.install_failed(Duration::ZERO);
-        }
-        let checked_utc = (!scripted)
-            .then(|| store.get(CHECKED_KEY))
-            .flatten()
-            .and_then(|bytes| String::from_utf8(bytes).ok()?.parse().ok());
-        let start = if scripted {
-            Start::Settled
-        } else {
-            Start::ToConfirm { new_firmware }
-        };
-        let mut updates = UpdateFlow::new(update, version, start, update_config, checked_utc);
-        if capabilities.wifi {
-            services.start(&mut updates, threads.as_ref(), &files);
-        }
-        let mut app = App {
-            session,
-            ui,
-            phone,
-            board,
-            roster,
-            answers: Answers::default(),
-            tutor: tutor::Runner::default(),
-            sound,
-            records: Records::new(
-                files,
-                store,
-                if scripted {
-                    Keeps::Nothing
-                } else {
-                    Keeps::Changes
-                },
-                card,
-            ),
-            clocks: Clocks::ready(clock, uptime),
-            threads,
-            services,
-            web: web::Companion::new(web_port, offered.modules),
-            variations: variations::Explorer::default(),
-            capabilities,
-            leaving: None,
-            timings: Timings::default(),
-            updates,
-        };
-        // Opens the voice of the preferences (or of the overrides).
-        app.apply_preferences();
-        // A game a power cut interrupted, offered before the board is read (not in the scripted
-        // runs).
-        if !scripted && let Some(kept) = player_files.interrupted(&mut app.records) {
-            info!("an interrupted game: {} moves", kept.game.ply_count());
-            app.session.offer_interrupted(kept);
-        }
-        app.timings = Timings {
-            engine: engine_time,
-            start: begun.elapsed(),
-        };
-        app.load_profiles(&mut player_files);
-        if !player_files.kept_aside.is_empty() {
-            app.ui.kept_aside(&player_files.kept_aside, Duration::ZERO);
-        }
-        Ok(app)
-    }
-
     /// The time since the application started, the session's clock.
     pub fn now(&self) -> Duration {
         self.clocks.now()
@@ -781,11 +389,6 @@ impl App {
         Activity::of(&self.session, &self.ui)
     }
 
-    /// The network, for the computers of the network: Wi-Fi, and its services started.
-    fn has_network(&self) -> bool {
-        self.capabilities.wifi && self.roster.engines().remote.is_some()
-    }
-
     /// Switched off or restarted from the board, its notice on the screen or not yet.
     pub fn power(&self) -> Option<Power> {
         self.leaving.map(|leaving| leaving.power)
@@ -806,7 +409,6 @@ impl App {
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "to be split by #285")]
     fn run(&mut self, effects: Vec<Effect>) {
         for effect in effects {
             match effect {
@@ -815,103 +417,25 @@ impl App {
                     position,
                     history,
                     limits,
-                } => {
-                    // The opponent judging for the tutor: its search tells it the score after
-                    // the player's move.
-                    let heard = self.ui.tutor_hears_opponent(&self.session);
-                    if heard {
-                        let ply = self.session.game().ply_count();
-                        self.tutor.hear(id, ply, position.clone());
-                    }
-                    self.answers.wait(self.now());
-                    let infos = self.roster.infos();
-                    let maia = self.maia_settings();
-                    let id = RequestId::Session(id);
-                    if let Some(engine) = self.roster.opponent(maia) {
-                        let limits = engine_limits(limits);
-                        if heard {
-                            engine.search_reporting(id, position, history, limits, infos);
-                        } else {
-                            engine.search(id, position, history, limits);
-                        }
-                    }
-                }
-                Effect::MoveNow => {
-                    if let Some(engine) = self.roster.current(Role::Opponent) {
-                        info!("game: the engine is to play now");
-                        engine.move_now();
-                        self.answers.hurry(self.now());
-                    }
-                }
-                Effect::CancelSearch => {
-                    if let Some(engine) = self.roster.current_mut(Role::Opponent) {
-                        engine.cancel();
-                    }
-                }
+                } => self.search(id, position, history, limits),
+                Effect::MoveNow => self.hurry_opponent(),
+                Effect::CancelSearch => self.cancel_search(),
                 Effect::Analyze {
                     id,
                     position,
                     history,
-                } => {
-                    // Lichess too: its tablebase, its players, its cloud.
-                    if let Some(request) = self.ui.on_analyze(&self.session, id)
-                        && let Some(lichess) = self.services.lichess()
-                    {
-                        lichess.send(request);
-                    }
-                    let infos = self.roster.infos();
-                    if let Some(gaia) = self.analyst() {
-                        let limits = Limits {
-                            infinite: true,
-                            ..Limits::default()
-                        };
-                        gaia.analyze(RequestId::Session(id), position, history, limits, 3, infos);
-                    }
-                }
-                Effect::StopAnalysis => {
-                    if let Some(gaia) = self.roster.current_mut(Role::Analyst) {
-                        gaia.cancel();
-                    }
-                    // Gaia no longer watching: Maia, put away for it, comes back while the
-                    // player moves.
-                    if !self.session.watching() {
-                        self.roster.bring_back(self.maia_settings());
-                    }
-                }
-                // Gaia thinking on the player's time: its next search finds its table full. The
-                // other engines do not keep what they found.
+                } => self.analyze(id, position, history),
+                Effect::StopAnalysis => self.stop_analysis(),
                 Effect::Ponder {
                     id,
                     position,
                     history,
-                } => {
-                    // The tutor's analysis on the opponent is its thinking on the player's time.
-                    let tutor = self.ui.tutor_hears_opponent(&self.session);
-                    if self.roster.plays_strong()
-                        && !tutor
-                        && let Some(engine) = self.roster.current_mut(Role::Opponent)
-                    {
-                        let limits = Limits {
-                            infinite: true,
-                            ..Limits::default()
-                        };
-                        engine.search(RequestId::Session(id), position, history, limits);
-                    }
-                }
+                } => self.ponder(id, position, history),
                 Effect::Hint {
                     id,
                     position,
                     history,
-                } => {
-                    if let Some(gaia) = self.analyst() {
-                        let limits = Limits {
-                            movetime: Some(HINT_TIME),
-                            ..Limits::default()
-                        };
-                        gaia.search(RequestId::Session(id), position, history, limits);
-                        self.answers.hint = Some(id);
-                    }
-                }
+                } => self.hint(id, position, history),
                 Effect::Command(command) => {
                     let now = self.now();
                     let applied = self.ui.on_board_command(&mut self.session, command, now);
@@ -932,7 +456,7 @@ impl App {
                     // Counted first: its record says who played, and their rating before it.
                     if self.ui.game_over(&self.session, &finished) {
                         self.save_estimate();
-                        self.roster.set_maia(self.maia_settings());
+                        self.apply_maia();
                     }
                     self.save(&finished);
                 }
@@ -951,86 +475,6 @@ impl App {
         if let Some(lichess) = self.services.lichess().filter(|_| self.capabilities.wifi) {
             lichess.send(request);
         }
-    }
-
-    /// Writes a game to `games/` on the card; a resumed game overwrites its own file.
-    fn save(&mut self, finished: &FinishedGame) {
-        if !self.records.writes() {
-            return;
-        }
-        let zone = zones::named(&self.ui.preferences().time_zone);
-        let date = self.clocks.utc().map(|s| zone.local(s));
-        let path = self.records.game_path(finished.id, date.as_ref());
-        // The tutor's verdict on the game's last move too (a move that ends the game is saved at
-        // once), and its waiting ones given.
-        let now = self.now();
-        self.ui.tutor_follow(&self.session, now);
-        let text = self.pgn(finished);
-        self.records.keep(&path, &text);
-    }
-
-    /// The game on the board as PGN text, with the tutor's marks and comments, as it would be
-    /// saved now (for the scripted runs, which save nothing on the card).
-    pub fn game_pgn(&self) -> String {
-        self.pgn(&self.session.game_so_far())
-    }
-
-    /// A game as PGN text: its tags (the players, their ratings, the dates, the clock, the
-    /// opening), its moves with the tutor's annotations.
-    fn pgn(&self, finished: &FinishedGame) -> String {
-        // The local date and time in the player's zone, and UTC's, when the clock knows them.
-        let utc = self.clocks.utc();
-        let zone = zones::named(&self.ui.preferences().time_zone);
-        let date = utc.map(|s| zone.local(s));
-        let utc = utc.map(DateTime::from_unix);
-        // The player's rating when it is known; a guest has none.
-        let (name, rating) = self.ui.signed(finished.id);
-        let you = (name.to_string(), rating);
-        let engine = (self.roster.name().to_string(), self.roster.maia_elo());
-        let ((white, white_elo), (black, black_elo)) = match finished.human {
-            Color::White => (you, engine),
-            Color::Black => (engine, you),
-        };
-        let cadence = self.session.settings().cadence;
-        let opening = self
-            .ui
-            .openings()
-            .of_game(finished.game.positions())
-            .cloned();
-        let local = !finished.online && !self.session.watching() && !self.session.replaying();
-        let mut tags = pgn::Tags {
-            event: "FemtoChess game".into(),
-            site: "FemtoChess".into(),
-            date: date.map_or_else(|| games::UNKNOWN_DATE.to_string(), |d| d.pgn_date()),
-            utc_date: utc.map(|d| d.pgn_date()),
-            utc_time: utc.map(|d| d.pgn_time()),
-            white,
-            black,
-            white_elo,
-            black_elo,
-            time_control: cadence.pgn(),
-            eco: opening.as_ref().map(|o| o.eco.clone()),
-            opening: opening.map(|o| o.name),
-            engine: local.then_some(!finished.human),
-            aids: local.then(|| {
-                let used = finished.aids.to_text();
-                if used.is_empty() { "none".into() } else { used }
-            }),
-        };
-        if finished.online
-            && let Some(online) = self.ui.online_tags(&self.session)
-        {
-            tags.event = online.event;
-            tags.site = online.site;
-            tags.white = online.white;
-            tags.black = online.black;
-            tags.white_elo = online.white_elo;
-            tags.black_elo = online.black_elo;
-            tags.time_control = Some(online.time_control);
-        }
-        let mut annotations = self.ui.tutor_annotations(finished);
-        self.ui.note_switches(finished, &mut annotations);
-        pgn::write_annotated(&finished.game, &tags, finished.end, &annotations)
     }
 
     /// A touch on the screen, as the model's command: it wakes the clock at rest first (a touch
@@ -1140,7 +584,7 @@ impl App {
         }
         if applied.estimate_changed {
             self.save_estimate();
-            self.roster.set_maia(self.maia_settings());
+            self.apply_maia();
         }
         // The game over was a guest's, or the player's after all: its record says so.
         if applied.save_again {
@@ -1148,67 +592,11 @@ impl App {
         }
     }
 
-    /// Keeps the player's progress in the puzzles.
-    fn save_puzzles(&mut self) {
-        if let Some(progress) = self.ui.puzzle_progress() {
-            let text = progress.to_toml();
-            self.records.keep(puzzle::PATH, &text);
-        }
-    }
-
-    /// And in their openings.
-    fn save_repertoires(&mut self) {
-        let text = self.ui.repertoires().to_toml();
-        self.records.keep(repertoire::PATH, &text);
-    }
-
-    /// And their rating by their games.
-    fn save_estimate(&mut self) {
-        let text = self.ui.estimate().to_toml();
-        self.records.keep(estimate::PATH, &text);
-    }
-
     /// Engine, level and sounds from the preferences.
     fn apply_preferences(&mut self) {
         let prefs = self.ui.preferences().clone();
-        // Another computer, or none: Gaia's place is built again. Without the network, the
-        // computer chosen stays in the preferences, unused.
-        let computer = prefs
-            .computer
-            .as_ref()
-            .filter(|_| self.has_network())
-            .map(|(id, _)| id);
-        let current = self.roster.engines().computer.as_ref();
-        let new_computer = computer != current.map(|c| &c.id);
-        if new_computer {
-            let computer = computer.and_then(|_| self.services.computer(&prefs));
-            self.roster.set_computer(computer);
-        }
-        let plays = self.roster.engines().plays(prefs.opponent);
-        let wanted = OpponentSpec::of(&prefs, plays);
-        self.roster.play(wanted, new_computer, prefs.elo);
+        self.apply_opponent(&prefs);
         self.sound.follow(&prefs, self.records.files());
-        self.roster.follow_book(&prefs, self.records.files());
-        self.roster.set_vintage_speed(prefs.vintage_speed);
-        self.roster.set_maia(self.maia_settings());
-    }
-
-    /// Maia's options from the preferences.
-    fn maia_settings(&self) -> MaiaSettings {
-        let prefs = self.ui.preferences();
-        MaiaSettings {
-            elo: prefs.elo,
-            human_time: prefs.human_time,
-            // Its opponent at the player's rating, or Maia's level when it is unknown (as the
-            // reference's `Elo` option).
-            opponent_elo: self.ui.player_rating().elo,
-        }
-    }
-
-    /// Gaia for the analysis and the hints.
-    fn analyst(&mut self) -> Option<&mut EngineWorker> {
-        let elo = self.ui.preferences().elo;
-        self.roster.worker(Role::Analyst, elo)
     }
 
     /// Feeds everything that arrived since the last tick, then lets time pass: the wall clock's
@@ -1216,64 +604,25 @@ impl App {
     pub fn tick(&mut self) {
         self.show_time();
         self.follow_board();
-        self.roster.follow_built();
-        while let Some(info) = self.roster.next_info() {
-            // The tutor's (an opponent's search it hears too), or the session's analysis.
-            if let Some(Info { id, analysis }) = self.tutor_info(info)
-                && let RequestId::Session(id) = id
-            {
-                self.ui.on_analysis(&self.session, id, analysis);
-            }
-        }
-        while let Some(policy) = self.roster.next_policy() {
-            self.tutor_policy(policy);
-        }
-        self.follow_replies();
-        let now = self.now();
-        if self.answers.asks_again(now) {
-            let effects = self.session.ask_again(now);
-            self.run(effects);
-        }
+        self.follow_engines();
         self.serve_phone();
         self.poll_web();
         self.variation_tick();
-        let wired = self.services.local().and_then(|n| n.ethernet_ip());
-        // With no station driver there is no Wi-Fi setup to keep available
-        // offline. Expose network services only while Ethernet has a lease.
-        if self.services.wifi().is_none()
-            && self.services.are_started()
-            && self.capabilities.wifi != wired.is_some()
-        {
-            let mut capabilities = self.capabilities.clone();
-            capabilities.wifi = wired.is_some();
-            self.set_capabilities(capabilities);
-        }
-        self.ui.on_ethernet(wired, self.services.wifi().is_some());
-        while let Some(state) = self
-            .services
-            .wifi()
-            .and_then(femtochess_wifi::service::Service::poll)
-        {
-            self.ui.on_wifi(state);
-        }
-        while let Some(event) = self
-            .services
-            .computers()
-            .and_then(femtochess_remote::service::Service::poll)
-        {
-            let applied = self.ui.on_computers(event);
-            self.applied(applied);
-        }
+        self.follow_network();
         self.updates_tick();
-        while let Some(event) = self
-            .services
-            .lichess()
-            .and_then(femtochess_lichess::service::Service::poll)
-        {
+        while let Some(event) = self.services.lichess().and_then(Lichess::poll) {
             self.follow_lichess(event);
         }
         let effects = self.session.on_tick(self.now());
         self.run(effects);
+        self.follow_exercises();
+        self.tutor_tick();
+        self.ui.rest(&self.session, self.now());
+        self.light_board();
+    }
+
+    /// The puzzle or the opening's line on the board, and what the player learns of it.
+    fn follow_exercises(&mut self) {
         let now = self.now();
         let (effects, scored) = self.ui.puzzle_follow(&mut self.session, now);
         self.run(effects);
@@ -1285,19 +634,5 @@ impl App {
         if changed {
             self.save_repertoires();
         }
-        self.tutor_tick();
-        self.ui.rest(&self.session, self.now());
-        self.light_board();
     }
-}
-
-/// The openings' names on the card.
-fn card_openings(files: &FolderFiles) -> Openings {
-    let Ok(bytes) = files.read(openings::PATH) else {
-        return Openings::default();
-    };
-    let (openings, problems) = Openings::from_tsv(&String::from_utf8_lossy(&bytes));
-    problems.iter().take(3).for_each(|p| warn!("{p}"));
-    info!("opening names: {}", openings.len());
-    openings
 }

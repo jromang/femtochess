@@ -19,6 +19,16 @@ pub(crate) enum Keeps {
     Nothing,
 }
 
+impl Keeps {
+    pub(crate) fn of(scripted: bool) -> Keeps {
+        if scripted {
+            Keeps::Nothing
+        } else {
+            Keeps::Changes
+        }
+    }
+}
+
 pub(crate) struct Records {
     files: FolderFiles,
     store: Box<dyn Store>,
@@ -113,6 +123,19 @@ impl Records {
         let path = games::new_path(date, self.store.as_mut(), |p| root.join(p).exists());
         self.games.insert(id, path.clone());
         path
+    }
+
+    /// Whether what changes is written.
+    pub(crate) fn keeps(&self) -> Keeps {
+        self.keeps
+    }
+
+    /// A value of the store: none in a scripted run, which starts afresh.
+    pub(crate) fn recall(&self, key: &str) -> Option<String> {
+        if self.keeps == Keeps::Nothing {
+            return None;
+        }
+        String::from_utf8(self.store.get(key)?).ok()
     }
 
     /// Keeps a value of the store.

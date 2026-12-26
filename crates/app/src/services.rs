@@ -24,6 +24,16 @@ pub(crate) enum Remembers {
     NoNetwork,
 }
 
+impl Remembers {
+    pub(crate) fn of(scripted: bool) -> Remembers {
+        if scripted {
+            Remembers::NoNetwork
+        } else {
+            Remembers::All
+        }
+    }
+}
+
 /// The network of the device.
 enum Link {
     /// None was given.

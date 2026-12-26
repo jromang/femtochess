@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
+use femtochess_remote::service::Service as Computers;
 use femtochess_ui_model::LichessEvent;
+use femtochess_wifi::service::Service as Wifi;
 
 use crate::App;
 
@@ -34,6 +36,29 @@ impl App {
                 let state = self.services.wifi().and_then(|s| s.wait(timeout));
                 state.map(|state| self.ui.on_wifi(state)).is_some()
             }
+        }
+    }
+
+    /// The uplinks and the computers of the network.
+    pub(super) fn follow_network(&mut self) {
+        let wired = self.services.local().and_then(|n| n.ethernet_ip());
+        // With no station driver there is no Wi-Fi setup to keep available
+        // offline. Expose network services only while Ethernet has a lease.
+        if self.services.wifi().is_none()
+            && self.services.are_started()
+            && self.capabilities.wifi != wired.is_some()
+        {
+            let mut capabilities = self.capabilities.clone();
+            capabilities.wifi = wired.is_some();
+            self.set_capabilities(capabilities);
+        }
+        self.ui.on_ethernet(wired, self.services.wifi().is_some());
+        while let Some(state) = self.services.wifi().and_then(Wifi::poll) {
+            self.ui.on_wifi(state);
+        }
+        while let Some(event) = self.services.computers().and_then(Computers::poll) {
+            let applied = self.ui.on_computers(event);
+            self.applied(applied);
         }
     }
 

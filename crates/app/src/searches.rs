@@ -1,0 +1,198 @@
+//! What the game asks of its engines: the opponent's moves, Gaia's analyses and hints.
+
+use std::time::Duration;
+
+use femtochess_core::preferences::Preferences;
+use femtochess_core::session::SearchLimits;
+use femtochess_core::shakmaty::Chess;
+use femtochess_engines::Limits;
+use log::info;
+
+use crate::App;
+use crate::engines::{OpponentSpec, engine_limits};
+use crate::request::{EngineWorker, Info, RequestId};
+use crate::roster::{MaiaSettings, Role};
+
+/// How long Gaia thinks over a hint.
+const HINT_TIME: Duration = Duration::from_millis(1500);
+
+/// Until it is stopped.
+fn endless() -> Limits {
+    Limits {
+        infinite: true,
+        ..Limits::default()
+    }
+}
+
+impl App {
+    /// The opponent of the preferences, its level and its book.
+    pub(super) fn apply_opponent(&mut self, prefs: &Preferences) {
+        // Another computer, or none: Gaia's place is built again. Without the network, the
+        // computer chosen stays in the preferences, unused.
+        let computer = prefs
+            .computer
+            .as_ref()
+            .filter(|_| self.has_network())
+            .map(|(id, _)| id);
+        let current = self.roster.engines().computer.as_ref();
+        let new_computer = computer != current.map(|c| &c.id);
+        if new_computer {
+            let computer = computer.and_then(|_| self.services.computer(prefs));
+            self.roster.set_computer(computer);
+        }
+        let plays = self.roster.engines().plays(prefs.opponent);
+        let wanted = OpponentSpec::of(prefs, plays);
+        self.roster.play(wanted, new_computer, prefs.elo);
+        self.roster.follow_book(prefs, self.records.files());
+        self.roster.set_vintage_speed(prefs.vintage_speed);
+        self.apply_maia();
+    }
+
+    /// The network, for the computers of the network: Wi-Fi, and its services started.
+    fn has_network(&self) -> bool {
+        self.capabilities.wifi && self.roster.engines().remote.is_some()
+    }
+
+    /// Maia's options, when it is the opponent.
+    pub(super) fn apply_maia(&mut self) {
+        self.roster.set_maia(self.maia_settings());
+    }
+
+    pub(super) fn maia_settings(&self) -> MaiaSettings {
+        let prefs = self.ui.preferences();
+        MaiaSettings {
+            elo: prefs.elo,
+            human_time: prefs.human_time,
+            // Its opponent at the player's rating, or Maia's level when it is unknown (as the
+            // reference's `Elo` option).
+            opponent_elo: self.ui.player_rating().elo,
+        }
+    }
+
+    /// Gaia for the analysis and the hints.
+    fn analyst(&mut self) -> Option<&mut EngineWorker> {
+        let elo = self.ui.preferences().elo;
+        self.roster.worker(Role::Analyst, elo)
+    }
+
+    /// The opponent is to move.
+    pub(super) fn search(
+        &mut self,
+        id: u64,
+        position: Chess,
+        history: Vec<Chess>,
+        limits: SearchLimits,
+    ) {
+        // The opponent judging for the tutor: its search tells it the score after the player's
+        // move.
+        let heard = self.ui.tutor_hears_opponent(&self.session);
+        if heard {
+            let ply = self.session.game().ply_count();
+            self.tutor.hear(id, ply, position.clone());
+        }
+        self.answers.wait(self.now());
+        let infos = self.roster.infos();
+        let maia = self.maia_settings();
+        let id = RequestId::Session(id);
+        if let Some(engine) = self.roster.opponent(maia) {
+            let limits = engine_limits(limits);
+            if heard {
+                engine.search_reporting(id, position, history, limits, infos);
+            } else {
+                engine.search(id, position, history, limits);
+            }
+        }
+    }
+
+    /// The opponent is to play now: what it found so far.
+    pub(super) fn hurry_opponent(&mut self) {
+        if let Some(engine) = self.roster.current(Role::Opponent) {
+            info!("game: the engine is to play now");
+            engine.move_now();
+            self.answers.hurry(self.now());
+        }
+    }
+
+    pub(super) fn cancel_search(&mut self) {
+        if let Some(engine) = self.roster.current_mut(Role::Opponent) {
+            engine.cancel();
+        }
+    }
+
+    /// Gaia watches the game.
+    pub(super) fn analyze(&mut self, id: u64, position: Chess, history: Vec<Chess>) {
+        // Lichess too: its tablebase, its players, its cloud.
+        if let Some(request) = self.ui.on_analyze(&self.session, id)
+            && let Some(lichess) = self.services.lichess()
+        {
+            lichess.send(request);
+        }
+        let infos = self.roster.infos();
+        if let Some(gaia) = self.analyst() {
+            gaia.analyze(
+                RequestId::Session(id),
+                position,
+                history,
+                endless(),
+                3,
+                infos,
+            );
+        }
+    }
+
+    pub(super) fn stop_analysis(&mut self) {
+        if let Some(gaia) = self.roster.current_mut(Role::Analyst) {
+            gaia.cancel();
+        }
+        // Gaia no longer watching: Maia, put away for it, comes back while the player moves.
+        if !self.session.watching() {
+            self.roster.bring_back(self.maia_settings());
+        }
+    }
+
+    /// Gaia thinking on the player's time: its next search finds its table full. The other
+    /// engines do not keep what they found.
+    pub(super) fn ponder(&mut self, id: u64, position: Chess, history: Vec<Chess>) {
+        // The tutor's analysis on the opponent is its thinking on the player's time.
+        let tutor = self.ui.tutor_hears_opponent(&self.session);
+        if self.roster.plays_strong()
+            && !tutor
+            && let Some(engine) = self.roster.current_mut(Role::Opponent)
+        {
+            engine.search(RequestId::Session(id), position, history, endless());
+        }
+    }
+
+    pub(super) fn hint(&mut self, id: u64, position: Chess, history: Vec<Chess>) {
+        if let Some(gaia) = self.analyst() {
+            let limits = Limits {
+                movetime: Some(HINT_TIME),
+                ..Limits::default()
+            };
+            gaia.search(RequestId::Session(id), position, history, limits);
+            self.answers.hint = Some(id);
+        }
+    }
+
+    /// What the engines found and answered since the last tick.
+    pub(super) fn follow_engines(&mut self) {
+        self.roster.follow_built();
+        while let Some(info) = self.roster.next_info() {
+            // The tutor's (an opponent's search it hears too), or the session's analysis.
+            if let Some(Info { id, analysis }) = self.tutor_info(info)
+                && let RequestId::Session(id) = id
+            {
+                self.ui.on_analysis(&self.session, id, analysis);
+            }
+        }
+        while let Some(policy) = self.roster.next_policy() {
+            self.tutor_policy(policy);
+        }
+        self.follow_replies();
+        let now = self.now();
+        if self.answers.asks_again(now) {
+            let effects = self.session.ask_again(now);
+            self.run(effects);
+        }
+    }
+}

@@ -7,6 +7,7 @@
 mod catalogue;
 mod data;
 mod fuzz;
+mod hardware;
 mod layers;
 mod manifests;
 mod ratchet;
@@ -25,8 +26,8 @@ cargo xtask <command>
   ci                the whole of what the workflow checks
   fmt               the formatting of the four workspaces
   policy            the lints reach every crate, the crates depend downwards, no `unsafe` strays,
-                    the vintage machines' tables are their manifest's, and the ratcheted counts
-                    have not moved
+                    files and threads go through the platform, the vintage machines' tables are
+                    their manifest's, and the ratcheted counts have not moved
   policy --update   store today's counts
   generate          write the vintage machines' tables from their manifest, catalogue/
   clippy            the lints, warnings denied; the fuzz targets' too
@@ -126,6 +127,7 @@ fn policy(run: &Runner, update: bool) -> Outcome {
     manifests::check(&run.root, &files)?;
     layers::check(&run.root, &files)?;
     sources::check_unsafe(&run.root, &files)?;
+    hardware::check(&run.root, &files)?;
     catalogue::check(&run.root)?;
     ratchet::check(&run.root, &files, update)
 }

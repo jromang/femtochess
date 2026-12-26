@@ -7,13 +7,17 @@
 use std::fmt;
 use std::time::Duration;
 
+pub use clock::{Clock, SystemClock};
 pub use memory::MemorySecrets;
 
+mod clock;
 mod memory;
 mod recovery;
+mod threads;
 pub mod usb;
 
 pub use recovery::{CRASH_REPORT, Cause, Content, Recovery};
+pub use threads::{ThreadClass, Threads};
 
 /// Error on the link to the chessboard.
 #[derive(Debug)]
@@ -238,38 +242,6 @@ impl Capabilities {
         }
     }
 }
-
-/// Starts the application's own threads, by their name: each engine's ([`ENGINE_THREAD`],
-/// [`GAIA_THREAD`]), the voice's ([`VOICE_THREAD`]) and the updates' ([`UPDATE_THREAD`]). A board
-/// gives each its stack size, its core (the ESP32-P4's second core for the engines and the voice)
-/// and its priority; the PC std's defaults. A thread ends when `run` returns.
-pub trait Threads: Send + Sync {
-    /// Starts `run` on a new thread named `name`.
-    fn spawn(
-        &self,
-        name: &str,
-        run: Box<dyn FnOnce() + Send>,
-    ) -> std::io::Result<std::thread::JoinHandle<()>>;
-}
-
-/// An engine's thread: it runs as long as the engine plays (searches, a machine emulated), and
-/// builds Maia (its weights read from the card).
-pub const ENGINE_THREAD: &str = "engine";
-/// Gaia's thread, the opponent's or the analysing Gaia's: it builds Gaia, whose per-thread data
-/// is built on the stack, and runs its searches, which are deep (`femtochess_gaia::STACK`). The
-/// threads Gaia starts from it (a helper for each search, gaiachess's reporter) take std's
-/// settings from it, or a board's: the board gives it settings they inherit.
-pub const GAIA_THREAD: &str = "gaia";
-/// The voice's thread: it decodes what the voice says, clip by clip, while the loudspeaker plays
-/// it (`femtochess_audio::player`).
-pub const VOICE_THREAD: &str = "voice";
-/// The updates' thread (`femtochess_update`): it checks for a release, downloads it to the card
-/// and checks what it downloaded (each file's SHA-256 as it comes).
-pub const UPDATE_THREAD: &str = "update";
-/// Local HTTP and WebSocket worker. File writes go to the card, never to flash.
-pub const WEB_THREAD: &str = "web";
-/// A thread of the start's: it reads something of the card while the start goes on, and ends.
-pub const LOAD_THREAD: &str = "load";
 
 /// A file read in parts (opening books, network weights).
 pub trait ReadSeek: std::io::Read + std::io::Seek + Send {}

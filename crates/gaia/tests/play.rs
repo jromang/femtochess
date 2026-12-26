@@ -24,10 +24,16 @@ fn depth(d: u32) -> Limits {
 )]
 fn gaia_plays_finds_mates_and_stops() {
     let path = femtochess_test_support::data(NETWORK);
-    assert!(is_network(&path), "{}: not a P4-B network", path.display());
+    assert!(
+        is_network(std::fs::File::open(&path).expect("the network")),
+        "{}: not a P4-B network",
+        path.display()
+    );
     // Another file is refused.
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-    assert!(!is_network(&manifest));
+    assert!(!is_network(
+        std::fs::File::open(&manifest).expect("the manifest")
+    ));
     assert!(Gaia::new(&manifest).is_err());
     let mut gaia = Gaia::new(&path).expect("the network");
 

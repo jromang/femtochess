@@ -91,15 +91,8 @@ fn is_lifted_from(expected: &Board, actual: &Board) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::fen::Fen;
-    use shakmaty::{CastlingMode, Role, Square};
-
-    fn position(fen: &str) -> Chess {
-        fen.parse::<Fen>()
-            .expect("valid FEN")
-            .into_position(CastlingMode::Standard)
-            .expect("legal position")
-    }
+    use femtochess_test_support::position;
+    use shakmaty::Role;
 
     fn after(pos: &Chess, uci: &str) -> Chess {
         let m = uci

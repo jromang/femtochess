@@ -136,11 +136,12 @@ impl Sound {
 
 /// The voices of the card's `voices/`, as their indexes describe them.
 pub(crate) fn card_voices(files: &FolderFiles) -> voice::Voices {
-    let Ok(entries) = std::fs::read_dir(files.root().join(voice::DIR)) else {
-        return voice::Voices::default();
-    };
-    let packs = entries
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+    let names = files.list(voice::DIR).unwrap_or_else(|e| {
+        warn!("voices: {e}");
+        Vec::new()
+    });
+    let packs = names
+        .into_iter()
         .filter_map(|file| file.strip_suffix(".opus").map(str::to_string))
         .filter_map(|name| {
             let (_, index) = voice::paths(&name);

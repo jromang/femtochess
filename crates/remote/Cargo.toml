@@ -26,6 +26,7 @@ subtle.workspace = true
 x25519-dalek.workspace = true
 
 [dev-dependencies]
+femtochess-test-support.workspace = true
 femtochess-engines.workspace = true
 femtochess-platform.workspace = true
 shakmaty.workspace = true

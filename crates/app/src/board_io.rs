@@ -4,8 +4,8 @@
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
+use femtochess_core::eboard::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::movedetect::Correction;
-use femtochess_core::reader::{BoardEvent, BoardRequest, Lost};
 use femtochess_core::session::{Effect, Phase, Session};
 use femtochess_core::shakmaty::uci::UciMove;
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move, Position, Square};

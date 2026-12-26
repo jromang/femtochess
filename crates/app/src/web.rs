@@ -8,9 +8,9 @@ pub(super) mod words;
 
 use std::collections::BTreeSet;
 
+use femtochess_core::eboard::BoardRequest;
 use femtochess_core::game::Game;
 use femtochess_core::preferences::{self, Opponent};
-use femtochess_core::reader::BoardRequest;
 use femtochess_core::session::Phase;
 use femtochess_core::shakmaty::fen::Fen;
 use femtochess_core::shakmaty::uci::UciMove;
@@ -111,12 +111,8 @@ impl App {
             return;
         };
         let files = self.records.files();
-        let card = self.records.has_card().then(|| files.root().to_path_buf());
-        match Server::start_with(ip, self.web.port, card, |run| {
-            self.threads
-                .spawn(femtochess_platform::WEB_THREAD, run)
-                .map(drop)
-        }) {
+        let card = self.records.has_card().then(|| files.clone());
+        match Server::start(self.threads.as_ref(), ip, self.web.port, card) {
             Ok(server) => {
                 let news = WebNews::Open {
                     url: server.address.clone(),

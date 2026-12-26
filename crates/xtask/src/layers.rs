@@ -31,7 +31,7 @@ const LAYERS: [&[&str]; 8] = [
         "update",
         "wifi",
     ],
-    &["lichess", "puzzles", "tutor"],
+    &["eboard-reader", "lichess", "puzzles", "tutor"],
     &[
         "audio",
         "bridge",

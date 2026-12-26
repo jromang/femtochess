@@ -4,6 +4,7 @@
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+use std::time::UNIX_EPOCH;
 
 use femtochess_bounded::read_whole;
 use femtochess_platform::{Files, ReadSeek};
@@ -55,6 +56,23 @@ impl FolderFiles {
         &self.root
     }
 
+    /// The length of the file at `path` and the time of its last change, in nanoseconds since 1970;
+    /// none for a file that is not there, or whose file system keeps no time.
+    pub fn stamp(&self, path: &str) -> Option<(u64, u64)> {
+        let metadata = self.resolve(path).ok()?.metadata().ok()?;
+        let changed = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+        Some((metadata.len(), changed.as_nanos().try_into().ok()?))
+    }
+
+    /// Whether a file can be written at `path` without following a link out of the card: a plain
+    /// file is there, or nothing.
+    pub fn is_plain_or_free(&self, path: &str) -> bool {
+        match self.resolve(path).and_then(std::fs::symlink_metadata) {
+            Ok(there) => there.is_file(),
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+
     /// The path under the root; paths leaving the card are refused.
     fn resolve(&self, path: &str) -> std::io::Result<PathBuf> {
         let relative = Path::new(path);
@@ -71,6 +89,13 @@ impl FolderFiles {
             ))
         }
     }
+}
+
+/// Opens a file that the host names by its path, on the card or anywhere else (the weights and the
+/// book given to the simulator).
+pub fn open(path: &Path) -> std::io::Result<Box<dyn ReadSeek>> {
+    let file = std::fs::File::open(path)?;
+    Ok(Box::new(std::io::BufReader::new(file)))
 }
 
 /// A card's root where nothing is found nor written: no file system takes a zero in a name. For a
@@ -248,6 +273,21 @@ mod tests {
             assert!(card.rename(path, "a").is_err(), "{path}");
             assert!(!card.exists(path), "{path}");
         }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_neither_plain_nor_free() {
+        let (root, mut card) = card("link");
+        assert!(card.is_plain_or_free("a.idx"));
+        assert_eq!(card.stamp("a.idx"), None);
+        card.write("a.idx", b"four").expect("written");
+        assert!(card.is_plain_or_free("a.idx"));
+        assert_eq!(card.stamp("a.idx").map(|(length, _)| length), Some(4));
+        std::os::unix::fs::symlink(root.join("a.idx"), root.join("b.idx")).expect("link");
+        assert!(!card.is_plain_or_free("b.idx"));
+        assert!(!card.is_plain_or_free("../b.idx"));
         let _ = std::fs::remove_dir_all(root);
     }
 

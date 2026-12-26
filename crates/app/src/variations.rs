@@ -6,7 +6,7 @@ use std::time::Duration;
 use femtochess_core::preferences::{ELO_MAX, ELO_MIN};
 use femtochess_core::shakmaty::{CastlingMode, Chess, Color, Move, Position};
 use femtochess_engines::{Analysis, Limits, Line, Score};
-use femtochess_platform::LOAD_THREAD;
+use femtochess_platform::ThreadClass;
 use femtochess_ui_model::{self as ui_model, Command};
 use femtochess_web::Outcome;
 use femtochess_web::api::{
@@ -547,7 +547,7 @@ impl App {
                     table,
                 });
             };
-            if self.threads.spawn(LOAD_THREAD, Box::new(job)).is_ok() {
+            if self.threads.spawn(ThreadClass::Load, Box::new(job)).is_ok() {
                 explorer.reading = Some(rx);
             }
         }

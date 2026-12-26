@@ -2015,6 +2015,18 @@ name = "femtochess-eboard-proto"
 version = "0.2.9"
 
 [[package]]
+name = "femtochess-eboard-reader"
+version = "0.2.9"
+dependencies = [
+ "femtochess-core",
+ "femtochess-eboard-proto",
+ "femtochess-platform",
+ "femtochess-test-support",
+ "insta",
+ "shakmaty",
+]
+
+[[package]]
 name = "femtochess-engines"
 version = "0.2.9"
 dependencies = [
@@ -2063,6 +2075,7 @@ dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
  "femtochess-random",
+ "femtochess-test-support",
  "log",
  "percent-encoding",
  "serde",
@@ -2172,6 +2185,7 @@ dependencies = [
  "femtochess-engines",
  "femtochess-platform",
  "femtochess-random",
+ "femtochess-test-support",
  "hex",
  "hkdf",
  "hmac",
@@ -2242,6 +2256,7 @@ dependencies = [
  "femtochess-audio",
  "femtochess-core",
  "femtochess-eboard-proto",
+ "femtochess-eboard-reader",
  "femtochess-engines",
  "femtochess-gaia",
  "femtochess-lichess",
@@ -2403,6 +2418,7 @@ dependencies = [
  "femtochess-random",
  "femtochess-retro",
  "femtochess-storage",
+ "femtochess-test-support",
  "flate2",
  "form_urlencoded",
  "log",
@@ -2423,6 +2439,7 @@ dependencies = [
  "femtochess-i18n",
  "femtochess-platform",
  "femtochess-random",
+ "femtochess-test-support",
  "log",
  "serde",
  "serde_json",

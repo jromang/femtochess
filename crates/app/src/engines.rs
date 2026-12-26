@@ -4,7 +4,7 @@
 //!
 //! Maia and Gaia are the big engines (Maia some 21 MiB in f32, 6 in int8; Gaia some 16; a board's
 //! PSRAM is 32): they are built on their own threads ([`Ready::Make`]), Gaia on a thread of its
-//! own name ([`femtochess_platform::GAIA_THREAD`]) whose stack the board sizes for its
+//! own name ([`femtochess_platform::ThreadClass::Gaia`]) whose stack the board sizes for its
 //! construction and its searches; the small ones by the caller ([`Ready::Built`]).
 
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ use femtochess_engines::polyglot::{Book, SharedBook, WithBook};
 use femtochess_engines::provisional::Provisional;
 use femtochess_engines::worker::Make;
 use femtochess_engines::{Engine, Limits};
-use femtochess_platform::{ENGINE_THREAD, Files as _, GAIA_THREAD, LocalNetwork, ReadSeek};
+use femtochess_platform::{Files as _, LocalNetwork, ReadSeek, ThreadClass};
 use femtochess_retro::rom::VerifiedSet;
 use femtochess_retro::{cartridge, machines, rom};
 use femtochess_storage::FolderFiles;
@@ -58,8 +58,7 @@ pub(crate) struct Engines {
     pub int8: bool,
     /// The Syzygy tables on the card, for Gaia (never for Maia).
     pub tables: Option<Arc<femtochess_tablebase::Tablebases>>,
-    /// The card's root in the file system.
-    pub sd: PathBuf,
+    pub card: FolderFiles,
     /// A book file over the preferences (`--book` on the PC).
     pub book: Option<PathBuf>,
     pub seed: u64,
@@ -97,10 +96,10 @@ pub(crate) enum Ready {
     /// A small engine, built by the caller (a vintage machine, its ROM unpacked; the provisional
     /// engine).
     Built(Box<dyn Engine>),
-    /// A big one, built on its thread (`thread`, its name for the board) once the engine before
+    /// A big one, built on its thread (`thread`, its class) once the engine before
     /// it is gone: Maia, its weights read there; Gaia, its per-thread data built on that
     /// thread's stack.
-    Make { thread: &'static str, make: Make },
+    Make { thread: ThreadClass, make: Make },
 }
 
 /// An opponent ready to start: who it is, before it is built; its book if it takes one.
@@ -141,7 +140,7 @@ impl Engines {
 
     /// Gaia's network on the card.
     pub(crate) fn gaia_network(&self) -> PathBuf {
-        self.sd.join(femtochess_gaia::NETWORK)
+        self.card.root().join(femtochess_gaia::NETWORK)
     }
 
     /// Gaia can be built: its network is on the card, and is one (not another network's file,
@@ -185,7 +184,7 @@ impl Engines {
             })
         });
         Ready::Make {
-            thread: GAIA_THREAD,
+            thread: ThreadClass::Gaia,
             make,
         }
     }
@@ -222,7 +221,7 @@ impl Engines {
     pub(crate) fn tutor_maia(&self, elo: u32) -> Option<Ready> {
         let weights = self.maia_file()?;
         Some(Ready::Make {
-            thread: ENGINE_THREAD,
+            thread: ThreadClass::Engine,
             make: (self.makers.maia)(weights, elo, self.seed),
         })
     }
@@ -249,9 +248,10 @@ impl Engines {
                     Box::new(femtochess_retro::microchess::MicroChess::default()),
                     vintage,
                 ),
-                name => match machine_rom(&self.sd, name) {
+                name => match machine_rom(&self.card, name) {
                     Some(program)
-                        if let Some(engine) = vintage_engine(&self.sd, &program, &spec.module) =>
+                        if let Some(engine) =
+                            vintage_engine(&self.card, &program, &spec.module) =>
                     {
                         (engine, vintage)
                     }
@@ -306,7 +306,7 @@ impl Engines {
         if let Some(weights) = self.maia_file() {
             let mut book = book_slot(self.book.as_deref());
             let maia = Ready::Make {
-                thread: ENGINE_THREAD,
+                thread: ThreadClass::Engine,
                 make: (self.makers.maia)(weights, elo, self.seed),
             };
             let ready = self.or_provisional(maia, &book);
@@ -372,7 +372,7 @@ impl Engines {
     /// (`engines/maia3/`), else in [`Engines::maia_dir`] when there is one.
     fn maia_weights(&self, name: &str) -> PathBuf {
         let file = format!("{name}.safetensors");
-        let on_card = self.sd.join("engines/maia3").join(&file);
+        let on_card = self.card.root().join("engines/maia3").join(&file);
         match &self.maia_dir {
             Some(dir) if !on_card.exists() => dir.join(file),
             _ => on_card,
@@ -430,11 +430,11 @@ pub(crate) fn rom_programs() -> &'static [&'static str] {
 
 /// A machine's program from its MAME set on the card (`engines/retro/rebel5.zip`…), its files
 /// found by their CRC-32.
-pub(crate) fn machine_rom(sd: &Path, set: &str) -> Option<VerifiedSet> {
+pub(crate) fn machine_rom(card: &FolderFiles, set: &str) -> Option<VerifiedSet> {
     if !rom_programs().contains(&set) {
         return None;
     }
-    card_set(sd, set)
+    card_set(card, set)
 }
 
 /// The longest archive read into memory: a set is 2 MB at most, with its clones some more.
@@ -442,9 +442,10 @@ const LONGEST_SET: usize = 16 * 1024 * 1024;
 
 /// A machine's or a cartridge's MAME set on the card, in `engines/retro/<set>.zip` or the archive
 /// it shares.
-pub(crate) fn card_set(sd: &Path, set: &str) -> Option<VerifiedSet> {
+pub(crate) fn card_set(card: &FolderFiles, set: &str) -> Option<VerifiedSet> {
     let archive = rom::archive_set(set);
-    let zip = std::fs::File::open(sd.join("engines/retro").join(format!("{archive}.zip")))
+    let zip = card
+        .open(&format!("engines/retro/{archive}.zip"))
         .map_err(femtochess_bounded::Error::from)
         .and_then(|file| read_whole(file, "an archive", LONGEST_SET));
     let zip = match zip {
@@ -491,9 +492,13 @@ pub(crate) fn vintage_modules(offered: &crate::rom_cache::Offered) -> Vec<Vintag
 
 /// Recheck at insertion in case the card changed after startup. A missing
 /// cartridge still leaves the original machine playable.
-fn vintage_engine(sd: &Path, program: &VerifiedSet, choice: &str) -> Option<Box<dyn Engine>> {
+fn vintage_engine(
+    card: &FolderFiles,
+    program: &VerifiedSet,
+    choice: &str,
+) -> Option<Box<dyn Engine>> {
     if let Some(set) = cartridge::selected(program.set(), choice)
-        && let Some(inserted) = card_set(sd, set)
+        && let Some(inserted) = card_set(card, set)
         && let Some(engine) = cartridge::engine(program, &inserted)
     {
         info!("{} with cartridge {set}", program.set());
@@ -559,13 +564,8 @@ pub(crate) fn open_book(
 
 /// The slot of an engine's opening book: `file`, else the preferences' (put in later).
 fn book_slot(file: Option<&Path>) -> EngineBook {
-    let fixed = file.and_then(|path| {
-        open_book(
-            std::fs::File::open(path)
-                .map(|f| Box::new(std::io::BufReader::new(f)) as Box<dyn ReadSeek>),
-            &path.display().to_string(),
-        )
-    });
+    let fixed = file
+        .and_then(|path| open_book(femtochess_storage::open(path), &path.display().to_string()));
     EngineBook {
         fixed: fixed.is_some(),
         slot: Arc::new(Mutex::new(fixed)),
@@ -608,7 +608,7 @@ mod tests {
             programs: installed.iter().map(ToString::to_string).collect(),
             modules: ["hg170", "hg240"]
                 .into_iter()
-                .filter(|set| card_set(card, set).is_some())
+                .filter(|set| card_set(&FolderFiles::new(card.to_path_buf()), set).is_some())
                 .collect(),
         };
         vintage_modules(&offered)
@@ -650,7 +650,8 @@ mod tests {
 
         // The card's own scan finds the cartridge with its machine.
         copy("mm1");
-        let found = crate::rom_cache::vintages(&card, None, true, |_, _| {});
+        let found =
+            crate::rom_cache::vintages(&FolderFiles::new(card.clone()), None, true, |_, _| {});
         assert!(found.programs.contains(&"mm1".to_string()));
         assert!(found.modules.contains("hg170"));
 
@@ -689,7 +690,7 @@ mod tests {
             maia_dir: None,
             int8,
             tables: None,
-            sd: card.to_path_buf(),
+            card: FolderFiles::new(card.to_path_buf()),
             book: None,
             seed: 1,
             computer: None,

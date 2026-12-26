@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use femtochess_engines::StopFlag;
-use femtochess_platform::{Found, LocalNetwork, Secrets};
+use femtochess_platform::{Found, LocalNetwork, Secrets, ThreadClass, Threads};
 
 use crate::client::{Board, Connect, RemoteEngine, RemoteError, pair};
 use crate::secret::Token;
@@ -184,6 +184,7 @@ fn computer(found: &Found, secrets: &dyn Secrets) -> Option<Computer> {
 
 /// What the errands' thread works with.
 struct Errands {
+    threads: Arc<dyn Threads>,
     network: Arc<dyn LocalNetwork>,
     secrets: Box<dyn Secrets>,
     /// To this thread, from the pairing's.
@@ -245,9 +246,9 @@ impl Errands {
         let found = self.seen.iter().find(|c| c.id == id).cloned();
         let found = found.ok_or(NotPaired::NotFound)?;
         let stop = StopFlag::new();
-        self.pairing = Some(stop.clone());
+        let given_up = stop.clone();
         let (network, back) = (self.network.clone(), self.back.clone());
-        std::thread::spawn(move || {
+        let pairing = Box::new(move || {
             let mut show = |code: &str| {
                 let _ = back.send(Input::Code {
                     id: found.id.clone(),
@@ -263,6 +264,10 @@ impl Errands {
             let id = found.id;
             let _ = back.send(Input::Paired { id, result });
         });
+        self.threads
+            .spawn(ThreadClass::Pairing, pairing)
+            .map_err(failed)?;
+        self.pairing = Some(given_up);
         Ok(())
     }
 
@@ -278,27 +283,31 @@ impl Errands {
 }
 
 impl Service {
-    pub fn start(network: Arc<dyn LocalNetwork>, secrets: Box<dyn Secrets>) -> Service {
+    /// Starts the thread; fails without room for it. A pairing's comes from `threads` too.
+    pub fn start(
+        threads: Arc<dyn Threads>,
+        network: Arc<dyn LocalNetwork>,
+        secrets: Box<dyn Secrets>,
+    ) -> std::io::Result<Service> {
         let (to, inputs) = mpsc::channel();
         let (events, from) = mpsc::channel();
         let mut errands = Errands {
+            threads: threads.clone(),
             network,
             secrets,
             back: to.clone(),
             seen: Vec::new(),
             pairing: None,
         };
-        std::thread::Builder::new()
-            .name("computers".into())
-            .spawn(move || {
-                for event in inputs.into_iter().filter_map(|input| errands.run(input)) {
-                    if events.send(event).is_err() {
-                        break;
-                    }
+        let run = Box::new(move || {
+            for event in inputs.into_iter().filter_map(|input| errands.run(input)) {
+                if events.send(event).is_err() {
+                    break;
                 }
-            })
-            .ok();
-        Service { to, from }
+            }
+        });
+        threads.spawn(ThreadClass::Computers, run)?;
+        Ok(Service { to, from })
     }
 
     pub fn send(&self, request: Request) {

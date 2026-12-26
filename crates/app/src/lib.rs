@@ -68,9 +68,9 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::Duration;
 
 use femtochess_audio::Level;
+use femtochess_core::eboard::{BoardEvent, BoardRequest};
 use femtochess_core::game::GameEnd;
 use femtochess_core::preferences;
-use femtochess_core::reader::{BoardEvent, BoardRequest};
 use femtochess_core::session::{Effect, Session};
 use femtochess_lichess::service::Service as Lichess;
 use femtochess_platform::{
@@ -192,7 +192,7 @@ pub type OpenSpeaker = Box<dyn FnOnce() -> Result<Box<dyn AudioOut>, String>>;
 pub struct Parts {
     pub capabilities: Capabilities,
     /// The SD card's root in the file system (`/sdcard` on a board, a folder on the PC). Gaia's
-    /// network, the endgame tables and the ROM sets are opened by path; the rest goes through
+    /// network and the endgame tables are opened by path; the rest goes through
     /// [`Files`](femtochess_platform::Files).
     pub card: PathBuf,
     /// The game in progress, across a power cut (the NVS).
@@ -205,7 +205,7 @@ pub struct Parts {
     pub secrets: Box<dyn Fn() -> Box<dyn Secrets>>,
     /// Starts the engines' threads.
     pub threads: Arc<dyn Threads>,
-    /// What the e-board's reader reports (`femtochess_core::reader`).
+    /// What the e-board's reader reports (`femtochess_core::eboard`).
     pub board: Option<Receiver<BoardEvent>>,
     /// What the application asks of the e-board through its reader: the fields its lights show.
     pub board_requests: Option<Sender<BoardRequest>>,
@@ -364,11 +364,8 @@ impl App {
                 Ok(remote) => self.roster.set_remote(remote),
                 Err(e) => warn!("the computers of the network: {e}"),
             }
-            self.services.start(
-                &mut self.updates,
-                self.threads.as_ref(),
-                self.records.files(),
-            );
+            self.services
+                .start(&mut self.updates, &self.threads, self.records.files());
         }
         capabilities.wifi &= self.services.are_started();
         if capabilities == self.capabilities {

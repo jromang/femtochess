@@ -1,6 +1,7 @@
-import { act } from "../api.js";
+import { command, seen } from "../api.js";
 import { paper } from "../board.js";
 import { button, joined, node, notice, quiet, row } from "../dom.js";
+import { Denied, explain } from "../errors.js";
 import { t } from "../locale.js";
 import { numbered } from "../position.js";
 import { analyseGame, maxPlies, plot, plyAt, turningPoints } from "../review.js";
@@ -11,7 +12,10 @@ import { notation } from "../variations.js";
 
 /** @import { Move } from "../chess.js" */
 /** @import { MessageId } from "../locale.js" */
-/** @import { Point, Send, Turn } from "../review.js" */
+/** @import { Analyst, Point, Turn } from "../review.js" */
+
+/** The refusals that say that the board has something else to do. */
+const YIELDS = ["staleGame", "staleTrial", "boardBusy"];
 
 /** @type {Record<string, (ply: number, last: number) => number>} */
 const KEYS = {
@@ -184,26 +188,32 @@ class GameAnalysis {
   }
 
   start() {
-    const { id, ply, fen, reviewReady } = game();
-    if (!reviewReady) {
+    if (!game().reviewReady) {
       this.message = "board-busy";
       this.paint();
       return;
     }
     // The board only lends its analyst while the game stays where it is.
-    const anchor = { id, ply, position: fen };
-    const send = /** @type {Send} */ ((op, value, more) => act(op, value, { ...anchor, ...more }));
+    const anchor = seen();
+    /** @type {Analyst} */
+    const analyst = {
+      review: (fen, trial) => command({ review: { trial, fen } }, anchor),
+      verdict: (trial) => command({ reviewStatus: { trial } }, anchor),
+      end: (trial) => command({ endTrial: { trial } }, anchor),
+    };
     const controller = new AbortController();
     const stop = () => this.stop();
     this.controller = controller;
     this.message = "analysing";
     this.paint();
     underway.stopAnalysis = stop;
-    this.task = analyseGame(this.positions, this.points, send, controller.signal, () =>
+    this.task = analyseGame(this.positions, this.points, analyst, controller.signal, () =>
       this.paint(),
     )
       .catch((error) => {
         console.warn(error);
+        if (!(error instanceof Denied) || !YIELDS.includes(error.code))
+          return explain(error) ?? "analysis-stopped";
         return store.state?.reviewReady ? "analysis-stopped" : "board-busy";
       })
       .then((message) => {

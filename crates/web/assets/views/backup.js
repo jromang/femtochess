@@ -5,9 +5,10 @@ import {
   listFiles,
   listPersonal,
   openFile,
-  openPersonal,
+  openRecord,
+  openRom,
+  sendFile,
   sizeOf,
-  writeFile,
   writeRecord,
 } from "../api.js";
 import {
@@ -158,7 +159,9 @@ class Backups {
     const { signal } = this;
     const response = isCollection(folder)
       ? await openFile(folder, name, signal)
-      : await openPersonal(folder, folder === "roms" ? romName(name) : name, signal);
+      : folder === "roms"
+        ? await openRom(romName(name), signal)
+        : await openRecord(name, signal);
     const size = sizeOf(response);
     if (!(size > 0 && size <= maxFile)) {
       await response.body?.cancel();
@@ -170,15 +173,12 @@ class Backups {
   /** @param {Found} file */
   async write({ folder, name, data }) {
     const { signal } = this;
-    let done;
-    if (isCollection(folder))
-      done = (await writeFile(folder, name, data, { signal })).name === name;
-    else if (folder === "config") done = await writeRecord(name, data, signal);
+    if (isCollection(folder)) await sendFile(folder, { as: "copy", name }, data, signal);
+    else if (folder === "config") await writeRecord(name, data, signal);
     else {
-      done = await installRom(romName(name), data, signal);
+      await installRom(romName(name), data, signal);
       forgetPrograms();
     }
-    if (!done) throw new Refusal("request-refused");
   }
 
   // ---- What the dialog does ----

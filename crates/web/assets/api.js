@@ -1,8 +1,26 @@
 import { Denied, Refusal } from "./errors.js";
 import { game } from "./store.js";
 
-/** @import { Actions, Folder, Program, Settings } from "./api-types.d.ts" */
+/** @import * as Api from "./api-types.d.ts" */
 /** @import { Rom } from "./roms.js" */
+
+/**
+ * The name of a question or a command: the whole of it, or that of what it holds.
+ * @template Said
+ * @typedef {Said extends string ? Said : keyof Said} NameOf
+ */
+/**
+ * What the board answers to a question or a command: nothing, unless `Answer` has its name.
+ * @template {PropertyKey} Name
+ * @typedef {[Extract<Api.Answer, Record<Name, unknown>>] extends [never]
+ *   ? undefined
+ *   : Extract<Api.Answer, Record<Name, unknown>>[Name]} Answered
+ */
+
+/** How many programs an answer holds, unless they are the last. */
+const PROGRAMS = 32;
+/** And how many files. */
+const FILES = 64;
 
 /** What the board asks of this browser with each request: given once, against the PIN. */
 let token = sessionStorage.getItem("access");
@@ -15,11 +33,17 @@ export function setToken(key) {
 }
 export const hasToken = () => token;
 
+/** Why the board refuses. @param {Response} response */
+async function refusal(response) {
+  const { code } = await response.json().catch(() => ({ code: "notUnderstood" }));
+  return new Denied(code);
+}
+
 /**
  * @param {string} url
  * @param {RequestInit} options
  */
-async function ask(url, options) {
+async function send(url, options) {
   let response;
   try {
     response = await fetch(url, options);
@@ -27,75 +51,113 @@ async function ask(url, options) {
     if (options.signal?.aborted) throw cause;
     throw new Refusal("board-unreachable", { cause });
   }
-  if (!response.ok) throw new Denied(response.status);
+  if (!response.ok) throw await refusal(response);
   return response;
 }
 
 /**
- * @param {string} path
- * @param {BodyInit} [body] Sent with a POST.
- * @param {Record<string, string>} [headers]
- * @param {AbortSignal} [signal]
+ * @param {string} name
+ * @param {object} query
  */
-const request = (path, body, headers, signal) =>
-  ask(`/api/v1/${path}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { Authorization: `Bearer ${token}`, ...headers },
-    signal,
-    body,
-  });
+function address(name, query) {
+  const said = Object.entries(query).map(([key, value]) => [key, String(value)]);
+  return `/api/v1/${name}${said.length ? `?${new URLSearchParams(said)}` : ""}`;
+}
 
 /**
- * @param {Parameters<typeof request>} args
- * @returns {Promise<any>}
+ * @param {Api.Readable} name
+ * @param {object} [query]
+ * @param {AbortSignal} [signal]
  */
-const answer = async (...args) => (await request(...args)).json();
+const read = (name, query = {}, signal) =>
+  send(address(name, query), { headers: { Authorization: `Bearer ${token}` }, signal });
+
+/**
+ * @param {Api.Writable} name
+ * @param {BodyInit} body
+ * @param {object} [query]
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<any>} What the board answers: nothing is `null`.
+ */
+const write = async (name, body, query = {}, signal) => {
+  const headers = { Authorization: `Bearer ${token}` };
+  return (await send(address(name, query), { method: "POST", headers, body, signal })).json();
+};
+
+/** @param {Api.Question | Api.Command} said */
+const nameOf = (said) => (typeof said === "string" ? said : Object.keys(said)[0]);
 
 // ---- The game and the device ----
 
 /**
- * One command, for the position that the player sees: the board refuses it once the game has gone
- * on.
- * @template {keyof Actions} K
- * @param {K} op
- * @param {string | number | null} [value]
- * @param {Record<string, unknown>} [more]
- * @returns {Promise<Actions[K]>}
+ * What needs no game and changes nothing.
+ * @template {Api.Question} Said
+ * @param {Said} question
+ * @returns {Promise<Answered<NameOf<Said>>>}
  */
-export function act(op, value, more = {}) {
+export const ask = async (question) =>
+  (await write("ask", JSON.stringify(question)))?.[nameOf(question)];
+
+/** The game that the player sees. @returns {Api.Anchor} */
+export function seen() {
   const { id, ply, fen } = game();
-  return answer("action", JSON.stringify({ op, value, id, ply, position: fen, ...more }));
+  return { id, ply, fen };
 }
 
-/** @returns {Promise<Settings>} */
-export const settings = () => answer("settings");
+/**
+ * What the player does, for the game that they see: the board refuses it once the game has gone
+ * on.
+ * @template {Api.Command} Said
+ * @param {Said} command
+ * @param {Api.Anchor} [anchor]
+ * @returns {Promise<Answered<NameOf<Said>>>}
+ */
+export const command = async (command, anchor = seen()) =>
+  (await write("command", JSON.stringify({ game: anchor, command })))?.[nameOf(command)];
+
+/** Trains a repertoire on the board. @param {Omit<Api.Training, "game">} training */
+export const train = (training) => write("train", JSON.stringify({ game: seen(), ...training }));
+
+/** @returns {Promise<Api.Settings>} */
+export const settings = async () => (await read("settings")).json();
 
 /** @returns {Promise<string>} */
-export const pgn = () => answer("pgn");
+export const pgn = async () => (await read("pgn")).json();
 
 /**
  * The key that a PIN gives.
  * @param {string} pin
  * @returns {Promise<string>}
  */
-export const pairWith = async (pin) =>
-  (await answer("pair", pin.toLowerCase(), { "X-Femto": "pair" })).token;
+export async function pairWith(pin) {
+  // The board hears no page of another site: that one cannot send this header.
+  const headers = { "X-Femto": "pair" };
+  const body = pin.toLowerCase();
+  const response = await send(address("pair", {}), { method: "POST", headers, body });
+  /** @type {Api.Key} */
+  const key = await response.json();
+  return key.token;
+}
 
-/** A key that only lets one watch. @returns {Promise<string>} */
-export const spectatorToken = async () => (await answer("guest")).token;
+/** A key that only lets one watch. */
+export async function spectatorToken() {
+  /** @type {Api.Key} */
+  const key = await (await read("guest")).json();
+  return key.token;
+}
 
 /** @param {string} key */
 export const liveSocket = (key) => new WebSocket(`ws://${location.host}/api/v1/live`, key);
 
-/** @type {Promise<Program[]> | null} */
+/** @type {Promise<Api.Program[]> | null} */
 let programs = null;
 
 async function readPrograms() {
   const all = [];
-  for (let i = 0; ; i += 32) {
-    const batch = await act("vintage", i);
+  for (let offset = 0; ; offset += PROGRAMS) {
+    const batch = await ask({ programs: { offset } });
     all.push(...batch);
-    if (batch.length < 32) return all;
+    if (batch.length < PROGRAMS) return all;
   }
 }
 
@@ -118,13 +180,13 @@ export const hasPrograms = () => programs !== null;
  * @returns {Promise<Rom[]>}
  */
 export const knownRoms = async (signal) =>
-  (await (await ask("/roms.json", { signal })).json()).roms;
+  (await (await send("/roms.json", { signal })).json()).roms;
 
 // ---- The card ----
 
 /**
  * The files of a collection, the latest first.
- * @param {Folder} folder
+ * @param {Api.Folder} folder
  * @param {() => boolean} wanted Whether to go on.
  * @param {number} [limit]
  */
@@ -132,84 +194,79 @@ export async function listFiles(folder, wanted, limit = Infinity) {
   /** @type {string[]} */
   const names = [];
   while (wanted() && names.length < limit) {
+    /** @type {Api.Page} */
+    const page = { offset: names.length };
     /** @type {string[]} */
-    const batch = await answer(folder, undefined, { "X-Offset": String(names.length) });
+    const batch = await (await read(folder, page)).json();
     names.push(...batch);
-    if (batch.length < 64) break;
+    if (batch.length < FILES) break;
   }
   return names.sort().reverse();
 }
 
 /**
- * @param {Folder} folder
+ * @param {Api.Folder} folder
  * @param {string} name
  * @param {AbortSignal} [signal]
  */
-export const openFile = (folder, name, signal) =>
-  request("file", name, { "X-Collection": folder }, signal);
+export function openFile(folder, name, signal) {
+  /** @type {Api.Read} */
+  const file = { folder, name };
+  return read("file", file, signal);
+}
 
 /** The size that an answer announces. @param {Response} response */
 export const sizeOf = (response) => Number(response.headers.get("content-length"));
 
 /**
- * Adds a file, under a name that the board completes.
- * @param {Folder} folder
- * @param {string} name
+ * Sends a file, new or in place of another: `upload` says which, and under what name.
+ * @param {Api.Folder} folder
+ * @param {Api.Upload} upload
  * @param {BodyInit} data
  * @param {AbortSignal} [signal]
- * @returns {Promise<{ name: string }>}
+ * @returns {Promise<Api.Uploaded>}
  */
-export const addFile = (folder, name, data, signal) =>
-  answer(folder, data, { "X-Name": name }, signal);
-
-/** @param {string} text */
-const hexText = (text) =>
-  Array.from(new TextEncoder().encode(text), (b) => b.toString(16).padStart(2, "0")).join("");
-
-/**
- * Writes a file under this very name: a new one, or in place of the one with this SHA-256.
- * @param {Folder} folder
- * @param {string} name
- * @param {BodyInit} data
- * @param {{ original?: string, signal?: AbortSignal }} [options]
- * @returns {Promise<{ name: string }>}
- */
-export const writeFile = (folder, name, data, { original, signal } = {}) =>
-  answer(
-    folder,
-    data,
-    { "X-Restore-Name": hexText(name), ...(original ? { "X-Original": original } : {}) },
-    signal,
-  );
+export const sendFile = (folder, upload, data, signal) => write(folder, data, upload, signal);
 
 /**
  * The names of the player's records, or of their ROMs.
- * @param {"config" | "roms"} kind
+ * @param {Api.PersonalKind} kind
  * @returns {Promise<string[]>}
  */
-export const listPersonal = (kind) => answer("personal", undefined, { "X-Collection": kind });
+export async function listPersonal(kind) {
+  /** @type {Api.Personal} */
+  const query = { kind };
+  return (await read("personal", query)).json();
+}
+
+/** A record's address. @param {string} name @returns {Api.Record} */
+const record = (name) => ({ name });
+
+/** A ROM's. @param {string} set @returns {Api.Rom} */
+const rom = (set) => ({ set });
 
 /**
- * @param {"config" | "roms"} kind
  * @param {string} name
  * @param {AbortSignal} signal
  */
-export const openPersonal = (kind, name, signal) =>
-  request("record", undefined, { "X-Collection": kind, "X-Name": name }, signal);
+export const openRecord = (name, signal) => read("record", record(name), signal);
 
 /**
  * @param {string} name
  * @param {BodyInit} data
  * @param {AbortSignal} signal
- * @returns {Promise<true>}
  */
-export const writeRecord = (name, data, signal) =>
-  answer("record", data, { "X-Name": name }, signal);
+export const writeRecord = (name, data, signal) => write("record", data, record(name), signal);
 
 /**
- * @param {string} name The set's.
+ * @param {string} set
+ * @param {AbortSignal} signal
+ */
+export const openRom = (set, signal) => read("rom", rom(set), signal);
+
+/**
+ * @param {string} set
  * @param {BodyInit} data Its chips, in the catalogue's order.
  * @param {AbortSignal} [signal]
- * @returns {Promise<true>}
  */
-export const installRom = (name, data, signal) => answer("rom", data, { "X-Name": name }, signal);
+export const installRom = (set, data, signal) => write("rom", data, rom(set), signal);

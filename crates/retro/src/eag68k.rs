@@ -55,7 +55,7 @@ fn elite_2265_maps_only_the_installed_hash_ram() {
     ] {
         assert_eq!(crate::rom::archive_set(model.set()), archive);
         assert_eq!(model.clock(), 16_000_000);
-        let mut m = Machine::new(model, &vec![0; 0x2_0000]);
+        let mut m = Machine::new(model, &VerifiedSet::blank(model.set()));
         let mut hash = m.hash.lock();
         let mut bus = m.mem.bus(&mut m.pins, &mut m.io, &mut hash);
         let base = 0x20_0000;
@@ -85,7 +85,7 @@ fn elite_2325_uses_the_profile_clock_and_hash_ram() {
         assert_eq!(crate::rom::archive_set(model.set()), archive);
         assert!(model.m68020());
         assert_eq!(model.clock(), bus68k::m68020_clock(mhz * 1_000_000));
-        let mut m = Machine::new(model, &vec![0; 0x2_0000]);
+        let mut m = Machine::new(model, &VerifiedSet::blank(model.set()));
         let mut hash = m.hash.lock();
         let mut bus = m.mem.bus(&mut m.pins, &mut m.io, &mut hash);
         let end = 0x20_0000 + kib * 1024;

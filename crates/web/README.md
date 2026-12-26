@@ -6,15 +6,23 @@ The HTTP and WebSocket service, and the pages it serves. The user's guide is in 
 
 ## Implementation and tests
 
-The app owns the session and services one bounded request per tick. The HTTP worker uses httparse, Tungstenite and a fixed limit of four live sockets. The socket streams snapshots, including after reconnect. HTTP actions carry the game ID, ply and FEN so a delayed command cannot change another position. File transfers are serial. A large import can delay browser updates. The board and its clock continue on the application thread.
+The app owns the session and services one bounded request per tick. The HTTP worker reads a request's head with `crates/http-server`, as the sign-in and Wi-Fi pages do, and uses Tungstenite and a fixed limit of four live sockets. The socket streams snapshots, including after reconnect. A command carries the game's ID, ply and FEN, so that a delayed one cannot change another position. File transfers are serial. A large import can delay browser updates. The board and its clock continue on the application thread.
 
 The page's scripts are ES modules, served as they are written. `app.js` starts them: `router.js` opens a view of `views/`, `connection.js` follows the live game, `api.js` is the only one that asks the board for anything, `store.js` keeps what the views share, `dom.js` and `board.js` draw. The other modules hold rules and formats, and touch neither the page nor the board. `index.html` preloads the modules of the live game, so that a slow connection does not discover them one after the other; those of the other views follow once the game is drawn.
+
+`src/api` describes what the two sides say to each other, once, in Rust types: the questions, which need no game and change nothing; the commands, each for the game that the player sees; their answers; and `WebError`, the reasons for a refusal, each with its own message (`assets/errors.js`). `src/routes.rs` is the table of the addresses. A test writes the page's types, `assets/api-types.d.ts`, from both, and fails when they are stale; after a change:
+
+```sh
+WRITE_API_TYPES=1 cargo test -p femtochess-web the_page_s_types
+```
+
+A spectator's link gives a key that opens the live socket alone, `/api/v1/live`, with the key as the WebSocket protocol. Each message is a `State`, without the fields that only the paired browser reads. Other programs may follow a game this way: a field that a spectator reads keeps its name and meaning.
 
 `build.rs` compresses the files with flate2 and lists them for the server, which sends each version of a file once (`ETag`). No JavaScript toolchain or CDN is needed to build or open the local UI. The texts are in Fluent files, one per language: `locales/` holds the page's own, and it borrows a few from the device's (`crates/i18n`). `node tools/web/locales.mjs` makes `assets/locale/` from them; the browser loads its language alone. A script names a text by its id, `t("new-game")`, and shows what the player or the board wrote as it is.
 
 The vendored files include their licences in `assets/`; `node tools/web/vendor.mjs` makes them from the packages that `tools/web/package-lock.json` pins.
 
-The scripts are checked and never compiled: TypeScript reads their JSDoc types, with those of the board's answers in `assets/api-types.d.ts`, and Biome their style (`biome.jsonc`). `tools/web/page.test.mjs` opens the page without a browser, on happy-dom, over a simulated board. In `tools/web`, after `npm ci --ignore-scripts`:
+The scripts are checked and never compiled: TypeScript reads their JSDoc types, with those of the board's API in `assets/api-types.d.ts`, and Biome their style (`biome.jsonc`). `tools/web/page.test.mjs` opens the page without a browser, on happy-dom, over a simulated board. In `tools/web`, after `npm ci --ignore-scripts`:
 
 ```sh
 npm run lint        # npm run fix applies what it can
@@ -35,7 +43,14 @@ From the repository root, with Chromium available to Playwright, run
 cargo test -p femtochess-app -p femtochess-core -p femtochess-web -p femtochess-ui-model -p femtochess-update
 cargo test -p femtochess-retro --lib streamed_set_matches
 node --test tools/installer/test.mjs tools/web/test.mjs tools/web/page.test.mjs
-uv run --locked tools/web/smoke.py
+cargo xtask web   # the smoke test, tools/web/smoke.py
+```
+
+Playwright's Chromium is installed once:
+
+```sh
+uv sync --locked --script tools/web/smoke.py
+"$(uv python find --script tools/web/smoke.py)" -m playwright install --with-deps --only-shell chromium
 ```
 
 To measure a comparison on Linux, set an absolute path to a card containing Gaia’s gaianet-p4b-n3200 and Maia-3 5M int8 weights. Run only this test so unrelated tests do not inflate the peak.

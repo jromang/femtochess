@@ -1,8 +1,9 @@
-import { act } from "../api.js";
+import { ask, command } from "../api.js";
 import { $, button, modal, node, onceClosed, row, sheet, title, wrap } from "../dom.js";
+import { explain } from "../errors.js";
 import { locale, t } from "../locale.js";
 
-/** @import { Actions, Updates } from "../api-types.d.ts" */
+/** @import { Command, Updates } from "../api-types.d.ts" */
 
 /** When the board is asked again, in milliseconds. */
 const DELAY = { busy: 750, idle: 2500 };
@@ -80,21 +81,21 @@ class UpdateDialog {
       await action();
     } catch (error) {
       console.warn(error);
-      this.say(t("update-refused"));
+      this.say(t(explain(error) ?? "try-again"));
     }
   }
 
   /** Draws what the board says. Answers when to ask again. */
   async refresh() {
     try {
-      const data = await act("updateStatus", this.page, { lang: locale });
+      const data = await ask({ updates: { page: this.page, language: locale } });
       if (!this.isOpen()) return DELAY.idle;
       this.render(data);
       this.content.inert = false;
       return data.progress != null || data.checking ? DELAY.busy : DELAY.idle;
     } catch (error) {
       console.warn(error);
-      this.detail.textContent = t("offline");
+      this.detail.textContent = t(explain(error) ?? "offline");
       this.content.inert = true;
       return DELAY.idle;
     }
@@ -127,28 +128,25 @@ class UpdateDialog {
 
   /**
    * Commands the board, which refuses if its plan has changed since.
-   * @param {Updates} data
-   * @param {keyof Actions} op
-   * @param {number} [value]
-   * @param {boolean} [selected]
+   * @param {Exclude<Command, string>} change
    */
-  change({ revision }, op, value, selected) {
+  change(change) {
     this.queue(async () => {
-      await act(op, value, { revision, selected });
-      if (op === "updates") this.say(t("on-device"));
+      await command(change);
+      if ("openUpdates" in change) this.say(t("on-device"));
     });
   }
 
   /** @param {Updates} data */
-  offers(data) {
-    const lines = data.rows.map(({ label, value, offer, selected }) => {
+  offers({ revision, choose, rows }) {
+    const lines = rows.map(({ label, value, offer, selected }) => {
       const name = wrap("span", "", node("strong", label), node("small", value));
       if (offer === null) return name;
       const box = node("input");
       box.type = "checkbox";
       box.checked = selected === true;
-      box.disabled = !data.choose;
-      box.onchange = () => this.change(data, "updateChoice", offer, box.checked);
+      box.disabled = !choose;
+      box.onchange = () => this.change({ chooseOffer: { revision, offer, selected: box.checked } });
       return wrap("label", "", box, name);
     });
     return wrap("div", "update-list", ...lines);
@@ -169,24 +167,31 @@ class UpdateDialog {
 
   /** @param {Updates} data */
   controls(data) {
-    const { headline, download, cancel, check, open, ready } = data;
+    const { revision, headline, download, cancel, check, open, ready } = data;
     const controls = row();
     if (download)
       controls.append(
         button(
           download,
           () => {
-            if (confirm(`${headline}\n${download} ?`)) this.change(data, "downloadUpdate");
+            if (confirm(`${headline}\n${download} ?`))
+              this.change({ downloadUpdate: { revision } });
           },
           "",
         ),
       );
-    if (cancel) controls.append(button(cancel, () => this.change(data, "cancelUpdate")));
+    if (cancel) controls.append(button(cancel, () => this.change({ cancelUpdate: { revision } })));
     if (check)
-      controls.append(button(check, () => this.change(data, "check"), download ? "quiet" : ""));
+      controls.append(
+        button(check, () => this.change({ checkUpdates: { revision } }), download ? "quiet" : ""),
+      );
     if (open)
       controls.append(
-        button(t("open-on-device"), () => this.change(data, "updates"), ready ? "" : "quiet"),
+        button(
+          t("open-on-device"),
+          () => this.change({ openUpdates: { revision } }),
+          ready ? "" : "quiet",
+        ),
       );
     return controls;
   }

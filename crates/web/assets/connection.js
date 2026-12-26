@@ -1,6 +1,5 @@
 import { liveSocket, pairWith, setToken } from "./api.js";
 import { $, button, run } from "./dom.js";
-import { Denied, Refusal } from "./errors.js";
 import { t } from "./locale.js";
 import { navigate, titles, underway } from "./router.js";
 import { store } from "./store.js";
@@ -29,9 +28,7 @@ export function login() {
 /** @param {string} pin */
 export async function pair(pin) {
   login();
-  const key = await pairWith(pin).catch((cause) => {
-    throw cause instanceof Denied ? new Refusal("wrong-pin", { cause }) : cause;
-  });
+  const key = await pairWith(pin);
   $("code").value = "";
   connect(key);
 }

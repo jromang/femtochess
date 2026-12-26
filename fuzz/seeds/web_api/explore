@@ -1,0 +1,2 @@
+folder=games&name=a.pgn
+{"game":{"id":7,"ply":2,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"},"command":{"explore":{"trial":null,"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","compare":{"elo":1600,"band":true},"confirmed":{"paused":false}}}}

@@ -22,7 +22,7 @@ import { isOwner, save, stored } from "../store.js";
 import { exercise, mergeReviews } from "../training.js";
 import { notation } from "../variations.js";
 
-/** @import { Exploration } from "../api-types.d.ts" */
+/** @import { EloRange, Exploration } from "../api-types.d.ts" */
 /** @import { Replies, SavedGame, Step, Tally } from "../personal.js" */
 /** @import { Chapter, Side } from "../repertoire.js" */
 /** @typedef {{ game: SavedGame, ply: number }} Match */
@@ -32,9 +32,9 @@ const LIMIT = { files: 2048, games: 2048, plies: 100000, bytes: 8 * 1024 * 1024,
 
 /**
  * An Elo range of the opening tree's games.
- * @param {[number, number | null] | null | undefined} range
+ * @param {EloRange | null | undefined} range
  */
-export const eloRange = (range) => range && `Elo ${range[0]}${range[1] ? `–${range[1]}` : "+"}`;
+export const eloRange = (range) => range && `Elo ${range.from}${range.to ? `–${range.to}` : "+"}`;
 
 /**
  * Reads the card's games, one file at a time: the board serves no more.
@@ -95,7 +95,7 @@ async function readGame(name, active) {
   try {
     response = await openFile("games", name);
   } catch (error) {
-    if (error instanceof Denied && [403, 404].includes(error.status)) return null;
+    if (error instanceof Denied && error.code === "fileNotFound") return null;
     throw error;
   }
   if (active() && sizeOf(response) <= maxFile) return response.text();

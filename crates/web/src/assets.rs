@@ -33,12 +33,13 @@ impl Asset {
         } else {
             ("200 OK", self.body)
         };
-        let more = format!(
-            "Cache-Control: no-cache\r\nETag: {}\r\nContent-Encoding: gzip\r\n",
-            self.etag
-        );
+        let more = [
+            ("Cache-Control", "no-cache"),
+            ("ETag", self.etag),
+            ("Content-Encoding", "gzip"),
+        ];
         // The length is the whole file's in both answers (RFC 9110, 8.6).
-        let head = crate::head(status, self.mime, self.body.len() as u64, &more);
+        let head = crate::http::head(status, self.mime, self.body.len() as u64, &more);
         (head, body)
     }
 }

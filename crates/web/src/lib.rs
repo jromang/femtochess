@@ -6,14 +6,14 @@ mod connection;
 mod http;
 mod library;
 mod personal;
-pub mod request;
 mod routes;
 use api::{Anchor, Command, Question, Reply, Training, WebError};
 use connection::{Asked, Connections};
 use femtochess_core::repertoire::Tree;
+use femtochess_http_server::Head;
+use femtochess_random::secret;
 use http::Content;
 pub use personal::{RecordData, StagedRecord};
-use request::Head;
 use routes::{Body, Call};
 use std::{
     io::{self, Write},
@@ -122,10 +122,9 @@ impl Drop for Server {
         self.stop.store(true, Ordering::Release);
     }
 }
+/// A key, or a name that no other file has.
 fn key() -> io::Result<String> {
-    let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).map_err(|_| io::Error::other("random source"))?;
-    Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
+    secret::hex::<16>()
 }
 impl Server {
     pub fn paired(&self) -> bool {
@@ -304,11 +303,9 @@ impl Worker {
     fn handle(&mut self, asked: Asked) -> io::Result<()> {
         let Asked {
             stream: mut s,
-            read,
-            end,
+            received,
         } = asked;
-        let (head, rest) = read.split_at(end);
-        let h = Head::parse(head)?;
+        let (h, began) = (received.head()?, received.began());
         let length = h.body_length().filter(|_| is_ours(&h, s.local_addr()));
         let Some(length) = length else {
             return http::deny(&mut s);
@@ -328,7 +325,7 @@ impl Worker {
         let route = routes::find(h.method, path);
         let unread = if !is_owner && !route.is_some_and(|route| route.open) {
             http::answer(&mut s, Err(WebError::AccessEnded))?;
-            length > rest.len()
+            length > began.len()
         } else if let Some(route) = route {
             let stop = self.stop.clone();
             let stream = s.try_clone()?;
@@ -339,7 +336,7 @@ impl Worker {
             let mut call = Call {
                 head: &h,
                 query,
-                body: Body::new(rest, &stream, length, &stop),
+                body: Body::new(began, &stream, length, &stop),
             };
             let outcome = if length > route.longest {
                 Err(WebError::FileTooLarge)
@@ -350,7 +347,7 @@ impl Worker {
             call.body.is_pending()
         } else {
             http::not_found(&mut s)?;
-            length > rest.len()
+            length > began.len()
         };
         if unread {
             return http::close(s, is_owner);
@@ -562,7 +559,10 @@ mod tests {
             assert!(ask(&addr, &wrong).starts_with("HTTP/1.1 403"), "{wrong}");
         }
         // Too long a head is not even answered.
-        let long = format!("{bearer}X-Long: {}\r\n", "x".repeat(request::LONGEST));
+        let long = format!(
+            "{bearer}X-Long: {}\r\n",
+            "x".repeat(femtochess_http_server::LONGEST)
+        );
         assert_eq!(ask(&addr, &long), "");
     }
 

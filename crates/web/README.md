@@ -6,7 +6,7 @@ The HTTP and WebSocket service, and the pages it serves. The user's guide is in 
 
 ## Implementation and tests
 
-The app owns the session and services one bounded request per tick. The HTTP worker uses httparse, Tungstenite and a fixed limit of four live sockets. The socket streams snapshots, including after reconnect. A command carries the game's ID, ply and FEN, so that a delayed one cannot change another position. File transfers are serial. A large import can delay browser updates. The board and its clock continue on the application thread.
+The app owns the session and services one bounded request per tick. The HTTP worker reads a request's head with `crates/http-server`, as the sign-in and Wi-Fi pages do, and uses Tungstenite and a fixed limit of four live sockets. The socket streams snapshots, including after reconnect. A command carries the game's ID, ply and FEN, so that a delayed one cannot change another position. File transfers are serial. A large import can delay browser updates. The board and its clock continue on the application thread.
 
 The page's scripts are ES modules, served as they are written. `app.js` starts them: `router.js` opens a view of `views/`, `connection.js` follows the live game, `api.js` is the only one that asks the board for anything, `store.js` keeps what the views share, `dom.js` and `board.js` draw. The other modules hold rules and formats, and touch neither the page nor the board. `index.html` preloads the modules of the live game, so that a slow connection does not discover them one after the other; those of the other views follow once the game is drawn.
 

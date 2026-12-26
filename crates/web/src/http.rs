@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::api::{ErrorBody, WebError};
 
 /// The game, the player's files and the keys are kept by no browser.
-pub(crate) const PRIVATE: &str = "Cache-Control: no-store\r\n";
+const PRIVATE: &[(&str, &str)] = &[("Cache-Control", "no-store")];
 
 /// How long a browser that is still sending may take to read why it was refused.
 const LINGERS: Duration = Duration::from_secs(1);
@@ -37,17 +37,21 @@ impl Content {
     }
 }
 
-/// An answer's head: the browser guesses no type and runs our own scripts alone. `more` holds whole
-/// lines, among them what the browser may keep.
-pub(crate) fn head(status: &str, mime: &str, length: u64, more: &str) -> Vec<u8> {
-    format!(
-        "HTTP/1.1 {status}\r\nConnection: close\r\n\
-         Content-Type: {mime}\r\nContent-Length: {length}\r\n\
-         X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
-         Content-Security-Policy: default-src 'self'; connect-src 'self' https:; \
-         frame-ancestors 'none'; object-src 'none'; base-uri 'none'\r\n{more}\r\n"
-    )
-    .into_bytes()
+/// An answer's head: the browser guesses no type and runs our own scripts alone. `more` says among
+/// others what the browser may keep.
+pub(crate) fn head(status: &str, mime: &str, length: u64, more: &[(&str, &str)]) -> Vec<u8> {
+    let mut headers = vec![
+        ("Content-Type", mime),
+        ("X-Content-Type-Options", "nosniff"),
+        ("Referrer-Policy", "no-referrer"),
+        (
+            "Content-Security-Policy",
+            "default-src 'self'; connect-src 'self' https:; frame-ancestors 'none'; \
+             object-src 'none'; base-uri 'none'",
+        ),
+    ];
+    headers.extend(more);
+    femtochess_http_server::head(status, &headers, length).into_bytes()
 }
 
 fn reply(stream: &mut TcpStream, status: &str, mime: &str, data: &[u8]) -> io::Result<()> {

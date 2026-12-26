@@ -12,8 +12,8 @@ use crate::api::{
 };
 use crate::http::Content;
 use crate::personal::{self, StagedRecord};
-use crate::request::Head;
 use crate::{Job, Worker, library};
+use femtochess_http_server::Head;
 
 /// A command's body: a line of 512 half-moves is the longest.
 const MAX_COMMAND: usize = 8192;

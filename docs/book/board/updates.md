@@ -49,17 +49,20 @@ PSRAM, by a flasher in internal RAM. **A power cut during that write (about a mi
 leaves the board without a firmware: it is then reflashed over USB with the web installer.** The
 developer chose this over changing the partitions (decided on 2026-12-18).
 
-**The install.** Restart to install writes `fw-install = update` in the NVS (namespace
-`femtochess`, `src/update.rs`) and the application restarts the board. Early in the next start,
+**The install.** Restart to install writes `fw-install = update VERSION SHA-256` in the NVS
+(namespace `femtochess`, `src/update.rs`), the image that the player said yes to, and the application restarts the board. Early in the next start,
 after the bring-up and the card but before the radio, the engines and the application, the
 install mode (`src/install.rs`):
 1. copies the running image to the card, `update/previous.bin`, with its version, size and
    SHA-256 in `update/previous.json`, unless that copy is already there (its length from the
-   image's header and segments, its SHA-256 read from the flash);
+   image's header and segments, its SHA-256 read from the flash); and keeps that version and that
+   SHA-256 in the NVS (`fw-previous`), for the rescue;
 2. reads `update/femtochess.bin` into the PSRAM, whole (14.2 MB, contiguous), hashing it (on the
    SHA accelerator, as every SHA-256 of the install mode: below, #203);
 3. checks it against `update/latest.json` and its signature, checked again (the release key; the
-   test key too only in the `emu` build): the firmware for the `corep4x`, its size and SHA-256;
+   test key too only in the `emu` build): the firmware for the `corep4x`, its size and SHA-256, the
+   very image asked for, newer than the one that runs. Another release put on the card meanwhile is
+   refused, an older one above all, whose signature is as good (`femtochess_board_logic::install`);
 4. checks that it is an ESP32-P4 application image: its magic byte, chip id 0x0012, its segments
    up to its checksum, the SHA-256 the build appends (the bootloader's own check), its
    application description; and that this chip's bootloader would start it, with ESP-IDF's own
@@ -131,15 +134,18 @@ reasons in full, with ESP-IDF's sources):
 failed one (`fw-bad-starts` in the NVS); any other start (a power-on, the board's own restart)
 begins the count again, and so does a start that runs for 30 s (`App` calls
 `platform::Update::confirm` once a start after `CONFIRM_AFTER`; a new firmware's version is kept
-then too). At the third failed start in a row, if `update/previous.bin` is there, of another
-version than the one that runs, and matches its record, the install mode puts it back the same
-way, and the application then says the new firmware could not be installed. A previous image that
+then too). After two failed starts in a row the third leaves the card's content out
+([After a crash](crashes.md)): a crash that the card causes stops there, the firmware kept. If that
+start fails too, and `update/previous.bin` is there, of another version than the one that runs, and is
+the image that `fw-previous` names in the NVS, the install mode puts it back the same way: the one
+install that goes back to an older version. The application then says that the new firmware could not
+be installed. The record beside the image on the card counts only while the NVS has none, after an
+install by 0.2.9 or older: the first start that runs for 30 s copies it there. A previous image that
 does not check is removed, so that it is not tried again.
 - **It covers** a firmware that crashes after the early start: once the card is mounted (bring-up
   step 11) and within its first 30 s, as a firmware that fails at every start does.
 - **It does not cover** a crash before the install mode (the bring-up's steps 1 to 11, the PIE's
-  kernels), a firmware that crashes only after running 30 s, a firmware that hangs without a
-  watchdog's reset, a bootloader that cannot load the image, nor a power cut while the flasher
+  kernels), a firmware that crashes or hangs only after running 30 s, a bootloader that cannot load the image, nor a power cut while the flasher
   writes: then only a reflash over USB (the web installer) brings the board back.
 
 ## Releases: how a board finds them, how one is made (#58)
@@ -170,20 +176,46 @@ written whole, else "Out of buffer"): it is 4 KB now, 2 KB before. The receive b
 1. Update both Cargo package versions and lockfiles, give `CHANGELOG.md`'s unreleased changes a
    section of the version and its date (the release's notes are taken from it and from
    `tools/release/notes.md`), and merge to `main`. Use a new version for every release.
-2. To test before publishing, run `tools/release.sh --key PATH` on a clean checkout and
-   `tools/installer/build-firmware.sh` at the same commit. Test the signed folder with
-   `tools/esp-emu/run.py --scenario release --release target/release-X.Y.Z`.
-3. Publish a stable GitHub Release tagged `vX.Y.Z` at that commit. To ship the tested USB image,
-   attach `femtochess-corep4x.bin`, `manifest.json` and `SHA256SUMS` from `tools/installer/firmware/`
-   to the draft first. With no attached image, Actions builds it from the tag.
+2. To test before publishing, run `tools/release.sh --key PATH` on a clean checkout. Test the
+   signed folder with `tools/esp-emu/run.py --scenario release --release target/release-X.Y.Z`.
+3. Publish a stable GitHub Release tagged `vX.Y.Z` at that commit, **with no firmware attached**: the
+   workflow builds what it signs from the tag (an hour at most). It stops at a firmware that it did not
+   build itself: remove the release's `.bin` files, `manifest.json`, `SHA256SUMS` and `latest.json*`,
+   then run it again.
 4. The [workflow](https://github.com/jromang/femtochess/blob/main/.github/workflows/installer.yml) checks the tag, USB manifest and image,
-   extracts the application at 0x20000, and builds the update manifest. The signing job uses
+   extracts the application at 0x20000, refuses a build made for tests (below), and builds the
+   update manifest. The signing job uses
    the `release` environment’s `OTA_SIGNING_KEY` secret (the complete release key file)
-   and verifies the signature with the embedded public key. Restrict that environment to
-   release tags and limit tag creation to maintainers. The publishing job uploads the assets
+   and verifies the signature with the embedded public key. The publishing job attests who built the
+   images and from which commit (`gh attestation verify`), and uploads the assets
    before deploying the installer and metadata to Pages. Existing assets must match exactly.
-5. Check the deployed files with `tools/release.sh --check-published target/release-X.Y.Z`
-   against the local signed build. To retry the workflow, select the latest stable release tag.
+5. Check what is published with `tools/release.sh --check-published X.Y.Z`: the signature, the image
+   that the manifest names, its attestation. To retry the workflow, select the latest stable release
+   tag: an image that it built from that tag is taken again.
+
+**The `release` environment**, in the repository's settings on GitHub, guards the key: restrict it to
+release tags, limit the creation of tags to maintainers, and give it a **required reviewer**, so that
+no signature is made before someone has looked at the run.
+
+**What is never signed.** The test key's private half is in the repository, for the tests: a firmware
+that trusts it takes anyone's update. It is compiled only with `femtochess-sdpack`'s `test-key`
+feature, which the `emu` and `pie-check` builds turn on, and the `emu` and `faults` builds carry a
+mark besides.
+`release-tool check-image` refuses an image that holds either, and `release-tool sign` asks for the
+image with any other key than the test key, checks that the manifest names it, and refuses it too
+(`crates/release-tool/src/release_image.rs`).
+
+**Replacing the release key.** A manifest says with which set of keys it is signed: `"keys": 1` today,
+nothing up to 0.2.9. A firmware trusts the sets it was built with (`femtochess_sdpack::KEY_SET`), and
+older ones ignore the field. To replace the key:
+1. release a firmware that trusts the new key, its `KEY_SET` one higher, and that looks for its next
+   releases under another name (`latest-2.json`). Sign that release with the old key;
+2. leave it for good as `latest.json`: a board of any age finds it, and goes on from there;
+3. sign the next releases with the new key, `"keys": 2`, under the new name.
+
+A key that leaked needs the same, at once; the boards that did not take the first step before someone
+else signed a release are safe only once they are reinstalled over USB. A board that meets a set later
+than its own says that the release needs the web installer.
 
 **Where the version shows**: the boot log's first line (`FemtoChess X on the CoreP4X`,
 `update::VERSION`); Settings › Updates (its row and its page); Improv's device info, which the web

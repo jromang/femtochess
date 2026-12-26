@@ -94,6 +94,7 @@ pub(crate) fn config(args: &Args, scripted: bool, card: &Card, link_status: Link
             },
             automatic: !scripted,
         },
+        recovery: None,
         web_port: None,
     }
 }

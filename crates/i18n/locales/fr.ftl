@@ -896,6 +896,13 @@ updates-notice = FemtoChess { $release } est disponible : Réglages › Mises �
 updates-updated = FemtoChess mis à jour en { $version }
 # Home, at the start: a file of the player's on the card could not be read whole.
 files-damaged = Fichier abîmé, copie gardée : { $files }
+
+crash-error = Dernier plantage : { $message }
+crash-frozen = L'appareil ne répondait plus : il a redémarré tout seul.
+crash-unknown = Le dernier démarrage a planté.
+crash-report = Rapport de plantage sur la carte : { $path }
+crash-card-left-out = Démarré sans lire la carte. Redémarrez pour la relire.
+
 updates-firmware = FemtoChess { $version }
 updates-release = FemtoChess { $release } est disponible
 updates-text-not-checked = Pas encore vérifié.

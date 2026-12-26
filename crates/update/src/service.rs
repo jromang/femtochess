@@ -92,6 +92,8 @@ impl Available {
 /// A newer firmware.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewFirmware {
+    /// Its image's, in lowercase hexadecimal.
+    pub sha256: String,
     pub version: Version,
     pub size: u64,
 }
@@ -312,7 +314,9 @@ impl Worker {
                 warn!("updates: the release refused: {e}");
                 match e {
                     femtochess_sdpack::Error::Signature => Failure::Signature,
-                    femtochess_sdpack::Error::Schema(_) => Failure::Later,
+                    femtochess_sdpack::Error::Schema(_) | femtochess_sdpack::Error::Keys(_) => {
+                        Failure::Later
+                    }
                     _ => Failure::Manifest,
                 }
             })?;
@@ -599,6 +603,7 @@ fn available(found: &Found, plan: &Plan<'_>) -> State {
     State::Available(Box::new(Available {
         release,
         firmware: plan.changes.firmware.map(|f| NewFirmware {
+            sha256: f.sha256.clone(),
             version: f.version.clone(),
             size: f.size,
         }),

@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 ed25519-dalek = { workspace = true, features = ["zeroize"] }
-femtochess-sdpack = { workspace = true, features = ["software-sha512"] }
+femtochess-sdpack = { workspace = true, features = ["software-sha512", "test-key"] }
 femtochess-update.workspace = true
 getrandom.workspace = true
 sha2.workspace = true

@@ -21,7 +21,7 @@ use femtochess_engines::{Analysis, Line, Score};
 use femtochess_i18n::Language;
 use femtochess_lichess::analysis::Help;
 use femtochess_lichess::service::{Account, Event};
-use femtochess_platform::{ReadSeek, TimeSource};
+use femtochess_platform::{Capabilities, Cause, Content, ReadSeek, Recovery, TimeSource};
 use femtochess_puzzles::{Builder, Puzzles};
 use femtochess_remote::service::{Computer, Event as ComputerEvent, Pairing};
 use femtochess_update::{Available, NewFile, NewFirmware, Offer, State as UpdateState, Version};
@@ -326,6 +326,7 @@ fn release() -> Available {
     Available {
         release: version("0.3.0"),
         firmware: Some(NewFirmware {
+            sha256: "1".repeat(64),
             version: version("0.3.0"),
             size: 10_885_488,
         }),
@@ -398,6 +399,25 @@ fn at(language: Language, commands: impl IntoIterator<Item = Command>) -> Table 
     table
 }
 
+/// Home after a crash, `after` so many seconds.
+fn crashed(language: Language, cause: Cause, content: Content, after: u64) -> Table {
+    let mut table = Table::new(language);
+    if content == Content::LeftOut {
+        table.ui.set_capabilities(Capabilities {
+            card: false,
+            ..crate::device::everything()
+        });
+    }
+    let recovery = Recovery {
+        cause,
+        reported: true,
+        content,
+    };
+    table.ui.recovered(&recovery, table.now);
+    table.now += Duration::from_secs(after);
+    table
+}
+
 /// Gaia's analysis of the starting position, with what Lichess says of it.
 fn analysing(language: Language, help: Help) -> Table {
     let mut t = at(language, [Command::Analyse]);
@@ -418,7 +438,7 @@ fn analysing(language: Language, help: Help) -> Table {
     t
 }
 
-const HOME: [Sample; 7] = [
+const HOME: [Sample; 11] = [
     ("home", Table::new),
     ("home-notice", |l| {
         let mut t = Table::new(l);
@@ -436,6 +456,19 @@ const HOME: [Sample; 7] = [
         let copies = ["config/repertoires.toml.bad", "config/puzzles.toml.bad"];
         t.ui.kept_aside(&copies.map(String::from), t.now);
         t
+    }),
+    ("home-crash", |l| {
+        let message = "index out of bounds: the len is 3 but the index is 7".into();
+        crashed(l, Cause::Error(message), Content::Read, 0)
+    }),
+    ("home-crash-report", |l| {
+        crashed(l, Cause::Unknown, Content::Read, 10)
+    }),
+    ("home-frozen", |l| {
+        crashed(l, Cause::Frozen, Content::Read, 0)
+    }),
+    ("home-without-content", |l| {
+        crashed(l, Cause::Unknown, Content::LeftOut, 0)
     }),
     ("set-up", |l| {
         let mut t = Table::new(l);

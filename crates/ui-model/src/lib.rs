@@ -37,6 +37,7 @@ mod preferences;
 mod profiles;
 mod puzzles;
 mod rating;
+mod recovery;
 mod repertoire;
 #[cfg(feature = "samples")]
 pub mod samples;
@@ -194,6 +195,8 @@ pub struct Ui {
     /// Short news of the screens' own (a book chosen on the board, a release found), and until
     /// when.
     notice: Option<(String, Duration)>,
+    /// After a crash: what Home says once that news is over.
+    crash_news: recovery::News,
     /// What the device has: what needs a part it lacks is greyed or hidden.
     capabilities: Capabilities,
     card: Card,
@@ -231,6 +234,7 @@ impl Ui {
             board_read: false,
             analysing_once: false,
             notice: None,
+            crash_news: recovery::News::default(),
             capabilities: device::everything(),
             card: Card::new(available),
             network: Network::default(),
@@ -309,6 +313,7 @@ impl Ui {
             .as_ref()
             .filter(|(_, until)| now < *until)
             .map(|(text, _)| text.as_str())
+            .or_else(|| self.crash_news.at(now))
     }
 
     pub fn preferences(&self) -> &Preferences {

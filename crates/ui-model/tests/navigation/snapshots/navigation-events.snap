@@ -21,6 +21,26 @@ home-damaged-two: Home
   a move from the start: Game
   a phone app: PhoneApp
   an online game: Game
+home-crash: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+home-crash-report: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+home-frozen: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
+home-without-content: Home
+  the board empty, then at the start: Game
+  a move from the start: Game
+  a phone app: PhoneApp
+  an online game: Game
 set-up: SetUp
   the pieces at the start: SetUp → Home
   the board empty, then at the start: Game

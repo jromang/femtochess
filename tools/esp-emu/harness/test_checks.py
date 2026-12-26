@@ -54,7 +54,7 @@ def test_the_summary_is_written_from_the_checks(tmp_path: pathlib.Path) -> None:
 def test_the_commands_status_is_the_runs(
     scenario: str, passes: bool, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for run in ("play", "ethernet", "update_main", "release_main"):
+    for run in ("play", "crash_main", "ethernet", "update_main", "release_main"):
         monkeypatch.setattr(command, run, lambda *_: passes)
     out = str(tmp_path / "run")
     options = ["run.py", "--esp-emu", "/bin/sh", "--scenario", scenario, "--out", out]

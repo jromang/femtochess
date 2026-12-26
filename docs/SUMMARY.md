@@ -35,6 +35,7 @@
 
 - [Architecture of the firmware](book/board/architecture.md)
 - [Updates and security](book/board/updates.md)
+- [After a crash](book/board/crashes.md)
 - [Memory and threads](book/board/memory.md)
 - [Kernels for the PIE](book/board/kernels.md)
 - [Sizes and measurements](book/board/sizes.md)
